@@ -25,7 +25,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyG
 import org.springframework.stereotype.Component;
 
 // Everything MutationRequestProcessor checks about a mutation's properties payload: resolving names to
-// ids, each value's type/cardinality/controlled list/binary content, required and deprecated
+// ids, each value's type/cardinality/controlled list/binary content, required
 // properties, and per-property write permission. Problems are added to the caller's error list, in
 // the processor's accumulate-everything style.
 @Component
@@ -72,9 +72,8 @@ class PropertyValidator {
         return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors);
     }
 
-    // Link counterparts to checkRequiredItemProperties/checkRequiredItemPropertiesOnUpdate/
-    // checkDeprecatedItemProperties -- same checks, scoped via linkScope instead of itemScope, and
-    // checkRequiredLinkPropertiesOnUpdate merges onto the link's own current register row
+    // Link counterparts to checkRequiredItemProperties/checkRequiredItemPropertiesOnUpdate -- same
+    // checks, scoped via linkScope instead of itemScope, and checkRequiredLinkPropertiesOnUpdate merges onto the link's own current register row
     // (resolveMergedLinkPropertiesById) rather than an item's.
     void checkRequiredLinkProperties(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         checkRequiredProperties(linkScope(linkTypeId), propertiesByName, path, errors);
@@ -83,10 +82,6 @@ class PropertyValidator {
     void checkRequiredLinkPropertiesOnUpdate(UUID linkTypeId, UUID linkId, Map<UUID, Object> propertiesDiff, String path, List<ValidationError> errors) {
         Map<UUID, Object> merged = registerStore.resolveMergedLinkPropertiesById(linkId, linkTypeId, propertiesDiff);
         checkRequiredPropertiesById(linkScope(linkTypeId), merged, path, errors);
-    }
-
-    void checkDeprecatedLinkProperties(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        checkDeprecatedProperties(linkScope(linkTypeId), propertiesByName, path, errors);
     }
 
     // Create only, never called for an update -- an update's own payload is a partial diff (a key
@@ -159,40 +154,9 @@ class PropertyValidator {
         }
     }
 
-    // Presence, not absence -- the opposite of checkRequiredProperties, so this walks the payload's
-    // own keys (the way PropertyValueValidator.resolvePropertyIds does) rather than the full schema shape: a deprecated
-    // property the payload never mentions is fine. Applies to both create and update -- unlike
-    // checkRequiredItemProperties, there's no partial-diff concern here, since this only ever reacts
-    // to a key actually present in this specific payload. Recurses into groups the same way
-    // resolveGroupValue does, so a DEPRECATED property nested inside a group is caught the same as a
-    // top-level one.
-    void checkDeprecatedItemProperties(UUID itemTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        checkDeprecatedProperties(itemScope(itemTypeId), propertiesByName, path, errors);
-    }
-
-    private void checkDeprecatedProperties(PropertyScope scope, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        if (propertiesByName == null) return;
-        propertiesByName.forEach((name, value) -> {
-            String childPath = path + "." + name;
-            AdminPropertyGroupView group = scope.groups().get(name);
-            if (group != null) {
-                if (value instanceof Map<?, ?> rawMap) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> nested = (Map<String, Object>) rawMap;
-                    checkDeprecatedProperties(PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
-                }
-                return;
-            }
-            AdminPropertyDefinitionView property = scope.properties().get(name);
-            if (property != null && property.usage() == PropertyUsage.DEPRECATED) {
-                errors.add(new ValidationError(childPath, PROPERTY_QUOTE_PREFIX + property.name() + "' is deprecated and cannot be set"));
-            }
-        });
-    }
-
     // Update only -- see MutationRequestProcessor.processItemUpdate's comment on why property:write can't apply to
-    // create. Walks the payload's own keys (the way checkDeprecatedProperties does), recursing
-    // into groups the same way, since a property's write grant is per-leaf regardless of how deep
+    // create. Walks the payload's own keys, recursing
+    // into groups, since a property's write grant is per-leaf regardless of how deep
     // it's nested.
     void checkCanWriteItemProperties(NtrlocPrincipal principal, UUID itemTypeId, UUID itemId,
                                               Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {

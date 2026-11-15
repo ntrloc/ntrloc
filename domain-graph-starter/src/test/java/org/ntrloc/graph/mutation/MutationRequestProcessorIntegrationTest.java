@@ -380,54 +380,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("items[0].properties.notes") && err.message().toLowerCase().contains("must be set")));
     }
 
-    // --- Deprecated properties (PropertyUsage.DEPRECATED) ---
-    //
-    // Covers both creation-time and update-time enforcement in MutationRequestProcessor.
-
-    @Test
-    void itemCreateMutation_settingADeprecatedProperty_reportsAValidationErrorNamingIt() {
-        String typeName = "MutReqProcDeprecated-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("legacyCode", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)),
-                null, false, null)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, typeName, Map.of("legacyCode", "ABC"))), List.of()), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("items[0].properties.legacyCode") && err.message().toLowerCase().contains("deprecated")));
-    }
-
-    // A property can become DEPRECATED after an item already exists (e.g. it was OPTIONAL at
-    // creation time), the same retroactive-schema-change shape as the REQUIRED case above -- the
-    // existing item isn't touched just by the schema changing underneath it, but a later update that
-    // sets the now-deprecated property has to be rejected the same way creating a new item with it
-    // set would be.
-    @Test
-    void itemUpdateMutation_settingADeprecatedProperty_reportsAValidationErrorNamingIt() {
-        String typeName = "MutReqProcDeprecatedUpdate-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("legacyCode", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
-                null, false, null)));
-        UUID legacyCodePropertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
-                .properties().stream().filter(p -> p.name().equals("legacyCode")).findFirst().orElseThrow().id();
-
-        UUID itemId = processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
-                .items().get(0).itemId();
-
-        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(
-                legacyCodePropertyId, "legacyCode", "d", PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemUpdateMutation(itemId, Map.of("legacyCode", "ABC"))), List.of()), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("items[0].properties.legacyCode") && err.message().toLowerCase().contains("deprecated")));
-    }
-
-    // --- Required and deprecated link properties (mirrors the item-side sections above) ---
+    // --- Required link properties (mirrors the item-side sections above) ---
     //
     // A fresh link type between two fresh, UUID-suffixed item types, defined inline per test -- the
     // shared fixtures' own link (CoordinatorTestDomainInitializer's C/D link) has every property
@@ -468,18 +421,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.path().equals("links[0].properties.role") && err.message().toLowerCase().contains("required")));
-    }
-
-    @Test
-    void linkCreateMutation_settingADeprecatedLinkProperty_reportsAValidationErrorNamingIt() {
-        FreshLinkFixture link = createFreshLinkType(List.of(
-                new CreatePropertyDefinitionMutation("legacyRole", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(link.create(Map.of("legacyRole", "X")))), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.legacyRole") && err.message().toLowerCase().contains("deprecated")));
     }
 
     @Test
@@ -533,21 +474,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("links[0].properties." + notesPropertyName) && err.message().toLowerCase().contains("must be set")));
     }
 
-    @Test
-    void linkUpdateMutation_settingADeprecatedLinkProperty_reportsAValidationErrorNamingIt() {
-        FreshLinkFixture link = createFreshLinkType(List.of(
-                new CreatePropertyDefinitionMutation("legacyRole", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-        UUID linkId = processor.process(new MutationRequest(List.of(),
-                List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("legacyRole", "X")))), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.legacyRole") && err.message().toLowerCase().contains("deprecated")));
-    }
-
     // --- Property cardinality (PropertyCardinality.SINGLE/LIST/SET) ---
     //
     // A value's shape has to match its property's declared cardinality -- a LIST/SET property
@@ -555,7 +481,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // mutation is a create or an update, since both resolve through the same
     // resolvePropertyIds/validatePropertyValue path. Each item/link type here is a fresh,
     // UUID-suffixed one defined inline, not a shared fixture, same reasoning as the
-    // required/deprecated sections above.
+    // required sections above.
 
     private String createCardinalityTestItemType() {
         String typeName = "MutReqProcCardinality-" + UUID.randomUUID();
@@ -724,7 +650,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // only ever be set to one of that list's own values. Not yet enforced anywhere -- the schema
     // records which list a property is backed by, but nothing in MutationRequestProcessor reads it
     // today, so these are written TDD-first against the intended behavior (fail red until that
-    // enforcement exists), the same approach the required/deprecated sections above used. Checked
+    // enforcement exists), the same approach the required sections above used. Checked
     // per scalar value, so it applies identically whether the property's cardinality is SINGLE (the
     // value itself) or LIST/SET (each element) -- covering all three the same way the cardinality
     // section above did. Each item/link type here is a fresh, UUID-suffixed one defined inline, not

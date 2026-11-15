@@ -133,6 +133,6 @@ in step.
 | Phase | Groundwork | Draft work |
 |---|---|---|
 | 2 — Groups | See "Phase 2 — Groups in drafts" above | See above |
-| 3 — Schema | Split `SchemaStore` into per-element stores (notes §8.7); fix controlled-list column ownership | Schema drafts, after the schema-versioning design; revisit "refuse live changes where a draft reaches" against notes §13.1 and §13.5 |
+| 3 — Schema | Split `SchemaStore` into per-element stores (notes §8.7); fix controlled-list column ownership | Schema drafts, after the schema-versioning design; revisit "refuse live changes where a draft reaches" against notes §13.1 and §13.5. *Design review under way (2026-11-12): schema evolution notes §0.* |
 | 4 — Inventory | — | Try-out items in the draft ledger and register; the physical form (notes §7.3); a draft's consequences for existing items |
 | 5 — Processes | Outbound integrations as definitions (notes §10) | Preview process instances; outbound sending suppressed in drafts |

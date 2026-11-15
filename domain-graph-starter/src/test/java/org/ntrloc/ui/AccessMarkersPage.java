@@ -9,6 +9,7 @@ import java.util.List;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
@@ -46,7 +47,7 @@ class AccessMarkersPage {
     // --- Markers -----------------------------------------------------------------------------------
 
     List<String> markerNames() {
-        return texts(view().findElements(By.cssSelector(".access-marker-name")));
+        return await().until(d -> texts(view().findElements(By.cssSelector(".access-marker-name"))));
     }
 
     /** The marker panel's status line, e.g. "No markers defined." */
@@ -427,7 +428,9 @@ class AccessMarkersPage {
         return this;
     }
 
+    // A re-render can replace an element while a wait is reading it (a marker change re-renders the
+    // list once locally, then again when its accessChanged event arrives); try again rather than fail.
     private WebDriverWait await() {
-        return new WebDriverWait(driver, Duration.ofSeconds(15));
+        return (WebDriverWait) new WebDriverWait(driver, Duration.ofSeconds(15)).ignoring(StaleElementReferenceException.class);
     }
 }

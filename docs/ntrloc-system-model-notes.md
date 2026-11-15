@@ -563,7 +563,12 @@ permissions (author, preview, apply); a schema stream (SSE) per draft for the ad
 
 ### 9.2 How many drafts at once
 
-**Open.** Unclear how practical several drafts at once would be.
+**Agreed (2026-11-12, schema evolution notes §0.3): several drafts may be open at once.** Applying one
+reaches the others as a live change (notices, conflicts); overlap between open drafts is to be shown
+before either is applied. Phases 1–2 allow one open draft (`DraftService.start` refuses a second); lifting
+that is policy, as below.
+
+~~**Open.** Unclear how practical several drafts at once would be.~~
 
 Observations:
 
@@ -955,7 +960,10 @@ Keep/Preserve. **Built** (plan step 2.5).
 - **Required** (§13.4): live changed something a draft *change* depends on. It blocks apply until resolved.
 - **Informational:** live changed something the draft *shows*, whether or not the draft changed anything
   there. Example: a draft with no changes yet, and a group moves in live. Nothing is wrong (the draft
-  floats on live), but the admin should be told what changed. It never blocks apply.
+  floats on live), but the admin should be told what changed. It never blocks apply. **Reversed
+  (2026-11-12, schema evolution notes §0.3):** every notice must be acknowledged, and every conflict
+  reconciled, before a draft is applied; admins need to know what they're getting into. Not yet built:
+  the apply gate still counts only reconcile items.
 
 **Agreed:**
 

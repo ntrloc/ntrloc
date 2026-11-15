@@ -26,7 +26,6 @@ const CARDINALITY_SUFFIXES = {
 export const USAGE_LABELS = {
   OPTIONAL: 'optional',
   REQUIRED: 'required',
-  DEPRECATED: 'deprecated',
 }
 
 // The property types a controlled list can back (ControlledListManager.SUPPORTED_TYPES).

@@ -507,7 +507,7 @@ class NtrlocPropertyTable extends HTMLElement {
               <div class="grid-cell" role="gridcell">
                 ${prop.isGroup ? '' : showForm ? `
                   <md-filled-select class="editable-field usage-select">
-                    ${['OPTIONAL', 'REQUIRED', 'DEPRECATED'].map((u) => `<md-select-option value="${u}" ${u === prop.usage ? 'selected' : ''}><div slot="headline">${u}</div></md-select-option>`).join('')}
+                    ${['OPTIONAL', 'REQUIRED'].map((u) => `<md-select-option value="${u}" ${u === prop.usage ? 'selected' : ''}><div slot="headline">${u}</div></md-select-option>`).join('')}
                   </md-filled-select>
                 ` : `<span class="read-only-value usage-value">${escapeHtml(prop.usage)}</span>`}
                 ${!prop.isGroup && !prop.isNew && prop.usage !== prop.originalUsage && prop.originalUsage ? `<div class="original-value">${escapeHtml(prop.originalUsage)}</div>` : ''}

@@ -11,6 +11,194 @@ Changesets), `ntrloc-marker-decision-pipeline-design-notes.md`, `ntrloc-process-
 > **Under revision (2026-11-05):** the system change preview reworks drafts (§5.4) into a preview of any
 > change — schema, grants, groups, processes — and revisits two decisions here: grants in drafts, and data
 > (transformer output) carried by a draft. See that doc; this one isn't yet updated to match.
+>
+> **Under review (2026-11-12):** §0 restates the problem from the start, after drafts were built for grants
+> and groups (`ntrloc-drafts-plan.md` Phases 1–2). Sections 1–10 predate it and aren't yet revised; §0.6
+> lists where they conflict.
+
+---
+
+## 0. Review (2026-11-12): the problem, restated
+
+A review before Phase 3 (schema drafts), starting from what problems this design has to solve rather than
+from the mechanisms below. **Agreed** is settled; **Proposed** is put forward and not yet confirmed;
+**Open** is undecided.
+
+### 0.1 What it has to solve
+
+**Agreed.**
+
+- **Must solve:**
+  - **Consistency:** well-formed elements agree with each other in aggregate (§0.2). Always in live;
+    relaxed in a draft.
+  - **Predictability** (replaces "trust" as the framing of §1's non-negotiable condition): what a change
+    will do can be known before it's made, and what the system decides is defined for every input. Three
+    parts:
+    - **Fidelity:** what a draft shows is what live does once the draft is applied (system change preview
+      notes §1.1).
+    - **Defined behaviour:** whatever reads item data to decide something (marker decision pipelines,
+      transition guards, processes and decisions through their declared dependencies) has a stated
+      outcome for every shape of data it can meet; nothing depends on undefined evaluation.
+    - **Isolation:** a draft has no effect on live (system model notes §13.1).
+  - **History and audit.**
+  - **No downtime:** no change requires shutting out live traffic.
+  - **Composing multi-step changes:** some changes take several edits, by several people, over time, with
+    conversations in between. They can't be made in live one step at a time; that's what a draft is for.
+  - **Seeing a change's outcome in production before applying it.** Not only what a change touches (the
+    consistency check's findings), but what it does: items, markers, access, on production's own data.
+- **Nice to solve:** keeping a change's impact on consumers small (§10).
+- **Not yet addressed:** undoing a change that turns out wrong.
+
+**The value proposition.** Other systems at best let admins try a change in a lower environment, a copy
+that has drifted from production, and give no reason to believe it will have the intended effect in
+production. ntrloc shows the change running against production itself, with production's data and state,
+and without affecting it. Until then, a change is made and hoped for.
+
+### 0.2 Well-formed and consistent
+
+**Agreed.**
+
+- **Well-formed:** each element is valid on its own (a property has a type, a minimum isn't above its
+  maximum, a name is unique where it must be). Always enforced, in live and in a draft.
+- **Consistent:** well-formed elements agree with each other (a marker decision's link test against the
+  link's cardinality). Always enforced in live; a draft may be inconsistent.
+- **Consistency is mechanical compatibility** between well-formed elements, checked from the definitions
+  alone, never from data:
+  - pipeline conditions and transition guards against what they read: an operator against the shape of
+    the property (an equality test on a single string is incompatible with a list of strings), a link
+    test against the link's cardinality (the box set, §2.1), and every reference (property, marker, link,
+    controlled-list value) still there;
+  - **processes and decision tables through their mandatory variable bindings:** each process (BPMN) and
+    each decision table (DMN) declares typed parameters, and each use of it is a binding in the schema
+    mapping every parameter to a schema element by id (`ntrloc-architecture-rationalization.md` §6.3–6.4,
+    written for processes; decision tables agreed 2026-11-12; designed, not built). A shape change or
+    deletion is caught against the binding; renames can't break it. Replaces §3's looser "declared
+    dependencies".
+- **Consistency isn't conformance.** What a pipeline does with stored data that doesn't match the current
+  definition (a missing value, several where one is now allowed) is a conformance question (§0.4), not a
+  consistency one.
+- In a draft, the consistency check doesn't gate: it lists everything inconsistent, which is how the
+  people composing the change work out its consequences.
+
+### 0.3 Drafts
+
+**Agreed.**
+
+- **A change that can't make the schema inconsistent never needs a draft.** Drafts are needed only for
+  changes that would leave live inconsistent until other changes join them. Grants, groups and memberships
+  only have to be well-formed, so they always go straight to live if wanted, and the most common urgent
+  request (a grant added or removed at once) never waits on a draft. An open draft hears of them as
+  notices.
+- **Several drafts may be open at once** (replacing "one draft at a time", agreed earlier the same day).
+  The case that needs it is rare: an urgent fix that itself takes several schema steps, while another
+  draft is in progress. "Make the common things simple, and the rare things possible": one draft is the
+  common path; a second is possible, without special polish.
+  - **Draft → live → draft:** applying a draft is a live change, so every other open draft hears of it
+    through the same notices and conflicts as any live change, and reconciles it.
+  - **Between drafts** (the condition on allowing several): what an applied draft changed is recorded in
+    the live changelog, attributed to that draft, and the other drafts show it in the UI as notices and
+    conflicts beside what they concern. Already how drafts hear of any live change.
+  - **Proposed:** a warning when starting a second draft that drafts don't see each other's changes and
+    applying one will reach the others as notices; only one draft's background work runs at a time.
+  - **Not built for the rare case until it's needed:** showing where open drafts overlap before either
+    is applied (drafts may compare with each other; isolation protects live only); notices grouped by the
+    draft that caused them.
+  - **Open:** abandoned drafts. The oldest open draft keeps the live changelog from being pruned past its
+    start, so drafts need their age shown, perhaps with a reminder.
+- **No discussion inside ntrloc** (reasons, comments) for now.
+- **What a draft promises**, in three states:
+  - **reconciled, every notice acknowledged:** what the draft shows is what applying it would do now, and
+    someone has seen it;
+  - **notices not yet acknowledged:** the view is accurate, but no one has seen what live changed since;
+  - **in conflict:** nothing is promised for what's in conflict until it's reconciled.
+- **Applying requires every notice acknowledged and every conflict reconciled.** Admins need to know what
+  they're getting into. (Reverses system model notes §13.6, where informational notices never blocked
+  apply.)
+- **Admins control the impact a draft's work has**, as far as possible, and **live always wins**: a
+  draft's background work runs at the lowest priority, with its progress visible.
+
+**Proposed.**
+
+- **Drafts float on live** (system model notes §13.3) for schema too, replacing §5.4's "live changes are
+  refused where the draft reaches". The value proposition requires it: a draft pinned to live as it was
+  is a lower environment by another name. A draft applies as the next revision on top of live as it is at
+  apply, so every element's history still stays a single line.
+- **One list of findings:** the consistency check runs over live plus the draft, and each finding says
+  whether the draft caused it or live moved underneath it, shown beside the element it concerns, as for
+  groups (plan step 2.6).
+- **No simulation:** the draft runs the same code as live with different inputs; any separate preview
+  calculation is a second implementation that can disagree. Fidelity is tested by applying a draft and
+  comparing live's answers with the draft's.
+- **Where fidelity can't hold, the draft says so** (suppressed outbound effects, anything depending on
+  time or outside systems).
+- **Controlling a draft's load:** thread priority alone doesn't protect the database. Background draft
+  work runs in small batches at an adjustable rate, backs off when live's response times rise, can be
+  paused and resumed, and resumes after a restart.
+- **Draft reads of live data through their own data source**, today the same pool, so a read replica
+  stays possible. Replicas were raised and aren't pursued.
+
+### 0.4 Existing data under a changed schema
+
+**Open.** The grey area: how forgiving the system is in reading existing data through a changed schema,
+and whether that forgiveness is a net positive.
+
+**Proposed:** forgiveness is a net positive when:
+
+- it covers **shape** (a value missing, several where one is now allowed) and **leftovers** (values of a
+  removed property), **never meaning**: a change of meaning is a new element, not a reinterpretation;
+- every gap is **visible** (flagged per item, findable in bulk), never silent;
+- **every pipeline condition and transition guard states its outcome** for missing and multiple values,
+  which defined behaviour (§0.1)
+  requires.
+
+With outcomes stated, a condition that can't decide is predictable whichever way it errs; whether
+withholding a marker widens or narrows access becomes advice to whoever writes the pipeline, not a design
+blocker.
+
+**Open questions:**
+
+1. **The fork,** for marker decision pipelines and transition guards. Example: Cover's pipeline applies
+   *Trade embargoed* when "the linked product's `embargoed` is true", and `Cover.product` is 1..1; what of
+   a cover with no product, or two?
+   - **(A)** every condition and guard states its outcome for missing and multiple values (the editor
+     requires it: "if there's no product: don't apply / apply / flag"; "with several: any / all / none").
+     Pipelines are correct for any data; items need no versions; conformance is computed when needed.
+   - **(B)** a pipeline may rely on the item type's current constraints; items that don't meet them stay
+     on an older version, governed by that version's pipeline: versions, sealing and promotion (§5).
+2. **"A change of meaning is a new property":** acceptable as guidance the system can't enforce?
+3. **When migration work happens**, where a change needs it (e.g. a new type version, a million items):
+   - **(a) before apply, in the draft:** at the lowest priority, progress visible; apply waits for it and
+     is then a single switch, and live behaves as previewed from that moment;
+   - **(b) after apply, in live** (§5.6): apply is immediate, and live runs half-migrated until it's done.
+
+   Leaning (a). Its costs: storage for the prepared items, re-checking items live writes while the draft
+   is open, and apply waiting for that to drain.
+
+### 0.5 Still to discuss
+
+- **Reads filtered by markers in a draft:** a draft with different marker decisions gives items
+  different markers; a query in the draft needs them for every candidate item. Computing per item is exact
+  but can't filter; storing per draft costs storage in proportion to the items affected.
+- The conflicts a schema draft can have, by kind of value (as group changes have: name, parent, deleted).
+- Undoing a change.
+
+### 0.6 Where sections 1–10 conflict with this review
+
+- **§5.4, §8 #10, system change preview §3:** live changes refused where a draft reaches — replaced if
+  floating (§0.3) is confirmed.
+- **§5.4, system change preview §3:** one draft at a time — replaced by several drafts (§0.3).
+- **§3, §5.4:** grants aren't part of a draft — drafts have held grants since Phase 1, and groups and
+  memberships since Phase 2.
+- **§3, §5.4, §5.5, "the grants' history":** now the live changelog (`config_change_log`). A schema
+  delete's cascaded grant removals still aren't logged there.
+- **§5.4, "the draft is the uncommitted schema-ledger entry":** a draft holds per-element changes with
+  what they started from, and its own changelog; applying it can still append one ledger entry.
+- **§2.4, "a draft never carries data fixes"** (already revised by system change preview §5): depends on
+  §0.4 question 3.
+- **§2.1, §5, §6:** versions, sealing and promotion depend on §0.4 question 1.
+- **§3, §4, §8 #3, "declared dependencies" and "survival rules":** replaced by mechanical compatibility
+  (§0.2): processes are checked through their bindings, pipelines and guards against the definitions they
+  read.
 
 ---
 

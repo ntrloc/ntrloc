@@ -249,7 +249,6 @@ public class MutationRequestProcessor {
         // Create only, never update -- see PropertyValidator.checkRequiredItemProperties' comment on why an
         // update's partial-diff payload can't be checked the same way.
         propertyValidator.checkRequiredItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemCreateEntry(itemId, itemTypeId.get(), properties, Map.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(m.refId(), itemId, MutationOperation.CREATE));
     }
@@ -272,7 +271,6 @@ public class MutationRequestProcessor {
         // diff in isolation, so a mutation that never mentions the property at all still has to
         // fail if the item would still be missing it afterward.
         propertyValidator.checkRequiredItemPropertiesOnUpdate(itemTypeId.get(), m.itemId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemUpdateEntry(m.itemId(), properties, Map.of(), Set.of(), Set.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.UPDATE));
     }
@@ -317,7 +315,6 @@ public class MutationRequestProcessor {
         propertyValidator.checkCanWriteLinkProperties(principal, List.of(endpointA.itemId(), endpointB.itemId()), linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         propertyValidator.checkRequiredLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
         state.linkResults.add(new LinkMutationResult(linkId, MutationOperation.CREATE));
     }
@@ -333,7 +330,6 @@ public class MutationRequestProcessor {
         propertyValidator.checkCanWriteLinkProperties(principal, endpointItemIds, linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         propertyValidator.checkRequiredLinkPropertiesOnUpdate(linkTypeId.get(), m.linkId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedLinkProperties(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
