@@ -1,0 +1,280 @@
+package org.ntrloc.graph.db.partition.authorization.repository;
+
+import org.ntrloc.graph.db.partition.authorization.repository.Role.Assignment;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+// The Role Store: roles (authorization_role and its child tables) and their assignments
+// (docs/ntrloc-roles-plan.md A.1). A role is written and read whole; replacing one rewrites its children.
+// Reads through RoleStoreReader, writes through RoleStoreWriter.
+@Component
+public class RoleStore implements RoleStoreReader, RoleStoreWriter {
+
+    private static final String ROLE_ID = "roleId";
+
+    private final JdbcClient jdbcClient;
+
+    public RoleStore(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    // --- Writing ---
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Role createRole(Role role) {
+        UUID id = jdbcClient.sql("""
+                INSERT INTO authorization_role (item_type_id, name, description, kind, can_delete)
+                VALUES (:itemTypeId, :name, :description, :kind, :canDelete) RETURNING id
+                """)
+                .param("itemTypeId", role.itemTypeId()).param("name", role.name())
+                .param("description", role.description()).param("kind", role.kind().name())
+                .param("canDelete", role.canDelete())
+                .query(UUID.class).single();
+        insertChildren(id, role);
+        return role.withId(id);
+    }
+
+    // The item type and kind are fixed at creation: what a role's rows mean depends on both.
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean replaceRole(Role role) {
+        int updated = jdbcClient.sql("""
+                UPDATE authorization_role SET name = :name, description = :description, can_delete = :canDelete
+                WHERE id = :id
+                """)
+                .param("id", role.id()).param("name", role.name()).param("description", role.description())
+                .param("canDelete", role.canDelete())
+                .update();
+        if (updated == 0) return false;
+        deleteChildren(role.id());
+        insertChildren(role.id(), role);
+        return true;
+    }
+
+    @Override
+    public boolean deleteRole(UUID id) {
+        return jdbcClient.sql("DELETE FROM authorization_role WHERE id = :id").param("id", id).update() > 0;
+    }
+
+    @Override
+    public boolean addAssignment(Assignment assignment) {
+        return jdbcClient.sql("""
+                INSERT INTO authorization_role_assignment (role_id, principal_type, principal_id)
+                VALUES (:roleId, :principalType, :principalId) ON CONFLICT DO NOTHING
+                """)
+                .param(ROLE_ID, assignment.roleId()).param("principalType", assignment.principalType())
+                .param("principalId", assignment.principalId())
+                .update() > 0;
+    }
+
+    @Override
+    public boolean removeAssignment(Assignment assignment) {
+        return jdbcClient.sql("""
+                DELETE FROM authorization_role_assignment
+                WHERE role_id = :roleId AND principal_type = :principalType AND principal_id = :principalId
+                """)
+                .param(ROLE_ID, assignment.roleId()).param("principalType", assignment.principalType())
+                .param("principalId", assignment.principalId())
+                .update() > 0;
+    }
+
+    // Links (and with them their categories and properties) and the role's own properties cascade from
+    // these deletes; allowed values cascade from the properties.
+    private void deleteChildren(UUID roleId) {
+        for (String table : List.of("authorization_role_category", "authorization_role_link", "authorization_role_property",
+                "authorization_role_transition", "authorization_role_state_machine_start")) {
+            jdbcClient.sql("DELETE FROM " + table + " WHERE role_id = :roleId").param(ROLE_ID, roleId).update();
+        }
+    }
+
+    private void insertChildren(UUID roleId, Role role) {
+        for (UUID category : role.categoryIds()) {
+            jdbcClient.sql("INSERT INTO authorization_role_category (role_id, category_id) VALUES (:roleId, :categoryId)")
+                    .param(ROLE_ID, roleId).param("categoryId", category).update();
+        }
+        for (PropertyCover property : role.properties()) {
+            insertProperty(roleId, null, property);
+        }
+        for (LinkCover link : role.links()) {
+            UUID linkId = jdbcClient.sql("""
+                    INSERT INTO authorization_role_link (role_id, perspective_id, can_add, can_remove)
+                    VALUES (:roleId, :perspectiveId, :canAdd, :canRemove) RETURNING id
+                    """)
+                    .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
+                    .param("canAdd", link.canAdd()).param("canRemove", link.canRemove())
+                    .query(UUID.class).single();
+            for (UUID category : link.farCategoryIds()) {
+                jdbcClient.sql("INSERT INTO authorization_role_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
+                        .param("linkId", linkId).param("categoryId", category).update();
+            }
+            for (PropertyCover property : link.properties()) {
+                insertProperty(null, linkId, property);
+            }
+        }
+        for (UUID transition : role.transitionIds()) {
+            jdbcClient.sql("INSERT INTO authorization_role_transition (role_id, transition_id) VALUES (:roleId, :id)")
+                    .param(ROLE_ID, roleId).param("id", transition).update();
+        }
+        for (UUID stateMachine : role.stateMachineStartIds()) {
+            jdbcClient.sql("INSERT INTO authorization_role_state_machine_start (role_id, state_machine_id) VALUES (:roleId, :id)")
+                    .param(ROLE_ID, roleId).param("id", stateMachine).update();
+        }
+    }
+
+    private void insertProperty(UUID roleId, UUID roleLinkId, PropertyCover property) {
+        UUID id = jdbcClient.sql("""
+                INSERT INTO authorization_role_property (role_id, role_link_id, property_id, property_group_id, prefill)
+                VALUES (:roleId, :roleLinkId, :propertyId, :propertyGroupId, CAST(:prefill AS jsonb)) RETURNING id
+                """)
+                .param(ROLE_ID, roleId).param("roleLinkId", roleLinkId)
+                .param("propertyId", property.propertyId()).param("propertyGroupId", property.propertyGroupId())
+                .param("prefill", property.prefillJson())
+                .query(UUID.class).single();
+        for (String value : property.allowedValues()) {
+            jdbcClient.sql("INSERT INTO authorization_role_allowed_value (role_property_id, value) VALUES (:id, :value)")
+                    .param("id", id).param("value", value).update();
+        }
+    }
+
+    // --- Reading ---
+
+    @Override
+    public Optional<Role> findRole(UUID id) {
+        return loadRoles(" WHERE r.id = :value", id).stream().findFirst();
+    }
+
+    @Override
+    public List<Role> getRolesForItemType(UUID itemTypeId) {
+        return loadRoles(" WHERE r.item_type_id = :value", itemTypeId);
+    }
+
+    @Override
+    public List<Role> getAllRoles() {
+        return loadRoles("", null);
+    }
+
+    @Override
+    public List<Assignment> getAssignments(UUID roleId) {
+        return jdbcClient.sql("""
+                SELECT role_id, principal_type, principal_id FROM authorization_role_assignment
+                WHERE role_id = :roleId ORDER BY principal_type, principal_id
+                """)
+                .param(ROLE_ID, roleId)
+                .query((rs, _) -> new Assignment(rs.getObject("role_id", UUID.class), rs.getString("principal_type"),
+                        rs.getObject("principal_id", UUID.class)))
+                .list();
+    }
+
+    @Override
+    public List<Assignment> getAllAssignments() {
+        return jdbcClient.sql("SELECT role_id, principal_type, principal_id FROM authorization_role_assignment")
+                .query((rs, _) -> new Assignment(rs.getObject("role_id", UUID.class), rs.getString("principal_type"),
+                        rs.getObject("principal_id", UUID.class)))
+                .list();
+    }
+
+    private record Header(UUID id, UUID itemTypeId, String name, String description, Role.Kind kind, boolean canDelete) {}
+
+    private record LinkRow(UUID id, UUID roleId, UUID perspectiveId, boolean canAdd, boolean canRemove) {}
+
+    private record PropertyRow(UUID id, UUID roleId, UUID roleLinkId, UUID propertyId, UUID propertyGroupId, String prefill) {}
+
+    // One query per table, each restricted to the selected roles by the same condition on authorization_role.
+    private List<Role> loadRoles(String where, UUID value) {
+        String roles = "SELECT r.id FROM authorization_role r" + where;
+
+        Map<UUID, Header> headers = new LinkedHashMap<>();
+        query("SELECT r.id, r.item_type_id, r.name, r.description, r.kind, r.can_delete FROM authorization_role r" + where
+                + " ORDER BY r.name", value, rs -> {
+            UUID id = rs.getObject("id", UUID.class);
+            headers.put(id, new Header(id, rs.getObject("item_type_id", UUID.class), rs.getString("name"),
+                    rs.getString("description"), Role.Kind.valueOf(rs.getString("kind")), rs.getBoolean("can_delete")));
+        });
+        if (headers.isEmpty()) return List.of();
+
+        Map<UUID, Set<UUID>> categories = new HashMap<>();
+        query("SELECT role_id, category_id FROM authorization_role_category WHERE role_id IN (" + roles + ")", value,
+                rs -> add(categories, rs.getObject("role_id", UUID.class), rs.getObject("category_id", UUID.class)));
+
+        Map<UUID, Set<UUID>> transitions = new HashMap<>();
+        query("SELECT role_id, transition_id FROM authorization_role_transition WHERE role_id IN (" + roles + ")", value,
+                rs -> add(transitions, rs.getObject("role_id", UUID.class), rs.getObject("transition_id", UUID.class)));
+
+        Map<UUID, Set<UUID>> starts = new HashMap<>();
+        query("SELECT role_id, state_machine_id FROM authorization_role_state_machine_start WHERE role_id IN (" + roles + ")", value,
+                rs -> add(starts, rs.getObject("role_id", UUID.class), rs.getObject("state_machine_id", UUID.class)));
+
+        List<LinkRow> links = new ArrayList<>();
+        query("SELECT id, role_id, perspective_id, can_add, can_remove FROM authorization_role_link WHERE role_id IN (" + roles
+                + ") ORDER BY id", value, rs -> links.add(new LinkRow(rs.getObject("id", UUID.class), rs.getObject("role_id", UUID.class),
+                rs.getObject("perspective_id", UUID.class), rs.getBoolean("can_add"), rs.getBoolean("can_remove"))));
+        String linkIds = "SELECT l.id FROM authorization_role_link l WHERE l.role_id IN (" + roles + ")";
+
+        Map<UUID, Set<UUID>> farCategories = new HashMap<>();
+        query("SELECT role_link_id, category_id FROM authorization_role_link_category WHERE role_link_id IN (" + linkIds + ")", value,
+                rs -> add(farCategories, rs.getObject("role_link_id", UUID.class), rs.getObject("category_id", UUID.class)));
+
+        List<PropertyRow> properties = new ArrayList<>();
+        query("SELECT id, role_id, role_link_id, property_id, property_group_id, prefill::text AS prefill FROM authorization_role_property"
+                + " WHERE role_id IN (" + roles + ") OR role_link_id IN (" + linkIds + ") ORDER BY id", value,
+                rs -> properties.add(new PropertyRow(rs.getObject("id", UUID.class), rs.getObject("role_id", UUID.class),
+                        rs.getObject("role_link_id", UUID.class), rs.getObject("property_id", UUID.class),
+                        rs.getObject("property_group_id", UUID.class), rs.getString("prefill"))));
+
+        Map<UUID, Set<String>> allowedValues = new HashMap<>();
+        query("SELECT v.role_property_id, v.value FROM authorization_role_allowed_value v JOIN authorization_role_property p"
+                + " ON p.id = v.role_property_id WHERE p.role_id IN (" + roles + ") OR p.role_link_id IN (" + linkIds + ")", value,
+                rs -> allowedValues.computeIfAbsent(rs.getObject("role_property_id", UUID.class), _ -> new HashSet<>())
+                        .add(rs.getString("value")));
+
+        Map<UUID, List<PropertyCover>> propertiesByRole = new HashMap<>();
+        Map<UUID, List<PropertyCover>> propertiesByLink = new HashMap<>();
+        for (PropertyRow row : properties) {
+            PropertyCover cover = new PropertyCover(row.propertyId(), row.propertyGroupId(),
+                    allowedValues.getOrDefault(row.id(), Set.of()), row.prefill());
+            if (row.roleId() != null) propertiesByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(cover);
+            else propertiesByLink.computeIfAbsent(row.roleLinkId(), _ -> new ArrayList<>()).add(cover);
+        }
+
+        Map<UUID, List<LinkCover>> linksByRole = new HashMap<>();
+        for (LinkRow row : links) {
+            linksByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(new LinkCover(row.perspectiveId(), row.canAdd(),
+                    row.canRemove(), farCategories.getOrDefault(row.id(), Set.of()), propertiesByLink.getOrDefault(row.id(), List.of())));
+        }
+
+        List<Role> result = new ArrayList<>(headers.size());
+        for (Header h : headers.values()) {
+            result.add(new Role(h.id(), h.itemTypeId(), h.name(), h.description(), h.kind(), h.canDelete(),
+                    categories.getOrDefault(h.id(), Set.of()), propertiesByRole.getOrDefault(h.id(), List.of()),
+                    linksByRole.getOrDefault(h.id(), List.of()), transitions.getOrDefault(h.id(), Set.of()),
+                    starts.getOrDefault(h.id(), Set.of())));
+        }
+        return result;
+    }
+
+    private void query(String sql, UUID value, RowCallbackHandler handler) {
+        JdbcClient.StatementSpec spec = jdbcClient.sql(sql);
+        if (sql.contains(":value")) spec = spec.param("value", value);
+        spec.query(handler);
+    }
+
+    private static <K, V> void add(Map<K, Set<V>> map, K key, V value) {
+        map.computeIfAbsent(key, _ -> new HashSet<>()).add(value);
+    }
+}

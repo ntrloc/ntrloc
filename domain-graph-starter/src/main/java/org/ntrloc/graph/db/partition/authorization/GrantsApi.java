@@ -1,7 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
@@ -47,17 +47,17 @@ public class GrantsApi {
     public record ItemTypeTarget(UUID id, String name, List<Named> properties, List<PerspectiveTarget> perspectives,
                                  List<StateMachineTarget> stateMachines) {}
 
-    public record MarkerTarget(UUID id, String name, String description, String scopeKind, UUID scopeId) {}
+    public record CategoryTarget(UUID id, String name, String description, String scopeKind, UUID scopeId) {}
 
-    public record GrantTargets(List<ItemTypeTarget> itemTypes, List<MarkerTarget> markers) {}
+    public record GrantTargets(List<ItemTypeTarget> itemTypes, List<CategoryTarget> categories) {}
 
-    private final MarkerStoreReader markerReader;
+    private final CategoryStoreReader categoryReader;
     private final SchemaService schemaService;
     private final UserStore userStore;
     private final UserGroupStore userGroupStore;
 
-    public GrantsApi(MarkerStoreReader markerReader, SchemaService schemaService, UserStore userStore, UserGroupStore userGroupStore) {
-        this.markerReader = markerReader;
+    public GrantsApi(CategoryStoreReader categoryReader, SchemaService schemaService, UserStore userStore, UserGroupStore userGroupStore) {
+        this.categoryReader = categoryReader;
         this.schemaService = schemaService;
         this.userStore = userStore;
         this.userGroupStore = userGroupStore;
@@ -86,11 +86,11 @@ public class GrantsApi {
                 .map(item -> itemTypeTarget(item, linksById))
                 .sorted(Comparator.comparing(ItemTypeTarget::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        var markers = markerReader.getAllMarkers().stream()
-                .map(m -> new MarkerTarget(m.id(), m.name(), m.description(), m.scopeKind(), m.scopeId()))
-                .sorted(Comparator.comparing(MarkerTarget::name, String.CASE_INSENSITIVE_ORDER))
+        var categories = categoryReader.getAllCategories().stream()
+                .map(m -> new CategoryTarget(m.id(), m.name(), m.description(), m.scopeKind(), m.scopeId()))
+                .sorted(Comparator.comparing(CategoryTarget::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        return new GrantTargets(itemTypes, markers);
+        return new GrantTargets(itemTypes, categories);
     }
 
     /**
@@ -125,7 +125,7 @@ public class GrantsApi {
         if (Permission.ITEM_TYPE.equals(p.kind())) {
             return targets.itemTypes().stream().anyMatch(t -> t.id().equals(p.itemTypeId()));
         }
-        if (targets.markers().stream().noneMatch(m -> m.id().equals(p.markerId()))) return false;
+        if (targets.categories().stream().noneMatch(m -> m.id().equals(p.categoryId()))) return false;
         var itemTypes = targets.itemTypes().stream();
         return switch (p.area()) {
             case Permission.AREA_ITEM -> true;

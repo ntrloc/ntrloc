@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 class PipelineTest {
 
     @Test
-    void constructsASimpleGatedAddMarkersPipeline() {
+    void constructsASimpleGatedAddCategoriesPipeline() {
         UUID conditionId = UUID.randomUUID();
         Condition embargoed = new Condition(conditionId, new Self(), new IsTruePredicate(null));
 
@@ -22,7 +22,7 @@ class PipelineTest {
         UUID addId = UUID.randomUUID();
         UUID endId = UUID.randomUUID();
         Start start = new Start(startId);
-        AddMarkers add = new AddMarkers(addId, Gate.of(conditionId), List.of(UUID.randomUUID()));
+        AddCategories add = new AddCategories(addId, Gate.of(conditionId), List.of(UUID.randomUUID()));
         End end = new End(endId);
 
         Pipeline pipeline = new Pipeline(
@@ -40,7 +40,7 @@ class PipelineTest {
     void rejectsAGateReferencingAnUnknownSignalPin() {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        AddMarkers danglingGate = new AddMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        AddCategories danglingGate = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
 
         assertThatIllegalArgumentException().isThrownBy(() ->
                 new Pipeline(UUID.randomUUID(), List.of(), List.of(danglingGate), start, end, List.of()));
@@ -70,7 +70,7 @@ class PipelineTest {
     void rejectsASelectRowGateReferencingAnUnknownSignalPin() {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        AddMarkers danglingRow = new AddMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        AddCategories danglingRow = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), null, List.of(danglingRow));
 
         assertThatIllegalArgumentException().isThrownBy(() ->
@@ -82,7 +82,7 @@ class PipelineTest {
         // Nothing routes to a row from outside (see Select's own comment -- it's fed internally), but
         // something downstream absolutely can route *from* one, same as any other carrier block's id.
         Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
-        AddMarkers natureRow = new AddMarkers(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), null, List.of(natureRow));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());

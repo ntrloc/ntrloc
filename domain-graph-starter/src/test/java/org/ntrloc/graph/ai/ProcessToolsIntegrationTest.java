@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 // zero tests existed for any of the four MCP tool services before Part C/D of
 // docs/ntrloc-principal-enforcement-plan.md. Covers only the floor Part D actually added
 // (reject an unresolvable caller) via listProcesses, one representative method -- not the
-// separate, still-open gap (task operations bypassing ntrloc's own marker/permission system
+// separate, still-open gap (task operations bypassing ntrloc's own category/permission system
 // entirely) that ProcessTools's own class comment flags as deliberately out of scope here.
 class ProcessToolsIntegrationTest extends AbstractIntegrationTest {
 

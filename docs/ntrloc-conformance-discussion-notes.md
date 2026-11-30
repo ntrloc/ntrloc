@@ -8279,3 +8279,14 @@ changeset/sandbox work?
 permissions). **User (2026-11-30):** it will need to come back. It was removed because its existence
 didn't seem justified at the time; the justification returned with this design (deprecated = can't set
 on create, frozen on update, readable until removal — a schema-evolution state, not a permission).
+
+## 48. "Marker" → "category" everywhere (user, 2026-11-30)
+
+**User:** go all the way to "category", not for end users but for long-term maintainability and
+consistent terminology. Supersedes §38's "category is conceptual, marker is mechanical" as a *naming*
+rule (the concepts are unchanged: categories are still principal-independent, stored, never read by
+other category decisions).
+
+**Size (measured):** ~190 source files and ~5,100 occurrences across Java, SQL, the React UI and config;
+~40 files named after markers; ~40 more in the legacy `/admin` UI. Unrelated uses must survive (SVG
+`<marker>` arrowheads in diagrams).

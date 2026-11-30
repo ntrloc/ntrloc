@@ -6,9 +6,9 @@ import './PermissionsTab.css'
 
 const has = (sources) => sources.direct || sources.groups.length > 0
 
-// Everything a marker grant covers, for one marker: each entry is a labelled set of permissions.
-function markerAreas(itemType, markerId) {
-  const m = (area, targetId, op) => ({ kind: 'marker', markerId, area, targetId, op })
+// Everything a category grant covers, for one category: each entry is a labelled set of permissions.
+function categoryAreas(itemType, categoryId) {
+  const m = (area, targetId, op) => ({ kind: 'category', categoryId, area, targetId, op })
   const areas = [{ title: 'Items', rows: [{ permissions: [['Read', m('item', null, 'read')], ['Delete', m('item', null, 'delete')]] }] }]
   if (itemType.properties.length > 0) {
     areas.push({
@@ -28,7 +28,7 @@ function markerAreas(itemType, markerId) {
       })),
     })
   }
-  // A link property is granted once per marker, whichever perspective reaches the link.
+  // A link property is granted once per category, whichever perspective reaches the link.
   const linkProperties = new Map()
   for (const lp of itemType.perspectives) {
     for (const prop of lp.properties ?? []) if (!linkProperties.has(prop.id)) linkProperties.set(prop.id, `${lp.name} · ${prop.name}`)
@@ -54,8 +54,8 @@ function markerAreas(itemType, markerId) {
 // Areas summarised by how many of their rows grant anything.
 const COUNTED_AREAS = { Properties: ['property', 'properties'], Links: ['link', 'links'], 'Link properties': ['link property', 'link properties'] }
 
-// A marker's one-line summary of what's granted, so a closed row still says something useful.
-function markerSummary(areas, sourcesOf) {
+// A category's one-line summary of what's granted, so a closed row still says something useful.
+function categorySummary(areas, sourcesOf) {
   const parts = []
   for (const area of areas) {
     const granted = area.rows.flatMap((row) => row.permissions.filter(([, p]) => has(sourcesOf(p))).map(([label]) => label))
@@ -70,25 +70,25 @@ function markerSummary(areas, sourcesOf) {
   return parts.length > 0 ? parts.join(' · ') : 'No access'
 }
 
-function MarkerRow({ marker, itemType, vm, editable }) {
-  const areas = markerAreas(itemType, marker.id)
-  const open = vm.expandedMarkerId === marker.id
-  const summary = markerSummary(areas, vm.sourcesOf)
+function CategoryRow({ category, itemType, vm, editable }) {
+  const areas = categoryAreas(itemType, category.id)
+  const open = vm.expandedCategoryId === category.id
+  const summary = categorySummary(areas, vm.sourcesOf)
   return (
-    <li className="permissions-marker" data-open={open || undefined}>
-      <button type="button" className="permissions-marker-toggle" aria-expanded={open} onClick={() => vm.toggleMarker(marker.id)}>
+    <li className="permissions-category" data-open={open || undefined}>
+      <button type="button" className="permissions-category-toggle" aria-expanded={open} onClick={() => vm.toggleCategory(category.id)}>
         <TriangleIcon expanded={open} />
         {/* The dot sits inside the name's fixed-width column, so it follows the last word. */}
-        <span className="permissions-marker-name">
-          {marker.name}
-          {vm.markerMark(marker.id) && <ModifiedDot kind={vm.markerMark(marker.id)} />}
+        <span className="permissions-category-name">
+          {category.name}
+          {vm.categoryMark(category.id) && <ModifiedDot kind={vm.categoryMark(category.id)} />}
         </span>
         <span className="permissions-summary" data-empty={summary === 'No access' || undefined}>
           {summary}
         </span>
       </button>
       {open && (
-        <permissions-marker-body>
+        <permissions-category-body>
           {areas.map((area) => (
             <permissions-area key={area.title}>
               <h4>{area.title}</h4>
@@ -111,22 +111,22 @@ function MarkerRow({ marker, itemType, vm, editable }) {
               ))}
             </permissions-area>
           ))}
-        </permissions-marker-body>
+        </permissions-category-body>
       )}
     </li>
   )
 }
 
-function ItemTypeCard({ itemType, markers, vm, editable }) {
+function ItemTypeCard({ itemType, categories, vm, editable }) {
   const typePermissions = [
     { label: 'Read', permission: { kind: 'itemType', itemTypeId: itemType.id, op: 'read' } },
     { label: 'Create', permission: { kind: 'itemType', itemTypeId: itemType.id, op: 'create' } },
   ]
   const granted = typePermissions.filter((t) => has(vm.sourcesOf(t.permission))).map((t) => t.label)
-  const markerAccess = markers.filter((mk) => markerSummary(markerAreas(itemType, mk.id), vm.sourcesOf) !== 'No access').length
-  const hasAny = granted.length > 0 || markerAccess > 0
+  const categoryAccess = categories.filter((mk) => categorySummary(categoryAreas(itemType, mk.id), vm.sourcesOf) !== 'No access').length
+  const hasAny = granted.length > 0 || categoryAccess > 0
   const summary = hasAny
-    ? [granted.length > 0 ? granted.join(' & ') : null, markerAccess > 0 ? `${markerAccess} of ${markers.length} markers` : null]
+    ? [granted.length > 0 ? granted.join(' & ') : null, categoryAccess > 0 ? `${categoryAccess} of ${categories.length} categories` : null]
         .filter(Boolean)
         .join(' · ')
     : 'No access'
@@ -136,7 +136,7 @@ function ItemTypeCard({ itemType, markers, vm, editable }) {
       title={itemType.name}
       expanded={vm.itemTypeOpen(itemType.id, hasAny)}
       onToggle={() => vm.toggleItemType(itemType.id, hasAny)}
-      mark={vm.itemTypeMark(itemType.id, markers)}
+      mark={vm.itemTypeMark(itemType.id, categories)}
       actions={<span className="permissions-summary" data-empty={!hasAny || undefined}>{summary}</span>}
     >
       <permissions-type-row>
@@ -154,12 +154,12 @@ function ItemTypeCard({ itemType, markers, vm, editable }) {
           ))}
         </permissions-pills>
       </permissions-type-row>
-      {markers.length > 0 && (
+      {categories.length > 0 && (
         <>
-          <h4 className="permissions-markers-title">Items with these markers</h4>
-          <ul className="permissions-markers">
-            {markers.map((marker) => (
-              <MarkerRow key={marker.id} marker={marker} itemType={itemType} vm={vm} editable={editable} />
+          <h4 className="permissions-categories-title">Items with these categories</h4>
+          <ul className="permissions-categories">
+            {categories.map((category) => (
+              <CategoryRow key={category.id} category={category} itemType={itemType} vm={vm} editable={editable} />
             ))}
           </ul>
         </>
@@ -194,7 +194,7 @@ function PermissionsTab({ principal, inheritedFrom, adminNote, editable = true }
           <ItemTypeCard
             key={itemType.id}
             itemType={itemType}
-            markers={vm.targets.markers.filter((mk) => mk.scopeId === itemType.id)}
+            categories={vm.targets.categories.filter((mk) => mk.scopeId === itemType.id)}
             vm={vm}
             editable={editable}
           />

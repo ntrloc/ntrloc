@@ -32,13 +32,13 @@ public record RegisterRows(List<ItemRow> items, @Nullable Counts counts,
      *
      * @param properties          raw property values by property id (binary properties are not here; see binaryIdsByProperty)
      * @param currentStateIds     current state id by state machine id, for each machine the item is in
-     * @param markerIds           the markers the item carries
+     * @param categoryIds           the categories the item carries
      * @param binaryIdsByProperty the binary attached under each binary property that has one
      * @param linksByPerspective  the selected, visible links from this item, by the perspective followed
      */
     public record ItemRow(UUID registerItemId, UUID itemId, UUID itemTypeId,
                           Map<UUID, Object> properties, Map<UUID, UUID> currentStateIds, Audit audit,
-                          Set<UUID> markerIds, Map<UUID, UUID> binaryIdsByProperty, Map<UUID, List<LinkRow>> linksByPerspective) {}
+                          Set<UUID> categoryIds, Map<UUID, UUID> binaryIdsByProperty, Map<UUID, List<LinkRow>> linksByPerspective) {}
 
     /** One committed link, as seen from its source item. */
     public record LinkRow(UUID linkId, UUID registerLinkId, UUID linkTypeId, UUID perspectiveId,

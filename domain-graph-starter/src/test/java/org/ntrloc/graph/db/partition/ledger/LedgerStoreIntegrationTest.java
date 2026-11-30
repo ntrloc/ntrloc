@@ -106,13 +106,13 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void itemUpdateEntry_roundTripsManuallyAppliedMarkerAttributionThroughTheLedger() {
-        // Same proof for the other MarkerAttribution variant -- both have to survive the same
+    void itemUpdateEntry_roundTripsManuallyAppliedCategoryAttributionThroughTheLedger() {
+        // Same proof for the other CategoryAttribution variant -- both have to survive the same
         // polymorphic discriminator, not just whichever one happens to be exercised elsewhere.
         UUID itemId = UUID.randomUUID();
-        UUID markerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
         UUID txn = UUID.randomUUID();
-        ManuallyAppliedMarker attributed = new ManuallyAppliedMarker(markerId, actor, "flagged by pre-production naming rule");
+        ManuallyAppliedCategory attributed = new ManuallyAppliedCategory(categoryId, actor, "flagged by pre-production naming rule");
 
         ledgerStore.append(List.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), Set.of(attributed), Set.of())), txn, actor, OffsetDateTime.now());
         ledgerStore.commit(txn, UUID.randomUUID());
@@ -123,13 +123,13 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void itemUpdateEntry_roundTripsPipelineAppliedMarkerAttributionThroughTheLedger() {
-        // Same proof for the marker decision pipeline's own MarkerAttribution variant.
+    void itemUpdateEntry_roundTripsPipelineAppliedCategoryAttributionThroughTheLedger() {
+        // Same proof for the category decision pipeline's own CategoryAttribution variant.
         UUID itemId = UUID.randomUUID();
-        UUID markerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
         UUID pipelineId = UUID.randomUUID();
         UUID txn = UUID.randomUUID();
-        PipelineAppliedMarker attributed = new PipelineAppliedMarker(markerId, pipelineId);
+        PipelineAppliedCategory attributed = new PipelineAppliedCategory(categoryId, pipelineId);
 
         ledgerStore.append(List.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), Set.of(attributed), Set.of())), txn, actor, OffsetDateTime.now());
         ledgerStore.commit(txn, UUID.randomUUID());

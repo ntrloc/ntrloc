@@ -9,7 +9,7 @@ import java.util.UUID;
 // carrier-out address), and inputPinIds are the CarrierBlock ids it feeds (each used as a carrier-in
 // address). Fan-out (one source, many targets) and fan-in (several sources feeding one target, which
 // is just implicit carrier merge) both fall out of this for free -- no combining node needed for
-// either. Signal wiring (AddMarkers.gate, Filter.signal, etc.) never goes through Route: a signal
+// either. Signal wiring (AddCategories.gate, Filter.signal, etc.) never goes through Route: a signal
 // gate is a direct UUID reference to a Condition's own pin id (whether standalone or nested inside a
 // ConditionGroup), resolved by pull, not by a pushed route.
 public record Route(UUID outputPinId, List<UUID> inputPinIds) {

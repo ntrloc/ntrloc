@@ -2,9 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { fetchPipelineForItemType, updatePipeline as updatePipelineRequest } from '../delegate/PipelineDelegate'
 
 // Keyed by itemTypeId, not a flat list -- an item type has at most one pipeline (see
-// MarkerDecisionPipelineStore's own comment), so "the pipeline for this item type" is the only
+// CategoryDecisionPipelineStore's own comment), so "the pipeline for this item type" is the only
 // shape this model needs, fetched on demand per type rather than eagerly loading every pipeline in
-// the system up front the way MarkerModel loads every marker. Each cache entry is
+// the system up front the way CategoryModel loads every category. Each cache entry is
 // { status: 'loading' | 'ready' | 'error', pipeline: PipelineView | null }.
 
 let cache = import.meta.hot?.data?.cache ?? new Map()
@@ -34,7 +34,7 @@ function load(itemTypeId) {
     })
 }
 
-// Same Vite-HMR hand-off as MarkerModel's own dispose handler -- see that file's comment.
+// Same Vite-HMR hand-off as CategoryModel's own dispose handler -- see that file's comment.
 if (import.meta.hot) {
   import.meta.hot.dispose((data) => {
     data.cache = cache
@@ -48,7 +48,7 @@ export function usePipelineForItemType(itemTypeId) {
   }, [itemTypeId])
 
   // The diagram editor's save: the pipeline as edited and its layout, `enabled` carried through
-  // unchanged. Mutates the cache from the response directly, same as MarkerModel's own create/update
+  // unchanged. Mutates the cache from the response directly, same as CategoryModel's own create/update
   // do, rather than refetching.
   async function savePipeline({ pipeline, layout }) {
     const current = cache.get(itemTypeId)?.pipeline

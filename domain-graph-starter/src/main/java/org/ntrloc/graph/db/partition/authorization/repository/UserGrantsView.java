@@ -12,24 +12,24 @@ import java.util.function.Supplier;
 // item:read semi-join) or apply them in bulk to a page of items. See docs/ntrloc-acl-design-notes.md
 // "Request-scoped permission context".
 //
-// Markers apply to items only, so each marker-scoped question takes the markers on the item concerned
+// Categories apply to items only, so each category-scoped question takes the categories on the item concerned
 // (for a link, its source item) as a lookup, made only when the answer depends on them: never for an
 // admin. An admin's view allows everything and its sets are empty: check isAdmin() before reading them.
 public record UserGrantsView(
         boolean isAdmin,
         Set<UUID> readableItemTypeIds,
         Set<UUID> creatableItemTypeIds,
-        Set<UUID> grantedItemReadMarkerIds,
-        Set<UUID> itemDeleteGrantedMarkerIds,
-        Map<UUID, Set<UUID>> propertyReadGrantsByMarker,
-        Map<UUID, Set<UUID>> propertyWriteGrantsByMarker,
-        Map<UUID, Set<UUID>> linkPropertyReadGrantsByMarker,
-        Map<UUID, Set<UUID>> linkPropertyWriteGrantsByMarker,
-        Map<UUID, Set<UUID>> linkPerspectiveCreateGrantsByMarker,
-        Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByMarker,
-        Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByMarker,
-        Map<UUID, Set<UUID>> transitionExecuteGrantsByMarker,
-        Map<UUID, Set<UUID>> stateMachineStartGrantsByMarker
+        Set<UUID> grantedItemReadCategoryIds,
+        Set<UUID> itemDeleteGrantedCategoryIds,
+        Map<UUID, Set<UUID>> propertyReadGrantsByCategory,
+        Map<UUID, Set<UUID>> propertyWriteGrantsByCategory,
+        Map<UUID, Set<UUID>> linkPropertyReadGrantsByCategory,
+        Map<UUID, Set<UUID>> linkPropertyWriteGrantsByCategory,
+        Map<UUID, Set<UUID>> linkPerspectiveCreateGrantsByCategory,
+        Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByCategory,
+        Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByCategory,
+        Map<UUID, Set<UUID>> transitionExecuteGrantsByCategory,
+        Map<UUID, Set<UUID>> stateMachineStartGrantsByCategory
 ) {
     public static UserGrantsView forAdmin() {
         return new UserGrantsView(true, Set.of(), Set.of(), Set.of(), Set.of(),
@@ -45,42 +45,42 @@ public record UserGrantsView(
         return isAdmin || creatableItemTypeIds.contains(itemTypeId);
     }
 
-    /** Default deny: an item carrying no marker this user may read through is invisible. */
-    public boolean mayReadItem(Supplier<Set<UUID>> itemMarkerIds) {
-        return isAdmin || !Collections.disjoint(itemMarkerIds.get(), grantedItemReadMarkerIds);
+    /** Default deny: an item carrying no category this user may read through is invisible. */
+    public boolean mayReadItem(Supplier<Set<UUID>> itemCategoryIds) {
+        return isAdmin || !Collections.disjoint(itemCategoryIds.get(), grantedItemReadCategoryIds);
     }
 
-    public boolean mayDeleteItem(Supplier<Set<UUID>> itemMarkerIds) {
-        return isAdmin || !Collections.disjoint(itemMarkerIds.get(), itemDeleteGrantedMarkerIds);
+    public boolean mayDeleteItem(Supplier<Set<UUID>> itemCategoryIds) {
+        return isAdmin || !Collections.disjoint(itemCategoryIds.get(), itemDeleteGrantedCategoryIds);
     }
 
-    public boolean mayWriteProperty(Supplier<Set<UUID>> itemMarkerIds, UUID propertyId) {
-        return isAdmin || anyMarkerGrants(propertyWriteGrantsByMarker, itemMarkerIds.get(), propertyId);
+    public boolean mayWriteProperty(Supplier<Set<UUID>> itemCategoryIds, UUID propertyId) {
+        return isAdmin || anyCategoryGrants(propertyWriteGrantsByCategory, itemCategoryIds.get(), propertyId);
     }
 
-    public boolean mayWriteLinkProperty(Supplier<Set<UUID>> sourceMarkerIds, UUID propertyId) {
-        return isAdmin || anyMarkerGrants(linkPropertyWriteGrantsByMarker, sourceMarkerIds.get(), propertyId);
+    public boolean mayWriteLinkProperty(Supplier<Set<UUID>> sourceCategoryIds, UUID propertyId) {
+        return isAdmin || anyCategoryGrants(linkPropertyWriteGrantsByCategory, sourceCategoryIds.get(), propertyId);
     }
 
-    public boolean mayCreateLink(Supplier<Set<UUID>> sourceMarkerIds, UUID perspectiveId) {
-        return isAdmin || anyMarkerGrants(linkPerspectiveCreateGrantsByMarker, sourceMarkerIds.get(), perspectiveId);
+    public boolean mayCreateLink(Supplier<Set<UUID>> sourceCategoryIds, UUID perspectiveId) {
+        return isAdmin || anyCategoryGrants(linkPerspectiveCreateGrantsByCategory, sourceCategoryIds.get(), perspectiveId);
     }
 
-    public boolean mayDeleteLink(Supplier<Set<UUID>> sourceMarkerIds, UUID perspectiveId) {
-        return isAdmin || anyMarkerGrants(linkPerspectiveDeleteGrantsByMarker, sourceMarkerIds.get(), perspectiveId);
+    public boolean mayDeleteLink(Supplier<Set<UUID>> sourceCategoryIds, UUID perspectiveId) {
+        return isAdmin || anyCategoryGrants(linkPerspectiveDeleteGrantsByCategory, sourceCategoryIds.get(), perspectiveId);
     }
 
-    public boolean mayStartStateMachine(Supplier<Set<UUID>> itemMarkerIds, UUID stateMachineId) {
-        return isAdmin || anyMarkerGrants(stateMachineStartGrantsByMarker, itemMarkerIds.get(), stateMachineId);
+    public boolean mayStartStateMachine(Supplier<Set<UUID>> itemCategoryIds, UUID stateMachineId) {
+        return isAdmin || anyCategoryGrants(stateMachineStartGrantsByCategory, itemCategoryIds.get(), stateMachineId);
     }
 
-    public boolean mayExecuteTransition(Supplier<Set<UUID>> itemMarkerIds, UUID transitionId) {
-        return isAdmin || anyMarkerGrants(transitionExecuteGrantsByMarker, itemMarkerIds.get(), transitionId);
+    public boolean mayExecuteTransition(Supplier<Set<UUID>> itemCategoryIds, UUID transitionId) {
+        return isAdmin || anyCategoryGrants(transitionExecuteGrantsByCategory, itemCategoryIds.get(), transitionId);
     }
 
-    private static boolean anyMarkerGrants(Map<UUID, Set<UUID>> grantsByMarker, Set<UUID> itemMarkerIds, UUID targetId) {
-        for (UUID markerId : itemMarkerIds) {
-            if (grantsByMarker.getOrDefault(markerId, Set.of()).contains(targetId)) return true;
+    private static boolean anyCategoryGrants(Map<UUID, Set<UUID>> grantsByCategory, Set<UUID> itemCategoryIds, UUID targetId) {
+        for (UUID categoryId : itemCategoryIds) {
+            if (grantsByCategory.getOrDefault(categoryId, Set.of()).contains(targetId)) return true;
         }
         return false;
     }

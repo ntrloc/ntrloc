@@ -270,7 +270,7 @@ public class SchemaStore {
                 .single();
     }
 
-    // register_binary_property and every marker_grant_* row cascade on schema_property.id, so
+    // register_binary_property and every category_grant_* row cascade on schema_property.id, so
     // deleting the row here is all this needs.
     public void deleteProperty(UUID id) {
         jdbcClient.sql("DELETE FROM schema_property WHERE id = :id").param("id", id).update();

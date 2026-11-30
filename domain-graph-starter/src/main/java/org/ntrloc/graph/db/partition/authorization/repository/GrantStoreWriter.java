@@ -4,7 +4,7 @@ package org.ntrloc.graph.db.partition.authorization.repository;
 import java.util.Collection;
 import java.util.UUID;
 
-/** Writing the Grant Store: item-type grants and marker grants. See GrantStore. */
+/** Writing the Grant Store: item-type grants and category grants. See GrantStore. */
 public interface GrantStoreWriter {
     /** One permission on or off, keeping the principal's other permissions as they are. */
     void setPermission(String principalType, UUID principalId, Permission permission, boolean value);
@@ -15,28 +15,28 @@ public interface GrantStoreWriter {
 
     void deleteItemTypeGrant(UUID grantId);
 
-    UUID ensureMarkerGrant(UUID markerId, String principalType, UUID principalId);
+    UUID ensureCategoryGrant(UUID categoryId, String principalType, UUID principalId);
 
-    void setItemPermissions(UUID markerGrantId, boolean canRead, boolean canDelete);
+    void setItemPermissions(UUID categoryGrantId, boolean canRead, boolean canDelete);
 
-    void grantPropertyAccess(UUID markerGrantId, UUID propertyId, boolean canRead, boolean canWrite);
+    void grantPropertyAccess(UUID categoryGrantId, UUID propertyId, boolean canRead, boolean canWrite);
 
-    void grantLinkPropertyAccess(UUID markerGrantId, UUID propertyId, boolean canRead, boolean canWrite);
+    void grantLinkPropertyAccess(UUID categoryGrantId, UUID propertyId, boolean canRead, boolean canWrite);
 
-    void grantLinkPerspectiveAccess(UUID markerGrantId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete);
+    void grantLinkPerspectiveAccess(UUID categoryGrantId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete);
 
-    void grantTransitionExecute(UUID markerGrantId, UUID transitionId);
+    void grantTransitionExecute(UUID categoryGrantId, UUID transitionId);
 
-    void revokeTransitionExecute(UUID markerGrantId, UUID transitionId);
+    void revokeTransitionExecute(UUID categoryGrantId, UUID transitionId);
 
-    void grantStateMachineStart(UUID markerGrantId, UUID stateMachineId);
+    void grantStateMachineStart(UUID categoryGrantId, UUID stateMachineId);
 
-    void revokeStateMachineStart(UUID markerGrantId, UUID stateMachineId);
+    void revokeStateMachineStart(UUID categoryGrantId, UUID stateMachineId);
 
-    void deleteMarkerGrant(UUID markerGrantId);
+    void deleteCategoryGrant(UUID categoryGrantId);
 
-    /** Every grant made against this marker -- before the marker itself is deleted. */
-    void deleteGrantsForMarker(UUID markerId);
+    /** Every grant made against this category -- before the category itself is deleted. */
+    void deleteGrantsForCategory(UUID categoryId);
 
     /** Reloads this node's view: grant rows went by a database cascade (a schema element deleted). */
     void reloadAfterCascade();

@@ -639,7 +639,7 @@ class SchemaPage {
      * The property tree in reading order, for an item type's Properties card or a trait's Properties
      * tab: each property as its Name, Description, and Type; each group as "Group " and its path from
      * the top level, e.g. "Group publication > publisher"; and any "No properties yet." or "No
-     * matching properties." message. Anything inherited has its marker after its name, e.g.
+     * matching properties." message. Anything inherited has its category after its name, e.g.
      * "trackingCode (trait)".
      */
     List<List<String>> propertyRows() {
@@ -682,8 +682,8 @@ class SchemaPage {
         };
     }
 
-    private static String sourceSuffix(List<WebElement> marker) {
-        return marker.isEmpty() ? "" : " " + text(marker.getFirst());
+    private static String sourceSuffix(List<WebElement> category) {
+        return category.isEmpty() ? "" : " " + text(category.getFirst());
     }
 
     SchemaPage toggleGroup(String name) {

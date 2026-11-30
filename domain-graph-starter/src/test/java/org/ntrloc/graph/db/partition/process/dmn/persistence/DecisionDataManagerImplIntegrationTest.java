@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // actual production entry point for those two methods (DmnDecisionQuery.list()/.count()), and it
 // runs its own command internally so no executeCommand() wrapping is needed for those tests.
 //
-// decision_definition is a shared table with no per-row tenant/marker column to scope by (unlike
+// decision_definition is a shared table with no per-row tenant/category column to scope by (unlike
 // the register partition's item-property framework), so every test below gives its own rows a
 // randomly-generated key/name/deploymentId and filters on that -- never a shared literal value --
 // to stay isolated from whatever other test methods have left in the same singleton Postgres

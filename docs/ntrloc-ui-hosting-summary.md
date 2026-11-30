@@ -107,7 +107,7 @@ from Section 2, this reframes the risk model:
 
 - There is no "other tenant's data" to protect against within one process — a domain admin's
   script or hosted app can only affect their own domain's deployment.
-- A domain admin already holds comparably broad power (schema definition, security marker
+- A domain admin already holds comparably broad power (schema definition, security category
   assignment), so the *malicious actor* threat model mostly falls away for this audience.
 - **The practical risk that remains, specific to this stack**: `domain-graph-experimental` runs on
   a small, fixed WebFlux event-loop thread pool. A blocking or runaway script/render (a

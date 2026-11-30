@@ -22,7 +22,7 @@ function GroupOverviewTab(props) {
   const [adding, setAdding] = useState(false)
   const groupChanges = useGrantChanges().groups
   const reconcile = useGroupReconcile()
-  const names = { users: props.users, groups: props.allGroups, targets: { itemTypes: [], markers: [] } }
+  const names = { users: props.users, groups: props.allGroups, targets: { itemTypes: [], categories: [] } }
   const items = (field) => (
     <ReconcileItems
       reasons={groupChanges.reasonsFor(vm.group.id, field)}

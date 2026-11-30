@@ -50,7 +50,7 @@ public final class NtrlocPrincipal implements Principal, Serializable {
         return groupIds;
     }
 
-    /** Admins bypass marker authorization entirely -- not constrained by any policy. */
+    /** Admins bypass category authorization entirely -- not constrained by any policy. */
     public boolean isAdmin() {
         return isAdmin;
     }

@@ -620,7 +620,7 @@ export class SchemaEditorViewModel {
 
 // Every item type's (or every trait's) SchemaEditorViewModel, created on first use. One subscription
 // covers them all, and getDirtyIds gives the ones with unsaved changes (for the sidebar list's
-// marker).
+// category).
 //
 // Also the new ones not yet saved (drafts): each has a temporary id, starting with `draftPrefix`, and
 // starts out being edited. That id is the refId the server knows it by within the batch that creates

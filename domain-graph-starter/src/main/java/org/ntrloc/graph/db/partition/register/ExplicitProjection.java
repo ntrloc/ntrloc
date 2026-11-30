@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * A projection already resolved against the schema: every name is an id, every permission is a plain
- * marker condition, and every request error has already been raised. RegisterStore compiles it to SQL
+ * category condition, and every request error has already been raised. RegisterStore compiles it to SQL
  * against its own tables and trusts it as given. See docs/ntrloc-architecture-rationalization.md §5.1.
  *
  * @param itemTypeIds        the item types whose rows are read (exactly one, until cross-type queries move here)
@@ -64,18 +64,18 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
 
     /**
      * Which links the caller may see. All three conditions must hold: the link's source item carries a
-     * marker granting read on the perspective followed; the target's item type is readable; and the
-     * target carries a marker granting item read. Links failing any are left out, as if absent.
+     * category granting read on the perspective followed; the target's item type is readable; and the
+     * target carries a category granting item read. Links failing any are left out, as if absent.
      */
     public sealed interface LinkAccess {
         enum Unrestricted implements LinkAccess { INSTANCE }
 
-        record Granted(Map<UUID, Set<UUID>> readablePerspectiveIdsBySourceMarker, Set<UUID> readableTargetItemTypeIds,
-                       Set<UUID> targetItemReadMarkerIds) implements LinkAccess {
+        record Granted(Map<UUID, Set<UUID>> readablePerspectiveIdsBySourceCategory, Set<UUID> readableTargetItemTypeIds,
+                       Set<UUID> targetItemReadCategoryIds) implements LinkAccess {
             public Granted {
-                readablePerspectiveIdsBySourceMarker = Map.copyOf(readablePerspectiveIdsBySourceMarker);
+                readablePerspectiveIdsBySourceCategory = Map.copyOf(readablePerspectiveIdsBySourceCategory);
                 readableTargetItemTypeIds = Set.copyOf(readableTargetItemTypeIds);
-                targetItemReadMarkerIds = Set.copyOf(targetItemReadMarkerIds);
+                targetItemReadCategoryIds = Set.copyOf(targetItemReadCategoryIds);
             }
         }
     }
@@ -146,9 +146,9 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         /** No access condition: an admin, or a caller whose access was checked some other way. */
         enum Unrestricted implements Access { INSTANCE }
 
-        /** Only items carrying at least one of these markers. None means nothing is visible. */
-        record AnyMarker(Set<UUID> markerIds) implements Access {
-            public AnyMarker { markerIds = Set.copyOf(markerIds); }
+        /** Only items carrying at least one of these categories. None means nothing is visible. */
+        record AnyCategory(Set<UUID> categoryIds) implements Access {
+            public AnyCategory { categoryIds = Set.copyOf(categoryIds); }
         }
     }
 }

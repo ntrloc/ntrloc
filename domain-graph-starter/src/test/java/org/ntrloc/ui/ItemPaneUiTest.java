@@ -11,8 +11,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -51,10 +51,10 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
     private SchemaService schemaService;
 
     @Autowired
-    private MarkerStore markerStore;
+    private CategoryStore categoryStore;
 
     @Autowired
-    private ManualMarkerAssignmentService markerAssignmentService;
+    private ManualCategoryAssignmentService categoryAssignmentService;
 
     @Autowired
     private InternalPrincipalResolver principalResolver;
@@ -76,7 +76,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
 
         assertThat(item.title()).isEqualTo(GADGET_TYPE + ": " + name);
         // No state machine on this type, so there's no States tab at all.
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "Markers");
+        assertThat(item.tabs()).containsExactly("Properties", "Links", "Categories");
         assertThat(item.groupPaths()).containsExactly("dimensions");
         assertThat(item.value(null, "name")).isEqualTo(name);
         assertThat(item.value(null, "quantity")).isEqualTo("3");
@@ -177,25 +177,25 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
     }
 
     @Test
-    void saysSoWhenThereAreNoLinksOrMarkers() {
+    void saysSoWhenThereAreNoLinksOrCategories() {
         String name = createGadget().name();
         ItemPanePage item = openItem(name);
 
         assertThat(item.openTab("Links").tabText()).isEqualTo("No links.");
-        assertThat(item.openTab("Markers").tabText()).isEqualTo("No markers.");
+        assertThat(item.openTab("Categories").tabText()).isEqualTo("No categories.");
     }
 
     @Test
-    void showsAssignedMarkersOnTheMarkersTab() {
+    void showsAssignedCategoriesOnTheCategoriesTab() {
         Gadget gadget = createGadget();
-        String markerName = "ui-item-marker-" + UUID.randomUUID();
-        var marker = markerStore.createMarker(markerName, "UI test fixture", "ITEM_TYPE", gadgetType.id());
-        markerAssignmentService.addItemMarker(gadget.id(), marker.id(),
+        String categoryName = "ui-item-category-" + UUID.randomUUID();
+        var category = categoryStore.createCategory(categoryName, "UI test fixture", "ITEM_TYPE", gadgetType.id());
+        categoryAssignmentService.addItemCategory(gadget.id(), category.id(),
                 principalResolver.byId(admin.id()).orElseThrow(), "UI test");
 
-        ItemPanePage item = openItem(gadget.name()).openTab("Markers");
+        ItemPanePage item = openItem(gadget.name()).openTab("Categories");
 
-        assertThat(item.tabText()).isEqualTo(markerName);
+        assertThat(item.tabText()).isEqualTo(categoryName);
     }
 
     @Test
@@ -256,7 +256,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         SearchPanePage.openNew(driver).selectItemType(TICKET_TYPE).filter("name", "EQUALS", name).search().openResult(name);
         ItemPanePage item = ItemPanePage.titled(driver, TICKET_TYPE + ": " + name).awaitLoaded();
 
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "States", "Markers");
+        assertThat(item.tabs()).containsExactly("Properties", "Links", "States", "Categories");
         assertThat(item.openTab("States").states()).containsExactly(Map.entry("Workflow", "Open"));
     }
 

@@ -3,7 +3,7 @@ package org.ntrloc.graph.access;
 import java.util.UUID;
 
 // Replaces Signal. A condition is the pipeline's only mechanism for turning a fact, or combination of
-// facts, into a single boolean a decision step can act on -- see the marker decision pipeline design
+// facts, into a single boolean a decision step can act on -- see the category decision pipeline design
 // notes, "Conditions: reading facts". Always wraps exactly one predicate; its own output is a pure
 // passthrough of that predicate's result, never a separate computation.
 //

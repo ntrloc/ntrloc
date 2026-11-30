@@ -16,14 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-// The Grant Store: item-type grants, and marker grants with their child tables (docs/ntrloc-drafts-plan.md
+// The Grant Store: item-type grants, and category grants with their child tables (docs/ntrloc-drafts-plan.md
 // step 1.1). Reads through GrantStoreReader, writes through GrantStoreWriter.
 @Component
 public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     private static final String COL_ITEM_TYPE_ID = "item_type_id";
     private static final String COL_PERMISSION = "permission";
-    private static final String COL_MARKER_ID = "marker_id";
+    private static final String COL_CATEGORY_ID = "category_id";
     private static final String COL_PRINCIPAL_TYPE = "principal_type";
     private static final String COL_PRINCIPAL_ID = "principal_id";
     private static final String COL_PROPERTY_ID = "property_id";
@@ -34,8 +34,8 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private static final String PARAM_PRINCIPAL_TYPE = "principalType";
     private static final String PARAM_PRINCIPAL_ID = "principalId";
     private static final String PARAM_PERMISSION = "permission";
-    private static final String PARAM_MARKER_ID = "markerId";
-    private static final String PARAM_MARKER_GRANT_ID = "markerGrantId";
+    private static final String PARAM_CATEGORY_ID = "categoryId";
+    private static final String PARAM_CATEGORY_GRANT_ID = "categoryGrantId";
     private static final String PARAM_PROPERTY_ID = "propertyId";
     private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
     private static final String PARAM_CAN_READ = "canRead";
@@ -111,58 +111,58 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     @Override
-    public Set<UUID> getGrantedItemReadMarkerIds(UUID userId, Set<UUID> groupIds) {
-        return grants.get().itemReadMarkerIds(userId, groupIds);
+    public Set<UUID> getGrantedItemReadCategoryIds(UUID userId, Set<UUID> groupIds) {
+        return grants.get().itemReadCategoryIds(userId, groupIds);
     }
 
     @Override
-    public Set<UUID> getGrantedItemDeleteMarkerIds(UUID userId, Set<UUID> groupIds) {
-        return grants.get().itemDeleteMarkerIds(userId, groupIds);
+    public Set<UUID> getGrantedItemDeleteCategoryIds(UUID userId, Set<UUID> groupIds) {
+        return grants.get().itemDeleteCategoryIds(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getPropertyReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().propertyReadGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getPropertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().propertyReadGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getPropertyWriteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().propertyWriteGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getPropertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().propertyWriteGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getLinkPropertyReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().linkPropertyReadGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getLinkPropertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().linkPropertyReadGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getLinkPropertyWriteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().linkPropertyWriteGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getLinkPropertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().linkPropertyWriteGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getLinkPerspectiveCreateGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().linkPerspectiveCreateGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getLinkPerspectiveCreateGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().linkPerspectiveCreateGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getLinkPerspectiveReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().linkPerspectiveReadGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getLinkPerspectiveReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().linkPerspectiveReadGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getLinkPerspectiveDeleteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().linkPerspectiveDeleteGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getLinkPerspectiveDeleteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().linkPerspectiveDeleteGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getTransitionExecuteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().transitionExecuteGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getTransitionExecuteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().transitionExecuteGrantsByCategory(userId, groupIds);
     }
 
     @Override
-    public Map<UUID, Set<UUID>> getStateMachineStartGrantsByMarker(UUID userId, Set<UUID> groupIds) {
-        return grants.get().stateMachineStartGrantsByMarker(userId, groupIds);
+    public Map<UUID, Set<UUID>> getStateMachineStartGrantsByCategory(UUID userId, Set<UUID> groupIds) {
+        return grants.get().stateMachineStartGrantsByCategory(userId, groupIds);
     }
 
     // --- Direct item-type grant writes (each rebuilds the grant snapshot) ---
@@ -236,33 +236,33 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 setItemTypePermission(principalType, principalId, permission, value);
                 return;
             }
-            UUID markerId = permission.markerId();
+            UUID categoryId = permission.categoryId();
             UUID targetId = permission.targetId();
             String op = permission.op();
             switch (permission.area()) {
                 case Permission.AREA_ITEM -> {
-                    var current = getItemPermissionsForMarker(markerId, principalType, principalId);
-                    setItemPermissions(ensureMarkerGrant(markerId, principalType, principalId),
+                    var current = getItemPermissionsForCategory(categoryId, principalType, principalId);
+                    setItemPermissions(ensureCategoryGrant(categoryId, principalType, principalId),
                             opOr(op, "read", value, current.canRead()), opOr(op, "delete", value, current.canDelete()));
                 }
                 case Permission.AREA_PROPERTY -> {
-                    var current = propertyAccess(getPropertyGrantsForMarker(markerId, principalType, principalId), targetId);
-                    grantPropertyAccess(ensureMarkerGrant(markerId, principalType, principalId), targetId,
+                    var current = propertyAccess(getPropertyGrantsForCategory(categoryId, principalType, principalId), targetId);
+                    grantPropertyAccess(ensureCategoryGrant(categoryId, principalType, principalId), targetId,
                             opOr(op, "read", value, current.canRead()), opOr(op, "write", value, current.canWrite()));
                 }
                 case Permission.AREA_LINK_PROPERTY -> {
-                    var current = propertyAccess(getLinkPropertyGrantsForMarker(markerId, principalType, principalId), targetId);
-                    grantLinkPropertyAccess(ensureMarkerGrant(markerId, principalType, principalId), targetId,
+                    var current = propertyAccess(getLinkPropertyGrantsForCategory(categoryId, principalType, principalId), targetId);
+                    grantLinkPropertyAccess(ensureCategoryGrant(categoryId, principalType, principalId), targetId,
                             opOr(op, "read", value, current.canRead()), opOr(op, "write", value, current.canWrite()));
                 }
-                case Permission.AREA_PERSPECTIVE -> setPerspectivePermission(principalType, principalId, markerId, targetId, op, value);
+                case Permission.AREA_PERSPECTIVE -> setPerspectivePermission(principalType, principalId, categoryId, targetId, op, value);
                 case Permission.AREA_TRANSITION -> {
-                    if (value) grantTransitionExecute(ensureMarkerGrant(markerId, principalType, principalId), targetId);
-                    else findMarkerGrant(markerId, principalType, principalId).ifPresent(id -> revokeTransitionExecute(id, targetId));
+                    if (value) grantTransitionExecute(ensureCategoryGrant(categoryId, principalType, principalId), targetId);
+                    else findCategoryGrant(categoryId, principalType, principalId).ifPresent(id -> revokeTransitionExecute(id, targetId));
                 }
                 case Permission.AREA_START -> {
-                    if (value) grantStateMachineStart(ensureMarkerGrant(markerId, principalType, principalId), targetId);
-                    else findMarkerGrant(markerId, principalType, principalId).ifPresent(id -> revokeStateMachineStart(id, targetId));
+                    if (value) grantStateMachineStart(ensureCategoryGrant(categoryId, principalType, principalId), targetId);
+                    else findCategoryGrant(categoryId, principalType, principalId).ifPresent(id -> revokeStateMachineStart(id, targetId));
                 }
                 default -> throw new IllegalArgumentException("unknown area " + permission.area());
             }
@@ -278,11 +278,11 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         }
     }
 
-    private void setPerspectivePermission(String principalType, UUID principalId, UUID markerId, UUID perspectiveId, String op, boolean value) {
-        var current = getLinkPerspectiveGrantsForMarker(markerId, principalType, principalId).stream()
+    private void setPerspectivePermission(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, String op, boolean value) {
+        var current = getLinkPerspectiveGrantsForCategory(categoryId, principalType, principalId).stream()
                 .filter(r -> r.perspectiveId().equals(perspectiveId)).findFirst()
                 .orElse(new LinkPerspectiveAccessRow(perspectiveId, false, false, false));
-        grantLinkPerspectiveAccess(ensureMarkerGrant(markerId, principalType, principalId), perspectiveId,
+        grantLinkPerspectiveAccess(ensureCategoryGrant(categoryId, principalType, principalId), perspectiveId,
                 opOr(op, "create", value, current.canCreate()), opOr(op, "read", value, current.canRead()),
                 opOr(op, "delete", value, current.canDelete()));
     }
@@ -340,48 +340,48 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
 
-    // --- Marker grant writes (each rebuilds the grant snapshot) ---
-    // One marker_grant row per (marker, principal) pair -- item_can_read/item_can_delete live
+    // --- Category grant writes (each rebuilds the grant snapshot) ---
+    // One category_grant row per (category, principal) pair -- item_can_read/item_can_delete live
     // directly on it (strictly 1:1: the only "item" a grant's item-level verbs ever reference is
-    // whatever item carries the marker). Everything else (properties, link perspectives, link
+    // whatever item carries the category). Everything else (properties, link perspectives, link
     // properties, transitions) is genuinely one-to-many per grant and gets its own child table.
 
     @Override
-    public UUID ensureMarkerGrant(UUID markerId, String principalType, UUID principalId) {
+    public UUID ensureCategoryGrant(UUID categoryId, String principalType, UUID principalId) {
         UUID existing = jdbcClient.sql("""
-                SELECT id FROM marker_grant WHERE marker_id = :markerId AND principal_type = :principalType AND principal_id = :principalId
+                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query(UUID.class).optional().orElse(null);
         if (existing != null) return existing;
         return jdbcClient.sql("""
-                INSERT INTO marker_grant (marker_id, principal_type, principal_id) VALUES (:markerId, :principalType, :principalId)
+                INSERT INTO category_grant (category_id, principal_type, principal_id) VALUES (:categoryId, :principalType, :principalId)
                 RETURNING id
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query(UUID.class).single();
     }
 
     @Override
-    public void setItemPermissions(UUID markerGrantId, boolean canRead, boolean canDelete) {
-        loggedForMarkerGrant(markerGrantId, () -> {
-            jdbcClient.sql("UPDATE marker_grant SET item_can_read = :canRead, item_can_delete = :canDelete WHERE id = :markerGrantId")
-                    .param(PARAM_CAN_READ, canRead).param("canDelete", canDelete).param(PARAM_MARKER_GRANT_ID, markerGrantId)
+    public void setItemPermissions(UUID categoryGrantId, boolean canRead, boolean canDelete) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
+            jdbcClient.sql("UPDATE category_grant SET item_can_read = :canRead, item_can_delete = :canDelete WHERE id = :categoryGrantId")
+                    .param(PARAM_CAN_READ, canRead).param("canDelete", canDelete).param(PARAM_CATEGORY_GRANT_ID, categoryGrantId)
                     .update();
             grantsChanged();
         });
     }
 
     @Override
-    public void grantPropertyAccess(UUID markerGrantId, UUID propertyId, boolean canRead, boolean canWrite) {
-        loggedForMarkerGrant(markerGrantId, () -> {
+    public void grantPropertyAccess(UUID categoryGrantId, UUID propertyId, boolean canRead, boolean canWrite) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
             jdbcClient.sql("""
-                    INSERT INTO marker_grant_property (marker_grant_id, property_id, can_read, can_write)
-                    VALUES (:markerGrantId, :propertyId, :canRead, :canWrite)
-                    ON CONFLICT (marker_grant_id, property_id) DO UPDATE
+                    INSERT INTO category_grant_property (category_grant_id, property_id, can_read, can_write)
+                    VALUES (:categoryGrantId, :propertyId, :canRead, :canWrite)
+                    ON CONFLICT (category_grant_id, property_id) DO UPDATE
                         SET can_read = EXCLUDED.can_read, can_write = EXCLUDED.can_write
                     """)
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, canRead).param(PARAM_CAN_WRITE, canWrite)
                     .update();
             grantsChanged();
@@ -389,15 +389,15 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     @Override
-    public void grantLinkPropertyAccess(UUID markerGrantId, UUID propertyId, boolean canRead, boolean canWrite) {
-        loggedForMarkerGrant(markerGrantId, () -> {
+    public void grantLinkPropertyAccess(UUID categoryGrantId, UUID propertyId, boolean canRead, boolean canWrite) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
             jdbcClient.sql("""
-                    INSERT INTO marker_grant_link_property (marker_grant_id, property_id, can_read, can_write)
-                    VALUES (:markerGrantId, :propertyId, :canRead, :canWrite)
-                    ON CONFLICT (marker_grant_id, property_id) DO UPDATE
+                    INSERT INTO category_grant_link_property (category_grant_id, property_id, can_read, can_write)
+                    VALUES (:categoryGrantId, :propertyId, :canRead, :canWrite)
+                    ON CONFLICT (category_grant_id, property_id) DO UPDATE
                         SET can_read = EXCLUDED.can_read, can_write = EXCLUDED.can_write
                     """)
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, canRead).param(PARAM_CAN_WRITE, canWrite)
                     .update();
             grantsChanged();
@@ -405,18 +405,18 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     // create/read/delete of links reachable through this perspective -- link:read/create/delete are
-    // anchored to the *source* item's own marker via a named perspective, never to a marker on the
-    // link itself (link markers don't exist -- see docs/ntrloc-marker-admin-ui-design-notes.md).
+    // anchored to the *source* item's own category via a named perspective, never to a category on the
+    // link itself (link categories don't exist -- see docs/ntrloc-marker-admin-ui-design-notes.md).
     @Override
-    public void grantLinkPerspectiveAccess(UUID markerGrantId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {
-        loggedForMarkerGrant(markerGrantId, () -> {
+    public void grantLinkPerspectiveAccess(UUID categoryGrantId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
             jdbcClient.sql("""
-                    INSERT INTO marker_grant_link_perspective (marker_grant_id, perspective_id, can_create, can_read, can_delete)
-                    VALUES (:markerGrantId, :perspectiveId, :canCreate, :canRead, :canDelete)
-                    ON CONFLICT (marker_grant_id, perspective_id) DO UPDATE
+                    INSERT INTO category_grant_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
+                    VALUES (:categoryGrantId, :perspectiveId, :canCreate, :canRead, :canDelete)
+                    ON CONFLICT (category_grant_id, perspective_id) DO UPDATE
                         SET can_create = EXCLUDED.can_create, can_read = EXCLUDED.can_read, can_delete = EXCLUDED.can_delete
                     """)
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                     .param("canCreate", canCreate).param(PARAM_CAN_READ, canRead).param("canDelete", canDelete)
                     .update();
             grantsChanged();
@@ -425,23 +425,23 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     // Plain existence grant -- execute is a single boolean-shaped verb (see schema comment).
     @Override
-    public void grantTransitionExecute(UUID markerGrantId, UUID transitionId) {
-        loggedForMarkerGrant(markerGrantId, () -> {
+    public void grantTransitionExecute(UUID categoryGrantId, UUID transitionId) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
             jdbcClient.sql("""
-                    INSERT INTO marker_grant_transition (marker_grant_id, transition_id) VALUES (:markerGrantId, :transitionId)
+                    INSERT INTO category_grant_transition (category_grant_id, transition_id) VALUES (:categoryGrantId, :transitionId)
                     ON CONFLICT DO NOTHING
                     """)
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param("transitionId", transitionId)
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param("transitionId", transitionId)
                     .update();
             grantsChanged();
         });
     }
 
     @Override
-    public void revokeTransitionExecute(UUID markerGrantId, UUID transitionId) {
-        loggedForMarkerGrant(markerGrantId, () -> {
-            jdbcClient.sql("DELETE FROM marker_grant_transition WHERE marker_grant_id = :markerGrantId AND transition_id = :transitionId")
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param("transitionId", transitionId)
+    public void revokeTransitionExecute(UUID categoryGrantId, UUID transitionId) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
+            jdbcClient.sql("DELETE FROM category_grant_transition WHERE category_grant_id = :categoryGrantId AND transition_id = :transitionId")
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param("transitionId", transitionId)
                     .update();
             grantsChanged();
         });
@@ -449,33 +449,33 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     // Plain existence grant -- "start" is a single boolean-shaped verb, like transition:execute.
     @Override
-    public void grantStateMachineStart(UUID markerGrantId, UUID stateMachineId) {
-        loggedForMarkerGrant(markerGrantId, () -> {
+    public void grantStateMachineStart(UUID categoryGrantId, UUID stateMachineId) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
             jdbcClient.sql("""
-                    INSERT INTO marker_grant_state_machine_start (marker_grant_id, state_machine_id) VALUES (:markerGrantId, :stateMachineId)
+                    INSERT INTO category_grant_state_machine_start (category_grant_id, state_machine_id) VALUES (:categoryGrantId, :stateMachineId)
                     ON CONFLICT DO NOTHING
                     """)
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param("stateMachineId", stateMachineId)
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param("stateMachineId", stateMachineId)
                     .update();
             grantsChanged();
         });
     }
 
     @Override
-    public void revokeStateMachineStart(UUID markerGrantId, UUID stateMachineId) {
-        loggedForMarkerGrant(markerGrantId, () -> {
-            jdbcClient.sql("DELETE FROM marker_grant_state_machine_start WHERE marker_grant_id = :markerGrantId AND state_machine_id = :stateMachineId")
-                    .param(PARAM_MARKER_GRANT_ID, markerGrantId).param("stateMachineId", stateMachineId)
+    public void revokeStateMachineStart(UUID categoryGrantId, UUID stateMachineId) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
+            jdbcClient.sql("DELETE FROM category_grant_state_machine_start WHERE category_grant_id = :categoryGrantId AND state_machine_id = :stateMachineId")
+                    .param(PARAM_CATEGORY_GRANT_ID, categoryGrantId).param("stateMachineId", stateMachineId)
                     .update();
             grantsChanged();
         });
     }
 
-    // Before a marker is deleted (MarkerStore): its grants go first, here, so the grants view is
+    // Before a category is deleted (CategoryStore): its grants go first, here, so the grants view is
     // rebuilt -- rather than leaving them to the database cascade, which this store wouldn't see.
     @Override
-    public void deleteGrantsForMarker(UUID markerId) {
-        jdbcClient.sql("DELETE FROM marker_grant WHERE marker_id = :markerId").param(PARAM_MARKER_ID, markerId).update();
+    public void deleteGrantsForCategory(UUID categoryId) {
+        jdbcClient.sql("DELETE FROM category_grant WHERE category_id = :categoryId").param(PARAM_CATEGORY_ID, categoryId).update();
         grantsChanged();
     }
 
@@ -489,7 +489,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     @Override
     public void deleteGrantsForPrincipals(String principalType, Collection<UUID> principalIds) {
         if (principalIds.isEmpty()) return;
-        for (String table : List.of("authorization_item_type_grant", "marker_grant")) {
+        for (String table : List.of("authorization_item_type_grant", "category_grant")) {
             jdbcClient.sql("DELETE FROM " + table + " WHERE principal_type = :principalType AND principal_id IN (:principalIds)")
                     .param("principalType", principalType).param("principalIds", principalIds).update();
         }
@@ -497,79 +497,79 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     @Override
-    public void deleteMarkerGrant(UUID markerGrantId) {
-        loggedForMarkerGrant(markerGrantId, () -> {
-            jdbcClient.sql("DELETE FROM marker_grant WHERE id = :id")
-                    .param("id", markerGrantId).update();
+    public void deleteCategoryGrant(UUID categoryGrantId) {
+        loggedForCategoryGrant(categoryGrantId, () -> {
+            jdbcClient.sql("DELETE FROM category_grant WHERE id = :id")
+                    .param("id", categoryGrantId).update();
             grantsChanged();
         });
     }
 
-    // Admin-panel read for the marker grant's item-level Read/Delete pair (see ItemLevelAccessRow).
-    // Not cache-backed -- low-traffic admin UI, same rationale as getPropertyGrantsForMarker below.
+    // Admin-panel read for the category grant's item-level Read/Delete pair (see ItemLevelAccessRow).
+    // Not cache-backed -- low-traffic admin UI, same rationale as getPropertyGrantsForCategory below.
     @Override
-    public ItemLevelAccessRow getItemPermissionsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public ItemLevelAccessRow getItemPermissionsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
-                SELECT item_can_read, item_can_delete FROM marker_grant
-                WHERE marker_id = :markerId AND principal_type = :principalType AND principal_id = :principalId
+                SELECT item_can_read, item_can_delete FROM category_grant
+                WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new ItemLevelAccessRow(rs.getBoolean("item_can_read"), rs.getBoolean("item_can_delete")))
                 .optional()
                 .orElse(new ItemLevelAccessRow(false, false));
     }
 
     @Override
-    public Optional<UUID> findMarkerGrant(UUID markerId, String principalType, UUID principalId) {
+    public Optional<UUID> findCategoryGrant(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
-                SELECT id FROM marker_grant WHERE marker_id = :markerId AND principal_type = :principalType AND principal_id = :principalId
+                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query(UUID.class).optional();
     }
 
-    // Admin-panel read (low-traffic; a live query, unlike the snapshot-backed grant lookups) -- hydrates the property-grant checkbox grid for one (marker,
+    // Admin-panel read (low-traffic; a live query, unlike the snapshot-backed grant lookups) -- hydrates the property-grant checkbox grid for one (category,
     // principal) pair. A property absent from the result has no grant row at all, equivalent to
     // read/write both false.
     @Override
-    public List<PropertyAccessRow> getPropertyGrantsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public List<PropertyAccessRow> getPropertyGrantsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
                 SELECT mgp.property_id, mgp.can_read, mgp.can_write
-                FROM marker_grant_property mgp
-                JOIN marker_grant mg ON mg.id = mgp.marker_grant_id
-                WHERE mg.marker_id = :markerId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                FROM category_grant_property mgp
+                JOIN category_grant mg ON mg.id = mgp.category_grant_id
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new PropertyAccessRow(
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
-    // Same shape as getPropertyGrantsForMarker, over marker_grant_link_property instead -- a link
+    // Same shape as getPropertyGrantsForCategory, over category_grant_link_property instead -- a link
     // type's own properties are granted exactly like an item type's, just via a different child table.
     @Override
-    public List<PropertyAccessRow> getLinkPropertyGrantsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public List<PropertyAccessRow> getLinkPropertyGrantsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
                 SELECT mgp.property_id, mgp.can_read, mgp.can_write
-                FROM marker_grant_link_property mgp
-                JOIN marker_grant mg ON mg.id = mgp.marker_grant_id
-                WHERE mg.marker_id = :markerId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                FROM category_grant_link_property mgp
+                JOIN category_grant mg ON mg.id = mgp.category_grant_id
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new PropertyAccessRow(
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
     @Override
-    public List<LinkPerspectiveAccessRow> getLinkPerspectiveGrantsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public List<LinkPerspectiveAccessRow> getLinkPerspectiveGrantsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
                 SELECT mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
-                FROM marker_grant_link_perspective mglp
-                JOIN marker_grant mg ON mg.id = mglp.marker_grant_id
-                WHERE mg.marker_id = :markerId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                FROM category_grant_link_perspective mglp
+                JOIN category_grant mg ON mg.id = mglp.category_grant_id
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new LinkPerspectiveAccessRow(
                         rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getBoolean("can_create"),
                         rs.getBoolean(COL_CAN_READ), rs.getBoolean("can_delete")))
@@ -579,28 +579,28 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     // Existence-only grant -- a transition either has an execute grant row or it doesn't, no
     // read/write shape (see grantTransitionExecute's own comment).
     @Override
-    public Set<UUID> getTransitionGrantsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public Set<UUID> getTransitionGrantsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return Set.copyOf(jdbcClient.sql("""
                 SELECT mgt.transition_id
-                FROM marker_grant_transition mgt
-                JOIN marker_grant mg ON mg.id = mgt.marker_grant_id
-                WHERE mg.marker_id = :markerId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                FROM category_grant_transition mgt
+                JOIN category_grant mg ON mg.id = mgt.category_grant_id
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> rs.getObject("transition_id", UUID.class))
                 .list());
     }
 
-    // Existence-only, same shape as getTransitionGrantsForMarker -- the granted state-machine ids.
+    // Existence-only, same shape as getTransitionGrantsForCategory -- the granted state-machine ids.
     @Override
-    public Set<UUID> getStateMachineStartGrantsForMarker(UUID markerId, String principalType, UUID principalId) {
+    public Set<UUID> getStateMachineStartGrantsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return Set.copyOf(jdbcClient.sql("""
                 SELECT mgs.state_machine_id
-                FROM marker_grant_state_machine_start mgs
-                JOIN marker_grant mg ON mg.id = mgs.marker_grant_id
-                WHERE mg.marker_id = :markerId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                FROM category_grant_state_machine_start mgs
+                JOIN category_grant mg ON mg.id = mgs.category_grant_id
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
                 """)
-                .param(PARAM_MARKER_ID, markerId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
+                .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> rs.getObject("state_machine_id", UUID.class))
                 .list());
     }
@@ -608,7 +608,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     // --- The changelog (docs/ntrloc-system-model-notes.md §13.6): one entry per permission a write changes,
     // found by reading the principal's permissions from the tables before and after. Only the outermost
     // write logs: setPermission's nested writes would otherwise log the same change twice. Deletions of a
-    // whole principal or marker are logged by whoever deletes it (UserService, AccessService), as one entry. ---
+    // whole principal or category are logged by whoever deletes it (UserService, AccessService), as one entry. ---
 
     private final ThreadLocal<Boolean> logging = new ThreadLocal<>();
 
@@ -630,8 +630,8 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         }
     }
 
-    private void loggedForMarkerGrant(UUID markerGrantId, Runnable write) {
-        principalOf("SELECT principal_type, principal_id FROM marker_grant WHERE id = :id", markerGrantId)
+    private void loggedForCategoryGrant(UUID categoryGrantId, Runnable write) {
+        principalOf("SELECT principal_type, principal_id FROM category_grant WHERE id = :id", categoryGrantId)
                 .ifPresentOrElse(p -> logged(p.type(), p.id(), write), write);
     }
 
@@ -656,17 +656,17 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         grant.put("principalId", principal.id());
         grant.put("permission", p);
         changeLog.append(kind, "grant:" + principal.type() + ":" + principal.id() + ":" + permissionKey(p),
-                java.util.Arrays.asList(principal.id(), p.itemTypeId(), p.markerId(), p.targetId()),
+                java.util.Arrays.asList(principal.id(), p.itemTypeId(), p.categoryId(), p.targetId()),
                 kind.equals("grant.revoked") ? grant : null, kind.equals("grant.granted") ? grant : null);
     }
 
     // The same key the admin UI uses (grantModel.permissionKey).
     private static String permissionKey(Permission p) {
-        return java.util.stream.Stream.of(p.kind(), p.itemTypeId(), p.markerId(), p.area(), p.targetId(), p.op())
+        return java.util.stream.Stream.of(p.kind(), p.itemTypeId(), p.categoryId(), p.area(), p.targetId(), p.op())
                 .map(v -> v == null ? "" : v.toString()).collect(java.util.stream.Collectors.joining("|"));
     }
 
-    // --- Bulk reads: the snapshot rebuild, and the access admin overview (item-type and marker grants) ---
+    // --- Bulk reads: the snapshot rebuild, and the access admin overview (item-type and category grants) ---
 
     // One principal, to narrow the loaders below; null for every principal.
     private record Principal(String type, UUID id) {}
@@ -683,8 +683,8 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     @Override
-    public List<MarkerGrantRow> getAllMarkerGrants() {
-        return markerGrants(null);
+    public List<CategoryGrantRow> getAllCategoryGrants() {
+        return categoryGrants(null);
     }
 
     private List<ItemTypeGrantRow> itemTypeGrants(Principal only) {
@@ -697,12 +697,12 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 .list();
     }
 
-    private List<MarkerGrantRow> markerGrants(Principal only) {
-        return rows("SELECT principal_type, principal_id, marker_id, item_can_read, item_can_delete FROM marker_grant", "", only)
-                .query((rs, _) -> new MarkerGrantRow(
+    private List<CategoryGrantRow> categoryGrants(Principal only) {
+        return rows("SELECT principal_type, principal_id, category_id, item_can_read, item_can_delete FROM category_grant", "", only)
+                .query((rs, _) -> new CategoryGrantRow(
                         rs.getString(COL_PRINCIPAL_TYPE),
                         rs.getObject(COL_PRINCIPAL_ID, UUID.class),
-                        rs.getObject(COL_MARKER_ID, UUID.class),
+                        rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getBoolean("item_can_read"),
                         rs.getBoolean("item_can_delete")))
                 .list();
@@ -710,56 +710,56 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     private List<PropertyGrantRow> propertyGrants(Principal only) {
         return rows("""
-                SELECT mg.principal_type, mg.principal_id, mg.marker_id, mgp.property_id, mgp.can_read, mgp.can_write
-                FROM marker_grant_property mgp JOIN marker_grant mg ON mg.id = mgp.marker_grant_id""", "mg.", only)
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, mgp.property_id, mgp.can_read, mgp.can_write
+                FROM category_grant_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
                 .query((rs, _) -> new PropertyGrantRow(
-                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_MARKER_ID, UUID.class),
+                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
     private List<PropertyGrantRow> linkPropertyGrants(Principal only) {
         return rows("""
-                SELECT mg.principal_type, mg.principal_id, mg.marker_id, mgp.property_id, mgp.can_read, mgp.can_write
-                FROM marker_grant_link_property mgp JOIN marker_grant mg ON mg.id = mgp.marker_grant_id""", "mg.", only)
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, mgp.property_id, mgp.can_read, mgp.can_write
+                FROM category_grant_link_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
                 .query((rs, _) -> new PropertyGrantRow(
-                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_MARKER_ID, UUID.class),
+                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
     private List<LinkPerspectiveGrantRow> linkPerspectiveGrants(Principal only) {
         return rows("""
-                SELECT mg.principal_type, mg.principal_id, mg.marker_id, mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
-                FROM marker_grant_link_perspective mglp JOIN marker_grant mg ON mg.id = mglp.marker_grant_id""", "mg.", only)
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
+                FROM category_grant_link_perspective mglp JOIN category_grant mg ON mg.id = mglp.category_grant_id""", "mg.", only)
                 .query((rs, _) -> new LinkPerspectiveGrantRow(
-                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_MARKER_ID, UUID.class),
+                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getBoolean("can_create"), rs.getBoolean(COL_CAN_READ), rs.getBoolean("can_delete")))
                 .list();
     }
 
-    private List<MarkerScopedGrantRow> transitionGrants(Principal only) {
+    private List<CategoryScopedGrantRow> transitionGrants(Principal only) {
         return rows("""
-                SELECT mg.principal_type, mg.principal_id, mg.marker_id, mgt.transition_id
-                FROM marker_grant_transition mgt JOIN marker_grant mg ON mg.id = mgt.marker_grant_id""", "mg.", only)
-                .query((rs, _) -> new MarkerScopedGrantRow(
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, mgt.transition_id
+                FROM category_grant_transition mgt JOIN category_grant mg ON mg.id = mgt.category_grant_id""", "mg.", only)
+                .query((rs, _) -> new CategoryScopedGrantRow(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class),
-                        rs.getObject(COL_MARKER_ID, UUID.class), rs.getObject("transition_id", UUID.class)))
+                        rs.getObject(COL_CATEGORY_ID, UUID.class), rs.getObject("transition_id", UUID.class)))
                 .list();
     }
 
-    private List<MarkerScopedGrantRow> stateMachineStartGrants(Principal only) {
+    private List<CategoryScopedGrantRow> stateMachineStartGrants(Principal only) {
         return rows("""
-                SELECT mg.principal_type, mg.principal_id, mg.marker_id, mgs.state_machine_id
-                FROM marker_grant_state_machine_start mgs JOIN marker_grant mg ON mg.id = mgs.marker_grant_id""", "mg.", only)
-                .query((rs, _) -> new MarkerScopedGrantRow(
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, mgs.state_machine_id
+                FROM category_grant_state_machine_start mgs JOIN category_grant mg ON mg.id = mgs.category_grant_id""", "mg.", only)
+                .query((rs, _) -> new CategoryScopedGrantRow(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class),
-                        rs.getObject(COL_MARKER_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)))
+                        rs.getObject(COL_CATEGORY_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)))
                 .list();
     }
 
     private GrantsView.Rows grantRows(Principal only) {
-        return new GrantsView.Rows(itemTypeGrants(only), markerGrants(only), propertyGrants(only), linkPropertyGrants(only),
+        return new GrantsView.Rows(itemTypeGrants(only), categoryGrants(only), propertyGrants(only), linkPropertyGrants(only),
                 linkPerspectiveGrants(only), transitionGrants(only), stateMachineStartGrants(only));
     }
 }

@@ -107,8 +107,8 @@ class WatchDerivationTest {
         Condition weddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));
         ConditionGroup group = new ConditionGroup(new StepToProperty(genres, false, new Self()), List.of(nature, weddings));
 
-        AddMarkers natureRow = new AddMarkers(UUID.randomUUID(), Gate.of(nature.id()), List.of(UUID.randomUUID()));
-        AddMarkers weddingsRow = new AddMarkers(UUID.randomUUID(), Gate.of(weddings.id()), List.of(UUID.randomUUID()));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(nature.id()), List.of(UUID.randomUUID()));
+        AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(weddings.id()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), new Gate(List.of(nature.id(), weddings.id()), Quantity.NONE),
                 List.of(natureRow, weddingsRow));
 

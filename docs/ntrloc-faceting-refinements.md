@@ -140,7 +140,7 @@ ntrloc generally, not a coincidence specific to either projections or faceting.
 - Whether specific/relative/recurring is the *complete* taxonomy of date-range kinds, or whether
   more are lurking — asked, not yet answered.
 - How recurring/seasonal pattern definitions get curated and scoped (per item type? per property?
-  admin-managed the way markers/controlled lists are?) — raised, not designed.
+  admin-managed the way categories/controlled lists are?) — raised, not designed.
 - Multi-value field faceting (Section 2) — essentially untouched; only the current blocking
   exclusion has been identified.
 - No decision yet on sequencing: whether to scope down to building "specific" ranges first (the

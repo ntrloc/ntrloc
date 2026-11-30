@@ -130,7 +130,7 @@ export function removeUserFromGroup(draftId, userId, groupId) {
 const grantsAddress = (draftId) => (draftId ? draftAddress(draftId, 'admin', 'grants') : '/api/admin/grants')
 
 // What grants are made against: item types (with their properties, link perspectives and state
-// machines) and markers.
+// machines) and categories.
 export function fetchGrantTargets(draftId) {
   return get(`${grantsAddress(draftId)}/targets`, 'fetch what can be granted')
 }

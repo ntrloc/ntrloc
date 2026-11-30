@@ -9,15 +9,15 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// First evaluator slice: an item's markers driven by a property change on the item itself -- the
-// same scenario the retired RuleAppliedMarker mechanism covered, now via the pipeline's own
+// First evaluator slice: an item's categories driven by a property change on the item itself -- the
+// same scenario the retired RuleAppliedCategory mechanism covered, now via the pipeline's own
 // Context/Predicate/carrier model instead of a DMN decision. Each test builds its own throwaway
 // Pipeline; selfId is a plain random UUID throughout since none of these scenarios touch
 // IdentityPredicate.
 class PipelineEvaluatorTest {
 
     private final UUID propertyId = UUID.randomUUID();
-    private final UUID markerId = UUID.randomUUID();
+    private final UUID categoryId = UUID.randomUUID();
     private final UUID selfId = UUID.randomUUID();
 
     private Condition propertyEquals(String value) {
@@ -34,20 +34,20 @@ class PipelineEvaluatorTest {
     }
 
     @Test
-    void addMarkers_firesWhenItsOwnPropertyMatchesTheGate() {
+    void addCategories_firesWhenItsOwnPropertyMatchesTheGate() {
         Condition gate = propertyEquals("OUT_OF_STOCK");
-        AddMarkers add = new AddMarkers(UUID.randomUUID(), Gate.of(gate.id()), List.of(markerId));
+        AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Pipeline pipeline = singleGatedCarrier(gate, add);
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(propertyId, "OUT_OF_STOCK"), selfId);
 
-        assertThat(result).containsExactly(markerId);
+        assertThat(result).containsExactly(categoryId);
     }
 
     @Test
-    void addMarkers_doesNotFireWhenItsOwnPropertyDoesNotMatchTheGate() {
+    void addCategories_doesNotFireWhenItsOwnPropertyDoesNotMatchTheGate() {
         Condition gate = propertyEquals("OUT_OF_STOCK");
-        AddMarkers add = new AddMarkers(UUID.randomUUID(), Gate.of(gate.id()), List.of(markerId));
+        AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Pipeline pipeline = singleGatedCarrier(gate, add);
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(propertyId, "IN_STOCK"), selfId);
@@ -56,11 +56,11 @@ class PipelineEvaluatorTest {
     }
 
     @Test
-    void removeMarkers_dropsTheMarkerWhenItsGateFires() {
+    void removeCategories_dropsTheCategoryWhenItsGateFires() {
         Condition gate = propertyEquals("IN_STOCK");
-        UUID otherMarker = UUID.randomUUID();
-        AddMarkers seed = new AddMarkers(UUID.randomUUID(), null, List.of(markerId, otherMarker));
-        RemoveMarkers remove = new RemoveMarkers(UUID.randomUUID(), Gate.of(gate.id()), List.of(markerId));
+        UUID otherCategory = UUID.randomUUID();
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(categoryId, otherCategory));
+        RemoveCategories remove = new RemoveCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, remove), start, end, List.of(
@@ -70,15 +70,15 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(propertyId, "IN_STOCK"), selfId);
 
-        assertThat(result).containsExactly(otherMarker);
+        assertThat(result).containsExactly(otherCategory);
     }
 
     @Test
-    void setMarkers_replacesWhateverCarrierItReceivesWhenItsGateFires() {
+    void setCategories_replacesWhateverCarrierItReceivesWhenItsGateFires() {
         Condition gate = propertyEquals("DISCONTINUED");
-        UUID discontinuedMarker = UUID.randomUUID();
-        AddMarkers seed = new AddMarkers(UUID.randomUUID(), null, List.of(markerId));
-        SetMarkers set = new SetMarkers(UUID.randomUUID(), Gate.of(gate.id()), List.of(discontinuedMarker));
+        UUID discontinuedCategory = UUID.randomUUID();
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
+        SetCategories set = new SetCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(discontinuedCategory));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, set), start, end, List.of(
@@ -88,12 +88,12 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(propertyId, "DISCONTINUED"), selfId);
 
-        assertThat(result).containsExactly(discontinuedMarker);
+        assertThat(result).containsExactly(discontinuedCategory);
     }
 
     @Test
     void anUnwiredCarrier_alwaysFiresRegardlessOfAnyPropertyValue() {
-        AddMarkers add = new AddMarkers(UUID.randomUUID(), null, List.of(markerId));
+        AddCategories add = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end, List.of(
@@ -102,13 +102,13 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(), selfId);
 
-        assertThat(result).containsExactly(markerId);
+        assertThat(result).containsExactly(categoryId);
     }
 
     @Test
     void filter_passesItsCarrierThroughUnchangedWhenItsSignalIsOn() {
         Condition gate = propertyEquals("IN_STOCK");
-        AddMarkers seed = new AddMarkers(UUID.randomUUID(), null, List.of(markerId));
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(gate.id()));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
@@ -119,13 +119,13 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(propertyId, "IN_STOCK"), selfId);
 
-        assertThat(result).containsExactly(markerId);
+        assertThat(result).containsExactly(categoryId);
     }
 
     @Test
     void filter_producesAnEmptyCarrierWhenItsSignalIsOff() {
         Condition gate = propertyEquals("IN_STOCK");
-        AddMarkers seed = new AddMarkers(UUID.randomUUID(), null, List.of(markerId));
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(gate.id()));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
@@ -141,13 +141,13 @@ class PipelineEvaluatorTest {
 
     @Test
     void endMerges_everyCarrierThatArrivesFromDistinctBranchesByUnion() {
-        // Fan-out from Start into two independent AddMarkers, each unconditional, both routed
+        // Fan-out from Start into two independent AddCategories, each unconditional, both routed
         // straight to End -- End's own comment says it's the union of every carrier that ever
         // arrives, not last-write-wins.
-        UUID markerA = UUID.randomUUID();
-        UUID markerB = UUID.randomUUID();
-        AddMarkers addA = new AddMarkers(UUID.randomUUID(), null, List.of(markerA));
-        AddMarkers addB = new AddMarkers(UUID.randomUUID(), null, List.of(markerB));
+        UUID categoryA = UUID.randomUUID();
+        UUID categoryB = UUID.randomUUID();
+        AddCategories addA = new AddCategories(UUID.randomUUID(), null, List.of(categoryA));
+        AddCategories addB = new AddCategories(UUID.randomUUID(), null, List.of(categoryB));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(addA, addB), start, end, List.of(
@@ -157,18 +157,18 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(), selfId);
 
-        assertThat(result).containsExactlyInAnyOrder(markerA, markerB);
+        assertThat(result).containsExactlyInAnyOrder(categoryA, categoryB);
     }
 
     @Test
     void aBlockFedByTwoSources_mergesThemByUnionBeforeItsOwnTransform() {
-        // Fan-in: two independent AddMarkers feed one shared RemoveMarkers -- the merge happens
-        // before RemoveMarkers' own transform runs, per Route's "fan-in is implicit carrier merge".
-        UUID markerA = UUID.randomUUID();
-        UUID markerB = UUID.randomUUID();
-        AddMarkers addA = new AddMarkers(UUID.randomUUID(), null, List.of(markerA));
-        AddMarkers addB = new AddMarkers(UUID.randomUUID(), null, List.of(markerB));
-        RemoveMarkers removeA = new RemoveMarkers(UUID.randomUUID(), null, List.of(markerA));
+        // Fan-in: two independent AddCategories feed one shared RemoveCategories -- the merge happens
+        // before RemoveCategories' own transform runs, per Route's "fan-in is implicit carrier merge".
+        UUID categoryA = UUID.randomUUID();
+        UUID categoryB = UUID.randomUUID();
+        AddCategories addA = new AddCategories(UUID.randomUUID(), null, List.of(categoryA));
+        AddCategories addB = new AddCategories(UUID.randomUUID(), null, List.of(categoryB));
+        RemoveCategories removeA = new RemoveCategories(UUID.randomUUID(), null, List.of(categoryA));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(addA, addB, removeA), start, end, List.of(
@@ -179,7 +179,7 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(), selfId);
 
-        assertThat(result).containsExactly(markerB);
+        assertThat(result).containsExactly(categoryB);
     }
 
     @Test
@@ -188,7 +188,7 @@ class PipelineEvaluatorTest {
         Predicate inStock = new StringEqualsPredicate(new StepToProperty(propertyId, false, new Self()), "IN_STOCK");
         Predicate featured = new IsTruePredicate(new StepToProperty(otherPropertyId, false, new Self()));
         Condition both = new Condition(UUID.randomUUID(), null, new TotalityPredicate(null, Quantity.ALL, List.of(inStock, featured)));
-        AddMarkers add = new AddMarkers(UUID.randomUUID(), Gate.of(both.id()), List.of(markerId));
+        AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(both.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(both), List.of(add), start, end, List.of(
@@ -198,22 +198,22 @@ class PipelineEvaluatorTest {
         Map<UUID, Object> bothTrue = Map.of(propertyId, "IN_STOCK", otherPropertyId, true);
         Map<UUID, Object> onlyOneTrue = Map.of(propertyId, "IN_STOCK", otherPropertyId, false);
 
-        assertThat(PipelineEvaluator.evaluate(pipeline, bothTrue, selfId)).containsExactly(markerId);
+        assertThat(PipelineEvaluator.evaluate(pipeline, bothTrue, selfId)).containsExactly(categoryId);
         assertThat(PipelineEvaluator.evaluate(pipeline, onlyOneTrue, selfId)).isEmpty();
     }
 
     @Test
-    void select_rowFiresAndAddsItsMarkerIndependently() {
+    void select_rowFiresAndAddsItsCategoryIndependently() {
         UUID genrePropertyId = UUID.randomUUID();
-        UUID natureMarker = UUID.randomUUID();
-        UUID weddingsMarker = UUID.randomUUID();
+        UUID natureCategory = UUID.randomUUID();
+        UUID weddingsCategory = UUID.randomUUID();
 
         Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
         Condition isWeddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));
         ConditionGroup genres = new ConditionGroup(new StepToProperty(genrePropertyId, false, new Self()), List.of(isNature, isWeddings));
 
-        AddMarkers natureRow = new AddMarkers(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureMarker));
-        AddMarkers weddingsRow = new AddMarkers(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsMarker));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
+        AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsCategory));
         Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
                 List.of(natureRow, weddingsRow));
 
@@ -227,27 +227,27 @@ class PipelineEvaluatorTest {
 
         Set<UUID> result = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("NATURE")), selfId);
 
-        assertThat(result).containsExactly(natureMarker);
+        assertThat(result).containsExactly(natureCategory);
     }
 
     @Test
     void select_primaryPinIsOtherwise_emptyWhenARowMatched_passthroughWhenNoneDid() {
         UUID genrePropertyId = UUID.randomUUID();
-        UUID baselineMarker = UUID.randomUUID();
+        UUID baselineCategory = UUID.randomUUID();
 
         Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
         Condition isWeddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));
         ConditionGroup genres = new ConditionGroup(new StepToProperty(genrePropertyId, false, new Self()), List.of(isNature, isWeddings));
 
-        AddMarkers natureRow = new AddMarkers(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
-        AddMarkers weddingsRow = new AddMarkers(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(UUID.randomUUID()));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
+        AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(UUID.randomUUID()));
         // Authored the way an admin naturally would: NONE over the same two conditions the rows
         // themselves gate on -- nothing structurally special, just an ordinary Gate (see Select's own
         // comment on why this isn't enforced as a relationship, just a convention).
         Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
                 List.of(natureRow, weddingsRow));
 
-        AddMarkers seed = new AddMarkers(UUID.randomUUID(), null, List.of(baselineMarker));
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(baselineCategory));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         // Only Select's own primary pin routes to End here -- the rows' own outputs are deliberately
@@ -261,12 +261,12 @@ class PipelineEvaluatorTest {
         Set<UUID> unmatched = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("PORTRAIT")), selfId);
 
         assertThat(matched).isEmpty();
-        assertThat(unmatched).containsExactly(baselineMarker);
+        assertThat(unmatched).containsExactly(baselineCategory);
     }
 
     @Test
     void select_rowsEachFeedTheirOwnFilterGatedByASharedCondition_evaluatedOnceReusedTwice() {
-        // Mirrors the actual Photographer pipeline shape: <select> on genres routes whichever marker
+        // Mirrors the actual Photographer pipeline shape: <select> on genres routes whichever category
         // matched through its own <filter>, both filters sharing one condition, pulled once and reused
         // -- see SignalEvaluator's own "a condition runs at most once per evaluation" comment. The
         // shared condition here is a plain property check, standing in for "has an approved portfolio
@@ -274,16 +274,16 @@ class PipelineEvaluatorTest {
         // UnsupportedOperationException) -- this isolates the wiring/fan-out-reuse behavior instead.
         UUID genrePropertyId = UUID.randomUUID();
         UUID approvedPropertyId = UUID.randomUUID();
-        UUID natureMarker = UUID.randomUUID();
-        UUID weddingsMarker = UUID.randomUUID();
+        UUID natureCategory = UUID.randomUUID();
+        UUID weddingsCategory = UUID.randomUUID();
 
         Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
         Condition isWeddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));
         ConditionGroup genres = new ConditionGroup(new StepToProperty(genrePropertyId, false, new Self()), List.of(isNature, isWeddings));
         Condition approved = new Condition(UUID.randomUUID(), new StepToProperty(approvedPropertyId, false, new Self()), new IsTruePredicate(null));
 
-        AddMarkers natureRow = new AddMarkers(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureMarker));
-        AddMarkers weddingsRow = new AddMarkers(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsMarker));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
+        AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsCategory));
         Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
                 List.of(natureRow, weddingsRow));
         Filter natureFilter = new Filter(UUID.randomUUID(), Gate.of(approved.id()));
@@ -303,7 +303,7 @@ class PipelineEvaluatorTest {
         Map<UUID, Object> natureNotApproved = Map.of(genrePropertyId, List.of("NATURE"), approvedPropertyId, false);
         Map<UUID, Object> neitherGenre = Map.of(genrePropertyId, List.of("PORTRAIT"), approvedPropertyId, true);
 
-        assertThat(PipelineEvaluator.evaluate(pipeline, natureApproved, selfId)).containsExactly(natureMarker);
+        assertThat(PipelineEvaluator.evaluate(pipeline, natureApproved, selfId)).containsExactly(natureCategory);
         assertThat(PipelineEvaluator.evaluate(pipeline, natureNotApproved, selfId)).isEmpty();
         assertThat(PipelineEvaluator.evaluate(pipeline, neitherGenre, selfId)).isEmpty();
     }

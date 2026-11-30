@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Applying and discarding a draft (docs/ntrloc-drafts-plan.md step 1.7). Each test works on fresh groups
-// and markers, so nothing it applies to live reaches another test.
+// and categories, so nothing it applies to live reaches another test.
 class DraftApplyIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -90,23 +90,23 @@ class DraftApplyIntegrationTest extends AbstractIntegrationTest {
         return userGroupStore.createUserGroup("draft-apply-" + UUID.randomUUID()).id();
     }
 
-    private UUID newMarker() {
-        return accessService.createMarker("draft-apply-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID newCategory() {
+        return accessService.createCategory("draft-apply-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
     private Permission createProducts() {
         return Permission.itemType(fixture.productTypeId(), "create");
     }
 
-    private static Permission readItems(UUID markerId) {
-        return Permission.forMarker(markerId, Permission.AREA_ITEM, null, "read");
+    private static Permission readItems(UUID categoryId) {
+        return Permission.forCategory(categoryId, Permission.AREA_ITEM, null, "read");
     }
 
     private void setInDraft(UUID groupId, Permission permission, boolean value) {
         var body = new HashMap<String, Object>();
         body.put("kind", permission.kind());
         body.put("itemTypeId", permission.itemTypeId());
-        body.put("markerId", permission.markerId());
+        body.put("categoryId", permission.categoryId());
         body.put("area", permission.area());
         body.put("targetId", permission.targetId());
         body.put("op", permission.op());
@@ -135,25 +135,25 @@ class DraftApplyIntegrationTest extends AbstractIntegrationTest {
     @Test
     void applying_writesTheDraftsChangesToLive_andClosesTheDraft() {
         UUID group = newGroup();
-        UUID marker = newMarker();
-        accessService.setPermission("USER_GROUP", group, readItems(marker), true);
+        UUID category = newCategory();
+        accessService.setPermission("USER_GROUP", group, readItems(category), true);
         setInDraft(group, createProducts(), true);
-        setInDraft(group, readItems(marker), false);
+        setInDraft(group, readItems(category), false);
 
         assertThat(apply()).containsExactlyInAnyOrder(group + " APPLIED", group + " APPLIED");
 
         assertThat(live(group, createProducts())).isTrue();
-        assertThat(live(group, readItems(marker))).isFalse();
+        assertThat(live(group, readItems(category))).isFalse();
         post("apply", ADMIN).expectStatus().isNotFound();
     }
 
     @Test
     void afterApplying_liveHasExactlyWhatTheDraftShowed() {
         UUID group = newGroup();
-        UUID marker = newMarker();
-        accessService.setPermission("USER_GROUP", group, readItems(marker), true);
+        UUID category = newCategory();
+        accessService.setPermission("USER_GROUP", group, readItems(category), true);
         setInDraft(group, createProducts(), true);
-        setInDraft(group, readItems(marker), false);
+        setInDraft(group, readItems(category), false);
         var draftRows = draftGrantStore.getGrantsView(draftId).rows();
 
         apply();
@@ -175,19 +175,19 @@ class DraftApplyIntegrationTest extends AbstractIntegrationTest {
     void grantsWhosePrincipalOrTargetIsGone_blockApply_untilReconciled_andNothingAppliesMeanwhile() {
         UUID deletedGroup = newGroup();
         UUID keptGroup = newGroup();
-        UUID deletedMarker = newMarker();
+        UUID deletedCategory = newCategory();
         setInDraft(deletedGroup, createProducts(), true);
-        setInDraft(keptGroup, readItems(deletedMarker), true);
+        setInDraft(keptGroup, readItems(deletedCategory), true);
         setInDraft(keptGroup, createProducts(), true);
         userGroupStore.deleteUserGroup(deletedGroup, false);
-        accessService.deleteMarker(deletedMarker);
+        accessService.deleteCategory(deletedCategory);
 
         post("apply", ADMIN).expectStatus().isEqualTo(409)
                 .expectBody().jsonPath("$.message").isEqualTo("2 changes need reconciling with live before the draft can be applied: 2 in grants");
         assertThat(live(keptGroup, createProducts())).isFalse();
 
         reconcile(deletedGroup, createProducts(), "USE_LIVE");
-        reconcile(keptGroup, readItems(deletedMarker), "USE_LIVE");
+        reconcile(keptGroup, readItems(deletedCategory), "USE_LIVE");
 
         assertThat(apply()).containsExactly(keptGroup + " APPLIED");
         assertThat(live(keptGroup, createProducts())).isTrue();
@@ -198,7 +198,7 @@ class DraftApplyIntegrationTest extends AbstractIntegrationTest {
         var body = new HashMap<String, Object>();
         body.put("kind", permission.kind());
         body.put("itemTypeId", permission.itemTypeId());
-        body.put("markerId", permission.markerId());
+        body.put("categoryId", permission.categoryId());
         body.put("area", permission.area());
         body.put("targetId", permission.targetId());
         body.put("op", permission.op());

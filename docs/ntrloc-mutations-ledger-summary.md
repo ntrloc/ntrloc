@@ -37,9 +37,9 @@ Checked before starting, to avoid designing over something already there:
     cleared.
   - An 8-step lifecycle: authenticate → resolve principal; evaluate create-permission rules;
     validate proposed values against current schema; evaluate permissions for every property/link
-    in the mutation (reject the entire proposal if any single check fails); preview marker
+    in the mutation (reject the entire proposal if any single check fails); preview category
     assignment and check creator-visibility coherence (for creates); accept into the write layer;
-    commit pipeline (persist to write-layer changelog → evaluate marker assignment rules →
+    commit pipeline (persist to write-layer changelog → evaluate category assignment rules →
     evaluate cascading rules on linked items/links → update the read layer); return the result
     projected through the caller's permissions.
   - This "write-layer changelog" is presumably the same thing my own memory (from a prior session,
@@ -246,7 +246,7 @@ When item A is deleted, and A has an existing link to item B:
 
 ## 10. Synchronicity and Atomicity
 
-**The application of a mutation is never asynchronous, in any way, ever.** Ledger append, marker/
+**The application of a mutation is never asynchronous, in any way, ever.** Ledger append, category/
 cascading rule evaluation, and register update all happen synchronously, within the same request
 — never as a deferred or eventually-consistent background process. There is no window where a
 mutation has "succeeded" but the register hasn't caught up; by the time a response returns to the
@@ -442,7 +442,7 @@ file in the codebase that imports both packages.
 - ~~Finalizing terminology for "local"/"remote"~~ — **settled as "new"/"existing"** (Section 7).
 - Validation itself — explicitly deferred to its own conversation from the very start of this
   execution-focused thread.
-- Whether marker-assignment-rule and cascading-rule evaluation happen during prepare, during
+- Whether category-assignment-rule and cascading-rule evaluation happen during prepare, during
   commit, or split across both — not yet addressed.
 - The exact shape of `prepare`/`commit`/`abort` (method signatures, what a "handle" actually is,
   how long a prepared-but-not-committed transaction may legitimately stay open) — named as a

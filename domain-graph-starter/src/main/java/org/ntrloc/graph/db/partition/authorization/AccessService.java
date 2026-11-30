@@ -2,11 +2,11 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreWriter;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreReader.MarkerRow;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreWriter;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreWriter;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -23,25 +23,25 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Grants and markers (docs/ntrloc-drafts-plan.md step 1.2): their only writer, and where a user's
-// grants are read for permission checks. Markers exist to scope grants, so one service owns both
-// stores: a marker's grants go before the marker, in one transaction. Each write is one transaction;
+// Grants and categories (docs/ntrloc-drafts-plan.md step 1.2): their only writer, and where a user's
+// grants are read for permission checks. Categories exist to scope grants, so one service owns both
+// stores: a category's grants go before the category, in one transaction. Each write is one transaction;
 // the Grant Store rebuilds its view once that commits.
 @Service
 public class AccessService {
 
     private final GrantStoreReader grantReader;
     private final GrantStoreWriter grantWriter;
-    private final MarkerStoreReader markerReader;
-    private final MarkerStoreWriter markerWriter;
+    private final CategoryStoreReader categoryReader;
+    private final CategoryStoreWriter categoryWriter;
     private final ChangeLog changeLog;
 
-    public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, MarkerStoreReader markerReader,
-                         MarkerStoreWriter markerWriter, ChangeLog changeLog) {
+    public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, CategoryStoreReader categoryReader,
+                         CategoryStoreWriter categoryWriter, ChangeLog changeLog) {
         this.grantReader = grantReader;
         this.grantWriter = grantWriter;
-        this.markerReader = markerReader;
-        this.markerWriter = markerWriter;
+        this.categoryReader = categoryReader;
+        this.categoryWriter = categoryWriter;
         this.changeLog = changeLog;
     }
 
@@ -81,68 +81,68 @@ public class AccessService {
         return grantId.isPresent();
     }
 
-    // --- Marker grants: each creates the principal's grant of the marker if it has none yet ---
+    // --- Category grants: each creates the principal's grant of the category if it has none yet ---
 
     @Transactional
-    public void setItemPermissions(UUID markerId, String principalType, UUID principalId, boolean canRead, boolean canDelete) {
-        grantWriter.setItemPermissions(grantWriter.ensureMarkerGrant(markerId, principalType, principalId), canRead, canDelete);
+    public void setItemPermissions(UUID categoryId, String principalType, UUID principalId, boolean canRead, boolean canDelete) {
+        grantWriter.setItemPermissions(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId), canRead, canDelete);
     }
 
     @Transactional
-    public void setPropertyAccess(UUID markerId, String principalType, UUID principalId, UUID propertyId, boolean canRead, boolean canWrite) {
-        grantWriter.grantPropertyAccess(grantWriter.ensureMarkerGrant(markerId, principalType, principalId), propertyId, canRead, canWrite);
+    public void setPropertyAccess(UUID categoryId, String principalType, UUID principalId, UUID propertyId, boolean canRead, boolean canWrite) {
+        grantWriter.grantPropertyAccess(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId), propertyId, canRead, canWrite);
     }
 
     @Transactional
-    public void setLinkPropertyAccess(UUID markerId, String principalType, UUID principalId, UUID propertyId, boolean canRead, boolean canWrite) {
-        grantWriter.grantLinkPropertyAccess(grantWriter.ensureMarkerGrant(markerId, principalType, principalId), propertyId, canRead, canWrite);
+    public void setLinkPropertyAccess(UUID categoryId, String principalType, UUID principalId, UUID propertyId, boolean canRead, boolean canWrite) {
+        grantWriter.grantLinkPropertyAccess(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId), propertyId, canRead, canWrite);
     }
 
     @Transactional
-    public void setLinkPerspectiveAccess(UUID markerId, String principalType, UUID principalId, UUID perspectiveId,
+    public void setLinkPerspectiveAccess(UUID categoryId, String principalType, UUID principalId, UUID perspectiveId,
                                          boolean canCreate, boolean canRead, boolean canDelete) {
-        grantWriter.grantLinkPerspectiveAccess(grantWriter.ensureMarkerGrant(markerId, principalType, principalId),
+        grantWriter.grantLinkPerspectiveAccess(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId),
                 perspectiveId, canCreate, canRead, canDelete);
     }
 
     @Transactional
-    public void grantTransition(UUID markerId, String principalType, UUID principalId, UUID transitionId) {
-        grantWriter.grantTransitionExecute(grantWriter.ensureMarkerGrant(markerId, principalType, principalId), transitionId);
+    public void grantTransition(UUID categoryId, String principalType, UUID principalId, UUID transitionId) {
+        grantWriter.grantTransitionExecute(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId), transitionId);
     }
 
     @Transactional
-    public void revokeTransition(UUID markerId, String principalType, UUID principalId, UUID transitionId) {
-        grantReader.findMarkerGrant(markerId, principalType, principalId)
-                .ifPresent(markerGrantId -> grantWriter.revokeTransitionExecute(markerGrantId, transitionId));
+    public void revokeTransition(UUID categoryId, String principalType, UUID principalId, UUID transitionId) {
+        grantReader.findCategoryGrant(categoryId, principalType, principalId)
+                .ifPresent(categoryGrantId -> grantWriter.revokeTransitionExecute(categoryGrantId, transitionId));
     }
 
     @Transactional
-    public void grantStateMachineStart(UUID markerId, String principalType, UUID principalId, UUID stateMachineId) {
-        grantWriter.grantStateMachineStart(grantWriter.ensureMarkerGrant(markerId, principalType, principalId), stateMachineId);
+    public void grantStateMachineStart(UUID categoryId, String principalType, UUID principalId, UUID stateMachineId) {
+        grantWriter.grantStateMachineStart(grantWriter.ensureCategoryGrant(categoryId, principalType, principalId), stateMachineId);
     }
 
     @Transactional
-    public void revokeStateMachineStart(UUID markerId, String principalType, UUID principalId, UUID stateMachineId) {
-        grantReader.findMarkerGrant(markerId, principalType, principalId)
-                .ifPresent(markerGrantId -> grantWriter.revokeStateMachineStart(markerGrantId, stateMachineId));
+    public void revokeStateMachineStart(UUID categoryId, String principalType, UUID principalId, UUID stateMachineId) {
+        grantReader.findCategoryGrant(categoryId, principalType, principalId)
+                .ifPresent(categoryGrantId -> grantWriter.revokeStateMachineStart(categoryGrantId, stateMachineId));
     }
 
-    /** Everything this principal is granted through this marker. */
+    /** Everything this principal is granted through this category. */
     @Transactional
-    public void deleteMarkerGrant(UUID markerId, String principalType, UUID principalId) {
-        grantReader.findMarkerGrant(markerId, principalType, principalId).ifPresent(grantWriter::deleteMarkerGrant);
+    public void deleteCategoryGrant(UUID categoryId, String principalType, UUID principalId) {
+        grantReader.findCategoryGrant(categoryId, principalType, principalId).ifPresent(grantWriter::deleteCategoryGrant);
     }
 
-    // --- Markers ---
+    // --- Categories ---
 
     @Transactional
-    public MarkerRow createMarker(String name, String description, String scopeKind, UUID scopeId) {
-        return markerWriter.createMarker(name, description, scopeKind, scopeId);
+    public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
+        return categoryWriter.createCategory(name, description, scopeKind, scopeId);
     }
 
     @Transactional
-    public Optional<MarkerRow> updateMarker(UUID id, String name, String description) {
-        return markerWriter.updateMarker(id, name, description);
+    public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
+        return categoryWriter.updateCategory(id, name, description);
     }
 
     /**
@@ -164,23 +164,23 @@ public class AccessService {
         grantWriter.deleteGrantsForPrincipals(principalType, principalIds);
     }
 
-    // One changelog entry for the marker, listing the grants that go with it (docs/ntrloc-system-model-notes.md §13.6).
+    // One changelog entry for the category, listing the grants that go with it (docs/ntrloc-system-model-notes.md §13.6).
     @Transactional
-    public void deleteMarker(UUID id) {
+    public void deleteCategory(UUID id) {
         GrantsView view = grantReader.getGrantsView();
         List<Map<String, Object>> grants = new ArrayList<>();
         List<UUID> refs = new ArrayList<>(List.of(id));
-        view.rows().markerGrants().stream().filter(g -> g.markerId().equals(id)).forEach(g -> {
-            var permissions = view.permissionsOf(g.principalType(), g.principalId()).stream().filter(p -> id.equals(p.markerId())).toList();
+        view.rows().categoryGrants().stream().filter(g -> g.categoryId().equals(id)).forEach(g -> {
+            var permissions = view.permissionsOf(g.principalType(), g.principalId()).stream().filter(p -> id.equals(p.categoryId())).toList();
             if (permissions.isEmpty()) return;
             grants.add(Map.of("principalType", g.principalType(), "principalId", g.principalId(), "permissions", permissions));
             refs.add(g.principalId());
         });
         Map<String, Object> before = new LinkedHashMap<>();
-        before.put("name", markerReader.getMarkerNames(Set.of(id)).get(id));
+        before.put("name", categoryReader.getCategoryNames(Set.of(id)).get(id));
         before.put("grants", grants);
-        grantWriter.deleteGrantsForMarker(id);
-        markerWriter.deleteMarker(id);
-        changeLog.append("marker.deleted", "marker:" + id, refs, before, null);
+        grantWriter.deleteGrantsForCategory(id);
+        categoryWriter.deleteCategory(id);
+        changeLog.append("category.deleted", "category:" + id, refs, before, null);
     }
 }

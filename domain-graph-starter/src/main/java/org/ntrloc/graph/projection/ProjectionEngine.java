@@ -1,7 +1,7 @@
 package org.ntrloc.graph.projection;
 
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.binary.BinaryPropertyObject;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
@@ -106,7 +106,7 @@ public class ProjectionEngine {
     private static final String STATE_KIND_NORMAL = "NORMAL";
     private static final String STATE_KIND_START = "START";
 
-    private final MarkerStoreReader markerStore;
+    private final CategoryStoreReader categoryStore;
     private final BinaryStore binaryStore;
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
@@ -120,9 +120,9 @@ public class ProjectionEngine {
     private final AtomicReference<DisplayLabelPatternsCache> displayLabelPatternsCache =
             new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
 
-    public ProjectionEngine(MarkerStoreReader markerStore, BinaryStore binaryStore,
+    public ProjectionEngine(CategoryStoreReader categoryStore, BinaryStore binaryStore,
                             SchemaService schemaService, ControlledListService controlledListService, RegisterStoreReader registerStore) {
-        this.markerStore = markerStore;
+        this.categoryStore = categoryStore;
         this.binaryStore = binaryStore;
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
@@ -185,10 +185,10 @@ public class ProjectionEngine {
         if (spec.facets() == null) return List.of();
         if (spec.facets().isEmpty()) {
             return facetableFieldsFor(itemTypeId).stream()
-                    .filter(name -> isPropertyReadableByAnyMarker(permissions, resolvePropertyId(itemTypeId, name)))
+                    .filter(name -> isPropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, name)))
                     .toList();
         }
-        spec.facets().forEach(field -> requirePropertyReadableByAnyMarker(permissions, resolvePropertyId(itemTypeId, sanitizeFieldName(field)), field));
+        spec.facets().forEach(field -> requirePropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, sanitizeFieldName(field)), field));
         return spec.facets();
     }
 
@@ -235,7 +235,7 @@ public class ProjectionEngine {
         PropertyPathResolution resolution = allowBinaryFields
                 ? resolvePropertyPath(resolveAgainst, field)
                 : PropertyPathResolution.ofProperty(resolveProperty(resolveAgainst, field));
-        requirePropertyReadableByAnyMarker(permissions, resolution.property().id(), field);
+        requirePropertyReadableByAnyCategory(permissions, resolution.property().id(), field);
         if (!resolution.binaryFieldPath().isEmpty()) {
             return new Sort(new SortKey.BinaryField(resolution.property().id(),
                     binaryStore.metadataFieldText(resolution.binaryFieldPath()), valueType(resolution.binaryFieldType())), descending);
@@ -480,7 +480,7 @@ public class ProjectionEngine {
                     List<String> values = f.values() != null ? f.values() : List.of();
                     if (values.isEmpty() && !f.includeNull()) continue;
                     UUID propertyId = resolvePropertyId(itemTypeId, sanitizeFieldName(f.field()));
-                    requirePropertyReadableByAnyMarker(permissions, propertyId, f.field());
+                    requirePropertyReadableByAnyCategory(permissions, propertyId, f.field());
                     byProperty.put(propertyId, new TermsFilter(propertyId, values, f.includeNull()));
                 }
                 case RangeFacetFilter _ -> throw new UnsupportedOperationException("Range facet filters not yet supported");
@@ -532,40 +532,40 @@ public class ProjectionEngine {
                 options).getFirst());
     }
 
-    // --- Mode-2 (field/capability-affecting) permission resolution: batched per-page marker
+    // --- Mode-2 (field/capability-affecting) permission resolution: batched per-page category
     // lookup + in-memory set arithmetic against UserGrantsView's grant maps. Never a
     // WHERE-clause concern (see toAccess's own comment on the mode split).
 
-    // Union of a grant map's values across the markers a row actually carries -- the core mode-2
+    // Union of a grant map's values across the categories a row actually carries -- the core mode-2
     // computation, reused for property:read/write, link_property:read/write, and (for the
-    // perspective-keyed maps) link:read/delete alike, just with a different (markerIds,
-    // grantsByMarker) pair each time.
-    private Set<UUID> unionGrantedIds(Set<UUID> markerIds, Map<UUID, Set<UUID>> grantsByMarker) {
-        if (markerIds.isEmpty() || grantsByMarker.isEmpty()) return Set.of();
+    // perspective-keyed maps) link:read/delete alike, just with a different (categoryIds,
+    // grantsByCategory) pair each time.
+    private Set<UUID> unionGrantedIds(Set<UUID> categoryIds, Map<UUID, Set<UUID>> grantsByCategory) {
+        if (categoryIds.isEmpty() || grantsByCategory.isEmpty()) return Set.of();
         Set<UUID> result = new HashSet<>();
-        for (UUID markerId : markerIds) {
-            Set<UUID> granted = grantsByMarker.get(markerId);
+        for (UUID categoryId : categoryIds) {
+            Set<UUID> granted = grantsByCategory.get(categoryId);
             if (granted != null) result.addAll(granted);
         }
         return result;
     }
 
-    // Unlike filterPropertiesByReadGrant (gated by a specific item's own markers), filter/sort
+    // Unlike filterPropertiesByReadGrant (gated by a specific item's own categories), filter/sort
     // resolution has no single item in play -- a query spans every instance of a type. So this asks
-    // the coarser question "could this principal ever read this property, via *any* marker they
+    // the coarser question "could this principal ever read this property, via *any* category they
     // hold at all" rather than "can they read it on this one item." Rejecting a filter/sort target
     // this way can't leak which instances exist or what's on them (the response is still reduced to
     // whatever the real per-item checks allow); it only ever rejects a query shape the principal has
     // no conceivable use for, same spirit as resolvePropertyPath's own "unknown property" rejection
     // just above -- both are IllegalArgumentException, both map to 400 the same way.
-    private boolean isPropertyReadableByAnyMarker(UserGrantsView permissions, UUID propertyId) {
+    private boolean isPropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId) {
         if (permissions.isAdmin()) return true;
-        return permissions.propertyReadGrantsByMarker().values().stream().anyMatch(ids -> ids.contains(propertyId))
-                || permissions.propertyWriteGrantsByMarker().values().stream().anyMatch(ids -> ids.contains(propertyId));
+        return permissions.propertyReadGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId))
+                || permissions.propertyWriteGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId));
     }
 
-    private void requirePropertyReadableByAnyMarker(UserGrantsView permissions, UUID propertyId, String propertyName) {
-        if (!isPropertyReadableByAnyMarker(permissions, propertyId)) {
+    private void requirePropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId, String propertyName) {
+        if (!isPropertyReadableByAnyCategory(permissions, propertyId)) {
             throw new IllegalArgumentException("Not permitted to filter, sort, or facet on property: " + propertyName);
         }
     }
@@ -576,20 +576,20 @@ public class ProjectionEngine {
     // For binary properties there is no separate "download" grant -- read alone gates the bytes.
     private Map<UUID, Set<UUID>> readImpliedByWrite(Map<UUID, Set<UUID>> readGrants, Map<UUID, Set<UUID>> writeGrants) {
         Map<UUID, Set<UUID>> merged = new HashMap<>();
-        readGrants.forEach((markerId, ids) -> merged.computeIfAbsent(markerId, k -> new HashSet<>()).addAll(ids));
-        writeGrants.forEach((markerId, ids) -> merged.computeIfAbsent(markerId, k -> new HashSet<>()).addAll(ids));
+        readGrants.forEach((categoryId, ids) -> merged.computeIfAbsent(categoryId, k -> new HashSet<>()).addAll(ids));
+        writeGrants.forEach((categoryId, ids) -> merged.computeIfAbsent(categoryId, k -> new HashSet<>()).addAll(ids));
         return merged;
     }
 
     // Filters a still-property-ID-keyed JSONB map down to what's readable, before namesForIds
     // resolves it -- redaction has to happen at the ID level, namesForIds has no concept of
-    // permission. propertyReadGrantsByMarker == null means "don't filter at all" (admin).
-    // Applies the same whether or not the caller named the property: an item whose markers don't
+    // permission. propertyReadGrantsByCategory == null means "don't filter at all" (admin).
+    // Applies the same whether or not the caller named the property: an item whose categories don't
     // grant it simply comes back without it, so a response never reveals what a caller can't see.
-    private Map<String, Object> filterPropertiesByReadGrant(Map<String, Object> propertiesById, Set<UUID> markerIds,
-                                                              @Nullable Map<UUID, Set<UUID>> propertyReadGrantsByMarker) {
-        if (propertyReadGrantsByMarker == null) return propertiesById;
-        Set<UUID> readable = unionGrantedIds(markerIds, propertyReadGrantsByMarker);
+    private Map<String, Object> filterPropertiesByReadGrant(Map<String, Object> propertiesById, Set<UUID> categoryIds,
+                                                              @Nullable Map<UUID, Set<UUID>> propertyReadGrantsByCategory) {
+        if (propertyReadGrantsByCategory == null) return propertiesById;
+        Set<UUID> readable = unionGrantedIds(categoryIds, propertyReadGrantsByCategory);
         if (readable.isEmpty()) return Map.of();
         Map<String, Object> filtered = new HashMap<>();
         propertiesById.forEach((idString, value) -> {
@@ -603,29 +603,29 @@ public class ProjectionEngine {
     // capability flag. Admin goes through the same buildEditTree walk as everyone else
     // (buildFullEditTree just never has to check a granted-id set to know the answer is "yes") --
     // no shortcut, so edit's shape never depends on who's asking.
-    private ProjectedItemPermissions buildPermissions(UserGrantsView permissions, Set<UUID> markerIds,
-                                                        Map<UUID, Set<UUID>> writeGrantsByMarker, Set<UUID> deleteGrantedMarkerIds,
+    private ProjectedItemPermissions buildPermissions(UserGrantsView permissions, Set<UUID> categoryIds,
+                                                        Map<UUID, Set<UUID>> writeGrantsByCategory, Set<UUID> deleteGrantedCategoryIds,
                                                         PropertyRoot rootProperties,
                                                         Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectives) {
         if (permissions.isAdmin()) {
             List<String> allPerspectiveNames = linkPerspectives.isEmpty() ? null : List.copyOf(linkPerspectives.keySet());
             return new ProjectedItemPermissions(buildFullEditTree(rootProperties), true, allPerspectiveNames);
         }
-        Set<UUID> grantedIds = unionGrantedIds(markerIds, writeGrantsByMarker);
+        Set<UUID> grantedIds = unionGrantedIds(categoryIds, writeGrantsByCategory);
         Map<String, Object> edit = grantedIds.isEmpty() ? null : buildEditTree(rootProperties, grantedIds);
-        boolean canDelete = !Collections.disjoint(markerIds, deleteGrantedMarkerIds);
-        List<String> createLinks = creatableLinkPerspectiveNames(markerIds, permissions.linkPerspectiveCreateGrantsByMarker(), linkPerspectives);
+        boolean canDelete = !Collections.disjoint(categoryIds, deleteGrantedCategoryIds);
+        List<String> createLinks = creatableLinkPerspectiveNames(categoryIds, permissions.linkPerspectiveCreateGrantsByCategory(), linkPerspectives);
         return new ProjectedItemPermissions(edit, canDelete, createLinks);
     }
 
-    // Advisory only, like ProjectedItemState.startable -- names the perspectives this item's marker
+    // Advisory only, like ProjectedItemState.startable -- names the perspectives this item's category
     // set grants link:create on, without regard to whether any *specific* target would actually be
     // creatable through them (target readability can only be checked once a real target id is on the
     // table, at actual mutation time -- see ProjectedItemPermissions' own comment). A perspective
     // name appears once even if multiple AdminItemLinkPerspectiveView entries share it.
-    private List<String> creatableLinkPerspectiveNames(Set<UUID> markerIds, Map<UUID, Set<UUID>> createGrantsByMarker,
+    private List<String> creatableLinkPerspectiveNames(Set<UUID> categoryIds, Map<UUID, Set<UUID>> createGrantsByCategory,
                                                          Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectives) {
-        Set<UUID> grantedPerspectiveIds = unionGrantedIds(markerIds, createGrantsByMarker);
+        Set<UUID> grantedPerspectiveIds = unionGrantedIds(categoryIds, createGrantsByCategory);
         if (grantedPerspectiveIds.isEmpty()) return null;
         List<String> names = new ArrayList<>();
         for (var entry : linkPerspectives.entrySet()) {
@@ -725,18 +725,18 @@ public class ProjectionEngine {
     }
 
     // A link's own permissions differ from buildPermissions' shape in exactly one way: delete is
-    // perspective-keyed (marker_grant_link_perspective.can_delete), not a flat marker set, since
-    // link:delete is anchored to the source item's marker via the specific perspective traversed --
+    // perspective-keyed (category_grant_link_perspective.can_delete), not a flat category set, since
+    // link:delete is anchored to the source item's category via the specific perspective traversed --
     // same reasoning as link:read's own filtering above. Edit (link_property:write) uses the same
     // tree shape as buildPermissions, since link properties can sit inside groups too.
-    private ProjectedItemPermissions buildLinkPermissions(UserGrantsView permissions, Set<UUID> sourceMarkerIds, UUID perspectiveId,
+    private ProjectedItemPermissions buildLinkPermissions(UserGrantsView permissions, Set<UUID> sourceCategoryIds, UUID perspectiveId,
                                                             PropertyRoot linkRootProperties) {
         if (permissions.isAdmin()) {
             return new ProjectedItemPermissions(buildFullEditTree(linkRootProperties), true, null);
         }
-        Set<UUID> grantedIds = unionGrantedIds(sourceMarkerIds, permissions.linkPropertyWriteGrantsByMarker());
+        Set<UUID> grantedIds = unionGrantedIds(sourceCategoryIds, permissions.linkPropertyWriteGrantsByCategory());
         Map<String, Object> edit = grantedIds.isEmpty() ? null : buildEditTree(linkRootProperties, grantedIds);
-        boolean canDelete = unionGrantedIds(sourceMarkerIds, permissions.linkPerspectiveDeleteGrantsByMarker()).contains(perspectiveId);
+        boolean canDelete = unionGrantedIds(sourceCategoryIds, permissions.linkPerspectiveDeleteGrantsByCategory()).contains(perspectiveId);
         return new ProjectedItemPermissions(edit, canDelete, null);
     }
 
@@ -841,7 +841,7 @@ public class ProjectionEngine {
     // since a dynamically-discovered branch like "metadata.exif" has no AdminPropertyGroupView of its
     // own. getAtPath/putAtPath in slicedMetadata already handle returning a whole intermediate
     // sub-object correctly once this method includes the property at all -- this is purely the
-    // inclusion-gate half of the fix. No special marker segment needed (there's no wrapper key): any
+    // inclusion-gate half of the fix. No special category segment needed (there's no wrapper key): any
     // path continuing past the leaf's own name is checked directly against the registry's own
     // recorded paths, whether it starts with "metadata", "calculated", "hash", or a bare "length"/
     // "mimeType".
@@ -961,7 +961,7 @@ public class ProjectionEngine {
                                     : "Unknown property: " + fullPath));
         }
         // A path continuing past a BINARY leaf addresses one of its own fields, not further schema
-        // structure -- checked before falling through to the group lookup below. No special marker
+        // structure -- checked before falling through to the group lookup below. No special category
         // segment is required (there's no wrapper key): the whole remainder is looked up directly
         // against the registry's own recorded paths -- see AdminBinaryPropertyDefinitionView's own
         // comment. "id"/"url" simply never match anything there (they're resolved only via
@@ -1170,13 +1170,13 @@ public class ProjectionEngine {
         return new ExplicitProjection.LinkSelection(perspectiveIds, nested);
     }
 
-    // A link is visible only if the caller may read it through its source's markers, and may read the
+    // A link is visible only if the caller may read it through its source's categories, and may read the
     // target's item type and the target itself; otherwise it's left out as if absent, whether or not the
     // client named its perspective.
     private static ExplicitProjection.LinkAccess toLinkAccess(UserGrantsView permissions) {
         return permissions.isAdmin() ? ExplicitProjection.LinkAccess.Unrestricted.INSTANCE
-                : new ExplicitProjection.LinkAccess.Granted(permissions.linkPerspectiveReadGrantsByMarker(),
-                        permissions.readableItemTypeIds(), permissions.grantedItemReadMarkerIds());
+                : new ExplicitProjection.LinkAccess.Granted(permissions.linkPerspectiveReadGrantsByCategory(),
+                        permissions.readableItemTypeIds(), permissions.grantedItemReadCategoryIds());
     }
 
     private Map<UUID, String> perspectiveNamesById() {
@@ -1242,40 +1242,40 @@ public class ProjectionEngine {
 
     // One source item's links, by perspective name. A link whose perspective or target type is no longer
     // in the schema is left out.
-    private Map<String, List<ProjectedLink>> assembleLinks(Set<UUID> sourceMarkerIds, Map<UUID, List<LinkRow>> linksByPerspective,
+    private Map<String, List<ProjectedLink>> assembleLinks(Set<UUID> sourceCategoryIds, Map<UUID, List<LinkRow>> linksByPerspective,
                                                            LinkAssembly ctx) {
         Map<String, List<ProjectedLink>> result = new HashMap<>();
         linksByPerspective.forEach((perspectiveId, links) -> {
             String perspectiveName = ctx.perspectiveNamesById().get(perspectiveId);
             if (perspectiveName == null) return;
             for (LinkRow link : links) {
-                ProjectedLink projected = toProjectedLink(link, sourceMarkerIds, ctx);
+                ProjectedLink projected = toProjectedLink(link, sourceCategoryIds, ctx);
                 if (projected != null) result.computeIfAbsent(perspectiveName, k -> new ArrayList<>()).add(projected);
             }
         });
         return result;
     }
 
-    // The linked item's own properties are gated by property:read through its own markers (it's still
-    // an item); the link's properties by link_property:read through the source item's markers, since a
-    // link has no markers of its own. A linked item's states and markers aren't returned.
-    private @Nullable ProjectedLink toProjectedLink(LinkRow link, Set<UUID> sourceMarkerIds, LinkAssembly ctx) {
+    // The linked item's own properties are gated by property:read through its own categories (it's still
+    // an item); the link's properties by link_property:read through the source item's categories, since a
+    // link has no categories of its own. A linked item's states and categories aren't returned.
+    private @Nullable ProjectedLink toProjectedLink(LinkRow link, Set<UUID> sourceCategoryIds, LinkAssembly ctx) {
         ItemRow target = link.target();
         String targetTypeName = itemTypeNameOrNull(target.itemTypeId());
         if (targetTypeName == null) return null;
 
         TypeProperties itemType = itemTypeProperties(target.itemTypeId(), ctx);
         Map<String, Object> targetProperties = namesForIds(
-                filterPropertiesByReadGrant(keysToStrings(target.properties()), target.markerIds(), ctx.itemReadGrants()), itemType.paths());
+                filterPropertiesByReadGrant(keysToStrings(target.properties()), target.categoryIds(), ctx.itemReadGrants()), itemType.paths());
         applyControlledListLabels(targetProperties, itemType.paths(), itemType.labels());
-        mergeReadableBinaryProperties(targetProperties, target.registerItemId(), target.markerIds(),
+        mergeReadableBinaryProperties(targetProperties, target.registerItemId(), target.categoryIds(),
                 Map.of(target.registerItemId(), assembledBinaries(target.binaryIdsByProperty(), ctx.binaryObjects(), ctx.binaryBaseUrl(),
                         itemType.paths(), null)),
                 ctx.itemReadGrants(), itemType.paths());
 
         TypeProperties linkType = linkTypeProperties(link.linkTypeId(), ctx);
         Map<String, Object> linkProperties = namesForIds(
-                filterPropertiesByReadGrant(keysToStrings(link.properties()), sourceMarkerIds, ctx.linkReadGrants()), linkType.paths());
+                filterPropertiesByReadGrant(keysToStrings(link.properties()), sourceCategoryIds, ctx.linkReadGrants()), linkType.paths());
         applyControlledListLabels(linkProperties, linkType.paths(), linkType.labels());
 
         UserGrantsView permissions = ctx.permissions();
@@ -1283,15 +1283,15 @@ public class ProjectionEngine {
                 target.itemId(),
                 targetTypeName,
                 targetProperties,
-                assembleLinks(target.markerIds(), target.linksByPerspective(), ctx),
+                assembleLinks(target.categoryIds(), target.linksByPerspective(), ctx),
                 null,
                 ctx.includePermissions()
-                        ? buildPermissions(permissions, target.markerIds(),
-                                permissions.propertyWriteGrantsByMarker(), permissions.itemDeleteGrantedMarkerIds(),
+                        ? buildPermissions(permissions, target.categoryIds(),
+                                permissions.propertyWriteGrantsByCategory(), permissions.itemDeleteGrantedCategoryIds(),
                                 rootPropertiesForItemType(target.itemTypeId()), linkPerspectivesForItemType(target.itemTypeId()))
                         : null,
                 computeDisplayLabel(target.itemId(), targetProperties, ctx.displayLabelPatterns().get(targetTypeName)),
-                null, // markers: not populated for a linked item yet -- see ProjectedItem's own comment
+                null, // categories: not populated for a linked item yet -- see ProjectedItem's own comment
                 // createdBy/updatedBy left null -- see assembleProjectedItem's own comment.
                 target.audit().createdDate(), target.audit().createdBy(), null, target.audit().updatedDate(), target.audit().updatedBy(), null);
         return new ProjectedLink(
@@ -1299,7 +1299,7 @@ public class ProjectionEngine {
                 linkProperties,
                 targetItem,
                 ctx.includePermissions()
-                        ? buildLinkPermissions(permissions, sourceMarkerIds, link.perspectiveId(), rootPropertiesForLinkType(link.linkTypeId()))
+                        ? buildLinkPermissions(permissions, sourceCategoryIds, link.perspectiveId(), rootPropertiesForLinkType(link.linkTypeId()))
                         : null,
                 link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null);
     }
@@ -1333,16 +1333,16 @@ public class ProjectionEngine {
         UserGrantsView permissions = options.permissions();
         boolean includePermissions = options.includePermissions();
         Map<String, String> displayLabelPatterns = resolveEffectiveDisplayLabelPatterns();
-        Map<UUID, Set<UUID>> markerIdsByRegisterItemId = itemRows.stream()
-                .collect(Collectors.toMap(ItemRow::registerItemId, ItemRow::markerIds, (a, b) -> a));
-        // Names for every marker we might surface on a projected item: all of them for an admin,
+        Map<UUID, Set<UUID>> categoryIdsByRegisterItemId = itemRows.stream()
+                .collect(Collectors.toMap(ItemRow::registerItemId, ItemRow::categoryIds, (a, b) -> a));
+        // Names for every category we might surface on a projected item: all of them for an admin,
         // or just the caller's item:read-granted subset for everyone else. A non-admin only ever
-        // sees an item because one of its markers is granted (toAccess), so a
+        // sees an item because one of its categories is granted (toAccess), so a
         // visible item's disclosable list is non-empty in practice.
-        Set<UUID> markerIdsToName = permissions.isAdmin()
-                ? markerIdsByRegisterItemId.values().stream().flatMap(Set::stream).collect(Collectors.toSet())
-                : permissions.grantedItemReadMarkerIds();
-        Map<UUID, String> markerNamesById = markerStore.getMarkerNames(markerIdsToName);
+        Set<UUID> categoryIdsToName = permissions.isAdmin()
+                ? categoryIdsByRegisterItemId.values().stream().flatMap(Set::stream).collect(Collectors.toSet())
+                : permissions.grantedItemReadCategoryIds();
+        Map<UUID, String> categoryNamesById = categoryStore.getCategoryNames(categoryIdsToName);
 
         // Every binary attached anywhere in the result, the links' targets included, fetched at once.
         Map<UUID, BinaryPropertyObject> binaryObjects = binaryObjects(itemRows);
@@ -1351,22 +1351,22 @@ public class ProjectionEngine {
                 binaryBaseUrl, ownPropertyNames, options.requestedProperties())));
 
         // Null for an admin (no filtering); otherwise the read-granted (write implies read)
-        // property-id grant map, resolved per item against that item's markers below.
+        // property-id grant map, resolved per item against that item's categories below.
         Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null
-                : readImpliedByWrite(permissions.propertyReadGrantsByMarker(), permissions.propertyWriteGrantsByMarker());
+                : readImpliedByWrite(permissions.propertyReadGrantsByCategory(), permissions.propertyWriteGrantsByCategory());
 
         LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, binaryBaseUrl, binaryObjects, displayLabelPatterns,
                 perspectiveNamesById(), effectiveReadGrants,
-                permissions.isAdmin() ? null : readImpliedByWrite(permissions.linkPropertyReadGrantsByMarker(), permissions.linkPropertyWriteGrantsByMarker()),
+                permissions.isAdmin() ? null : readImpliedByWrite(permissions.linkPropertyReadGrantsByCategory(), permissions.linkPropertyWriteGrantsByCategory()),
                 new HashMap<>(), new HashMap<>());
         Map<UUID, Map<String, List<ProjectedLink>>> linksByItem = new HashMap<>();
-        itemRows.forEach(row -> linksByItem.put(row.registerItemId(), assembleLinks(row.markerIds(), row.linksByPerspective(), linkAssembly)));
+        itemRows.forEach(row -> linksByItem.put(row.registerItemId(), assembleLinks(row.categoryIds(), row.linksByPerspective(), linkAssembly)));
 
         Map<UUID, ControlledListLabels> controlledListLabelsByPropertyId = resolveControlledListLabels(allPropertyNames, propertyViewsById);
 
         AssemblyContext ctx = new AssemblyContext(allPropertyNames, ownPropertyNames, controlledListLabelsByPropertyId, stateMachines, displayLabelPatterns,
-                linksByItem, markerIdsByRegisterItemId, binaryPropsByItem, effectiveReadGrants,
-                markerNamesById, permissions, includePermissions, options.includeStates(), options.requestedProperties());
+                linksByItem, categoryIdsByRegisterItemId, binaryPropsByItem, effectiveReadGrants,
+                categoryNamesById, permissions, includePermissions, options.includeStates(), options.requestedProperties());
         return itemRows.stream().map(row -> assembleProjectedItem(row, ctx)).toList();
     }
 
@@ -1377,10 +1377,10 @@ public class ProjectionEngine {
             List<AdminStateMachineView> stateMachines,
             Map<String, String> displayLabelPatterns,
             Map<UUID, Map<String, List<ProjectedLink>>> linksByItem,
-            Map<UUID, Set<UUID>> markerIdsByRegisterItemId,
+            Map<UUID, Set<UUID>> categoryIdsByRegisterItemId,
             Map<UUID, List<AssembledBinary>> binaryPropsByItem,
             @Nullable Map<UUID, Set<UUID>> effectiveReadGrants,
-            Map<UUID, String> markerNamesById,
+            Map<UUID, String> categoryNamesById,
             UserGrantsView permissions,
             boolean includePermissions,
             boolean includeStates,
@@ -1400,34 +1400,34 @@ public class ProjectionEngine {
 
     private ProjectedItem assembleProjectedItem(ItemRow row, AssemblyContext ctx) {
         String itemTypeName = itemTypeName(row.itemTypeId());
-        Set<UUID> markerIds = row.markerIds();
-        Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(row.properties()), markerIds, ctx.effectiveReadGrants());
+        Set<UUID> categoryIds = row.categoryIds();
+        Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(row.properties()), categoryIds, ctx.effectiveReadGrants());
         Map<String, Object> props = new HashMap<>(namesForIds(readableProps, ctx.ownPropertyNames()));
         applyControlledListLabels(props, ctx.ownPropertyNames(), ctx.controlledListLabelsByPropertyId());
-        mergeReadableBinaryProperties(props, row.registerItemId(), markerIds,
+        mergeReadableBinaryProperties(props, row.registerItemId(), categoryIds,
                 ctx.binaryPropsByItem(), ctx.effectiveReadGrants(), ctx.ownPropertyNames());
         var itemPermissions = ctx.includePermissions()
-                ? buildPermissions(ctx.permissions(), markerIds,
-                        ctx.permissions().propertyWriteGrantsByMarker(), ctx.permissions().itemDeleteGrantedMarkerIds(),
+                ? buildPermissions(ctx.permissions(), categoryIds,
+                        ctx.permissions().propertyWriteGrantsByCategory(), ctx.permissions().itemDeleteGrantedCategoryIds(),
                         rootPropertiesForItemType(row.itemTypeId()),
                         linkPerspectivesForItemType(row.itemTypeId()))
                 : null;
-        // Admin sees every marker on the item; anyone else sees only the ones they hold an
-        // item:read grant on -- never the mere existence of markers they can't read.
-        Set<UUID> disclosableMarkerIds = ctx.permissions().isAdmin()
-                ? markerIds
-                : markerIds.stream().filter(ctx.permissions().grantedItemReadMarkerIds()::contains).collect(Collectors.toSet());
-        List<String> markerNames = disclosableMarkerIds.stream()
-                .map(ctx.markerNamesById()::get).filter(Objects::nonNull).sorted().toList();
+        // Admin sees every category on the item; anyone else sees only the ones they hold an
+        // item:read grant on -- never the mere existence of categories they can't read.
+        Set<UUID> disclosableCategoryIds = ctx.permissions().isAdmin()
+                ? categoryIds
+                : categoryIds.stream().filter(ctx.permissions().grantedItemReadCategoryIds()::contains).collect(Collectors.toSet());
+        List<String> categoryNames = disclosableCategoryIds.stream()
+                .map(ctx.categoryNamesById()::get).filter(Objects::nonNull).sorted().toList();
         return new ProjectedItem(
                 row.itemId(),
                 itemTypeName,
                 props,
                 ctx.linksByItem().getOrDefault(row.registerItemId(), Map.of()),
-                ctx.includeStates() ? buildProjectedItemStates(row.currentStateIds(), ctx.stateMachines(), markerIds, ctx.permissions()) : null,
+                ctx.includeStates() ? buildProjectedItemStates(row.currentStateIds(), ctx.stateMachines(), categoryIds, ctx.permissions()) : null,
                 itemPermissions,
                 computeDisplayLabel(row.itemId(), displayLabelInput(props, readableProps, ctx), ctx.displayLabelPatterns().get(itemTypeName)),
-                markerNames,
+                categoryNames,
                 // createdBy/updatedBy are left null here -- RegisterStore must never
                 // resolve or import anything security-related; EntityReadService fills these in
                 // afterward from createdByUserId/updatedByUserId, batched across the whole page.
@@ -1439,13 +1439,13 @@ public class ProjectionEngine {
     // separate download grant; read is equivalent to download. Takes its pieces explicitly (not an
     // AssemblyContext) so fetchPropertiesByRegisterItemId can call it too, for a linked item's own
     // binary properties.
-    private void mergeReadableBinaryProperties(Map<String, Object> props, UUID registerItemId, Set<UUID> markerIds,
+    private void mergeReadableBinaryProperties(Map<String, Object> props, UUID registerItemId, Set<UUID> categoryIds,
             Map<UUID, List<AssembledBinary>> binaryPropsByItem, @Nullable Map<UUID, Set<UUID>> effectiveReadGrants,
             Map<UUID, List<String>> ownPropertyNames) {
         List<AssembledBinary> bins = binaryPropsByItem.get(registerItemId);
         if (bins == null) return;
         Set<UUID> readableBinaryIds = effectiveReadGrants == null ? null
-                : unionGrantedIds(markerIds, effectiveReadGrants);
+                : unionGrantedIds(categoryIds, effectiveReadGrants);
         for (var b : bins) {
             if (readableBinaryIds != null && !readableBinaryIds.contains(b.propertyId())) continue;
             // Same path-walking merge namesForIds uses for every other property type -- a
@@ -1464,14 +1464,14 @@ public class ProjectionEngine {
     // nothing" convention buildEditTree uses. Returns null (not an empty map) when nothing survives
     // that filter -- either the type has no machines at all, or every machine on it does.
     private Map<String, ProjectedItemState> buildProjectedItemStates(Map<UUID, UUID> currentStateIds,
-            List<AdminStateMachineView> stateMachines, Set<UUID> markerIds, UserGrantsView permissions) {
+            List<AdminStateMachineView> stateMachines, Set<UUID> categoryIds, UserGrantsView permissions) {
         if (stateMachines == null || stateMachines.isEmpty()) {
             return null;
         }
         Set<UUID> startGrantedSmIds = permissions.isAdmin() ? Set.of()
-                : unionGrantedIds(markerIds, permissions.stateMachineStartGrantsByMarker());
+                : unionGrantedIds(categoryIds, permissions.stateMachineStartGrantsByCategory());
         Set<UUID> executeGrantedTransitionIds = permissions.isAdmin() ? Set.of()
-                : unionGrantedIds(markerIds, permissions.transitionExecuteGrantsByMarker());
+                : unionGrantedIds(categoryIds, permissions.transitionExecuteGrantsByCategory());
 
         Map<String, ProjectedItemState> result = new LinkedHashMap<>();
         for (AdminStateMachineView machine : stateMachines) {
@@ -1584,7 +1584,7 @@ public class ProjectionEngine {
 
     private UUID readablePropertyId(UUID itemTypeId, String propertyName, UserGrantsView permissions) {
         UUID propertyId = resolvePropertyId(itemTypeId, propertyName);
-        requirePropertyReadableByAnyMarker(permissions, propertyId, propertyName);
+        requirePropertyReadableByAnyCategory(permissions, propertyId, propertyName);
         return propertyId;
     }
 
@@ -1603,6 +1603,6 @@ public class ProjectionEngine {
     // Mode-1 (existence-affecting) item:read, applied in SQL so every count, facet and page reflects
     // it -- never a post-fetch filter (see docs/ntrloc-acl-design-notes.md "Performance model").
     private static Access toAccess(UserGrantsView permissions) {
-        return permissions.isAdmin() ? Access.Unrestricted.INSTANCE : new Access.AnyMarker(permissions.grantedItemReadMarkerIds());
+        return permissions.isAdmin() ? Access.Unrestricted.INSTANCE : new Access.AnyCategory(permissions.grantedItemReadCategoryIds());
     }
 }

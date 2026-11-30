@@ -1,17 +1,17 @@
 // Pure logic over permissions and groups. A principal's grants are a list of permissions (the grants
 // API's shape), each described by:
 //   { kind: 'itemType', itemTypeId, op }                     op: 'read' | 'create'
-//   { kind: 'marker', markerId, area: 'item', op }           op: 'read' | 'delete'
-//   { kind: 'marker', markerId, area: 'property', targetId, op }     op: 'read' | 'write'
-//   { kind: 'marker', markerId, area: 'linkProperty', targetId, op } op: 'read' | 'write'
-//   { kind: 'marker', markerId, area: 'perspective', targetId, op }  op: 'read' | 'create' | 'delete'
-//   { kind: 'marker', markerId, area: 'transition', targetId }
-//   { kind: 'marker', markerId, area: 'start', targetId }
+//   { kind: 'category', categoryId, area: 'item', op }           op: 'read' | 'delete'
+//   { kind: 'category', categoryId, area: 'property', targetId, op }     op: 'read' | 'write'
+//   { kind: 'category', categoryId, area: 'linkProperty', targetId, op } op: 'read' | 'write'
+//   { kind: 'category', categoryId, area: 'perspective', targetId, op }  op: 'read' | 'create' | 'delete'
+//   { kind: 'category', categoryId, area: 'transition', targetId }
+//   { kind: 'category', categoryId, area: 'start', targetId }
 
 // One string per permission, so a principal's permissions can be a Set. Absent and null fields are
 // the same.
 export function permissionKey(p) {
-  return [p.kind, p.itemTypeId, p.markerId, p.area, p.targetId, p.op].map((v) => v ?? '').join('|')
+  return [p.kind, p.itemTypeId, p.categoryId, p.area, p.targetId, p.op].map((v) => v ?? '').join('|')
 }
 
 export function permissionKeys(permissions) {
@@ -104,10 +104,10 @@ export function describePermission(p, targets) {
     const itemType = targets.itemTypes.find((t) => t.id === p.itemTypeId)
     return `${itemType?.name ?? 'A deleted item type'}: ${op}`
   }
-  const marker = targets.markers.find((m) => m.id === p.markerId)
-  if (!marker) return `A deleted marker: ${op || capitalised(p.area)}`
-  const itemType = targets.itemTypes.find((t) => t.id === marker.scopeId)
-  const prefix = `${itemType?.name ?? '?'} · ${marker.name}`
+  const category = targets.categories.find((m) => m.id === p.categoryId)
+  if (!category) return `A deleted category: ${op || capitalised(p.area)}`
+  const itemType = targets.itemTypes.find((t) => t.id === category.scopeId)
+  const prefix = `${itemType?.name ?? '?'} · ${category.name}`
   const named = (list) => list?.find((x) => x.id === p.targetId)?.name ?? 'something deleted'
   const linkProperties = itemType?.perspectives.flatMap((lp) => lp.properties ?? [])
   const machines = itemType?.stateMachines ?? []
@@ -183,7 +183,7 @@ function noticeTargets(notice) {
 }
 
 // Where Show takes a notice: the user or group it's about first, on its tab ('overview', 'groups' or
-// 'permissions', the detail views' tab keys). Null for one with nowhere to show (a deleted marker).
+// 'permissions', the detail views' tab keys). Null for one with nowhere to show (a deleted category).
 export function noticeFocus(notice) {
   const target = noticeTargets(notice)[0]
   if (!target) return null
@@ -214,9 +214,9 @@ export function indexNotices(notices) {
     areaMark: (principal, area) => mark(about(principal).some((e) => e.targets.some((t) => t.id === principal.id && t.area === area))),
     noticesFor: (principal) => about(principal).map((e) => e.notice),
     permissionMark: (principal, permission) => mark(grantNoticesOf(principal).some((p) => permissionKey(p) === permissionKey(permission))),
-    markerMark: (principal, markerId) => mark(grantNoticesOf(principal).some((p) => p.markerId === markerId)),
-    itemTypeMark: (principal, itemTypeId, markers) =>
-      mark(grantNoticesOf(principal).some((p) => p.itemTypeId === itemTypeId || markers.some((mk) => mk.id === p.markerId))),
+    categoryMark: (principal, categoryId) => mark(grantNoticesOf(principal).some((p) => p.categoryId === categoryId)),
+    itemTypeMark: (principal, itemTypeId, categories) =>
+      mark(grantNoticesOf(principal).some((p) => p.itemTypeId === itemTypeId || categories.some((mk) => mk.id === p.categoryId))),
   }
 }
 
@@ -250,8 +250,8 @@ export function describeNotice(notice, names) {
       return `${principal(after)} was granted ${describePermission(after.permission, names.targets)}.`
     case 'grant.revoked':
       return `${principal(before)} lost ${describePermission(before.permission, names.targets)}.`
-    case 'marker.deleted':
-      return `Marker ${before.name} was deleted, with its grants.`
+    case 'category.deleted':
+      return `Category ${before.name} was deleted, with its grants.`
     default:
       return 'Something changed.'
   }

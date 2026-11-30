@@ -23,15 +23,15 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 /**
  * The Access view, end to end: an admin edits a user (details, admin rights, password, tokens, groups),
  * a group (name, parent, members), and grants, live and in a draft. Every test makes its own users
- * and groups; THING_TYPE and its marker are shared and never changed.
+ * and groups; THING_TYPE and its category are shared and never changed.
  */
 class AccessUiTest extends AbstractUiIntegrationTest {
 
     private static final String THING_TYPE = "UiAccessThing";
     private static UUID thingTypeId;
     private static UUID thingNameId;
-    private static String thingMarker;
-    private static UUID thingMarkerId;
+    private static String thingCategory;
+    private static UUID thingCategoryId;
 
     @Autowired
     private UserStore userStore;
@@ -73,8 +73,8 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         var type = testData.createItemType(THING_TYPE, null, List.of(property("name", PropertyType.STRING)), List.of());
         thingTypeId = type.id();
         thingNameId = UiTestData.propertyId(type, "name");
-        thingMarker = "UI access marker";
-        thingMarkerId = accessService.createMarker(thingMarker, "", "ITEM_TYPE", thingTypeId).id();
+        thingCategory = "UI access category";
+        thingCategoryId = accessService.createCategory(thingCategory, "", "ITEM_TYPE", thingTypeId).id();
     }
 
     private UserStore.UserRow newUser(String name) {
@@ -245,15 +245,15 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access.section("Groups").select("Granted " + tag).detailTab("Permission grants");
 
         access.toggleTypePill(THING_TYPE, "Create");
-        access.toggleMarkerPill(THING_TYPE, thingMarker, "Items", null, "Read");
-        access.toggleMarkerPill(THING_TYPE, thingMarker, "Properties", "name", "Write");
+        access.toggleCategoryPill(THING_TYPE, thingCategory, "Items", null, "Read");
+        access.toggleCategoryPill(THING_TYPE, thingCategory, "Properties", "name", "Write");
 
         assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("direct");
-        assertThat(access.markerSummary(THING_TYPE, thingMarker)).isEqualTo("Read · 1 property");
+        assertThat(access.categorySummary(THING_TYPE, thingCategory)).isEqualTo("Read · 1 property");
         assertThat(grants.getPermissions("USER_GROUP", group)).containsExactlyInAnyOrder(
                 Permission.itemType(thingTypeId, "create"),
-                Permission.forMarker(thingMarkerId, Permission.AREA_ITEM, null, "read"),
-                Permission.forMarker(thingMarkerId, Permission.AREA_PROPERTY, thingNameId, "write"));
+                Permission.forCategory(thingCategoryId, Permission.AREA_ITEM, null, "read"),
+                Permission.forCategory(thingCategoryId, Permission.AREA_PROPERTY, thingNameId, "write"));
 
         access.section("Users").select(user.displayName()).detailTab("Permission grants");
         assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("inherited");

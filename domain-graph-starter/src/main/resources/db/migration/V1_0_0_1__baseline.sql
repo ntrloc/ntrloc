@@ -61,7 +61,7 @@ CREATE TABLE schema_controlled_list (
 );
 
 -- A property group is purely structural: it carries a name and a place in the tree (paths, name
--- scoping), never a value, never a grant -- nothing can reference it from marker_grant_property.
+-- scoping), never a value, never a grant -- nothing can reference it from category_grant_property.
 -- It replaces what used to be an OBJECT-typed schema_property row. Exactly one parent: an item
 -- type, a trait, a link type, or another group. Sibling-name uniqueness (across properties and
 -- groups, which live in separate tables) is enforced in the application (SchemaMutationValidation),
@@ -181,7 +181,7 @@ CREATE TABLE schema_entity_link_perspective (
 -- === security_* (SecurityInitializer) ===
 
 -- is_admin lives here (not on security_local_credentials) because it's an identity attribute
--- independent of how the principal authenticated -- an admin should bypass marker authorization
+-- independent of how the principal authenticated -- an admin should bypass category authorization
 -- the same way whether they logged in locally, via LDAP, or OAuth, per the
 -- design doc's "admins bypass all policy" principle.
 --
@@ -311,15 +311,15 @@ CREATE TABLE security_saml_provider_key (
 
 -- === authorization_* (AuthorizationInitializer) ===
 
--- A marker's scope answers two questions only: which item instances is it eligible to be assigned
+-- A category's scope answers two questions only: which item instances is it eligible to be assigned
 -- to, and which properties/transitions may a grant under it reference. It conveys no permission on
--- its own -- this is a pure eligibility constraint on the marker's definition.
+-- its own -- this is a pure eligibility constraint on the category's definition.
 --
 -- scope_id is deliberately unconstrained (no FK) -- it references schema_item.id, schema_trait.id,
 -- or schema_entity_link_perspective.id depending on scope_kind, and Postgres can't express a
 -- polymorphic FK across three possible target tables on one column. Same precedent as
 -- schema_entity_link_perspective.entity_id: validated only at the application layer.
-CREATE TABLE authorization_marker (
+CREATE TABLE authorization_category (
     id          UUID PRIMARY KEY DEFAULT uuidv7(),
     name        TEXT NOT NULL UNIQUE,
     description TEXT,
@@ -327,15 +327,15 @@ CREATE TABLE authorization_marker (
     scope_id    UUID NOT NULL
 );
 
--- A marker decision pipeline, bound one-to-one with the item type it evaluates against -- enforced
+-- A category decision pipeline, bound one-to-one with the item type it evaluates against -- enforced
 -- by the unique index below, not just a convention. No name column: a pipeline is identified by its
 -- item type, the same way a state machine or a trait is, never by an admin-chosen label. The
 -- pipeline graph itself (signals, predicates, carrier blocks, routes) is stored opaquely as JSONB --
 -- it's org.ntrloc.graph.access's own object model, serialized via its sealed-interface Jackson
 -- annotations, not something this schema needs to understand structurally. Replaces
--- authorization_marker_rule's role for the pipeline model (see PipelineMarkerDecisionService, the
--- successor to the retired MarkerRuleEvaluationService/StateMarkerDecisionService).
-CREATE TABLE marker_decision_pipeline (
+-- authorization_category_rule's role for the pipeline model (see PipelineCategoryDecisionService, the
+-- successor to the retired CategoryRuleEvaluationService/StateCategoryDecisionService).
+CREATE TABLE category_decision_pipeline (
     id            UUID PRIMARY KEY DEFAULT uuidv7(),
     item_type_id  UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
     enabled       BOOLEAN NOT NULL DEFAULT TRUE,
@@ -346,24 +346,24 @@ CREATE TABLE marker_decision_pipeline (
     -- editor.
     layout        JSONB NOT NULL DEFAULT '{"positions":{}}'::jsonb
 );
-CREATE UNIQUE INDEX idx_marker_decision_pipeline_item_type ON marker_decision_pipeline(item_type_id);
+CREATE UNIQUE INDEX idx_category_decision_pipeline_item_type ON category_decision_pipeline(item_type_id);
 
 -- A pipeline's watch set (org.ntrloc.graph.access.WatchDerivation), computed once when the
 -- pipeline is created/updated and persisted here -- never recomputed at mutation time. fact_id is
 -- a property, link perspective, or state machine id (whichever this pipeline's own signal graph
 -- actually references); it's deliberately not FK-constrained to any one of those three tables,
--- same reasoning as authorization_marker.scope_id's polymorphic reference. Lets
--- PipelineMarkerDecisionService ask "which pipelines for this item type care about what just
+-- same reasoning as authorization_category.scope_id's polymorphic reference. Lets
+-- PipelineCategoryDecisionService ask "which pipelines for this item type care about what just
 -- changed" as a single indexed EXISTS lookup instead of walking every bound pipeline's graph on
 -- every mutation.
-CREATE TABLE marker_decision_pipeline_watch (
-    pipeline_id UUID NOT NULL REFERENCES marker_decision_pipeline(id) ON DELETE CASCADE,
+CREATE TABLE category_decision_pipeline_watch (
+    pipeline_id UUID NOT NULL REFERENCES category_decision_pipeline(id) ON DELETE CASCADE,
     fact_id     UUID NOT NULL,
     PRIMARY KEY (pipeline_id, fact_id)
 );
-CREATE INDEX idx_marker_decision_pipeline_watch_fact ON marker_decision_pipeline_watch(fact_id);
+CREATE INDEX idx_category_decision_pipeline_watch_fact ON category_decision_pipeline_watch(fact_id);
 
--- Type visibility is a direct (principal, item_type, permission) grant, not marker-mediated. See
+-- Type visibility is a direct (principal, item_type, permission) grant, not category-mediated. See
 -- docs/ntrloc-security-projections-summary.md "Type Visibility".
 CREATE TABLE authorization_item_type_grant (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -374,79 +374,162 @@ CREATE TABLE authorization_item_type_grant (
     UNIQUE (item_type_id, principal_type, principal_id, permission)
 );
 
--- Marker Assignment Rules: a rule binds one item type to one deployed DMN decision. The decision's
--- output declares which marker name(s) should apply -- no marker_id column here, since a rule isn't
--- statically restricted to one marker; safety for removal comes from ledger provenance at
--- evaluation time (see MarkerRuleEvaluationService). decision_key is a Flowable DMN decision key,
+-- Category Assignment Rules: a rule binds one item type to one deployed DMN decision. The decision's
+-- output declares which category name(s) should apply -- no category_id column here, since a rule isn't
+-- statically restricted to one category; safety for removal comes from ledger provenance at
+-- evaluation time (see CategoryRuleEvaluationService). decision_key is a Flowable DMN decision key,
 -- not a foreign key -- decisions are deployed/versioned independently via /api/admin/dmn.
--- One marker_grant per (marker, principal) pair, plus one child table per object kind a grant can
+-- One category_grant per (category, principal) pair, plus one child table per object kind a grant can
 -- reference. Whether an object kind needs its own join table depends on whether it has real
--- multiplicity for a given grant: item-level verbs (view/delete the item that carries the marker)
+-- multiplicity for a given grant: item-level verbs (view/delete the item that carries the category)
 -- are strictly 1:1, so they're flat columns here; properties, link perspectives, link properties,
 -- and transitions are all genuinely one-to-many per grant, so each gets a child table.
-CREATE TABLE marker_grant (
+CREATE TABLE category_grant (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_id      UUID NOT NULL REFERENCES authorization_marker(id) ON DELETE CASCADE,
+    category_id      UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
     principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
     principal_id   UUID NOT NULL,
     item_can_read   BOOLEAN NOT NULL DEFAULT FALSE,
     item_can_delete BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE (marker_id, principal_type, principal_id)
+    UNIQUE (category_id, principal_type, principal_id)
 );
 
 -- Only leaf properties are ever grantable (property groups have no table a grant could reference).
 -- For a binary property, read is equivalent to download -- if a principal can read the property
 -- they can fetch its bytes; there is no second gate -- and can_write is simply unused (binary
 -- properties aren't set via ordinary mutation; uploads are a separate mechanism).
-CREATE TABLE marker_grant_property (
+CREATE TABLE category_grant_property (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_grant_id UUID NOT NULL REFERENCES marker_grant(id) ON DELETE CASCADE,
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     property_id     UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
     can_read        BOOLEAN NOT NULL DEFAULT FALSE,
     can_write       BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE (marker_grant_id, property_id)
+    UNIQUE (category_grant_id, property_id)
 );
 
 -- perspective_id resolves unambiguously to one link definition, so link:create/read/delete
 -- permission -- and, symmetrically, which link instances are even visible -- is anchored to the
--- *source* item's own marker via a named perspective (markers only ever apply to items).
-CREATE TABLE marker_grant_link_perspective (
+-- *source* item's own category via a named perspective (categories only ever apply to items).
+CREATE TABLE category_grant_link_perspective (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_grant_id UUID NOT NULL REFERENCES marker_grant(id) ON DELETE CASCADE,
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     perspective_id  UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
     can_create      BOOLEAN NOT NULL DEFAULT FALSE,
     can_read        BOOLEAN NOT NULL DEFAULT FALSE,
     can_delete      BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE (marker_grant_id, perspective_id)
+    UNIQUE (category_grant_id, perspective_id)
 );
 
--- A link's own properties, same shape as marker_grant_property.
-CREATE TABLE marker_grant_link_property (
+-- A link's own properties, same shape as category_grant_property.
+CREATE TABLE category_grant_link_property (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_grant_id UUID NOT NULL REFERENCES marker_grant(id) ON DELETE CASCADE,
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     property_id     UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
     can_read        BOOLEAN NOT NULL DEFAULT FALSE,
     can_write       BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE (marker_grant_id, property_id)
+    UNIQUE (category_grant_id, property_id)
 );
 
 -- Plain existence join -- execute is a single boolean-shaped verb, so presence of the row is the
 -- grant.
-CREATE TABLE marker_grant_transition (
+CREATE TABLE category_grant_transition (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_grant_id UUID NOT NULL REFERENCES marker_grant(id) ON DELETE CASCADE,
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     transition_id   UUID NOT NULL REFERENCES schema_state_transition(id) ON DELETE CASCADE,
-    UNIQUE (marker_grant_id, transition_id)
+    UNIQUE (category_grant_id, transition_id)
 );
 
 -- state-machine:start -- who may begin an item's participation in a state machine, mirroring
--- marker_grant_transition (execute). Plain existence join.
-CREATE TABLE marker_grant_state_machine_start (
+-- category_grant_transition (execute). Plain existence join.
+CREATE TABLE category_grant_state_machine_start (
     id               UUID PRIMARY KEY DEFAULT uuidv7(),
-    marker_grant_id  UUID NOT NULL REFERENCES marker_grant(id) ON DELETE CASCADE,
+    category_grant_id  UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) ON DELETE CASCADE,
-    UNIQUE (marker_grant_id, state_machine_id)
+    UNIQUE (category_grant_id, state_machine_id)
 );
+
+-- === authorization_role* (docs/ntrloc-roles-plan.md A.1) ===
+-- Roles are what admins author; grants are compiled from them. One item type per role. The kind decides
+-- what a row means (viewer: read; editor: write; creator: may set), so one shape serves all three; the
+-- per-kind rules are RoleService's, not the database's.
+CREATE TABLE authorization_role (
+    id           UUID PRIMARY KEY DEFAULT uuidv7(),
+    item_type_id UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    description  TEXT,
+    kind         TEXT NOT NULL CHECK (kind IN ('VIEWER', 'EDITOR', 'CREATOR')),
+    can_delete   BOOLEAN NOT NULL DEFAULT FALSE CHECK (NOT can_delete OR kind = 'EDITOR'),
+    UNIQUE (item_type_id, name)
+);
+
+-- The role's categories (viewer and editor roles): items carrying any of these categories.
+CREATE TABLE authorization_role_category (
+    role_id   UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, category_id)
+);
+
+-- A link list (this type's perspective) the role covers. can_add/can_remove are the editor's; a creator
+-- role has a row for each link it permits, required links included, so their far categories have a place.
+CREATE TABLE authorization_role_link (
+    id             UUID PRIMARY KEY DEFAULT uuidv7(),
+    role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
+    can_add        BOOLEAN NOT NULL DEFAULT FALSE,
+    can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (role_id, perspective_id)
+);
+
+-- The categories the item at the other end of a covered link list must carry (any of them).
+CREATE TABLE authorization_role_link_category (
+    role_link_id UUID NOT NULL REFERENCES authorization_role_link(id) ON DELETE CASCADE,
+    category_id    UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_link_id, category_id)
+);
+
+-- A property or property group the role covers: on the item (role_id) or on a covered link (role_link_id).
+-- prefill is the creator's suggested value, as JSON.
+CREATE TABLE authorization_role_property (
+    id                UUID PRIMARY KEY DEFAULT uuidv7(),
+    role_id           UUID REFERENCES authorization_role(id) ON DELETE CASCADE,
+    role_link_id      UUID REFERENCES authorization_role_link(id) ON DELETE CASCADE,
+    property_id       UUID REFERENCES schema_property(id) ON DELETE CASCADE,
+    property_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    prefill           JSONB,
+    CHECK (num_nonnulls(role_id, role_link_id) = 1),
+    CHECK (num_nonnulls(property_id, property_group_id) = 1)
+);
+CREATE INDEX authorization_role_property_role_idx ON authorization_role_property (role_id) WHERE role_id IS NOT NULL;
+CREATE INDEX authorization_role_property_link_idx ON authorization_role_property (role_link_id) WHERE role_link_id IS NOT NULL;
+
+-- Allowed values of a controlled-list property. No foreign key: each list has its own value table, and a
+-- value's identity is the value itself; RoleService validates them.
+CREATE TABLE authorization_role_allowed_value (
+    role_property_id UUID NOT NULL REFERENCES authorization_role_property(id) ON DELETE CASCADE,
+    value            TEXT NOT NULL,
+    PRIMARY KEY (role_property_id, value)
+);
+
+CREATE TABLE authorization_role_transition (
+    role_id       UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    transition_id UUID NOT NULL REFERENCES schema_state_transition(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, transition_id)
+);
+
+CREATE TABLE authorization_role_state_machine_start (
+    role_id          UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, state_machine_id)
+);
+
+-- Who holds the role: a user or a group (whose members hold it).
+CREATE TABLE authorization_role_assignment (
+    role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
+    principal_id   UUID NOT NULL,
+    PRIMARY KEY (role_id, principal_type, principal_id)
+);
+CREATE INDEX authorization_role_assignment_principal_idx ON authorization_role_assignment (principal_type, principal_id);
 
 -- === process_group* (ProcessGroupInitializer) ===
 -- Deliberately separate from security_user_group: a process-assignment group (who can pick up a User
@@ -512,18 +595,18 @@ CREATE TABLE register_link (
 );
 CREATE INDEX register_link_link_id_idx ON register_link (link_id);
 
--- Instance-level marker assignment (item -> marker). Markers only ever apply to items, never to
+-- Instance-level category assignment (item -> category). Categories only ever apply to items, never to
 -- links. A join table, not a column on register_item: those rows aren't updated in place
 -- (commitItem() stages a whole new row per mutation), so a join table gets the same one-line FK
 -- repoint register_item_link_perspective already uses on commit.
-CREATE TABLE register_item_marker (
+CREATE TABLE register_item_category (
     id               UUID PRIMARY KEY DEFAULT uuidv7(),
     register_item_id UUID NOT NULL REFERENCES register_item(id) ON DELETE CASCADE,
-    marker_id        UUID NOT NULL REFERENCES authorization_marker(id) ON DELETE CASCADE,
+    category_id        UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (register_item_id, marker_id)
+    UNIQUE (register_item_id, category_id)
 );
-CREATE INDEX idx_register_item_marker_marker ON register_item_marker(marker_id);
+CREATE INDEX idx_register_item_category_category ON register_item_category(category_id);
 
 CREATE TABLE register_item_link_perspective (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -892,9 +975,9 @@ CREATE TABLE draft_grant_override (
     draft_id       UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
     principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
     principal_id   UUID NOT NULL,
-    kind           TEXT NOT NULL CHECK (kind IN ('itemType', 'marker')),
+    kind           TEXT NOT NULL CHECK (kind IN ('itemType', 'category')),
     item_type_id   UUID,
-    marker_id      UUID,
+    category_id      UUID,
     area           TEXT,
     target_id      UUID,
     op             TEXT,
@@ -910,7 +993,7 @@ CREATE TABLE draft_grant_override (
 -- One override per draft, principal and permission. NULLS NOT DISTINCT: most permissions leave some of
 -- the descriptor's columns empty.
 CREATE UNIQUE INDEX draft_grant_override_permission_idx ON draft_grant_override
-    (draft_id, principal_type, principal_id, kind, item_type_id, marker_id, area, target_id, op) NULLS NOT DISTINCT;
+    (draft_id, principal_type, principal_id, kind, item_type_id, category_id, area, target_id, op) NULLS NOT DISTINCT;
 
 -- A draft's group changes (docs/ntrloc-drafts-plan.md step 2.4): one row per group the draft touches.
 -- created: the draft makes the group (its id is kept on apply), with its name and parent; deleted: the
@@ -949,7 +1032,7 @@ CREATE TABLE draft_membership_change (
 -- === config_change_log: the live changelog (docs/ntrloc-system-model-notes.md §13.6) ===
 -- One entry per configuration change, appended in the same transaction as the change: users, groups,
 -- memberships and grants so far. element_key names what changed (group:<id>, membership:<group>:<user>,
--- user:<id>, grant:<principal type>:<principal id>:<permission>, marker:<id>), so the latest entry per
+-- user:<id>, grant:<principal type>:<principal id>:<permission>, category:<id>), so the latest entry per
 -- element can be found; refs holds every id the change touches. actor_* is who made it, or NULL for the
 -- system, with source saying what (startup, sign-in provisioning, ...). before/after: enough to describe
 -- the change in words, names included, so an entry still reads well after what it names is gone.

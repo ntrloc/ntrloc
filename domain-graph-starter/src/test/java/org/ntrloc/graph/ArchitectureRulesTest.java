@@ -28,15 +28,19 @@ import org.ntrloc.graph.cluster.ClusterService;
 import org.flowable.common.engine.api.delegate.event.FlowableEventListener;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.EventListener;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreWriter;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStoreWriter;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreWriter;
+import org.ntrloc.graph.db.partition.authorization.RoleService;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStore;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreWriter;
 import org.ntrloc.graph.db.partition.ledger.LedgerStore;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreWriter;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
@@ -70,11 +74,11 @@ class ArchitectureRulesTest {
             .because("only the ledger/register coordinator may write the ledger or the register");
 
     // §5.2: one write path. Item and link changes, transitions included, go through MutationRequestProcessor.
-    // ManualMarkerAssignmentService is a known second path (§8), allowed here so the exception stays visible.
+    // ManualCategoryAssignmentService is a known second path (§8), allowed here so the exception stays visible.
     @ArchTest
     static final ArchRule onlyTheMutationProcessorCallsTheCoordinator = noClasses()
             .that().resideOutsideOfPackage("org.ntrloc.graph.db.coordinator..")
-            .and().doNotBelongToAnyOf(MutationRequestProcessor.class, ManualMarkerAssignmentService.class)
+            .and().doNotBelongToAnyOf(MutationRequestProcessor.class, ManualCategoryAssignmentService.class)
             .should().dependOnClassesThat().belongToAnyOf(LedgerRegisterCoordinator.class)
             .because("every write goes through MutationRequestProcessor");
 
@@ -83,9 +87,10 @@ class ArchitectureRulesTest {
     // up users and groups, are I/O and may.)
     @ArchTest
     static final ArchRule accessDoesNotDependOnSecurity = noClasses()
-            .that().belongToAnyOf(AccessService.class, ManualMarkerAssignmentService.class, UserGrantsView.class, GrantsView.class,
+            .that().belongToAnyOf(AccessService.class, ManualCategoryAssignmentService.class, UserGrantsView.class, GrantsView.class,
                     GrantStore.class, GrantStoreReader.class, GrantStoreWriter.class,
-                    MarkerStore.class, MarkerStoreReader.class, MarkerStoreWriter.class)
+                    CategoryStore.class, CategoryStoreReader.class, CategoryStoreWriter.class,
+                    RoleService.class, RoleStore.class, RoleStoreReader.class, RoleStoreWriter.class)
             .should().dependOnClassesThat().resideInAPackage("org.ntrloc.graph.db.partition.security..")
             .because("the access service and store work from the principal alone");
 
@@ -95,7 +100,7 @@ class ArchitectureRulesTest {
     static final ArchRule storesAreUsedThroughTheirInterfaces = noClasses()
             .that().resideOutsideOfPackages("org.ntrloc.graph.db.partition.register..", "org.ntrloc.graph.db.partition.ledger..",
                     "org.ntrloc.graph.db.partition.authorization.repository..")
-            .should().dependOnClassesThat().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, MarkerStore.class)
+            .should().dependOnClassesThat().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, CategoryStore.class, RoleStore.class)
             .because("stores are used through their <Name>StoreReader / <Name>StoreWriter interfaces");
 
     // Rule 5: the read side can be called by anything, so it never depends on the write side.
@@ -110,7 +115,7 @@ class ArchitectureRulesTest {
     // the one way in (a store keeps its tables in step with the schema), which is a notification, not a call.
     @ArchTest
     static final ArchRule storesDoNotDependOnServices = noClasses()
-            .that().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, MarkerStore.class)
+            .that().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, CategoryStore.class, RoleStore.class)
             .should().dependOnClassesThat(serviceLayer())
             .because("stores never depend on services");
 
@@ -171,7 +176,8 @@ class ArchitectureRulesTest {
 
     private static final List<SingleWriter> SINGLE_WRITERS = List.of(
             new SingleWriter(GrantStoreWriter.class, AccessService.class),
-            new SingleWriter(MarkerStoreWriter.class, AccessService.class),
+            new SingleWriter(CategoryStoreWriter.class, AccessService.class),
+            new SingleWriter(RoleStoreWriter.class, RoleService.class),
             new SingleWriter(DraftStore.class, DraftService.class),
             new SingleWriter(DraftGrantStore.class, DraftAccessService.class),
             new SingleWriter(org.ntrloc.graph.draft.DraftNoticeStore.class, DraftAccessService.class),
@@ -192,7 +198,7 @@ class ArchitectureRulesTest {
     }
 
     // Stores covered by the transaction rule below. Listed as each partition is restructured.
-    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, MarkerStore.class, DraftStore.class, DraftGrantStore.class, org.ntrloc.graph.draft.DraftNoticeStore.class,
+    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, DraftStore.class, DraftGrantStore.class, org.ntrloc.graph.draft.DraftNoticeStore.class,
             org.ntrloc.graph.draft.DraftGroupStore.class);
 
     // §8.6: stores own their storage, not transactions. The logical layer decides where a transaction

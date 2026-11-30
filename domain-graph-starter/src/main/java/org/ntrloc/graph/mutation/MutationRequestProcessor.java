@@ -167,11 +167,11 @@ public class MutationRequestProcessor {
 
         // A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation.
         var grants = accessService.getUserGrants(principal);
-        Supplier<Set<UUID>> markerIds = () -> registerStore.getMarkerIdsForItem(itemId);
-        if (request.isStart() && !grants.mayStartStateMachine(markerIds, machine.id())) {
+        Supplier<Set<UUID>> categoryIds = () -> registerStore.getCategoryIdsForItem(itemId);
+        if (request.isStart() && !grants.mayStartStateMachine(categoryIds, machine.id())) {
             throw new MutationValidationException(List.of(new ValidationError("stateMachine", "Not permitted to start this state machine")));
         }
-        if (!request.isStart() && !grants.mayExecuteTransition(markerIds, transition.id())) {
+        if (!request.isStart() && !grants.mayExecuteTransition(categoryIds, transition.id())) {
             throw new MutationValidationException(List.of(new ValidationError("stateMachine", "Not permitted to execute this transition")));
         }
 
@@ -260,8 +260,8 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
-        // Property-write is marker-mediated, so it only ever applies here (an existing item, which
-        // can already carry markers) -- never on create, where the item (and any markers on it)
+        // Property-write is category-mediated, so it only ever applies here (an existing item, which
+        // can already carry categories) -- never on create, where the item (and any categories on it)
         // doesn't exist yet. item-type:create alone governs what create-time properties are set.
         propertyValidator.checkCanWriteItemProperties(principal, itemTypeId.get(), m.itemId(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
@@ -286,12 +286,12 @@ public class MutationRequestProcessor {
 
     private boolean canDeleteItem(NtrlocPrincipal principal, UUID itemId) {
         if (principal.isAdmin()) return true;
-        return accessService.getUserGrants(principal).mayDeleteItem(() -> registerStore.getMarkerIdsForItem(itemId));
+        return accessService.getUserGrants(principal).mayDeleteItem(() -> registerStore.getCategoryIdsForItem(itemId));
     }
 
     private boolean canCreateLink(NtrlocPrincipal principal, LinkEndpoint endpoint) {
         if (principal.isAdmin()) return true;
-        return accessService.getUserGrants(principal).mayCreateLink(() -> registerStore.getMarkerIdsForItem(endpoint.itemId()), endpoint.perspectiveId());
+        return accessService.getUserGrants(principal).mayCreateLink(() -> registerStore.getCategoryIdsForItem(endpoint.itemId()), endpoint.perspectiveId());
     }
 
     private void processLinkCreate(LinkCreateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
@@ -355,7 +355,7 @@ public class MutationRequestProcessor {
         if (principal.isAdmin()) return true;
         var grants = accessService.getUserGrants(principal);
         for (RegisterLinkEndpoint endpoint : endpoints) {
-            if (!grants.mayDeleteLink(() -> registerStore.getMarkerIdsForItem(endpoint.itemId()), endpoint.perspectiveId())) {
+            if (!grants.mayDeleteLink(() -> registerStore.getCategoryIdsForItem(endpoint.itemId()), endpoint.perspectiveId())) {
                 return false;
             }
         }

@@ -1,0 +1,22 @@
+package org.ntrloc.graph.db.partition.authorization.repository;
+
+import java.util.UUID;
+
+/** Writing the Role Store: roles and who holds them. See RoleStore. */
+public interface RoleStoreWriter {
+
+    /** Stores a new role with everything it covers; returns it with its id. */
+    Role createRole(Role role);
+
+    /** Replaces the role's definition (by its id) with this one; false when there's no such role. */
+    boolean replaceRole(Role role);
+
+    /** False when there was no such role. Its assignments go with it. */
+    boolean deleteRole(UUID id);
+
+    /** False when the principal already held the role. */
+    boolean addAssignment(Role.Assignment assignment);
+
+    /** False when the principal didn't hold the role. */
+    boolean removeAssignment(Role.Assignment assignment);
+}

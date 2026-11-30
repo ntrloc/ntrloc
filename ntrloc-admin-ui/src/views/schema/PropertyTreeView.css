@@ -85,7 +85,7 @@ property-tree,
   white-space: nowrap;
 }
 
-/* Edited, pending save: the name carries the same orange as the sidebar's unsaved marker. */
+/* Edited, pending save: the name carries the same orange as the sidebar's unsaved category. */
 .property-tree-table tr[data-edited] td:nth-child(1),
 .property-tree-group[data-edited] > .property-tree-group-header .property-tree-group-name {
   color: var(--secondary);

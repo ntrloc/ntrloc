@@ -5,9 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.EntityWriteService;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTransitionMutation;
@@ -43,8 +43,8 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     @Autowired private RegisterStore registerStore;
     @Autowired private SchemaService schemaService;
     @Autowired private GrantStore grantStore;
-    @Autowired private MarkerStore markerStore;
-    @Autowired private ManualMarkerAssignmentService markerAssignmentService;
+    @Autowired private CategoryStore categoryStore;
+    @Autowired private ManualCategoryAssignmentService categoryAssignmentService;
     @Autowired private UserStore userStore;
     @Autowired private RegisterProjectionTestDomainInitializer fixture;
 
@@ -124,14 +124,14 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startStateMachine_startGrantViaAMarker_isHonoredAndRevocable() {
+    void startStateMachine_startGrantViaACategory_isHonoredAndRevocable() {
         UUID book = createBook("Dune");
         NtrlocPrincipal user = nonAdmin();
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "fixture", "ITEM_TYPE", fixture.bookTypeId());
-        markerAssignmentService.addItemMarker(book, marker.id(), ADMIN, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "fixture", "ITEM_TYPE", fixture.bookTypeId());
+        categoryAssignmentService.addItemCategory(book, category.id(), ADMIN, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.grantStateMachineStart(grantId, machineId());
-        assertThat(grantStore.getStateMachineStartGrantsForMarker(marker.id(), "USER", user.id())).contains(machineId());
+        assertThat(grantStore.getStateMachineStartGrantsForCategory(category.id(), "USER", user.id())).contains(machineId());
 
         entityWriteService.startStateMachine(book, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE, user);
         assertThat(registerStore.currentStateIds(book)).containsKey(machineId());

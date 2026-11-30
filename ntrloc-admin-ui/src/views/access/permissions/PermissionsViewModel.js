@@ -5,11 +5,11 @@ import { markOf, permissionKey, permissionKeys, permissionSources, strongestMark
 import { useGrantChanges } from './useGrantChanges'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
 
-// A principal's permissions (a user's or a group's): the item types and markers there are to grant
+// A principal's permissions (a user's or a group's): the item types and categories there are to grant
 // against, the principal's own grants (editable), and the grants it inherits from `inheritedFrom`
 // groups (shown, not editable here). In draft mode, all of it is the draft's, and what the draft
 // changes for this principal is marked: 'modified', or 'reconcile' where live has moved underneath it
-// (markOf, markerMark, itemTypeMark).
+// (markOf, categoryMark, itemTypeMark).
 export function usePermissionsViewModel(principal, inheritedFrom) {
   const { draft, loadDrafts, reloadChanges } = useDraftMode()
   // Live may have moved underneath the draft's changes since they were last read.
@@ -21,7 +21,7 @@ export function usePermissionsViewModel(principal, inheritedFrom) {
   const [loaded, setLoaded] = useState(null)
   const [error, setError] = useState(null)
   const [openOverrides, setOpenOverrides] = useState(() => new Map())
-  const [expandedMarkerId, setExpandedMarkerId] = useState(null)
+  const [expandedCategoryId, setExpandedCategoryId] = useState(null)
 
   // inheritedIds stands in for inheritedFrom, which is a new array on every render.
   const inheritedIds = inheritedFrom.map((g) => g.id).join()
@@ -112,18 +112,18 @@ export function usePermissionsViewModel(principal, inheritedFrom) {
       return strongestMark(change ? markOf([change]) : null, changes.live.permissionMark(principal, permission))
     },
     reconcileOf: (permission) => changesByKey.get(permissionKey(permission))?.reconcile ?? [],
-    markerMark: (markerId) =>
-      strongestMark(markOf(principalChanges.filter((c) => c.permission.markerId === markerId)), changes.live.markerMark(principal, markerId)),
-    // An item type's card holds its own permissions and those of its markers.
-    itemTypeMark: (itemTypeId, markers) =>
+    categoryMark: (categoryId) =>
+      strongestMark(markOf(principalChanges.filter((c) => c.permission.categoryId === categoryId)), changes.live.categoryMark(principal, categoryId)),
+    // An item type's card holds its own permissions and those of its categories.
+    itemTypeMark: (itemTypeId, categories) =>
       strongestMark(
-        markOf(principalChanges.filter((c) => c.permission.itemTypeId === itemTypeId || markers.some((mk) => mk.id === c.permission.markerId))),
-        changes.live.itemTypeMark(principal, itemTypeId, markers),
+        markOf(principalChanges.filter((c) => c.permission.itemTypeId === itemTypeId || categories.some((mk) => mk.id === c.permission.categoryId))),
+        changes.live.itemTypeMark(principal, itemTypeId, categories),
       ),
     toggle,
     itemTypeOpen,
     toggleItemType,
-    expandedMarkerId,
-    toggleMarker: (markerId) => setExpandedMarkerId((current) => (current === markerId ? null : markerId)),
+    expandedCategoryId,
+    toggleCategory: (categoryId) => setExpandedCategoryId((current) => (current === categoryId ? null : categoryId)),
   }
 }

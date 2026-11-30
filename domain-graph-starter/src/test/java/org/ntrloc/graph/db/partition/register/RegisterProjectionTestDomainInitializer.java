@@ -41,7 +41,7 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
     private UUID authorTypeId;
     private UUID publisherTypeId;
     private UUID titlePropertyId;
-    private UUID testMarkerPropertyId;
+    private UUID testCategoryPropertyId;
     private UUID pageCountPropertyId;
     private UUID inStockPropertyId;
     private UUID genrePropertyId;
@@ -87,7 +87,7 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
                         // own class comment on why it's a singleton, not per-class). No controlled
                         // list, so it's also not facetable -- doesn't show up in the "every
                         // facetable property" auto-populate test.
-                        property("testMarker", PropertyType.STRING, PropertyCardinality.SINGLE),
+                        property("testCategory", PropertyType.STRING, PropertyCardinality.SINGLE),
                         // Lets RegisterPartitionManagerProjectionIntegrationTest exercise sorting by a
                         // binary property's intrinsic content length (ProjectionEngine.toSort).
                         property("attachment", PropertyType.BINARY, PropertyCardinality.SINGLE)),
@@ -111,7 +111,7 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
         AdminItemDefinitionView book = findItem("RegisterProjectionTestBook");
         bookTypeId = book.id();
         titlePropertyId = findProperty(book.properties(), "title");
-        testMarkerPropertyId = findProperty(book.properties(), "testMarker");
+        testCategoryPropertyId = findProperty(book.properties(), "testCategory");
         pageCountPropertyId = findProperty(book.properties(), "pageCount");
         inStockPropertyId = findProperty(book.properties(), "inStock");
         genrePropertyId = findProperty(book.properties(), "genre");
@@ -235,8 +235,8 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
         return titlePropertyId;
     }
 
-    public UUID testMarkerPropertyId() {
-        return testMarkerPropertyId;
+    public UUID testCategoryPropertyId() {
+        return testCategoryPropertyId;
     }
 
     public UUID pageCountPropertyId() {

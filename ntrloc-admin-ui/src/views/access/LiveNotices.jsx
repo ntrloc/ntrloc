@@ -7,7 +7,7 @@ import { describeNotice, describeNoticeOrigin } from './permissions/grantModel'
 import { useGrantChanges } from './permissions/useGrantChanges'
 import './LiveNotices.css'
 
-const NO_TARGETS = { itemTypes: [], markers: [] }
+const NO_TARGETS = { itemTypes: [], categories: [] }
 
 // In a draft: what has changed in live about this user or group since the draft started, each change in
 // words with who made it, and Acknowledge (docs/ntrloc-system-model-notes.md §13.6). Each stays until

@@ -6,9 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
 import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
@@ -102,13 +102,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private GrantStore grantStore;
 
     @Autowired
-    private MarkerStore markerStore;
+    private CategoryStore categoryStore;
 
     @Autowired
     private UserStore userStore;
 
     @Autowired
-    private ManualMarkerAssignmentService markerAssignmentService;
+    private ManualCategoryAssignmentService categoryAssignmentService;
 
     @BeforeEach
     void setUpSomePrincipal() {
@@ -1518,10 +1518,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).hasSize(1);
     }
 
-    // --- Item property-write permission (property:write, marker-mediated) ---
+    // --- Item property-write permission (property:write, category-mediated) ---
     //
     // Update only -- see checkCanWriteItemProperties' own comment on why create is out of scope
-    // (property:write is marker-mediated, and a brand-new item has no markers yet to grant against).
+    // (property:write is category-mediated, and a brand-new item has no categories yet to grant against).
 
     @Test
     void itemUpdateMutation_byAUserLackingPropertyWritePermission_reportsAValidationError() {
@@ -1537,9 +1537,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         // Deliberately no property:write grant for "notes".
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
@@ -1566,9 +1566,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.grantPropertyAccess(grantId, notesPropertyId, false, true);
 
         MutationResponse response = processor.process(new MutationRequest(
@@ -1577,7 +1577,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).hasSize(1);
     }
 
-    // --- Item-delete permission (item:delete, marker-mediated) ---
+    // --- Item-delete permission (item:delete, category-mediated) ---
 
     @Test
     void itemDeleteMutation_byAUserLackingItemDeletePermission_reportsAValidationError() {
@@ -1591,9 +1591,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.setItemPermissions(grantId, true, false); // item:read only, no item:delete
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
@@ -1615,9 +1615,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.setItemPermissions(grantId, true, true); // item:read + item:delete
 
         MutationResponse response = processor.process(new MutationRequest(
@@ -1626,7 +1626,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link-create permission (link:create, marker-mediated, per perspective) ---
+    // --- Link-create permission (link:create, category-mediated, per perspective) ---
     //
     // Both endpoints' own link:create grant are required -- see processLinkCreate's own comment.
 
@@ -1644,9 +1644,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, true, false, false); // link:create on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
@@ -1664,13 +1664,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
-        var markerB = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
@@ -1679,7 +1679,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).hasSize(1);
     }
 
-    // --- Link-delete permission (link:delete, marker-mediated, per perspective) ---
+    // --- Link-delete permission (link:delete, category-mediated, per perspective) ---
     //
     // Both endpoints' own link:delete grant are required, same symmetric reasoning as link:create.
 
@@ -1693,9 +1693,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureMarkerGrant(marker.id(), "USER", user.id());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
+        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, false, false, true); // link:delete on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
@@ -1716,13 +1716,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, false, false, true);
-        var markerB = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, false, false, true);
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
@@ -1731,7 +1731,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link property-write permission (link_property:write, marker-mediated) ---
+    // --- Link property-write permission (link_property:write, category-mediated) ---
     //
     // Applies to both create and update -- see checkCanWriteLinkProperties' own comment on why
     // link properties don't share item properties' create-time exemption. Both endpoints' own
@@ -1764,9 +1764,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
         grantStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true); // write on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
@@ -1787,13 +1787,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
         grantStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true);
-        var markerB = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
         grantStore.grantLinkPropertyAccess(grantIdB, notePropertyId, false, true);
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
@@ -1814,13 +1814,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
-        var markerB = markerStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
         grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
         // Deliberately no link_property:write grant for this property on either side.
 

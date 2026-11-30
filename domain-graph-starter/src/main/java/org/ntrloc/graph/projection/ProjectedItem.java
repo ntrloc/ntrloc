@@ -18,12 +18,12 @@ import java.util.UUID;
 // the item's own id if no pattern is configured or evaluation failed. Every UI consumer should use
 // this directly rather than guessing a label from properties.
 //
-// markers: an admin gets every marker on the item; a non-admin gets only the markers they
-// hold an item:read grant on (the existence of markers they can't read is never disclosed). Since a
-// non-admin only sees an item at all because one of its markers is granted, this list is
+// categories: an admin gets every category on the item; a non-admin gets only the categories they
+// hold an item:read grant on (the existence of categories they can't read is never disclosed). Since a
+// non-admin only sees an item at all because one of its categories is granted, this list is
 // non-empty in practice for them. Currently only populated on the top-level projected item, not on
 // any item reached through a link's own nested ProjectedItem -- a real follow-up, not an oversight
-// (the store now returns every linked item's marker ids, so it's an assembly change).
+// (the store now returns every linked item's category ids, so it's an assembly change).
 //
 // createdDate/createdBy read straight off the register row -- that row already carries the
 // authoritative values (set at staging/commit time by LedgerRegisterCoordinatorImpl, see
@@ -44,7 +44,7 @@ import java.util.UUID;
 // across the whole page, before anything reaches a controller. createdByUserId/updatedByUserId
 // are @JsonIgnore -- an implementation seam for that enrichment step, never part of the actual
 // wire response. updatedBy is additionally null whenever updatedByUserId itself is null.
-public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links, @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel, @Nullable List<String> markers,
+public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links, @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel, @Nullable List<String> categories,
                              OffsetDateTime createdDate, @JsonIgnore UUID createdByUserId, @Nullable UserInfo createdBy,
                              @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
 }

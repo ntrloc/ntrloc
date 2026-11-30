@@ -1,0 +1,329 @@
+package org.ntrloc.graph.db.partition.authorization;
+
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.schema.AllowedValue;
+import org.ntrloc.graph.db.partition.schema.ControlledListService;
+import org.ntrloc.graph.db.partition.schema.ControlledListValues;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * What a role may contain (docs/ntrloc-roles-plan.md A.2), checked against the schema, the categories and the
+ * controlled lists as they are now. Every problem is reported at once, each with the part of the role it's
+ * about, so an editor can show it beside the field.
+ */
+@Component
+public class RoleValidator {
+
+    /** One thing wrong with a role: where (e.g. {@code properties[1].allowedValues}) and why. */
+    public record Problem(String path, String message) {}
+
+    /** A role that can't be saved as it is, with everything wrong with it. */
+    public static class InvalidRoleException extends RuntimeException {
+        private final transient List<Problem> problems;
+
+        public InvalidRoleException(List<Problem> problems) {
+            super("invalid role: " + problems.stream().map(p -> p.path() + ": " + p.message()).collect(Collectors.joining("; ")));
+            this.problems = List.copyOf(problems);
+        }
+
+        public List<Problem> problems() {
+            return problems;
+        }
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final SchemaService schemaService;
+    private final CategoryStoreReader categoryReader;
+    private final ControlledListService controlledListService;
+
+    public RoleValidator(SchemaService schemaService, CategoryStoreReader categoryReader, ControlledListService controlledListService) {
+        this.schemaService = schemaService;
+        this.categoryReader = categoryReader;
+        this.controlledListService = controlledListService;
+    }
+
+    /** Throws {@link InvalidRoleException} listing every problem; returns quietly when there are none. */
+    public void validate(Role role) {
+        List<Problem> problems = check(role);
+        if (!problems.isEmpty()) throw new InvalidRoleException(problems);
+    }
+
+    public List<Problem> check(Role role) {
+        List<Problem> problems = new ArrayList<>();
+        if (role.name() == null || role.name().isBlank()) problems.add(new Problem("name", "a role needs a name"));
+
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        Optional<AdminItemDefinitionView> type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst();
+        if (type.isEmpty()) {
+            problems.add(new Problem("itemTypeId", "no such item type"));
+            return problems;
+        }
+        Context context = new Context(schema, categoryReader.getAllCategories());
+
+        checkKind(role, problems);
+        checkCategories(role.categoryIds(), context.categoryScopes(type.get()), context, "categories", problems);
+        checkProperties(role.kind(), role.properties(), contents(type.get().properties(), type.get().groups()), "properties", problems);
+        checkLinks(role, type.get(), context, problems);
+        checkStateMachines(role, type.get(), problems);
+        return problems;
+    }
+
+    // --- What each kind may have ---
+
+    private static void checkKind(Role role, List<Problem> problems) {
+        switch (role.kind()) {
+            case VIEWER -> {
+                requireCategories(role, problems);
+                if (!role.transitionIds().isEmpty() || !role.stateMachineStartIds().isEmpty()) {
+                    problems.add(new Problem("transitions", "only editor roles may execute transitions or start state machines"));
+                }
+            }
+            case EDITOR -> requireCategories(role, problems);
+            case CREATOR -> {
+                if (!role.categoryIds().isEmpty()) {
+                    problems.add(new Problem("categories", "a creator role has no categories: the item doesn't exist yet"));
+                }
+                if (!role.transitionIds().isEmpty() || !role.stateMachineStartIds().isEmpty()) {
+                    problems.add(new Problem("transitions", "only editor roles may execute transitions or start state machines"));
+                }
+            }
+        }
+        if (role.canDelete() && role.kind() != Kind.EDITOR) {
+            problems.add(new Problem("canDelete", "only editor roles may delete"));
+        }
+    }
+
+    private static void requireCategories(Role role, List<Problem> problems) {
+        if (role.categoryIds().isEmpty()) {
+            problems.add(new Problem("categories", "a " + role.kind().name().toLowerCase() + " role needs at least one category"));
+        }
+    }
+
+    // --- Categories ---
+
+    private static void checkCategories(Set<UUID> categoryIds, Set<UUID> allowedScopes, Context context, String path,
+                                        List<Problem> problems) {
+        for (UUID categoryId : categoryIds) {
+            CategoryRow category = context.categories().get(categoryId);
+            if (category == null) {
+                problems.add(new Problem(path, "no such category: " + categoryId));
+            } else if ("LINK_PERSPECTIVE".equals(category.scopeKind()) || !allowedScopes.contains(category.scopeId())) {
+                problems.add(new Problem(path, "category '" + category.name() + "' doesn't belong to this item type"));
+            }
+        }
+    }
+
+    // --- Properties ---
+
+    private record Contents(Map<UUID, AdminPropertyDefinitionView> properties, Set<UUID> groups) {}
+
+    private static Contents contents(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+        Map<UUID, AdminPropertyDefinitionView> byId = new HashMap<>();
+        Set<UUID> groupIds = new HashSet<>();
+        properties.forEach(p -> byId.put(p.id(), p));
+        collectGroups(groups, byId, groupIds);
+        return new Contents(byId, groupIds);
+    }
+
+    private static void collectGroups(List<AdminPropertyGroupView> groups, Map<UUID, AdminPropertyDefinitionView> properties,
+                                      Set<UUID> groupIds) {
+        for (AdminPropertyGroupView group : groups) {
+            groupIds.add(group.id());
+            group.properties().forEach(p -> properties.put(p.id(), p));
+            collectGroups(group.groups(), properties, groupIds);
+        }
+    }
+
+    private void checkProperties(Kind kind, List<PropertyCover> covers, Contents contents, String path, List<Problem> problems) {
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < covers.size(); i++) {
+            PropertyCover cover = covers.get(i);
+            String at = path + "[" + i + "]";
+            UUID id = cover.propertyId() != null ? cover.propertyId() : cover.propertyGroupId();
+            if (!seen.add(id)) problems.add(new Problem(at, "covered more than once"));
+
+            if (cover.propertyGroupId() != null) {
+                if (!contents.groups().contains(cover.propertyGroupId())) {
+                    problems.add(new Problem(at, "no such property group here"));
+                }
+                if (!cover.allowedValues().isEmpty() || cover.prefillJson() != null) {
+                    problems.add(new Problem(at, "allowed values and pre-fills are set on a property, not a group"));
+                }
+                continue;
+            }
+            AdminPropertyDefinitionView property = contents.properties().get(cover.propertyId());
+            if (property == null) {
+                problems.add(new Problem(at, "no such property here"));
+                continue;
+            }
+            checkValues(kind, cover, property, at, problems);
+        }
+    }
+
+    private void checkValues(Kind kind, PropertyCover cover, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
+        if (kind == Kind.VIEWER && !cover.allowedValues().isEmpty()) {
+            problems.add(new Problem(at + ".allowedValues", "a viewer role doesn't set values"));
+        }
+        if (kind != Kind.CREATOR && cover.prefillJson() != null) {
+            problems.add(new Problem(at + ".prefill", "only creator roles pre-fill values"));
+        }
+        Set<String> listKeys = null;
+        if (!cover.allowedValues().isEmpty()) {
+            if (property.controlledListId() == null) {
+                problems.add(new Problem(at + ".allowedValues", "allowed values apply only to controlled-list properties"));
+            } else {
+                listKeys = listKeys(property);
+                for (String value : cover.allowedValues()) {
+                    if (!listKeys.contains(ControlledListValues.key(property.type(), value))) {
+                        problems.add(new Problem(at + ".allowedValues", "'" + value + "' isn't in the property's list"));
+                    }
+                }
+            }
+        }
+        if (cover.prefillJson() != null) {
+            checkPrefill(cover, property, listKeys, at + ".prefill", problems);
+        }
+    }
+
+    private void checkPrefill(PropertyCover cover, AdminPropertyDefinitionView property, Set<String> listKeys, String at,
+                              List<Problem> problems) {
+        JsonNode prefill;
+        try {
+            prefill = JSON.readTree(cover.prefillJson());
+        } catch (JacksonException _) {
+            problems.add(new Problem(at, "not valid JSON"));
+            return;
+        }
+        if (property.controlledListId() == null || !prefill.isValueNode()) return;
+        String key = ControlledListValues.key(property.type(), prefill.asString());
+        Set<String> keys = listKeys != null ? listKeys : listKeys(property);
+        if (!keys.contains(key)) {
+            problems.add(new Problem(at, "the pre-fill isn't in the property's list"));
+        } else if (!cover.allowedValues().isEmpty() && cover.allowedValues().stream()
+                .noneMatch(v -> ControlledListValues.key(property.type(), v).equals(key))) {
+            problems.add(new Problem(at, "the pre-fill isn't one of the allowed values"));
+        }
+    }
+
+    private Set<String> listKeys(AdminPropertyDefinitionView property) {
+        return controlledListService.getValues(property.controlledListId(), property.type()).stream()
+                .map(AllowedValue::value)
+                .map(v -> ControlledListValues.key(property.type(), v))
+                .collect(Collectors.toSet());
+    }
+
+    // --- Link lists ---
+
+    private void checkLinks(Role role, AdminItemDefinitionView type, Context context, List<Problem> problems) {
+        Map<UUID, AdminItemLinkPerspectiveView> perspectives = new HashMap<>();
+        if (type.links() != null) type.links().values().forEach(list -> list.forEach(p -> perspectives.put(p.id(), p)));
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < role.links().size(); i++) {
+            LinkCover link = role.links().get(i);
+            String at = "links[" + i + "]";
+            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "covered more than once"));
+            AdminItemLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
+            if (perspective == null) {
+                problems.add(new Problem(at, "no such link list on this item type"));
+                continue;
+            }
+            if (role.kind() != Kind.EDITOR && (link.canAdd() || link.canRemove())) {
+                problems.add(new Problem(at, "only editor roles add or remove links"));
+            }
+            if (role.kind() == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
+                problems.add(new Problem(at + ".farCategories", "a viewer role sees links to whatever its holders can see"));
+            }
+            checkCategories(link.farCategoryIds(), context.farScopes(perspective), context, at + ".farCategories", problems);
+            AdminLinkView linkType = context.links().get(perspective.linkId());
+            Contents linkContents = linkType == null ? new Contents(Map.of(), Set.of()) : contents(linkType.properties(), linkType.groups());
+            checkProperties(role.kind(), link.properties(), linkContents, at + ".properties", problems);
+        }
+    }
+
+    // --- Transitions and state machines ---
+
+    private static void checkStateMachines(Role role, AdminItemDefinitionView type, List<Problem> problems) {
+        List<AdminStateMachineView> machines = type.stateMachines() == null ? List.of() : type.stateMachines();
+        Set<UUID> machineIds = machines.stream().map(AdminStateMachineView::id).collect(Collectors.toSet());
+        Set<UUID> transitionIds = machines.stream().flatMap(m -> m.states().stream())
+                .flatMap(s -> s.transitions().stream()).map(t -> t.id()).collect(Collectors.toSet());
+        for (UUID id : role.transitionIds()) {
+            if (!transitionIds.contains(id)) problems.add(new Problem("transitions", "no such transition on this item type: " + id));
+        }
+        for (UUID id : role.stateMachineStartIds()) {
+            if (!machineIds.contains(id)) problems.add(new Problem("stateMachineStarts", "no such state machine on this item type: " + id));
+        }
+    }
+
+    // --- The schema and categories, indexed once per check ---
+
+    private record Context(Map<UUID, AdminItemDefinitionView> items, Map<String, AdminItemDefinitionView> itemsByName,
+                           Map<String, AdminTraitDefinitionView> traitsByName, Map<UUID, AdminLinkView> links,
+                           Map<UUID, CategoryRow> categories) {
+
+        Context(AdminSchemaView schema, List<CategoryRow> categories) {
+            this(schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i)),
+                    schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::name, i -> i, (a, _) -> a)),
+                    schema.traits().stream().collect(Collectors.toMap(AdminTraitDefinitionView::name, t -> t, (a, _) -> a)),
+                    schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l)),
+                    categories.stream().collect(Collectors.toMap(CategoryRow::id, m -> m)));
+        }
+
+        /** The scopes a category of this type may have: the type, its supertypes, and its traits. */
+        Set<UUID> categoryScopes(AdminItemDefinitionView type) {
+            Set<UUID> scopes = new HashSet<>();
+            AdminItemDefinitionView current = type;
+            while (current != null && scopes.add(current.id())) {
+                current.traits().forEach(t -> scopes.add(t.id()));
+                current = current.supertypeId() == null ? null : items.get(current.supertypeId());
+            }
+            return scopes;
+        }
+
+        /** The scopes a far item's category may have: those of each target type, or of a target trait and its implementers. */
+        Set<UUID> farScopes(AdminItemLinkPerspectiveView perspective) {
+            Set<UUID> scopes = new HashSet<>();
+            for (TargetEntityView target : perspective.targets()) {
+                AdminItemDefinitionView item = itemsByName.get(target.name());
+                if ("item".equals(target.kind()) && item != null) {
+                    scopes.addAll(categoryScopes(item));
+                } else if (traitsByName.containsKey(target.name())) {
+                    UUID traitId = traitsByName.get(target.name()).id();
+                    scopes.add(traitId);
+                    items.values().stream().filter(i -> i.traits().stream().anyMatch(t -> t.id().equals(traitId)))
+                            .forEach(i -> scopes.addAll(categoryScopes(i)));
+                }
+            }
+            return scopes;
+        }
+    }
+}

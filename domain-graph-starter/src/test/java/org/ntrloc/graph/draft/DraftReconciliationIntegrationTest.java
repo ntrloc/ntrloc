@@ -85,7 +85,7 @@ class DraftReconciliationIntegrationTest extends AbstractIntegrationTest {
         var body = new HashMap<String, Object>();
         body.put("kind", permission.kind());
         body.put("itemTypeId", permission.itemTypeId());
-        body.put("markerId", permission.markerId());
+        body.put("categoryId", permission.categoryId());
         body.put("area", permission.area());
         body.put("targetId", permission.targetId());
         body.put("op", permission.op());
@@ -216,12 +216,12 @@ class DraftReconciliationIntegrationTest extends AbstractIntegrationTest {
     void deletingThePrincipalOrTheTarget_makesTheChangeAnOrphan() {
         UUID deletedGroup = group("deleted");
         UUID g = group("kept");
-        UUID marker = accessService.createMarker("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+        UUID category = accessService.createCategory("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
         setInDraft("group", deletedGroup, createProducts(), true);
-        setInDraft("group", g, Permission.forMarker(marker, Permission.AREA_ITEM, null, "read"), true);
+        setInDraft("group", g, Permission.forCategory(category, Permission.AREA_ITEM, null, "read"), true);
 
         userGroupStore.deleteUserGroup(deletedGroup, false);
-        accessService.deleteMarker(marker);
+        accessService.deleteCategory(category);
 
         assertThat(reasons()).containsEntry(deletedGroup, List.of("PRINCIPAL_DELETED " + deletedGroup))
                 .containsEntry(g, List.of("TARGET_DELETED"));

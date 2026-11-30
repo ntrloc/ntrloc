@@ -16,7 +16,7 @@ import java.util.List;
 
 // The grants API inside a draft: the same shapes as GrantsAdminController, at
 // /api/drafts/{draftId}/admin/grants, reading and writing the draft's grants. What can be granted (the
-// schema, the markers) isn't drafted in Phase 1, so targets are always live's.
+// schema, the categories) isn't drafted in Phase 1, so targets are always live's.
 @RestController
 @RequestMapping("/api/drafts/{draftId}/admin/grants")
 public class DraftGrantsAdminController {

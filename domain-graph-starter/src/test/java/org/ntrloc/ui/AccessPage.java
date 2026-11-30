@@ -211,31 +211,31 @@ class AccessPage {
         return this;
     }
 
-    /** Opens a marker's row on an item type's card (if it isn't open) and returns its pills' area/label/state. */
-    private WebElement markerRow(String itemType, String marker) {
-        WebElement row = card(itemType).findElement(By.xpath(".//li[contains(@class,'permissions-marker')][.//span[@class='permissions-marker-name' and normalize-space()='" + marker + "']]"));
-        if (row.getAttribute("data-open") == null) row.findElement(By.cssSelector(".permissions-marker-toggle")).click();
+    /** Opens a category's row on an item type's card (if it isn't open) and returns its pills' area/label/state. */
+    private WebElement categoryRow(String itemType, String category) {
+        WebElement row = card(itemType).findElement(By.xpath(".//li[contains(@class,'permissions-category')][.//span[@class='permissions-category-name' and normalize-space()='" + category + "']]"));
+        if (row.getAttribute("data-open") == null) row.findElement(By.cssSelector(".permissions-category-toggle")).click();
         return row;
     }
 
-    String markerSummary(String itemType, String marker) {
-        return markerRow(itemType, marker).findElement(By.cssSelector(".permissions-summary")).getText();
+    String categorySummary(String itemType, String category) {
+        return categoryRow(itemType, category).findElement(By.cssSelector(".permissions-summary")).getText();
     }
 
-    /** A pill in a marker's area (e.g. "Items"/"Read", or "Properties"/"Write" on the row `rowLabel`). */
-    String markerPill(String itemType, String marker, String area, String rowLabel, String label) {
-        return pill(markerArea(itemType, marker, area, rowLabel), label).getAttribute("data-state");
+    /** A pill in a category's area (e.g. "Items"/"Read", or "Properties"/"Write" on the row `rowLabel`). */
+    String categoryPill(String itemType, String category, String area, String rowLabel, String label) {
+        return pill(categoryArea(itemType, category, area, rowLabel), label).getAttribute("data-state");
     }
 
-    AccessPage toggleMarkerPill(String itemType, String marker, String area, String rowLabel, String label) {
-        String before = markerPill(itemType, marker, area, rowLabel, label);
-        pill(markerArea(itemType, marker, area, rowLabel), label).click();
-        await().until(d -> !markerPill(itemType, marker, area, rowLabel, label).equals(before));
+    AccessPage toggleCategoryPill(String itemType, String category, String area, String rowLabel, String label) {
+        String before = categoryPill(itemType, category, area, rowLabel, label);
+        pill(categoryArea(itemType, category, area, rowLabel), label).click();
+        await().until(d -> !categoryPill(itemType, category, area, rowLabel, label).equals(before));
         return this;
     }
 
-    private WebElement markerArea(String itemType, String marker, String area, String rowLabel) {
-        WebElement section = markerRow(itemType, marker).findElement(By.xpath(".//permissions-area[h4[normalize-space()='" + area + "']]"));
+    private WebElement categoryArea(String itemType, String category, String area, String rowLabel) {
+        WebElement section = categoryRow(itemType, category).findElement(By.xpath(".//permissions-area[h4[normalize-space()='" + area + "']]"));
         if (rowLabel == null) return section.findElement(By.cssSelector("permissions-row"));
         return section.findElement(By.xpath(".//permissions-row[span[@class='permissions-row-label' and normalize-space()='" + rowLabel + "']]"));
     }
@@ -250,7 +250,7 @@ class AccessPage {
 
     /**
      * What the current draft marks as changed: the text of each element carrying a modified dot (the
-     * sidebar link, a tab, a list entry, a card, a marker row), and each marked pill as "pill {label}".
+     * sidebar link, a tab, a list entry, a card, a category row), and each marked pill as "pill {label}".
      */
     List<String> modified() {
         var dotted = driver.findElements(By.cssSelector(".modified-dot")).stream()

@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Reading the register: projections (as an {@link ExplicitProjection}), and the committed current values the
- * write side and marker pipelines check against. Anything may read it. See RegisterStore for each method.
+ * write side and category pipelines check against. Anything may read it. See RegisterStore for each method.
  */
 public interface RegisterStoreReader extends FactResolver {
 
@@ -40,11 +40,11 @@ public interface RegisterStoreReader extends FactResolver {
 
     List<RegisterLinkedItem> findLinksForItem(UUID itemId);
 
-    /** Every marker id assigned to this item. Reads register_item_marker. */
-    Set<UUID> getMarkerIdsForItem(UUID itemId);
+    /** Every category id assigned to this item. Reads register_item_category. */
+    Set<UUID> getCategoryIdsForItem(UUID itemId);
 
-    /** Marker ids per item for a whole page at once -- one query, not one per item. */
-    Map<UUID, Set<UUID>> getMarkerIdsForItems(Set<UUID> itemIds);
+    /** Category ids per item for a whole page at once -- one query, not one per item. */
+    Map<UUID, Set<UUID>> getCategoryIdsForItems(Set<UUID> itemIds);
 
     /** A committed link from an item: the link, and the item at its other end. */
     record RegisterLinkedItem(UUID linkId, UUID connectedItemId) {}

@@ -2,8 +2,8 @@ package org.ntrloc.graph.db.partition.authorization.repository;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.ItemTypeGrantRow;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.LinkPerspectiveGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.MarkerGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.MarkerScopedGrantRow;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryGrantRow;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryScopedGrantRow;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.PropertyGrantRow;
 
 import java.util.HashMap;
@@ -14,9 +14,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // An in-memory view of every grant definition -- schema-sized, admin-curated, rarely changing -- never
-// item markers (data-sized; those stay a real query). Immutable: one for live (GrantStore) and one per
+// item categories (data-sized; those stay a real query). Immutable: one for live (GrantStore) and one per
 // draft (DraftGrantStore, from live's rows with the draft's overrides), each replaced whole on change. See docs/ntrloc-acl-design-notes.md "Caching grant definitions, not
-// item-marker assignments".
+// item-category assignments".
 //
 // Indexed by grantee (user or group), never by resolved principal: a principal's effective set is a
 // lookup-time union over their own key and each of their groups' keys -- a few hashmap lookups, no I/O.
@@ -34,14 +34,14 @@ public final class GrantsView {
     private record PrincipalOpKey(String principalType, UUID principalId, String operation) {}
 
     // Every grant row, as read from the store's tables.
-    public record Rows(List<ItemTypeGrantRow> itemTypeGrants, List<MarkerGrantRow> markerGrants,
+    public record Rows(List<ItemTypeGrantRow> itemTypeGrants, List<CategoryGrantRow> categoryGrants,
                 List<PropertyGrantRow> propertyGrants, List<PropertyGrantRow> linkPropertyGrants,
-                List<LinkPerspectiveGrantRow> linkPerspectiveGrants, List<MarkerScopedGrantRow> transitionGrants,
-                List<MarkerScopedGrantRow> stateMachineStartGrants) {}
+                List<LinkPerspectiveGrantRow> linkPerspectiveGrants, List<CategoryScopedGrantRow> transitionGrants,
+                List<CategoryScopedGrantRow> stateMachineStartGrants) {}
 
     private final Map<PrincipalOpKey, Set<UUID>> itemTypeGrants = new HashMap<>();
-    private final Map<PrincipalKey, Set<UUID>> itemReadMarkers = new HashMap<>();
-    private final Map<PrincipalKey, Set<UUID>> itemDeleteMarkers = new HashMap<>();
+    private final Map<PrincipalKey, Set<UUID>> itemReadCategories = new HashMap<>();
+    private final Map<PrincipalKey, Set<UUID>> itemDeleteCategories = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> propertyReadGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> propertyWriteGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> linkPropertyReadGrants = new HashMap<>();
@@ -63,18 +63,18 @@ public final class GrantsView {
             itemTypeGrants.computeIfAbsent(new PrincipalOpKey(row.principalType(), row.principalId(), row.permission()), k -> new HashSet<>())
                     .add(row.itemTypeId());
         }
-        for (var row : rows.markerGrants()) {
+        for (var row : rows.categoryGrants()) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
-            if (row.itemCanRead()) itemReadMarkers.computeIfAbsent(key, k -> new HashSet<>()).add(row.markerId());
-            if (row.itemCanDelete()) itemDeleteMarkers.computeIfAbsent(key, k -> new HashSet<>()).add(row.markerId());
+            if (row.itemCanRead()) itemReadCategories.computeIfAbsent(key, k -> new HashSet<>()).add(row.categoryId());
+            if (row.itemCanDelete()) itemDeleteCategories.computeIfAbsent(key, k -> new HashSet<>()).add(row.categoryId());
         }
         indexPropertyGrants(rows.propertyGrants(), propertyReadGrants, propertyWriteGrants);
         indexPropertyGrants(rows.linkPropertyGrants(), linkPropertyReadGrants, linkPropertyWriteGrants);
         for (var row : rows.linkPerspectiveGrants()) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
-            if (row.canCreate()) addToNestedSet(linkPerspectiveCreateGrants, key, row.markerId(), row.perspectiveId());
-            if (row.canRead()) addToNestedSet(linkPerspectiveReadGrants, key, row.markerId(), row.perspectiveId());
-            if (row.canDelete()) addToNestedSet(linkPerspectiveDeleteGrants, key, row.markerId(), row.perspectiveId());
+            if (row.canCreate()) addToNestedSet(linkPerspectiveCreateGrants, key, row.categoryId(), row.perspectiveId());
+            if (row.canRead()) addToNestedSet(linkPerspectiveReadGrants, key, row.categoryId(), row.perspectiveId());
+            if (row.canDelete()) addToNestedSet(linkPerspectiveDeleteGrants, key, row.categoryId(), row.perspectiveId());
         }
         indexExistenceGrants(rows.transitionGrants(), transitionExecuteGrants);
         indexExistenceGrants(rows.stateMachineStartGrants(), stateMachineStartGrants);
@@ -86,37 +86,37 @@ public final class GrantsView {
             String op = PERMISSION_OPS.get(row.permission());
             if (op != null) addPermission(row.principalType(), row.principalId(), Permission.itemType(row.itemTypeId(), op));
         }
-        indexItemPermissions(rows.markerGrants());
+        indexItemPermissions(rows.categoryGrants());
         indexPropertyPermissions(rows.propertyGrants(), Permission.AREA_PROPERTY);
         indexPropertyPermissions(rows.linkPropertyGrants(), Permission.AREA_LINK_PROPERTY);
         indexPerspectivePermissions(rows.linkPerspectiveGrants());
         for (var row : rows.transitionGrants()) {
-            addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_TRANSITION, row.targetId(), null));
+            addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_TRANSITION, row.targetId(), null));
         }
         for (var row : rows.stateMachineStartGrants()) {
-            addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_START, row.targetId(), null));
+            addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_START, row.targetId(), null));
         }
     }
 
-    private void indexItemPermissions(List<MarkerGrantRow> rows) {
+    private void indexItemPermissions(List<CategoryGrantRow> rows) {
         for (var row : rows) {
-            if (row.itemCanRead()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_ITEM, null, "read"));
-            if (row.itemCanDelete()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_ITEM, null, "delete"));
+            if (row.itemCanRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "read"));
+            if (row.itemCanDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "delete"));
         }
     }
 
     private void indexPerspectivePermissions(List<LinkPerspectiveGrantRow> rows) {
         for (var row : rows) {
-            if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "read"));
-            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "create"));
-            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "delete"));
+            if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "read"));
+            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "create"));
+            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "delete"));
         }
     }
 
     private void indexPropertyPermissions(List<PropertyGrantRow> rows, String area) {
         for (var row : rows) {
-            if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), area, row.propertyId(), "read"));
-            if (row.canWrite()) addPermission(row.principalType(), row.principalId(), Permission.forMarker(row.markerId(), area, row.propertyId(), "write"));
+            if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), area, row.propertyId(), "read"));
+            if (row.canWrite()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), area, row.propertyId(), "write"));
         }
     }
 
@@ -129,17 +129,17 @@ public final class GrantsView {
         return new UserGrantsView(false,
                 grantedItemTypeIds(userId, groupIds, GrantStoreReader.ITEM_TYPE_READ),
                 grantedItemTypeIds(userId, groupIds, GrantStoreReader.ITEM_TYPE_CREATE),
-                itemReadMarkerIds(userId, groupIds),
-                itemDeleteMarkerIds(userId, groupIds),
-                propertyReadGrantsByMarker(userId, groupIds),
-                propertyWriteGrantsByMarker(userId, groupIds),
-                linkPropertyReadGrantsByMarker(userId, groupIds),
-                linkPropertyWriteGrantsByMarker(userId, groupIds),
-                linkPerspectiveCreateGrantsByMarker(userId, groupIds),
-                linkPerspectiveReadGrantsByMarker(userId, groupIds),
-                linkPerspectiveDeleteGrantsByMarker(userId, groupIds),
-                transitionExecuteGrantsByMarker(userId, groupIds),
-                stateMachineStartGrantsByMarker(userId, groupIds));
+                itemReadCategoryIds(userId, groupIds),
+                itemDeleteCategoryIds(userId, groupIds),
+                propertyReadGrantsByCategory(userId, groupIds),
+                propertyWriteGrantsByCategory(userId, groupIds),
+                linkPropertyReadGrantsByCategory(userId, groupIds),
+                linkPropertyWriteGrantsByCategory(userId, groupIds),
+                linkPerspectiveCreateGrantsByCategory(userId, groupIds),
+                linkPerspectiveReadGrantsByCategory(userId, groupIds),
+                linkPerspectiveDeleteGrantsByCategory(userId, groupIds),
+                transitionExecuteGrantsByCategory(userId, groupIds),
+                stateMachineStartGrantsByCategory(userId, groupIds));
     }
 
     /** The rows this view was built from. */
@@ -155,19 +155,19 @@ public final class GrantsView {
                                             Map<PrincipalKey, Map<UUID, Set<UUID>>> writeGrants) {
         for (var row : rows) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
-            if (row.canRead()) addToNestedSet(readGrants, key, row.markerId(), row.propertyId());
-            if (row.canWrite()) addToNestedSet(writeGrants, key, row.markerId(), row.propertyId());
+            if (row.canRead()) addToNestedSet(readGrants, key, row.categoryId(), row.propertyId());
+            if (row.canWrite()) addToNestedSet(writeGrants, key, row.categoryId(), row.propertyId());
         }
     }
 
-    private static void indexExistenceGrants(List<MarkerScopedGrantRow> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> grants) {
+    private static void indexExistenceGrants(List<CategoryScopedGrantRow> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> grants) {
         for (var row : rows) {
-            addToNestedSet(grants, new PrincipalKey(row.principalType(), row.principalId()), row.markerId(), row.targetId());
+            addToNestedSet(grants, new PrincipalKey(row.principalType(), row.principalId()), row.categoryId(), row.targetId());
         }
     }
 
-    private static void addToNestedSet(Map<PrincipalKey, Map<UUID, Set<UUID>>> index, PrincipalKey key, UUID markerId, UUID objectId) {
-        index.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(markerId, k -> new HashSet<>()).add(objectId);
+    private static void addToNestedSet(Map<PrincipalKey, Map<UUID, Set<UUID>>> index, PrincipalKey key, UUID categoryId, UUID objectId) {
+        index.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(categoryId, k -> new HashSet<>()).add(objectId);
     }
 
     public Set<UUID> grantedItemTypeIds(UUID userId, Set<UUID> groupIds, String permission) {
@@ -178,47 +178,47 @@ public final class GrantsView {
         return result;
     }
 
-    public Set<UUID> itemReadMarkerIds(UUID userId, Set<UUID> groupIds) {
-        return effectiveSet(itemReadMarkers, userId, groupIds);
+    public Set<UUID> itemReadCategoryIds(UUID userId, Set<UUID> groupIds) {
+        return effectiveSet(itemReadCategories, userId, groupIds);
     }
 
-    public Set<UUID> itemDeleteMarkerIds(UUID userId, Set<UUID> groupIds) {
-        return effectiveSet(itemDeleteMarkers, userId, groupIds);
+    public Set<UUID> itemDeleteCategoryIds(UUID userId, Set<UUID> groupIds) {
+        return effectiveSet(itemDeleteCategories, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> propertyReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> propertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(propertyReadGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> propertyWriteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> propertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(propertyWriteGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> linkPropertyReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> linkPropertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPropertyReadGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> linkPropertyWriteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> linkPropertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPropertyWriteGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> linkPerspectiveCreateGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> linkPerspectiveCreateGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveCreateGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveReadGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveDeleteGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> transitionExecuteGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> transitionExecuteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(transitionExecuteGrants, userId, groupIds);
     }
 
-    public Map<UUID, Set<UUID>> stateMachineStartGrantsByMarker(UUID userId, Set<UUID> groupIds) {
+    public Map<UUID, Set<UUID>> stateMachineStartGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(stateMachineStartGrants, userId, groupIds);
     }
 
@@ -241,6 +241,6 @@ public final class GrantsView {
 
     private static void mergeInto(Map<UUID, Set<UUID>> target, Map<UUID, Set<UUID>> source) {
         if (source == null) return;
-        source.forEach((markerId, objectIds) -> target.computeIfAbsent(markerId, k -> new HashSet<>()).addAll(objectIds));
+        source.forEach((categoryId, objectIds) -> target.computeIfAbsent(categoryId, k -> new HashSet<>()).addAll(objectIds));
     }
 }

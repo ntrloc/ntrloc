@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 // Split per base type only where the operator set carries real type-safety risk (string, list
 // membership/presence, boolean, state machine, identity); collapsed to one fielded class wherever
 // every operator is safely interchangeable (number, date, and any list/link reduced to a size, count,
-// sum, avg, min, or max -- all of which are themselves just numbers or dates). See the marker
+// sum, avg, min, or max -- all of which are themselves just numbers or dates). See the category
 // decision pipeline design notes, "Conditions: reading facts" / "Object shape", for the full reasoning.
 //
 // Every predicate -- a leaf value test, a TotalityPredicate, or a CountedPredicate, no exceptions by

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,7 +16,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// AccessService is the one writer of grants and markers; each of its methods is one transaction, and the
+// AccessService is the one writer of grants and categories; each of its methods is one transaction, and the
 // grants view is rebuilt once that transaction commits.
 class AccessServiceIntegrationTest extends AbstractIntegrationTest {
 
@@ -27,7 +27,7 @@ class AccessServiceIntegrationTest extends AbstractIntegrationTest {
     private GrantStore grantStore;
 
     @Autowired
-    private MarkerStore markerStore;
+    private CategoryStore categoryStore;
 
     @Autowired
     private UserStore userStore;
@@ -35,8 +35,8 @@ class AccessServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
-    private UUID createMarker() {
-        return accessService.createMarker("as-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID createCategory() {
+        return accessService.createCategory("as-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
     private UUID createUser() {
@@ -45,38 +45,38 @@ class AccessServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aGrant_isVisibleOnceItsTransactionCommits() {
-        UUID marker = createMarker();
+        UUID category = createCategory();
         UUID user = createUser();
 
-        accessService.setItemPermissions(marker, "USER", user, true, false);
+        accessService.setItemPermissions(category, "USER", user, true, false);
 
-        assertThat(grantStore.getGrantedItemReadMarkerIds(user, Set.of())).contains(marker);
+        assertThat(grantStore.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
     }
 
-    // The principal's grant of the marker is created first, then the transition grant fails on its foreign
+    // The principal's grant of the category is created first, then the transition grant fails on its foreign
     // key: both roll back together, so no empty grant is left behind.
     @Test
     void aFailedWrite_leavesNothingBehind() {
-        UUID marker = createMarker();
+        UUID category = createCategory();
         UUID user = createUser();
 
-        assertThatThrownBy(() -> accessService.grantTransition(marker, "USER", user, UUID.randomUUID()))
+        assertThatThrownBy(() -> accessService.grantTransition(category, "USER", user, UUID.randomUUID()))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        assertThat(grantStore.findMarkerGrant(marker, "USER", user)).isEmpty();
+        assertThat(grantStore.findCategoryGrant(category, "USER", user)).isEmpty();
     }
 
     @Test
-    void deletingAMarker_removesItsGrantsWithIt() {
-        UUID marker = createMarker();
+    void deletingACategory_removesItsGrantsWithIt() {
+        UUID category = createCategory();
         UUID user = createUser();
-        accessService.setItemPermissions(marker, "USER", user, true, false);
+        accessService.setItemPermissions(category, "USER", user, true, false);
 
-        accessService.deleteMarker(marker);
+        accessService.deleteCategory(category);
 
-        assertThat(markerStore.getAllMarkers()).noneMatch(m -> m.id().equals(marker));
-        assertThat(grantStore.findMarkerGrant(marker, "USER", user)).isEmpty();
-        assertThat(grantStore.getGrantedItemReadMarkerIds(user, Set.of())).doesNotContain(marker);
+        assertThat(categoryStore.getAllCategories()).noneMatch(m -> m.id().equals(category));
+        assertThat(grantStore.findCategoryGrant(category, "USER", user)).isEmpty();
+        assertThat(grantStore.getGrantedItemReadCategoryIds(user, Set.of())).doesNotContain(category);
     }
 
     @Test

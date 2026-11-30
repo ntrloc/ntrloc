@@ -33,7 +33,7 @@ Beyond that general argument:
   answered for compliance, and there's currently no first-class answer for it.
 - **It composes with what's already here rather than sitting beside it.** Process/decision
   definitions can reference existing schema (item types, properties) by name the same way mutations
-  do, and task/process authorization can reuse the existing marker-based permission model instead of
+  do, and task/process authorization can reuse the existing category-based permission model instead of
   a workflow engine's own separate identity concepts.
 - **Admin-configurable behavior with no code/test/deploy cycle — not just no downtime.** The value
   isn't merely that redeploying a process definition skips a server restart (though it does, the
@@ -50,7 +50,7 @@ Beyond that general argument:
 editor, deploying new versions — is strictly an admin function; it's the hook itself, and hooks are
 a platform-configuration concern, not a general end-user capability. *Participating* in a running
 process (user tasks, and — see Section 4 — potentially manual process starts) is a general-user
-capability, gated by the same permission-marker model as everything else in ntrloc. This mirrors
+capability, gated by the same permission-category model as everything else in ntrloc. This mirrors
 admin's existing relationship to schema: admins define item types, general users create/edit items
 of those types.
 
@@ -130,7 +130,7 @@ MyBatis-backed tables. Reasons, in order of weight:
    prepare/commit, a crash between the two can leave a completed task whose graph-side effect never
    happened (or vice versa).
 4. **Uniform querying, security, and projection.** Every other kind of ntrloc data goes through the
-   same permission-marker checks and the same generic projection API. Workflow instances/tasks
+   same permission-category checks and the same generic projection API. Workflow instances/tasks
    should be subject to the same model, not a parallel one built on Flowable's own identity/
    authorization concepts.
 
@@ -222,11 +222,11 @@ deliberately ("start with simpler cases and see where it leads").
 
 **Authorization scope for manual starts, decided**: treated as admin-only for now — there's no
 concrete driving use case yet for a general user manually starting a process — but not structurally
-hardcoded that way. It's gated through the same permission-marker model as everything else (Section
+hardcoded that way. It's gated through the same permission-category model as everything else (Section
 1's scope point), just with the grant currently held only by the admin role/group. Opening it to
 general users later, if a use case shows up, is then a permission-grant change, not a
 re-architecture. Applies equally to `runProcess` (MCP tool, already built) — worth verifying its
-current authorization check follows this same marker-based rule rather than an admin-identity
+current authorization check follows this same category-based rule rather than an admin-identity
 assumption baked into the tool itself, next time that tool is touched.
 
 It also needs a way to distinguish
@@ -1490,7 +1490,7 @@ designed to be exposed that way — co-locating avoids that entirely.
 - Manual/on-demand process starts use a second (none) start event on the same process definition —
   no separate triggering mechanism needed.
 - Process/DMN/CMMN definition authoring is strictly an admin function; process participation (user
-  tasks, manual starts) is a general-user capability gated by the existing permission-marker model.
+  tasks, manual starts) is a general-user capability gated by the existing permission-category model.
   Manual starts are admin-only *by grant*, for now, not by architecture — deliberately left open to
   extend to general users later without redesign.
 - Workflow support is co-located inside `domain-graph-experimental` as a new partition-style
@@ -1599,7 +1599,7 @@ designed to be exposed that way — co-locating avoids that entirely.
 - The governed list of "well-known system activity" signal names itself doesn't exist yet — nothing
   in ntrloc emits any lifecycle signal today; Section 4's naming-governance point needs an actual
   registry/source of truth once the mutation pipeline starts publishing them.
-- Whether `runProcess` (MCP tool)'s current authorization check already follows the marker-based,
+- Whether `runProcess` (MCP tool)'s current authorization check already follows the category-based,
   admin-only-by-grant rule from Section 4, or assumes admin identity some other way — not verified,
   flagged for next time that tool is touched.
 - No concrete use case yet for a general user manually starting a process — admin-only by grant
@@ -1746,7 +1746,7 @@ a full round trip (palette → canvas → panel fields where relevant → export
   `calledElement` is set as a real core-schema attribute (`bo.calledElement = key`), not a
   `flowable:*` extension attribute like DMN Task needed — verified against
   `flowable-engine-8.0.0-sources.jar`'s `CallActivityBehavior.getProcessDefinition()`, which defaults
-  `calledElementType` to `"key"` whenever unset, so no `flowable:calledElementType` marker is needed
+  `calledElementType` to `"key"` whenever unset, so no `flowable:calledElementType` category is needed
   either. Panel's "Called Process" picker reuses the existing `GET /api/admin/process/definitions`
   listing endpoint verbatim — no new backend work.
 - **Sub-Process — a real container, not just another shape.** The one genuinely new architectural
@@ -1773,7 +1773,7 @@ a full round trip (palette → canvas → panel fields where relevant → export
     weren't being marked `hidden`, so after a save/reload they'd render floating next to the (correctly)
     collapsed box instead of staying tucked away — fixed by propagating `hidden` down the parent chain
     during import.
-  - **Interaction convention**: clicking the small +/- marker drawn directly on the shape toggles it —
+  - **Interaction convention**: clicking the small +/- category drawn directly on the shape toggles it —
     the standard convention real BPMN tools (Camunda Modeler, bpmn.io) use for this, chosen over a
     context-pad entry or double-click (no established meaning for that here). diagram-js's
     `element.click` event only carries the raw native `MouseEvent` (verified directly against
@@ -1816,7 +1816,7 @@ in an earlier pass, then Parallel Gateway/Call Activity/Sub-Process in this one,
 genuine containment support and a mid-session correction (collapsed/expanded reframed as a diagram-
 level view toggle on one element, not two kinds of Sub-Process, once the original two-palette-tool
 design produced a dead-on-arrival shape) plus a UX follow-up moving the collapse/expand interaction
-to the standard marker-click convention. Runtime verification of the extended element set surfaced
+to the standard category-click convention. Runtime verification of the extended element set surfaced
 two more zero-MyBatis gaps, both specific to branching/forking execution (Section 6's own
 "Branching/forking" subsection) — a read-your-own-writes gap in Parallel Gateway's join-counting
 query, and a missing insert()-idempotency guard breaking any fork past the first branch — both fixed

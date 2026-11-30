@@ -167,15 +167,15 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     @Test
     void settingAPermission_leavesOneEntry_evenThoughItWritesSeveralRows() {
         UUID g = group("granted");
-        UUID marker = accessService.createMarker("log-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+        UUID category = accessService.createCategory("log-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
         start = changeLog.latestPosition();
 
-        accessService.setPermission("USER_GROUP", g, Permission.forMarker(marker, Permission.AREA_PROPERTY, fixture.namePropertyId(), "read"), true);
+        accessService.setPermission("USER_GROUP", g, Permission.forCategory(category, Permission.AREA_PROPERTY, fixture.namePropertyId(), "read"), true);
         accessService.setPermission("USER_GROUP", g, createProducts(), true);
         accessService.setPermission("USER_GROUP", g, createProducts(), false);
 
         assertThat(kinds()).containsExactly("grant.granted", "grant.granted", "grant.revoked");
-        assertThat(since().getFirst().refs()).contains(g, marker, fixture.namePropertyId());
+        assertThat(since().getFirst().refs()).contains(g, category, fixture.namePropertyId());
     }
 
     @Test
@@ -221,16 +221,16 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingAMarker_isOneEntry_listingTheGrantsThatWentWithIt() {
-        UUID g = group("marker-holder");
-        UUID marker = accessService.createMarker("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
-        accessService.setPermission("USER_GROUP", g, Permission.forMarker(marker, Permission.AREA_ITEM, null, "read"), true);
+    void deletingACategory_isOneEntry_listingTheGrantsThatWentWithIt() {
+        UUID g = group("category-holder");
+        UUID category = accessService.createCategory("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+        accessService.setPermission("USER_GROUP", g, Permission.forCategory(category, Permission.AREA_ITEM, null, "read"), true);
         start = changeLog.latestPosition();
 
-        accessService.deleteMarker(marker);
+        accessService.deleteCategory(category);
 
         assertThat(since()).singleElement().satisfies(e -> {
-            assertThat(e.kind()).isEqualTo("marker.deleted");
+            assertThat(e.kind()).isEqualTo("category.deleted");
             assertThat((List<?>) e.before().get("grants")).hasSize(1);
         });
     }

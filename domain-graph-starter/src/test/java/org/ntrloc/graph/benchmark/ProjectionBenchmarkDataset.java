@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
-import org.ntrloc.graph.access.AddMarkers;
+import org.ntrloc.graph.access.AddCategories;
 import org.ntrloc.graph.access.CarrierBlock;
 import org.ntrloc.graph.access.Condition;
 import org.ntrloc.graph.access.End;
@@ -45,7 +45,7 @@ import tools.jackson.databind.JsonNode;
 //
 // - BenchAsset, with subtypes BenchProduct and BenchPart (for cross-type projection), and
 //   BenchSupplier, linked to products (products see "suppliers", suppliers see "products");
-// - four region markers, applied by each concrete type's marker decision pipeline from the item's
+// - four region categories, applied by each concrete type's category decision pipeline from the item's
 //   region, so every item carries exactly one;
 // - a non-admin in a "bench-readers" group that may read items marked North (and their properties
 //   and links), so a quarter of the data is visible to them -- the permission-filtered path.
@@ -96,12 +96,12 @@ final class ProjectionBenchmarkDataset {
         long started = System.nanoTime();
         createSchema();
         JsonNode schema = http.get(adminToken, "/api/admin/schema");
-        Map<String, UUID> markers = createRegionMarkers(itemTypeId(schema, ASSET));
+        Map<String, UUID> categories = createRegionCategories(itemTypeId(schema, ASSET));
         UUID regionPropertyId = propertyId(schema, ASSET, "region");
         for (String type : List.of(PRODUCT, PART, SUPPLIER)) {
-            setRegionPipeline(itemTypeId(schema, type), regionPropertyId(schema, type, regionPropertyId), markers);
+            setRegionPipeline(itemTypeId(schema, type), regionPropertyId(schema, type, regionPropertyId), categories);
         }
-        String userToken = createReader(schema, markers.get(VISIBLE_REGION));
+        String userToken = createReader(schema, categories.get(VISIBLE_REGION));
 
         List<UUID> suppliers = createItems(SUPPLIER, size.suppliers(), null);
         List<UUID> products = createItems(PRODUCT, size.products(), suppliers);
@@ -139,15 +139,15 @@ final class ProjectionBenchmarkDataset {
         return new CreatePropertyDefinitionMutation(name, "Benchmark", type, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, facetable);
     }
 
-    private Map<String, UUID> createRegionMarkers(UUID scopeItemTypeId) {
-        Map<String, UUID> markers = new LinkedHashMap<>();
+    private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId) {
+        Map<String, UUID> categories = new LinkedHashMap<>();
         for (String region : REGIONS) {
-            JsonNode marker = http.post(adminToken, "/api/admin/markers", Map.of(
-                    "name", "Bench " + region, "description", "Benchmark region marker",
+            JsonNode category = http.post(adminToken, "/api/admin/categories", Map.of(
+                    "name", "Bench " + region, "description", "Benchmark region category",
                     "scopeKind", "ITEM_TYPE", "scopeId", scopeItemTypeId));
-            markers.put(region, UUID.fromString(marker.get("id").asString()));
+            categories.put(region, UUID.fromString(category.get("id").asString()));
         }
-        return markers;
+        return categories;
     }
 
     // A subtype's region property is its supertype's; a supplier has its own.
@@ -155,15 +155,15 @@ final class ProjectionBenchmarkDataset {
         return type.equals(SUPPLIER) ? propertyId(schema, SUPPLIER, "region") : assetRegionPropertyId;
     }
 
-    // Replaces the type's auto-created pipeline with one that adds the marker for the item's region.
-    private void setRegionPipeline(UUID itemTypeId, UUID regionPropertyId, Map<String, UUID> markers) {
+    // Replaces the type's auto-created pipeline with one that adds the category for the item's region.
+    private void setRegionPipeline(UUID itemTypeId, UUID regionPropertyId, Map<String, UUID> categories) {
         List<SignalBlock> conditions = new ArrayList<>();
         List<CarrierBlock> adds = new ArrayList<>();
-        for (var marker : markers.entrySet()) {
+        for (var category : categories.entrySet()) {
             var condition = new Condition(UUID.randomUUID(), new StepToProperty(regionPropertyId, false, new Self()),
-                    new StringEqualsPredicate(null, marker.getKey()));
+                    new StringEqualsPredicate(null, category.getKey()));
             conditions.add(condition);
-            adds.add(new AddMarkers(UUID.randomUUID(), Gate.of(condition.id()), List.of(marker.getValue())));
+            adds.add(new AddCategories(UUID.randomUUID(), Gate.of(condition.id()), List.of(category.getValue())));
         }
         var start = new Start(UUID.randomUUID());
         var end = new End(UUID.randomUUID());
@@ -176,16 +176,16 @@ final class ProjectionBenchmarkDataset {
         routes.add(new Route(previous, List.of(end.id())));
         var pipeline = new Pipeline(UUID.randomUUID(), conditions, adds, start, end, routes);
 
-        JsonNode existing = http.get(adminToken, "/api/admin/marker-decision-pipelines/by-item-type/" + itemTypeId);
+        JsonNode existing = http.get(adminToken, "/api/admin/category-decision-pipelines/by-item-type/" + itemTypeId);
         Map<String, Object> update = new HashMap<>();
         update.put("pipeline", pipeline);
         update.put("enabled", true);
         update.put("layout", null);
-        http.put(adminToken, "/api/admin/marker-decision-pipelines/" + existing.get("id").asString(), update);
+        http.put(adminToken, "/api/admin/category-decision-pipelines/" + existing.get("id").asString(), update);
     }
 
     // A non-admin who can read North items, their properties and their links -- and nothing else.
-    private String createReader(JsonNode schema, UUID visibleMarkerId) {
+    private String createReader(JsonNode schema, UUID visibleCategoryId) {
         JsonNode everyone = null;
         for (JsonNode group : http.get(adminToken, "/api/admin/user-groups")) {
             if (group.get("name").asString().equals("everyone")) {
@@ -206,16 +206,16 @@ final class ProjectionBenchmarkDataset {
             http.post(adminToken, "/api/admin/user-groups/" + groupId + "/permissions",
                     Map.of("itemTypeId", itemTypeId(schema, type), "operation", "item-type:read"));
         }
-        String markerPath = "/api/admin/user-groups/" + groupId + "/markers/" + visibleMarkerId;
-        http.put(adminToken, markerPath + "/item-permissions", Map.of("canRead", true, "canDelete", false));
+        String categoryPath = "/api/admin/user-groups/" + groupId + "/categories/" + visibleCategoryId;
+        http.put(adminToken, categoryPath + "/item-permissions", Map.of("canRead", true, "canDelete", false));
         for (String type : List.of(ASSET, SUPPLIER)) {
             for (JsonNode property : itemType(schema, type).get("properties")) {
-                http.put(adminToken, markerPath + "/properties/" + property.get("id").asString(),
+                http.put(adminToken, categoryPath + "/properties/" + property.get("id").asString(),
                         Map.of("canRead", true, "canWrite", false));
             }
         }
         for (UUID perspectiveId : List.of(perspectiveId(schema, PRODUCT, SUPPLIERS), perspectiveId(schema, SUPPLIER, PRODUCTS))) {
-            http.put(adminToken, markerPath + "/link-perspectives/" + perspectiveId,
+            http.put(adminToken, categoryPath + "/link-perspectives/" + perspectiveId,
                     Map.of("canCreate", false, "canRead", true, "canDelete", false));
         }
         return http.post(adminToken, "/api/admin/users/" + userId + "/tokens",

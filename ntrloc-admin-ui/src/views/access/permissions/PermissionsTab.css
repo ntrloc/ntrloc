@@ -77,7 +77,7 @@ permissions-pills {
   gap: 6px;
 }
 
-.permissions-markers-title,
+.permissions-categories-title,
 permissions-area h4 {
   margin: 16px 0 6px;
   color: var(--text);
@@ -87,7 +87,7 @@ permissions-area h4 {
   text-transform: uppercase;
 }
 
-.permissions-markers {
+.permissions-categories {
   display: flex;
   flex-direction: column;
   list-style: none;
@@ -96,11 +96,11 @@ permissions-area h4 {
   border-top: 1px solid var(--border);
 }
 
-.permissions-marker {
+.permissions-category {
   border-bottom: 1px solid var(--border);
 }
 
-.permissions-marker-toggle {
+.permissions-category-toggle {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -114,23 +114,23 @@ permissions-area h4 {
   cursor: pointer;
 }
 
-.permissions-marker-toggle:hover .permissions-marker-name {
+.permissions-category-toggle:hover .permissions-category-name {
   color: var(--primary);
 }
 
-.permissions-marker-name {
+.permissions-category-name {
   flex: none;
   width: 170px;
   font-weight: 500;
 }
 
-.permissions-marker-name .modified-dot {
+.permissions-category-name .modified-dot {
   margin-left: 6px;
   /* Inline, middle sits on the x-height's middle; this lifts it to the line's. */
   vertical-align: 0.2em;
 }
 
-permissions-marker-body {
+permissions-category-body {
   display: flex;
   flex-direction: column;
   padding: 0 4px 12px 26px;

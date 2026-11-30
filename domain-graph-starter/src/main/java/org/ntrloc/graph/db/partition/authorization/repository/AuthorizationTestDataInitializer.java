@@ -53,12 +53,12 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
     private void createTestData() {
         // Test item types are created through the real mutation pipeline (not raw DDL) so
         // SchemaService's cache stays consistent — it has no external invalidation hook
-        // besides applyMutations. AclTestUnmarkedDoc deliberately gets no marker assignment at
+        // besides applyMutations. AclTestUnmarkedDoc deliberately gets no category assignment at
         // all, to prove admins bypass the default-deny behavior that blocks everyone else.
         schemaService.applyMutations(List.of(
                 new CreateItemDefinitionMutation("AclTestPublicDoc", "ACL tracer bullet: group-granted type", List.of(), null, false, null),
                 new CreateItemDefinitionMutation("AclTestConfidentialDoc", "ACL tracer bullet: user-granted type", List.of(), null, false, null),
-                new CreateItemDefinitionMutation("AclTestUnmarkedDoc", "ACL tracer bullet: no marker assigned, admin-only", List.of(), null, false, null)
+                new CreateItemDefinitionMutation("AclTestUnmarkedDoc", "ACL tracer bullet: no category assigned, admin-only", List.of(), null, false, null)
         ));
 
         Map<String, UUID> itemsByName = schemaService.getAdminSchema().items().stream()
@@ -71,7 +71,7 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
         // above by immediately granting the "everyone" group read on each of these three types
         // (nothing covers them yet at that instant) -- by design, so newly created item types
         // are readable by default until something more specific takes over. These three exist
-        // specifically to prove the *opposite* (default-deny, opt-in via marker), so that default
+        // specifically to prove the *opposite* (default-deny, opt-in via category), so that default
         // grant has to be stripped for them before it's meaningful to assert anything below.
         revokeDefaultReadGrant(publicDocId);
         revokeDefaultReadGrant(confidentialDocId);

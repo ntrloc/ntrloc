@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
 // physical layout (one properties table per item type, JSONB keyed by property id, the states
 // document's shape) and never the schema. Projections arrive as an ExplicitProjection already
 // resolved to ids (ProjectionEngine resolves them); writes arrive from the coordinator, the only
-// writer. Also the FactResolver marker pipelines read current values through, and the keeper of each
+// writer. Also the FactResolver category pipelines read current values through, and the keeper of each
 // type's table as the schema changes.
 @Component
 public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, SchemaChangeListener {
@@ -116,56 +116,56 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return new RegisterRows(withDetails(items, projection.links(), projection.linkAccess()), counts, termsFacetCounts, stateMachineFacetCounts);
     }
 
-    // Adds each row's markers, binary ids and selected links: one batched query apiece per level of
+    // Adds each row's categories, binary ids and selected links: one batched query apiece per level of
     // rows, never one per row.
     private List<ItemRow> withDetails(List<ItemRow> rows, LinkSelection links, LinkAccess linkAccess) {
         if (rows.isEmpty()) return rows;
         List<UUID> ids = rows.stream().map(ItemRow::registerItemId).distinct().toList();
-        Map<UUID, Set<UUID>> markerIds = markerIds(ids);
+        Map<UUID, Set<UUID>> categoryIds = categoryIds(ids);
         Map<UUID, Map<UUID, UUID>> binaryIds = binaryIds(ids);
         Map<UUID, Map<UUID, List<LinkRow>>> linksBySource = links.isNone() ? Map.of() : links(ids, links, linkAccess);
         return rows.stream()
                 .map(r -> new ItemRow(r.registerItemId(), r.itemId(), r.itemTypeId(), r.properties(), r.currentStateIds(), r.audit(),
-                        markerIds.getOrDefault(r.registerItemId(), Set.of()),
+                        categoryIds.getOrDefault(r.registerItemId(), Set.of()),
                         binaryIds.getOrDefault(r.registerItemId(), Map.of()),
                         linksBySource.getOrDefault(r.registerItemId(), Map.of())))
                 .toList();
     }
 
-    /** Every marker id assigned to this item, for the batched per-page lookup used to resolve mode-2 (property/capability) checks. */
+    /** Every category id assigned to this item, for the batched per-page lookup used to resolve mode-2 (property/capability) checks. */
     @Override
-    public Set<UUID> getMarkerIdsForItem(UUID itemId) {
+    public Set<UUID> getCategoryIdsForItem(UUID itemId) {
         return Set.copyOf(jdbcClient.sql("""
-                SELECT rim.marker_id FROM register_item_marker rim
+                SELECT rim.category_id FROM register_item_category rim
                 JOIN register_item ri ON ri.id = rim.register_item_id
                 WHERE ri.item_id = :itemId AND ri.state = 'COMMITTED'
                 """)
                 .param("itemId", itemId)
-                .query((rs, _) -> rs.getObject("marker_id", UUID.class))
+                .query((rs, _) -> rs.getObject("category_id", UUID.class))
                 .list());
     }
 
-    /** Marker ids per item for a whole page at once -- one query, not one per item. */
+    /** Category ids per item for a whole page at once -- one query, not one per item. */
     @Override
-    public Map<UUID, Set<UUID>> getMarkerIdsForItems(Set<UUID> itemIds) {
+    public Map<UUID, Set<UUID>> getCategoryIdsForItems(Set<UUID> itemIds) {
         if (itemIds.isEmpty()) {
             return Map.of();
         }
         return jdbcClient.sql("""
-                SELECT ri.item_id AS item_id, rim.marker_id FROM register_item_marker rim
+                SELECT ri.item_id AS item_id, rim.category_id FROM register_item_category rim
                 JOIN register_item ri ON ri.id = rim.register_item_id
                 WHERE ri.item_id IN (:itemIds) AND ri.state = 'COMMITTED'
                 """)
                 .param("itemIds", itemIds)
-                .query((rs, _) -> Map.entry(rs.getObject("item_id", UUID.class), rs.getObject("marker_id", UUID.class)))
+                .query((rs, _) -> Map.entry(rs.getObject("item_id", UUID.class), rs.getObject("category_id", UUID.class)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
     }
 
-    private Map<UUID, Set<UUID>> markerIds(List<UUID> registerItemIds) {
-        return jdbcClient.sql("SELECT register_item_id, marker_id FROM register_item_marker WHERE register_item_id IN (:ids)")
+    private Map<UUID, Set<UUID>> categoryIds(List<UUID> registerItemIds) {
+        return jdbcClient.sql("SELECT register_item_id, category_id FROM register_item_category WHERE register_item_id IN (:ids)")
                 .param("ids", registerItemIds)
-                .query((rs, _) -> Map.entry(rs.getObject("register_item_id", UUID.class), rs.getObject("marker_id", UUID.class)))
+                .query((rs, _) -> Map.entry(rs.getObject("register_item_id", UUID.class), rs.getObject("category_id", UUID.class)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
     }
@@ -231,7 +231,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         Map<UUID, PropertiesAndStates> targetRows = targetPropertiesAndStates(headers);
         Map<UUID, Map<UUID, Object>> linkProperties = linkProperties(headers);
         List<UUID> targetIds = headers.stream().map(LinkHeader::targetRegisterItemId).distinct().toList();
-        Map<UUID, Set<UUID>> targetMarkerIds = markerIds(targetIds);
+        Map<UUID, Set<UUID>> targetCategoryIds = categoryIds(targetIds);
         Map<UUID, Map<UUID, UUID>> targetBinaryIds = binaryIds(targetIds);
 
         Map<UUID, Map<UUID, Map<UUID, List<LinkRow>>>> nestedByPerspective = new HashMap<>();
@@ -248,7 +248,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
             PropertiesAndStates target = targetRows.getOrDefault(h.targetRegisterItemId(), new PropertiesAndStates(Map.of(), Map.of()));
             ItemRow targetRow = new ItemRow(h.targetRegisterItemId(), h.targetItemId(), h.targetItemTypeId(),
                     target.properties(), target.currentStateIds(), h.targetAudit(),
-                    targetMarkerIds.getOrDefault(h.targetRegisterItemId(), Set.of()),
+                    targetCategoryIds.getOrDefault(h.targetRegisterItemId(), Set.of()),
                     targetBinaryIds.getOrDefault(h.targetRegisterItemId(), Map.of()),
                     nestedByPerspective.getOrDefault(h.perspectiveId(), Map.of()).getOrDefault(h.targetRegisterItemId(), Map.of()));
             result.computeIfAbsent(h.sourceRegisterItemId(), k -> new LinkedHashMap<>())
@@ -296,26 +296,26 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 List<String> clauses = new ArrayList<>();
                 Map<String, Object> params = new HashMap<>();
                 List<String> pairs = new ArrayList<>();
-                g.readablePerspectiveIdsBySourceMarker().forEach((markerId, perspectiveIds) -> perspectiveIds.forEach(perspectiveId -> {
+                g.readablePerspectiveIdsBySourceCategory().forEach((categoryId, perspectiveIds) -> perspectiveIds.forEach(perspectiveId -> {
                     int i = pairs.size();
-                    pairs.add("(:linkReadMarker_" + i + ", :linkReadPerspective_" + i + ")");
-                    params.put("linkReadMarker_" + i, markerId);
+                    pairs.add("(:linkReadCategory_" + i + ", :linkReadPerspective_" + i + ")");
+                    params.put("linkReadCategory_" + i, categoryId);
                     params.put("linkReadPerspective_" + i, perspectiveId);
                 }));
                 clauses.add(pairs.isEmpty() ? "AND FALSE"
-                        : "AND EXISTS (SELECT 1 FROM register_item_marker source_marker WHERE source_marker.register_item_id = ri_mine.id"
-                                + " AND (source_marker.marker_id, rilp_mine.perspective_id) IN (" + String.join(", ", pairs) + "))");
+                        : "AND EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = ri_mine.id"
+                                + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + String.join(", ", pairs) + "))");
                 if (g.readableTargetItemTypeIds().isEmpty()) {
                     clauses.add("AND FALSE");
                 } else {
                     clauses.add("AND ri_other.item_type_id IN (:readableTargetItemTypeIds)");
                     params.put("readableTargetItemTypeIds", g.readableTargetItemTypeIds());
                 }
-                if (g.targetItemReadMarkerIds().isEmpty()) {
+                if (g.targetItemReadCategoryIds().isEmpty()) {
                     clauses.add("AND FALSE");
                 } else {
-                    clauses.add("AND ri_other.id IN (SELECT register_item_id FROM register_item_marker WHERE marker_id IN (:targetItemReadMarkerIds))");
-                    params.put("targetItemReadMarkerIds", g.targetItemReadMarkerIds());
+                    clauses.add("AND ri_other.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))");
+                    params.put("targetItemReadCategoryIds", g.targetItemReadCategoryIds());
                 }
                 yield new SqlFragment(String.join(" ", clauses), params);
             }
@@ -462,10 +462,10 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         }
         switch (access) {
             case Access.Unrestricted _ -> { /* no clause */ }
-            case Access.AnyMarker a when a.markerIds().isEmpty() -> clauses.add("AND FALSE");
-            case Access.AnyMarker a -> {
-                clauses.add("AND ri.id IN (SELECT register_item_id FROM register_item_marker WHERE marker_id IN (:accessMarkerIds))");
-                params.put("accessMarkerIds", a.markerIds());
+            case Access.AnyCategory a when a.categoryIds().isEmpty() -> clauses.add("AND FALSE");
+            case Access.AnyCategory a -> {
+                clauses.add("AND ri.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:accessCategoryIds))");
+                params.put("accessCategoryIds", a.categoryIds());
             }
         }
         return new SqlFragment(String.join(" ", clauses), params);
@@ -613,7 +613,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         }
     }
 
-    // --- Writes (the coordinator only) and the lookups the write side and marker pipelines use ---
+    // --- Writes (the coordinator only) and the lookups the write side and category pipelines use ---
 
     // --- Write side: staged at prepare (UNCOMMITTED), flipped/cleaned up at commit/abort ---
     // Updates are never in-place: prepare stages a whole new row: commit deletes the old
@@ -788,7 +788,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     // Merges an update's property diff onto the item's current committed properties, keyed by
-    // property id (not name) -- what ContextResolver needs to evaluate a marker decision pipeline's
+    // property id (not name) -- what ContextResolver needs to evaluate a category decision pipeline's
     // own-property signals against this item's about-to-be-committed state. No name-resolution step
     // (unlike the now-retired DMN-input-map helpers this replaces), so an empty diff still needs the
     // current row read rather than skipping straight to an empty result.
@@ -925,11 +925,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
 
-            // register_item_marker also FKs to register_item.id, ON DELETE CASCADE -- without this,
-            // the DELETE below would silently wipe every marker this item had. Same "row-swap
+            // register_item_category also FKs to register_item.id, ON DELETE CASCADE -- without this,
+            // the DELETE below would silently wipe every category this item had. Same "row-swap
             // forgot to carry something forward" bug class as the states carry-forward fix, just via
             // an FK cascade instead of a missing field.
-            jdbcClient.sql("UPDATE register_item_marker SET register_item_id = :newId WHERE register_item_id = :oldId")
+            jdbcClient.sql("UPDATE register_item_category SET register_item_id = :newId WHERE register_item_id = :oldId")
                     .param("newId", stagedRegisterItemId)
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
@@ -1150,30 +1150,30 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .update();
     }
 
-    // Markers are never staged (see LedgerRegisterCoordinatorImpl.prepare) -- unlike a create/
+    // Categories are never staged (see LedgerRegisterCoordinatorImpl.prepare) -- unlike a create/
     // update, there's no new register_item/register_link row being built, just a plain
     // insert/delete against an already-COMMITTED one, applied directly at commit like a delete.
     @Override
-    public void postItemMarkerAdd(UUID itemId, UUID markerId) {
+    public void postItemCategoryAdd(UUID itemId, UUID categoryId) {
         jdbcClient.sql("""
-                INSERT INTO register_item_marker (register_item_id, marker_id)
-                SELECT id, :markerId FROM register_item WHERE item_id = :itemId AND state = 'COMMITTED'
+                INSERT INTO register_item_category (register_item_id, category_id)
+                SELECT id, :categoryId FROM register_item WHERE item_id = :itemId AND state = 'COMMITTED'
                 ON CONFLICT DO NOTHING
                 """)
                 .param(PARAM_ITEM_ID, itemId)
-                .param("markerId", markerId)
+                .param("categoryId", categoryId)
                 .update();
     }
 
     @Override
-    public void postItemMarkerRemove(UUID itemId, UUID markerId) {
+    public void postItemCategoryRemove(UUID itemId, UUID categoryId) {
         jdbcClient.sql("""
-                DELETE FROM register_item_marker
-                WHERE marker_id = :markerId
+                DELETE FROM register_item_category
+                WHERE category_id = :categoryId
                   AND register_item_id = (SELECT id FROM register_item WHERE item_id = :itemId AND state = 'COMMITTED')
                 """)
                 .param(PARAM_ITEM_ID, itemId)
-                .param("markerId", markerId)
+                .param("categoryId", categoryId)
                 .update();
     }
 

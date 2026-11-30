@@ -41,14 +41,14 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
         return userGroupStore.createUserGroup("grants-api-" + UUID.randomUUID()).id();
     }
 
-    private UUID newMarker() {
-        return accessService.createMarker("grants-api-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID newCategory() {
+        return accessService.createCategory("grants-api-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
-    private static Map<String, Object> markerPermission(UUID markerId, String area, UUID targetId, String op) {
+    private static Map<String, Object> categoryPermission(UUID categoryId, String area, UUID targetId, String op) {
         var permission = new HashMap<String, Object>();
-        permission.put("kind", "marker");
-        permission.put("markerId", markerId);
+        permission.put("kind", "category");
+        permission.put("categoryId", categoryId);
         permission.put("area", area);
         permission.put("targetId", targetId);
         permission.put("op", op);
@@ -76,12 +76,12 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
     @Test
     void settingOneOp_leavesTheOtherOpsOnTheSameGrantAlone() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
         UUID name = fixture.namePropertyId();
 
-        put(group, markerPermission(marker, "property", name, "read"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "property", name, "write"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "property", name, "read"), false).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "property", name, "read"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "property", name, "write"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "property", name, "read"), false).expectStatus().isNoContent();
 
         assertThat(permissionsOf(group))
                 .extracting(p -> p.get("area") + "/" + p.get("op"))
@@ -89,39 +89,39 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void permissions_listItemTypeAndMarkerGrants_inTheShapeTheyAreSet() {
+    void permissions_listItemTypeAndCategoryGrants_inTheShapeTheyAreSet() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
         put(group, Map.of("kind", "itemType", "itemTypeId", fixture.productTypeId(), "op", "create"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "item", null, "read"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "perspective", fixture.productPerspectiveId(), "delete"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "item", null, "read"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "perspective", fixture.productPerspectiveId(), "delete"), true).expectStatus().isNoContent();
 
         assertThat(permissionsOf(group))
                 .extracting(p -> p.get("kind") + "/" + p.get("area") + "/" + p.get("op"))
-                .containsExactlyInAnyOrder("itemType/null/create", "marker/item/read", "marker/perspective/delete");
+                .containsExactlyInAnyOrder("itemType/null/create", "category/item/read", "category/perspective/delete");
     }
 
     @Test
     void settingWhatIsAlreadySet_changesNothing() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
 
-        put(group, markerPermission(marker, "item", null, "delete"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "item", null, "delete"), true).expectStatus().isNoContent();
-        put(group, markerPermission(marker, "item", null, "read"), false).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "item", null, "delete"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "item", null, "delete"), true).expectStatus().isNoContent();
+        put(group, categoryPermission(category, "item", null, "read"), false).expectStatus().isNoContent();
 
         assertThat(permissionsOf(group)).extracting(p -> p.get("op")).containsExactly("delete");
     }
 
     @Test
     void aPermissionThatDoesNotFitItsArea_isABadRequest() {
-        put(newGroup(), markerPermission(newMarker(), "item", fixture.namePropertyId(), "read"), true).expectStatus().isBadRequest();
-        put(newGroup(), markerPermission(newMarker(), "transition", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
+        put(newGroup(), categoryPermission(newCategory(), "item", fixture.namePropertyId(), "read"), true).expectStatus().isBadRequest();
+        put(newGroup(), categoryPermission(newCategory(), "transition", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
     }
 
     @Test
     void aPermissionNamingSomethingThatDoesNotExist_isABadRequest() {
-        put(newGroup(), markerPermission(newMarker(), "property", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
+        put(newGroup(), categoryPermission(newCategory(), "property", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
     }
 
     @Test
@@ -143,8 +143,8 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void targets_listEachItemTypesGrantableParts_andTheMarkers() {
-        UUID marker = newMarker();
+    void targets_listEachItemTypesGrantableParts_andTheCategories() {
+        UUID category = newCategory();
 
         Map<String, Object> targets = webTestClient.get().uri("/api/admin/grants/targets")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
@@ -157,7 +157,7 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
                 .extracting(p -> p.get("id")).contains(fixture.namePropertyId().toString());
         assertThat((List<Map<String, Object>>) product.get("perspectives"))
                 .extracting(p -> p.get("id")).contains(fixture.productPerspectiveId().toString());
-        assertThat((List<Map<String, Object>>) targets.get("markers"))
-                .extracting(m -> m.get("id")).contains(marker.toString());
+        assertThat((List<Map<String, Object>>) targets.get("categories"))
+                .extracting(m -> m.get("id")).contains(category.toString());
     }
 }

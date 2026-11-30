@@ -28,7 +28,7 @@ public class GrantDependencyTracker {
     public enum Kind {
         /** The override's user or group has been deleted. */
         PRINCIPAL_DELETED,
-        /** What it grants on (an item type, marker, property, ...) has been deleted. */
+        /** What it grants on (an item type, category, property, ...) has been deleted. */
         TARGET_DELETED,
         /** The user or group itself changed: moved, its members or subgroups, a user's groups or admin flag. */
         PRINCIPAL_CHANGED,

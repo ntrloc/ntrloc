@@ -64,7 +64,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
 
         assertThat(driver.getCurrentUrl()).endsWith("/schema/item-types/" + bookTypeId);
         assertThat(schema.selectedListEntry()).isEqualTo(BOOK_TYPE);
-        assertThat(schema.tabs()).containsExactly("Structure", "State Machines", "Access Markers");
+        assertThat(schema.tabs()).containsExactly("Structure", "State Machines", "Access Categories");
         assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Links");
         assertThat(schema.itemTypeOverview()).containsExactly(
                 entry("Item type name", BOOK_TYPE),

@@ -6,7 +6,7 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -23,8 +23,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// End-to-end: grant a marker permission, assign the marker to a real item, verify a user's grants
-// (UserGrantsView.mayReadItem) reflect it -- and that revoking either the grant or the marker assignment
+// End-to-end: grant a category permission, assign the category to a real item, verify a user's grants
+// (UserGrantsView.mayReadItem) reflect it -- and that revoking either the grant or the category assignment
 // independently removes access. Link visibility is applied in RegisterStore's link query, covered by
 // InstanceReadFilteringIntegrationTest.
 class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
@@ -39,10 +39,10 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     private GrantStore grantStore;
 
     @Autowired
-    private MarkerStore markerStore;
+    private CategoryStore categoryStore;
 
     @Autowired
-    private ManualMarkerAssignmentService markerAssignmentService;
+    private ManualCategoryAssignmentService categoryAssignmentService;
 
     @Autowired
     private UserStore userStore;
@@ -75,16 +75,16 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
         return itemId;
     }
 
-    private UUID createMarker() {
-        return markerStore.createMarker("pisr-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID createCategory() {
+        return categoryStore.createCategory("pisr-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
-    private void grantItemRead(UUID markerId, String principalType, UUID principalId) {
-        grantStore.setItemPermissions(grantStore.ensureMarkerGrant(markerId, principalType, principalId), true, false);
+    private void grantItemRead(UUID categoryId, String principalType, UUID principalId) {
+        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(categoryId, principalType, principalId), true, false);
     }
 
     private boolean canRead(NtrlocPrincipal user, UUID itemId) {
-        return accessService.getUserGrants(user).mayReadItem(() -> registerStore.getMarkerIdsForItem(itemId));
+        return accessService.getUserGrants(user).mayReadItem(() -> registerStore.getCategoryIdsForItem(itemId));
     }
 
     private NtrlocPrincipal principal(UUID id, String email, Set<UUID> groupIds, boolean isAdmin) {
@@ -92,7 +92,7 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void itemWithNoMarker_isUnreadableForNonAdmin() {
+    void itemWithNoCategory_isUnreadableForNonAdmin() {
         UUID itemId = createItem();
         var user = userStore.createUser("User", "pisr-" + UUID.randomUUID() + "@example.com", false);
 
@@ -100,19 +100,19 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void itemWithNoMarker_isReadableForAdmin() {
+    void itemWithNoCategory_isReadableForAdmin() {
         UUID itemId = createItem();
 
         assertThat(canRead(principal(UUID.randomUUID(), "root", Set.of(), true), itemId)).isTrue();
     }
 
     @Test
-    void itemWithUserGroupGrantedMarker_isReadableForUserGroupMemberOnly() {
+    void itemWithUserGroupGrantedCategory_isReadableForUserGroupMemberOnly() {
         UUID itemId = createItem();
-        UUID marker = createMarker();
-        markerAssignmentService.addItemMarker(itemId, marker, actor, "test reason");
+        UUID category = createCategory();
+        categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");
         var group = userGroupStore.createUserGroup("pisr-" + UUID.randomUUID());
-        grantItemRead(marker, "USER_GROUP", group.id());
+        grantItemRead(category, "USER_GROUP", group.id());
 
         var member = userStore.createUser("Member", "pisr-" + UUID.randomUUID() + "@example.com", false);
         var nonMember = userStore.createUser("NonMember", "pisr-" + UUID.randomUUID() + "@example.com", false);
@@ -122,13 +122,13 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void itemWithUserDirectGrantedMarker_isReadableForThatUserOnly() {
+    void itemWithUserDirectGrantedCategory_isReadableForThatUserOnly() {
         UUID itemId = createItem();
-        UUID marker = createMarker();
-        markerAssignmentService.addItemMarker(itemId, marker, actor, "test reason");
+        UUID category = createCategory();
+        categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");
         var grantedUser = userStore.createUser("Granted", "pisr-" + UUID.randomUUID() + "@example.com", false);
         var otherUser = userStore.createUser("Other", "pisr-" + UUID.randomUUID() + "@example.com", false);
-        grantItemRead(marker, "USER", grantedUser.id());
+        grantItemRead(category, "USER", grantedUser.id());
 
         assertThat(canRead(principal(grantedUser.id(), grantedUser.email(), Set.of(), false), itemId)).isTrue();
         assertThat(canRead(principal(otherUser.id(), otherUser.email(), Set.of(), false), itemId)).isFalse();
@@ -137,30 +137,30 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void revokingGrant_removesReadAccess() {
         UUID itemId = createItem();
-        UUID marker = createMarker();
-        markerAssignmentService.addItemMarker(itemId, marker, actor, "test reason");
+        UUID category = createCategory();
+        categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");
         var user = userStore.createUser("User", "pisr-" + UUID.randomUUID() + "@example.com", false);
-        UUID grantId = grantStore.ensureMarkerGrant(marker, "USER", user.id());
+        UUID grantId = grantStore.ensureCategoryGrant(category, "USER", user.id());
         grantStore.setItemPermissions(grantId, true, false);
         var userPrincipal = principal(user.id(), user.email(), Set.of(), false);
         assertThat(canRead(userPrincipal, itemId)).isTrue();
 
-        grantStore.deleteMarkerGrant(grantId);
+        grantStore.deleteCategoryGrant(grantId);
 
         assertThat(canRead(userPrincipal, itemId)).isFalse();
     }
 
     @Test
-    void removingMarkerFromItem_removesReadAccessEvenIfGrantStillExists() {
+    void removingCategoryFromItem_removesReadAccessEvenIfGrantStillExists() {
         UUID itemId = createItem();
-        UUID marker = createMarker();
-        markerAssignmentService.addItemMarker(itemId, marker, actor, "test reason");
+        UUID category = createCategory();
+        categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");
         var user = userStore.createUser("User", "pisr-" + UUID.randomUUID() + "@example.com", false);
-        grantItemRead(marker, "USER", user.id());
+        grantItemRead(category, "USER", user.id());
         var userPrincipal = principal(user.id(), user.email(), Set.of(), false);
         assertThat(canRead(userPrincipal, itemId)).isTrue();
 
-        markerAssignmentService.removeItemMarker(itemId, marker, actor, "test reason");
+        categoryAssignmentService.removeItemCategory(itemId, category, actor, "test reason");
 
         assertThat(canRead(userPrincipal, itemId)).isFalse();
     }

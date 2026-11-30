@@ -5,7 +5,7 @@ import java.util.Map;
 // Where a pipeline's own diagram places each of its elements, keyed however the editor names its
 // nodes -- a carrier block's id, Start/End's, a Condition's, or a key of the editor's own for a node
 // with no id (a ConditionGroup's). Deliberately separate from Pipeline itself
-// (see MarkerDecisionPipelineStore's own comment): this is the "how it's drawn" layer, stored
+// (see CategoryDecisionPipelineStore's own comment): this is the "how it's drawn" layer, stored
 // alongside the pipeline it describes, never embedded in or read by anything that evaluates one --
 // same split BPMN itself draws between a <process> and its <bpmndi:BPMNDiagram>.
 //
@@ -17,7 +17,7 @@ import java.util.Map;
 // edgeBends: one admin-adjusted value per edge, keyed by the same edge key the diagram itself uses
 // (e.g. "<outputPinId>-><inputPinId>", "signal:<pinId>=><ownerId>") -- the editor's own auto-routed
 // orthogonal path always has exactly one adjustable bend (a vertical run's own x, or a backward
-// detour's own lane y; see markerPipelineLayout.js's orthogonalPath), so one number per edge is
+// detour's own lane y; see categoryPipelineLayout.js's orthogonalPath), so one number per edge is
 // enough to override it. Absent for an edge the admin never touched -- the editor computes its own
 // default bend the same way it always has.
 public record PipelineLayout(Map<String, Point> positions, Map<String, Double> edgeBends) {

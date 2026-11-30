@@ -7,7 +7,7 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.principal.InternalPrincipalResolver;
@@ -43,7 +43,7 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
     private AccessService accessService;
 
     @Autowired
-    private ManualMarkerAssignmentService markerAssignmentService;
+    private ManualCategoryAssignmentService categoryAssignmentService;
 
     @Autowired
     private LedgerRegisterCoordinator coordinator;
@@ -57,7 +57,7 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
     private NtrlocPrincipal admin;
     private String draftId;
     private UserStore.UserRow user;
-    private UUID marker;
+    private UUID category;
     private UUID markedItem;
     private UUID unmarkedItem;
 
@@ -73,10 +73,10 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
         webTestClient.post().uri("/api/drafts/" + draftId + "/participants").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
                 .bodyValue(Map.of("userId", user.id())).exchange().expectStatus().isNoContent();
 
-        marker = accessService.createMarker("draft-preview-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+        category = accessService.createCategory("draft-preview-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
         markedItem = createProduct();
         unmarkedItem = createProduct();
-        markerAssignmentService.addItemMarker(markedItem, marker, admin, "draft preview test");
+        categoryAssignmentService.addItemCategory(markedItem, category, admin, "draft preview test");
     }
 
     @AfterEach
@@ -108,12 +108,12 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
         return "/api/drafts/" + draftId;
     }
 
-    // Product read, and item read through the marker, for the user -- in the draft only.
+    // Product read, and item read through the category, for the user -- in the draft only.
     private void draftTheUserReadingMarkedProducts() {
         grantInDraft(Map.of("kind", "itemType", "itemTypeId", fixture.productTypeId(), "op", "read"));
         var itemRead = new HashMap<String, Object>();
-        itemRead.put("kind", "marker");
-        itemRead.put("markerId", marker);
+        itemRead.put("kind", "category");
+        itemRead.put("categoryId", category);
         itemRead.put("area", "item");
         itemRead.put("targetId", null);
         itemRead.put("op", "read");

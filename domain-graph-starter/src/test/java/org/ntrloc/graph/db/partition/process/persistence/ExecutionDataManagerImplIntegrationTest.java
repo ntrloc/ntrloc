@@ -116,7 +116,7 @@ class ExecutionDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void findChildExecutionsByProcessInstanceId_excludesTheRootExecutionItself() {
-        String processInstanceId = insert("root-marker-" + UUID.randomUUID(), null, null);
+        String processInstanceId = insert("root-category-" + UUID.randomUUID(), null, null);
         managementService.executeCommand(cc -> {
             ExecutionEntity root = dataManager.findById(processInstanceId);
             root.setProcessInstanceId(processInstanceId);

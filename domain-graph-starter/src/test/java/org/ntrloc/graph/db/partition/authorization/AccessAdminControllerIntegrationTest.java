@@ -25,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 // can never leave state behind that could flip an assertion in AuthorizationEndpointsIntegrationTest
 // (same shared singleton Postgres/schema -- see AbstractIntegrationTest's own comment on why).
 //
-// Grants are direct (item_type_id, principal_type, principal_id, permission) rows -- no marker
+// Grants are direct (item_type_id, principal_type, principal_id, permission) rows -- no category
 // indirection -- so there's no "not assigned yet" branch to special-case the way the old
-// marker-routed implementation had; grant/revoke behave the same regardless of an item type's
+// category-routed implementation had; grant/revoke behave the same regardless of an item type's
 // prior grant history.
 class AccessAdminControllerIntegrationTest extends AbstractIntegrationTest {
 

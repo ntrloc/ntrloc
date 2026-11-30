@@ -18,8 +18,8 @@ examples as living tests; role drafting.
 ## The model (summary of what's agreed)
 
 - **Roles are the unit of assignment.** Users and groups are assigned roles, nothing else. Admins author
-  roles; grants are compiled from them, stored, and never edited directly. **Categories are markers**
-  under their user-facing name.
+  roles; grants are compiled from them, stored, and never edited directly. **Categories** (called
+  "markers" before step A.2b) are what category decisions apply to items and what grants attach to.
 - **One item type per role** (no trait roles). Three kinds:
 
   | Kind | Contents |
@@ -56,9 +56,10 @@ As in `ntrloc-drafts-plan.md`:
 
 | Step | What | Checkpoint |
 |---|---|---|
-| A.1 | **Role tables** (new migration): role (name, description, kind, item type, delete); role categories; role properties / property groups (with allowed values and pre-fills); role link lists (add, remove, far-item categories, link properties with allowed values and pre-fills); role transitions and state machine starts; role assignments (user or group). A `RoleStore` and a `RoleService` as its only writer. | Roles created and read back through the service |
-| A.2 | **Validation at definition time:** one type; categories belong to it; allowed values are a subset of the list; pre-fills inside allowed values; properties and perspectives exist on the type; far-item categories belong to the far type; deprecated properties not settable on create. Refused with reasons. | Integration tests per rule |
-| A.3 | **Compiler.** Per (role, category marker, assigned principal): `marker_grant` rows with the role id; viewer → read flags; editor → read and write flags, link-list read/add/remove, delete, transitions, starts. Groups stay principals; property groups expand to leaves. Creator roles compile to a (principal, type, role) create entry. Recompile on role, category, property-group or schema change, in the same transaction; `GrantsView` rebuilds after commit as today. `marker_grant`'s uniqueness gains the role id. | Compiled rows match hand-written expectations for the Product/Cover examples |
+| A.1 | **Role tables** (new migration): role (name, description, kind, item type, delete); role categories; role properties / property groups (with allowed values and pre-fills); role link lists (add, remove, far-item categories, link properties with allowed values and pre-fills); role transitions and state machine starts; role assignments (user or group). A `RoleStore` and a `RoleService` as its only writer. *Done 2026-11-30: tables in the baseline migration; `Role` (one record for all kinds), `RoleStore` behind `RoleStoreReader`/`RoleStoreWriter`, `RoleService` (one transaction and one changelog entry per change; a role's type and kind are fixed); ArchUnit rules extended; `RoleServiceIntegrationTest` (10). Full build green (1515 tests). No behaviour change.* | Roles created and read back through the service |
+| A.2 | **Validation at definition time:** one type; categories belong to it; allowed values are a subset of the list; pre-fills inside allowed values; properties and perspectives exist on the type; far-item categories belong to the far type; deprecated properties not settable on create. Refused with reasons. *Done 2026-11-30: `RoleValidator` (called by `RoleService` on create and update) reports every problem at once as (path, message), e.g. `properties[1].allowedValues`, thrown as `InvalidRoleException`. Checks: name; type exists; per kind (viewer/editor need categories, creator has none; only editors delete, add/remove links, execute transitions or start state machines; viewers set no values; only creators pre-fill); categories scoped to the type, its supertypes or traits; properties and groups on the type (link properties on the link), each covered once; allowed values only on controlled-list properties and in the list; pre-fills valid JSON, in the list and within the allowed values; link lists on the type, far categories of the far type (or a target trait and its implementers); transitions and state machines on the type. **Not yet:** the deprecated check (the usage doesn't exist until schema evolution brings it back); re-checking roles when a list, schema or category changes (with A.3's recompilation). `RoleValidatorIntegrationTest` (10).* | Integration tests per rule |
+| A.2b | **Rename "marker" to "category" throughout** (notes §48; groundwork, no behaviour change): tables and columns (`authorization_marker` → `authorization_category`, `marker_grant*` → `category_grant*`, `register_item_marker` → `register_item_category`, `marker_decision_pipeline*` → `category_decision_pipeline*`), Java classes, packages and methods, API paths and JSON fields, the React UI, current docs. Unrelated uses (SVG arrowheads) kept. *Done 2026-11-30, pending the UI walkthrough: 155 files changed and 36 renamed (Java, SQL, React, tests); the legacy `/admin` UI and the discussion/design notes left as they are (retiring / historical); references to design-note file names kept. Full build green (1526). Benchmark `a2b-category-rename-rerun`: no regression past +15% (largest +9.2%; a first run's +15.5% on one scenario was noise, −0.7% on the rerun). The local database needs a reset (the baseline migration changed).* | Full build green; the running UI says "category" everywhere; benchmark |
+| A.3 | **Compiler.** Per (role, category category, assigned principal): `category_grant` rows with the role id; viewer → read flags; editor → read and write flags, link-list read/add/remove, delete, transitions, starts. Groups stay principals; property groups expand to leaves. Creator roles compile to a (principal, type, role) create entry. Recompile on role, category, property-group or schema change, in the same transaction; `GrantsView` rebuilds after commit as today. `category_grant`'s uniqueness gains the role id. | Compiled rows match hand-written expectations for the Product/Cover examples |
 | A.4 | **Retire direct grants:** `authorization_item_type_grant` goes (type visibility and create come from roles); the fine-grained grant-writing endpoints and `GrantsAdminController` go; `draft_grant_override` and grant drafting are switched off. Seed data (`AuthorizationTestDataInitializer`, default groups) and tests create roles instead. | Suite green with roles as the only source of grants; benchmark |
 
 **A.0 decided (2026-11-30):** role names are unique per item type; a role may have no assignments (a
@@ -69,9 +70,9 @@ warning, Phase D).
 | Table | Columns | Notes |
 |---|---|---|
 | `authorization_role` | id, item_type_id → `schema_item` (cascade), name, description, kind (`VIEWER`/`EDITOR`/`CREATOR`), can_delete | unique (item_type_id, name); can_delete only for editors |
-| `authorization_role_category` | role_id, marker_id → `authorization_marker` (cascade) | viewer and editor only; the marker must be scoped to the type or one of its traits |
+| `authorization_role_category` | role_id, category_id → `authorization_category` (cascade) | viewer and editor only; the category must be scoped to the type or one of its traits |
 | `authorization_role_link` | id, role_id, perspective_id → `schema_entity_link_perspective` (cascade), can_add, can_remove | viewer: read; editor: add/remove; creator: permitted (required links get a row too, to carry far categories) |
-| `authorization_role_link_category` | role_link_id, marker_id | far-item categories; markers scoped to the far type |
+| `authorization_role_link_category` | role_link_id, category_id | far-item categories; categories scoped to the far type |
 | `authorization_role_property` | id, role_id *or* role_link_id, property_id *or* property_group_id, prefill (JSONB) | item properties (parent role) or link properties (parent role link); viewer: read, editor: write, creator: may set; prefill creator only |
 | `authorization_role_allowed_value` | role_property_id, value (TEXT) | controlled-list properties only; a list value's identity is the value (no FK: one value table per list), validated in the application and re-checked when a list changes |
 | `authorization_role_transition` | role_id, transition_id | editor only |
@@ -80,10 +81,10 @@ warning, Phase D).
 
 - **Kind decides meaning,** so one shape serves all three kinds; per-kind rules are enforced in
   `RoleService` validation (A.2), not by separate tables.
-- **Compiled grants (A.3):** `marker_grant` gains role_id (→ `authorization_role`, cascade), unique
-  (role_id, marker_id, principal); child tables unchanged. Creator roles need no compiled rows:
+- **Compiled grants (A.3):** `category_grant` gains role_id (→ `authorization_role`, cascade), unique
+  (role_id, category_id, principal); child tables unchanged. Creator roles need no compiled rows:
   `GrantsView` indexes (principal, type) → creator role ids straight from the role tables.
-- **Schema deletes:** a deleted type takes its roles; a deleted property, perspective or marker drops
+- **Schema deletes:** a deleted type takes its roles; a deleted property, perspective or category drops
   its rows (cascade), logged in the changelog, and the role is recompiled.
 - **Allowed values on link properties** use the same table through the link-property rows.
 
@@ -126,5 +127,5 @@ warning, Phase D).
 - Role names: unique per type or globally?
 - Whether a role with no assignments is allowed (yes, probably, with a warning).
 - Disclosure in refusals and warnings that involve items the user can't see (generic messages proposed).
-- How a role's categories are chosen when marker decisions change which categories exist.
+- How a role's categories are chosen when category decisions change which categories exist.
 - Legacy `/admin` UI: retired with Phase C, or left read-only until then.

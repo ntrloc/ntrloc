@@ -37,7 +37,7 @@ function DeletedGroupPanel({ group, users, allGroups }) {
       <ReconcileItems
         reasons={reasons}
         working={reconcile.working || working}
-        names={{ users, groups: allGroups, targets: { itemTypes: [], markers: [] } }}
+        names={{ users, groups: allGroups, targets: { itemTypes: [], categories: [] } }}
         onChoose={(reason, choice) => void reconcile.chooseForGroup(group.id, reason, choice)}
       />
       {reasons.length === 0 && (

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // AccessService's counterpart inside a draft: the only writer of DraftGrantStore. Users' groups are the
-// draft's (DraftGroupStoreReader); markers stay live.
+// draft's (DraftGroupStoreReader); categories stay live.
 @Service
 public class DraftAccessService {
 

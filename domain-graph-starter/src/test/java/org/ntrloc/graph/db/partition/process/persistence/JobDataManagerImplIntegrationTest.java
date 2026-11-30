@@ -267,11 +267,11 @@ class JobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void findJobsToExecute_returnsOnlyUnlockedJobsOfThisKind() {
-        String marker = "due-" + UUID.randomUUID();
+        String category = "due-" + UUID.randomUUID();
         managementService.executeCommand(cc -> {
-            JobEntity due = newJob(marker, "proc-1", null);
+            JobEntity due = newJob(category, "proc-1", null);
             jobDataManager.insert(due);
-            JobEntity locked = newJob(marker, "proc-1", null);
+            JobEntity locked = newJob(category, "proc-1", null);
             locked.setLockOwner("someone-else");
             locked.setLockExpirationTime(new Date(System.currentTimeMillis() + 60_000));
             jobDataManager.insert(locked);
@@ -279,19 +279,19 @@ class JobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
         });
 
         var due = managementService.executeCommand(cc -> jobDataManager.findJobsToExecute(null, new Page(0, 10)));
-        assertThat(due).extracting(JobEntity::getExecutionId).containsOnly(marker);
+        assertThat(due).extracting(JobEntity::getExecutionId).containsOnly(category);
         assertThat(due).hasSize(1);
     }
 
     @Test
     void findExpiredJobs_returnsOnlyJobsWhoseLockHasAlreadyExpired() {
-        String marker = "expiry-" + UUID.randomUUID();
+        String category = "expiry-" + UUID.randomUUID();
         managementService.executeCommand(cc -> {
-            JobEntity expired = newJob(marker, "proc-1", null);
+            JobEntity expired = newJob(category, "proc-1", null);
             expired.setLockOwner("dead-node");
             expired.setLockExpirationTime(new Date(System.currentTimeMillis() - 60_000));
             jobDataManager.insert(expired);
-            JobEntity stillValid = newJob(marker, "proc-1", null);
+            JobEntity stillValid = newJob(category, "proc-1", null);
             stillValid.setLockOwner("live-node");
             stillValid.setLockExpirationTime(new Date(System.currentTimeMillis() + 60_000));
             jobDataManager.insert(stillValid);
@@ -299,7 +299,7 @@ class JobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
         });
 
         var expired = managementService.executeCommand(cc -> jobDataManager.findExpiredJobs(null, new Page(0, 10)));
-        assertThat(expired).extracting(JobEntity::getExecutionId).containsOnly(marker);
+        assertThat(expired).extracting(JobEntity::getExecutionId).containsOnly(category);
         assertThat(expired).hasSize(1);
     }
 

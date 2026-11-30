@@ -72,7 +72,7 @@ public class EntityReadService {
         // fetching the item's own (possibly large) properties than to fetch first and discard; see
         // ProjectionEngine.projectOne's own comment on why this lives here, not in a
         // query-level semi-join.
-        if (!grants.mayReadItem(() -> registerStore.getMarkerIdsForItem(spec.itemId()))) {
+        if (!grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(spec.itemId()))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + spec.itemTypeName());
         }
         return userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,

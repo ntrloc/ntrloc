@@ -24,7 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Every kind of permission, through the grants API, live and in a draft: set, read back, cleared, and
-// applied. Each test works on a fresh group and marker.
+// applied. Each test works on a fresh group and category.
 class GrantsInEveryAreaIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -68,21 +68,21 @@ class GrantsInEveryAreaIntegrationTest extends AbstractIntegrationTest {
                 .bodyValue(Map.of("name", "Every area test")).exchange().expectStatus().isCreated()
                 .expectBody(Map.class).returnResult().getResponseBody().get("id"));
         group = userGroupStore.createUserGroup("every-area-" + UUID.randomUUID()).id();
-        UUID marker = accessService.createMarker("every-area-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
+        UUID category = accessService.createCategory("every-area-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
         everyKind = List.of(
                 Permission.itemType(products.productTypeId(), "read"),
                 Permission.itemType(products.productTypeId(), "create"),
-                Permission.forMarker(marker, Permission.AREA_ITEM, null, "read"),
-                Permission.forMarker(marker, Permission.AREA_ITEM, null, "delete"),
-                Permission.forMarker(marker, Permission.AREA_PROPERTY, products.namePropertyId(), "read"),
-                Permission.forMarker(marker, Permission.AREA_PROPERTY, products.namePropertyId(), "write"),
-                Permission.forMarker(marker, Permission.AREA_LINK_PROPERTY, products.rolePropertyId(), "read"),
-                Permission.forMarker(marker, Permission.AREA_LINK_PROPERTY, products.rolePropertyId(), "write"),
-                Permission.forMarker(marker, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "create"),
-                Permission.forMarker(marker, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "read"),
-                Permission.forMarker(marker, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "delete"),
-                Permission.forMarker(marker, Permission.AREA_TRANSITION, publishTransitionId(), null),
-                Permission.forMarker(marker, Permission.AREA_START, portfolios.publicationMachineId(), null));
+                Permission.forCategory(category, Permission.AREA_ITEM, null, "read"),
+                Permission.forCategory(category, Permission.AREA_ITEM, null, "delete"),
+                Permission.forCategory(category, Permission.AREA_PROPERTY, products.namePropertyId(), "read"),
+                Permission.forCategory(category, Permission.AREA_PROPERTY, products.namePropertyId(), "write"),
+                Permission.forCategory(category, Permission.AREA_LINK_PROPERTY, products.rolePropertyId(), "read"),
+                Permission.forCategory(category, Permission.AREA_LINK_PROPERTY, products.rolePropertyId(), "write"),
+                Permission.forCategory(category, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "create"),
+                Permission.forCategory(category, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "read"),
+                Permission.forCategory(category, Permission.AREA_PERSPECTIVE, products.productPerspectiveId(), "delete"),
+                Permission.forCategory(category, Permission.AREA_TRANSITION, publishTransitionId(), null),
+                Permission.forCategory(category, Permission.AREA_START, portfolios.publicationMachineId(), null));
     }
 
     @AfterEach
@@ -119,7 +119,7 @@ class GrantsInEveryAreaIntegrationTest extends AbstractIntegrationTest {
         var body = new HashMap<String, Object>();
         body.put("kind", permission.kind());
         body.put("itemTypeId", permission.itemTypeId());
-        body.put("markerId", permission.markerId());
+        body.put("categoryId", permission.categoryId());
         body.put("area", permission.area());
         body.put("targetId", permission.targetId());
         body.put("op", permission.op());
@@ -134,7 +134,7 @@ class GrantsInEveryAreaIntegrationTest extends AbstractIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk()
                 .expectBodyList(Map.class).returnResult().getResponseBody();
         return ((List<Map<String, Object>>) body.getFirst().get("permissions")).stream()
-                .map(p -> new Permission((String) p.get("kind"), uuid(p.get("itemTypeId")), uuid(p.get("markerId")),
+                .map(p -> new Permission((String) p.get("kind"), uuid(p.get("itemTypeId")), uuid(p.get("categoryId")),
                         (String) p.get("area"), uuid(p.get("targetId")), (String) p.get("op")))
                 .toList();
     }

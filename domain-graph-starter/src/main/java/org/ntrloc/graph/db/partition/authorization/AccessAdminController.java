@@ -53,17 +53,17 @@ public class AccessAdminController {
 
     public record ItemTypeGrantPrincipalsView(List<PrincipalRef> groups, List<PrincipalRef> users) {}
 
-    public record MarkerPropertyGrantView(UUID propertyId, boolean canRead, boolean canWrite) {}
+    public record CategoryPropertyGrantView(UUID propertyId, boolean canRead, boolean canWrite) {}
 
-    public record MarkerPropertyGrantRequest(boolean canRead, boolean canWrite) {}
+    public record CategoryPropertyGrantRequest(boolean canRead, boolean canWrite) {}
 
     public record LinkPerspectiveGrantView(UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
 
     public record LinkPerspectiveGrantRequest(boolean canCreate, boolean canRead, boolean canDelete) {}
 
-    public record MarkerItemGrantView(boolean canRead, boolean canDelete) {}
+    public record CategoryItemGrantView(boolean canRead, boolean canDelete) {}
 
-    public record MarkerItemGrantRequest(boolean canRead, boolean canDelete) {}
+    public record CategoryItemGrantRequest(boolean canRead, boolean canDelete) {}
 
     // --- Dependencies ---
 
@@ -85,7 +85,7 @@ public class AccessAdminController {
     }
 
     // --- Type-level item-type:read/create grants -- one endpoint trio per principal kind, thin
-    // wrappers over shared helpers, same pattern as the marker-scoped grants below. ---
+    // wrappers over shared helpers, same pattern as the category-scoped grants below. ---
 
     @GetMapping("/user-groups/{groupId}/permissions")
     List<UserGroupPermissionView> getUserGroupPermissions(@PathVariable("groupId") UUID groupId,
@@ -172,8 +172,8 @@ public class AccessAdminController {
 
     // --- Which groups and users have any type-level grant (read or create) on one item type --
     // the Item Type perspective's own detail pane needs this to build its UserGroup grants / User
-    // grants lists, mirroring MarkerAdminController.getMarkerGrantPrincipals exactly, just over
-    // authorization_item_type_grant instead of marker_grant. ---
+    // grants lists, mirroring CategoryAdminController.getCategoryGrantPrincipals exactly, just over
+    // authorization_item_type_grant instead of category_grant. ---
 
     @GetMapping("/schema/item-types/{itemTypeId}/grants")
     ItemTypeGrantPrincipalsView getItemTypeGrantPrincipals(@PathVariable("itemTypeId") UUID itemTypeId,
@@ -199,409 +199,409 @@ public class AccessAdminController {
         return new ItemTypeGrantPrincipalsView(groups, users);
     }
 
-    /* Which markers a group has its own grant row for, regardless of what's actually granted
-       under it, same "has a row" semantics as MarkerAdminController.getMarkerGrantPrincipals().
-       Used by the UserGroup perspective's own Permissions tab to build its default "Granted markers"
-       list without walking every marker in the schema one at a time. */
-    @GetMapping("/user-groups/{groupId}/markers")
-    List<UUID> getUserGroupGrantedMarkerIds(@PathVariable("groupId") UUID groupId,
+    /* Which categories a group has its own grant row for, regardless of what's actually granted
+       under it, same "has a row" semantics as CategoryAdminController.getCategoryGrantPrincipals().
+       Used by the UserGroup perspective's own Permissions tab to build its default "Granted categories"
+       list without walking every category in the schema one at a time. */
+    @GetMapping("/user-groups/{groupId}/categories")
+    List<UUID> getUserGroupGrantedCategoryIds(@PathVariable("groupId") UUID groupId,
                                          Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return accessReader.getAllMarkerGrants().stream()
+        return accessReader.getAllCategoryGrants().stream()
                 .filter(g -> GROUP_PRINCIPAL_TYPE.equals(g.principalType()) && g.principalId().equals(groupId))
-                .map(g -> g.markerId())
+                .map(g -> g.categoryId())
                 .distinct()
                 .toList();
     }
 
-    // Mirrors getUserGroupGrantedMarkerIds above -- the User perspective's own Permissions tab needs
+    // Mirrors getUserGroupGrantedCategoryIds above -- the User perspective's own Permissions tab needs
     // the same reverse index for a user principal.
-    @GetMapping("/users/{userId}/markers")
-    List<UUID> getUserGrantedMarkerIds(@PathVariable("userId") UUID userId,
+    @GetMapping("/users/{userId}/categories")
+    List<UUID> getUserGrantedCategoryIds(@PathVariable("userId") UUID userId,
                                         Authentication authentication) {
         requireAdmin(authentication);
-        return accessReader.getAllMarkerGrants().stream()
+        return accessReader.getAllCategoryGrants().stream()
                 .filter(g -> USER_PRINCIPAL_TYPE.equals(g.principalType()) && g.principalId().equals(userId))
-                .map(g -> g.markerId())
+                .map(g -> g.categoryId())
                 .distinct()
                 .toList();
     }
 
     // =========================================================================================
-    // Marker-scoped grants -- one REST endpoint pair per (grant category) x (principal kind).
+    // Category-scoped grants -- one REST endpoint pair per (grant category) x (principal kind).
     // Each pair is a thin wrapper: validate the principal (a group must exist; a user id is
     // trusted as-is, matching every other user-scoped endpoint in this class), then delegate to a
     // shared private helper keyed by principalType so the six grant categories' actual query/
     // update logic is written exactly once regardless of which kind of principal it's for.
     // =========================================================================================
 
-    // --- Marker-scoped property grants (Read/Write per property) ---
+    // --- Category-scoped property grants (Read/Write per property) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/properties")
-    List<MarkerPropertyGrantView> getGroupMarkerPropertyGrants(@PathVariable("groupId") UUID groupId,
-                                                                @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/properties")
+    List<CategoryPropertyGrantView> getGroupCategoryPropertyGrants(@PathVariable("groupId") UUID groupId,
+                                                                @PathVariable("categoryId") UUID categoryId,
                                                                 Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return getMarkerPropertyGrants(GROUP_PRINCIPAL_TYPE, groupId, markerId);
+        return getCategoryPropertyGrants(GROUP_PRINCIPAL_TYPE, groupId, categoryId);
     }
 
-    @PutMapping("/user-groups/{groupId}/markers/{markerId}/properties/{propertyId}")
-    ResponseEntity<Void> setGroupMarkerPropertyGrant(@PathVariable("groupId") UUID groupId,
-                                                      @PathVariable("markerId") UUID markerId,
+    @PutMapping("/user-groups/{groupId}/categories/{categoryId}/properties/{propertyId}")
+    ResponseEntity<Void> setGroupCategoryPropertyGrant(@PathVariable("groupId") UUID groupId,
+                                                      @PathVariable("categoryId") UUID categoryId,
                                                       @PathVariable("propertyId") UUID propertyId,
-                                                      @RequestBody MarkerPropertyGrantRequest body,
+                                                      @RequestBody CategoryPropertyGrantRequest body,
                                                       Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        setMarkerPropertyGrant(GROUP_PRINCIPAL_TYPE, groupId, markerId, propertyId, body);
+        setCategoryPropertyGrant(GROUP_PRINCIPAL_TYPE, groupId, categoryId, propertyId, body);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/properties")
-    List<MarkerPropertyGrantView> getUserMarkerPropertyGrants(@PathVariable("userId") UUID userId,
-                                                               @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/properties")
+    List<CategoryPropertyGrantView> getUserCategoryPropertyGrants(@PathVariable("userId") UUID userId,
+                                                               @PathVariable("categoryId") UUID categoryId,
                                                                Authentication authentication) {
         requireAdmin(authentication);
-        return getMarkerPropertyGrants(USER_PRINCIPAL_TYPE, userId, markerId);
+        return getCategoryPropertyGrants(USER_PRINCIPAL_TYPE, userId, categoryId);
     }
 
-    @PutMapping("/users/{userId}/markers/{markerId}/properties/{propertyId}")
-    ResponseEntity<Void> setUserMarkerPropertyGrant(@PathVariable("userId") UUID userId,
-                                                     @PathVariable("markerId") UUID markerId,
+    @PutMapping("/users/{userId}/categories/{categoryId}/properties/{propertyId}")
+    ResponseEntity<Void> setUserCategoryPropertyGrant(@PathVariable("userId") UUID userId,
+                                                     @PathVariable("categoryId") UUID categoryId,
                                                      @PathVariable("propertyId") UUID propertyId,
-                                                     @RequestBody MarkerPropertyGrantRequest body,
+                                                     @RequestBody CategoryPropertyGrantRequest body,
                                                      Authentication authentication) {
         requireAdmin(authentication);
-        setMarkerPropertyGrant(USER_PRINCIPAL_TYPE, userId, markerId, propertyId, body);
+        setCategoryPropertyGrant(USER_PRINCIPAL_TYPE, userId, categoryId, propertyId, body);
         return ResponseEntity.noContent().build();
     }
 
-    private List<MarkerPropertyGrantView> getMarkerPropertyGrants(String principalType, UUID principalId, UUID markerId) {
-        return accessReader.getPropertyGrantsForMarker(markerId, principalType, principalId).stream()
-                .map(r -> new MarkerPropertyGrantView(r.propertyId(), r.canRead(), r.canWrite()))
+    private List<CategoryPropertyGrantView> getCategoryPropertyGrants(String principalType, UUID principalId, UUID categoryId) {
+        return accessReader.getPropertyGrantsForCategory(categoryId, principalType, principalId).stream()
+                .map(r -> new CategoryPropertyGrantView(r.propertyId(), r.canRead(), r.canWrite()))
                 .toList();
     }
 
-    private void setMarkerPropertyGrant(String principalType, UUID principalId, UUID markerId, UUID propertyId, MarkerPropertyGrantRequest body) {
-        accessService.setPropertyAccess(markerId, principalType, principalId, propertyId, body.canRead(), body.canWrite());
+    private void setCategoryPropertyGrant(String principalType, UUID principalId, UUID categoryId, UUID propertyId, CategoryPropertyGrantRequest body) {
+        accessService.setPropertyAccess(categoryId, principalType, principalId, propertyId, body.canRead(), body.canWrite());
     }
 
-    // --- Marker-scoped item-level grants (Read/Delete of the item carrying the marker --
-    // item_can_read / item_can_delete live directly on marker_grant, one pair per (marker, principal)) ---
+    // --- Category-scoped item-level grants (Read/Delete of the item carrying the category --
+    // item_can_read / item_can_delete live directly on category_grant, one pair per (category, principal)) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/item-permissions")
-    MarkerItemGrantView getUserGroupMarkerItemGrant(@PathVariable("groupId") UUID groupId,
-                                                @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/item-permissions")
+    CategoryItemGrantView getUserGroupCategoryItemGrant(@PathVariable("groupId") UUID groupId,
+                                                @PathVariable("categoryId") UUID categoryId,
                                                 Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return getMarkerItemGrant(GROUP_PRINCIPAL_TYPE, groupId, markerId);
+        return getCategoryItemGrant(GROUP_PRINCIPAL_TYPE, groupId, categoryId);
     }
 
-    @PutMapping("/user-groups/{groupId}/markers/{markerId}/item-permissions")
-    ResponseEntity<Void> setUserGroupMarkerItemGrant(@PathVariable("groupId") UUID groupId,
-                                                 @PathVariable("markerId") UUID markerId,
-                                                 @RequestBody MarkerItemGrantRequest body,
+    @PutMapping("/user-groups/{groupId}/categories/{categoryId}/item-permissions")
+    ResponseEntity<Void> setUserGroupCategoryItemGrant(@PathVariable("groupId") UUID groupId,
+                                                 @PathVariable("categoryId") UUID categoryId,
+                                                 @RequestBody CategoryItemGrantRequest body,
                                                  Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        setMarkerItemGrant(GROUP_PRINCIPAL_TYPE, groupId, markerId, body);
+        setCategoryItemGrant(GROUP_PRINCIPAL_TYPE, groupId, categoryId, body);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/item-permissions")
-    MarkerItemGrantView getUserMarkerItemGrant(@PathVariable("userId") UUID userId,
-                                               @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/item-permissions")
+    CategoryItemGrantView getUserCategoryItemGrant(@PathVariable("userId") UUID userId,
+                                               @PathVariable("categoryId") UUID categoryId,
                                                Authentication authentication) {
         requireAdmin(authentication);
-        return getMarkerItemGrant(USER_PRINCIPAL_TYPE, userId, markerId);
+        return getCategoryItemGrant(USER_PRINCIPAL_TYPE, userId, categoryId);
     }
 
-    @PutMapping("/users/{userId}/markers/{markerId}/item-permissions")
-    ResponseEntity<Void> setUserMarkerItemGrant(@PathVariable("userId") UUID userId,
-                                                @PathVariable("markerId") UUID markerId,
-                                                @RequestBody MarkerItemGrantRequest body,
+    @PutMapping("/users/{userId}/categories/{categoryId}/item-permissions")
+    ResponseEntity<Void> setUserCategoryItemGrant(@PathVariable("userId") UUID userId,
+                                                @PathVariable("categoryId") UUID categoryId,
+                                                @RequestBody CategoryItemGrantRequest body,
                                                 Authentication authentication) {
         requireAdmin(authentication);
-        setMarkerItemGrant(USER_PRINCIPAL_TYPE, userId, markerId, body);
+        setCategoryItemGrant(USER_PRINCIPAL_TYPE, userId, categoryId, body);
         return ResponseEntity.noContent().build();
     }
 
-    private MarkerItemGrantView getMarkerItemGrant(String principalType, UUID principalId, UUID markerId) {
-        var row = accessReader.getItemPermissionsForMarker(markerId, principalType, principalId);
-        return new MarkerItemGrantView(row.canRead(), row.canDelete());
+    private CategoryItemGrantView getCategoryItemGrant(String principalType, UUID principalId, UUID categoryId) {
+        var row = accessReader.getItemPermissionsForCategory(categoryId, principalType, principalId);
+        return new CategoryItemGrantView(row.canRead(), row.canDelete());
     }
 
-    private void setMarkerItemGrant(String principalType, UUID principalId, UUID markerId, MarkerItemGrantRequest body) {
-        accessService.setItemPermissions(markerId, principalType, principalId, body.canRead(), body.canDelete());
+    private void setCategoryItemGrant(String principalType, UUID principalId, UUID categoryId, CategoryItemGrantRequest body) {
+        accessService.setItemPermissions(categoryId, principalType, principalId, body.canRead(), body.canDelete());
     }
 
-    // --- Marker-scoped link-property grants -- same shape as item properties above, just against
-    // a link type's own properties (marker_grant_link_property) ---
+    // --- Category-scoped link-property grants -- same shape as item properties above, just against
+    // a link type's own properties (category_grant_link_property) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/link-properties")
-    List<MarkerPropertyGrantView> getGroupMarkerLinkPropertyGrants(@PathVariable("groupId") UUID groupId,
-                                                                    @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/link-properties")
+    List<CategoryPropertyGrantView> getGroupCategoryLinkPropertyGrants(@PathVariable("groupId") UUID groupId,
+                                                                    @PathVariable("categoryId") UUID categoryId,
                                                                     Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return getMarkerLinkPropertyGrants(GROUP_PRINCIPAL_TYPE, groupId, markerId);
+        return getCategoryLinkPropertyGrants(GROUP_PRINCIPAL_TYPE, groupId, categoryId);
     }
 
-    @PutMapping("/user-groups/{groupId}/markers/{markerId}/link-properties/{propertyId}")
-    ResponseEntity<Void> setGroupMarkerLinkPropertyGrant(@PathVariable("groupId") UUID groupId,
-                                                          @PathVariable("markerId") UUID markerId,
+    @PutMapping("/user-groups/{groupId}/categories/{categoryId}/link-properties/{propertyId}")
+    ResponseEntity<Void> setGroupCategoryLinkPropertyGrant(@PathVariable("groupId") UUID groupId,
+                                                          @PathVariable("categoryId") UUID categoryId,
                                                           @PathVariable("propertyId") UUID propertyId,
-                                                          @RequestBody MarkerPropertyGrantRequest body,
+                                                          @RequestBody CategoryPropertyGrantRequest body,
                                                           Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        setMarkerLinkPropertyGrant(GROUP_PRINCIPAL_TYPE, groupId, markerId, propertyId, body);
+        setCategoryLinkPropertyGrant(GROUP_PRINCIPAL_TYPE, groupId, categoryId, propertyId, body);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/link-properties")
-    List<MarkerPropertyGrantView> getUserMarkerLinkPropertyGrants(@PathVariable("userId") UUID userId,
-                                                                   @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/link-properties")
+    List<CategoryPropertyGrantView> getUserCategoryLinkPropertyGrants(@PathVariable("userId") UUID userId,
+                                                                   @PathVariable("categoryId") UUID categoryId,
                                                                    Authentication authentication) {
         requireAdmin(authentication);
-        return getMarkerLinkPropertyGrants(USER_PRINCIPAL_TYPE, userId, markerId);
+        return getCategoryLinkPropertyGrants(USER_PRINCIPAL_TYPE, userId, categoryId);
     }
 
-    @PutMapping("/users/{userId}/markers/{markerId}/link-properties/{propertyId}")
-    ResponseEntity<Void> setUserMarkerLinkPropertyGrant(@PathVariable("userId") UUID userId,
-                                                         @PathVariable("markerId") UUID markerId,
+    @PutMapping("/users/{userId}/categories/{categoryId}/link-properties/{propertyId}")
+    ResponseEntity<Void> setUserCategoryLinkPropertyGrant(@PathVariable("userId") UUID userId,
+                                                         @PathVariable("categoryId") UUID categoryId,
                                                          @PathVariable("propertyId") UUID propertyId,
-                                                         @RequestBody MarkerPropertyGrantRequest body,
+                                                         @RequestBody CategoryPropertyGrantRequest body,
                                                          Authentication authentication) {
         requireAdmin(authentication);
-        setMarkerLinkPropertyGrant(USER_PRINCIPAL_TYPE, userId, markerId, propertyId, body);
+        setCategoryLinkPropertyGrant(USER_PRINCIPAL_TYPE, userId, categoryId, propertyId, body);
         return ResponseEntity.noContent().build();
     }
 
-    private List<MarkerPropertyGrantView> getMarkerLinkPropertyGrants(String principalType, UUID principalId, UUID markerId) {
-        return accessReader.getLinkPropertyGrantsForMarker(markerId, principalType, principalId).stream()
-                .map(r -> new MarkerPropertyGrantView(r.propertyId(), r.canRead(), r.canWrite()))
+    private List<CategoryPropertyGrantView> getCategoryLinkPropertyGrants(String principalType, UUID principalId, UUID categoryId) {
+        return accessReader.getLinkPropertyGrantsForCategory(categoryId, principalType, principalId).stream()
+                .map(r -> new CategoryPropertyGrantView(r.propertyId(), r.canRead(), r.canWrite()))
                 .toList();
     }
 
-    private void setMarkerLinkPropertyGrant(String principalType, UUID principalId, UUID markerId, UUID propertyId, MarkerPropertyGrantRequest body) {
-        accessService.setLinkPropertyAccess(markerId, principalType, principalId, propertyId, body.canRead(), body.canWrite());
+    private void setCategoryLinkPropertyGrant(String principalType, UUID principalId, UUID categoryId, UUID propertyId, CategoryPropertyGrantRequest body) {
+        accessService.setLinkPropertyAccess(categoryId, principalType, principalId, propertyId, body.canRead(), body.canWrite());
     }
 
-    // --- Marker-scoped link-perspective grants (Create/Read/Delete per perspective) ---
+    // --- Category-scoped link-perspective grants (Create/Read/Delete per perspective) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/link-perspectives")
-    List<LinkPerspectiveGrantView> getUserGroupMarkerLinkPerspectiveGrants(@PathVariable("groupId") UUID groupId,
-                                                                        @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/link-perspectives")
+    List<LinkPerspectiveGrantView> getUserGroupCategoryLinkPerspectiveGrants(@PathVariable("groupId") UUID groupId,
+                                                                        @PathVariable("categoryId") UUID categoryId,
                                                                         Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return getMarkerLinkPerspectiveGrants(GROUP_PRINCIPAL_TYPE, groupId, markerId);
+        return getCategoryLinkPerspectiveGrants(GROUP_PRINCIPAL_TYPE, groupId, categoryId);
     }
 
-    @PutMapping("/user-groups/{groupId}/markers/{markerId}/link-perspectives/{perspectiveId}")
-    ResponseEntity<Void> setUserGroupMarkerLinkPerspectiveGrant(@PathVariable("groupId") UUID groupId,
-                                                             @PathVariable("markerId") UUID markerId,
+    @PutMapping("/user-groups/{groupId}/categories/{categoryId}/link-perspectives/{perspectiveId}")
+    ResponseEntity<Void> setUserGroupCategoryLinkPerspectiveGrant(@PathVariable("groupId") UUID groupId,
+                                                             @PathVariable("categoryId") UUID categoryId,
                                                              @PathVariable("perspectiveId") UUID perspectiveId,
                                                              @RequestBody LinkPerspectiveGrantRequest body,
                                                              Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        setMarkerLinkPerspectiveGrant(GROUP_PRINCIPAL_TYPE, groupId, markerId, perspectiveId, body);
+        setCategoryLinkPerspectiveGrant(GROUP_PRINCIPAL_TYPE, groupId, categoryId, perspectiveId, body);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/link-perspectives")
-    List<LinkPerspectiveGrantView> getUserMarkerLinkPerspectiveGrants(@PathVariable("userId") UUID userId,
-                                                                       @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/link-perspectives")
+    List<LinkPerspectiveGrantView> getUserCategoryLinkPerspectiveGrants(@PathVariable("userId") UUID userId,
+                                                                       @PathVariable("categoryId") UUID categoryId,
                                                                        Authentication authentication) {
         requireAdmin(authentication);
-        return getMarkerLinkPerspectiveGrants(USER_PRINCIPAL_TYPE, userId, markerId);
+        return getCategoryLinkPerspectiveGrants(USER_PRINCIPAL_TYPE, userId, categoryId);
     }
 
-    @PutMapping("/users/{userId}/markers/{markerId}/link-perspectives/{perspectiveId}")
-    ResponseEntity<Void> setUserMarkerLinkPerspectiveGrant(@PathVariable("userId") UUID userId,
-                                                            @PathVariable("markerId") UUID markerId,
+    @PutMapping("/users/{userId}/categories/{categoryId}/link-perspectives/{perspectiveId}")
+    ResponseEntity<Void> setUserCategoryLinkPerspectiveGrant(@PathVariable("userId") UUID userId,
+                                                            @PathVariable("categoryId") UUID categoryId,
                                                             @PathVariable("perspectiveId") UUID perspectiveId,
                                                             @RequestBody LinkPerspectiveGrantRequest body,
                                                             Authentication authentication) {
         requireAdmin(authentication);
-        setMarkerLinkPerspectiveGrant(USER_PRINCIPAL_TYPE, userId, markerId, perspectiveId, body);
+        setCategoryLinkPerspectiveGrant(USER_PRINCIPAL_TYPE, userId, categoryId, perspectiveId, body);
         return ResponseEntity.noContent().build();
     }
 
-    private List<LinkPerspectiveGrantView> getMarkerLinkPerspectiveGrants(String principalType, UUID principalId, UUID markerId) {
-        return accessReader.getLinkPerspectiveGrantsForMarker(markerId, principalType, principalId).stream()
+    private List<LinkPerspectiveGrantView> getCategoryLinkPerspectiveGrants(String principalType, UUID principalId, UUID categoryId) {
+        return accessReader.getLinkPerspectiveGrantsForCategory(categoryId, principalType, principalId).stream()
                 .map(r -> new LinkPerspectiveGrantView(r.perspectiveId(), r.canCreate(), r.canRead(), r.canDelete()))
                 .toList();
     }
 
-    private void setMarkerLinkPerspectiveGrant(String principalType, UUID principalId, UUID markerId, UUID perspectiveId, LinkPerspectiveGrantRequest body) {
-        accessService.setLinkPerspectiveAccess(markerId, principalType, principalId, perspectiveId, body.canCreate(), body.canRead(), body.canDelete());
+    private void setCategoryLinkPerspectiveGrant(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, LinkPerspectiveGrantRequest body) {
+        accessService.setLinkPerspectiveAccess(categoryId, principalType, principalId, perspectiveId, body.canCreate(), body.canRead(), body.canDelete());
     }
 
-    // --- Marker-scoped transition-execute grants (existence-only, see
+    // --- Category-scoped transition-execute grants (existence-only, see
     // GrantStore.grantTransitionExecute's own comment) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/transitions")
-    Set<UUID> getUserGroupMarkerTransitionGrants(@PathVariable("groupId") UUID groupId,
-                                              @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/transitions")
+    Set<UUID> getUserGroupCategoryTransitionGrants(@PathVariable("groupId") UUID groupId,
+                                              @PathVariable("categoryId") UUID categoryId,
                                               Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return accessReader.getTransitionGrantsForMarker(markerId, GROUP_PRINCIPAL_TYPE, groupId);
+        return accessReader.getTransitionGrantsForCategory(categoryId, GROUP_PRINCIPAL_TYPE, groupId);
     }
 
-    @PostMapping("/user-groups/{groupId}/markers/{markerId}/transitions/{transitionId}")
-    ResponseEntity<Void> grantUserGroupMarkerTransition(@PathVariable("groupId") UUID groupId,
-                                                     @PathVariable("markerId") UUID markerId,
+    @PostMapping("/user-groups/{groupId}/categories/{categoryId}/transitions/{transitionId}")
+    ResponseEntity<Void> grantUserGroupCategoryTransition(@PathVariable("groupId") UUID groupId,
+                                                     @PathVariable("categoryId") UUID categoryId,
                                                      @PathVariable("transitionId") UUID transitionId,
                                                      Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        grantMarkerTransition(GROUP_PRINCIPAL_TYPE, groupId, markerId, transitionId);
+        grantCategoryTransition(GROUP_PRINCIPAL_TYPE, groupId, categoryId, transitionId);
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/user-groups/{groupId}/markers/{markerId}/transitions/{transitionId}")
-    ResponseEntity<Void> revokeUserGroupMarkerTransition(@PathVariable("groupId") UUID groupId,
-                                                      @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/user-groups/{groupId}/categories/{categoryId}/transitions/{transitionId}")
+    ResponseEntity<Void> revokeUserGroupCategoryTransition(@PathVariable("groupId") UUID groupId,
+                                                      @PathVariable("categoryId") UUID categoryId,
                                                       @PathVariable("transitionId") UUID transitionId,
                                                       Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        revokeMarkerTransition(GROUP_PRINCIPAL_TYPE, groupId, markerId, transitionId);
+        revokeCategoryTransition(GROUP_PRINCIPAL_TYPE, groupId, categoryId, transitionId);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/transitions")
-    Set<UUID> getUserMarkerTransitionGrants(@PathVariable("userId") UUID userId,
-                                             @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/transitions")
+    Set<UUID> getUserCategoryTransitionGrants(@PathVariable("userId") UUID userId,
+                                             @PathVariable("categoryId") UUID categoryId,
                                              Authentication authentication) {
         requireAdmin(authentication);
-        return accessReader.getTransitionGrantsForMarker(markerId, USER_PRINCIPAL_TYPE, userId);
+        return accessReader.getTransitionGrantsForCategory(categoryId, USER_PRINCIPAL_TYPE, userId);
     }
 
-    @PostMapping("/users/{userId}/markers/{markerId}/transitions/{transitionId}")
-    ResponseEntity<Void> grantUserMarkerTransition(@PathVariable("userId") UUID userId,
-                                                    @PathVariable("markerId") UUID markerId,
+    @PostMapping("/users/{userId}/categories/{categoryId}/transitions/{transitionId}")
+    ResponseEntity<Void> grantUserCategoryTransition(@PathVariable("userId") UUID userId,
+                                                    @PathVariable("categoryId") UUID categoryId,
                                                     @PathVariable("transitionId") UUID transitionId,
                                                     Authentication authentication) {
         requireAdmin(authentication);
-        grantMarkerTransition(USER_PRINCIPAL_TYPE, userId, markerId, transitionId);
+        grantCategoryTransition(USER_PRINCIPAL_TYPE, userId, categoryId, transitionId);
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/users/{userId}/markers/{markerId}/transitions/{transitionId}")
-    ResponseEntity<Void> revokeUserMarkerTransition(@PathVariable("userId") UUID userId,
-                                                     @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/users/{userId}/categories/{categoryId}/transitions/{transitionId}")
+    ResponseEntity<Void> revokeUserCategoryTransition(@PathVariable("userId") UUID userId,
+                                                     @PathVariable("categoryId") UUID categoryId,
                                                      @PathVariable("transitionId") UUID transitionId,
                                                      Authentication authentication) {
         requireAdmin(authentication);
-        revokeMarkerTransition(USER_PRINCIPAL_TYPE, userId, markerId, transitionId);
+        revokeCategoryTransition(USER_PRINCIPAL_TYPE, userId, categoryId, transitionId);
         return ResponseEntity.noContent().build();
     }
 
-    private void grantMarkerTransition(String principalType, UUID principalId, UUID markerId, UUID transitionId) {
-        accessService.grantTransition(markerId, principalType, principalId, transitionId);
+    private void grantCategoryTransition(String principalType, UUID principalId, UUID categoryId, UUID transitionId) {
+        accessService.grantTransition(categoryId, principalType, principalId, transitionId);
     }
 
-    private void revokeMarkerTransition(String principalType, UUID principalId, UUID markerId, UUID transitionId) {
-        accessService.revokeTransition(markerId, principalType, principalId, transitionId);
+    private void revokeCategoryTransition(String principalType, UUID principalId, UUID categoryId, UUID transitionId) {
+        accessService.revokeTransition(categoryId, principalType, principalId, transitionId);
     }
 
-    // --- Marker-scoped state-machine:start grants (existence-only, mirrors transitions above) ---
+    // --- Category-scoped state-machine:start grants (existence-only, mirrors transitions above) ---
 
-    @GetMapping("/user-groups/{groupId}/markers/{markerId}/state-machines/start")
-    Set<UUID> getUserGroupMarkerStateMachineStartGrants(@PathVariable("groupId") UUID groupId,
-                                                     @PathVariable("markerId") UUID markerId,
+    @GetMapping("/user-groups/{groupId}/categories/{categoryId}/state-machines/start")
+    Set<UUID> getUserGroupCategoryStateMachineStartGrants(@PathVariable("groupId") UUID groupId,
+                                                     @PathVariable("categoryId") UUID categoryId,
                                                      Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        return accessReader.getStateMachineStartGrantsForMarker(markerId, GROUP_PRINCIPAL_TYPE, groupId);
+        return accessReader.getStateMachineStartGrantsForCategory(categoryId, GROUP_PRINCIPAL_TYPE, groupId);
     }
 
-    @PostMapping("/user-groups/{groupId}/markers/{markerId}/state-machines/{stateMachineId}/start")
-    ResponseEntity<Void> grantUserGroupMarkerStateMachineStart(@PathVariable("groupId") UUID groupId,
-                                                            @PathVariable("markerId") UUID markerId,
+    @PostMapping("/user-groups/{groupId}/categories/{categoryId}/state-machines/{stateMachineId}/start")
+    ResponseEntity<Void> grantUserGroupCategoryStateMachineStart(@PathVariable("groupId") UUID groupId,
+                                                            @PathVariable("categoryId") UUID categoryId,
                                                             @PathVariable("stateMachineId") UUID stateMachineId,
                                                             Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        grantMarkerStateMachineStart(GROUP_PRINCIPAL_TYPE, groupId, markerId, stateMachineId);
+        grantCategoryStateMachineStart(GROUP_PRINCIPAL_TYPE, groupId, categoryId, stateMachineId);
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/user-groups/{groupId}/markers/{markerId}/state-machines/{stateMachineId}/start")
-    ResponseEntity<Void> revokeUserGroupMarkerStateMachineStart(@PathVariable("groupId") UUID groupId,
-                                                             @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/user-groups/{groupId}/categories/{categoryId}/state-machines/{stateMachineId}/start")
+    ResponseEntity<Void> revokeUserGroupCategoryStateMachineStart(@PathVariable("groupId") UUID groupId,
+                                                             @PathVariable("categoryId") UUID categoryId,
                                                              @PathVariable("stateMachineId") UUID stateMachineId,
                                                              Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        revokeMarkerStateMachineStart(GROUP_PRINCIPAL_TYPE, groupId, markerId, stateMachineId);
+        revokeCategoryStateMachineStart(GROUP_PRINCIPAL_TYPE, groupId, categoryId, stateMachineId);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/users/{userId}/markers/{markerId}/state-machines/start")
-    Set<UUID> getUserMarkerStateMachineStartGrants(@PathVariable("userId") UUID userId,
-                                                    @PathVariable("markerId") UUID markerId,
+    @GetMapping("/users/{userId}/categories/{categoryId}/state-machines/start")
+    Set<UUID> getUserCategoryStateMachineStartGrants(@PathVariable("userId") UUID userId,
+                                                    @PathVariable("categoryId") UUID categoryId,
                                                     Authentication authentication) {
         requireAdmin(authentication);
-        return accessReader.getStateMachineStartGrantsForMarker(markerId, USER_PRINCIPAL_TYPE, userId);
+        return accessReader.getStateMachineStartGrantsForCategory(categoryId, USER_PRINCIPAL_TYPE, userId);
     }
 
-    @PostMapping("/users/{userId}/markers/{markerId}/state-machines/{stateMachineId}/start")
-    ResponseEntity<Void> grantUserMarkerStateMachineStart(@PathVariable("userId") UUID userId,
-                                                           @PathVariable("markerId") UUID markerId,
+    @PostMapping("/users/{userId}/categories/{categoryId}/state-machines/{stateMachineId}/start")
+    ResponseEntity<Void> grantUserCategoryStateMachineStart(@PathVariable("userId") UUID userId,
+                                                           @PathVariable("categoryId") UUID categoryId,
                                                            @PathVariable("stateMachineId") UUID stateMachineId,
                                                            Authentication authentication) {
         requireAdmin(authentication);
-        grantMarkerStateMachineStart(USER_PRINCIPAL_TYPE, userId, markerId, stateMachineId);
+        grantCategoryStateMachineStart(USER_PRINCIPAL_TYPE, userId, categoryId, stateMachineId);
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/users/{userId}/markers/{markerId}/state-machines/{stateMachineId}/start")
-    ResponseEntity<Void> revokeUserMarkerStateMachineStart(@PathVariable("userId") UUID userId,
-                                                            @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/users/{userId}/categories/{categoryId}/state-machines/{stateMachineId}/start")
+    ResponseEntity<Void> revokeUserCategoryStateMachineStart(@PathVariable("userId") UUID userId,
+                                                            @PathVariable("categoryId") UUID categoryId,
                                                             @PathVariable("stateMachineId") UUID stateMachineId,
                                                             Authentication authentication) {
         requireAdmin(authentication);
-        revokeMarkerStateMachineStart(USER_PRINCIPAL_TYPE, userId, markerId, stateMachineId);
+        revokeCategoryStateMachineStart(USER_PRINCIPAL_TYPE, userId, categoryId, stateMachineId);
         return ResponseEntity.noContent().build();
     }
 
-    private void grantMarkerStateMachineStart(String principalType, UUID principalId, UUID markerId, UUID stateMachineId) {
-        accessService.grantStateMachineStart(markerId, principalType, principalId, stateMachineId);
+    private void grantCategoryStateMachineStart(String principalType, UUID principalId, UUID categoryId, UUID stateMachineId) {
+        accessService.grantStateMachineStart(categoryId, principalType, principalId, stateMachineId);
     }
 
-    private void revokeMarkerStateMachineStart(String principalType, UUID principalId, UUID markerId, UUID stateMachineId) {
-        accessService.revokeStateMachineStart(markerId, principalType, principalId, stateMachineId);
+    private void revokeCategoryStateMachineStart(String principalType, UUID principalId, UUID categoryId, UUID stateMachineId) {
+        accessService.revokeStateMachineStart(categoryId, principalType, principalId, stateMachineId);
     }
 
-    // --- Deleting a principal's entire grant of one marker (the wireframe's "Delete" action next
+    // --- Deleting a principal's entire grant of one category (the wireframe's "Delete" action next
     // to Edit -- only ever shown for a principal that has its own grant row, never for one that's
     // merely inheriting) ---
 
-    @DeleteMapping("/user-groups/{groupId}/markers/{markerId}")
-    ResponseEntity<Void> deleteUserGroupMarkerGrant(@PathVariable("groupId") UUID groupId,
-                                                @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/user-groups/{groupId}/categories/{categoryId}")
+    ResponseEntity<Void> deleteUserGroupCategoryGrant(@PathVariable("groupId") UUID groupId,
+                                                @PathVariable("categoryId") UUID categoryId,
                                                 Authentication authentication) {
         requireAdmin(authentication);
         requireUserGroupExists(groupId);
-        accessService.deleteMarkerGrant(markerId, GROUP_PRINCIPAL_TYPE, groupId);
+        accessService.deleteCategoryGrant(categoryId, GROUP_PRINCIPAL_TYPE, groupId);
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/users/{userId}/markers/{markerId}")
-    ResponseEntity<Void> deleteUserMarkerGrant(@PathVariable("userId") UUID userId,
-                                               @PathVariable("markerId") UUID markerId,
+    @DeleteMapping("/users/{userId}/categories/{categoryId}")
+    ResponseEntity<Void> deleteUserCategoryGrant(@PathVariable("userId") UUID userId,
+                                               @PathVariable("categoryId") UUID categoryId,
                                                Authentication authentication) {
         requireAdmin(authentication);
-        accessService.deleteMarkerGrant(markerId, USER_PRINCIPAL_TYPE, userId);
+        accessService.deleteCategoryGrant(categoryId, USER_PRINCIPAL_TYPE, userId);
         return ResponseEntity.noContent().build();
     }
 

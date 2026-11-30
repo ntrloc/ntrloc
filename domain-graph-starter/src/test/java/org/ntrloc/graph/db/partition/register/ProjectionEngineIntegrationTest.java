@@ -102,20 +102,20 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // real authenticated "root" user instead, already backed, untouched here).
     private UUID actor;
 
-    // Every book this test class creates gets this value stamped onto testMarker
+    // Every book this test class creates gets this value stamped onto testCategory
     // (RegisterProjectionTestDomainInitializer's own comment on why that property exists), and
-    // project() below always ANDs a "testMarker = this test's marker" predicate into whatever
+    // project() below always ANDs a "testCategory = this test's category" predicate into whatever
     // filter the test asked for -- so a facet/sort/pagination query run by one test method can
     // never see another method's leftover rows, without every test having to remember to scope
     // itself manually. Tests that instead look up a single, specific item by id (setState,
     // projectOne) don't need this -- an exact id can't collide with another test's rows either way.
-    private String marker;
+    private String category;
 
     @BeforeEach
-    void authenticateAsRootAndGenerateUniqueMarker() {
+    void authenticateAsRootAndGenerateUniqueCategory() {
         // Same "root" as MutationControllerIntegrationTest -- see that class's own comment.
         webTestClient = webTestClient.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).build();
-        marker = UUID.randomUUID().toString();
+        category = UUID.randomUUID().toString();
         actor = userStore.createUser("Projection Test Actor", "rpmp-actor-" + UUID.randomUUID() + "@example.com", true).id();
     }
 
@@ -130,7 +130,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     private UUID createBook(String title, Integer pageCount, Boolean inStock, String genre,
                              Integer dimensionsWidthCm, Integer packagingWidthCm) {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         if (title != null) properties.put("title", title);
         if (pageCount != null) properties.put("pageCount", pageCount);
         if (inStock != null) properties.put("inStock", inStock);
@@ -155,7 +155,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // that needs this field.
     private UUID createBookWithDimensionsMaterial(String title, String material) {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         properties.put("title", title);
         properties.put("dimensions", Map.of("material", material));
 
@@ -175,7 +175,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // and unwrapped shapes look deceptively similar at a glance.
     private UUID createBookWithCondition(String title, String condition) {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         properties.put("title", title);
         properties.put("condition", condition);
 
@@ -194,7 +194,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // scalar, same as an unconstrained property always has.
     private UUID createBookWithFormat(String title, String format) {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         properties.put("title", title);
         properties.put("format", format);
 
@@ -222,7 +222,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // content to sort/filter on. Content is filler bytes; only its length matters to these tests.
     private UUID createBookWithAttachment(String title, int contentLength) {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         properties.put("title", title);
         if (contentLength >= 0) {
             properties.put("attachment", storeBinary(new byte[contentLength]).toString());
@@ -251,7 +251,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ProjectedItemsAndFacets project(CollectionProjectionSpec spec) {
-        Predicate scopedToThisTest = new PropertyValuePredicate("testMarker", Operator.EQUALS, marker);
+        Predicate scopedToThisTest = new PropertyValuePredicate("testCategory", Operator.EQUALS, category);
         Predicate combinedFilter = spec.filter() == null
                 ? scopedToThisTest
                 : new AndPredicate(List.of(scopedToThisTest, spec.filter()));
@@ -498,7 +498,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         // "attachment" alone is binary content, not a leaf value with a single stored scalar --
         // BINARY values are never in the register's flat properties JSONB at all, so this used to
         // silently sort everything as NULL rather than fail; it must now be rejected outright.
-        // A book has to actually exist for this test's marker, or project() short-circuits on
+        // A book has to actually exist for this test's category, or project() short-circuits on
         // facetedCount == 0 before ever reaching orderByClause -- the resolution error only surfaces
         // once the query is actually built.
         createBook("Dune", 400, true, "Fiction");
@@ -739,7 +739,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void stateMachineFacet_ordersBucketsByWorkflowPositionNotCount() {
         // Deliberately NOT the shared AVAILABILITY_MACHINE fixture -- StateMachineExecutionIntegrationTest
         // adds its own ad-hoc transitions to that machine (GuardedRetire, Archive) and never cleans
-        // them up, since schema mutations (unlike the marker-scoped rows other tests in this file
+        // them up, since schema mutations (unlike the category-scoped rows other tests in this file
         // create) aren't test-scoped. That's harmless for count-based assertions but would make this
         // test's expected order depend on suite execution order, so it gets its own throwaway item
         // type + machine instead, torn down at the end.
@@ -1119,7 +1119,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     @Test
     void requestedProperties_bareGroupName_returnsEveryLeafUnderTheGroup() {
         Map<String, Object> properties = new HashMap<>();
-        properties.put("testMarker", marker);
+        properties.put("testCategory", category);
         properties.put("title", "Dune");
         properties.put("dimensions", Map.of("widthCm", 20, "material", "Hardcover"));
         webTestClient.post().uri("/api/mutation")
@@ -1347,7 +1347,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         setState(bookId, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
                 RegisterProjectionTestDomainInitializer.OUT_OF_STOCK);
 
-        // Scoped via the project(spec) helper (testMarker), not a raw, unfiltered
+        // Scoped via the project(spec) helper (testCategory), not a raw, unfiltered
         // projectionEngine.project(...) call -- unscoped, this queries every
         // RegisterProjectionTestBook row ever created across the whole suite's shared container,
         // and the default page size can cut off before reaching this test's own book once enough
@@ -1430,7 +1430,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void projectOne_ignoresAnUncommittedStagedRowByDefault() {
         UUID bookId = UUID.randomUUID();
         // Looked up by exact itemId below, same as createBook's own doc comment notes for
-        // projectOne/setState -- no testMarker needed to scope this to the current test.
+        // projectOne/setState -- no testCategory needed to scope this to the current test.
         coordinator.prepare(List.of(new ItemCreateEntry(bookId, fixture.bookTypeId(),
                 Map.of(fixture.titlePropertyId(), "Ghost Edition"), Map.of(), Set.of())), UUID.randomUUID(), actor, OffsetDateTime.now());
 
@@ -1441,15 +1441,15 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void project_ignoresAnUncommittedStagedRowByDefault() {
         UUID bookId = UUID.randomUUID();
         coordinator.prepare(List.of(new ItemCreateEntry(bookId, fixture.bookTypeId(),
-                Map.of(fixture.titlePropertyId(), "Ghost Edition", fixture.testMarkerPropertyId(), marker), Map.of(), Set.of())),
+                Map.of(fixture.titlePropertyId(), "Ghost Edition", fixture.testCategoryPropertyId(), category), Map.of(), Set.of())),
                 UUID.randomUUID(), actor, OffsetDateTime.now());
 
-        // AndPredicate with the testMarker scope, same as the project() test helper above --
+        // AndPredicate with the testCategory scope, same as the project() test helper above --
         // belt-and-suspenders against cross-test pollution: a regression would have to leak past
         // both predicates together, which can only mean this specific staged row, not an unrelated
         // committed one.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, new AndPredicate(List.of(
-                new PropertyValuePredicate("testMarker", Operator.EQUALS, marker),
+                new PropertyValuePredicate("testCategory", Operator.EQUALS, category),
                 new PropertyValuePredicate("title", Operator.EQUALS, "Ghost Edition"))));
         var result = projectionEngine.project(fixture.bookTypeId(), spec, "http://binary");
 
@@ -1460,11 +1460,11 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void projectAcrossTypes_ignoresAnUncommittedStagedRowByDefault() {
         UUID bookId = UUID.randomUUID();
         coordinator.prepare(List.of(new ItemCreateEntry(bookId, fixture.bookTypeId(),
-                Map.of(fixture.titlePropertyId(), "Ghost Edition", fixture.testMarkerPropertyId(), marker), Map.of(), Set.of())),
+                Map.of(fixture.titlePropertyId(), "Ghost Edition", fixture.testCategoryPropertyId(), category), Map.of(), Set.of())),
                 UUID.randomUUID(), actor, OffsetDateTime.now());
 
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, new AndPredicate(List.of(
-                new PropertyValuePredicate("testMarker", Operator.EQUALS, marker),
+                new PropertyValuePredicate("testCategory", Operator.EQUALS, category),
                 new PropertyValuePredicate("title", Operator.EQUALS, "Ghost Edition"))));
         var result = projectionEngine.projectAcrossTypes(Set.of(fixture.bookTypeId()), spec, "http://binary");
 

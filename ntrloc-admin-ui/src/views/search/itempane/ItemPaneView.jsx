@@ -63,7 +63,7 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
     onItemDeleted?.(item.itemId)
   }
 
-  // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Markers/etc and
+  // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
   // land on a tab that isn't the one that just became editable.
   function handleEditClick() {
     setDraft(buildDraft(editableGroups))
@@ -100,11 +100,11 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
     }
   }
 
-  // Properties/Links/States/Markers used to be always-visible, independently collapsible/plain
+  // Properties/Links/States/Categories used to be always-visible, independently collapsible/plain
   // sections; a tab view reads better now that each has real content worth its own screen space --
   // only one needs to be visible at a time. States is omitted entirely (not just shown empty) for
-  // an item type with no state machine defined -- unlike Links/Markers, which can always gain a
-  // link/marker later, this item can never have states, so the tab would be permanently, not just
+  // an item type with no state machine defined -- unlike Links/Categories, which can always gain a
+  // link/category later, this item can never have states, so the tab would be permanently, not just
   // currently, empty. Preview is the same kind of omission, and -- unlike every other tab -- goes
   // first when present, since it's the thing most worth seeing immediately for a file whose content
   // a browser can actually render. Properties itself is the flattened dot-path/grid layout
@@ -127,13 +127,13 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
     ...(getHasStateMachines(item.itemType)
       ? [{ key: 'states', label: 'States', view: <ItemPaneStates stateEntries={stateEntries} /> }]
       : []),
-    { key: 'markers', label: 'Markers', view: <ItemPaneMarkers markers={item.markers} /> },
+    { key: 'categories', label: 'Categories', view: <ItemPaneCategories categories={item.categories} /> },
   ]
 
   return (
     <item-pane-view>
       {/* Edit/Save+Cancel and Delete sit in their own fixed left/right slots (not a single flex row
-          with space-between) so one appearing without the other -- e.g. a marker grants delete but
+          with space-between) so one appearing without the other -- e.g. a category grants delete but
           not edit -- doesn't pull the remaining button to the wrong side. */}
       <item-pane-actions>
         <div className="item-pane-actions-left">
@@ -252,12 +252,12 @@ function ItemPaneStates({ stateEntries }) {
   )
 }
 
-function ItemPaneMarkers({ markers }) {
-  if (!markers || markers.length === 0) {
-    return <div className="item-pane-empty">No markers.</div>
+function ItemPaneCategories({ categories }) {
+  if (!categories || categories.length === 0) {
+    return <div className="item-pane-empty">No categories.</div>
   }
 
-  return <div className="item-pane-markers">{markers.join(', ')}</div>
+  return <div className="item-pane-categories">{categories.join(', ')}</div>
 }
 
 export default ItemPaneView

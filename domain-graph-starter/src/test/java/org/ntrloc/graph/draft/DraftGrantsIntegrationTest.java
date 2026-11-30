@@ -82,14 +82,14 @@ class DraftGrantsIntegrationTest extends AbstractIntegrationTest {
         return userGroupStore.createUserGroup("draft-grants-" + UUID.randomUUID()).id();
     }
 
-    private UUID newMarker() {
-        return accessService.createMarker("draft-grants-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID newCategory() {
+        return accessService.createCategory("draft-grants-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
-    private static Map<String, Object> markerPermission(UUID markerId, String area, UUID targetId, String op) {
+    private static Map<String, Object> categoryPermission(UUID categoryId, String area, UUID targetId, String op) {
         var permission = new HashMap<String, Object>();
-        permission.put("kind", "marker");
-        permission.put("markerId", markerId);
+        permission.put("kind", "category");
+        permission.put("categoryId", categoryId);
         permission.put("area", area);
         permission.put("targetId", targetId);
         permission.put("op", op);
@@ -149,12 +149,12 @@ class DraftGrantsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aDraftRemovingOneOp_leavesTheRowsOtherOpsAsLiveHasThem() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
         UUID name = fixture.namePropertyId();
-        put(live(), group, markerPermission(marker, "property", name, "read"), true).expectStatus().isNoContent();
-        put(live(), group, markerPermission(marker, "property", name, "write"), true).expectStatus().isNoContent();
+        put(live(), group, categoryPermission(category, "property", name, "read"), true).expectStatus().isNoContent();
+        put(live(), group, categoryPermission(category, "property", name, "write"), true).expectStatus().isNoContent();
 
-        put(draft(), group, markerPermission(marker, "property", name, "read"), false).expectStatus().isNoContent();
+        put(draft(), group, categoryPermission(category, "property", name, "read"), false).expectStatus().isNoContent();
 
         assertThat(permissionsOf(draft(), group)).containsExactly("property/write");
         assertThat(permissionsOf(live(), group)).containsExactlyInAnyOrder("property/read", "property/write");
@@ -163,11 +163,11 @@ class DraftGrantsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void liveChangesToPermissionsTheDraftDidntTouch_showInTheDraft() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
         put(draft(), group, createProducts(), true).expectStatus().isNoContent();
         assertThat(permissionsOf(draft(), group)).containsExactly("null/create");
 
-        put(live(), group, markerPermission(marker, "item", null, "read"), true).expectStatus().isNoContent();
+        put(live(), group, categoryPermission(category, "item", null, "read"), true).expectStatus().isNoContent();
 
         assertThat(permissionsOf(draft(), group)).containsExactlyInAnyOrder("null/create", "item/read");
     }
@@ -175,10 +175,10 @@ class DraftGrantsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aPermissionNamingSomethingThatDoesNotExist_isABadRequest_inADraftToo() {
         UUID group = newGroup();
-        UUID marker = newMarker();
+        UUID category = newCategory();
 
-        put(draft(), group, markerPermission(marker, "property", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
-        put(draft(), group, markerPermission(UUID.randomUUID(), "item", null, "read"), true).expectStatus().isBadRequest();
+        put(draft(), group, categoryPermission(category, "property", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
+        put(draft(), group, categoryPermission(UUID.randomUUID(), "item", null, "read"), true).expectStatus().isBadRequest();
         put(draft(), group, Map.of("kind", "itemType", "itemTypeId", UUID.randomUUID(), "op", "read"), true).expectStatus().isBadRequest();
         assertThat(draftGrantStore.overrides(draftId)).isEmpty();
     }

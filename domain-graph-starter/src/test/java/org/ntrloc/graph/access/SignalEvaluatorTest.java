@@ -198,7 +198,7 @@ class SignalEvaluatorTest {
 
     @Test
     void aCountedPredicate_withTwoNestedEachSteps_reproducesTheLivePhotographerScenario() {
-        // The exact shape the live Photographer marker-decision pipeline authored: self -> photos
+        // The exact shape the live Photographer category-decision pipeline authored: self -> photos
         // (each) -> portfolios (each) -> state machine, subPredicate STATE_EQUALS with no subject of
         // its own (inherits the per-(photo,portfolio)-pair resolved state directly), countPredicate
         // "count > 0". This is the scenario that threw UnsupportedOperationException in production

@@ -15,12 +15,12 @@ import java.util.UUID;
 // specific property, link, or state machine, by id -- not the chain as a whole: a change to any one of
 // them is independently a reason to re-run the pipeline. `each` doesn't matter for identity: it's
 // about how a step gets consumed within one particular chain, not what's being referenced. See
-// "Pipeline-level watches" in the marker decision pipeline design notes.
+// "Pipeline-level watches" in the category decision pipeline design notes.
 public final class WatchDerivation {
 
     // Reserved sentinel, not a real property/link/state-machine id -- stands for "this item was
     // just created." Added only when a pipeline has no signal blocks at all (see derive() below): a
-    // pipeline built from nothing but unconditional marker actions (e.g. a bare <set> with no gate)
+    // pipeline built from nothing but unconditional category actions (e.g. a bare <set> with no gate)
     // can never be triggered by a fact change, since it doesn't reference any fact, but it still
     // needs exactly one trigger to ever run -- item creation. A pipeline that has a real condition is
     // never touched by this, even one whose own watch set happens to come out empty (e.g. a bare

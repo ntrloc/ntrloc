@@ -58,19 +58,19 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         return Permission.itemType(products.productTypeId(), "create");
     }
 
-    private Permission readItems(UUID markerId) {
-        return Permission.forMarker(markerId, Permission.AREA_ITEM, null, "read");
+    private Permission readItems(UUID categoryId) {
+        return Permission.forCategory(categoryId, Permission.AREA_ITEM, null, "read");
     }
 
-    private UUID newMarker() {
-        return accessService.createMarker("deletions-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
+    private UUID newCategory() {
+        return accessService.createCategory("deletions-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
     }
 
     // Grant rows for the principal, in either grant table.
     private long grantRows(UUID principalId) {
         return jdbcClient.sql("""
                 SELECT (SELECT COUNT(*) FROM authorization_item_type_grant WHERE principal_id = :id)
-                     + (SELECT COUNT(*) FROM marker_grant WHERE principal_id = :id)
+                     + (SELECT COUNT(*) FROM category_grant WHERE principal_id = :id)
                 """).param("id", principalId).query(Long.class).single();
     }
 
@@ -83,7 +83,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
     void deletingAGroup_deletesItsGrants() {
         UUID group = userGroupStore.createUserGroup("deleted-" + UUID.randomUUID()).id();
         accessService.setPermission("USER_GROUP", group, createProducts(), true);
-        accessService.setPermission("USER_GROUP", group, readItems(newMarker()), true);
+        accessService.setPermission("USER_GROUP", group, readItems(newCategory()), true);
 
         deleteGroup(group, false).expectStatus().isNoContent();
 
@@ -109,7 +109,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         UUID child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent).id();
         UUID grandchild = userGroupStore.createUserGroup("grandchild-" + UUID.randomUUID(), child).id();
         accessService.setPermission("USER_GROUP", parent, createProducts(), true);
-        accessService.setPermission("USER_GROUP", grandchild, readItems(newMarker()), true);
+        accessService.setPermission("USER_GROUP", grandchild, readItems(newCategory()), true);
 
         deleteGroup(parent, true).expectStatus().isNoContent();
 
@@ -142,7 +142,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
                 .filter(p -> p.name().equals(name))
                 .findFirst().orElseThrow().id();
         UUID group = userGroupStore.createUserGroup("property-grants-" + UUID.randomUUID()).id();
-        Permission readProperty = Permission.forMarker(newMarker(), Permission.AREA_PROPERTY, property, "read");
+        Permission readProperty = Permission.forCategory(newCategory(), Permission.AREA_PROPERTY, property, "read");
         accessService.setPermission("USER_GROUP", group, readProperty, true);
         assertThat(grants.getPermissions("USER_GROUP", group)).contains(readProperty);
 

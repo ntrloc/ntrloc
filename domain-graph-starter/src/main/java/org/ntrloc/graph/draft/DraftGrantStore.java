@@ -29,7 +29,7 @@ public class DraftGrantStore {
     // The same permission: the descriptor's columns, NULL matching NULL.
     private static final String SAME_PERMISSION = """
             draft_id = :draftId AND principal_type = :principalType AND principal_id = :principalId AND kind = :kind
-              AND item_type_id IS NOT DISTINCT FROM CAST(:itemTypeId AS uuid) AND marker_id IS NOT DISTINCT FROM CAST(:markerId AS uuid)
+              AND item_type_id IS NOT DISTINCT FROM CAST(:itemTypeId AS uuid) AND category_id IS NOT DISTINCT FROM CAST(:categoryId AS uuid)
               AND area IS NOT DISTINCT FROM CAST(:area AS text) AND target_id IS NOT DISTINCT FROM CAST(:targetId AS uuid)
               AND op IS NOT DISTINCT FROM CAST(:op AS text)
             """;
@@ -62,13 +62,13 @@ public class DraftGrantStore {
 
     public List<DraftGrantOverride> overrides(UUID draftId) {
         return jdbcClient.sql("""
-                SELECT principal_type, principal_id, kind, item_type_id, marker_id, area, target_id, op, value, base_value,
+                SELECT principal_type, principal_id, kind, item_type_id, category_id, area, target_id, op, value, base_value,
                        depends_on::text AS depends_on
                 FROM draft_grant_override WHERE draft_id = :draftId
                 """)
                 .param(PARAM_DRAFT_ID, draftId)
                 .query((rs, _) -> new DraftGrantOverride(rs.getString("principal_type"), rs.getObject("principal_id", UUID.class),
-                        new Permission(rs.getString("kind"), rs.getObject("item_type_id", UUID.class), rs.getObject("marker_id", UUID.class),
+                        new Permission(rs.getString("kind"), rs.getObject("item_type_id", UUID.class), rs.getObject("category_id", UUID.class),
                                 rs.getString("area"), rs.getObject("target_id", UUID.class), rs.getString("op")),
                         rs.getBoolean("value"), rs.getBoolean("base_value"),
                         JSON.readValue(rs.getString("depends_on"), GrantDependencies.class)))
@@ -116,8 +116,8 @@ public class DraftGrantStore {
         if (value != live) {
             bind(jdbcClient.sql("""
                     INSERT INTO draft_grant_override
-                        (draft_id, principal_type, principal_id, kind, item_type_id, marker_id, area, target_id, op, value, base_value, depends_on)
-                    VALUES (:draftId, :principalType, :principalId, :kind, :itemTypeId, :markerId, :area, :targetId, :op, :value, :baseValue,
+                        (draft_id, principal_type, principal_id, kind, item_type_id, category_id, area, target_id, op, value, base_value, depends_on)
+                    VALUES (:draftId, :principalType, :principalId, :kind, :itemTypeId, :categoryId, :area, :targetId, :op, :value, :baseValue,
                             CAST(:dependsOn AS jsonb))
                     """), draftId, principalType, principalId, permission)
                     .param("value", value).param("baseValue", live).param("dependsOn", JSON.writeValueAsString(dependsOn))
@@ -135,10 +135,10 @@ public class DraftGrantStore {
         grant.put("principalType", principalType);
         grant.put("principalId", principalId);
         grant.put("permission", p);
-        String key = java.util.stream.Stream.of(p.kind(), p.itemTypeId(), p.markerId(), p.area(), p.targetId(), p.op())
+        String key = java.util.stream.Stream.of(p.kind(), p.itemTypeId(), p.categoryId(), p.area(), p.targetId(), p.op())
                 .map(v -> v == null ? "" : v.toString()).collect(java.util.stream.Collectors.joining("|"));
         changeLog.append(draftId, kind, "grant:" + principalType + ":" + principalId + ":" + key,
-                java.util.Arrays.asList(principalId, p.itemTypeId(), p.markerId(), p.targetId()), null, grant);
+                java.util.Arrays.asList(principalId, p.itemTypeId(), p.categoryId(), p.targetId()), null, grant);
     }
 
     /** Reconciled by keeping it: the override now depends on live as it is now. */
@@ -165,7 +165,7 @@ public class DraftGrantStore {
 
     private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec sql, UUID draftId, String principalType, UUID principalId, Permission p) {
         return sql.param(PARAM_DRAFT_ID, draftId).param("principalType", principalType).param("principalId", principalId)
-                .param("kind", p.kind()).param("itemTypeId", p.itemTypeId()).param("markerId", p.markerId())
+                .param("kind", p.kind()).param("itemTypeId", p.itemTypeId()).param("categoryId", p.categoryId())
                 .param("area", p.area()).param("targetId", p.targetId()).param("op", p.op());
     }
 

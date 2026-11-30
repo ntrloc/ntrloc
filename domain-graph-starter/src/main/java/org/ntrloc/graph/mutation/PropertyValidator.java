@@ -128,7 +128,7 @@ class PropertyValidator {
     // But the next write to *this* item has to leave it satisfying the schema as it stands today, so
     // this checks the item's own *resulting* state -- registerStore's own current
     // register row merged with this update's diff (resolveMergedPropertiesById, the same merge
-    // PipelineMarkerDecisionService.enrichUpdate uses to evaluate pipeline predicates against an
+    // PipelineCategoryDecisionService.enrichUpdate uses to evaluate pipeline predicates against an
     // about-to-be-committed item) -- not just the diff in isolation the way
     // checkRequiredItemProperties checks a create payload. A property this update's own diff never
     // mentions at all still has to end up with a real value, which is exactly what merging onto the
@@ -163,11 +163,11 @@ class PropertyValidator {
         if (propertiesByName == null || propertiesByName.isEmpty()) return;
         if (principal.isAdmin()) return;
         var grants = accessService.getUserGrants(principal);
-        Set<UUID> itemMarkerIds = registerStore.getMarkerIdsForItem(itemId);
-        checkCanWriteProperties(grants, itemMarkerIds, itemScope(itemTypeId), propertiesByName, path, errors);
+        Set<UUID> itemCategoryIds = registerStore.getCategoryIdsForItem(itemId);
+        checkCanWriteProperties(grants, itemCategoryIds, itemScope(itemTypeId), propertiesByName, path, errors);
     }
 
-    private void checkCanWriteProperties(UserGrantsView grants, Set<UUID> itemMarkerIds, PropertyScope scope,
+    private void checkCanWriteProperties(UserGrantsView grants, Set<UUID> itemCategoryIds, PropertyScope scope,
                                           Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         propertiesByName.forEach((name, value) -> {
             String childPath = path + "." + name;
@@ -176,19 +176,19 @@ class PropertyValidator {
                 if (value instanceof Map<?, ?> rawMap) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> nested = (Map<String, Object>) rawMap;
-                    checkCanWriteProperties(grants, itemMarkerIds, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
+                    checkCanWriteProperties(grants, itemCategoryIds, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
                 }
                 return;
             }
             AdminPropertyDefinitionView property = scope.properties().get(name);
-            if (property != null && !grants.mayWriteProperty(() -> itemMarkerIds, property.id())) {
+            if (property != null && !grants.mayWriteProperty(() -> itemCategoryIds, property.id())) {
                 errors.add(new ValidationError(childPath, "Not permitted to write property: " + property.name()));
             }
         });
     }
 
     // Applies to both create and update, unlike checkCanWriteItemProperties -- a link's two
-    // endpoint items already exist (and already carry whatever markers they carry) by the time
+    // endpoint items already exist (and already carry whatever categories they carry) by the time
     // *any* link mutation runs, including create, since an endpoint is always either an existing
     // item or one created earlier in this same request. Both endpoints' own link_property:write
     // grant are required, same symmetric reasoning as link:create/delete.
@@ -197,11 +197,11 @@ class PropertyValidator {
         if (propertiesByName == null || propertiesByName.isEmpty()) return;
         if (principal.isAdmin()) return;
         var grants = accessService.getUserGrants(principal);
-        List<Set<UUID>> endpointMarkerSets = endpointItemIds.stream().map(registerStore::getMarkerIdsForItem).toList();
-        checkCanWriteLinkProperties(grants, endpointMarkerSets, linkScope(linkTypeId), propertiesByName, path, errors);
+        List<Set<UUID>> endpointCategorySets = endpointItemIds.stream().map(registerStore::getCategoryIdsForItem).toList();
+        checkCanWriteLinkProperties(grants, endpointCategorySets, linkScope(linkTypeId), propertiesByName, path, errors);
     }
 
-    private void checkCanWriteLinkProperties(UserGrantsView grants, List<Set<UUID>> endpointMarkerSets, PropertyScope scope,
+    private void checkCanWriteLinkProperties(UserGrantsView grants, List<Set<UUID>> endpointCategorySets, PropertyScope scope,
                                                Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         propertiesByName.forEach((name, value) -> {
             String childPath = path + "." + name;
@@ -210,14 +210,14 @@ class PropertyValidator {
                 if (value instanceof Map<?, ?> rawMap) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> nested = (Map<String, Object>) rawMap;
-                    checkCanWriteLinkProperties(grants, endpointMarkerSets, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
+                    checkCanWriteLinkProperties(grants, endpointCategorySets, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
                 }
                 return;
             }
             AdminPropertyDefinitionView property = scope.properties().get(name);
             if (property == null) return;
-            boolean allEndpointsGranted = endpointMarkerSets.stream()
-                    .allMatch(markerIds -> grants.mayWriteLinkProperty(() -> markerIds, property.id()));
+            boolean allEndpointsGranted = endpointCategorySets.stream()
+                    .allMatch(categoryIds -> grants.mayWriteLinkProperty(() -> categoryIds, property.id()));
             if (!allEndpointsGranted) {
                 errors.add(new ValidationError(childPath, "Not permitted to write link property: " + property.name()));
             }

@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 // RegisterProjectionTestDomainInitializer's real "attachment" BINARY property, since
 // binary_property_dynamic_property.property_id is a real FK into schema_property.
 //
-// Every path used here is suffixed with a fresh random marker: the catalog/join tables are global,
-// with no per-test scoping mechanism the way item rows have testMarker, so two tests sharing a path
+// Every path used here is suffixed with a fresh random category: the catalog/join tables are global,
+// with no per-test scoping mechanism the way item rows have testCategory, so two tests sharing a path
 // name would silently see each other's leftover reference counts.
 class BinaryDynamicPropertyRegistrarIntegrationTest extends AbstractIntegrationTest {
 
