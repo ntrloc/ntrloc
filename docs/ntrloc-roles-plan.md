@@ -1,0 +1,130 @@
+# ntrloc Roles — Plan of Attack
+
+Status: draft plan, 2026-11-30. Built on `ntrloc-conformance-discussion-notes.md` §20.0 (Access) and
+§35–§46, which hold the concepts and decisions this plan assumes. Expect revision as each phase opens.
+
+## Scope
+
+Access is expressed as **roles**; grants become **derived**. This plan builds roles in **live only**.
+Changesets and sandboxes come after it (`ntrloc-drafts-plan.md` will be revised then), and role drafting
+arrives with them.
+
+**In:** the role model and its compiler, enforcement, the admin API, a reworked React Access UI,
+configuration warnings, and user-facing warnings.
+
+**Deferred:** the per-item update descriptor; impact analysis in access terms (with changesets);
+examples as living tests; role drafting.
+
+## The model (summary of what's agreed)
+
+- **Roles are the unit of assignment.** Users and groups are assigned roles, nothing else. Admins author
+  roles; grants are compiled from them, stored, and never edited directly. **Categories are markers**
+  under their user-facing name.
+- **One item type per role** (no trait roles). Three kinds:
+
+  | Kind | Contents |
+  |---|---|
+  | **Viewer** | categories (any of); selected properties / property groups, link lists, link properties |
+  | **Editor** | categories; editable properties / groups (allowed values on controlled lists); per link list: can add, can remove, editable link properties, far-item categories; delete yes/no; transitions it may execute and state machines it may start |
+  | **Creator** | required properties, links and link properties (implied by the schema); optional properties / groups it selects (allowed values, pre-fills); optional link lists it permits (far-item categories, link-property allowed values and pre-fills) |
+
+- **Each role conveys type visibility** (in the schema). Editors imply read of what they edit. Creators
+  imply no read.
+- **A create or an edit must satisfy one role entirely.** No union across roles.
+- **Links can be added or removed from either side,** under a role on either end's type covering that
+  link list, with the other end in the role's far-item categories and readable.
+- **The data model is a floor** nobody can violate, admins included. Roles only narrow.
+- **Delete:** far-side minimums block it (resolve in the same request); a final ledger entry, then
+  removal from the register.
+- **Warnings, never blocks:** configuration findings for admins; outcome warnings for users.
+- **All access configuration** (roles, categories, assignments) will go through changesets once they
+  exist. Until then it's live.
+
+## Standing rules
+
+As in `ntrloc-drafts-plan.md`:
+
+- **Live projection performance is a hard constraint.** Run the projection benchmark before and after
+  every phase; a regression past +15% on the median blocks the phase.
+- **Review in the running system** at each checkpoint (`runtimes/domain-1` plus the React UI from the
+  Vite dev server), as well as through tests.
+- A plan is agreed before any step changes behaviour; groundwork steps change none.
+- `mvn -B clean install` from the repo root before a step is called done. The user commits.
+- No faking in tests: real users, real authentication, real stores. DB resets are fine.
+
+## Phase A — Model and compiler
+
+| Step | What | Checkpoint |
+|---|---|---|
+| A.1 | **Role tables** (new migration): role (name, description, kind, item type, delete); role categories; role properties / property groups (with allowed values and pre-fills); role link lists (add, remove, far-item categories, link properties with allowed values and pre-fills); role transitions and state machine starts; role assignments (user or group). A `RoleStore` and a `RoleService` as its only writer. | Roles created and read back through the service |
+| A.2 | **Validation at definition time:** one type; categories belong to it; allowed values are a subset of the list; pre-fills inside allowed values; properties and perspectives exist on the type; far-item categories belong to the far type; deprecated properties not settable on create. Refused with reasons. | Integration tests per rule |
+| A.3 | **Compiler.** Per (role, category marker, assigned principal): `marker_grant` rows with the role id; viewer → read flags; editor → read and write flags, link-list read/add/remove, delete, transitions, starts. Groups stay principals; property groups expand to leaves. Creator roles compile to a (principal, type, role) create entry. Recompile on role, category, property-group or schema change, in the same transaction; `GrantsView` rebuilds after commit as today. `marker_grant`'s uniqueness gains the role id. | Compiled rows match hand-written expectations for the Product/Cover examples |
+| A.4 | **Retire direct grants:** `authorization_item_type_grant` goes (type visibility and create come from roles); the fine-grained grant-writing endpoints and `GrantsAdminController` go; `draft_grant_override` and grant drafting are switched off. Seed data (`AuthorizationTestDataInitializer`, default groups) and tests create roles instead. | Suite green with roles as the only source of grants; benchmark |
+
+**A.0 decided (2026-11-30):** role names are unique per item type; a role may have no assignments (a
+warning, Phase D).
+
+**A.1 proposed design (2026-11-30, for review):**
+
+| Table | Columns | Notes |
+|---|---|---|
+| `authorization_role` | id, item_type_id → `schema_item` (cascade), name, description, kind (`VIEWER`/`EDITOR`/`CREATOR`), can_delete | unique (item_type_id, name); can_delete only for editors |
+| `authorization_role_category` | role_id, marker_id → `authorization_marker` (cascade) | viewer and editor only; the marker must be scoped to the type or one of its traits |
+| `authorization_role_link` | id, role_id, perspective_id → `schema_entity_link_perspective` (cascade), can_add, can_remove | viewer: read; editor: add/remove; creator: permitted (required links get a row too, to carry far categories) |
+| `authorization_role_link_category` | role_link_id, marker_id | far-item categories; markers scoped to the far type |
+| `authorization_role_property` | id, role_id *or* role_link_id, property_id *or* property_group_id, prefill (JSONB) | item properties (parent role) or link properties (parent role link); viewer: read, editor: write, creator: may set; prefill creator only |
+| `authorization_role_allowed_value` | role_property_id, value (TEXT) | controlled-list properties only; a list value's identity is the value (no FK: one value table per list), validated in the application and re-checked when a list changes |
+| `authorization_role_transition` | role_id, transition_id | editor only |
+| `authorization_role_state_machine_start` | role_id, state_machine_id | editor only |
+| `authorization_role_assignment` | role_id, principal_type (`USER`/`USER_GROUP`), principal_id | |
+
+- **Kind decides meaning,** so one shape serves all three kinds; per-kind rules are enforced in
+  `RoleService` validation (A.2), not by separate tables.
+- **Compiled grants (A.3):** `marker_grant` gains role_id (→ `authorization_role`, cascade), unique
+  (role_id, marker_id, principal); child tables unchanged. Creator roles need no compiled rows:
+  `GrantsView` indexes (principal, type) → creator role ids straight from the role tables.
+- **Schema deletes:** a deleted type takes its roles; a deleted property, perspective or marker drops
+  its rows (cascade), logged in the changelog, and the role is recompiled.
+- **Allowed values on link properties** use the same table through the link-property rows.
+
+## Phase B — Enforcement
+
+| Step | What | Checkpoint |
+|---|---|---|
+| B.1 | **Type visibility** from compiled grants of any kind (`mayReadItemType`), and create from creator entries (`mayCreateItemType`). | Schema endpoint shows exactly the types a user's roles cover |
+| B.2 | **Creates against creator roles.** The proposal (item, links, link properties; several items, one role each) is checked against one of the user's creator roles for each item: required set present, optional properties and links permitted, allowed values, far-item categories (a far item created in the same request is categorized from the proposal). Data model first, then the role. | A non-admin creates a Cover with its required Product link (today impossible) |
+| B.3 | **Edits satisfied by one role.** Group the user's grants on the item by role id; some single editor role must cover every change in the request (properties with allowed values, link adds and removes, link properties, transitions, start). Write implies read now compiled, so `readImpliedByWrite` goes. | The owner TRADE / medium PRINT combination example refused |
+| B.4 | **Either-side links.** Link add/remove and link-property write are allowed from either end's role, with the far end in the role's categories and readable; replaces the both-ends check (`MutationRequestProcessor.canCreateLink`, `canDeleteLink`, `PropertyValidator.checkCanWriteLinkProperties`). | Contributor/Product and Collection/Photograph examples |
+| B.5 | **Delete.** The editor role's delete; far-side minimums block it unless resolved in the same request; one "item deleted" ledger entry, plus one per removed link; then removal from the register. | Product with a 1..1 Cover: blocked; deleted with the Cover, or after relinking it |
+
+## Phase C — Admin API and React Access UI
+
+| Step | What | Checkpoint |
+|---|---|---|
+| C.1 | **Admin API:** roles per item type (list, create, edit, delete), assignments (add, remove), and the compiled effect for a user ("what can this user do, and through which role"). | API tests |
+| C.2 | **Read-back sentences** generated from each role ("Trade Manufacturing creates Covers for Products in *Trade Official*"). | Sentences reviewed for the examples |
+| C.3 | **React Access UI, reworked around roles:** per item type, its roles by kind; a role editor (categories, properties, link lists, conditions, pre-fills, delete, transitions); assignments; a user's and a group's roles; "why can this user see / change this?" answered by role. Old grant screens removed. | Walkthrough in the running UI: set up the Product and Cover examples from scratch |
+
+## Phase D — Configuration warnings
+
+| Step | What | Checkpoint |
+|---|---|---|
+| D.1 | **Coverage:** a category, property, link list or link property no viewer role covers. | Shown per type in the Access UI |
+| D.2 | **Creator outcome:** per creator role and the other roles its holders hold, whether they'll see what they create: always / never / depends on (which input). | Trade Group Admins without a viewer role for *Trade Embargoed Cover* → "never" |
+| D.3 | **Obligations:** a creator or editor role whose holders can't read the far type or the far-item categories it allows. | Flagged in the role editor |
+
+## Phase E — User-facing warnings
+
+| Step | What | Checkpoint |
+|---|---|---|
+| E.1 | **"You won't see what you create":** warned when known (on opening the form, or when the deciding input is chosen), and again at save if it changed. The create proceeds if the user continues. | Cover create by a group admin without the viewer role |
+| E.2 | **Hand-off:** warned before an edit that takes the item out of the user's sight. | Clubs user re-owning a Product to Trade |
+| E.3 | **Delete not offered** when it's known not to succeed; offered with guidance when the blockers are visible. | Product with a Cover the user can and can't see |
+
+## Open, to settle as phases open
+
+- Role names: unique per type or globally?
+- Whether a role with no assignments is allowed (yes, probably, with a warning).
+- Disclosure in refusals and warnings that involve items the user can't see (generic messages proposed).
+- How a role's categories are chosen when marker decisions change which categories exist.
+- Legacy `/admin` UI: retired with Phase C, or left read-only until then.

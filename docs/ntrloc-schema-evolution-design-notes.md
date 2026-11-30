@@ -184,6 +184,10 @@ blocker.
 
 ### 0.6 Where sections 1–10 conflict with this review
 
+- **2026-11-17: see conformance discussion notes §22–§24.** Changesets and sandboxes replace drafts;
+  narrowing makes a revision, not a version; promotion covers revisions and versions; marker
+  re-evaluation is decoupled from promotion. §24 there lists what in §5.4–5.7 still holds and what
+  needs restating.
 - **§5.4, §8 #10, system change preview §3:** live changes refused where a draft reaches — replaced if
   floating (§0.3) is confirmed.
 - **§5.4, system change preview §3:** one draft at a time — replaced by several drafts (§0.3).
