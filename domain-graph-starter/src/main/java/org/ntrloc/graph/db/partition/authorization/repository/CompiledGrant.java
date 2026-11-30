@@ -1,0 +1,26 @@
+package org.ntrloc.graph.db.partition.authorization.repository;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * One grant compiled from a role (docs/ntrloc-roles-plan.md A.3): what one principal may do with items in one
+ * category, through that role. Properties and link properties map to (read, write); link lists to
+ * (create, read, delete).
+ */
+public record CompiledGrant(UUID categoryId, String principalType, UUID principalId, boolean itemRead, boolean itemDelete,
+                            Map<UUID, ReadWrite> properties, Map<UUID, ReadWrite> linkProperties,
+                            Map<UUID, LinkListAccess> linkLists, Set<UUID> transitionIds, Set<UUID> stateMachineStartIds) {
+    public CompiledGrant {
+        properties = Map.copyOf(properties);
+        linkProperties = Map.copyOf(linkProperties);
+        linkLists = Map.copyOf(linkLists);
+        transitionIds = Set.copyOf(transitionIds);
+        stateMachineStartIds = Set.copyOf(stateMachineStartIds);
+    }
+
+    public record ReadWrite(boolean read, boolean write) {}
+
+    public record LinkListAccess(boolean create, boolean read, boolean delete) {}
+}

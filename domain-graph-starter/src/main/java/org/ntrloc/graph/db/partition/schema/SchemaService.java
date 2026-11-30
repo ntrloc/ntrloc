@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -71,6 +73,7 @@ public class SchemaService {
     // schemaChangedTopic above, not instead of it, while the new SSE relay is proven out.
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher events;
 
     // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
     // message-listener thread (a remote node's change arriving) as well as on whatever thread
@@ -86,7 +89,8 @@ public class SchemaService {
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
                           AccessService accessService, ClusterService clusterService,
-                          ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate) {
+                          ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate,
+                          ApplicationEventPublisher events) {
         this.controlledListService = controlledListService;
         this.adminViewBuilder = adminViewBuilder;
         this.calculatedViewBuilder = calculatedViewBuilder;
@@ -100,6 +104,7 @@ public class SchemaService {
         this.clusterService = clusterService;
         this.clusterEventBroadcaster = clusterEventBroadcaster;
         this.transactionTemplate = transactionTemplate;
+        this.events = events;
         rebuildCache();
 
         this.schemaChangedTopic = clusterService.getTopic(SCHEMA_CHANGED_TOPIC);
@@ -134,6 +139,7 @@ public class SchemaService {
             return applied;
         });
         refreshCache();
+        events.publishEvent(new SchemaAppliedEvent());
         return results;
     }
 

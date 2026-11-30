@@ -384,15 +384,19 @@ CREATE TABLE authorization_item_type_grant (
 -- multiplicity for a given grant: item-level verbs (view/delete the item that carries the category)
 -- are strictly 1:1, so they're flat columns here; properties, link perspectives, link properties,
 -- and transitions are all genuinely one-to-many per grant, so each gets a child table.
+-- role_id: the role this grant was compiled from (docs/ntrloc-roles-plan.md A.3); null for a grant made
+-- directly, until direct grants are retired (A.4). Its foreign key is added below, after the role tables.
 CREATE TABLE category_grant (
-    id             UUID PRIMARY KEY DEFAULT uuidv7(),
-    category_id      UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
-    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
-    principal_id   UUID NOT NULL,
+    id              UUID PRIMARY KEY DEFAULT uuidv7(),
+    role_id         UUID,
+    category_id     UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    principal_type  TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
+    principal_id    UUID NOT NULL,
     item_can_read   BOOLEAN NOT NULL DEFAULT FALSE,
     item_can_delete BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE (category_id, principal_type, principal_id)
+    UNIQUE NULLS NOT DISTINCT (role_id, category_id, principal_type, principal_id)
 );
+CREATE INDEX category_grant_role_idx ON category_grant (role_id) WHERE role_id IS NOT NULL;
 
 -- Only leaf properties are ever grantable (property groups have no table a grant could reference).
 -- For a binary property, read is equivalent to download -- if a principal can read the property
@@ -530,6 +534,9 @@ CREATE TABLE authorization_role_assignment (
     PRIMARY KEY (role_id, principal_type, principal_id)
 );
 CREATE INDEX authorization_role_assignment_principal_idx ON authorization_role_assignment (principal_type, principal_id);
+
+ALTER TABLE category_grant ADD CONSTRAINT category_grant_role_fk
+    FOREIGN KEY (role_id) REFERENCES authorization_role(id) ON DELETE CASCADE;
 
 -- === process_group* (ProcessGroupInitializer) ===
 -- Deliberately separate from security_user_group: a process-assignment group (who can pick up a User

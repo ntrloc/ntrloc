@@ -5,6 +5,8 @@ import org.ntrloc.graph.cluster.ClusterService;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -340,6 +342,50 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
 
+    // --- Grants compiled from roles (docs/ntrloc-roles-plan.md A.3) ---
+    // A role's grants are replaced whole: its rows go (children by cascade) and the compiled ones go in.
+    // They aren't logged one by one -- the role change that caused them is (RoleService).
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void replaceRoleGrants(UUID roleId, List<CompiledGrant> compiled) {
+        jdbcClient.sql("DELETE FROM category_grant WHERE role_id = :roleId").param("roleId", roleId).update();
+        for (CompiledGrant grant : compiled) {
+            UUID grantId = jdbcClient.sql("""
+                    INSERT INTO category_grant (role_id, category_id, principal_type, principal_id, item_can_read, item_can_delete)
+                    VALUES (:roleId, :categoryId, :principalType, :principalId, :itemRead, :itemDelete) RETURNING id
+                    """)
+                    .param("roleId", roleId).param(PARAM_CATEGORY_ID, grant.categoryId())
+                    .param(PARAM_PRINCIPAL_TYPE, grant.principalType()).param(PARAM_PRINCIPAL_ID, grant.principalId())
+                    .param("itemRead", grant.itemRead()).param("itemDelete", grant.itemDelete())
+                    .query(UUID.class).single();
+            grant.properties().forEach((propertyId, access) -> jdbcClient.sql("""
+                    INSERT INTO category_grant_property (category_grant_id, property_id, can_read, can_write)
+                    VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
+                    .param("grantId", grantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
+            grant.linkProperties().forEach((propertyId, access) -> jdbcClient.sql("""
+                    INSERT INTO category_grant_link_property (category_grant_id, property_id, can_read, can_write)
+                    VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
+                    .param("grantId", grantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
+            grant.linkLists().forEach((perspectiveId, access) -> jdbcClient.sql("""
+                    INSERT INTO category_grant_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
+                    VALUES (:grantId, :perspectiveId, :canCreate, :canRead, :canDelete)""")
+                    .param("grantId", grantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                    .param("canCreate", access.create()).param(PARAM_CAN_READ, access.read()).param("canDelete", access.delete()).update());
+            for (UUID transitionId : grant.transitionIds()) {
+                jdbcClient.sql("INSERT INTO category_grant_transition (category_grant_id, transition_id) VALUES (:grantId, :id)")
+                        .param("grantId", grantId).param("id", transitionId).update();
+            }
+            for (UUID stateMachineId : grant.stateMachineStartIds()) {
+                jdbcClient.sql("INSERT INTO category_grant_state_machine_start (category_grant_id, state_machine_id) VALUES (:grantId, :id)")
+                        .param("grantId", grantId).param("id", stateMachineId).update();
+            }
+        }
+        grantsChanged();
+    }
+
     // --- Category grant writes (each rebuilds the grant snapshot) ---
     // One category_grant row per (category, principal) pair -- item_can_read/item_can_delete live
     // directly on it (strictly 1:1: the only "item" a grant's item-level verbs ever reference is
@@ -349,7 +395,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     @Override
     public UUID ensureCategoryGrant(UUID categoryId, String principalType, UUID principalId) {
         UUID existing = jdbcClient.sql("""
-                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
+                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId AND role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query(UUID.class).optional().orElse(null);
@@ -511,7 +557,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     public ItemLevelAccessRow getItemPermissionsForCategory(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
                 SELECT item_can_read, item_can_delete FROM category_grant
-                WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
+                WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId AND role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new ItemLevelAccessRow(rs.getBoolean("item_can_read"), rs.getBoolean("item_can_delete")))
@@ -522,7 +568,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     @Override
     public Optional<UUID> findCategoryGrant(UUID categoryId, String principalType, UUID principalId) {
         return jdbcClient.sql("""
-                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId
+                SELECT id FROM category_grant WHERE category_id = :categoryId AND principal_type = :principalType AND principal_id = :principalId AND role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query(UUID.class).optional();
@@ -537,7 +583,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 SELECT mgp.property_id, mgp.can_read, mgp.can_write
                 FROM category_grant_property mgp
                 JOIN category_grant mg ON mg.id = mgp.category_grant_id
-                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId AND mg.role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new PropertyAccessRow(
@@ -553,7 +599,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 SELECT mgp.property_id, mgp.can_read, mgp.can_write
                 FROM category_grant_link_property mgp
                 JOIN category_grant mg ON mg.id = mgp.category_grant_id
-                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId AND mg.role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new PropertyAccessRow(
@@ -567,7 +613,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 SELECT mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
                 FROM category_grant_link_perspective mglp
                 JOIN category_grant mg ON mg.id = mglp.category_grant_id
-                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId AND mg.role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> new LinkPerspectiveAccessRow(
@@ -584,7 +630,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 SELECT mgt.transition_id
                 FROM category_grant_transition mgt
                 JOIN category_grant mg ON mg.id = mgt.category_grant_id
-                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId AND mg.role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> rs.getObject("transition_id", UUID.class))
@@ -598,7 +644,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 SELECT mgs.state_machine_id
                 FROM category_grant_state_machine_start mgs
                 JOIN category_grant mg ON mg.id = mgs.category_grant_id
-                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId
+                WHERE mg.category_id = :categoryId AND mg.principal_type = :principalType AND mg.principal_id = :principalId AND mg.role_id IS NULL
                 """)
                 .param(PARAM_CATEGORY_ID, categoryId).param(PARAM_PRINCIPAL_TYPE, principalType).param(PARAM_PRINCIPAL_ID, principalId)
                 .query((rs, _) -> rs.getObject("state_machine_id", UUID.class))

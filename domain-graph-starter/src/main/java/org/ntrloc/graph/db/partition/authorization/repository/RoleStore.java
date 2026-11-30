@@ -94,6 +94,17 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 .update() > 0;
     }
 
+    @Override
+    public Set<UUID> removeAssignmentsForPrincipals(String principalType, java.util.Collection<UUID> principalIds) {
+        if (principalIds.isEmpty()) return Set.of();
+        return new HashSet<>(jdbcClient.sql("""
+                DELETE FROM authorization_role_assignment
+                WHERE principal_type = :principalType AND principal_id IN (:principalIds) RETURNING role_id
+                """)
+                .param("principalType", principalType).param("principalIds", principalIds)
+                .query(UUID.class).list());
+    }
+
     // Links (and with them their categories and properties) and the role's own properties cascade from
     // these deletes; allowed values cascade from the properties.
     private void deleteChildren(UUID roleId) {

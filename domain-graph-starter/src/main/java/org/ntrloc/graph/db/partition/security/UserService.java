@@ -1,6 +1,7 @@
 package org.ntrloc.graph.db.partition.security;
 
 import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
@@ -28,12 +29,15 @@ public class UserService {
     private final UserStore userStore;
     private final UserGroupStore userGroupStore;
     private final AccessService accessService;
+    private final RoleService roleService;
     private final ChangeLog changeLog;
 
-    public UserService(UserStore userStore, UserGroupStore userGroupStore, AccessService accessService, ChangeLog changeLog) {
+    public UserService(UserStore userStore, UserGroupStore userGroupStore, AccessService accessService, RoleService roleService,
+                       ChangeLog changeLog) {
         this.userStore = userStore;
         this.userGroupStore = userGroupStore;
         this.accessService = accessService;
+        this.roleService = roleService;
         this.changeLog = changeLog;
     }
 
@@ -113,6 +117,7 @@ public class UserService {
         before.put("grants", accessService.getPermissions("USER", userId));
         userStore.deleteUser(userId);
         accessService.deleteGrantsForPrincipals("USER", List.of(userId));
+        roleService.removeAssignmentsForPrincipals("USER", List.of(userId));
         List<UUID> refs = new ArrayList<>(List.of(userId));
         groups.forEach(g -> refs.add((UUID) g.get("id")));
         changeLog.append("user.deleted", "user:" + userId, refs, before, null);
@@ -138,6 +143,7 @@ public class UserService {
         }
         List<UUID> deleted = userGroupStore.deleteUserGroup(groupId, force);
         accessService.deleteGrantsForPrincipals("USER_GROUP", deleted);
+        roleService.removeAssignmentsForPrincipals("USER_GROUP", deleted);
         for (var entry : deleting) {
             List<UUID> refs = new ArrayList<>(List.of(entry.getKey()));
             if (entry.getValue().get("parentId") instanceof UUID parent) refs.add(parent);

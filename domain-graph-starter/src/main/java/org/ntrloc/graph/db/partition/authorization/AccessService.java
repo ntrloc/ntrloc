@@ -158,6 +158,12 @@ public class AccessService {
         return grantReader.getPermissions(principalType, principalId);
     }
 
+    /** Replaces every grant compiled from this role (RoleService, in its transaction). */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void replaceRoleGrants(UUID roleId, List<org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant> grants) {
+        grantWriter.replaceRoleGrants(roleId, grants);
+    }
+
         /** Removes every grant to these users or groups, as they're deleted (UserService), in the caller's transaction. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void deleteGrantsForPrincipals(String principalType, Collection<UUID> principalIds) {

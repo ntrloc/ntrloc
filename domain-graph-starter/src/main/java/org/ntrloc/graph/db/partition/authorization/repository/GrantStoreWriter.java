@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization.repository;
 
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /** Writing the Grant Store: item-type grants and category grants. See GrantStore. */
@@ -40,6 +41,9 @@ public interface GrantStoreWriter {
 
     /** Reloads this node's view: grant rows went by a database cascade (a schema element deleted). */
     void reloadAfterCascade();
+
+    /** Replaces every grant compiled from this role with these, in the caller's transaction. */
+    void replaceRoleGrants(UUID roleId, List<CompiledGrant> grants);
 
     /** Every grant to these users or groups (principalType USER or USER_GROUP) -- as they're deleted. */
     void deleteGrantsForPrincipals(String principalType, Collection<UUID> principalIds);

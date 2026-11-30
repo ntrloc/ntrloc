@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization.repository;
 
+import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 
 /** Writing the Role Store: roles and who holds them. See RoleStore. */
@@ -19,4 +21,7 @@ public interface RoleStoreWriter {
 
     /** False when the principal didn't hold the role. */
     boolean removeAssignment(Role.Assignment assignment);
+
+    /** Removes these users' or groups' assignments (as they're deleted); returns the roles they held. */
+    Set<UUID> removeAssignmentsForPrincipals(String principalType, Collection<UUID> principalIds);
 }
