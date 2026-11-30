@@ -11,10 +11,13 @@ import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,6 +40,9 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     private UUID productCategory() {
         return accessService.createCategory("role-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
@@ -182,5 +188,21 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly("role.assigned", "role.deleted");
         assertThat(changeLog.entriesAfter(start)).extracting(ChangeLog.Entry::kind)
                 .containsExactly("role.created", "role.assigned", "role.deleted");
+    }
+
+    // Each change recompiles the role's grants; changes to one role at the same time (an admin adding one
+    // holder and removing another) must not trip over each other's grants.
+    @Test
+    void changesToOneRoleAtTheSameTime_allLand() {
+        Role role = roleService.createRole(editor("Product editor " + UUID.randomUUID(), Set.of(productCategory())));
+        List<UUID> users = IntStream.range(0, 8).mapToObj(i -> createUser()).toList();
+
+        CompletableFuture.allOf(users.stream()
+                .map(user -> CompletableFuture.runAsync(() -> roleService.assign(role.id(), "USER", user)))
+                .toArray(CompletableFuture[]::new)).join();
+
+        assertThat(roleService.getAssignments(role.id())).hasSize(8);
+        assertThat(jdbc.sql("SELECT count(*) FROM category_grant WHERE role_id = :id").param("id", role.id())
+                .query(Long.class).single()).isEqualTo(8);
     }
 }

@@ -62,6 +62,22 @@ export const selectUpward = {
   },
 }
 
+// Selecting each node on its own (choosing groups to hold a role): a node's selection says nothing about
+// the nodes above or below it.
+export const selectEach = {
+  stateOf(node, ancestors, selectedKeys) {
+    return {
+      checked: selectedKeys.has(node.key),
+      indeterminate: false,
+      implied: false,
+      disabled: Boolean(node.disabled),
+    }
+  },
+  toggle(node, ancestors, selectedKeys) {
+    return selectUpward.toggle(node, ancestors, selectedKeys)
+  },
+}
+
 // Like selectUpward, but exactly one node is chosen (a group's single parent): choosing another
 // replaces it, and the chosen one can't be cleared, only replaced.
 export const selectOneUpward = {

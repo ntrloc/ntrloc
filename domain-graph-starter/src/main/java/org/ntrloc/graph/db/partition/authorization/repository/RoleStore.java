@@ -73,6 +73,14 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     }
 
     @Override
+    public boolean lockRole(UUID id) {
+        // NO KEY UPDATE, not UPDATE: an assignment insert already holds a key-share lock on this row (its foreign
+        // key), which FOR UPDATE would deadlock against; NO KEY UPDATE still queues one locker behind another.
+        return jdbcClient.sql("SELECT id FROM authorization_role WHERE id = :roleId FOR NO KEY UPDATE")
+                .param(ROLE_ID, id).query(UUID.class).optional().isPresent();
+    }
+
+    @Override
     public boolean addAssignment(Assignment assignment) {
         return jdbcClient.sql("""
                 INSERT INTO authorization_role_assignment (role_id, principal_type, principal_id)

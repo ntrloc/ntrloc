@@ -16,6 +16,12 @@ public interface RoleStoreWriter {
     /** False when there was no such role. Its assignments go with it. */
     boolean deleteRole(UUID id);
 
+    /**
+     * Locks the role's row until the transaction ends, so changes to one role run one after another; false when
+     * there's no such role.
+     */
+    boolean lockRole(UUID id);
+
     /** False when the principal already held the role. */
     boolean addAssignment(Role.Assignment assignment);
 

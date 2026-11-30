@@ -64,6 +64,7 @@ public class RoleAdminController {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> PRINCIPAL_TYPES = Set.of("USER", "USER_GROUP");
+    private static final String ROLE_NAME_CONSTRAINT = "authorization_role_item_type_id_name_key";
 
     private final RoleService roleService;
     private final UserStore userStore;
@@ -152,8 +153,10 @@ public class RoleAdminController {
         return ResponseEntity.badRequest().body(new ProblemsView(e.problems()));
     }
 
+    // Only the role-name constraint is a name clash; any other duplicate is a fault, not the caller's.
     @ExceptionHandler(DuplicateKeyException.class)
     ResponseEntity<ProblemsView> duplicateName(DuplicateKeyException e) {
+        if (e.getMessage() == null || !e.getMessage().contains(ROLE_NAME_CONSTRAINT)) throw e;
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ProblemsView(List.of(new Problem("name", "this item type already has a role with that name"))));
     }

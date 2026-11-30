@@ -149,7 +149,11 @@ public class RoleService {
         compileAll();
     }
 
+    // Locks the role first: compiling replaces all its grants, so two changes to one role compiling at once
+    // would each miss the rows the other inserts. Waiting here, the later change then reads what the earlier
+    // one committed.
     private void compile(UUID roleId) {
+        if (!roleWriter.lockRole(roleId)) return;
         roleReader.findRole(roleId).ifPresent(role ->
                 accessService.replaceRoleGrants(roleId, compiler.compile(role, roleReader.getAssignments(roleId), schemaService.getAdminSchema())));
     }

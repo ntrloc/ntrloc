@@ -1,0 +1,217 @@
+package org.ntrloc.ui;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
+
+/**
+ * The Access view's Roles tab: item types on the left, their Creators / Viewers / Editors tabs, a kind's list
+ * of roles, and the selected role's detail (who holds it, its categories, properties, links, delete), with
+ * "Held by" editable in edit mode.
+ */
+class RolesPage {
+
+    private static final By DETAIL = By.cssSelector("roles-detail");
+
+    private final WebDriver driver;
+
+    private RolesPage(WebDriver driver) {
+        this.driver = driver;
+    }
+
+    /** Opens the Roles tab of the Access view (already showing). */
+    static RolesPage open(WebDriver driver) {
+        var page = new RolesPage(driver);
+        page.await().until(ExpectedConditions.elementToBeClickable(
+                By.xpath("//access-view/tab-view/tab-view-tabs/button[normalize-space()='Roles']"))).click();
+        page.await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("access-view-nav[data-fit]")));
+        return page;
+    }
+
+    // --- Choosing a role ---
+
+    RolesPage itemType(String name) {
+        driver.findElement(By.xpath("//access-view-nav[@data-fit]//button[.//span[contains(concat(' ', @class, ' '), ' access-list-label ') and normalize-space()='" + name + "']]")).click();
+        return this;
+    }
+
+    /** The kind tabs as they read, e.g. "Creators (1)". */
+    List<String> kindTabs() {
+        return driver.findElements(By.xpath("//access-view-content/tab-view/tab-view-tabs/button")).stream().map(WebElement::getText).toList();
+    }
+
+    /** Opens the Creators, Viewers or Editors tab. */
+    RolesPage kind(String label) {
+        driver.findElement(By.xpath("//access-view-content/tab-view/tab-view-tabs/button[starts-with(normalize-space(), '" + label + "')]")).click();
+        return this;
+    }
+
+    /** The roles listed on the open kind tab. */
+    List<String> roles() {
+        return driver.findElements(By.cssSelector("roles-list .roles-list-name")).stream().map(WebElement::getText).toList();
+    }
+
+    RolesPage role(String name) {
+        driver.findElement(By.xpath("//roles-list//button[.//span[@class='roles-list-name' and normalize-space()='" + name + "']]")).click();
+        await().until(d -> heading().equals(name));
+        return this;
+    }
+
+    String heading() {
+        return driver.findElements(By.cssSelector("roles-detail h2")).stream().findFirst().map(WebElement::getText).orElse("");
+    }
+
+    // --- The role's detail ---
+
+    /** Who holds the role, in the order shown: each "G name" (a group) or "U name" (a user). */
+    List<String> holders() {
+        return section("Held by").findElements(By.cssSelector(".roles-holder")).stream()
+                .map(h -> h.findElement(By.cssSelector(".roles-holder-kind")).getText() + " "
+                        + h.getText().substring(h.findElement(By.cssSelector(".roles-holder-kind")).getText().length()).trim())
+                .toList();
+    }
+
+    List<String> categories() {
+        return section("Categories").findElements(By.cssSelector("[data-kind='category']")).stream().map(WebElement::getText).toList();
+    }
+
+    boolean hasSection(String heading) {
+        return !detail().findElements(By.xpath("./roles-section[h3[normalize-space()='" + heading + "']]")).isEmpty();
+    }
+
+    /** The table's column headings under the section `heading` ("Properties" or "Links"). */
+    List<String> columns(String heading) {
+        return section(heading).findElements(By.cssSelector("thead th")).stream().map(WebElement::getText).toList();
+    }
+
+    /** Each property's name and whether its Granted switch is on, in the order shown. */
+    Map<String, Boolean> propertyGrants() {
+        Map<String, Boolean> grants = new LinkedHashMap<>();
+        for (WebElement row : section("Properties").findElements(By.cssSelector("tbody tr"))) {
+            grants.put(row.findElement(By.cssSelector("td")).getText(), switchOn(row.findElements(By.cssSelector("[role='switch']")).getLast()));
+        }
+        return grants;
+    }
+
+    /**
+     * A link list's row under Links, by its name: Limit's category pills, and each switch by its column
+     * ("Add", "Remove", "Granted").
+     */
+    LinkRow link(String name) {
+        WebElement table = section("Links");
+        List<String> columns = columns("Links");
+        WebElement row = table.findElement(By.xpath(".//tbody/tr[contains(@class,'roles-link-row')][td[1][starts-with(normalize-space(), '" + name + " ')]]"));
+        List<WebElement> cells = row.findElements(By.cssSelector("td"));
+        Map<String, Boolean> switches = new LinkedHashMap<>();
+        List<String> limit = List.of();
+        for (int i = 0; i < columns.size(); i++) {
+            List<WebElement> toggle = cells.get(i).findElements(By.cssSelector("[role='switch']"));
+            if (!toggle.isEmpty()) switches.put(columns.get(i), switchOn(toggle.getFirst()));
+            if (columns.get(i).equals("Limit")) {
+                limit = cells.get(i).findElements(By.cssSelector("[data-kind='category']")).stream().map(WebElement::getText).toList();
+            }
+        }
+        return new LinkRow(limit, switches);
+    }
+
+    record LinkRow(List<String> limit, Map<String, Boolean> switches) {}
+
+    boolean canDelete() {
+        return switchOn(section("Delete").findElement(By.cssSelector("[role='switch']")));
+    }
+
+    /** Whether any switch on the detail can be changed (none can outside edit mode). */
+    boolean anySwitchEditable() {
+        return detail().findElements(By.cssSelector("[role='switch']")).stream().anyMatch(s -> !"true".equals(s.getAttribute("aria-readonly")));
+    }
+
+    // --- Editing ---
+
+    RolesPage edit() {
+        return headerButton("Edit");
+    }
+
+    RolesPage save() {
+        headerButton("Save");
+        await().until(d -> !editing());
+        return this;
+    }
+
+    RolesPage cancel() {
+        return headerButton("Cancel");
+    }
+
+    boolean editing() {
+        return !detail().findElements(By.cssSelector("roles-holder-actions")).isEmpty();
+    }
+
+    /** Opens "Choose groups" and ticks or unticks each of these groups in its tree, then closes it. */
+    RolesPage toggleGroups(String... groups) {
+        openPicker("Choose groups");
+        for (String group : groups) {
+            click(driver.findElement(By.xpath("//roles-picker//label[contains(@class,'checkbox-tree-label') and normalize-space()='" + group + "']/input")));
+        }
+        return closePicker();
+    }
+
+    /** Opens "Choose users" and ticks or unticks each of these users in its list, then closes it. */
+    RolesPage toggleUsers(String... users) {
+        openPicker("Choose users");
+        for (String user : users) {
+            click(driver.findElement(By.xpath("//label[contains(@class,'checkbox-option-list-option') and normalize-space()='" + user + "']/input")));
+        }
+        return closePicker();
+    }
+
+    private void openPicker(String label) {
+        detail().findElement(By.xpath(".//roles-holder-actions//button[normalize-space()='" + label + "']")).click();
+        await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
+    }
+
+    // A pointer press outside the popover closes it.
+    private RolesPage closePicker() {
+        driver.findElement(By.cssSelector("roles-detail h2")).click();
+        await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
+        return this;
+    }
+
+    // Scrolled into view first: the list of users or groups can run past the popover's own scroll area.
+    private void click(WebElement element) {
+        ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block: 'center'})", element);
+        element.click();
+    }
+
+    private RolesPage headerButton(String label) {
+        detail().findElement(By.xpath("./roles-detail-header//button[normalize-space()='" + label + "']")).click();
+        return this;
+    }
+
+    // --- Helpers ---
+
+    private WebElement section(String heading) {
+        return detail().findElement(By.xpath("./roles-section[h3[normalize-space()='" + heading + "']]"));
+    }
+
+    private static boolean switchOn(WebElement toggle) {
+        return "true".equals(toggle.getAttribute("aria-checked"));
+    }
+
+    private WebElement detail() {
+        return await().until(ExpectedConditions.visibilityOfElementLocated(DETAIL));
+    }
+
+    WebDriverWait await() {
+        // A re-render can replace an element while a wait is reading it; try again rather than fail.
+        var wait = new WebDriverWait(driver, Duration.ofSeconds(15));
+        wait.ignoring(org.openqa.selenium.StaleElementReferenceException.class);
+        return wait;
+    }
+}

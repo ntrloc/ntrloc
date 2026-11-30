@@ -3,7 +3,7 @@ import { useSchemaSnapshot, useSchemaStatus } from '../../../global/model/Schema
 import { useCategoryModel, useCategoryStatus } from '../../../global/model/CategoryModel'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
 import { fetchGroups, fetchUsers } from '../AccessDelegate'
-import { fetchRoles } from './RolesDelegate'
+import { assignRole, fetchRoles, unassignRole } from './RolesDelegate'
 
 // The Roles tab's data: the roles (GET /api/admin/roles, ids only) resolved against the schema, the
 // categories, and the users and groups, into what the screens read -- item types with their properties,
@@ -124,12 +124,34 @@ export function useRolesViewModel() {
       ...loaded.users.map((u) => [u.id, { kind: 'user', name: u.displayName }]),
     ])
     const roles = loaded.roles
-      .map((r) => shapeRole(r, itemTypes.find((t) => t.id === r.itemTypeId), categoryName))
+      .map((r) =>
+        shapeRole(
+          r,
+          itemTypes.find((t) => t.id === r.itemTypeId),
+          categoryName,
+        ),
+      )
       .sort((a, b) => a.name.localeCompare(b.name))
-    shaped = { itemTypes, principals, roles }
+    shaped = { itemTypes, principals, roles, users: loaded.users, groups: loaded.groups }
   }
 
   const status =
     error || schemaStatus === 'error' || categoryStatus === 'error' ? 'error' : shaped ? 'ready' : 'loading'
-  return { status, ...shaped, reload }
+  // Saves who holds a role: assigns those added, unassigns those removed, then reloads.
+  async function saveHolders(role, holders) {
+    const before = new Set(role.holders)
+    const principal = (id) => ({ kind: shaped.principals[id]?.kind ?? 'user', id })
+    const added = [...holders].filter((id) => !before.has(id))
+    const removed = [...before].filter((id) => !holders.has(id))
+    try {
+      await Promise.all([
+        ...added.map((id) => assignRole(role.id, principal(id))),
+        ...removed.map((id) => unassignRole(role.id, principal(id))),
+      ])
+    } finally {
+      await reload()
+    }
+  }
+
+  return { status, ...shaped, reload, saveHolders }
 }

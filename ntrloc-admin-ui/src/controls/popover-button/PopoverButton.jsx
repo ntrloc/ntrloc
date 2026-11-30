@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import FieldLabel from '../field-label/FieldLabel'
 import ChevronDownIcon from '../chevron-icon/ChevronDownIcon'
+import Icon from '../icon/Icon'
 import { useWindowAnchoredPopover } from './useWindowAnchoredPopover'
+import '../button/Button.css'
 import './PopoverButton.css'
 
 // A Select-like trigger that reveals arbitrary content in a popover on click (a property tree,
@@ -16,9 +18,12 @@ import './PopoverButton.css'
 // out, it stays a compact boxed button for toolbars (Sort, Filter, ...). Not `editable`, it shows
 // just its summary as plain text, the same as Input's view mode.
 //
+// `icon` makes the trigger an icon-and-label button (like Button's ghost-secondary) instead of a Select-like
+// box: for an action that opens a picker ("Choose groups"), rather than a field showing its value.
+//
 // The popover is placed against the window, so a scrolling ancestor can't clip it (see
 // useWindowAnchoredPopover).
-function PopoverButton({ name, summary, editable = true, disabled = false, children }) {
+function PopoverButton({ name, summary, icon, editable = true, disabled = false, children }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const { triggerRef, popoverRef } = useWindowAnchoredPopover(open)
@@ -49,14 +54,23 @@ function PopoverButton({ name, summary, editable = true, disabled = false, child
       <button
         ref={triggerRef}
         type="button"
-        className="popover-button-trigger"
+        className={icon ? 'btn btn-ghost-secondary btn-with-icon' : 'popover-button-trigger'}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
         aria-haspopup="true"
         aria-expanded={open}
       >
-        <span className="popover-button-trigger-label">{summary}</span>
-        <ChevronDownIcon className="popover-button-trigger-caret" />
+        {icon ? (
+          <>
+            <Icon name={icon} size={16} />
+            {summary}
+          </>
+        ) : (
+          <>
+            <span className="popover-button-trigger-label">{summary}</span>
+            <ChevronDownIcon className="popover-button-trigger-caret" />
+          </>
+        )}
       </button>
       {open && (
         <popover-button-popover ref={popoverRef}>

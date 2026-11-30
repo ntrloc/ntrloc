@@ -1,16 +1,23 @@
 import { createContext, useContext, useState } from 'react'
 import Button from '../../../controls/button/Button'
+import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
+import { selectEach } from '../../../controls/checkbox-tree/checkboxTreeSelection'
+import CheckboxOptionList from '../../../controls/option-list/CheckboxOptionList'
+import PopoverButton from '../../../controls/popover-button/PopoverButton'
 import Switch from '../../../controls/switch/Switch'
 import TabView from '../../../controls/tabview/TabView'
 import AccessList from '../AccessList'
+import { groupHierarchy } from '../permissions/grantModel'
 import { useRolesViewModel } from './RolesViewModel'
 import './RolesView.css'
 
-// The Roles tab (docs/ntrloc-roles-plan.md C.3), read-only for now: an item type on the left; its creator,
-// viewer and editor roles in tabs; a role's list beside the selected role's detail.
+// The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
+// roles in tabs; a role's list beside the selected role's detail. In edit mode, so far only who holds the
+// role can change.
 
-// Users and groups by id, { kind: 'user' | 'group', name }, for naming holders anywhere below.
-const Principals = createContext({})
+// What everything below shares: principals (users and groups by id, { kind: 'user' | 'group', name }), the
+// users and groups themselves (for the pickers), and saveHolders(role, holderIds).
+const RolesContext = createContext({ principals: {} })
 
 const KINDS = [
   {
@@ -46,7 +53,7 @@ function groupsFirst(principals, holders) {
 }
 
 function HolderChips({ holders }) {
-  const principals = useContext(Principals)
+  const { principals } = useContext(RolesContext)
   const sorted = groupsFirst(principals, holders)
   return (
     <roles-chips>
@@ -210,7 +217,59 @@ function LinkGrants({ role, type, editing = false }) {
   )
 }
 
+// Who holds the role, while editing: the holders as pills, and pickers to choose groups (from the group tree;
+// choosing a group says nothing about the groups above or below it) and users.
+function HolderEditor({ holders, onChange }) {
+  const { principals, users, groups } = useContext(RolesContext)
+  const isGroup = (id) => principals[id]?.kind === 'group'
+  const chosenGroups = new Set([...holders].filter(isGroup))
+  const chosenUsers = [...holders].filter((id) => !isGroup(id))
+  return (
+    <>
+      <HolderChips holders={[...holders]} />
+      <roles-holder-actions>
+        <PopoverButton icon="users" summary="Choose groups">
+          <roles-picker>
+            <CheckboxTree
+              nodes={groupHierarchy(groups)}
+              selectedKeys={chosenGroups}
+              selection={selectEach}
+              onChange={(next) => onChange(new Set([...chosenUsers, ...next]))}
+            />
+          </roles-picker>
+        </PopoverButton>
+        <PopoverButton icon="user" summary="Choose users">
+          <CheckboxOptionList
+            options={users.map((u) => ({ value: u.id, label: u.displayName }))}
+            selectedValues={chosenUsers}
+            onChange={(next) => onChange(new Set([...chosenGroups, ...next]))}
+          />
+        </PopoverButton>
+      </roles-holder-actions>
+    </>
+  )
+}
+
 function RoleDetail({ role, type }) {
+  const { saveHolders } = useContext(RolesContext)
+  const [holders, setHolders] = useState(null) // the holders being edited; null when not editing
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(null)
+  const editing = holders !== null
+
+  async function save() {
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await saveHolders(role, holders)
+      setHolders(null)
+    } catch (e) {
+      setSaveError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const categoryNames = (role.categories ?? []).map((id) => type.categories.find((c) => c.id === id)?.name ?? id)
   const creator = role.kind === 'CREATOR'
   const editor = role.kind === 'EDITOR'
@@ -218,15 +277,35 @@ function RoleDetail({ role, type }) {
     <roles-detail>
       <roles-detail-header>
         <h2>{role.name}</h2>
-        <Button variant="ghost-secondary" icon="edit">
-          Edit
-        </Button>
+        {editing ? (
+          <roles-detail-actions>
+            <Button
+              variant="ghost-secondary"
+              disabled={saving}
+              onClick={() => {
+                setHolders(null)
+                setSaveError(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="secondary" disabled={saving} onClick={() => void save()}>
+              Save
+            </Button>
+          </roles-detail-actions>
+        ) : (
+          <Button variant="ghost-secondary" icon="edit" onClick={() => setHolders(new Set(role.holders))}>
+            Edit
+          </Button>
+        )}
       </roles-detail-header>
       <p className="roles-description">{role.description}</p>
+      {saveError && <p className="roles-error">{saveError}</p>}
 
       <roles-section>
         <h3>Held by</h3>
-        <HolderChips holders={role.holders} />
+        {editing ? <HolderEditor holders={holders} onChange={setHolders} /> : <HolderChips holders={role.holders} />}
+        {editing && holders.size === 0 && <p className="roles-muted">Nobody will hold this role.</p>}
       </roles-section>
 
       {!creator && (
@@ -267,7 +346,7 @@ function RoleDetail({ role, type }) {
 }
 
 function KindPanel({ type, kind, roles }) {
-  const principals = useContext(Principals)
+  const { principals } = useContext(RolesContext)
   const kindRoles = roles.filter((r) => r.itemType === type.id && r.kind === kind.key)
   const [selectedId, setSelectedId] = useState(kindRoles[0]?.id ?? null)
   const selected = kindRoles.find((r) => r.id === selectedId)
@@ -301,7 +380,7 @@ function KindPanel({ type, kind, roles }) {
         </ul>
       </roles-list>
       {selected ? (
-        <RoleDetail role={selected} type={type} />
+        <RoleDetail key={selected.id} role={selected} type={type} />
       ) : (
         <p className="roles-muted roles-placeholder">Select a role.</p>
       )}
@@ -310,7 +389,7 @@ function KindPanel({ type, kind, roles }) {
 }
 
 function RolesView() {
-  const { status, itemTypes, principals, roles } = useRolesViewModel()
+  const { status, itemTypes, principals, roles, users, groups, saveHolders } = useRolesViewModel()
   const [chosenTypeId, setTypeId] = useState(null)
   const [kindKey, setKindKey] = useState('CREATOR')
 
@@ -323,7 +402,7 @@ function RolesView() {
   const count = (k) => roles.filter((r) => r.itemType === typeId && r.kind === k).length
 
   return (
-    <Principals.Provider value={principals}>
+    <RolesContext.Provider value={{ principals, users, groups, saveHolders }}>
       <access-view-split>
         <access-view-nav data-fit="">
           <AccessList
@@ -347,7 +426,7 @@ function RolesView() {
           />
         </access-view-content>
       </access-view-split>
-    </Principals.Provider>
+    </RolesContext.Provider>
   )
 }
 

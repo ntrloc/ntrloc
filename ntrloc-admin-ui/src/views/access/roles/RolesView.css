@@ -211,3 +211,26 @@ roles-toggle-row {
   padding-left: 20px;
   color: var(--text);
 }
+
+roles-detail-actions,
+roles-holder-actions {
+  display: flex;
+  gap: 8px;
+}
+
+roles-holder-actions {
+  margin-top: 8px;
+}
+
+/* The group tree in its popover: room to read, scrolling past that. */
+roles-picker {
+  display: block;
+  min-width: 240px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px 8px;
+}
+
+.roles-error {
+  color: var(--danger);
+}
