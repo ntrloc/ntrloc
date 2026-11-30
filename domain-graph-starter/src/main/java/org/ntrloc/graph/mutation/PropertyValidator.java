@@ -10,11 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
@@ -35,15 +32,13 @@ class PropertyValidator {
 
     private final SchemaService schemaService;
     private final RegisterStoreReader registerStore;
-    private final AccessService accessService;
     private final BinaryStore binaryStore;
     private final ControlledListService controlledListService;
 
-    PropertyValidator(SchemaService schemaService, RegisterStoreReader registerStore, AccessService accessService,
+    PropertyValidator(SchemaService schemaService, RegisterStoreReader registerStore,
                       BinaryStore binaryStore, ControlledListService controlledListService) {
         this.schemaService = schemaService;
         this.registerStore = registerStore;
-        this.accessService = accessService;
         this.binaryStore = binaryStore;
         this.controlledListService = controlledListService;
     }
@@ -152,43 +147,6 @@ class PropertyValidator {
         for (AdminPropertyGroupView group : scope.groups().values()) {
             checkRequiredPropertiesById(PropertyScope.of(group.properties(), group.groups()), valuesById, path + "." + group.name(), errors);
         }
-    }
-
-    // Applies to link updates and to links between existing items -- a link's two
-    // endpoint items already exist (and already carry whatever categories they carry) by the time
-    // *any* link mutation runs, including create, since an endpoint is always either an existing
-    // item or one created earlier in this same request. Both endpoints' own link_property:write
-    // grant are required, same symmetric reasoning as link:create/delete.
-    void checkCanWriteLinkProperties(NtrlocPrincipal principal, List<UUID> endpointItemIds, UUID linkTypeId,
-                                              Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        if (propertiesByName == null || propertiesByName.isEmpty()) return;
-        if (principal.isAdmin()) return;
-        var grants = accessService.getUserGrants(principal);
-        List<Set<UUID>> endpointCategorySets = endpointItemIds.stream().map(registerStore::getCategoryIdsForItem).toList();
-        checkCanWriteLinkProperties(grants, endpointCategorySets, linkScope(linkTypeId), propertiesByName, path, errors);
-    }
-
-    private void checkCanWriteLinkProperties(UserGrantsView grants, List<Set<UUID>> endpointCategorySets, PropertyScope scope,
-                                               Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        propertiesByName.forEach((name, value) -> {
-            String childPath = path + "." + name;
-            AdminPropertyGroupView group = scope.groups().get(name);
-            if (group != null) {
-                if (value instanceof Map<?, ?> rawMap) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> nested = (Map<String, Object>) rawMap;
-                    checkCanWriteLinkProperties(grants, endpointCategorySets, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
-                }
-                return;
-            }
-            AdminPropertyDefinitionView property = scope.properties().get(name);
-            if (property == null) return;
-            boolean allEndpointsGranted = endpointCategorySets.stream()
-                    .allMatch(categoryIds -> grants.mayWriteLinkProperty(() -> categoryIds, property.id()));
-            if (!allEndpointsGranted) {
-                errors.add(new ValidationError(childPath, "Not permitted to write link property: " + property.name()));
-            }
-        });
     }
 
     private Map<UUID, Object> resolvePropertyIds(Map<String, Object> propertiesByName, PropertyScope scope, String path, List<ValidationError> errors) {

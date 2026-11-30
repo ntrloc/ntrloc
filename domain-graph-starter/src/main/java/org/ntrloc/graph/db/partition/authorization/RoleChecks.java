@@ -96,6 +96,53 @@ public class RoleChecks {
         return closest(roles, closest, "edit");
     }
 
+    /** What a link change does to the link: adds it, removes it, or sets its properties. */
+    public enum LinkChange { ADD, REMOVE, UPDATE }
+
+    /** One end of an existing link, or of one about to be added between existing items. */
+    public record LinkEnd(UUID itemId, UUID itemTypeId, UUID perspectiveId, Set<UUID> categoryIds) {}
+
+    /**
+     * A change to a link between existing items (docs/ntrloc-roles-plan.md B.4), allowed from either side: one
+     * editor role on an end's type, over that end's categories, covering that end's link list -- adding or
+     * removing as asked, the other end in its far categories where it names any and readable by the principal,
+     * and every link property set covered and within its allowed values.
+     */
+    public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId,
+                                   Map<UUID, Object> properties, Predicate<UUID> readable) {
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        AdminLinkView linkType = schema.links().stream().filter(l -> l.id().equals(linkTypeId)).findFirst().orElse(null);
+        List<Role> considered = new ArrayList<>();
+        List<String> closest = null;
+        for (LinkEnd[] ends : List.of(new LinkEnd[]{a, b}, new LinkEnd[]{b, a})) {
+            LinkEnd mine = ends[0];
+            LinkEnd far = ends[1];
+            for (Role role : heldRoles(userId, groupIds, mine.itemTypeId(), Kind.EDITOR)) {
+                if (role.categoryIds().stream().noneMatch(mine.categoryIds()::contains)) continue;
+                LinkCover cover = role.links().stream().filter(l -> l.perspectiveId().equals(mine.perspectiveId())).findFirst().orElse(null);
+                if (cover == null) continue;
+                considered.add(role);
+                List<String> reasons = new ArrayList<>();
+                if (change == LinkChange.ADD && !cover.canAdd()) reasons.add("this role doesn't add these links");
+                if (change == LinkChange.REMOVE && !cover.canRemove()) reasons.add("this role doesn't remove these links");
+                if (!cover.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(cover.farCategoryIds()::contains)) {
+                    reasons.add("the item at the other end isn't in a category this role links to");
+                }
+                if (!readable.test(far.itemId())) reasons.add("you can't see the item at the other end");
+                if (linkType != null) {
+                    checkProperties(cover.properties(), properties, RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
+                            RoleCoverage.leaves(cover.properties(), linkType.properties(), linkType.groups()), "link ",
+                            change == LinkChange.ADD, reasons); // a link added carries its required properties, implied
+
+                }
+                if (reasons.isEmpty()) return Outcome.allow();
+                if (closest == null || reasons.size() < closest.size()) closest = reasons;
+            }
+        }
+        if (considered.isEmpty()) return new Outcome(false, List.of("you hold no role that changes these links, on either side"));
+        return closest(considered, closest, "link change");
+    }
+
     public Outcome check(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
         List<Role> roles = heldRoles(userId, groupIds, proposal.itemTypeId(), Kind.CREATOR);
         if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that creates this type"));

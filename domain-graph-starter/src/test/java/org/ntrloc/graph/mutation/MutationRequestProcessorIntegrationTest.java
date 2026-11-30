@@ -1624,9 +1624,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link-create permission (link:create, category-mediated, per perspective) ---
+    // --- Link-create permission (docs/ntrloc-roles-plan.md B.4) ---
     //
-    // Both endpoints' own link:create grant are required -- see processLinkCreate's own comment.
+    // From either side: a role on one end covering its link list is enough, as long as the user can read the
+    // other end. These tests give the user a role on side A only, with side B unreadable, or roles on both sides.
+    // (Either-side cases in full: LinksFromEitherSideIntegrationTest.)
 
     private UUID perspectiveIdFor(UUID itemId, String perspectiveName) {
         UUID typeId = registerStore.findItemTypeId(itemId).orElseThrow();
@@ -1636,7 +1638,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkCreateMutation_byAUserLackingLinkCreatePermissionOnOneSide_reportsAValidationError() {
+    void linkCreateMutation_toAnItemTheUserCantSee_reportsAValidationError() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
 
@@ -1644,7 +1646,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
-        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, true, false).grantToUser(user.id()); // link:create on side A only
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, true, false).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal))
@@ -1654,7 +1656,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkCreateMutation_byAUserGrantedLinkCreatePermissionOnBothSides_succeeds() {
+    void linkCreateMutation_byAUserWithRolesOnBothSides_succeeds() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
         UUID perspectiveBId = perspectiveIdFor(link.bItemId(), link.perspectiveB());
@@ -1674,12 +1676,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).hasSize(1);
     }
 
-    // --- Link-delete permission (link:delete, category-mediated, per perspective) ---
-    //
-    // Both endpoints' own link:delete grant are required, same symmetric reasoning as link:create.
+    // --- Link-delete permission (docs/ntrloc-roles-plan.md B.4): from either side, as link create ---
 
     @Test
-    void linkDeleteMutation_byAUserLackingLinkDeletePermissionOnOneSide_reportsAValidationError() {
+    void linkDeleteMutation_toAnItemTheUserCantSee_reportsAValidationError() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
@@ -1690,7 +1690,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
-        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, false, true).grantToUser(user.id()); // link:delete on side A only
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, false, true).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkDeleteMutation(linkId))), principal))
@@ -1700,7 +1700,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkDeleteMutation_byAUserGrantedLinkDeletePermissionOnBothSides_succeeds() {
+    void linkDeleteMutation_byAUserWithRolesOnBothSides_succeeds() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
@@ -1723,11 +1723,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link property-write permission (link_property:write, category-mediated) ---
-    //
-    // Applies to both create and update -- see checkCanWriteLinkProperties' own comment on why
-    // link properties don't share item properties' create-time exemption. Both endpoints' own
-    // grant are required, same symmetric reasoning as link:create/delete.
+    // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role covering the
+    // property as part of the link list ---
 
     // AdminLinkView has no name of its own to filter links by first, so the property name has to
     // be globally unique to find this exact property back afterward -- same reasoning as
@@ -1746,7 +1743,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkUpdateMutation_byAUserLackingLinkPropertyWritePermissionOnOneSide_reportsAValidationError() {
+    void linkUpdateMutation_onALinkToAnItemTheUserCantSee_reportsAValidationError() {
         String propertyName = "note-" + UUID.randomUUID();
         FreshLinkFixture link = createFreshLinkTypeWithProperty(propertyName);
         UUID notePropertyId = linkPropertyId(propertyName);
@@ -1758,7 +1755,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id()); // write on side A only
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal))
@@ -1768,7 +1765,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkUpdateMutation_byAUserGrantedLinkPropertyWritePermissionOnBothSides_succeeds() {
+    void linkUpdateMutation_byAUserWithRolesOnBothSides_succeeds() {
         String propertyName = "note-" + UUID.randomUUID();
         FreshLinkFixture link = createFreshLinkTypeWithProperty(propertyName);
         UUID notePropertyId = linkPropertyId(propertyName);
@@ -1791,9 +1788,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("UPDATE");
     }
 
-    // Isolates the NEW create-time link-property-write check from the already-covered
-    // link:create check above -- link:create is granted on both sides here, so the only thing
-    // that can still fail is the property-write grant itself (deliberately absent).
+    // Isolates the link-property check from the link-add check above -- adding is allowed on both sides here,
+    // so the only thing that can still fail is the uncovered link property.
     @Test
     void linkCreateMutation_withLinkCreateGrantedButLinkPropertyWriteNotGranted_reportsAValidationError() {
         String propertyName = "note-" + UUID.randomUUID();
