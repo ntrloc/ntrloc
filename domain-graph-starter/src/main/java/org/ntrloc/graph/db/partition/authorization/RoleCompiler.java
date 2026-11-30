@@ -5,17 +5,13 @@ import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant.Link
 import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant.ReadWrite;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +35,7 @@ public class RoleCompiler {
         if (type == null) return List.of();
 
         Map<UUID, ReadWrite> properties = new HashMap<>();
-        for (UUID propertyId : expand(role.properties(), type.properties(), type.groups())) {
+        for (UUID propertyId : RoleCoverage.leaves(role.properties(), type.properties(), type.groups())) {
             properties.put(propertyId, new ReadWrite(true, editor));
         }
         Map<UUID, LinkListAccess> linkLists = new HashMap<>();
@@ -52,7 +48,7 @@ public class RoleCompiler {
             linkLists.put(link.perspectiveId(), new LinkListAccess(editor && link.canAdd(), true, editor && link.canRemove()));
             AdminLinkView linkType = links.get(linkTypeOfPerspective.get(link.perspectiveId()));
             if (linkType == null) continue;
-            for (UUID propertyId : expand(link.properties(), linkType.properties(), linkType.groups())) {
+            for (UUID propertyId : RoleCoverage.leaves(link.properties(), linkType.properties(), linkType.groups())) {
                 linkProperties.put(propertyId, new ReadWrite(true, editor));
             }
         }
@@ -66,37 +62,5 @@ public class RoleCompiler {
             }
         }
         return grants;
-    }
-
-    // The leaf properties covered: each property as itself, each group as every property under it.
-    private static Set<UUID> expand(List<PropertyCover> covers, List<AdminPropertyDefinitionView> properties,
-                                    List<AdminPropertyGroupView> groups) {
-        Set<UUID> known = new LinkedHashSet<>();
-        properties.forEach(p -> known.add(p.id()));
-        Map<UUID, Set<UUID>> leavesByGroup = new HashMap<>();
-        collect(groups, known, leavesByGroup);
-
-        Set<UUID> result = new LinkedHashSet<>();
-        for (PropertyCover cover : covers) {
-            if (cover.propertyId() != null) {
-                if (known.contains(cover.propertyId())) result.add(cover.propertyId());
-            } else {
-                result.addAll(leavesByGroup.getOrDefault(cover.propertyGroupId(), Set.of()));
-            }
-        }
-        return result;
-    }
-
-    private static Set<UUID> collect(List<AdminPropertyGroupView> groups, Set<UUID> known, Map<UUID, Set<UUID>> leavesByGroup) {
-        Set<UUID> all = new LinkedHashSet<>();
-        for (AdminPropertyGroupView group : groups) {
-            Set<UUID> leaves = new LinkedHashSet<>();
-            group.properties().forEach(p -> leaves.add(p.id()));
-            leaves.addAll(collect(group.groups(), known, leavesByGroup));
-            known.addAll(leaves);
-            leavesByGroup.put(group.id(), leaves);
-            all.addAll(leaves);
-        }
-        return all;
     }
 }

@@ -2,6 +2,7 @@ package org.ntrloc.graph.mutation;
 
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.CreatorRoleCheck;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
@@ -67,6 +68,7 @@ public class MutationRequestProcessor {
     private final LinkEndpointResolver linkEndpointResolver;
     private final AccessService accessService;
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
+    private final CreatorRoleCheck creatorRoleCheck;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -74,7 +76,8 @@ public class MutationRequestProcessor {
                                      PropertyValidator propertyValidator,
                                      LinkEndpointResolver linkEndpointResolver,
                                      AccessService accessService,
-                                     StateTransitionMutationAdvisor stateTransitionAdvisor) {
+                                     StateTransitionMutationAdvisor stateTransitionAdvisor,
+                                     CreatorRoleCheck creatorRoleCheck) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -82,6 +85,7 @@ public class MutationRequestProcessor {
         this.linkEndpointResolver = linkEndpointResolver;
         this.accessService = accessService;
         this.stateTransitionAdvisor = stateTransitionAdvisor;
+        this.creatorRoleCheck = creatorRoleCheck;
     }
 
     @Transactional
@@ -115,6 +119,7 @@ public class MutationRequestProcessor {
         }
 
         checkLinkPerspectiveCardinality(state);
+        checkCreatorRoles(principal, state);
 
         if (!state.errors.isEmpty()) {
             throw new MutationValidationException(state.errors);
@@ -246,6 +251,7 @@ public class MutationRequestProcessor {
             state.refIdToItemTypeId.put(m.refId(), itemTypeId.get());
         }
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        state.newItemProperties.put(itemId, properties);
         // Create only, never update -- see PropertyValidator.checkRequiredItemProperties' comment on why an
         // update's partial-diff payload can't be checked the same way.
         propertyValidator.checkRequiredItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
@@ -261,8 +267,8 @@ public class MutationRequestProcessor {
             return;
         }
         // Property-write is category-mediated, so it only ever applies here (an existing item, which
-        // can already carry categories) -- never on create, where the item (and any categories on it)
-        // doesn't exist yet. item-type:create alone governs what create-time properties are set.
+        // can already carry categories) -- never on create, where the item has no categories yet: what a
+        // create may set is its creator role's to say (checkCreatorRoles).
         propertyValidator.checkCanWriteItemProperties(principal, itemTypeId.get(), m.itemId(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         // The schema can require a property today that didn't exist, or wasn't REQUIRED, when this
@@ -304,16 +310,25 @@ public class MutationRequestProcessor {
         UUID linkTypeId = resolved.get().linkTypeId();
         LinkEndpoint endpointA = resolved.get().first();
         LinkEndpoint endpointB = resolved.get().second();
-        // Both sides' own link:create grant are required, not just one -- a user with rights on
-        // only one endpoint's perspective can't unilaterally attach a link into the other side.
-        if (!canCreateLink(principal, endpointA) || !canCreateLink(principal, endpointB)) {
-            errors.add(new ValidationError(path, "Not permitted to create this link"));
-            return;
+        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        boolean aIsNew = state.newItems.containsKey(endpointA.itemId());
+        boolean bIsNew = state.newItems.containsKey(endpointB.itemId());
+        if (aIsNew || bIsNew) {
+            // A link created with a new item is part of that item's proposal: the creator role it's created
+            // under decides it, link properties included (checkCreatorRoles, docs/ntrloc-roles-plan.md B.2).
+            if (aIsNew) state.proposedLink(endpointA, endpointB, bIsNew, linkTypeId, properties);
+            if (bIsNew) state.proposedLink(endpointB, endpointA, aIsNew, linkTypeId, properties);
+        } else {
+            // Both sides' own link:create grant are required, not just one -- a user with rights on
+            // only one endpoint's perspective can't unilaterally attach a link into the other side.
+            if (!canCreateLink(principal, endpointA) || !canCreateLink(principal, endpointB)) {
+                errors.add(new ValidationError(path, "Not permitted to create this link"));
+                return;
+            }
+            propertyValidator.checkCanWriteLinkProperties(principal, List.of(endpointA.itemId(), endpointB.itemId()), linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         }
         state.recordLinkDelta(endpointA.itemId(), endpointA.perspectiveId(), path, +1);
         state.recordLinkDelta(endpointB.itemId(), endpointB.perspectiveId(), path, +1);
-        propertyValidator.checkCanWriteLinkProperties(principal, List.of(endpointA.itemId(), endpointB.itemId()), linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         propertyValidator.checkRequiredLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
         state.linkResults.add(new LinkMutationResult(linkId, MutationOperation.CREATE));
@@ -362,6 +377,32 @@ public class MutationRequestProcessor {
         return true;
     }
 
+    // Each new item must be allowed, whole, by one of the principal's creator roles: its properties and the
+    // links it's created with (docs/ntrloc-roles-plan.md B.2). Admins aren't limited by roles.
+    private void checkCreatorRoles(NtrlocPrincipal principal, RequestState state) {
+        if (principal.isAdmin() || state.newItems.isEmpty()) return;
+        var grants = accessService.getUserGrants(principal);
+        CreatorRoleCheck.FarItems farItems = new CreatorRoleCheck.FarItems() {
+            @Override
+            public Set<UUID> categoryIds(UUID itemId) {
+                return registerStore.getCategoryIdsForItem(itemId);
+            }
+
+            @Override
+            public boolean readable(UUID itemId) {
+                return grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(itemId));
+            }
+        };
+        state.newItems.forEach((itemId, info) -> {
+            var proposal = new CreatorRoleCheck.Proposal(info.itemTypeId(), state.newItemProperties.getOrDefault(itemId, Map.of()),
+                    state.newItemLinks.getOrDefault(itemId, List.of()));
+            var outcome = creatorRoleCheck.check(principal.id(), principal.groupIds(), proposal, farItems);
+            if (!outcome.allowed()) {
+                state.errors.add(new ValidationError(info.path(), "Not permitted to create this item: " + String.join("; ", outcome.reasons())));
+            }
+        });
+    }
+
     private record LinkPerspectiveKey(UUID itemId, UUID perspectiveId) {}
 
     // Everything process() accumulates while walking one request.
@@ -380,6 +421,13 @@ public class MutationRequestProcessor {
         final Map<UUID, NewItemInfo> newItems = new HashMap<>();
         final Map<LinkPerspectiveKey, Integer> perspectiveDelta = new HashMap<>();
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
+        final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
+        final Map<UUID, List<CreatorRoleCheck.ProposedLink>> newItemLinks = new HashMap<>();
+
+        void proposedLink(LinkEndpoint newSide, LinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
+            newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new CreatorRoleCheck.ProposedLink(
+                    newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, properties));
+        }
 
         void recordLinkDelta(UUID itemId, UUID perspectiveId, String path, int change) {
             LinkPerspectiveKey key = new LinkPerspectiveKey(itemId, perspectiveId);

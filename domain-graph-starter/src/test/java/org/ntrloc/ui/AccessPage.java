@@ -159,8 +159,12 @@ class AccessPage {
 
     // --- Checkbox trees: group membership, a group's parent ---
 
+    // Scrolled to the middle of its list first: with many groups the tree runs past the viewport, and a
+    // checkbox at the very edge is covered by whatever sits below it.
     AccessPage tick(String label) {
-        checkbox(label).click();
+        WebElement box = checkbox(label);
+        ((org.openqa.selenium.JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block: 'center'})", box);
+        box.click();
         return this;
     }
 
