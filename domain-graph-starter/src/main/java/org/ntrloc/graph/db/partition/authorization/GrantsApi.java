@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 
 // What the grants API says, whichever address it's served at: live (GrantsAdminController) or in a draft
 // (DraftGrantsAdminController). The shapes, the principal syntax ("user:{id}", "group:{id}"), and the
-// reads, given the grants to read; and what a permission must name to be granted.
+// reads, given the grants to read. Read-only: grants are compiled from roles (docs/ntrloc-roles-plan.md A.4).
 @Component
 public class GrantsApi {
 
@@ -33,7 +33,6 @@ public class GrantsApi {
 
     public record PrincipalPermissions(PrincipalRef principal, List<Permission> permissions) {}
 
-    public record SetPermissionRequest(PrincipalRef principal, Permission permission, Boolean value) {}
 
     // What there is to grant against.
     public record Named(UUID id, String name) {}
@@ -91,53 +90,6 @@ public class GrantsApi {
                 .sorted(Comparator.comparing(CategoryTarget::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         return new GrantTargets(itemTypes, categories);
-    }
-
-    /**
-     * A request to set a permission that names an existing principal and something there is to grant
-     * against -- checked here rather than left to foreign keys, which a draft's overrides don't have.
-     */
-    public void requireValid(SetPermissionRequest request) {
-        requireValid(request, this::exists);
-    }
-
-    /** As above, with `exists` saying which principals there are. */
-    public void requireValid(SetPermissionRequest request, java.util.function.Predicate<PrincipalRef> exists) {
-        if (request.principal() == null || request.principal().id() == null || request.permission() == null || request.value() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "principal, permission and value are required");
-        }
-        principalType(request.principal());
-        requireExists(request.principal(), exists);
-        if (!grantable(request.permission(), targets())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The permission names something that can't be granted");
-        }
-    }
-
-    /** The principal and everything the permission names still exist. */
-    public boolean isGrantable(String principalType, UUID principalId, Permission permission, GrantTargets targets) {
-        boolean principalExists = "USER".equals(principalType)
-                ? userStore.findUserById(principalId).isPresent()
-                : userGroupStore.findUserGroupById(principalId).isPresent();
-        return principalExists && grantable(permission, targets);
-    }
-
-    private static boolean grantable(Permission p, GrantTargets targets) {
-        if (Permission.ITEM_TYPE.equals(p.kind())) {
-            return targets.itemTypes().stream().anyMatch(t -> t.id().equals(p.itemTypeId()));
-        }
-        if (targets.categories().stream().noneMatch(m -> m.id().equals(p.categoryId()))) return false;
-        var itemTypes = targets.itemTypes().stream();
-        return switch (p.area()) {
-            case Permission.AREA_ITEM -> true;
-            case Permission.AREA_PROPERTY -> itemTypes.flatMap(t -> t.properties().stream()).anyMatch(n -> n.id().equals(p.targetId()));
-            case Permission.AREA_LINK_PROPERTY -> itemTypes.flatMap(t -> t.perspectives().stream()).flatMap(v -> v.properties().stream())
-                    .anyMatch(n -> n.id().equals(p.targetId()));
-            case Permission.AREA_PERSPECTIVE -> itemTypes.flatMap(t -> t.perspectives().stream()).anyMatch(v -> v.id().equals(p.targetId()));
-            case Permission.AREA_TRANSITION -> itemTypes.flatMap(t -> t.stateMachines().stream()).flatMap(m -> m.transitions().stream())
-                    .anyMatch(t -> t.id().equals(p.targetId()));
-            case Permission.AREA_START -> itemTypes.flatMap(t -> t.stateMachines().stream()).anyMatch(m -> m.id().equals(p.targetId()));
-            default -> false;
-        };
     }
 
     public static void requireAdmin(NtrlocPrincipal user) {

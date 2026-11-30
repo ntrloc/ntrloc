@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
-import { fetchGrantTargets, fetchPermissions, setPermission } from '../AccessDelegate'
+import { fetchGrantTargets, fetchPermissions } from '../AccessDelegate'
 import { markOf, permissionKey, permissionKeys, permissionSources, strongestMark } from './grantModel'
 import { useGrantChanges } from './useGrantChanges'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
 
-// A principal's permissions (a user's or a group's): the item types and categories there are to grant
-// against, the principal's own grants (editable), and the grants it inherits from `inheritedFrom`
-// groups (shown, not editable here). In draft mode, all of it is the draft's, and what the draft
+// A principal's permissions (a user's or a group's), read-only: the item types and categories grants are
+// made against, the grants compiled from the principal's own roles, and those it inherits from
+// `inheritedFrom` groups. In draft mode, all of it is the draft's, and what the draft
 // changes for this principal is marked: 'modified', or 'reconcile' where live has moved underneath it
 // (markOf, categoryMark, itemTypeMark).
 export function usePermissionsViewModel(principal, inheritedFrom) {
@@ -91,17 +91,6 @@ export function usePermissionsViewModel(principal, inheritedFrom) {
     setOpenOverrides((current) => new Map(current).set(itemTypeId, !(current.get(itemTypeId) ?? hasAny)))
   }
 
-  async function toggle(permission) {
-    setError(null)
-    try {
-      await setPermission(draftId, principal, permission, !sourcesOf(permission).direct)
-      setLoaded(await loadPermissions())
-      if (draftId) void reloadChanges()
-    } catch (e) {
-      fail(e)
-    }
-  }
-
   return {
     ready: targets !== null && loaded !== null,
     error,
@@ -120,7 +109,6 @@ export function usePermissionsViewModel(principal, inheritedFrom) {
         markOf(principalChanges.filter((c) => c.permission.itemTypeId === itemTypeId || categories.some((mk) => mk.id === c.permission.categoryId))),
         changes.live.itemTypeMark(principal, itemTypeId, categories),
       ),
-    toggle,
     itemTypeOpen,
     toggleItemType,
     expandedCategoryId,

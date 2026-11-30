@@ -5,6 +5,7 @@ import org.ntrloc.graph.projection.ProjectionEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
@@ -99,7 +100,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private ControlledListStore controlledListStore;
 
     @Autowired
-    private GrantStore grantStore;
+    private TestRoles roles;
 
     @Autowired
     private CategoryStore categoryStore;
@@ -1510,7 +1511,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        grantStore.grantItemType(typeId, "USER", user.id(), GrantStoreReader.ITEM_TYPE_CREATE);
+        roles.creator(typeId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), principal);
@@ -1539,8 +1540,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
-        grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        // Deliberately no property:write grant for "notes".
+        roles.viewer(typeId).categories(category.id()).grantToUser(user.id());
+        // Deliberately no role that writes "notes".
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemUpdateMutation(itemId, Map.of("notes", "hello"))), List.of()), principal))
@@ -1568,8 +1569,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        grantStore.grantPropertyAccess(grantId, notesPropertyId, false, true);
+        roles.editor(typeId).categories(category.id()).properties(notesPropertyId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemUpdateMutation(itemId, Map.of("notes", "hello"))), List.of()), principal);
@@ -1593,8 +1593,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        grantStore.setItemPermissions(grantId, true, false); // item:read only, no item:delete
+        roles.editor(typeId).categories(category.id()).grantToUser(user.id()); // no delete
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemDeleteMutation(itemId)), List.of()), principal))
@@ -1617,8 +1616,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        grantStore.setItemPermissions(grantId, true, true); // item:read + item:delete
+        roles.editor(typeId).categories(category.id()).deletes().grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemDeleteMutation(itemId)), List.of()), principal);
@@ -1646,8 +1644,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, true, false, false); // link:create on side A only
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, true, false).grantToUser(user.id()); // link:create on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal))
@@ -1666,12 +1663,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, true, false).grantToUser(user.id());
         var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, true, false).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal);
@@ -1695,8 +1690,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, false, false, true); // link:delete on side A only
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, false, true).grantToUser(user.id()); // link:delete on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkDeleteMutation(linkId))), principal))
@@ -1718,12 +1712,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, false, false, true);
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, false, true).grantToUser(user.id());
         var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, false, false, true);
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, false, true).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(new LinkDeleteMutation(linkId))), principal);
@@ -1766,8 +1758,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
-        grantStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true); // write on side A only
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id()); // write on side A only
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal))
@@ -1789,12 +1780,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
-        grantStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true);
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id());
         var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
-        grantStore.grantLinkPropertyAccess(grantIdB, notePropertyId, false, true);
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveIdFor(link.bItemId(), link.perspectiveB()), false, false, notePropertyId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal);
@@ -1816,12 +1805,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = grantStore.ensureCategoryGrant(categoryA.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, true, false).grantToUser(user.id());
         var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
         categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = grantStore.ensureCategoryGrant(categoryB.id(), "USER", user.id());
-        grantStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, true, false).grantToUser(user.id());
         // Deliberately no link_property:write grant for this property on either side.
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),

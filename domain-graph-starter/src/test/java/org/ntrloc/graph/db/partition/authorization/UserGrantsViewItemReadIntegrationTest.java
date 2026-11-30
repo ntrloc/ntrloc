@@ -3,6 +3,8 @@ package org.ntrloc.graph.db.partition.authorization;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
@@ -23,8 +25,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// End-to-end: grant a category permission, assign the category to a real item, verify a user's grants
-// (UserGrantsView.mayReadItem) reflect it -- and that revoking either the grant or the category assignment
+// End-to-end: a viewer role over a category, the category on a real item, and a user's grants
+// (UserGrantsView.mayReadItem) reflect it -- and unassigning the role or removing the category from the item
 // independently removes access. Link visibility is applied in RegisterStore's link query, covered by
 // InstanceReadFilteringIntegrationTest.
 class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
@@ -36,7 +38,10 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     private RegisterStoreReader registerStore;
 
     @Autowired
-    private GrantStore grantStore;
+    private TestRoles roles;
+
+    @Autowired
+    private RoleService roleService;
 
     @Autowired
     private CategoryStore categoryStore;
@@ -79,8 +84,8 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
         return categoryStore.createCategory("pisr-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
     }
 
-    private void grantItemRead(UUID categoryId, String principalType, UUID principalId) {
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(categoryId, principalType, principalId), true, false);
+    private Role grantItemRead(UUID categoryId, String principalType, UUID principalId) {
+        return roles.viewer(fixture.productTypeId()).categories(categoryId).grantTo(principalType, principalId);
     }
 
     private boolean canRead(NtrlocPrincipal user, UUID itemId) {
@@ -135,23 +140,22 @@ class UserGrantsViewItemReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void revokingGrant_removesReadAccess() {
+    void unassigningTheRole_removesReadAccess() {
         UUID itemId = createItem();
         UUID category = createCategory();
         categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");
         var user = userStore.createUser("User", "pisr-" + UUID.randomUUID() + "@example.com", false);
-        UUID grantId = grantStore.ensureCategoryGrant(category, "USER", user.id());
-        grantStore.setItemPermissions(grantId, true, false);
+        Role role = grantItemRead(category, "USER", user.id());
         var userPrincipal = principal(user.id(), user.email(), Set.of(), false);
         assertThat(canRead(userPrincipal, itemId)).isTrue();
 
-        grantStore.deleteCategoryGrant(grantId);
+        roleService.unassign(role.id(), "USER", user.id());
 
         assertThat(canRead(userPrincipal, itemId)).isFalse();
     }
 
     @Test
-    void removingCategoryFromItem_removesReadAccessEvenIfGrantStillExists() {
+    void removingCategoryFromItem_removesReadAccessEvenThoughTheRoleStillHoldsIt() {
         UUID itemId = createItem();
         UUID category = createCategory();
         categoryAssignmentService.addItemCategory(itemId, category, actor, "test reason");

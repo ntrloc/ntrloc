@@ -47,6 +47,10 @@ threshold: +15% on the median (`-Dbenchmarks.threshold`); report only unless
 never runs it. Baseline: `20261109-173100-baseline.json`; two identical runs agreed within about 5%
 (worst case 11.5%).
 
+**Since 2026-11-30 the benchmark runs `ANALYZE` after seeding** (docs/ntrloc-roles-plan.md A.4): timing
+straight after the bulk load measured whatever plan stale statistics produced. Runs before that date aren't
+comparable with runs after it. Current baseline: `20261130-184201-baseline-roles-analyzed.json`.
+
 ## Phase 1 — First slice: grants (Access)
 
 Why grants: row-shaped, schema-sized and already snapshotted; "try a grant, preview as a user" is

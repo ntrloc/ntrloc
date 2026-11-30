@@ -17,7 +17,6 @@ import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinatorImpl;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.draft.DraftAccessService;
-import org.ntrloc.graph.draft.DraftGrantStore;
 import org.ntrloc.graph.draft.DraftService;
 import org.ntrloc.graph.draft.DraftStore;
 import org.ntrloc.graph.draft.DraftTopics;
@@ -179,7 +178,6 @@ class ArchitectureRulesTest {
             new SingleWriter(CategoryStoreWriter.class, AccessService.class),
             new SingleWriter(RoleStoreWriter.class, RoleService.class),
             new SingleWriter(DraftStore.class, DraftService.class),
-            new SingleWriter(DraftGrantStore.class, DraftAccessService.class),
             new SingleWriter(org.ntrloc.graph.draft.DraftNoticeStore.class, DraftAccessService.class),
             new SingleWriter(org.ntrloc.graph.draft.DraftGroupStore.class, org.ntrloc.graph.draft.DraftUserService.class));
 
@@ -198,7 +196,7 @@ class ArchitectureRulesTest {
     }
 
     // Stores covered by the transaction rule below. Listed as each partition is restructured.
-    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, DraftStore.class, DraftGrantStore.class, org.ntrloc.graph.draft.DraftNoticeStore.class,
+    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, DraftStore.class, org.ntrloc.graph.draft.DraftNoticeStore.class,
             org.ntrloc.graph.draft.DraftGroupStore.class);
 
     // §8.6: stores own their storage, not transactions. The logical layer decides where a transaction

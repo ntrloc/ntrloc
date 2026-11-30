@@ -103,7 +103,6 @@ function CategoryRow({ category, itemType, vm, editable }) {
                         sources={vm.sourcesOf(permission)}
                         editable={editable}
                         mark={vm.markOf(permission)}
-                        onToggle={() => vm.toggle(permission)}
                       />
                     ))}
                   </permissions-pills>
@@ -149,7 +148,6 @@ function ItemTypeCard({ itemType, categories, vm, editable }) {
               sources={vm.sourcesOf(permission)}
               editable={editable}
               mark={vm.markOf(permission)}
-              onToggle={() => vm.toggle(permission)}
             />
           ))}
         </permissions-pills>
@@ -168,10 +166,12 @@ function ItemTypeCard({ itemType, categories, vm, editable }) {
   )
 }
 
-// What a user or group may do, item type by item type. `inheritedFrom` are the groups whose grants
-// also apply (a user's groups; for a group, none yet). `adminNote`, when set, explains that grants
-// don't limit an admin.
-function PermissionsTab({ principal, inheritedFrom, adminNote, editable = true }) {
+// What a user or group may do, item type by item type, read-only: grants are compiled from the roles a
+// principal holds (docs/ntrloc-roles-plan.md A.4), and roles are managed through /api/admin/roles until the
+// role screens arrive (C.3). `inheritedFrom` are the groups whose grants also apply (a user's groups; for a
+// group, the groups above it). `adminNote`, when set, explains that grants don't limit an admin.
+function PermissionsTab({ principal, inheritedFrom, adminNote }) {
+  const editable = false
   const vm = usePermissionsViewModel(principal, inheritedFrom)
   if (!vm.ready) return vm.error ? <p className="permissions-error">{vm.error}</p> : <p className="permissions-muted">Loading…</p>
 
@@ -180,12 +180,12 @@ function PermissionsTab({ principal, inheritedFrom, adminNote, editable = true }
       <permissions-header>
         {adminNote && <p className="permissions-admin-note">{adminNote}</p>}
         <permissions-legend>
-          <span className="permission-pill" data-state="direct" aria-hidden="true">Granted directly</span>
+          <span className="permission-pill" data-state="direct" aria-hidden="true">Through its own roles</span>
           {inheritedFrom.length > 0 && (
             <span className="permission-pill" data-state="inherited" aria-hidden="true">Through a group</span>
           )}
           <span className="permission-pill" data-state="none" aria-hidden="true">Not granted</span>
-          {editable && <span className="permissions-muted">Click to grant or remove directly.</span>}
+          <span className="permissions-muted">Read-only: access comes from roles.</span>
         </permissions-legend>
         {vm.error && <p className="permissions-error">{vm.error}</p>}
       </permissions-header>

@@ -21,7 +21,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // What a draft changes against live (GET /api/drafts/{id}/changes), which the UI marks with modified
-// dots. Each test works on a fresh group, so nothing one test grants reaches another.
+// dots. Grants aren't drafted (docs/ntrloc-roles-plan.md A.4); group and membership changes are covered in
+// detail by DraftGroupsIntegrationTest.
 class DraftChangesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -70,37 +71,17 @@ class DraftChangesIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private Permission createProducts() {
-        return Permission.itemType(fixture.productTypeId(), "create");
-    }
-
-    private Permission readProducts() {
-        return Permission.itemType(fixture.productTypeId(), "read");
-    }
-
-    private void setInDraft(Permission permission, boolean value) {
-        var body = new HashMap<String, Object>();
-        body.put("kind", permission.kind());
-        body.put("itemTypeId", permission.itemTypeId());
-        body.put("op", permission.op());
-        webTestClient.put().uri("/api/drafts/" + draftId + "/admin/grants").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("principal", Map.of("kind", "group", "id", group), "permission", body, "value", value))
-                .exchange().expectStatus().isNoContent();
-    }
-
     private WebTestClient.ResponseSpec getChanges(String as) {
         return webTestClient.get().uri("/api/drafts/" + draftId + "/changes").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(as)).exchange();
     }
 
-    // Each changed grant as "kind:id op value".
-    @SuppressWarnings("unchecked")
-    private List<String> changes() {
+    // Everything the draft changes, by family, as one list of entries.
+    private List<Object> changes() {
         Map<String, Object> body = getChanges(ADMIN).expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
-        return ((List<Map<String, Object>>) body.get("grants")).stream().map(g -> {
-            var principal = (Map<String, Object>) g.get("principal");
-            var permission = (Map<String, Object>) g.get("permission");
-            return principal.get("kind") + ":" + principal.get("id") + " " + permission.get("op") + " " + g.get("value");
-        }).toList();
+        List<Object> all = new java.util.ArrayList<>();
+        all.addAll((List<?>) body.get("groups"));
+        all.addAll((List<?>) body.get("memberships"));
+        return all;
     }
 
     @Test
@@ -109,32 +90,7 @@ class DraftChangesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void eachGrantChangedInTheDraft_isListed_withItsValue() {
-        accessService.setPermission("USER_GROUP", group, readProducts(), true);
-        setInDraft(createProducts(), true);
-        setInDraft(readProducts(), false);
-
-        assertThat(changes()).containsExactlyInAnyOrder("group:" + group + " create true", "group:" + group + " read false");
-    }
-
-    @Test
-    void aGrantSetBackToItsLiveValue_isNoLongerAChange() {
-        setInDraft(createProducts(), true);
-        setInDraft(createProducts(), false);
-
-        assertThat(changes()).isEmpty();
-    }
-
-    @Test
-    void aGrantLiveHasSinceCaughtUpWith_isNoLongerAChange() {
-        setInDraft(createProducts(), true);
-        accessService.setPermission("USER_GROUP", group, createProducts(), true);
-
-        assertThat(changes()).isEmpty();
-    }
-
-    @Test
-    void onlyAdminsSeeGrantChanges() {
+    void onlyAdminsSeeTheChanges() {
         getChanges(INVITED).expectStatus().isForbidden();
     }
 }

@@ -38,28 +38,21 @@ public class DraftController {
 
     public record AddParticipantRequest(UUID userId) {}
 
-    public record AppliedGrantView(PrincipalRef principal, Permission permission, boolean value, String outcome) {}
-
     public record AppliedDraftView(DraftView draft, List<DraftUserService.AppliedGroupChange> groups,
-                                   List<DraftUserService.AppliedMembership> memberships, List<AppliedGrantView> grants) {}
-
-    /** `reconcile`: why live has moved underneath this change since it was made; empty if it hasn't. */
-    public record GrantChangeView(PrincipalRef principal, Permission permission, boolean value, List<GrantDependencyTracker.Reason> reconcile) {}
+                                   List<DraftUserService.AppliedMembership> memberships) {}
 
     /**
-     * One item to settle, and how. A grant: principal and permission (KEEP or USE_LIVE). A group change:
-     * groupId and field (name, parent, created, deleted; none for the change as a whole). A membership:
-     * groupId and userId. Each reason lists its choices.
+     * One item to settle, and how. A group change: groupId and field (name, parent, created, deleted; none for
+     * the change as a whole). A membership: groupId and userId. Each reason lists its choices.
      */
-    public record ReconcileRequest(PrincipalRef principal, Permission permission, UUID groupId, String field, UUID userId,
-                                   GroupReconciler.Resolution resolution) {}
+    public record ReconcileRequest(UUID groupId, String field, UUID userId, GroupReconciler.Resolution resolution) {}
 
     /**
      * What the draft changes against live, by family; and the live changes it has yet to acknowledge, less
      * those a group or membership change's reasons show instead.
      */
     public record DraftChangesView(List<DraftUserService.GroupChange> groups, List<DraftUserService.MembershipChange> memberships,
-                                   List<GrantChangeView> grants, List<DraftNotice> notices) {}
+                                   List<DraftNotice> notices) {}
 
     public record AcknowledgeRequest(String elementKey, Long seq) {}
 
@@ -104,21 +97,15 @@ public class DraftController {
     @PostMapping("/{draftId}/apply")
     AppliedDraftView apply(@PathVariable UUID draftId, Authentication authentication) {
         var applied = draftService.apply(draftId, principalResolver.resolve(authentication));
-        return new AppliedDraftView(view(applied.draft()), applied.groups(), applied.memberships(), applied.grants().stream().map(g -> {
-            var o = g.override();
-            return new AppliedGrantView(principalOf(o), o.permission(), o.value(), g.outcome().name());
-        }).toList());
+        return new AppliedDraftView(view(applied.draft()), applied.groups(), applied.memberships());
     }
 
-    // Group, membership and grant changes are shown in the Access view, which is for admins.
+    // Group and membership changes are shown in the Access view, which is for admins.
     @GetMapping("/{draftId}/changes")
     DraftChangesView changes(DraftScope scope) {
         GrantsApi.requireAdmin(scope.user());
         var groups = draftUserService.changes(scope);
-        return new DraftChangesView(groups.groups(), groups.memberships(),
-                draftAccessService.changes(scope.draftId()).stream()
-                .map(c -> new GrantChangeView(principalOf(c.override()), c.override().permission(), c.override().value(), c.reconcile())).toList(),
-                groups.notices());
+        return new DraftChangesView(groups.groups(), groups.memberships(), groups.notices());
     }
 
     // Acknowledging a live change the draft was told about (docs/ntrloc-system-model-notes.md §13.6), admins only.
@@ -149,15 +136,7 @@ public class DraftController {
         } else if (body.groupId() != null) {
             draftUserService.reconcileGroup(scope, body.groupId(), body.field(), body.resolution());
         } else {
-            if (body.principal() == null || body.permission() == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "principal and permission, or groupId, are required");
-            }
-            var resolution = switch (body.resolution()) {
-                case KEEP -> DraftAccessService.Resolution.KEEP;
-                case USE_LIVE -> DraftAccessService.Resolution.USE_LIVE;
-                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grant change is kept, or live's value taken");
-            };
-            draftAccessService.reconcile(scope, GrantsApi.principalType(body.principal()), body.principal().id(), body.permission(), resolution);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "groupId is required");
         }
         return ResponseEntity.noContent().build();
     }
@@ -180,10 +159,6 @@ public class DraftController {
     ResponseEntity<Void> uninvite(@PathVariable UUID draftId, @PathVariable UUID userId, Authentication authentication) {
         draftService.uninvite(draftId, userId, principalResolver.resolve(authentication));
         return ResponseEntity.noContent().build();
-    }
-
-    private static PrincipalRef principalOf(DraftGrantOverride o) {
-        return new PrincipalRef("USER".equals(o.principalType()) ? "user" : "group", o.principalId());
     }
 
     private DraftView view(DraftRecord draft) {

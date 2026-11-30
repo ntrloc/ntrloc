@@ -3,6 +3,7 @@ package org.ntrloc.graph.db;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
@@ -78,6 +79,9 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GrantStore grantStore;
+
+    @Autowired
+    private TestRoles roles;
 
     @Autowired
     private CategoryStore categoryStore;
@@ -352,9 +356,8 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
                 .expectBody().returnResult().getResponseBody();
     }
 
-    // Direct item-type:read grant revocation, mirroring AuthorizationTestDataInitializer's own
-    // revoke-default-then-grant-explicitly pattern rather than inventing a new one. Vehicle keeps
-    // its default "everyone" read grant; Car's is revoked and never re-granted to "root2" -- so a
+    // A type is visible only through a role (docs/ntrloc-roles-plan.md A.4). "everyone" gets a viewer role on
+    // Vehicle and none on Car -- so a
     // polymorphic query by a principal who can read Vehicle but not Car should see only the
     // Vehicle instance, not fail outright (the partial-drop case), while a principal who can't
     // read *either* branch still gets 404 (the empty-after-filtering case), not an empty 200.
@@ -368,26 +371,21 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(carName, "d", List.of(), vehicleId, false, null)));
         UUID carId = idOf(carName);
 
-        revokeDefaultReadGrant(carId);
-
         // DefaultUserGroupInitializer only back-fills *existing* users into "everyone" once, at
         // ApplicationReadyEvent -- a user created here, mid-test, is never auto-added the way
-        // alice/bob/carol/root were at boot, so joining explicitly is required to pick up
-        // Vehicle's still-intact default read grant at all.
+        // alice/bob/carol/root were at boot, so joining explicitly is required to pick up the role below.
         var restrictedUser = userStore.createUser("Restricted", "restricted-" + UUID.randomUUID() + "@example.com", false);
         userGroupStore.addUserToUserGroup(restrictedUser.id(), defaultUserGroupInitializer.getDefaultUserGroupId());
 
         UUID vehicleItemId = createItem(vehicleName);
         createItem(carName);
 
-        // Type-level read (revoked/kept above) is a prerequisite, not sufficient on its own --
-        // instance-level item:read (category-based, see UserGrantsViewItemReadIntegrationTest)
-        // is a separate, also-real gate now. Grant it on the Vehicle instance specifically so this
-        // test keeps exercising type-level partial-branch-drop, the thing it's actually about,
+        // The viewer role makes Vehicle visible and reads the Vehicle instance through its category, so
+        // this test keeps exercising type-level partial-branch-drop, the thing it's actually about,
         // without being blocked by the orthogonal instance-level check.
         var category = categoryStore.createCategory("cross-type-vehicle-read-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", idOf(vehicleName));
         categoryAssignmentService.addItemCategory(vehicleItemId, category.id(), SOME_PRINCIPAL, "test reason");
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(category.id(), "USER_GROUP", defaultUserGroupInitializer.getDefaultUserGroupId()), true, false);
+        roles.viewer(idOf(vehicleName)).categories(category.id()).grantToGroup(defaultUserGroupInitializer.getDefaultUserGroupId());
 
         var body = webTestClient.post().uri("/api/projection/collection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(restrictedUser.email()))
@@ -461,8 +459,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
     void singleItemProjection_forAnUnreadableType_throwsNotFound() {
         String vehicleName = "CrossTypeVehicle-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(vehicleName, "d", List.of(), null, false, null)));
-        UUID vehicleId = idOf(vehicleName);
-        revokeDefaultReadGrant(vehicleId);
+        UUID vehicleId = idOf(vehicleName); // no role makes it visible to anyone but admins
 
         UUID vehicleItemId = createItem(vehicleName);
 
@@ -474,16 +471,5 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
                         entityReadService.project(new ItemProjectionSpec(vehicleName, vehicleItemId), "http://binary", restrictedPrincipal))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("404");
-    }
-
-    private void revokeDefaultReadGrant(UUID itemTypeId) {
-        jdbcClient.sql("""
-                DELETE FROM authorization_item_type_grant
-                WHERE item_type_id = :itemTypeId AND permission = 'item-type:read'
-                  AND principal_type = 'USER_GROUP' AND principal_id = :groupId
-                """)
-                .param("itemTypeId", itemTypeId)
-                .param("groupId", defaultUserGroupInitializer.getDefaultUserGroupId())
-                .update();
     }
 }

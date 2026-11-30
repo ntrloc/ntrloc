@@ -134,18 +134,19 @@ class ClusterIntegrationTest {
         }
 
         @Test
-        @DisplayName("a permission granted on one node is enforced on the other")
+        @DisplayName("a role assigned on one node is enforced on the other")
         void permissionGrantReachesTheOtherNode() {
             UUID carol = nodeA.getBean(UserStore.class).findUserByEmail("carol@example.com").orElseThrow().id();
             UUID publicDoc = itemTypeId("AclTestPublicDoc");
             String carolsToken = tokenFor("carol@example.com");
             assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
 
-            changePermission(a.post(), carol, publicDoc);
+            UUID role = publicDocViewersRole(publicDoc);
+            changeAssignment(a.put(), role, carol);
             try {
                 await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
-                changePermission(a.method(HttpMethod.DELETE), carol, publicDoc);
+                changeAssignment(a.method(HttpMethod.DELETE), role, carol);
             }
             await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
@@ -456,11 +457,18 @@ class ClusterIntegrationTest {
                 .expectStatus().isNoContent();
     }
 
-    private void changePermission(WebTestClient.RequestBodyUriSpec request, UUID userId, UUID itemTypeId) {
-        request.uri("/api/admin/users/{userId}/permissions", userId)
+    // Access comes from roles (docs/ntrloc-roles-plan.md A.4): the seeded role that makes public docs visible.
+    @SuppressWarnings("unchecked")
+    private UUID publicDocViewersRole(UUID itemTypeId) {
+        List<Map<String, Object>> roles = (List<Map<String, Object>>) (List<?>) a.get().uri("/api/admin/roles?itemTypeId={id}", itemTypeId)
+                .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
+                .expectBodyList(Map.class).returnResult().getResponseBody();
+        return UUID.fromString((String) roles.getFirst().get("id"));
+    }
+
+    private void changeAssignment(WebTestClient.RequestBodyUriSpec request, UUID roleId, UUID userId) {
+        request.uri("/api/admin/roles/{roleId}/assignments/USER/{userId}", roleId, userId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemTypeId", itemTypeId, "operation", GrantStoreReader.ITEM_TYPE_READ))
                 .exchange()
                 .expectStatus().isNoContent();
     }

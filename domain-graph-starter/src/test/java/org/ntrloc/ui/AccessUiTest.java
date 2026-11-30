@@ -43,6 +43,9 @@ class AccessUiTest extends AbstractUiIntegrationTest {
     private AccessService accessService;
 
     @Autowired
+    private org.ntrloc.graph.TestRoles roles;
+
+    @Autowired
     private GrantStoreReader grants;
 
     @Autowired
@@ -209,7 +212,7 @@ class AccessUiTest extends AbstractUiIntegrationTest {
     void deletingAGroup_saysWhichSubgroupsGoWithIt_andDeletesThemAndTheirGrants() {
         UUID parent = newGroup("Doomed");
         UUID child = userGroupStore.createUserGroup("Doomed child " + tag, parent).id();
-        accessService.setPermission("USER_GROUP", child, Permission.itemType(thingTypeId, "create"), true);
+        roles.creator(thingTypeId).grantToGroup(child);
         reload();
         access.section("Groups").select("Doomed " + tag).click("Delete");
 
@@ -236,21 +239,20 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         assertThat(access.hasButton("Add group")).isTrue();
     }
 
+    // Read-only (docs/ntrloc-roles-plan.md A.4): what a group's roles compile to shows on the group, and on its
+    // members as through the group.
     @Test
-    void grantingAGroup_isSeenOnItsMembers_asThroughTheGroup() {
+    void aGroupsRoles_areSeenOnItsMembers_asThroughTheGroup() {
         UUID group = newGroup("Granted");
         var user = newUser("Inherits");
         userGroupStore.addUserToUserGroup(user.id(), group);
+        roles.creator(thingTypeId).grantToGroup(group);
+        roles.editor(thingTypeId).categories(thingCategoryId).properties(thingNameId).grantToGroup(group);
         reload();
         access.section("Groups").select("Granted " + tag).detailTab("Permission grants");
 
-        access.toggleTypePill(THING_TYPE, "Create");
-        access.toggleCategoryPill(THING_TYPE, thingCategory, "Items", null, "Read");
-        access.toggleCategoryPill(THING_TYPE, thingCategory, "Properties", "name", "Write");
-
         assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("direct");
-        assertThat(access.categorySummary(THING_TYPE, thingCategory)).isEqualTo("Read · 1 property");
-        assertThat(grants.getPermissions("USER_GROUP", group)).containsExactlyInAnyOrder(
+        assertThat(grants.getPermissions("USER_GROUP", group)).contains(
                 Permission.itemType(thingTypeId, "create"),
                 Permission.forCategory(thingCategoryId, Permission.AREA_ITEM, null, "read"),
                 Permission.forCategory(thingCategoryId, Permission.AREA_PROPERTY, thingNameId, "write"));
@@ -258,13 +260,10 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access.section("Users").select(user.displayName()).detailTab("Permission grants");
         assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("inherited");
         assertThat(access.cardSummary(THING_TYPE)).contains("Create");
-
-        access.toggleTypePill(THING_TYPE, "Read");
-        assertThat(grants.getPermissions("USER", user.id())).containsExactly(Permission.itemType(thingTypeId, "read"));
     }
 
     @Test
-    void inADraft_usersStayLive_butMembershipGroupsAndGrantsAreDrafted() {
+    void inADraft_usersStayLive_butMembershipAndGroupsAreDrafted() {
         var user = newUser("Drafted");
         UUID group = newGroup("Drafted group");
         reload();
@@ -281,8 +280,5 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access.section("Groups").select("Drafted group " + tag);
         assertThat(access.draftNote()).isEmpty();
         assertThat(access.hasButton("Edit")).isTrue();
-        access.detailTab("Permission grants").toggleTypePill(THING_TYPE, "Create");
-
-        assertThat(grants.getPermissions("USER_GROUP", group)).isEmpty();
     }
 }

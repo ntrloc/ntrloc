@@ -169,19 +169,6 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         assertThat(roleService.getAssignments(role.id())).isEmpty();
     }
 
-    @Test
-    void aGrantMadeDirectly_isLeftAloneByTheRole() {
-        UUID category = category(fixture.productTypeId());
-        UUID user = createUser();
-        accessService.setItemPermissions(category, "USER", user, true, false);
-        Role role = viewer(category, List.of());
-        roleService.assign(role.id(), "USER", user);
-
-        roleService.deleteRole(role.id());
-
-        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
-    }
-
     // A role covering a property group covers what's added to the group later: applying the schema change
     // compiles every role again.
     @Test

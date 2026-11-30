@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // The live changelog (docs/ntrloc-system-model-notes.md §13.6): every change to users, groups, memberships
-// and grants leaves exactly one entry, in its own transaction, saying who or what made it.
+// and roles leaves exactly one entry, in its own transaction, saying who or what made it.
 class ChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -48,6 +49,9 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private AccessService accessService;
+
+    @Autowired
+    private TestRoles roles;
 
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
@@ -165,38 +169,11 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void settingAPermission_leavesOneEntry_evenThoughItWritesSeveralRows() {
-        UUID g = group("granted");
-        UUID category = accessService.createCategory("log-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
-        start = changeLog.latestPosition();
-
-        accessService.setPermission("USER_GROUP", g, Permission.forCategory(category, Permission.AREA_PROPERTY, fixture.namePropertyId(), "read"), true);
-        accessService.setPermission("USER_GROUP", g, createProducts(), true);
-        accessService.setPermission("USER_GROUP", g, createProducts(), false);
-
-        assertThat(kinds()).containsExactly("grant.granted", "grant.granted", "grant.revoked");
-        assertThat(since().getFirst().refs()).contains(g, category, fixture.namePropertyId());
-    }
-
-    @Test
-    void theOlderPerAreaGrantWrites_areLoggedToo() {
-        UUID g = group("legacy");
-        start = changeLog.latestPosition();
-
-        accessService.grantItemType(fixture.productTypeId(), "USER_GROUP", g, GrantStoreReader.ITEM_TYPE_READ);
-
-        assertThat(since()).singleElement().satisfies(e -> {
-            assertThat(e.kind()).isEqualTo("grant.granted");
-            assertThat(e.elementKey()).startsWith("grant:USER_GROUP:" + g + ":itemType|");
-        });
-    }
-
-    @Test
     void deletingAUser_isOneEntry_listingTheirGroupsAndGrants() {
         UUID g = group("former");
         UUID user = userService.createUser("Leaving", "leaving-" + UUID.randomUUID() + "@example.com", false).id();
         userService.addMember(user, g);
-        accessService.setPermission("USER", user, createProducts(), true);
+        roles.creator(fixture.productTypeId()).grantToUser(user); // sees and creates products: two permissions
         start = changeLog.latestPosition();
 
         userService.deleteUser(user);
@@ -205,7 +182,7 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
             assertThat(e.kind()).isEqualTo("user.deleted");
             assertThat(e.before()).containsEntry("displayName", "Leaving");
             assertThat((List<?>) e.before().get("groups")).hasSize(1);
-            assertThat((List<?>) e.before().get("grants")).hasSize(1);
+            assertThat((List<?>) e.before().get("grants")).hasSize(2);
         });
     }
 
@@ -224,7 +201,7 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     void deletingACategory_isOneEntry_listingTheGrantsThatWentWithIt() {
         UUID g = group("category-holder");
         UUID category = accessService.createCategory("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
-        accessService.setPermission("USER_GROUP", g, Permission.forCategory(category, Permission.AREA_ITEM, null, "read"), true);
+        roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(g);
         start = changeLog.latestPosition();
 
         accessService.deleteCategory(category);

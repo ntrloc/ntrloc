@@ -5,6 +5,7 @@ import org.ntrloc.graph.principal.NtrlocPrincipal;
 
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
@@ -99,6 +100,9 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GrantStore grantStore;
+
+    @Autowired
+    private TestRoles roles;
 
     @Autowired
     private UserStore userStore;
@@ -1742,7 +1746,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        grantStore.grantItemType(visibleTypeId, "USER", user.id(), GrantStoreReader.ITEM_TYPE_READ);
+        roles.typeVisibleTo(visibleTypeId, "USER", user.id());
 
         var visibleNames = schemaService.getSchema(principal).items().stream().map(i -> i.name()).toList();
         assertThat(visibleNames).contains(visibleTypeName);

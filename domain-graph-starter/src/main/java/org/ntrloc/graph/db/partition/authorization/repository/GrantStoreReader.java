@@ -12,11 +12,10 @@ import java.util.UUID;
  */
 public interface GrantStoreReader {
 
-    // The item-type grants' permissions, as stored.
+    // Type-level permissions, as the grants view names them (derived from roles).
     String ITEM_TYPE_READ = "item-type:read";
     String ITEM_TYPE_CREATE = "item-type:create";
 
-    record GrantRow(UUID grantId, UUID itemTypeId, String itemTypeName, String permission) {}
 
 
     // Raw grant rows, one per grantee.
@@ -32,13 +31,8 @@ public interface GrantStoreReader {
     // transition id or a state-machine id respectively.
     record CategoryScopedGrantRow(String principalType, UUID principalId, UUID categoryId, UUID targetId) {}
 
-    record PropertyAccessRow(UUID propertyId, boolean canRead, boolean canWrite) {}
 
-    record LinkPerspectiveAccessRow(UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
 
-    // The category grant's own item-level verbs (item_can_read / item_can_delete live directly on
-    // category_grant, not a child table). No grant row at all == both false.
-    record ItemLevelAccessRow(boolean canRead, boolean canDelete) {}
 
     // --- Grant lookups: a user's own grants unioned with each of their groups' ---
 
@@ -80,30 +74,10 @@ public interface GrantStoreReader {
     /** Every live grant, as the lookups above answer them. Replaced whole on change. */
     GrantsView getGrantsView();
 
-    // --- Admin listings, per grantee or category ---
+    // --- Admin listings ---
 
-    Optional<UUID> findItemTypeGrant(UUID itemTypeId, String principalType, UUID principalId, String permission);
-
-    List<GrantRow> getItemTypeGrantsForPrincipal(String principalType, UUID principalId);
-
-    List<GrantRow> getItemTypeGrantsForUserGroups(Set<UUID> groupIds);
-
+    /** Type visibility and create, as rows: derived from roles (any role makes its type visible; a creator role allows create). */
     List<ItemTypeGrantRow> getAllItemTypeGrants();
 
     List<CategoryGrantRow> getAllCategoryGrants();
-
-    Optional<UUID> findCategoryGrant(UUID categoryId, String principalType, UUID principalId);
-
-    ItemLevelAccessRow getItemPermissionsForCategory(UUID categoryId, String principalType, UUID principalId);
-
-    List<PropertyAccessRow> getPropertyGrantsForCategory(UUID categoryId, String principalType, UUID principalId);
-
-    List<PropertyAccessRow> getLinkPropertyGrantsForCategory(UUID categoryId, String principalType, UUID principalId);
-
-    List<LinkPerspectiveAccessRow> getLinkPerspectiveGrantsForCategory(UUID categoryId, String principalType, UUID principalId);
-
-    Set<UUID> getTransitionGrantsForCategory(UUID categoryId, String principalType, UUID principalId);
-
-    Set<UUID> getStateMachineStartGrantsForCategory(UUID categoryId, String principalType, UUID principalId);
-
 }

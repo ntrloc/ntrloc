@@ -44,6 +44,9 @@ class DraftNoticesIntegrationTest extends AbstractIntegrationTest {
     private AccessService accessService;
 
     @Autowired
+    private org.ntrloc.graph.TestRoles roles;
+
+    @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
     @Autowired
@@ -158,13 +161,13 @@ class DraftNoticesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void membershipsAndGrants_areNoticesToo() {
+    void membershipsAndRoles_areNoticesToo() {
         UUID user = userService.createUser("Joiner", "joiner-" + UUID.randomUUID() + "@example.com", false).id();
         userService.addMember(user, a);
-        accessService.setPermission("USER_GROUP", b, Permission.itemType(fixture.productTypeId(), "create"), true);
+        roles.creator(fixture.productTypeId()).grantToGroup(b);
 
         assertThat(notices()).extracting(n -> (String) latest(n).get("kind"))
-                .containsExactly("user.created", "membership.added", "grant.granted");
+                .contains("user.created", "membership.added", "role.assigned");
     }
 
     @Test

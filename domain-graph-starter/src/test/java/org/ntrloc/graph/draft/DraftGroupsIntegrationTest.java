@@ -44,6 +44,9 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
     private AccessService accessService;
 
     @Autowired
+    private org.ntrloc.graph.TestRoles roles;
+
+    @Autowired
     private GrantStoreReader liveGrants;
 
     @Autowired
@@ -167,16 +170,6 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
         return new Permission(Permission.ITEM_TYPE, fixture.productTypeId(), null, null, null, "read");
     }
 
-    private void grantInDraft(UUID group, Permission permission) {
-        Map<String, Object> p = new java.util.HashMap<>();
-        p.put("kind", permission.kind());
-        p.put("itemTypeId", permission.itemTypeId());
-        p.put("op", permission.op());
-        asAdmin(webTestClient.put().uri(draft() + "/grants")
-                .bodyValue(Map.of("principal", Map.of("kind", "group", "id", group), "permission", p, "value", true)))
-                .exchange().expectStatus().isNoContent();
-    }
-
     // --- Creating ---
 
     @Test
@@ -197,15 +190,13 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aGrantAndAMemberGivenToADraftGroup_goWithItToLive() {
+    void aMemberGivenToADraftGroup_goesWithItToLive() {
         UUID id = createInDraft(unique("granted"), root);
         var user = freshUser();
-        grantInDraft(id, productRead());
         addMember(id, user.id()).expectStatus().isNoContent();
 
         apply();
 
-        assertThat(liveGrants.getPermissions("USER_GROUP", id)).contains(productRead());
         assertThat(userGroupStore.listUserGroupMembers(id)).extracting(UserStore.UserRow::id).containsExactly(user.id());
     }
 
@@ -303,7 +294,7 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aGroupDeletedInTheDraft_isGoneOnlyThere_andApplyDeletesItWithItsGrants() {
         UUID id = liveGroup(unique("doomed"), root);
-        accessService.setPermission("USER_GROUP", id, productRead(), true);
+        roles.typeVisibleTo(fixture.productTypeId(), "USER_GROUP", id);
 
         delete(id, false).expectStatus().isNoContent();
         assertThat(draftGroupsByName().values()).noneMatch(g -> g.get("id").equals(id.toString()));
@@ -355,27 +346,22 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID id = liveGroup(unique("restored"), root);
         String renamed = unique("restored-renamed");
         rename(id, renamed).expectStatus().isOk();
-        grantInDraft(id, productRead());
         delete(id, false).expectStatus().isNoContent();
-        assertThat(((List<?>) changes().get("grants"))).isEmpty();
 
         asAdmin(webTestClient.post().uri(draft() + "/user-groups/" + id + "/restore")).exchange().expectStatus().isOk();
 
         assertThat(draftGroupsByName()).containsKey(renamed);
-        assertThat(((List<?>) changes().get("grants"))).hasSize(1);
     }
 
     @Test
     void aDraftGroupDeletedAgain_leavesNothingBehind() {
         UUID id = createInDraft(unique("fleeting"), root);
-        grantInDraft(id, productRead());
         addMember(id, freshUser().id()).expectStatus().isNoContent();
 
         delete(id, false).expectStatus().isNoContent();
 
         assertThat(groupChanges()).isEmpty();
         assertThat(((List<?>) changes().get("memberships"))).isEmpty();
-        assertThat(((List<?>) changes().get("grants"))).isEmpty();
         apply();
         assertThat(userGroupStore.findUserGroupById(id)).isEmpty();
     }
@@ -434,7 +420,7 @@ class DraftGroupsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aParticipantJoiningAGroupInTheDraft_getsItsGrantsInTheDraft_only() {
         UUID readers = liveGroup(unique("readers"), root);
-        accessService.setPermission("USER_GROUP", readers, productRead(), true);
+        roles.typeVisibleTo(fixture.productTypeId(), "USER_GROUP", readers);
         var user = freshUser();
         asAdmin(webTestClient.post().uri("/api/drafts/" + draftId + "/participants").bodyValue(Map.of("userId", user.id())))
                 .exchange().expectStatus().isNoContent();

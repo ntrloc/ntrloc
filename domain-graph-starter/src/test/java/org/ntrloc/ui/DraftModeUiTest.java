@@ -79,9 +79,12 @@ class DraftModeUiTest extends AbstractUiIntegrationTest {
         drafts = DraftSwitchPage.of(driver);
     }
 
-    // Grants the group Create on WIDGET_TYPE through its Permission grants tab, in whatever mode the tab is in.
-    private void grantCreate(String groupName) {
-        AccessPage.of(driver).section("Groups").select(groupName).detailTab("Permission grants").toggleTypePill(WIDGET_TYPE, "Create");
+    // Renames the group through its overview, in whatever mode the tab is in. (Grants aren't drafted any
+    // more, docs/ntrloc-roles-plan.md A.4; a group change is what a draft holds.)
+    private void rename(String groupName, String newName) {
+        AccessPage access = AccessPage.of(driver).section("Groups").select(groupName);
+        access.click("Edit").type("Name", newName).click("Save");
+        access.await().until(d -> access.heading().equals(newName));
     }
 
     @Test
@@ -104,19 +107,19 @@ class DraftModeUiTest extends AbstractUiIntegrationTest {
     }
 
     @Test
-    void applyingADraft_putsItsGrantsInLive_andSaysWhatChanged() {
+    void applyingADraft_putsItsChangesInLive_andSaysWhatChanged() {
         UUID group = userGroupStore.createUserGroup("Apply " + tag).id();
         reload();
         drafts.startDraft("Apply " + tag);
-        grantCreate("Apply " + tag);
-        assertThat(grants.getPermissions("USER_GROUP", group)).isEmpty();
+        rename("Apply " + tag, "Applied " + tag);
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Apply " + tag);
 
-        assertThat(drafts.apply()).containsExactly("1 permission changed in live");
+        assertThat(drafts.apply()).containsExactly("1 group change made in live");
         assertThat(drafts.dialogText()).contains("is applied and closed");
         drafts.done();
 
         assertThat(drafts.current()).isEqualTo("Live");
-        assertThat(grants.getPermissions("USER_GROUP", group)).containsExactly(Permission.itemType(widgetTypeId, "create"));
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Applied " + tag);
     }
 
     @Test
@@ -133,67 +136,29 @@ class DraftModeUiTest extends AbstractUiIntegrationTest {
         UUID group = userGroupStore.createUserGroup("Discard " + tag).id();
         reload();
         drafts.startDraft("Discard " + tag);
-        grantCreate("Discard " + tag);
+        rename("Discard " + tag, "Discarded " + tag);
 
         drafts.discard();
 
         assertThat(drafts.current()).isEqualTo("Live");
-        assertThat(grants.getPermissions("USER_GROUP", group)).isEmpty();
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Discard " + tag);
         assertThat(drafts.choices()).containsExactly("Live");
     }
 
     @Test
-    void dotsLeadFromTheSidebarToEachChangedGrant_andGoWhenTheChangeIsUndone() {
+    void dotsLeadFromTheSidebarToEachChangedGroup_andGoWhenTheChangeIsUndone() {
         userGroupStore.createUserGroup("Dotted " + tag);
         reload();
         drafts.startDraft("Dots " + tag);
         AccessPage access = AccessPage.of(driver);
         assertThat(access.modified()).isEmpty();
 
-        grantCreate("Dotted " + tag);
+        rename("Dotted " + tag, "Redotted " + tag);
         access.await().until(d -> !access.modified().isEmpty());
-        assertThat(access.modified()).containsExactlyInAnyOrder(
-                "Access", "Groups", "Dotted " + tag, "Permission grants", WIDGET_TYPE, "pill Create");
+        assertThat(access.modified()).contains("Access", "Groups", "Redotted " + tag);
 
-        grantCreate("Dotted " + tag);
+        rename("Redotted " + tag, "Dotted " + tag);
         access.await().until(d -> access.modified().isEmpty());
-    }
-
-    // The example behind reconciliation (notes §13.3): another admin moves the group in live.
-    @Test
-    void aGroupMovedInLive_marksTheDraftsChange_andApplyWaitsUntilItsReconciled() {
-        UUID oldParent = userGroupStore.createUserGroup("Old parent " + tag).id();
-        UUID newParent = userGroupStore.createUserGroup("New parent " + tag).id();
-        UUID moved = userGroupStore.createUserGroup("Moved " + tag, oldParent).id();
-        reload();
-        drafts.startDraft("Reconcile " + tag);
-        grantCreate("Moved " + tag);
-
-        userGroupStore.setParent(moved, newParent);
-
-        drafts.openReview();
-        assertThat(drafts.dialogText()).contains("Moved " + tag + ": " + WIDGET_TYPE + ": Create granted")
-                .contains("This group has changed in live");
-        drafts.done();
-        AccessPage access = AccessPage.of(driver);
-        access.await().until(d -> access.needingReconciling().contains("pill Create"));
-        assertThat(access.needingReconciling()).containsExactlyInAnyOrder(
-                "DRAFT Reconcile " + tag, "1 change needs reconciling with live before this draft can be applied",
-                "Access", "Groups", "Moved " + tag, "Permission grants", WIDGET_TYPE, "pill Create");
-
-        drafts.openApply();
-        assertThat(drafts.dialogText()).contains("1 change needs reconciling with live");
-        assertThat(drafts.dialogButtonEnabled("Apply")).isFalse();
-        drafts.cancel();
-
-        drafts.openReview().resolveFirst("Keep draft change");
-        access.await().until(d -> drafts.dialogText().contains("Nothing needs reconciling."));
-        drafts.done();
-        assertThat(access.needingReconciling()).isEmpty();
-        assertThat(access.modified()).contains("pill Create");
-
-        assertThat(drafts.apply()).containsExactly("1 permission changed in live");
-        drafts.done();
     }
 
     // The other example behind notices (notes §13.6): nothing changed in the draft, and a group moves in live.

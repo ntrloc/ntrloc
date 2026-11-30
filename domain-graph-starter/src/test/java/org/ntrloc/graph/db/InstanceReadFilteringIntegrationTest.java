@@ -3,6 +3,7 @@ package org.ntrloc.graph.db;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
@@ -35,10 +36,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Slice B: the item/link existence semi-joins wired into RegisterStore's actual query
 // paths (project/projectAcrossTypes, projectOne, and the link query in RegisterStore), driven through
-// EntityReadService exactly the way the real HTTP endpoints do. Every non-admin fixture user is
-// added to the default "everyone" group, which already holds type-level item-type:read on these
-// fixture types (DefaultUserGroupInitializer's default-open-until-narrowed grant) -- so every test
-// here is isolating the *instance*-level category gate specifically, not type-level visibility.
+// EntityReadService exactly the way the real HTTP endpoints do. Every non-admin fixture user can see the
+// fixture types (through roles that read no items) -- so every test here is isolating the
+// *instance*-level category gate specifically, not type-level visibility.
 class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -55,6 +55,12 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GrantStore grantStore;
+
+    @Autowired
+    private TestRoles roles;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.register.RegisterStoreReader registerReader;
 
     @Autowired
     private CategoryStore categoryStore;
@@ -113,13 +119,18 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
         // groupIds is carried directly on the principal, not re-resolved from the DB per check --
         // must match the membership just added above or every type-level (and instance-level
         // group-granted) check below fails as if the user were in no groups at all.
+        // The types are visible to them (through roles that read no items); which items they read is each test's.
+        roles.typeVisibleTo(fixture.productTypeId(), "USER", user.id());
+        roles.typeVisibleTo(fixture.contributorTypeId(), "USER", user.id());
         return TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(everyoneUserGroupId), false);
     }
 
+    // A viewer role over a category on this item.
     private void grantItemRead(UUID itemId, NtrlocPrincipal principal) {
-        var category = categoryStore.createCategory("irf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", fixture.productTypeId());
+        UUID typeId = registerReader.findItemTypeId(itemId).orElseThrow();
+        var category = categoryStore.createCategory("irf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", typeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), ADMIN, "test reason");
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(category.id(), "USER", principal.id()), true, false);
+        roles.viewer(typeId).categories(category.id()).grantToUser(principal.id());
     }
 
     // link:read is anchored to the *source* item's own category via a specific perspective now
@@ -129,8 +140,7 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
     private void grantLinkRead(UUID sourceItemId, UUID perspectiveId, NtrlocPrincipal principal) {
         var category = categoryStore.createCategory("irf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", fixture.productTypeId());
         categoryAssignmentService.addItemCategory(sourceItemId, category.id(), ADMIN, "test reason");
-        UUID grantId = grantStore.ensureCategoryGrant(category.id(), "USER", principal.id());
-        grantStore.grantLinkPerspectiveAccess(grantId, perspectiveId, false, true, false);
+        roles.viewer(fixture.productTypeId()).categories(category.id()).link(perspectiveId, false, false).grantToUser(principal.id());
     }
 
     // --- Collection projection ---

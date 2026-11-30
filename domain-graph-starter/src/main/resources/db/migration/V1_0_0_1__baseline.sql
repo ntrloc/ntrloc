@@ -29,19 +29,13 @@
 -- projection time) computing a human-readable displayLabel for every projected instance. Null means
 -- "no pattern of this type's own" -- inherited from the nearest supertype that defines one,
 -- resolved at projection time (RegisterPartitionManager), not baked in here.
---
--- default_visibility_decided: tracks whether DefaultGroupInitializer has ever made its
--- default-open-read-until-narrowed decision for this type, independent of whether that grant
--- currently exists -- otherwise an admin's explicit revocation of "everyone"'s default read would
--- be silently undone by the next boot-time backfill.
 CREATE TABLE schema_item (
     id                         UUID PRIMARY KEY DEFAULT uuidv7(),
     name                       TEXT NOT NULL UNIQUE,
     description                TEXT,
     supertype_id               UUID REFERENCES schema_item(id),
     abstract                   BOOLEAN NOT NULL DEFAULT FALSE,
-    display_label_pattern      TEXT,
-    default_visibility_decided BOOLEAN NOT NULL DEFAULT FALSE
+    display_label_pattern      TEXT
 );
 
 CREATE TABLE schema_trait (
@@ -363,17 +357,6 @@ CREATE TABLE category_decision_pipeline_watch (
 );
 CREATE INDEX idx_category_decision_pipeline_watch_fact ON category_decision_pipeline_watch(fact_id);
 
--- Type visibility is a direct (principal, item_type, permission) grant, not category-mediated. See
--- docs/ntrloc-security-projections-summary.md "Type Visibility".
-CREATE TABLE authorization_item_type_grant (
-    id             UUID PRIMARY KEY DEFAULT uuidv7(),
-    item_type_id   UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
-    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
-    principal_id   UUID NOT NULL,
-    permission     TEXT NOT NULL CHECK (permission IN ('item-type:read', 'item-type:create')),
-    UNIQUE (item_type_id, principal_type, principal_id, permission)
-);
-
 -- Category Assignment Rules: a rule binds one item type to one deployed DMN decision. The decision's
 -- output declares which category name(s) should apply -- no category_id column here, since a rule isn't
 -- statically restricted to one category; safety for removal comes from ledger provenance at
@@ -384,19 +367,18 @@ CREATE TABLE authorization_item_type_grant (
 -- multiplicity for a given grant: item-level verbs (view/delete the item that carries the category)
 -- are strictly 1:1, so they're flat columns here; properties, link perspectives, link properties,
 -- and transitions are all genuinely one-to-many per grant, so each gets a child table.
--- role_id: the role this grant was compiled from (docs/ntrloc-roles-plan.md A.3); null for a grant made
--- directly, until direct grants are retired (A.4). Its foreign key is added below, after the role tables.
+-- Compiled from roles (docs/ntrloc-roles-plan.md A.3): role_id is the role this grant came from; nothing is
+-- granted directly (A.4). Its foreign key is added below, after the role tables.
 CREATE TABLE category_grant (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
-    role_id         UUID,
+    role_id         UUID NOT NULL,
     category_id     UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
     principal_type  TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
     principal_id    UUID NOT NULL,
     item_can_read   BOOLEAN NOT NULL DEFAULT FALSE,
     item_can_delete BOOLEAN NOT NULL DEFAULT FALSE,
-    UNIQUE NULLS NOT DISTINCT (role_id, category_id, principal_type, principal_id)
+    UNIQUE (role_id, category_id, principal_type, principal_id)
 );
-CREATE INDEX category_grant_role_idx ON category_grant (role_id) WHERE role_id IS NOT NULL;
 
 -- Only leaf properties are ever grantable (property groups have no table a grant could reference).
 -- For a binary property, read is equivalent to download -- if a principal can read the property
@@ -972,35 +954,6 @@ CREATE TABLE draft_participant (
 );
 
 CREATE INDEX draft_participant_user_idx ON draft_participant (user_id);
-
--- A draft's grants (docs/ntrloc-system-model-notes.md §7.2.1): one row per permission the draft changed,
--- with the value it sets and live's value when it was set (its base). Everything else reads from live.
--- The target columns name different tables depending on the area, so they have no foreign keys; an
--- override whose target live has since deleted is left behind and dropped on apply.
-
-CREATE TABLE draft_grant_override (
-    draft_id       UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
-    principal_id   UUID NOT NULL,
-    kind           TEXT NOT NULL CHECK (kind IN ('itemType', 'category')),
-    item_type_id   UUID,
-    category_id      UUID,
-    area           TEXT,
-    target_id      UUID,
-    op             TEXT,
-    value          BOOLEAN NOT NULL,
-    base_value     BOOLEAN NOT NULL,
-    -- What the override's effect depends on in live, as it was when last written or reconciled
-    -- (GrantDependencies; docs/ntrloc-system-model-notes.md §13.3): user and group revisions, and
-    -- whether live gave the permission through the principal's groups.
-    depends_on     JSONB NOT NULL,
-    CHECK (value <> base_value)
-);
-
--- One override per draft, principal and permission. NULLS NOT DISTINCT: most permissions leave some of
--- the descriptor's columns empty.
-CREATE UNIQUE INDEX draft_grant_override_permission_idx ON draft_grant_override
-    (draft_id, principal_type, principal_id, kind, item_type_id, category_id, area, target_id, op) NULLS NOT DISTINCT;
 
 -- A draft's group changes (docs/ntrloc-drafts-plan.md step 2.4): one row per group the draft touches.
 -- created: the draft makes the group (its id is kept on apply), with its name and parent; deleted: the

@@ -1,6 +1,6 @@
 package org.ntrloc.graph.draft;
 
-import org.ntrloc.graph.db.partition.authorization.AccessAdminController.UserGroupMembershipView;
+import org.ntrloc.graph.db.partition.security.UserAdminController.UserGroupMembershipView;
 import org.ntrloc.graph.db.partition.security.UserGroupAdminController.AddMemberRequest;
 import org.ntrloc.graph.db.partition.security.UserGroupAdminController.CreateUserGroupRequest;
 import org.ntrloc.graph.db.partition.security.UserGroupAdminController.MemberView;

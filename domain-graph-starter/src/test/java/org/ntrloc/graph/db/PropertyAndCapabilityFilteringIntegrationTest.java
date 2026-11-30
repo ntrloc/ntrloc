@@ -3,11 +3,11 @@ package org.ntrloc.graph.db;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
 import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
@@ -46,16 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Slice C: mode-2 (field/capability-affecting) permission resolution -- property:read/write and
-// link_property:read/write filtering, plus item:delete/link:delete capability flags. Every
-// non-admin fixture user is added to "everyone" (type-level read via DefaultUserGroupInitializer's
-// default-open grant) and separately granted item:read/link:read on the specific instance under
-// test, so each test isolates the property/capability gate specifically -- the mode-1 existence
-// gate is a prerequisite, already covered by InstanceReadFilteringIntegrationTest.
+// link_property:read/write filtering, plus item:delete/link:delete capability flags. Access comes only
+// from roles (docs/ntrloc-roles-plan.md A.4): each test gives its fixture user a viewer or editor role
+// over a category put on the item under test, so it isolates the property/capability gate specifically
+// -- the mode-1 existence gate is covered by InstanceReadFilteringIntegrationTest.
 //
-// link:read/delete/link_property:* are all anchored to the *source* item's own category now (categories
-// only ever apply to items, never links -- see docs/ntrloc-marker-admin-ui-design-notes.md), so
-// every link-related test below grants through a category on productId (the source), not a category on
-// the link itself.
+// Link grants are anchored to the *source* item's own category (categories only ever apply to items,
+// never links), so every link-related test below covers the link list in a role on the product.
 class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -71,7 +68,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     private ManualCategoryAssignmentService categoryAssignmentService;
 
     @Autowired
-    private GrantStore grantStore;
+    private TestRoles roles;
 
     @Autowired
     private CategoryStore categoryStore;
@@ -135,14 +132,31 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         return TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(everyoneUserGroupId), false);
     }
 
-    private CategoryRow categoryOnItem(UUID itemId) {
-        var category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", fixture.productTypeId());
+    private UUID categoryOnItem(UUID itemId, UUID itemTypeId) {
+        CategoryRow category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", itemTypeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), ADMIN, "test reason");
-        return category;
+        return category.id();
     }
 
-    private UUID grantId(UUID categoryId, NtrlocPrincipal principal) {
-        return grantStore.ensureCategoryGrant(categoryId, "USER", principal.id());
+    private UUID onProduct(UUID productId) {
+        return categoryOnItem(productId, fixture.productTypeId());
+    }
+
+    private UUID onContributor(UUID contributorId) {
+        return categoryOnItem(contributorId, fixture.contributorTypeId());
+    }
+
+    private TestRoles.Builder productViewer(UUID productId) {
+        return roles.viewer(fixture.productTypeId()).categories(onProduct(productId));
+    }
+
+    private TestRoles.Builder productEditor(UUID productId) {
+        return roles.editor(fixture.productTypeId()).categories(onProduct(productId));
+    }
+
+    // The contributor at the far end of a link is readable, with none of its properties.
+    private void contributorReadable(UUID contributorId, NtrlocPrincipal principal) {
+        roles.viewer(fixture.contributorTypeId()).categories(onContributor(contributorId)).grantToUser(principal.id());
     }
 
     // --- Item property read filtering ---
@@ -153,10 +167,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void displayLabel_usesAReadablePropertyThatWasNotRequested() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.colorPropertyId(), true, false);
+        productViewer(productId).properties(fixture.namePropertyId(), fixture.colorPropertyId()).grantToUser(principal.id());
 
         var item = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, List.of("color"), false, false),
                 "http://binary", principal).orElseThrow();
@@ -169,10 +180,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void displayLabel_neverRevealsAnUnreadableProperty() {
         UUID productId = createProduct("Secret Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.colorPropertyId(), true, false);
-        // name -- the property the label pattern reads -- deliberately not granted
+        productViewer(productId).properties(fixture.colorPropertyId()).grantToUser(principal.id());
+        // name -- the property the label pattern reads -- deliberately not covered
 
         var requestingAll = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false),
                 "http://binary", principal).orElseThrow();
@@ -187,9 +196,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void propertyWithNoReadGrant_isAbsentFromResponse() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), true, false);
+        productViewer(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
         // color deliberately not granted
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
@@ -202,9 +209,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void propertyGrantedViaOneOfSeveralCategories_isPresent_unionSemantics() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        grantStore.setItemPermissions(grantId(categoryOnItem(productId).id(), principal), true, false);
-        grantStore.grantPropertyAccess(grantId(categoryOnItem(productId).id(), principal), fixture.namePropertyId(), true, false);
-        grantStore.grantPropertyAccess(grantId(categoryOnItem(productId).id(), principal), fixture.colorPropertyId(), true, false);
+        productViewer(productId).grantToUser(principal.id());
+        productViewer(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
+        productViewer(productId).properties(fixture.colorPropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -212,15 +219,11 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     }
 
     @Test
-    void propertyWithWriteGrantOnly_isReadable_becauseWriteImpliesRead() {
+    void propertyAnEditorWrites_isReadable_becauseEditingImpliesReading() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), false, true);
-        // Write grant but no explicit read grant for "name" -- a write grant implies read (editing a
-        // value you can't see back is not a coherent capability; the admin UI already shows read as
-        // "implied by write").
+        productEditor(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
+        // An editor role reads what it edits (docs/ntrloc-conformance-discussion-notes.md §39).
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -243,9 +246,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void editListReflectsPropertyWriteGrants() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), false, true);
+        productEditor(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -257,8 +258,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void deleteCapabilityReflectsItemDeleteGrant() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, true);
+        productEditor(productId).deletes().grantToUser(principal.id());
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -286,10 +286,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void editTreeCollapsesFullyGrantedNestedObjectToWildcard() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.dimensionsWidthPropertyId(), false, true);
-        grantStore.grantPropertyAccess(grantId, fixture.dimensionsHeightPropertyId(), false, true);
+        productEditor(productId).properties(fixture.dimensionsWidthPropertyId(), fixture.dimensionsHeightPropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -303,10 +300,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void editTreeNamesPartiallyGrantedNestedObjectScalars() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.dimensionsWidthPropertyId(), false, true);
-        // Deliberately no grant on dimensions.height.
+        productEditor(productId).properties(fixture.dimensionsWidthPropertyId()).grantToUser(principal.id());
+        // Deliberately not covering dimensions.height.
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -323,9 +318,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void createLinksCapability_governedByLinkPerspectiveCreateGrant() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), true, false, false); // link:create only
+        productEditor(productId).link(fixture.productPerspectiveId(), true, false).grantToUser(principal.id());
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -336,9 +329,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void createLinksCapability_absentWithoutCreateGrant() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false); // link:read only, no create
+        productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id()); // reads links, adds none
 
         var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -358,11 +349,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false);
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
-        // Deliberately no property:read grant for the contributor's own "name" property.
+        productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id());
+        contributorReadable(contributorId, principal);
+        // Deliberately not covering the contributor's own "name" property.
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -378,12 +367,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false);
-        UUID contributorGrantId = grantId(categoryOnItem(contributorId).id(), principal);
-        grantStore.setItemPermissions(contributorGrantId, true, false);
-        grantStore.grantPropertyAccess(contributorGrantId, fixture.contributorNamePropertyId(), true, false);
+        productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id());
+        roles.viewer(fixture.contributorTypeId()).categories(onContributor(contributorId)).properties(fixture.contributorNamePropertyId())
+                .grantToUser(principal.id());
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -399,11 +385,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false);
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
-        // Deliberately no link_property:read grant for "role".
+        productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id());
+        contributorReadable(contributorId, principal);
+        // Deliberately not covering the link property "role".
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -419,11 +403,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false);
-        grantStore.grantLinkPropertyAccess(sourceGrantId, fixture.rolePropertyId(), true, false);
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
+        productViewer(productId).link(fixture.productPerspectiveId(), false, false, fixture.rolePropertyId()).grantToUser(principal.id());
+        contributorReadable(contributorId, principal);
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -439,10 +420,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, true); // item:read + item:delete on the product itself
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, true); // link:read + link:delete
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false); // target item:read only
+        productEditor(productId).deletes().link(fixture.productPerspectiveId(), false, true).grantToUser(principal.id()); // removes links
+        contributorReadable(contributorId, principal); // the far item: read only
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -465,11 +444,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        grantStore.grantLinkPerspectiveAccess(sourceGrantId, fixture.productPerspectiveId(), false, true, false);
-        grantStore.grantLinkPropertyAccess(sourceGrantId, fixture.rolePropertyId(), false, true);
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
+        productEditor(productId).link(fixture.productPerspectiveId(), false, false, fixture.rolePropertyId()).grantToUser(principal.id());
+        contributorReadable(contributorId, principal);
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -486,9 +462,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     //
     // Distinct from the per-item property:read filtering above -- a collection query has no single
     // item in play yet, so this asks the coarser "could this principal ever read this property via
-    // *any* category they hold at all," independent of which item. newUserInEveryoneUserGroup's own
-    // user has item-type:read (type-level, unaffected) but zero property grants of any kind, so it
-    // isolates this check cleanly.
+    // *any* category they hold at all," independent of which item. Where a test gives its user no other
+    // role, it makes the type visible (typeVisibleTo) and covers no property, so it isolates this check.
 
     @Test
     void collectionProjection_sortingOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {
@@ -499,8 +474,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         // "color" at all, to actually exercise the sort-field check rather than trivially returning
         // empty before it runs.
         UUID productId = createProduct("Widget", "red");
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
+        productViewer(productId).grantToUser(principal.id());
 
         assertThatThrownBy(() -> entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", "color", "ASC"), "http://binary", principal))
@@ -511,6 +485,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     @Test
     void collectionProjection_filteringOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {
         var principal = newUserInEveryoneUserGroup();
+        roles.typeVisibleTo(fixture.productTypeId(), "USER", principal.id());
 
         assertThatThrownBy(() -> entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", null, null, new PropertyExistencePredicate("color")),
@@ -523,9 +498,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void collectionProjection_sortingOnAPropertyGrantedViaAnyCategory_succeeds() {
         var principal = newUserInEveryoneUserGroup();
         UUID productId = createProduct("Widget", "red");
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.colorPropertyId(), true, false);
+        productViewer(productId).properties(fixture.colorPropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", "color", "ASC"), "http://binary", principal);
@@ -536,6 +509,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     @Test
     void collectionProjection_filteringOnAPropertyValueNotReadableByAnyCategory_throwsIllegalArgumentException() {
         var principal = newUserInEveryoneUserGroup();
+        roles.typeVisibleTo(fixture.productTypeId(), "USER", principal.id());
 
         assertThatThrownBy(() -> entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", null, null,
@@ -554,9 +528,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void itemProjection_explicitlyRequestedUnreadableProperty_isLeftOut() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), true, false);
+        productViewer(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
         // color deliberately not granted, but explicitly requested below.
 
         var item = entityReadService.project(
@@ -572,13 +544,8 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID granted = createProduct("Granted-" + suffix, "red");
         UUID notGranted = createProduct("NotGranted-" + suffix, "blue");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantedGrant = grantId(categoryOnItem(granted).id(), principal);
-        grantStore.setItemPermissions(grantedGrant, true, false);
-        grantStore.grantPropertyAccess(grantedGrant, fixture.namePropertyId(), true, false);
-        grantStore.grantPropertyAccess(grantedGrant, fixture.colorPropertyId(), true, false);
-        UUID notGrantedGrant = grantId(categoryOnItem(notGranted).id(), principal);
-        grantStore.setItemPermissions(notGrantedGrant, true, false);
-        grantStore.grantPropertyAccess(notGrantedGrant, fixture.namePropertyId(), true, false);
+        productViewer(granted).properties(fixture.namePropertyId(), fixture.colorPropertyId()).grantToUser(principal.id());
+        productViewer(notGranted).properties(fixture.namePropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null,
@@ -598,9 +565,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void itemProjection_explicitlyRequestedOnlyReadableProperties_succeeds() {
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), true, false);
+        productViewer(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, null, List.of("name"), true, false),
@@ -621,11 +586,10 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID contributorId = createContributor();
         createLink(productId, contributorId, "author");
         var principal = newUserInEveryoneUserGroup();
-        UUID sourceGrantId = grantId(categoryOnItem(productId).id(), principal);
-        grantStore.setItemPermissions(sourceGrantId, true, false);
-        // The target is readable, so only the missing link:read grant can hide the link.
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
-        // Deliberately no grantLinkPerspectiveAccess call, but "products" is explicitly named below.
+        productViewer(productId).grantToUser(principal.id());
+        // The target is readable, so only the uncovered link list can hide the link.
+        contributorReadable(contributorId, principal);
+        // Deliberately no link list in the role, but "products" is explicitly named below.
 
         var item = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -643,14 +607,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         createLink(granted, contributorId, "author");
         createLink(notGranted, contributorId, "editor");
         var principal = newUserInEveryoneUserGroup();
-        UUID grantedGrant = grantId(categoryOnItem(granted).id(), principal);
-        grantStore.setItemPermissions(grantedGrant, true, false);
-        grantStore.grantPropertyAccess(grantedGrant, fixture.namePropertyId(), true, false);
-        grantStore.grantLinkPerspectiveAccess(grantedGrant, fixture.productPerspectiveId(), false, true, false);
-        UUID notGrantedGrant = grantId(categoryOnItem(notGranted).id(), principal);
-        grantStore.setItemPermissions(notGrantedGrant, true, false);
-        grantStore.grantPropertyAccess(notGrantedGrant, fixture.namePropertyId(), true, false);
-        grantStore.setItemPermissions(grantId(categoryOnItem(contributorId).id(), principal), true, false);
+        productViewer(granted).properties(fixture.namePropertyId()).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id());
+        productViewer(notGranted).properties(fixture.namePropertyId()).grantToUser(principal.id());
+        contributorReadable(contributorId, principal);
 
         var result = entityReadService.project(
                 new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null,
@@ -681,12 +640,15 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         return typeName;
     }
 
+    private UUID typeId(String typeName) {
+        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+    }
+
     @Test
     void collectionProjection_facetFilterOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {
         String typeName = createFacetableItemType();
         var principal = newUserInEveryoneUserGroup();
-        // item-type:read comes from the default group's own auto-grant (DefaultUserGroupInitializer.
-        // onItemTypeCreated); no property grant for "active" at all.
+        roles.typeVisibleTo(typeId(typeName), "USER", principal.id()); // the type, and no property of it
 
         assertThatThrownBy(() -> entityReadService.project(
                 new CollectionProjectionSpec(typeName, null, null, null, null, null,
@@ -700,6 +662,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void collectionProjection_explicitlyRequestedFacetOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {
         String typeName = createFacetableItemType();
         var principal = newUserInEveryoneUserGroup();
+        roles.typeVisibleTo(typeId(typeName), "USER", principal.id());
 
         assertThatThrownBy(() -> entityReadService.project(
                 new CollectionProjectionSpec(typeName, null, null, null, null, List.of("active"), null, null, null, null),
@@ -715,6 +678,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void collectionProjection_autoPopulatedFacetsSilentlyExcludeAnUnreadableProperty() {
         String typeName = createFacetableItemType();
         var principal = newUserInEveryoneUserGroup();
+        roles.typeVisibleTo(typeId(typeName), "USER", principal.id());
 
         var result = entityReadService.project(
                 new CollectionProjectionSpec(typeName, null, null, null, null, List.of(), null, null, null, null),
@@ -739,9 +703,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
                 .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
         coordinator.prepare(List.of(new ItemCreateEntry(itemId, typeId, Map.of(activePropertyId, true), Map.of(), Set.of())), txn, ADMIN.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
-        UUID grantId = grantId(categoryOnItem(itemId).id(), principal);
-        grantStore.setItemPermissions(grantId, true, false);
-        grantStore.grantPropertyAccess(grantId, activePropertyId, true, false);
+        roles.viewer(typeId).categories(categoryOnItem(itemId, typeId)).properties(activePropertyId).grantToUser(principal.id());
 
         var result = entityReadService.project(
                 new CollectionProjectionSpec(typeName, null, null, null, null, List.of("active"), null, null, null, null),

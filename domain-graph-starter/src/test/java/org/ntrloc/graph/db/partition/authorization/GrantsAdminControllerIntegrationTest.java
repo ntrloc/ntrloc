@@ -16,8 +16,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The grants API: a principal's own permissions, read as a list and set one at a time. Each test works on
-// a fresh group so nothing it grants can reach another test.
+// The grants API, read-only: a principal's own permissions, as compiled from the roles it holds
+// (docs/ntrloc-roles-plan.md A.4). Each test works on a fresh group so nothing it grants can reach another.
 class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -33,6 +33,9 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private AccessService accessService;
+
+    @Autowired
+    private org.ntrloc.graph.TestRoles roles;
 
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
@@ -74,54 +77,14 @@ class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void settingOneOp_leavesTheOtherOpsOnTheSameGrantAlone() {
+    void permissions_listWhatTheGroupsRolesCompileTo_andCantBeSetHere() {
         UUID group = newGroup();
         UUID category = newCategory();
-        UUID name = fixture.namePropertyId();
+        roles.viewer(fixture.productTypeId()).categories(category).properties(fixture.namePropertyId()).grantToGroup(group);
 
-        put(group, categoryPermission(category, "property", name, "read"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "property", name, "write"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "property", name, "read"), false).expectStatus().isNoContent();
-
-        assertThat(permissionsOf(group))
-                .extracting(p -> p.get("area") + "/" + p.get("op"))
-                .containsExactly("property/write");
-    }
-
-    @Test
-    void permissions_listItemTypeAndCategoryGrants_inTheShapeTheyAreSet() {
-        UUID group = newGroup();
-        UUID category = newCategory();
-        put(group, Map.of("kind", "itemType", "itemTypeId", fixture.productTypeId(), "op", "create"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "item", null, "read"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "perspective", fixture.productPerspectiveId(), "delete"), true).expectStatus().isNoContent();
-
-        assertThat(permissionsOf(group))
-                .extracting(p -> p.get("kind") + "/" + p.get("area") + "/" + p.get("op"))
-                .containsExactlyInAnyOrder("itemType/null/create", "category/item/read", "category/perspective/delete");
-    }
-
-    @Test
-    void settingWhatIsAlreadySet_changesNothing() {
-        UUID group = newGroup();
-        UUID category = newCategory();
-
-        put(group, categoryPermission(category, "item", null, "delete"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "item", null, "delete"), true).expectStatus().isNoContent();
-        put(group, categoryPermission(category, "item", null, "read"), false).expectStatus().isNoContent();
-
-        assertThat(permissionsOf(group)).extracting(p -> p.get("op")).containsExactly("delete");
-    }
-
-    @Test
-    void aPermissionThatDoesNotFitItsArea_isABadRequest() {
-        put(newGroup(), categoryPermission(newCategory(), "item", fixture.namePropertyId(), "read"), true).expectStatus().isBadRequest();
-        put(newGroup(), categoryPermission(newCategory(), "transition", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
-    }
-
-    @Test
-    void aPermissionNamingSomethingThatDoesNotExist_isABadRequest() {
-        put(newGroup(), categoryPermission(newCategory(), "property", UUID.randomUUID(), "read"), true).expectStatus().isBadRequest();
+        assertThat(permissionsOf(group)).extracting(p -> p.get("kind") + " " + p.get("area") + " " + p.get("op"))
+                .contains("itemType null read", "category item read", "category property read");
+        put(group, categoryPermission(category, "item", null, "delete"), true).expectStatus().isEqualTo(405);
     }
 
     @Test

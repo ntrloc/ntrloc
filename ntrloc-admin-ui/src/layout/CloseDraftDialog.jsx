@@ -9,7 +9,6 @@ import './CloseDraftDialog.css'
 const OUTCOMES = [
   ['groups', 'group change', 'group changes', { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }],
   ['memberships', 'membership change', 'membership changes', { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }],
-  ['grants', 'permission', 'permissions', { APPLIED: 'changed in live', ALREADY_LIVE: 'already in live' }],
 ]
 
 function outcomeLines(applied) {

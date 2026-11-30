@@ -1,15 +1,12 @@
 package org.ntrloc.graph.db.partition.authorization;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import jakarta.annotation.PostConstruct;
-import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -28,15 +25,10 @@ public class DefaultUserGroupInitializer {
     public static final String DEFAULT_GROUP_NAME = "everyone";
     private final UserGroupStore userGroupStore;
     private final UserService userService;
-    private final AccessService accessService;
-    private final JdbcClient jdbcClient;
 
-    public DefaultUserGroupInitializer(UserGroupStore userGroupStore, UserService userService, AccessService accessService,
-                                    JdbcClient jdbcClient) {
+    public DefaultUserGroupInitializer(UserGroupStore userGroupStore, UserService userService) {
         this.userGroupStore = userGroupStore;
         this.userService = userService;
-        this.accessService = accessService;
-        this.jdbcClient = jdbcClient;
     }
 
     @PostConstruct
@@ -51,21 +43,7 @@ public class DefaultUserGroupInitializer {
         var group = userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).orElseThrow();
         ChangeLog.withSource("startup", () -> {
             userService.addEveryUser(group.id());
-            grantReadForUncoveredItemTypes(group.id());
         });
-    }
-
-    @EventListener
-    public void onItemTypeCreated(SchemaChangeEvent.ItemTypeCreated event) {
-        var group = userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).orElseThrow();
-        grantReadForItemType(event.itemTypeId(), group.id());
-    }
-
-    @EventListener
-    public void onLinkTypeCreated(SchemaChangeEvent.LinkTypeCreated event) {
-        // Link types have no independent type-visibility grant of their own -- visible iff both
-        // participant item types are visible (see docs/ntrloc-security-projections-summary.md
-        // "Type Visibility"). Nothing to do here; hook stays for parity with onItemTypeCreated.
     }
 
     public UUID getDefaultUserGroupId() {
@@ -81,21 +59,5 @@ public class DefaultUserGroupInitializer {
     // bean's constructor), so getDefaultUserGroupId() below never races the group's own creation.
     public void addUserToDefaultUserGroup(UUID userId) {
         userService.addMember(userId, getDefaultUserGroupId());
-    }
-
-    // "Uncovered" means no default-visibility decision has ever been made for this type -- not
-    // "has no grant right now". An admin's explicit revocation must survive this backfill running
-    // again on a later restart; see the migration comment on schema_item.default_visibility_decided.
-    private void grantReadForUncoveredItemTypes(UUID groupId) {
-        jdbcClient.sql("SELECT id FROM schema_item WHERE NOT default_visibility_decided")
-                .query((rs, _) -> rs.getObject("id", UUID.class))
-                .list()
-                .forEach(itemTypeId -> grantReadForItemType(itemTypeId, groupId));
-    }
-
-    private void grantReadForItemType(UUID itemTypeId, UUID groupId) {
-        accessService.grantItemType(itemTypeId, "USER_GROUP", groupId, GrantStoreReader.ITEM_TYPE_READ);
-        jdbcClient.sql("UPDATE schema_item SET default_visibility_decided = TRUE WHERE id = :itemTypeId")
-                .param("itemTypeId", itemTypeId).update();
     }
 }

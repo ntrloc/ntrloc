@@ -89,9 +89,6 @@ class DraftModeIntegrationTest extends AbstractIntegrationTest {
     void anInvitedNonAdmin_stillCantUseTheAdminApi() {
         get("/api/drafts/" + draftId + "/admin/grants/targets", INVITED).expectStatus().isForbidden();
         UUID viewers = userGroupStore.findUserGroupByName("viewers").orElseThrow().id();
-        webTestClient.put().uri("/api/drafts/" + draftId + "/admin/grants").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(INVITED))
-                .bodyValue(Map.of("principal", Map.of("kind", "group", "id", viewers),
-                        "permission", Map.of("kind", "itemType", "itemTypeId", UUID.randomUUID(), "op", "read"), "value", true))
-                .exchange().expectStatus().isForbidden();
+        get("/api/drafts/" + draftId + "/admin/grants?principal=group:" + viewers, INVITED).expectStatus().isForbidden();
     }
 }

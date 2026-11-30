@@ -37,7 +37,7 @@ import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.SUPPLIERS;
 //
 //   mvn -pl domain-graph-starter test -Dbenchmarks -DskipUiTests -Dfrontend.skip=true
 //
-// It seeds a dataset through the HTTP APIs (ProjectionBenchmarkDataset), times each projection
+// It seeds a dataset through the HTTP APIs (ProjectionBenchmarkDataset), analyzes it, times each projection
 // scenario as an admin and as a non-admin who can see a quarter of the data, saves the results
 // (BenchmarkResults) and compares them with an earlier run. Options, as -D properties:
 //
@@ -63,6 +63,9 @@ class ProjectionBenchmark {
     private JsonMapper json;
 
     @Autowired
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    @Autowired
     private UserStore userStore;
 
     @Autowired
@@ -81,6 +84,10 @@ class ProjectionBenchmark {
         System.out.printf("%nSeeding %d products, %d parts, %d suppliers...%n", size.products(), size.parts(), size.suppliers());
         Seeded seeded = new ProjectionBenchmarkDataset(http, adminToken).seed(size);
         System.out.printf("Seeded in %.1f s%n", seeded.seedMillis() / 1000.0);
+        // Fresh planner statistics, as autovacuum would have them in a running system: timing right after a bulk
+        // load measures whatever plan stale statistics happen to produce (seen 2026-11-30: a 7x swing from a
+        // change in the data's shape alone).
+        jdbc.sql("ANALYZE").update();
 
         int warmup = intProperty("benchmarks.warmup", 10);
         int iterations = intProperty("benchmarks.iterations", 40);

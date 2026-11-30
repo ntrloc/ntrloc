@@ -141,7 +141,3 @@ export function fetchPermissions(draftId, principals) {
   const query = principals.map((p) => `principal=${p.kind}:${p.id}`).join('&')
   return get(`${grantsAddress(draftId)}?${query}`, 'fetch grants')
 }
-
-export function setPermission(draftId, principal, permission, value) {
-  return request('PUT', grantsAddress(draftId), 'change the grant', { principal, permission, value })
-}

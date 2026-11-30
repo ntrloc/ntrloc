@@ -17,7 +17,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.time.OffsetDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,9 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Reading live's items and schema inside a draft, with the user's draft grants: what a grant drafted
-// for a user changes is what they see in the draft, and only there. Each test has a fresh user, so
-// nothing granted reaches another test.
+// Reading live's items and schema inside a draft, with the user's groups as the draft has them: joining a
+// group in the draft gives the user what that group's roles give, in the draft only (grants themselves
+// aren't drafted, docs/ntrloc-roles-plan.md A.4). Each test has a fresh user and group, so nothing granted
+// reaches another test.
 class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -41,6 +41,12 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private AccessService accessService;
+
+    @Autowired
+    private org.ntrloc.graph.TestRoles roles;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.security.repository.UserGroupStore userGroupStore;
 
     @Autowired
     private ManualCategoryAssignmentService categoryAssignmentService;
@@ -108,22 +114,17 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
         return "/api/drafts/" + draftId;
     }
 
-    // Product read, and item read through the category, for the user -- in the draft only.
-    private void draftTheUserReadingMarkedProducts() {
-        grantInDraft(Map.of("kind", "itemType", "itemTypeId", fixture.productTypeId(), "op", "read"));
-        var itemRead = new HashMap<String, Object>();
-        itemRead.put("kind", "category");
-        itemRead.put("categoryId", category);
-        itemRead.put("area", "item");
-        itemRead.put("targetId", null);
-        itemRead.put("op", "read");
-        grantInDraft(itemRead);
+    // A live group holding the given role joins the user in the draft only.
+    private void joinInDraft(java.util.function.Consumer<UUID> giveRoleTo) {
+        UUID group = userGroupStore.createUserGroup("draft-preview-" + UUID.randomUUID()).id();
+        giveRoleTo.accept(group);
+        webTestClient.post().uri(draft() + "/admin/user-groups/" + group + "/members").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("userId", user.id())).exchange().expectStatus().isNoContent();
     }
 
-    private void grantInDraft(Map<String, Object> permission) {
-        webTestClient.put().uri(draft() + "/admin/grants").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("principal", Map.of("kind", "user", "id", user.id()), "permission", permission, "value", true))
-                .exchange().expectStatus().isNoContent();
+    // Item read through the category (and so the type), for the user -- in the draft only.
+    private void draftTheUserReadingMarkedProducts() {
+        joinInDraft(group -> roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(group));
     }
 
     @SuppressWarnings("unchecked")
@@ -157,15 +158,15 @@ class DraftPreviewIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aTypeReadDraftedForTheUser_isInTheDraftsSchema_andNotLives() {
-        grantInDraft(Map.of("kind", "itemType", "itemTypeId", fixture.productTypeId(), "op", "read"));
+    void aTypeTheUserSeesThroughADraftGroup_isInTheDraftsSchema_andNotLives() {
+        joinInDraft(group -> roles.typeVisibleTo(fixture.productTypeId(), "USER_GROUP", group));
 
         assertThat(schemaItemTypes(draft())).contains(PRODUCT);
         assertThat(schemaItemTypes(live())).doesNotContain(PRODUCT);
     }
 
     @Test
-    void itemReadDraftedForTheUser_showsTheMarkedItemInTheDraft_only() {
+    void itemReadThroughADraftGroup_showsTheMarkedItemInTheDraft_only() {
         draftTheUserReadingMarkedProducts();
 
         assertThat(productIds(draft())).contains(markedItem.toString()).doesNotContain(unmarkedItem.toString());

@@ -20,6 +20,12 @@ public class DraftNoticeStore {
         this.jdbcClient = jdbcClient;
     }
 
+    /** False when the draft isn't open; otherwise applying or discarding it waits for the caller's transaction. */
+    public boolean holdOpen(UUID draftId) {
+        return jdbcClient.sql("SELECT 1 FROM draft WHERE id = :draftId AND status = 'OPEN' FOR SHARE")
+                .param("draftId", draftId).query((rs, _) -> 1).optional().isPresent();
+    }
+
     public List<DraftNotice> open(UUID draftId, long since) {
         return jdbcClient.sql("SELECT DISTINCT ON (l.element_key) " + ChangeEntries.ENTRY_COLUMNS + ","
                         + " COUNT(*) OVER (PARTITION BY l.element_key) AS changes"

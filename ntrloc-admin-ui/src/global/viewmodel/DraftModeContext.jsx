@@ -24,7 +24,8 @@ function loadChanges(draftId, latestRequest, setChanges) {
   const request = ++latestRequest.current
   fetchDraftChanges(draftId)
     .then(({ groups, memberships, grants, notices }) => {
-      if (request === latestRequest.current) setChanges({ draftId, groups, memberships, grants, notices })
+      // Grants aren't drafted any more (docs/ntrloc-roles-plan.md A.4): no grant changes come back.
+      if (request === latestRequest.current) setChanges({ draftId, groups, memberships, grants: grants ?? [], notices })
     })
     .catch(() => {})
 }

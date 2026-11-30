@@ -1,13 +1,13 @@
 package org.ntrloc.graph.db.partition.authorization;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
+import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.Map;
@@ -16,16 +16,23 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// GrantStore answers grant lookups from an in-memory GrantsView it rebuilds after every grant write. Each
-// test writes a grant and reads it back in the same method, proving a lookup is never stale relative to a
-// write that just happened -- the property the rest of the category/permission suite depends on.
+// GrantStore answers grant lookups from an in-memory GrantsView, rebuilt after every change to the grants
+// compiled from roles. Each test changes a role or its holders and reads the result in the same method,
+// proving a lookup is never stale relative to a change that just happened -- the property the rest of the
+// category/permission suite depends on.
 class GrantStoreLookupIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private GrantStore grantStore;
+    private GrantStoreReader grants;
 
     @Autowired
-    private CategoryStore categoryStore;
+    private TestRoles roles;
+
+    @Autowired
+    private RoleService roleService;
+
+    @Autowired
+    private AccessService accessService;
 
     @Autowired
     private UserStore userStore;
@@ -36,117 +43,106 @@ class GrantStoreLookupIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
-    private UUID createCategory() {
-        return categoryStore.createCategory("acm-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
+    private UUID category() {
+        return roles.category(fixture.productTypeId());
+    }
+
+    private UUID user() {
+        return userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false).id();
     }
 
     @Test
-    void getGrantedItemReadCategoryIds_returnsCategoriesGrantedDirectlyAndViaUserGroup() {
-        UUID directCategory = createCategory();
-        UUID groupCategory = createCategory();
-        UUID ungrantedCategory = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        var group = userGroupStore.createUserGroup("acm-" + UUID.randomUUID());
+    void itemReadCategories_comeFromTheUsersRolesAndTheirGroups() {
+        UUID direct = category();
+        UUID viaGroup = category();
+        UUID uncovered = category();
+        UUID user = user();
+        UUID group = userGroupStore.createUserGroup("acm-" + UUID.randomUUID()).id();
 
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(directCategory, "USER", user.id()), true, false);
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(groupCategory, "USER_GROUP", group.id()), true, false);
+        roles.viewer(fixture.productTypeId()).categories(direct).grantToUser(user);
+        roles.viewer(fixture.productTypeId()).categories(viaGroup).grantToGroup(group);
 
-        Set<UUID> granted = grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of(group.id()));
-
-        assertThat(granted).contains(directCategory, groupCategory);
-        assertThat(granted).doesNotContain(ungrantedCategory);
+        Set<UUID> granted = grants.getGrantedItemReadCategoryIds(user, Set.of(group));
+        assertThat(granted).contains(direct, viaGroup).doesNotContain(uncovered);
     }
 
     @Test
-    void getPropertyReadGrantsByCategory_scopesToSpecificProperties() {
-        UUID category = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        UUID grantId = grantStore.ensureCategoryGrant(category, "USER", user.id());
+    void propertyAndLinkListReads_areScopedToWhatTheRoleCovers() {
+        UUID category = category();
+        UUID user = user();
 
-        grantStore.grantPropertyAccess(grantId, fixture.namePropertyId(), true, false);
-        grantStore.grantPropertyAccess(grantId, fixture.colorPropertyId(), true, false);
+        roles.viewer(fixture.productTypeId()).categories(category).properties(fixture.namePropertyId(), fixture.colorPropertyId())
+                .link(fixture.productPerspectiveId(), false, false).grantToUser(user);
 
-        Map<UUID, Set<UUID>> byCategory = grantStore.getPropertyReadGrantsByCategory(user.id(), Set.of());
-
-        assertThat(byCategory.get(category)).containsExactlyInAnyOrder(fixture.namePropertyId(), fixture.colorPropertyId());
+        Map<UUID, Set<UUID>> properties = grants.getPropertyReadGrantsByCategory(user, Set.of());
+        assertThat(properties.get(category)).containsExactlyInAnyOrder(fixture.namePropertyId(), fixture.colorPropertyId());
+        assertThat(grants.getLinkPerspectiveReadGrantsByCategory(user, Set.of()).get(category)).containsExactly(fixture.productPerspectiveId());
     }
 
     @Test
-    void getLinkPerspectiveReadGrantsByCategory_scopesToSpecificPerspectives() {
-        UUID category = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        UUID grantId = grantStore.ensureCategoryGrant(category, "USER", user.id());
+    void assigningARole_isVisibleImmediately_noRestartNeeded() {
+        UUID category = category();
+        UUID user = user();
+        Role role = roles.viewer(fixture.productTypeId()).categories(category).create();
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).doesNotContain(category);
 
-        grantStore.grantLinkPerspectiveAccess(grantId, fixture.productPerspectiveId(), false, true, false);
+        roleService.assign(role.id(), "USER", user);
 
-        Map<UUID, Set<UUID>> byCategory = grantStore.getLinkPerspectiveReadGrantsByCategory(user.id(), Set.of());
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
+    }
 
-        assertThat(byCategory.get(category)).containsExactly(fixture.productPerspectiveId());
+    // A category's grants are deleted through the Grant Store before the category itself, so the lookups stop
+    // answering for it at once rather than waiting for the next unrelated rebuild.
+    @Test
+    void deletingACategory_takesEffectImmediately() {
+        UUID category = category();
+        UUID user = user();
+        roles.viewer(fixture.productTypeId()).categories(category, category()).grantToUser(user);
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
+
+        accessService.deleteCategory(category);
+
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).doesNotContain(category);
     }
 
     @Test
-    void grantingACategory_isVisibleImmediately_noRestartNeeded() {
-        UUID category = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).doesNotContain(category);
+    void unassigningARole_takesEffectImmediately() {
+        UUID category = category();
+        UUID user = user();
+        Role role = roles.viewer(fixture.productTypeId()).categories(category).grantToUser(user);
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
 
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(category, "USER", user.id()), true, false);
+        roleService.unassign(role.id(), "USER", user);
 
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).contains(category);
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).doesNotContain(category);
     }
 
-    // A category's grants are deleted through the Grant Store before the category itself (CategoryStore), so
-    // the lookups stop answering for it at once rather than waiting for the next unrelated rebuild.
+    // Any role makes its type visible; a creator role also allows creating items of it.
     @Test
-    void deletingACategoriesGrants_takesEffectImmediately() {
-        UUID category = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(category, "USER", user.id()), true, false);
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).contains(category);
+    void typeVisibilityAndCreate_followTheRolesHeld() {
+        UUID user = user();
+        assertThat(grants.hasItemTypeGrant(user, Set.of(), fixture.productTypeId(), GrantStoreReader.ITEM_TYPE_READ)).isFalse();
 
-        grantStore.deleteGrantsForCategory(category);
-        categoryStore.deleteCategory(category);
+        roles.typeVisibleTo(fixture.productTypeId(), "USER", user);
+        assertThat(grants.hasItemTypeGrant(user, Set.of(), fixture.productTypeId(), GrantStoreReader.ITEM_TYPE_READ)).isTrue();
+        assertThat(grants.hasItemTypeGrant(user, Set.of(), fixture.productTypeId(), GrantStoreReader.ITEM_TYPE_CREATE)).isFalse();
 
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).doesNotContain(category);
-    }
-
-    @Test
-    void revokingAGrant_takesEffectImmediately() {
-        UUID category = createCategory();
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        UUID grantId = grantStore.ensureCategoryGrant(category, "USER", user.id());
-        grantStore.setItemPermissions(grantId, true, false);
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).contains(category);
-
-        grantStore.deleteCategoryGrant(grantId);
-
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of())).doesNotContain(category);
-    }
-
-    @Test
-    void itemTypeGrants_areVisibleImmediately() {
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        assertThat(grantStore.hasItemTypeGrant(user.id(), Set.of(), fixture.productTypeId(), GrantStoreReader.ITEM_TYPE_READ)).isFalse();
-
-        grantStore.grantItemType(fixture.productTypeId(), "USER", user.id(), GrantStoreReader.ITEM_TYPE_READ);
-
-        assertThat(grantStore.hasItemTypeGrant(user.id(), Set.of(), fixture.productTypeId(), GrantStoreReader.ITEM_TYPE_READ)).isTrue();
-        assertThat(grantStore.getGrantedItemTypeIds(user.id(), Set.of(), GrantStoreReader.ITEM_TYPE_READ)).contains(fixture.productTypeId());
+        roles.creator(fixture.productTypeId()).grantToUser(user);
+        assertThat(grants.getGrantedItemTypeIds(user, Set.of(), GrantStoreReader.ITEM_TYPE_CREATE)).contains(fixture.productTypeId());
     }
 
     @Test
     void groupMembershipChangeAlone_needsNoRebuild_membershipResolvedAtReadTime() {
-        UUID category = createCategory();
-        var group = userGroupStore.createUserGroup("acm-" + UUID.randomUUID());
-        grantStore.setItemPermissions(grantStore.ensureCategoryGrant(category, "USER_GROUP", group.id()), true, false);
+        UUID category = category();
+        UUID group = userGroupStore.createUserGroup("acm-" + UUID.randomUUID()).id();
+        roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(group);
 
-        // Joining the group happens strictly after the grant above -- no grant or revoke fires
-        // afterward, so nothing rebuilds the snapshot. If this still resolves
-        // correctly, it's proof group membership is consulted at union-time (read time), not baked
-        // into what's cached -- exactly the design point this table shape was chosen for.
-        var user = userStore.createUser("User", "acm-" + UUID.randomUUID() + "@example.com", false);
-        userGroupStore.addUserToUserGroup(user.id(), group.id());
+        // Joining the group happens strictly after the role was assigned -- nothing rebuilds the snapshot.
+        // If this still resolves correctly, group membership is consulted at read time, not baked into
+        // what's cached.
+        UUID user = user();
+        userGroupStore.addUserToUserGroup(user, group);
 
-        assertThat(grantStore.getGrantedItemReadCategoryIds(user.id(), Set.of(group.id()))).contains(category);
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of(group))).contains(category);
     }
 }

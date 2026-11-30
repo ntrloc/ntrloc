@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
@@ -25,7 +26,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user, a group or a
-// grant target goes, so do its grants -- in the tables and in the grant view permission checks read.
+// grant target goes, so do its role assignments and the grants compiled for it -- in the tables and in the
+// grant view permission checks read.
 class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -43,6 +45,9 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
     private AccessService accessService;
 
     @Autowired
+    private TestRoles roles;
+
+    @Autowired
     private GrantStoreReader grants;
 
     @Autowired
@@ -58,20 +63,24 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         return Permission.itemType(products.productTypeId(), "create");
     }
 
-    private Permission readItems(UUID categoryId) {
-        return Permission.forCategory(categoryId, Permission.AREA_ITEM, null, "read");
-    }
-
     private UUID newCategory() {
         return accessService.createCategory("deletions-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
     }
 
-    // Grant rows for the principal, in either grant table.
+    // Grant rows and role assignments for the principal.
     private long grantRows(UUID principalId) {
         return jdbcClient.sql("""
-                SELECT (SELECT COUNT(*) FROM authorization_item_type_grant WHERE principal_id = :id)
+                SELECT (SELECT COUNT(*) FROM authorization_role_assignment WHERE principal_id = :id)
                      + (SELECT COUNT(*) FROM category_grant WHERE principal_id = :id)
                 """).param("id", principalId).query(Long.class).single();
+    }
+
+    private void createsProducts(String principalType, UUID principalId) {
+        roles.creator(products.productTypeId()).grantTo(principalType, principalId);
+    }
+
+    private void readsItems(String principalType, UUID principalId) {
+        roles.viewer(products.productTypeId()).categories(newCategory()).grantTo(principalType, principalId);
     }
 
     private WebTestClient.ResponseSpec deleteGroup(UUID groupId, boolean force) {
@@ -82,8 +91,8 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void deletingAGroup_deletesItsGrants() {
         UUID group = userGroupStore.createUserGroup("deleted-" + UUID.randomUUID()).id();
-        accessService.setPermission("USER_GROUP", group, createProducts(), true);
-        accessService.setPermission("USER_GROUP", group, readItems(newCategory()), true);
+        createsProducts("USER_GROUP", group);
+        readsItems("USER_GROUP", group);
 
         deleteGroup(group, false).expectStatus().isNoContent();
 
@@ -95,12 +104,12 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
     void deletingAGroupWithSubgroups_isRefused_andKeepsEverything() {
         UUID parent = userGroupStore.createUserGroup("parent-" + UUID.randomUUID()).id();
         UUID child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent).id();
-        accessService.setPermission("USER_GROUP", child, createProducts(), true);
+        createsProducts("USER_GROUP", child);
 
         deleteGroup(parent, false).expectStatus().isEqualTo(409);
 
         assertThat(userGroupStore.findUserGroupById(parent)).isPresent();
-        assertThat(grants.getPermissions("USER_GROUP", child)).containsExactly(createProducts());
+        assertThat(grants.getPermissions("USER_GROUP", child)).contains(createProducts());
     }
 
     @Test
@@ -108,8 +117,8 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         UUID parent = userGroupStore.createUserGroup("parent-" + UUID.randomUUID()).id();
         UUID child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent).id();
         UUID grandchild = userGroupStore.createUserGroup("grandchild-" + UUID.randomUUID(), child).id();
-        accessService.setPermission("USER_GROUP", parent, createProducts(), true);
-        accessService.setPermission("USER_GROUP", grandchild, readItems(newCategory()), true);
+        createsProducts("USER_GROUP", parent);
+        readsItems("USER_GROUP", grandchild);
 
         deleteGroup(parent, true).expectStatus().isNoContent();
 
@@ -122,7 +131,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void deletingAUser_deletesTheirGrants() {
         UUID user = userStore.createUser("Deleted", "deleted-" + UUID.randomUUID() + "@example.com", false).id();
-        accessService.setPermission("USER", user, createProducts(), true);
+        createsProducts("USER", user);
 
         webTestClient.delete().uri("/api/admin/users/" + user).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
                 .exchange().expectStatus().isNoContent();
@@ -142,8 +151,9 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
                 .filter(p -> p.name().equals(name))
                 .findFirst().orElseThrow().id();
         UUID group = userGroupStore.createUserGroup("property-grants-" + UUID.randomUUID()).id();
-        Permission readProperty = Permission.forCategory(newCategory(), Permission.AREA_PROPERTY, property, "read");
-        accessService.setPermission("USER_GROUP", group, readProperty, true);
+        UUID category = newCategory();
+        roles.viewer(products.productTypeId()).categories(category).properties(property).grantToGroup(group);
+        Permission readProperty = Permission.forCategory(category, Permission.AREA_PROPERTY, property, "read");
         assertThat(grants.getPermissions("USER_GROUP", group)).contains(readProperty);
 
         schemaService.applyMutations(List.of(new DeletePropertyDefinitionMutation(property)));

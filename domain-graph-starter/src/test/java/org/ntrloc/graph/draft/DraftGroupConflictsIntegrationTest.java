@@ -197,7 +197,7 @@ class DraftGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         assertThat(side(reason, "draft")).containsEntry("id", m.p2().toString());
         assertThat(side(reason, "live")).containsEntry("id", m.p3().toString());
         assertThat(side(reason, "base")).containsEntry("id", m.p1().toString()).containsEntry("name", live(m.p1()).name());
-        assertThat(applyRefused()).isEqualTo("1 change needs reconciling with live before the draft can be applied: 1 in groups");
+        assertThat(applyRefused()).isEqualTo("1 change needs reconciling with live before the draft can be applied");
     }
 
     @Test

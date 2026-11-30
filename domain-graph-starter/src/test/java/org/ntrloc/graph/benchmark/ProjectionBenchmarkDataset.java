@@ -96,12 +96,16 @@ final class ProjectionBenchmarkDataset {
         long started = System.nanoTime();
         createSchema();
         JsonNode schema = http.get(adminToken, "/api/admin/schema");
-        Map<String, UUID> categories = createRegionCategories(itemTypeId(schema, ASSET));
+        // Categories belong to a type (roles check it): assets' region categories for products and parts,
+        // suppliers' own for suppliers.
+        Map<String, UUID> assetCategories = createRegionCategories(itemTypeId(schema, ASSET), "Bench");
+        Map<String, UUID> supplierCategories = createRegionCategories(itemTypeId(schema, SUPPLIER), "Bench supplier");
         UUID regionPropertyId = propertyId(schema, ASSET, "region");
         for (String type : List.of(PRODUCT, PART, SUPPLIER)) {
-            setRegionPipeline(itemTypeId(schema, type), regionPropertyId(schema, type, regionPropertyId), categories);
+            setRegionPipeline(itemTypeId(schema, type), regionPropertyId(schema, type, regionPropertyId),
+                    type.equals(SUPPLIER) ? supplierCategories : assetCategories);
         }
-        String userToken = createReader(schema, categories.get(VISIBLE_REGION));
+        String userToken = createReader(schema, assetCategories.get(VISIBLE_REGION), supplierCategories.get(VISIBLE_REGION));
 
         List<UUID> suppliers = createItems(SUPPLIER, size.suppliers(), null);
         List<UUID> products = createItems(PRODUCT, size.products(), suppliers);
@@ -139,11 +143,11 @@ final class ProjectionBenchmarkDataset {
         return new CreatePropertyDefinitionMutation(name, "Benchmark", type, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, facetable);
     }
 
-    private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId) {
+    private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId, String prefix) {
         Map<String, UUID> categories = new LinkedHashMap<>();
         for (String region : REGIONS) {
             JsonNode category = http.post(adminToken, "/api/admin/categories", Map.of(
-                    "name", "Bench " + region, "description", "Benchmark region category",
+                    "name", prefix + " " + region, "description", "Benchmark region category",
                     "scopeKind", "ITEM_TYPE", "scopeId", scopeItemTypeId));
             categories.put(region, UUID.fromString(category.get("id").asString()));
         }
@@ -184,8 +188,9 @@ final class ProjectionBenchmarkDataset {
         http.put(adminToken, "/api/admin/category-decision-pipelines/" + existing.get("id").asString(), update);
     }
 
-    // A non-admin who can read North items, their properties and their links -- and nothing else.
-    private String createReader(JsonNode schema, UUID visibleCategoryId) {
+    // A non-admin who can read North items, their properties and their links -- and nothing else: one viewer
+    // role per type (docs/ntrloc-roles-plan.md A.4), held through a group.
+    private String createReader(JsonNode schema, UUID visibleAssetCategoryId, UUID visibleSupplierCategoryId) {
         JsonNode everyone = null;
         for (JsonNode group : http.get(adminToken, "/api/admin/user-groups")) {
             if (group.get("name").asString().equals("everyone")) {
@@ -202,24 +207,34 @@ final class ProjectionBenchmarkDataset {
                 "password", "bench-" + UUID.randomUUID(), "role", "USER")).get("id").asString();
         http.post(adminToken, "/api/admin/user-groups/" + groupId + "/members", Map.of("userId", userId));
 
-        for (String type : List.of(ASSET, PRODUCT, PART, SUPPLIER)) {
-            http.post(adminToken, "/api/admin/user-groups/" + groupId + "/permissions",
-                    Map.of("itemTypeId", itemTypeId(schema, type), "operation", "item-type:read"));
-        }
-        String categoryPath = "/api/admin/user-groups/" + groupId + "/categories/" + visibleCategoryId;
-        http.put(adminToken, categoryPath + "/item-permissions", Map.of("canRead", true, "canDelete", false));
-        for (String type : List.of(ASSET, SUPPLIER)) {
-            for (JsonNode property : itemType(schema, type).get("properties")) {
-                http.put(adminToken, categoryPath + "/properties/" + property.get("id").asString(),
-                        Map.of("canRead", true, "canWrite", false));
-            }
-        }
-        for (UUID perspectiveId : List.of(perspectiveId(schema, PRODUCT, SUPPLIERS), perspectiveId(schema, SUPPLIER, PRODUCTS))) {
-            http.put(adminToken, categoryPath + "/link-perspectives/" + perspectiveId,
-                    Map.of("canCreate", false, "canRead", true, "canDelete", false));
-        }
+        List<Map<String, Object>> assetProperties = properties(schema, ASSET);
+        viewerRole(schema, ASSET, visibleAssetCategoryId, assetProperties, null, groupId);
+        viewerRole(schema, PART, visibleAssetCategoryId, assetProperties, null, groupId);
+        viewerRole(schema, PRODUCT, visibleAssetCategoryId, assetProperties, perspectiveId(schema, PRODUCT, SUPPLIERS), groupId);
+        viewerRole(schema, SUPPLIER, visibleSupplierCategoryId, properties(schema, SUPPLIER), perspectiveId(schema, SUPPLIER, PRODUCTS), groupId);
         return http.post(adminToken, "/api/admin/users/" + userId + "/tokens",
                 Map.of("name", "projection-benchmark")).get("token").asString();
+    }
+
+    private static List<Map<String, Object>> properties(JsonNode schema, String type) {
+        List<Map<String, Object>> properties = new ArrayList<>();
+        for (JsonNode property : itemType(schema, type).get("properties")) {
+            properties.add(Map.of("propertyId", property.get("id").asString()));
+        }
+        return properties;
+    }
+
+    private void viewerRole(JsonNode schema, String type, UUID categoryId, List<Map<String, Object>> properties, UUID perspectiveId,
+                            String groupId) {
+        Map<String, Object> role = new HashMap<>();
+        role.put("itemTypeId", itemTypeId(schema, type));
+        role.put("name", "Bench " + type + " reader");
+        role.put("kind", "VIEWER");
+        role.put("categoryIds", List.of(categoryId));
+        role.put("properties", properties);
+        role.put("links", perspectiveId == null ? List.of() : List.of(Map.of("perspectiveId", perspectiveId)));
+        String roleId = http.post(adminToken, "/api/admin/roles", role).get("id").asString();
+        http.put(adminToken, "/api/admin/roles/" + roleId + "/assignments/USER_GROUP/" + groupId, Map.of());
     }
 
     // Creates `count` items in batches; products each link to a supplier. Returns ids in creation

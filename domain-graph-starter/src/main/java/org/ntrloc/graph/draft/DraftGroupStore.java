@@ -77,7 +77,7 @@ public class DraftGroupStore implements DraftGroupStoreReader {
                 .list();
     }
 
-    /** As DraftGrantStore.holdOpen: applying or discarding the draft waits for the caller's transaction. */
+    /** As DraftNoticeStore.holdOpen: applying or discarding the draft waits for the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdOpen(UUID draftId) {
         return jdbcClient.sql("SELECT 1 FROM draft WHERE id = :draftId AND status = 'OPEN' FOR SHARE")

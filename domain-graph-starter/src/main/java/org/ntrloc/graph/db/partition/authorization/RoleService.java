@@ -50,6 +50,10 @@ public class RoleService {
         return roleReader.findRole(id);
     }
 
+    public List<Role> getAllRoles() {
+        return roleReader.getAllRoles();
+    }
+
     public List<Role> getRolesForItemType(UUID itemTypeId) {
         return roleReader.getRolesForItemType(itemTypeId);
     }

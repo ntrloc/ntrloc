@@ -73,22 +73,10 @@ class DraftChangeLogIntegrationTest extends AbstractIntegrationTest {
         return body == null ? request.exchange() : request.bodyValue(body).exchange();
     }
 
-    private Permission createProducts() {
-        return Permission.itemType(fixture.productTypeId(), "create");
-    }
-
-    private static Map<String, Object> body(Permission p) {
-        var body = new HashMap<String, Object>();
-        body.put("kind", p.kind());
-        body.put("itemTypeId", p.itemTypeId());
-        body.put("op", p.op());
-        return body;
-    }
-
-    private void setInDraft(Permission permission, boolean value) {
-        webTestClient.put().uri("/api/drafts/" + draftId + "/admin/grants").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("principal", Map.of("kind", "group", "id", group), "permission", body(permission), "value", value))
-                .exchange().expectStatus().isNoContent();
+    // A change made in the draft: a new group (grants aren't drafted, docs/ntrloc-roles-plan.md A.4).
+    private void groupMadeInDraft(String name) {
+        UUID everyone = userGroupStore.findUserGroupByName("everyone").orElseThrow().id();
+        post("/api/drafts/" + draftId + "/admin/user-groups", Map.of("name", name, "parentUserGroupId", everyone)).expectStatus().is2xxSuccessful();
     }
 
     private List<String> kinds() {
@@ -105,15 +93,6 @@ class DraftChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void grantChanges_areLogged_asMade_andSetBackToLive_butNotWhenRewrittenUnchanged() {
-        setInDraft(createProducts(), true);
-        setInDraft(createProducts(), true);
-        setInDraft(createProducts(), false);
-
-        assertThat(kinds()).containsExactly("draft.started", "grant.granted", "grant.reset");
-    }
-
-    @Test
     void invitingAndRemovingAParticipant_areLoggedOnce() {
         UUID alice = userStore.findUserByEmail(INVITED).orElseThrow().id();
         post("/api/drafts/" + draftId + "/participants", Map.of("userId", alice)).expectStatus().isNoContent();
@@ -125,42 +104,28 @@ class DraftChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reconciling_isLogged() {
-        UUID parent = userGroupStore.createUserGroup("parent-" + UUID.randomUUID()).id();
-        userGroupStore.setParent(group, parent);
-        setInDraft(createProducts(), true);
-        userGroupStore.setParent(group, userGroupStore.createUserGroup("new-parent-" + UUID.randomUUID()).id());
-
-        post("/api/drafts/" + draftId + "/reconcile", Map.of("principal", Map.of("kind", "group", "id", group),
-                "permission", body(createProducts()), "resolution", "KEEP")).expectStatus().isNoContent();
-
-        assertThat(kinds()).containsExactly("draft.started", "grant.granted", "reconcile.kept");
-    }
-
-    @Test
     void workInADraft_leavesLivesLogAlone() {
         long before = changeLog.latestPosition();
 
-        setInDraft(createProducts(), true);
+        groupMadeInDraft("draft-log-" + UUID.randomUUID());
 
         assertThat(changeLog.entriesAfter(before)).isEmpty();
     }
 
     @Test
     void applying_logsItInTheDraft_andLivesEntriesSayWhichDraftTheyCameFrom() {
-        setInDraft(createProducts(), true);
+        groupMadeInDraft("draft-log-" + UUID.randomUUID());
         long before = changeLog.latestPosition();
 
         post("/api/drafts/" + draftId + "/apply", null).expectStatus().isOk();
 
         assertThat(changeLog.entriesAfter(before)).singleElement().satisfies(e -> {
-            assertThat(e.kind()).isEqualTo("grant.granted");
+            assertThat(e.kind()).isEqualTo("group.created");
             assertThat(e.actorName()).isEqualTo("Root (admin)");
             assertThat(e.source()).isEqualTo("draft 'Draft log test'");
         });
         assertThat(draftLog.entries(draftId).getLast()).satisfies(e -> {
             assertThat(e.kind()).isEqualTo("draft.applied");
-            assertThat(e.after()).containsEntry("applied", 1);
         });
     }
 

@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization.repository;
 
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
+import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
@@ -29,15 +30,17 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
     private final UserGroupStore userGroupStore;
     private final UserService userService;
     private final AccessService accessService;
+    private final RoleService roleService;
     private final DefaultUserGroupInitializer defaultUserGroupInitializer;
 
     public AuthorizationTestDataInitializer(SchemaService schemaService, UserGroupStore userGroupStore, UserService userService,
-                                             AccessService accessService,
+                                             AccessService accessService, RoleService roleService,
                                              DefaultUserGroupInitializer defaultUserGroupInitializer) {
         this.schemaService = schemaService;
         this.userGroupStore = userGroupStore;
         this.userService = userService;
         this.accessService = accessService;
+        this.roleService = roleService;
         this.defaultUserGroupInitializer = defaultUserGroupInitializer;
     }
 
@@ -65,21 +68,10 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
                 .collect(Collectors.toMap(item -> item.name(), item -> item.id()));
         UUID publicDocId = itemsByName.get("AclTestPublicDoc");
         UUID confidentialDocId = itemsByName.get("AclTestConfidentialDoc");
-        UUID unmarkedDocId = itemsByName.get("AclTestUnmarkedDoc");
-
-        // DefaultUserGroupInitializer.onItemTypeCreated reacts to the CreateItemDefinitionMutation
-        // above by immediately granting the "everyone" group read on each of these three types
-        // (nothing covers them yet at that instant) -- by design, so newly created item types
-        // are readable by default until something more specific takes over. These three exist
-        // specifically to prove the *opposite* (default-deny, opt-in via category), so that default
-        // grant has to be stripped for them before it's meaningful to assert anything below.
-        revokeDefaultReadGrant(publicDocId);
-        revokeDefaultReadGrant(confidentialDocId);
-        revokeDefaultReadGrant(unmarkedDocId);
 
         var alice = userService.createUser("Alice (viewer group member)", "alice@example.com", false);
         var bob = userService.createUser("Bob (viewer group member)", "bob@example.com", false);
-        var carol = userService.createUser("Carol (direct grant, no group)", "carol@example.com", false);
+        var carol = userService.createUser("Carol (holds a role directly, no group)", "carol@example.com", false);
         var root = userService.createUser("Root (admin)", "root@example.com", true);
         defaultUserGroupInitializer.addUserToDefaultUserGroup(alice.id());
         defaultUserGroupInitializer.addUserToDefaultUserGroup(bob.id());
@@ -90,12 +82,16 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
         userService.addMember(alice.id(), viewers.id());
         userService.addMember(bob.id(), viewers.id());
 
-        accessService.grantItemType(publicDocId, "USER_GROUP", viewers.id(), GrantStoreReader.ITEM_TYPE_READ);
-        accessService.grantItemType(confidentialDocId, "USER", carol.id(), GrantStoreReader.ITEM_TYPE_READ);
+        // Access comes only from roles (docs/ntrloc-roles-plan.md A.4): the viewers group sees public docs, Carol
+        // confidential ones, and nobody but admins sees the unmarked type.
+        viewerRole(publicDocId, "Public doc viewers", "USER_GROUP", viewers.id());
+        viewerRole(confidentialDocId, "Confidential doc viewers", "USER", carol.id());
     }
 
-    private void revokeDefaultReadGrant(UUID itemTypeId) {
-        UUID everyoneUserGroupId = userGroupStore.findUserGroupByName(DefaultUserGroupInitializer.DEFAULT_GROUP_NAME).orElseThrow().id();
-        accessService.revokeItemType(itemTypeId, "USER_GROUP", everyoneUserGroupId, GrantStoreReader.ITEM_TYPE_READ);
+    private void viewerRole(UUID itemTypeId, String name, String principalType, UUID principalId) {
+        UUID category = accessService.createCategory(name, "test data", "ITEM_TYPE", itemTypeId).id();
+        Role role = roleService.createRole(new Role(null, itemTypeId, name, null, Role.Kind.VIEWER, false, java.util.Set.of(category),
+                List.of(), List.of(), java.util.Set.of(), java.util.Set.of()));
+        roleService.assign(role.id(), principalType, principalId);
     }
 }

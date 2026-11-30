@@ -145,7 +145,6 @@ public class DraftUserService {
         for (UUID id : subtree) {
             UserGroupRow deleting = groups.find(id).orElseThrow();
             store.delete(scope.draftId(), id, groups.creates(id) ? 0 : reconciler.touches(id, scope.draft().changelogPosition()));
-            if (groups.creates(id)) draftAccessService.dropGrants(scope.draftId(), id);
             Map<String, Object> before = new LinkedHashMap<>();
             before.put("name", deleting.name());
             before.put("parentId", deleting.parentId());

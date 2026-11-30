@@ -14,7 +14,7 @@ function PermissionPill({ label, sources, editable, mark, onToggle }) {
   const viaGroups = sources.groups.map((g) => g.name)
   const state = pillState(sources.direct, viaGroups)
   const parts = []
-  if (sources.direct) parts.push('Granted directly')
+  if (sources.direct) parts.push('Through its own roles')
   if (viaGroups.length > 0) parts.push(`Through ${viaGroups.join(', ')}`)
   if (parts.length === 0) parts.push('Not granted')
   if (mark) parts.push(mark === 'reconcile' ? RECONCILE_LABEL : MODIFIED_LABEL)
