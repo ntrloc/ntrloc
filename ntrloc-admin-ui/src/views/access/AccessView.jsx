@@ -6,6 +6,7 @@ import GroupDetailView from './groups/GroupDetailView'
 import { groupHierarchy } from './permissions/grantModel'
 import { useGrantChanges } from './permissions/useGrantChanges'
 import UserDetailView from './users/UserDetailView'
+import RolesView from './roles/RolesView'
 import './AccessView.css'
 
 // The group hierarchy as list entries, each indented under its parent; groups the draft deletes struck
@@ -118,7 +119,7 @@ function AccessView() {
         </access-view-split>
       ),
     },
-    { key: 'permissions', label: 'Permissions', view: placeholder('Not designed yet.') },
+    { key: 'roles', label: 'Roles', padding: 0, view: <RolesView /> },
   ]
 
   return (

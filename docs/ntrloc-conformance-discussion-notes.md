@@ -8290,3 +8290,12 @@ other category decisions).
 **Size (measured):** ~190 source files and ~5,100 occurrences across Java, SQL, the React UI and config;
 ~40 files named after markers; ~40 more in the legacy `/admin` UI. Unrelated uses must survive (SVG
 `<marker>` arrowheads in diagrams).
+
+## 49. Role descriptions instead of generated read-backs (user, 2026-11-30)
+
+**User:** for C.2, let admins write a description rather than generating plain-language sentences.
+
+**Agreed.** The role's `description` is the admin's own words. The read-back idea (§37) was partly a check
+that configuration matches intent; that check moves to the role editor, which shows what the role actually
+covers (categories, properties, link lists, values) next to the description. Generated sentences can come
+back later if descriptions drift in practice.

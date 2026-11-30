@@ -1,0 +1,213 @@
+/* PROTOTYPE: the Roles tab (RolesView). */
+
+/* The kind tabs fill the content column, so the role list's divider runs the full height. */
+access-view-content > tab-view {
+  flex: 1;
+  margin-top: 10px;
+}
+
+/* The item type list is only as wide as its longest name. */
+access-view-nav[data-fit] {
+  width: auto;
+}
+
+roles-kind {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+roles-list {
+  flex: none;
+  width: 280px;
+  padding: 10px;
+  box-sizing: border-box;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+
+  ul {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+}
+
+.roles-blurb {
+  margin: 4px 8px 10px;
+}
+
+.roles-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+  }
+
+  &[aria-current] {
+    background: var(--selection, rgba(90, 160, 255, 0.15));
+  }
+}
+
+.roles-list-name {
+  font-weight: 500;
+}
+
+.roles-list-holders {
+  font-size: 12px;
+  color: var(--text-muted, #9a9a9a);
+}
+
+roles-detail {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 24px;
+  overflow-y: auto;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--primary); /* the form-label blue (.input-control-name) */
+  }
+}
+
+roles-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.roles-description {
+  margin: 6px 0 18px;
+  color: var(--text);
+}
+
+roles-section {
+  display: block;
+  margin-bottom: 20px;
+}
+
+roles-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roles-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+
+  /* Categories: outlined and filled like holder pills. */
+  &[data-kind='category'] {
+    border-color: var(--primary-border);
+    background: var(--primary-bg);
+    color: var(--text-h);
+  }
+}
+
+.roles-table {
+  border-collapse: collapse;
+
+  td {
+    padding: 4px 16px 4px 0;
+    vertical-align: top;
+  }
+}
+
+.roles-muted {
+  color: var(--text-muted, #9a9a9a);
+  font-size: 13px;
+}
+
+.roles-placeholder {
+  margin: 20px;
+}
+
+roles-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A holder pill: a G or U badge, then the name; outlined and filled. */
+.roles-holder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 3px;
+  border: 1px solid var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--text-h);
+}
+
+.roles-holder-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--primary-border);
+  color: var(--text-h);
+}
+
+/* A creator or editor role's property table, across the full width. */
+.roles-property-table {
+  width: 100%;
+
+  th {
+    padding: 4px 16px 6px 0;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted, #9a9a9a);
+  }
+
+  td {
+    padding: 6px 16px 6px 0;
+    vertical-align: middle;
+  }
+
+  td:first-child {
+    white-space: nowrap;
+  }
+
+  /* The description takes the spare width; the rest fit their contents. */
+  th:not(:nth-child(2)),
+  td:not(:nth-child(2)) {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+}
+
+/* A link property sits under its link, indented. */
+.roles-link-property td:first-child {
+  padding-left: 20px;
+  color: var(--text);
+}
