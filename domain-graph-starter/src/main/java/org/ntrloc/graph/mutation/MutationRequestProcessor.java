@@ -291,6 +291,16 @@ public class MutationRequestProcessor {
             state.errors.add(new ValidationError(path, "Not permitted to delete this item"));
             return;
         }
+        // Every link the item is party to goes with it (ItemDeleteCascadeExpander writes a ledger entry for
+        // each), so each counts against both ends' link totals: an item on the other end left below its
+        // minimum blocks the delete, unless the same request deletes or relinks it (docs/ntrloc-roles-plan.md B.5).
+        state.deletedItems.add(m.itemId());
+        for (var linked : registerStore.findLinksForItem(m.itemId())) {
+            if (!state.removedLinks.add(linked.linkId())) continue;
+            for (RegisterLinkEndpoint endpoint : registerStore.findLinkEndpoints(linked.linkId())) {
+                state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+            }
+        }
         state.entries.add(new ItemDeleteEntry(m.itemId()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.DELETE));
     }
@@ -357,8 +367,10 @@ public class MutationRequestProcessor {
                         endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), Map.of(), path, "delete this link", state.errors)) {
             return;
         }
-        for (RegisterLinkEndpoint endpoint : endpoints) {
-            state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+        if (state.removedLinks.add(m.linkId())) {
+            for (RegisterLinkEndpoint endpoint : endpoints) {
+                state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+            }
         }
         state.entries.add(new LinkDeleteEntry(m.linkId()));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.DELETE));
@@ -426,6 +438,8 @@ public class MutationRequestProcessor {
         final Map<UUID, NewItemInfo> newItems = new HashMap<>();
         final Map<LinkPerspectiveKey, Integer> perspectiveDelta = new HashMap<>();
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
+        final Set<UUID> deletedItems = new java.util.HashSet<>();
+        final Set<UUID> removedLinks = new java.util.HashSet<>();
         final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
         final Map<UUID, List<RoleChecks.ProposedLink>> newItemLinks = new HashMap<>();
 
@@ -460,7 +474,8 @@ public class MutationRequestProcessor {
         // -- same forward-only philosophy as the required-property checks (a schema/data change only
         // ever blocks a write that moves the needle, never retroactively flags one that doesn't).
         perspectiveDelta.forEach((key, change) -> {
-            if (change == 0) return;
+            // An item deleted in this request has no links left to count.
+            if (change == 0 || state.deletedItems.contains(key.itemId())) return;
             PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
             NewItemInfo newItem = newItems.get(key.itemId());
             int existing = newItem != null ? 0 : registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
