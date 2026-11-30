@@ -2,7 +2,7 @@ package org.ntrloc.graph.mutation;
 
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.CreatorRoleCheck;
+import org.ntrloc.graph.db.partition.authorization.RoleChecks;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
@@ -68,7 +68,7 @@ public class MutationRequestProcessor {
     private final LinkEndpointResolver linkEndpointResolver;
     private final AccessService accessService;
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
-    private final CreatorRoleCheck creatorRoleCheck;
+    private final RoleChecks roleChecks;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -77,7 +77,7 @@ public class MutationRequestProcessor {
                                      LinkEndpointResolver linkEndpointResolver,
                                      AccessService accessService,
                                      StateTransitionMutationAdvisor stateTransitionAdvisor,
-                                     CreatorRoleCheck creatorRoleCheck) {
+                                     RoleChecks roleChecks) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -85,7 +85,7 @@ public class MutationRequestProcessor {
         this.linkEndpointResolver = linkEndpointResolver;
         this.accessService = accessService;
         this.stateTransitionAdvisor = stateTransitionAdvisor;
-        this.creatorRoleCheck = creatorRoleCheck;
+        this.roleChecks = roleChecks;
     }
 
     @Transactional
@@ -266,11 +266,16 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
-        // Property-write is category-mediated, so it only ever applies here (an existing item, which
-        // can already carry categories) -- never on create, where the item has no categories yet: what a
-        // create may set is its creator role's to say (checkCreatorRoles).
-        propertyValidator.checkCanWriteItemProperties(principal, itemTypeId.get(), m.itemId(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        // One editor role over one of the item's categories must cover the whole edit, values included
+        // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
+        if (!principal.isAdmin()) {
+            var outcome = roleChecks.checkItemEdit(principal.id(), principal.groupIds(), itemTypeId.get(),
+                    registerStore.getCategoryIdsForItem(m.itemId()), properties);
+            if (!outcome.allowed()) {
+                errors.add(new ValidationError(path + PROPERTIES_PATH_SUFFIX, "Not permitted to make this edit: " + String.join("; ", outcome.reasons())));
+            }
+        }
         // The schema can require a property today that didn't exist, or wasn't REQUIRED, when this
         // item was created -- see PropertyValidator.checkRequiredPropertiesById's comment. Checked against the
         // item's own *resulting* state (current register row merged with this diff), not just the
@@ -382,7 +387,7 @@ public class MutationRequestProcessor {
     private void checkCreatorRoles(NtrlocPrincipal principal, RequestState state) {
         if (principal.isAdmin() || state.newItems.isEmpty()) return;
         var grants = accessService.getUserGrants(principal);
-        CreatorRoleCheck.FarItems farItems = new CreatorRoleCheck.FarItems() {
+        RoleChecks.FarItems farItems = new RoleChecks.FarItems() {
             @Override
             public Set<UUID> categoryIds(UUID itemId) {
                 return registerStore.getCategoryIdsForItem(itemId);
@@ -394,9 +399,9 @@ public class MutationRequestProcessor {
             }
         };
         state.newItems.forEach((itemId, info) -> {
-            var proposal = new CreatorRoleCheck.Proposal(info.itemTypeId(), state.newItemProperties.getOrDefault(itemId, Map.of()),
+            var proposal = new RoleChecks.Proposal(info.itemTypeId(), state.newItemProperties.getOrDefault(itemId, Map.of()),
                     state.newItemLinks.getOrDefault(itemId, List.of()));
-            var outcome = creatorRoleCheck.check(principal.id(), principal.groupIds(), proposal, farItems);
+            var outcome = roleChecks.check(principal.id(), principal.groupIds(), proposal, farItems);
             if (!outcome.allowed()) {
                 state.errors.add(new ValidationError(info.path(), "Not permitted to create this item: " + String.join("; ", outcome.reasons())));
             }
@@ -422,10 +427,10 @@ public class MutationRequestProcessor {
         final Map<LinkPerspectiveKey, Integer> perspectiveDelta = new HashMap<>();
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
         final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
-        final Map<UUID, List<CreatorRoleCheck.ProposedLink>> newItemLinks = new HashMap<>();
+        final Map<UUID, List<RoleChecks.ProposedLink>> newItemLinks = new HashMap<>();
 
         void proposedLink(LinkEndpoint newSide, LinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
-            newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new CreatorRoleCheck.ProposedLink(
+            newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new RoleChecks.ProposedLink(
                     newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, properties));
         }
 

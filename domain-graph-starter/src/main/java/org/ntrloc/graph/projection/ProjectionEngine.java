@@ -560,25 +560,13 @@ public class ProjectionEngine {
     // just above -- both are IllegalArgumentException, both map to 400 the same way.
     private boolean isPropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId) {
         if (permissions.isAdmin()) return true;
-        return permissions.propertyReadGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId))
-                || permissions.propertyWriteGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId));
+        return permissions.propertyReadGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId));
     }
 
     private void requirePropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId, String propertyName) {
         if (!isPropertyReadableByAnyCategory(permissions, propertyId)) {
             throw new IllegalArgumentException("Not permitted to filter, sort, or facet on property: " + propertyName);
         }
-    }
-
-    // A write grant on a property implies read of it -- editing a value you can't see back is not a
-    // coherent capability, and the admin UI already presents read as "implied by write". Callers
-    // pass this merged (read UNION write) map into the read filter rather than the bare read map.
-    // For binary properties there is no separate "download" grant -- read alone gates the bytes.
-    private Map<UUID, Set<UUID>> readImpliedByWrite(Map<UUID, Set<UUID>> readGrants, Map<UUID, Set<UUID>> writeGrants) {
-        Map<UUID, Set<UUID>> merged = new HashMap<>();
-        readGrants.forEach((categoryId, ids) -> merged.computeIfAbsent(categoryId, k -> new HashSet<>()).addAll(ids));
-        writeGrants.forEach((categoryId, ids) -> merged.computeIfAbsent(categoryId, k -> new HashSet<>()).addAll(ids));
-        return merged;
     }
 
     // Filters a still-property-ID-keyed JSONB map down to what's readable, before namesForIds
@@ -1350,14 +1338,15 @@ public class ProjectionEngine {
         itemRows.forEach(row -> binaryPropsByItem.put(row.registerItemId(), assembledBinaries(row.binaryIdsByProperty(), binaryObjects,
                 binaryBaseUrl, ownPropertyNames, options.requestedProperties())));
 
-        // Null for an admin (no filtering); otherwise the read-granted (write implies read)
-        // property-id grant map, resolved per item against that item's categories below.
-        Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null
-                : readImpliedByWrite(permissions.propertyReadGrantsByCategory(), permissions.propertyWriteGrantsByCategory());
+        // Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against
+        // that item's categories below. Editing implies reading, and compiled editor grants already carry read
+        // (docs/ntrloc-roles-plan.md A.3), so read grants alone are the answer. Binary properties have no separate
+        // "download" grant -- read alone gates the bytes.
+        Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null : permissions.propertyReadGrantsByCategory();
 
         LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, binaryBaseUrl, binaryObjects, displayLabelPatterns,
                 perspectiveNamesById(), effectiveReadGrants,
-                permissions.isAdmin() ? null : readImpliedByWrite(permissions.linkPropertyReadGrantsByCategory(), permissions.linkPropertyWriteGrantsByCategory()),
+                permissions.isAdmin() ? null : permissions.linkPropertyReadGrantsByCategory(),
                 new HashMap<>(), new HashMap<>());
         Map<UUID, Map<String, List<ProjectedLink>>> linksByItem = new HashMap<>();
         itemRows.forEach(row -> linksByItem.put(row.registerItemId(), assembleLinks(row.categoryIds(), row.linksByPerspective(), linkAssembly)));

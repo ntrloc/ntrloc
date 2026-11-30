@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // What a role's property covers reach, in leaf properties: each property as itself, each group as every property
-// under it (nested groups included). Shared by compilation (RoleCompiler) and create checks (CreatorRoleCheck).
+// under it (nested groups included). Shared by compilation (RoleCompiler) and create checks (RoleChecks).
 final class RoleCoverage {
 
     private RoleCoverage() {

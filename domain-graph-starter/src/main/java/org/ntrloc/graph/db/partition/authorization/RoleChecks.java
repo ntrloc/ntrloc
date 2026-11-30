@@ -25,8 +25,9 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * Whether one of a principal's creator roles allows a proposed new item, whole (docs/ntrloc-roles-plan.md B.2):
- * a create is authorized by one role satisfying all its conditions, never by combining roles.
+ * Whether one of a principal's roles allows a change, whole: a create is authorized by one creator role
+ * (docs/ntrloc-roles-plan.md B.2), an edit by one editor role over one of the item's categories (B.3) -- each
+ * satisfying all its conditions, never by combining roles. For a create:
  *
  * <ul>
  *   <li>Required properties, required links and required link properties are implied by the schema; optional
@@ -37,7 +38,7 @@ import java.util.function.Predicate;
  * </ul>
  */
 @Component
-public class CreatorRoleCheck {
+public class RoleChecks {
 
     /** A link the new item is created with: on its own side's perspective, to another item. */
     public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, Map<UUID, Object> properties) {}
@@ -65,13 +66,38 @@ public class CreatorRoleCheck {
     private final RoleStoreReader roleReader;
     private final SchemaService schemaService;
 
-    public CreatorRoleCheck(RoleStoreReader roleReader, SchemaService schemaService) {
+    public RoleChecks(RoleStoreReader roleReader, SchemaService schemaService) {
         this.roleReader = roleReader;
         this.schemaService = schemaService;
     }
 
+    /**
+     * An edit of an existing item's properties (leaf property id -> new value; null clears it): one editor role
+     * whose categories include one of the item's must cover every property changed, each value within its
+     * allowed values. Unlike a create, nothing is implied: required properties too must be covered to be edited.
+     */
+    public Outcome checkItemEdit(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Set<UUID> itemCategoryIds, Map<UUID, Object> changes) {
+        if (changes.isEmpty()) return Outcome.allow();
+        List<Role> roles = heldRoles(userId, groupIds, itemTypeId, Kind.EDITOR).stream()
+                .filter(r -> r.categoryIds().stream().anyMatch(itemCategoryIds::contains)).toList();
+        if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that edits this item"));
+        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
+        if (type == null) return new Outcome(false, List.of("no such item type"));
+        Map<UUID, AdminPropertyDefinitionView> typeProperties = RoleCoverage.allLeaves(type.properties(), type.groups());
+
+        List<String> closest = null;
+        for (Role role : roles) {
+            List<String> reasons = new ArrayList<>();
+            checkProperties(role.properties(), changes, typeProperties, RoleCoverage.leaves(role.properties(), type.properties(), type.groups()),
+                    "", false, reasons);
+            if (reasons.isEmpty()) return Outcome.allow();
+            if (closest == null || reasons.size() < closest.size()) closest = reasons;
+        }
+        return closest(roles, closest, "edit");
+    }
+
     public Outcome check(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
-        List<Role> roles = creatorRoles(userId, groupIds, proposal.itemTypeId());
+        List<Role> roles = heldRoles(userId, groupIds, proposal.itemTypeId(), Kind.CREATOR);
         if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that creates this type"));
         AdminSchemaView schema = schemaService.getAdminSchema();
         AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(proposal.itemTypeId())).findFirst().orElse(null);
@@ -83,26 +109,30 @@ public class CreatorRoleCheck {
             if (reasons.isEmpty()) return Outcome.allow();
             if (closest == null || reasons.size() < closest.size()) closest = reasons;
         }
-        List<String> result = new ArrayList<>(closest);
-        if (roles.size() > 1) result.addFirst("none of your roles allows this create on its own; the closest:");
+        return closest(roles, closest, "create");
+    }
+
+    private static Outcome closest(List<Role> roles, List<String> reasons, String action) {
+        List<String> result = new ArrayList<>(reasons);
+        if (roles.size() > 1) result.addFirst("none of your roles allows this " + action + " on its own; the closest:");
         return new Outcome(false, result);
     }
 
-    private List<Role> creatorRoles(UUID userId, Set<UUID> groupIds, UUID itemTypeId) {
+    private List<Role> heldRoles(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Kind kind) {
         Set<UUID> held = new java.util.HashSet<>();
         for (Role.Assignment a : roleReader.getAllAssignments()) {
             boolean mine = "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId());
             if (mine) held.add(a.roleId());
         }
         return roleReader.getRolesForItemType(itemTypeId).stream()
-                .filter(r -> r.kind() == Kind.CREATOR && held.contains(r.id())).toList();
+                .filter(r -> r.kind() == kind && held.contains(r.id())).toList();
     }
 
     private List<String> reasons(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema, FarItems farItems) {
         List<String> reasons = new ArrayList<>();
         Map<UUID, AdminPropertyDefinitionView> typeProperties = RoleCoverage.allLeaves(type.properties(), type.groups());
         checkProperties(role.properties(), proposal.properties(), typeProperties,
-                RoleCoverage.leaves(role.properties(), type.properties(), type.groups()), "", reasons);
+                RoleCoverage.leaves(role.properties(), type.properties(), type.groups()), "", true, reasons);
 
         Map<UUID, AdminItemLinkPerspectiveView> perspectives = new HashMap<>();
         if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectives.put(p.id(), p)));
@@ -136,28 +166,29 @@ public class CreatorRoleCheck {
             if (linkType != null) {
                 List<PropertyCover> linkCovers = cover == null ? List.of() : cover.properties();
                 checkProperties(linkCovers, link.properties(), RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
-                        RoleCoverage.leaves(linkCovers, linkType.properties(), linkType.groups()), "'" + name + "' link ", reasons);
+                        RoleCoverage.leaves(linkCovers, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
             }
         }
         return reasons;
     }
 
-    // Each value set must be required, or covered; a controlled-list value must be allowed where the role
-    // names allowed values for that property.
+    // Each value set must be covered (or, when creating, required -- the schema implies those); a
+    // controlled-list value must be allowed where the role names allowed values for that property.
     private static void checkProperties(List<PropertyCover> covers, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
-                                        Set<UUID> coveredLeaves, String prefix, List<String> reasons) {
+                                        Set<UUID> coveredLeaves, String prefix, boolean creating, List<String> reasons) {
         Map<UUID, Set<String>> allowed = new HashMap<>();
         for (PropertyCover cover : covers) {
             if (cover.propertyId() != null && !cover.allowedValues().isEmpty()) allowed.put(cover.propertyId(), cover.allowedValues());
         }
         values.forEach((propertyId, value) -> {
             AdminPropertyDefinitionView property = properties.get(propertyId);
-            if (property == null || value == null) return;
-            boolean required = property.usage() == PropertyUsage.REQUIRED;
-            if (!required && !coveredLeaves.contains(propertyId)) {
-                reasons.add(prefix + "property '" + property.name() + "' can't be set when creating");
+            if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
+            boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
+            if (!implied && !coveredLeaves.contains(propertyId)) {
+                reasons.add(prefix + "property '" + property.name() + (creating ? "' can't be set when creating" : "' can't be changed"));
                 return;
             }
+            if (value == null) return;
             Set<String> allowedValues = allowed.get(propertyId);
             if (allowedValues == null) return;
             Set<String> allowedKeys = new java.util.HashSet<>();

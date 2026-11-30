@@ -154,40 +154,7 @@ class PropertyValidator {
         }
     }
 
-    // Update only -- see MutationRequestProcessor.processItemUpdate's comment on why property:write can't apply to
-    // create. Walks the payload's own keys, recursing
-    // into groups, since a property's write grant is per-leaf regardless of how deep
-    // it's nested.
-    void checkCanWriteItemProperties(NtrlocPrincipal principal, UUID itemTypeId, UUID itemId,
-                                              Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        if (propertiesByName == null || propertiesByName.isEmpty()) return;
-        if (principal.isAdmin()) return;
-        var grants = accessService.getUserGrants(principal);
-        Set<UUID> itemCategoryIds = registerStore.getCategoryIdsForItem(itemId);
-        checkCanWriteProperties(grants, itemCategoryIds, itemScope(itemTypeId), propertiesByName, path, errors);
-    }
-
-    private void checkCanWriteProperties(UserGrantsView grants, Set<UUID> itemCategoryIds, PropertyScope scope,
-                                          Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        propertiesByName.forEach((name, value) -> {
-            String childPath = path + "." + name;
-            AdminPropertyGroupView group = scope.groups().get(name);
-            if (group != null) {
-                if (value instanceof Map<?, ?> rawMap) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> nested = (Map<String, Object>) rawMap;
-                    checkCanWriteProperties(grants, itemCategoryIds, PropertyScope.of(group.properties(), group.groups()), nested, childPath, errors);
-                }
-                return;
-            }
-            AdminPropertyDefinitionView property = scope.properties().get(name);
-            if (property != null && !grants.mayWriteProperty(() -> itemCategoryIds, property.id())) {
-                errors.add(new ValidationError(childPath, "Not permitted to write property: " + property.name()));
-            }
-        });
-    }
-
-    // Applies to both create and update, unlike checkCanWriteItemProperties -- a link's two
+    // Applies to link updates and to links between existing items -- a link's two
     // endpoint items already exist (and already carry whatever categories they carry) by the time
     // *any* link mutation runs, including create, since an endpoint is always either an existing
     // item or one created earlier in this same request. Both endpoints' own link_property:write
