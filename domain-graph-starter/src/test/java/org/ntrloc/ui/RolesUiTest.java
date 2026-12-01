@@ -538,6 +538,59 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(linkCover(role)).isNull();
     }
 
+    private Role roleNamed(String name) {
+        return roleService.getRolesForItemType(bookTypeId).stream().filter(r -> r.name().equals(name)).findFirst().orElse(null);
+    }
+
+    // A new role starts empty and in edit mode, waits for what it needs (a viewer: a name and a category), and
+    // once saved is selected in the list.
+    @Test
+    void aNewRole_isSetUpThenSaved() {
+        UUID group = newGroup("New readers");
+        String name = "New readers " + tag;
+
+        openRoles().kind("Viewers").newRole();
+        assertThat(roles.selectedRole()).isNull();
+        assertThat(roles.errors()).containsExactly("A role needs a name.", "A viewer role needs at least one category.");
+        assertThat(roles.saveEnabled()).isFalse();
+
+        roles.type("Name", name).toggleCategories("Published").toggleProperty("title").toggleGroups("New readers " + tag).save();
+
+        Role created = roleNamed(name);
+        assertThat(created.kind()).isEqualTo(Kind.VIEWER);
+        assertThat(created.categoryIds()).containsExactly(published);
+        assertThat(created.properties()).extracting(PropertyCover::propertyId).containsExactly(titleId);
+        assertThat(assignees(created)).containsExactly(group);
+        assertThat(roles.selectedRole()).isEqualTo(name);
+        assertThat(roles.heading()).isEqualTo(name);
+    }
+
+    @Test
+    void cancellingANewRole_savesNothing() {
+        Role existing = role("Kept", Kind.VIEWER, false, Set.of(published), List.of(), List.of(), newGroup("Kept"));
+
+        openRoles().kind("Viewers").role(existing.name()).newRole().type("Name", "Never saved " + tag).cancel();
+
+        assertThat(roleNamed("Never saved " + tag)).isNull();
+        assertThat(roles.editing()).isFalse();
+        assertThat(roles.selectedRole()).isEqualTo(existing.name());
+    }
+
+    // Deleting asks first, saying who loses the role; cancelling keeps it.
+    @Test
+    void aRole_isDeletedOnceConfirmed() {
+        Role role = role("Doomed", Kind.EDITOR, false, Set.of(published), List.of(), List.of(), newGroup("Doomed"));
+
+        openRoles().kind("Editors").role(role.name()).delete();
+        assertThat(roles.deleteMessage()).startsWith("Doomed " + tag + " will lose what it grants");
+        roles.cancelDelete();
+        assertThat(roleService.getRole(role.id())).isPresent();
+
+        roles.delete().confirmDelete();
+        roles.await().until(d -> !roles.roles().contains(role.name()));
+        assertThat(roleService.getRole(role.id())).isEmpty();
+    }
+
     private RolesPage openMagazineRoles(String kind, Role role) {
         openRoles();
         return roles.itemType(MAGAZINE).kind(kind).role(role.name());

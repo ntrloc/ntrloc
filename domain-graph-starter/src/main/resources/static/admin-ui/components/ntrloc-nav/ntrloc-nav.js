@@ -65,7 +65,6 @@ const ROUTES = [
   { path: '/schema', label: 'Schema' },
   { path: '/processes', label: 'Processes' },
   { path: '/tasks', label: 'Tasks' },
-  { path: '/access', label: 'Access' },
 ];
 
 class NtrlocNav extends HTMLElement {

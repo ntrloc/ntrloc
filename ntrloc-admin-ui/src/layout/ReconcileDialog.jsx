@@ -153,7 +153,7 @@ function ReconcileDialog({ onClose }) {
                       </span>
                       <reconcile-actions>
                         {!gone && (
-                          <Button variant="ghost-secondary" onClick={() => show({ ...change.principal, tab: 'permissions' })}>
+                          <Button variant="ghost-secondary" onClick={() => show({ ...change.principal, tab: 'roles' })}>
                             Show
                           </Button>
                         )}

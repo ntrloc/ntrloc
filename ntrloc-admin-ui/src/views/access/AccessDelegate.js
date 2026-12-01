@@ -134,10 +134,3 @@ const grantsAddress = (draftId) => (draftId ? draftAddress(draftId, 'admin', 'gr
 export function fetchGrantTargets(draftId) {
   return get(`${grantsAddress(draftId)}/targets`, 'fetch what can be granted')
 }
-
-// Each principal's own permissions: [{ principal: { kind, id }, permissions: [permission] }], a
-// principal being { kind: 'user' | 'group', id }.
-export function fetchPermissions(draftId, principals) {
-  const query = principals.map((p) => `principal=${p.kind}:${p.id}`).join('&')
-  return get(`${grantsAddress(draftId)}?${query}`, 'fetch grants')
-}

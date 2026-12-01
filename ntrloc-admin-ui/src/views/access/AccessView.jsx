@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import TabView from '../../controls/tabview/TabView'
 import { useDraftMode } from '../../global/viewmodel/useDraftMode'
 import { useAccessViewModel } from './AccessViewModel'
@@ -17,8 +18,8 @@ function groupItems(groups) {
   return flatten(groupHierarchy(groups, (g) => ({ deleted: Boolean(g.deleted) })), 0)
 }
 
-// Who can do what: users, groups (each a list beside the selected one's detail), and the same
-// grants seen from the schema's side.
+// Who can do what: users, groups (each a list beside the selected one's detail, with the roles it holds), and
+// the roles by item type.
 function AccessView() {
   const {
     status,
@@ -37,6 +38,12 @@ function AccessView() {
   } = useAccessViewModel()
   const changes = useGrantChanges()
   const { inDraft } = useDraftMode()
+  // A role a user's or group's Roles tab opened: { itemTypeId, kind, roleId }, shown in the Roles tab.
+  const [roleFocus, setRoleFocus] = useState(null)
+  const openRole = (focus) => {
+    setRoleFocus(focus)
+    setActiveSection('roles')
+  }
 
   if (status === 'error') return <p className="access-view-error">Failed to load users and groups.</p>
   if (status !== 'ready') return <p className="access-view-loading">Loading…</p>
@@ -71,6 +78,7 @@ function AccessView() {
                 allGroups={groups}
                 users={users}
                 onUserChanged={reloadUsers}
+                onOpenRole={openRole}
                 initialTab={focusTab}
               />
             ) : (
@@ -108,6 +116,7 @@ function AccessView() {
                   void reloadGroups()
                 }}
                 initialTab={focusTab}
+                onOpenRole={openRole}
                 onCreated={(newGroupId) => {
                   void reloadGroups().then(() => selectGroup(newGroupId))
                 }}
@@ -119,7 +128,7 @@ function AccessView() {
         </access-view-split>
       ),
     },
-    { key: 'roles', label: 'Roles', padding: 0, view: <RolesView /> },
+    { key: 'roles', label: 'Roles', padding: 0, view: <RolesView key={roleFocus?.roleId} focus={roleFocus} /> },
   ]
 
   return (

@@ -21,6 +21,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 class RolesPage {
 
     private static final By DETAIL = By.cssSelector("roles-detail");
+    private static final By DIALOG = By.cssSelector("[role='dialog']");
 
     private final WebDriver driver;
 
@@ -58,6 +59,19 @@ class RolesPage {
     /** The roles listed on the open kind tab. */
     List<String> roles() {
         return driver.findElements(By.cssSelector("roles-list .roles-list-name")).stream().map(WebElement::getText).toList();
+    }
+
+    /** The role selected in the list, or null while none is (e.g. while a new one is being set up). */
+    String selectedRole() {
+        return driver.findElements(By.cssSelector("roles-list .roles-list-item[aria-current] .roles-list-name")).stream()
+                .map(WebElement::getText).findFirst().orElse(null);
+    }
+
+    /** Starts a new role of the open kind tab: an empty one, in edit mode. */
+    RolesPage newRole() {
+        driver.findElement(By.xpath("//roles-list//button[starts-with(normalize-space(), 'New ')]")).click();
+        await().until(d -> editing());
+        return this;
     }
 
     RolesPage role(String name) {
@@ -342,6 +356,32 @@ class RolesPage {
 
     RolesPage cancel() {
         return headerButton("Cancel");
+    }
+
+    /** Asks to delete the selected role: its confirmation opens. */
+    RolesPage delete() {
+        headerButton("Delete");
+        await().until(ExpectedConditions.visibilityOfElementLocated(DIALOG));
+        return this;
+    }
+
+    /** What the delete confirmation says, apart from its title and buttons. */
+    String deleteMessage() {
+        return driver.findElement(DIALOG).findElement(By.cssSelector("dialog-body")).getText();
+    }
+
+    RolesPage confirmDelete() {
+        return closeDialog("Delete");
+    }
+
+    RolesPage cancelDelete() {
+        return closeDialog("Cancel");
+    }
+
+    private RolesPage closeDialog(String button) {
+        driver.findElement(DIALOG).findElement(By.xpath(".//dialog-actions//button[normalize-space()='" + button + "']")).click();
+        await().until(ExpectedConditions.invisibilityOfElementLocated(DIALOG));
+        return this;
     }
 
     boolean editing() {

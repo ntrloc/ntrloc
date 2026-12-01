@@ -5,7 +5,7 @@ import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
 import { deleteGroup } from '../AccessDelegate'
 import './DeleteGroupDialog.css'
 
-// Asks before deleting a group, saying what goes with it: its grants, and every subgroup below it with
+// Asks before deleting a group, saying what goes with it: the roles it is assigned, and every subgroup below it with
 // theirs. Only a dialog that has listed subgroups asks the server to delete them (force); if some
 // appeared since, the server refuses and the dialog says so. In a draft, the draft deletes them; they
 // can be restored there until it's applied.
@@ -44,12 +44,12 @@ function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
         </>
       }
     >
-      <p className="delete-group-consequence">Its members leave it, and its grants are deleted.</p>
+      <p className="delete-group-consequence">Its members leave it, and lose the roles it is assigned.</p>
       {subgroups.length > 0 && (
         <>
           <p className="delete-group-consequence">
             {subgroups.length === 1 ? 'Its subgroup is' : `Its ${subgroups.length} subgroups are`} deleted too, with
-            their grants:
+            the roles they are assigned:
           </p>
           <ul className="delete-group-subgroups">
             {subgroups.map((g) => (

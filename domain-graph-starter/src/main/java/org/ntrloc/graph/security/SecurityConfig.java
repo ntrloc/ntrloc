@@ -39,6 +39,8 @@ import org.springframework.security.saml2.provider.service.web.authentication.lo
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
@@ -126,6 +128,7 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                 )
+                .requestCache(cache -> cache.requestCache(pageRequestCache()))
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .logoutSuccessHandler(logoutSuccessHandler())
@@ -198,6 +201,21 @@ public class SecurityConfig {
             patterns.addAll(authProperties.getOpenPaths());
         }
         return patterns.toArray(new String[0]);
+    }
+
+    // Where signing in leads back to: the page asked for before it -- a GET asking for HTML, as a browser's
+    // navigation does -- never an /api call. The admin UI keeps calling the API while its session lapses, and
+    // remembering one of those calls would land the browser on its JSON after signing in, and leave it in the
+    // history for Back to find.
+    private static RequestCache pageRequestCache() {
+        HttpSessionRequestCache cache = new HttpSessionRequestCache();
+        cache.setRequestMatcher(request -> {
+            String accept = request.getHeader(HttpHeaders.ACCEPT);
+            return "GET".equals(request.getMethod())
+                    && accept != null && accept.contains("text/html")
+                    && !request.getRequestURI().startsWith(request.getContextPath() + "/api/");
+        });
+        return cache;
     }
 
     @Bean

@@ -8,29 +8,6 @@
 //   { kind: 'category', categoryId, area: 'transition', targetId }
 //   { kind: 'category', categoryId, area: 'start', targetId }
 
-// One string per permission, so a principal's permissions can be a Set. Absent and null fields are
-// the same.
-export function permissionKey(p) {
-  return [p.kind, p.itemTypeId, p.categoryId, p.area, p.targetId, p.op].map((v) => v ?? '').join('|')
-}
-
-export function permissionKeys(permissions) {
-  return new Set(permissions.map(permissionKey))
-}
-
-// Every group a user belongs to: their direct groups and, through each, its ancestors.
-export function groupClosure(directGroupIds, groups) {
-  const byId = new Map(groups.map((g) => [g.id, g]))
-  const seen = new Set()
-  const visit = (id) => {
-    if (seen.has(id) || !byId.has(id)) return
-    seen.add(id)
-    byId.get(id).parentIds.forEach(visit)
-  }
-  directGroupIds.forEach(visit)
-  return [...seen].map((id) => byId.get(id))
-}
-
 // Groups as a tree for CheckboxTree ({ key, label, children }): roots are groups with no parent, and
 // each group sits under every parent it has, so a group with two parents appears twice. `extra(group)`
 // adds fields to a group's node (e.g. disabled).
@@ -56,16 +33,6 @@ export function subgroupsOf(groupId, groups) {
     level = next.map((g) => g.id)
   }
   return below
-}
-
-// For one permission: whether this principal has it directly, and which groups give it.
-// `directKeys` is the principal's own permissionKeys; `groupKeys` is [{ group, keys }].
-export function permissionSources(permission, directKeys, groupKeys) {
-  const key = permissionKey(permission)
-  return {
-    direct: directKeys.has(key),
-    groups: groupKeys.filter(({ keys }) => keys.has(key)).map(({ group }) => group),
-  }
 }
 
 const NO_ENTRIES = []
@@ -183,17 +150,12 @@ function noticeTargets(notice) {
 }
 
 // Where Show takes a notice: the user or group it's about first, on its tab ('overview', 'groups' or
-// 'permissions', the detail views' tab keys). Null for one with nowhere to show (a deleted category).
+// 'roles', the detail views' tab keys). Null for one with nowhere to show (a deleted category).
 export function noticeFocus(notice) {
   const target = noticeTargets(notice)[0]
   if (!target) return null
-  const tab = { overview: 'overview', membership: 'groups', grants: 'permissions' }[target.area]
+  const tab = { overview: 'overview', membership: 'groups', grants: 'roles' }[target.area]
   return { kind: target.kind, id: target.id, tab }
-}
-
-// The grant a 'grant' notice is about (granted or revoked).
-export function noticePermission(notice) {
-  return notice.latest.after?.permission ?? notice.latest.before?.permission ?? null
 }
 
 // A draft's live-change notices, for the trail of marks and the details panels.
@@ -202,21 +164,12 @@ export function indexNotices(notices) {
   const about = (principal) =>
     entries.filter((e) => e.targets.some((t) => t.kind === principal.kind && t.id === principal.id))
   const mark = (found) => (found ? 'notice' : null)
-  const grantNoticesOf = (principal) =>
-    about(principal)
-      .filter((e) => e.targets.some((t) => t.id === principal.id && t.area === 'grants'))
-      .map((e) => noticePermission(e.notice))
-      .filter(Boolean)
   return {
     any: notices.length > 0,
     kindMark: (kind) => mark(entries.some((e) => e.targets.some((t) => t.kind === kind))),
     principalMark: (principal) => mark(about(principal).length > 0),
     areaMark: (principal, area) => mark(about(principal).some((e) => e.targets.some((t) => t.id === principal.id && t.area === area))),
     noticesFor: (principal) => about(principal).map((e) => e.notice),
-    permissionMark: (principal, permission) => mark(grantNoticesOf(principal).some((p) => permissionKey(p) === permissionKey(permission))),
-    categoryMark: (principal, categoryId) => mark(grantNoticesOf(principal).some((p) => p.categoryId === categoryId)),
-    itemTypeMark: (principal, itemTypeId, categories) =>
-      mark(grantNoticesOf(principal).some((p) => p.itemTypeId === itemTypeId || categories.some((mk) => mk.id === p.categoryId))),
   }
 }
 

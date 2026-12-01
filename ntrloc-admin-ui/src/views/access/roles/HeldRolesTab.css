@@ -1,0 +1,72 @@
+/* A user's or group's Roles tab (HeldRolesTab): its roles, by item type. */
+held-roles {
+  display: block;
+  padding: 14px 16px;
+  overflow-y: auto;
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--primary);
+  }
+}
+
+.held-roles-table {
+  border-collapse: collapse;
+
+  th {
+    padding: 0;
+    text-align: left;
+  }
+
+  td {
+    padding: 5px 24px 5px 0;
+    vertical-align: middle;
+  }
+
+  /* Each item type after the first keeps a gap above its name. */
+  .held-roles-type + .held-roles-type th {
+    padding-top: 18px;
+  }
+}
+
+/* A role's name opens it in the Roles tab. */
+.held-roles-name {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+}
+
+.held-roles-kind,
+.held-roles-how,
+.held-roles-message {
+  color: var(--text-muted, #9a9a9a);
+  font-size: 13px;
+}
+
+.held-roles-message {
+  margin: 0 0 12px;
+}
+
+.held-roles-error {
+  color: var(--danger);
+}
+
+.held-roles-admin-note {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-h);
+  font-size: 13px;
+}

@@ -288,5 +288,11 @@ roles-picker {
 }
 
 .roles-error {
+  margin: 0 0 4px;
   color: var(--danger);
+}
+
+/* The last of the problems above a role's sections keeps the same gap as a section. */
+roles-detail > .roles-error:last-of-type {
+  margin-bottom: 20px;
 }

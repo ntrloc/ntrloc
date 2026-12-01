@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react'
 import Button from '../../../controls/button/Button'
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
+import Dialog from '../../../controls/dialog/Dialog'
 import { selectEach } from '../../../controls/checkbox-tree/checkboxTreeSelection'
 import Input from '../../../controls/input/Input'
 import CheckboxOptionList from '../../../controls/option-list/CheckboxOptionList'
@@ -15,11 +16,11 @@ import { useRolesViewModel } from './RolesViewModel'
 import './RolesView.css'
 
 // The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
-// roles in tabs; a role's list beside the selected role's detail. In edit mode, so far its name, description,
-// who it's assigned to, its categories and which properties it grants can change.
+// roles in tabs; a role's list beside the selected role's detail. Roles are created, edited and deleted here;
+// editing covers all but an editor's transitions and state machine starts.
 
 // What everything below shares: principals (users and groups by id, { kind: 'user' | 'group', name }), the
-// users and groups themselves (for the pickers), and saveRole(role, draft) -- see RoleDetail's draft.
+// users and groups themselves (for the pickers), saveRole(role, draft) -- see draftOf -- and removeRole(role).
 const RolesContext = createContext({ principals: {} })
 
 const KINDS = [
@@ -611,15 +612,47 @@ const selectedOf = (role) => Object.fromEntries(role.properties.map((c) => [c.id
 
 const availableOf = (role) => Object.fromEntries(role.properties.filter((c) => c.allowed).map((c) => [c.id, c.allowed]))
 
-function RoleDetail({ role, type }) {
+// While editing, what the role will be: { name, description, assignees, categories, properties, available,
+// selected, links, canDelete } -- assignees, categories and properties Sets of ids (properties: of the properties
+// and property groups it grants), available and selected each property's available (allowed) and Selected
+// (pre-filled) values by id, links what it grants on each link list (linksOf).
+function draftOf(role) {
+  return {
+    name: role.name,
+    description: role.description ?? '',
+    categories: new Set(role.categories),
+    properties: new Set(role.properties.map((c) => c.id)),
+    available: availableOf(role),
+    selected: selectedOf(role),
+    assignees: new Set(role.assignees),
+    links: linksOf(role),
+    canDelete: Boolean(role.canDelete),
+  }
+}
+
+// A role not yet saved, of this kind on this type: nothing granted, nobody assigned.
+const blankRole = (type, kind) => ({
+  id: null,
+  itemType: type.id,
+  kind,
+  name: '',
+  description: '',
+  assignees: [],
+  categories: [],
+  properties: [],
+  links: [],
+  canDelete: false,
+})
+
+// A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so
+// until it's saved (onCreated(id, error), the error if not everything landed) or cancelled (onCancelNew).
+function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null }) {
   const { saveRole } = useContext(RolesContext)
-  // While editing, what the role will be: { name, description, assignees, categories, properties, available, links,
-  // canDelete } -- assignees, categories and properties Sets of ids (properties: of the properties and property
-  // groups it grants), available each property's available (allowed) values by id, links what it grants on each
-  // link list (linksOf). Null otherwise.
-  const [draft, setDraft] = useState(null)
+  const isNew = !role.id
+  const [draft, setDraft] = useState(isNew ? draftOf(role) : null)
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState(null)
+  const [saveError, setSaveError] = useState(initialError)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const editing = draft !== null
   const change = (field) => (value) => setDraft((d) => ({ ...d, [field]: value }))
   const creator = role.kind === 'CREATOR'
@@ -655,10 +688,12 @@ function RoleDetail({ role, type }) {
     setSaving(true)
     setSaveError(null)
     try {
-      await saveRole(role, { ...draft, name: draft.name.trim(), description: draft.description.trim() })
-      setDraft(null)
+      const id = await saveRole(role, { ...draft, name: draft.name.trim(), description: draft.description.trim() })
+      if (isNew) onCreated(id)
+      else setDraft(null)
     } catch (e) {
-      setSaveError(e.message)
+      if (isNew && e.roleId) onCreated(e.roleId, e.message)
+      else setSaveError(e.message)
     } finally {
       setSaving(false)
     }
@@ -687,6 +722,7 @@ function RoleDetail({ role, type }) {
               variant="ghost-secondary"
               disabled={saving}
               onClick={() => {
+                if (isNew) return onCancelNew()
                 setDraft(null)
                 setSaveError(null)
               }}
@@ -698,26 +734,16 @@ function RoleDetail({ role, type }) {
             </Button>
           </roles-detail-actions>
         ) : (
-          <Button
-            variant="ghost-secondary"
-            icon="edit"
-            onClick={() =>
-              setDraft({
-                name: role.name,
-                description: role.description ?? '',
-                categories: new Set(role.categories),
-                properties: new Set(role.properties.map((c) => c.id)),
-                available: availableOf(role),
-                selected: selectedOf(role),
-                assignees: new Set(role.assignees),
-                links: linksOf(role),
-                canDelete: Boolean(role.canDelete),
-              })
-            }
-          >
-            Edit
-          </Button>
+          <roles-detail-actions>
+            <Button variant="ghost-secondary" icon="edit" onClick={() => setDraft(draftOf(role))}>
+              Edit
+            </Button>
+            <Button variant="ghost-danger" icon="trash" onClick={() => setConfirmingDelete(true)}>
+              Delete
+            </Button>
+          </roles-detail-actions>
         )}
+        {confirmingDelete && <DeleteRoleDialog role={role} onCancel={() => setConfirmingDelete(false)} />}
       </roles-detail-header>
       {problems.map((p) => (
         <p key={p} className="roles-error">
@@ -829,17 +855,70 @@ function RoleDetail({ role, type }) {
   )
 }
 
-function KindPanel({ type, kind, roles }) {
+// Deleting a role: asks first, saying who loses it, then deletes it straight away; shows why if the server refuses.
+function DeleteRoleDialog({ role, onCancel }) {
+  const { principals, removeRole } = useContext(RolesContext)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState(null)
+  const assignees = groupsFirst(principals, role.assignees).map((id) => principalName(principals, id))
+
+  async function confirm() {
+    setDeleting(true)
+    setError(null)
+    try {
+      await removeRole(role) // once it's gone, this dialog goes with its role
+    } catch (e) {
+      setError(e.message)
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <Dialog
+      title={`Delete role ${role.name}?`}
+      onCancel={onCancel}
+      actions={
+        <>
+          <Button variant="ghost-secondary" onClick={onCancel} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={confirm} disabled={deleting}>
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {assignees.length
+          ? `${assignees.join(', ')} will lose what it grants, unless another role grants it too.`
+          : 'Nobody is assigned it.'}
+      </p>
+      <p>This can't be undone.</p>
+      {error && (
+        <p className="roles-error" role="alert">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+// `focusRoleId`, when given, is the role to open on.
+function KindPanel({ type, kind, roles, focusRoleId }) {
   const { principals } = useContext(RolesContext)
   const kindRoles = roles.filter((r) => r.itemType === type.id && r.kind === kind.key)
-  const [selectedId, setSelectedId] = useState(kindRoles[0]?.id ?? null)
-  const selected = kindRoles.find((r) => r.id === selectedId)
+  const [selectedId, setSelectedId] = useState(focusRoleId ?? kindRoles[0]?.id ?? null)
+  // A new role being set up, until it's saved or cancelled; then the error, if its save didn't all land.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState(null)
+  // A deleted role's place goes to the first one left.
+  const selected = kindRoles.find((r) => r.id === selectedId) ?? kindRoles[0]
 
   return (
     <roles-kind>
       <roles-list>
         <p className="roles-muted roles-blurb">{kind.blurb}</p>
-        <Button variant="ghost-secondary" icon="plus">
+        <Button variant="ghost-secondary" icon="plus" disabled={creating} onClick={() => setCreating(true)}>
           New {kind.label.toLowerCase().replace(/s$/, '')} role
         </Button>
         {kindRoles.length === 0 && <p className="roles-muted">No {kind.label.toLowerCase()} yet.</p>}
@@ -849,8 +928,12 @@ function KindPanel({ type, kind, roles }) {
               <button
                 type="button"
                 className="roles-list-item"
-                aria-current={r.id === selectedId || undefined}
-                onClick={() => setSelectedId(r.id)}
+                aria-current={(!creating && r.id === selected?.id) || undefined}
+                onClick={() => {
+                  setCreating(false)
+                  setCreateError(null)
+                  setSelectedId(r.id)
+                }}
               >
                 <span className="roles-list-name">{r.name}</span>
                 <span className="roles-list-assignees">
@@ -863,8 +946,20 @@ function KindPanel({ type, kind, roles }) {
           ))}
         </ul>
       </roles-list>
-      {selected ? (
-        <RoleDetail key={selected.id} role={selected} type={type} />
+      {creating ? (
+        <RoleDetail
+          key="new"
+          role={blankRole(type, kind.key)}
+          type={type}
+          onCancelNew={() => setCreating(false)}
+          onCreated={(id, error) => {
+            setSelectedId(id)
+            setCreateError(error ?? null)
+            setCreating(false)
+          }}
+        />
+      ) : selected ? (
+        <RoleDetail key={selected.id} role={selected} type={type} initialError={createError} />
       ) : (
         <p className="roles-muted roles-placeholder">Select a role.</p>
       )}
@@ -872,10 +967,11 @@ function KindPanel({ type, kind, roles }) {
   )
 }
 
-function RolesView() {
-  const { status, itemTypes, principals, roles, users, groups, saveRole } = useRolesViewModel()
-  const [chosenTypeId, setTypeId] = useState(null)
-  const [kindKey, setKindKey] = useState('CREATOR')
+// `focus`, when given ({ itemTypeId, kind, roleId }), is a role to open on -- e.g. from a user's Roles tab.
+function RolesView({ focus }) {
+  const { status, itemTypes, principals, roles, users, groups, saveRole, removeRole } = useRolesViewModel()
+  const [chosenTypeId, setTypeId] = useState(focus?.itemTypeId ?? null)
+  const [kindKey, setKindKey] = useState(focus?.kind ?? 'CREATOR')
 
   if (status === 'error') return <p className="access-view-error">Failed to load roles.</p>
   if (status !== 'ready') return <p className="access-view-loading">Loading…</p>
@@ -886,7 +982,7 @@ function RolesView() {
   const count = (k) => roles.filter((r) => r.itemType === typeId && r.kind === k).length
 
   return (
-    <RolesContext.Provider value={{ principals, users, groups, saveRole }}>
+    <RolesContext.Provider value={{ principals, users, groups, saveRole, removeRole }}>
       <access-view-split>
         <access-view-nav data-fit="">
           <AccessList
@@ -902,7 +998,15 @@ function RolesView() {
               key: k.key,
               label: `${k.label} (${count(k.key)})`,
               padding: 0,
-              view: <KindPanel key={`${typeId}-${k.key}`} type={type} kind={k} roles={roles} />,
+              view: (
+                <KindPanel
+                  key={`${typeId}-${k.key}`}
+                  type={type}
+                  kind={k}
+                  roles={roles}
+                  focusRoleId={focus?.itemTypeId === typeId && focus.kind === k.key ? focus.roleId : undefined}
+                />
+              ),
             }))}
             activeKey={kindKey}
             onActiveKeyChange={setKindKey}

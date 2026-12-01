@@ -2,7 +2,6 @@ package org.ntrloc.ui;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
@@ -13,7 +12,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
  * The Access view: the Users and Groups lists, the selected user's or group's detail tabs (Info /
- * Tokens, Group membership, Info / Members, Permission grants), and the dialogs they open.
+ * Tokens, Group membership, Info / Members, Roles), and the dialogs they open.
  */
 class AccessPage {
 
@@ -186,82 +185,32 @@ class AccessPage {
         return tick(group);
     }
 
-    // --- Permission grants ---
+    // --- Roles ---
 
-    // Waits for the card: the tab loads what can be granted, and every grant, before it shows any.
-    private WebElement card(String itemType) {
-        By cardOf = By.xpath(".//collapsible-card[.//span[@class='collapsible-card-title' and normalize-space()='" + itemType + "']]");
-        WebElement card = await().until(d -> detail().findElements(cardOf).stream().findFirst().orElse(null));
-        if (card.getAttribute("data-expanded") == null) {
-            card.findElement(By.cssSelector(".collapsible-card-toggle")).click();
-        }
-        return card;
+    /** A role on the Roles tab: its item type, name, kind, and how it's held ("Directly", "Through …"). */
+    record HeldRole(String itemType, String name, String kind, String how) {}
+
+    /** The roles the Roles tab lists, in order; waits for it to load. */
+    List<HeldRole> heldRoles() {
+        WebElement tab = await().until(ExpectedConditions.presenceOfNestedElementLocatedBy(DETAIL, By.cssSelector("held-roles")));
+        return tab.findElements(By.cssSelector("tbody.held-roles-type")).stream().flatMap(type -> {
+            String itemType = type.findElement(By.cssSelector("h3")).getText();
+            return type.findElements(By.xpath("./tr[td]")).stream().map(row -> {
+                List<WebElement> cells = row.findElements(By.cssSelector("td"));
+                return new HeldRole(itemType, cells.get(0).getText(), cells.get(1).getText(), cells.get(2).getText());
+            });
+        }).toList();
     }
 
-    String cardSummary(String itemType) {
-        return detail().findElement(By.xpath(".//collapsible-card[.//span[@class='collapsible-card-title' and normalize-space()='" + itemType + "']]"
-                + "//span[contains(@class,'permissions-summary')]")).getText();
+    /** Opens a role from the Roles tab, by name: the Access view's Roles tab shows it. */
+    void openHeldRole(String name) {
+        detail().findElement(By.xpath(".//held-roles//button[contains(@class,'held-roles-name') and normalize-space()='" + name + "']")).click();
     }
 
-    /** The item-type pill ("Read" or "Create") on an item type's card: its data-state (direct, inherited, none). */
-    String typePill(String itemType, String label) {
-        return pill(card(itemType).findElement(By.cssSelector("permissions-type-row")), label).getAttribute("data-state");
-    }
-
-    AccessPage toggleTypePill(String itemType, String label) {
-        String before = typePill(itemType, label);
-        pill(card(itemType).findElement(By.cssSelector("permissions-type-row")), label).click();
-        await().until(d -> !typePill(itemType, label).equals(before));
-        return this;
-    }
-
-    /** Opens a category's row on an item type's card (if it isn't open) and returns its pills' area/label/state. */
-    private WebElement categoryRow(String itemType, String category) {
-        WebElement row = card(itemType).findElement(By.xpath(".//li[contains(@class,'permissions-category')][.//span[@class='permissions-category-name' and normalize-space()='" + category + "']]"));
-        if (row.getAttribute("data-open") == null) row.findElement(By.cssSelector(".permissions-category-toggle")).click();
-        return row;
-    }
-
-    String categorySummary(String itemType, String category) {
-        return categoryRow(itemType, category).findElement(By.cssSelector(".permissions-summary")).getText();
-    }
-
-    /** A pill in a category's area (e.g. "Items"/"Read", or "Properties"/"Write" on the row `rowLabel`). */
-    String categoryPill(String itemType, String category, String area, String rowLabel, String label) {
-        return pill(categoryArea(itemType, category, area, rowLabel), label).getAttribute("data-state");
-    }
-
-    AccessPage toggleCategoryPill(String itemType, String category, String area, String rowLabel, String label) {
-        String before = categoryPill(itemType, category, area, rowLabel, label);
-        pill(categoryArea(itemType, category, area, rowLabel), label).click();
-        await().until(d -> !categoryPill(itemType, category, area, rowLabel, label).equals(before));
-        return this;
-    }
-
-    private WebElement categoryArea(String itemType, String category, String area, String rowLabel) {
-        WebElement section = categoryRow(itemType, category).findElement(By.xpath(".//permissions-area[h4[normalize-space()='" + area + "']]"));
-        if (rowLabel == null) return section.findElement(By.cssSelector("permissions-row"));
-        return section.findElement(By.xpath(".//permissions-row[span[@class='permissions-row-label' and normalize-space()='" + rowLabel + "']]"));
-    }
-
-    boolean pillsEditable(String itemType) {
-        return pill(card(itemType).findElement(By.cssSelector("permissions-type-row")), "Read").isEnabled();
-    }
-
-    private static WebElement pill(WebElement scope, String label) {
-        return scope.findElement(By.xpath(".//button[contains(@class,'permission-pill') and starts-with(@aria-label,'" + label + ":')]"));
-    }
-
-    /**
-     * What the current draft marks as changed: the text of each element carrying a modified dot (the
-     * sidebar link, a tab, a list entry, a card, a category row), and each marked pill as "pill {label}".
-     */
+    /** What the current draft marks as changed: the text of each element carrying a modified dot (the sidebar link, a tab, a list entry). */
     List<String> modified() {
-        var dotted = driver.findElements(By.cssSelector(".modified-dot")).stream()
-                .map(dot -> dot.findElement(By.xpath("..")).getText().trim());
-        var pills = driver.findElements(By.cssSelector(".permission-pill[data-modified]")).stream()
-                .map(pill -> "pill " + pill.getText().trim());
-        return Stream.concat(dotted, pills).toList();
+        return driver.findElements(By.cssSelector(".modified-dot")).stream()
+                .map(dot -> dot.findElement(By.xpath("..")).getText().trim()).toList();
     }
 
     /** Like modified(), for the marks that say live has moved underneath a change ("needs reconciling"). */
@@ -275,11 +224,8 @@ class AccessPage {
     }
 
     private List<String> marked(String kind) {
-        var dotted = driver.findElements(By.cssSelector(".modified-dot[data-kind='" + kind + "']")).stream()
-                .map(dot -> dot.findElement(By.xpath("..")).getText().replaceAll("\\s+", " ").trim());
-        var pills = driver.findElements(By.cssSelector(".permission-pill[data-modified='" + kind + "']")).stream()
-                .map(pill -> "pill " + pill.getText().trim());
-        return Stream.concat(dotted, pills).toList();
+        return driver.findElements(By.cssSelector(".modified-dot[data-kind='" + kind + "']")).stream()
+                .map(dot -> dot.findElement(By.xpath("..")).getText().replaceAll("\\s+", " ").trim()).toList();
     }
 
     /** The group's "Parent group" field, as it reads (out of edit mode too). */

@@ -3,7 +3,7 @@ import { useSchemaSnapshot, useSchemaStatus } from '../../../global/model/Schema
 import { useCategoryModel, useCategoryStatus } from '../../../global/model/CategoryModel'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
 import { fetchGroups, fetchUsers } from '../AccessDelegate'
-import { assignRole, fetchRoles, unassignRole, updateRole } from './RolesDelegate'
+import { assignRole, createRole, deleteRole, fetchRoles, unassignRole, updateRole } from './RolesDelegate'
 
 // The Roles tab's data: the roles (GET /api/admin/roles, ids only) resolved against the schema, the
 // categories, and the users and groups, into what the screens read -- item types with their properties,
@@ -249,10 +249,11 @@ export function useRolesViewModel() {
 
   const status =
     error || schemaStatus === 'error' || categoryStatus === 'error' ? 'error' : shaped ? 'ready' : 'loading'
-  // Saves an edit to a role (RoleDetail's draft): its definition first, sent whole as the server has it with the
-  // draft's name, description, categories and properties, then who it's assigned to -- assigning those added,
-  // unassigning those removed. A refused definition stops there, changing nothing; once it's saved, reloads
-  // either way, so a partial save still shows what landed.
+  // Saves an edit to a role (RoleDetail's draft), or creates a new one (a role with no id yet): its definition
+  // first, sent whole as the server has it with the draft's name, description, categories and properties, then
+  // who it's assigned to -- assigning those added, unassigning those removed. A refused definition stops there,
+  // changing nothing; once it's saved, reloads either way, so a partial save still shows what landed. Returns
+  // the role's id.
   async function saveRole(
     role,
     { name, description, categories, properties, available, selected, links, canDelete, assignees },
@@ -293,10 +294,26 @@ export function useRolesViewModel() {
             !sameAvailable(grant.selected, l.selected))
         )
       })
-    if (definitionChanged) {
+    const type = shaped.itemTypes.find((t) => t.id === role.itemType)
+    let roleId = role.id
+    if (!roleId) {
+      const empty = { properties: [], links: [], transitionIds: [], stateMachineStartIds: [] }
+      roleId = (
+        await createRole({
+          ...empty,
+          itemTypeId: role.itemType,
+          kind: role.kind,
+          name,
+          description: description || null,
+          categoryIds: [...categories],
+          properties: propertyBodies([], properties, type.properties, available, selected),
+          links: linkBodies([], links, type),
+          canDelete,
+        })
+      ).id
+    } else if (definitionChanged) {
       // eslint-disable-next-line no-unused-vars
       const { id, assignments, ...definition } = loaded.roles.find((r) => r.id === role.id)
-      const type = shaped.itemTypes.find((t) => t.id === role.itemType)
       await updateRole(role.id, {
         ...definition,
         name,
@@ -313,13 +330,23 @@ export function useRolesViewModel() {
     const removed = [...before].filter((id) => !assignees.has(id))
     try {
       await Promise.all([
-        ...added.map((id) => assignRole(role.id, principal(id))),
-        ...removed.map((id) => unassignRole(role.id, principal(id))),
+        ...added.map((id) => assignRole(roleId, principal(id))),
+        ...removed.map((id) => unassignRole(roleId, principal(id))),
       ])
+    } catch (e) {
+      e.roleId = roleId // saved, though not all its assignments: the caller can still show it
+      throw e
     } finally {
       await reload()
     }
+    return roleId
   }
 
-  return { status, ...shaped, reload, saveRole }
+  // Deletes a role, then reloads.
+  async function removeRole(role) {
+    await deleteRole(role.id)
+    await reload()
+  }
+
+  return { status, ...shaped, reload, saveRole, removeRole }
 }

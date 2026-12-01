@@ -11,13 +11,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.Permission;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.draft.DraftService;
 import org.ntrloc.graph.principal.InternalPrincipalResolver;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.ntrloc.ui.AccessPage.HeldRole;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /**
@@ -241,25 +242,31 @@ class AccessUiTest extends AbstractUiIntegrationTest {
 
     // Read-only (docs/ntrloc-roles-plan.md A.4): what a group's roles compile to shows on the group, and on its
     // members as through the group.
+    // A group's roles show on its own Roles tab as held directly, and on its members' as through it; a role's
+    // name opens it in the Roles tab.
     @Test
     void aGroupsRoles_areSeenOnItsMembers_asThroughTheGroup() {
         UUID group = newGroup("Granted");
         var user = newUser("Inherits");
         userGroupStore.addUserToUserGroup(user.id(), group);
-        roles.creator(thingTypeId).grantToGroup(group);
-        roles.editor(thingTypeId).categories(thingCategoryId).properties(thingNameId).grantToGroup(group);
+        Role creator = roles.creator(thingTypeId).grantToGroup(group);
+        Role editor = roles.editor(thingTypeId).categories(thingCategoryId).properties(thingNameId).grantToGroup(group);
+        Role viewer = roles.viewer(thingTypeId).categories(thingCategoryId).grantToUser(user.id());
         reload();
-        access.section("Groups").select("Granted " + tag).detailTab("Permission grants");
 
-        assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("direct");
-        assertThat(grants.getPermissions("USER_GROUP", group)).contains(
-                Permission.itemType(thingTypeId, "create"),
-                Permission.forCategory(thingCategoryId, Permission.AREA_ITEM, null, "read"),
-                Permission.forCategory(thingCategoryId, Permission.AREA_PROPERTY, thingNameId, "write"));
+        access.section("Groups").select("Granted " + tag).detailTab("Roles");
+        assertThat(access.heldRoles()).containsExactly(
+                new HeldRole(THING_TYPE, creator.name(), "Creator", "Directly"),
+                new HeldRole(THING_TYPE, editor.name(), "Editor", "Directly"));
 
-        access.section("Users").select(user.displayName()).detailTab("Permission grants");
-        assertThat(access.typePill(THING_TYPE, "Create")).isEqualTo("inherited");
-        assertThat(access.cardSummary(THING_TYPE)).contains("Create");
+        access.section("Users").select(user.displayName()).detailTab("Roles");
+        assertThat(access.heldRoles()).containsExactly(
+                new HeldRole(THING_TYPE, creator.name(), "Creator", "Through Granted " + tag),
+                new HeldRole(THING_TYPE, viewer.name(), "Viewer", "Directly"),
+                new HeldRole(THING_TYPE, editor.name(), "Editor", "Through Granted " + tag));
+
+        access.openHeldRole(viewer.name());
+        assertThat(RolesPage.open(driver).heading()).isEqualTo(viewer.name());
     }
 
     @Test

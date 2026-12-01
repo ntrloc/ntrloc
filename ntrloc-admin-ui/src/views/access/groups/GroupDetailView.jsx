@@ -2,20 +2,20 @@ import { useState } from 'react'
 import Button from '../../../controls/button/Button'
 import TabView from '../../../controls/tabview/TabView'
 import LiveNotices from '../LiveNotices'
-import { groupClosure, subgroupsOf } from '../permissions/grantModel'
+import { subgroupsOf } from '../permissions/grantModel'
 import DeletedGroupPanel from './DeletedGroupPanel'
 import DeleteGroupDialog from './DeleteGroupDialog'
-import PermissionsTab from '../permissions/PermissionsTab'
 import { useGrantChanges } from '../permissions/useGrantChanges'
+import HeldRolesTab from '../roles/HeldRolesTab'
 import { useGroupDetailViewModel } from './GroupDetailViewModel'
 import GroupOverviewTab from './GroupOverviewTab'
 import '../users/UserDetailView.css'
 import './GroupDetailView.css'
 
-// A group: its name, where it sits and who's in it, and what it's granted.
+// A group: its name, where it sits and who's in it, and the roles it holds (onOpenRole opens one).
 // Same header-over-tabs shape as a user's detail. Delete is offered for every group but the root
 // ("everyone"), which the system keeps. A group the draft deletes shows only that, with Restore.
-function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted, onCreated, initialTab }) {
+function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted, onCreated, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useGroupDetailViewModel(groupId, initialTab)
   const [deleting, setDeleting] = useState(false)
   const changes = useGrantChanges()
@@ -34,8 +34,6 @@ function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted
       </user-detail-view>
     )
   }
-  // A group gets the grants of every group above it.
-  const above = groupClosure(group.parentIds, allGroups)
   const sections = [
     {
       key: 'overview',
@@ -54,11 +52,11 @@ function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted
       ),
     },
     {
-      key: 'permissions',
-      label: 'Permission grants',
+      key: 'roles',
+      label: 'Roles',
       padding: 0,
-      mark: changes.tabMark({ kind: 'group', id: groupId }, 'grants'),
-      view: <PermissionsTab principal={{ kind: 'group', id: group.id }} inheritedFrom={above} />,
+      // A group holds the roles of every group above it too.
+      view: <HeldRolesTab principal={{ kind: 'group', id: group.id }} groups={allGroups} onOpenRole={onOpenRole} />,
     },
   ]
 

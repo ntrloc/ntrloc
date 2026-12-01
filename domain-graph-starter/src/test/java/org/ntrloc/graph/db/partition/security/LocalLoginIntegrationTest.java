@@ -8,6 +8,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.BodyInserters;
 
 import java.util.UUID;
@@ -49,6 +51,45 @@ class LocalLoginIntegrationTest extends AbstractIntegrationTest {
         submitLogin(email, PASSWORD)
                 .expectStatus().is3xxRedirection()
                 .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).doesNotContain("error"));
+    }
+
+    // What a request before signing in leaves behind for signing in to lead back to: its session's cookies, and
+    // where it was sent to sign in.
+    private MultiValueMap<String, String> askBeforeSigningIn(String path, String accept) {
+        var result = webTestClient.get().uri(path).header(HttpHeaders.ACCEPT, accept).exchange()
+                .expectStatus().is3xxRedirection()
+                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login"))
+                .returnResult(Void.class);
+        MultiValueMap<String, String> cookies = new LinkedMultiValueMap<>();
+        result.getResponseCookies().forEach((name, values) -> cookies.add(name, values.getFirst().getValue()));
+        return cookies;
+    }
+
+    private String whereSigningInLeads(MultiValueMap<String, String> cookies, String email) {
+        return webTestClient.post().uri("/login").cookies(c -> c.addAll(cookies))
+                .body(BodyInserters.fromFormData("username", email).with("password", PASSWORD))
+                .exchange()
+                .expectStatus().is3xxRedirection()
+                .returnResult(Void.class).getResponseHeaders().getFirst(HttpHeaders.LOCATION);
+    }
+
+    @Test
+    void signingIn_leadsBackToThePageAskedForBeforeIt() {
+        String email = createLocalUser();
+
+        var cookies = askBeforeSigningIn("/admin/somewhere", "text/html,application/xhtml+xml");
+
+        assertThat(whereSigningInLeads(cookies, email)).contains("/admin/somewhere");
+    }
+
+    // The admin UI keeps calling the API while its session lapses; signing in mustn't land on that JSON.
+    @Test
+    void signingIn_neverLeadsToAnApiCallMadeBeforeIt() {
+        String email = createLocalUser();
+
+        var cookies = askBeforeSigningIn("/api/admin/roles", "*/*");
+
+        assertThat(whereSigningInLeads(cookies, email)).doesNotContain("/api/");
     }
 
     @Test

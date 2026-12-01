@@ -1,8 +1,7 @@
 import TabView from '../../../controls/tabview/TabView'
 import LiveNotices from '../LiveNotices'
-import { groupClosure } from '../permissions/grantModel'
-import PermissionsTab from '../permissions/PermissionsTab'
 import { useGrantChanges } from '../permissions/useGrantChanges'
+import HeldRolesTab from '../roles/HeldRolesTab'
 import { useUserDetailViewModel } from './UserDetailViewModel'
 import UserGroupsTab from './UserGroupsTab'
 import UserOverviewTab from './UserOverviewTab'
@@ -10,8 +9,8 @@ import './UserDetailView.css'
 
 const SIGN_IN_LABELS = { local: 'Local account', ldap: 'LDAP', oidc: 'OpenID Connect', saml: 'SAML' }
 
-// A user: who they are and their tokens, the groups they're in, and what they're granted.
-function UserDetailView({ userId, allGroups, users, onUserChanged, initialTab }) {
+// A user: who they are and their tokens, the groups they're in, and the roles they hold (onOpenRole opens one).
+function UserDetailView({ userId, allGroups, users, onUserChanged, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useUserDetailViewModel(userId, initialTab)
   const changes = useGrantChanges()
 
@@ -19,7 +18,6 @@ function UserDetailView({ userId, allGroups, users, onUserChanged, initialTab })
   if (status !== 'ready') return <p className="user-detail-message">Loading…</p>
 
   const { user } = detail
-  const memberOf = groupClosure(detail.groups.map((g) => g.id), allGroups)
   const sections = [
     {
       key: 'overview',
@@ -36,17 +34,17 @@ function UserDetailView({ userId, allGroups, users, onUserChanged, initialTab })
       view: <UserGroupsTab detail={detail} allGroups={allGroups} reload={reload} />,
     },
     {
-      key: 'permissions',
-      label: 'Permission grants',
+      key: 'roles',
+      label: 'Roles',
       padding: 0,
-      mark: changes.tabMark({ kind: 'user', id: userId }, 'grants'),
       view: (
-        <PermissionsTab
+        <HeldRolesTab
           principal={{ kind: 'user', id: user.id }}
-          inheritedFrom={memberOf}
+          groups={allGroups}
+          onOpenRole={onOpenRole}
           adminNote={
             user.isAdmin
-              ? `${user.displayName} is an admin, so has every permission whatever is granted here. These grants apply if that changes.`
+              ? `${user.displayName} is an admin, so can do everything whatever roles they hold. These roles apply if that changes.`
               : null
           }
         />

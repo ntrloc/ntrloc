@@ -57,8 +57,8 @@ function AddGroupDialog({ parent, onCancel, onCreated }) {
       {saveError && <p className="add-group-message add-group-error">{saveError}</p>}
       <p className="add-group-hint">
         {parent.parentIds.length > 0
-          ? `Its members get the grants of ${parent.name} and of every group above it.`
-          : `Its members get the grants of ${parent.name}.`}
+          ? `Its members are assigned the roles of ${parent.name} and of every group above it.`
+          : `Its members are assigned the roles of ${parent.name}.`}
       </p>
     </Dialog>
   )
