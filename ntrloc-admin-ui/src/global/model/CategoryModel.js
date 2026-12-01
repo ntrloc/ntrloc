@@ -110,5 +110,9 @@ export function useCategoryModel() {
     return (categories ?? []).filter((m) => m.scopeKind === 'ITEM_TYPE' && m.scopeId === itemTypeId)
   }
 
-  return { getCategoriesForItemType, createCategory, updateCategory, deleteCategory }
+  function getAllCategories() {
+    return categories ?? []
+  }
+
+  return { getCategoriesForItemType, getAllCategories, createCategory, updateCategory, deleteCategory }
 }

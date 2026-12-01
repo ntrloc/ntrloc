@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -14,8 +15,8 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
  * The Access view's Roles tab: item types on the left, their Creators / Viewers / Editors tabs, a kind's list
- * of roles, and the selected role's detail (who holds it, its categories, properties, links, delete), with
- * "Held by" editable in edit mode.
+ * of roles, and the selected role's detail (who it's assigned to, its categories, properties, links, delete), with
+ * "Assigned To" editable in edit mode.
  */
 class RolesPage {
 
@@ -65,17 +66,51 @@ class RolesPage {
         return this;
     }
 
+    /** The selected role's name, as its Name field reads (in edit mode too). */
     String heading() {
-        return driver.findElements(By.cssSelector("roles-detail h2")).stream().findFirst().map(WebElement::getText).orElse("");
+        return field("Name");
+    }
+
+    /** What the detail's field labelled `name` ("Name", "Description") reads, editable or not. */
+    String field(String name) {
+        List<WebElement> control = driver.findElements(fieldLocator(name));
+        if (control.isEmpty()) return "";
+        List<WebElement> input = control.getFirst().findElements(By.cssSelector("input"));
+        return input.isEmpty() ? control.getFirst().findElement(By.cssSelector(".input-control-value")).getText() : input.getFirst().getAttribute("value");
+    }
+
+    boolean fieldEditable(String name) {
+        return !driver.findElement(fieldLocator(name)).findElements(By.cssSelector("input")).isEmpty();
+    }
+
+    /** Replaces the text of the field labelled `name` (in edit mode). */
+    RolesPage type(String name, String value) {
+        WebElement input = driver.findElement(fieldLocator(name)).findElement(By.cssSelector("input"));
+        input.sendKeys(Keys.chord(Keys.COMMAND, "a"), Keys.chord(Keys.CONTROL, "a"), Keys.DELETE);
+        input.sendKeys(value);
+        return this;
+    }
+
+    private static By fieldLocator(String name) {
+        return By.xpath("//roles-detail-fields/input-control[.//span[@class='input-control-name' and normalize-space()='" + name + "']]");
+    }
+
+    /** The detail's error messages (a missing name, a save the server refused). */
+    List<String> errors() {
+        return detail().findElements(By.cssSelector(".roles-error")).stream().map(WebElement::getText).toList();
+    }
+
+    boolean saveEnabled() {
+        return detail().findElement(By.xpath("./roles-detail-header//button[normalize-space()='Save']")).isEnabled();
     }
 
     // --- The role's detail ---
 
-    /** Who holds the role, in the order shown: each "G name" (a group) or "U name" (a user). */
-    List<String> holders() {
-        return section("Held by").findElements(By.cssSelector(".roles-holder")).stream()
-                .map(h -> h.findElement(By.cssSelector(".roles-holder-kind")).getText() + " "
-                        + h.getText().substring(h.findElement(By.cssSelector(".roles-holder-kind")).getText().length()).trim())
+    /** Who the role is assigned to, in the order shown: each "G name" (a group) or "U name" (a user). */
+    List<String> assignees() {
+        return section("Assigned To").findElements(By.cssSelector(".roles-assignee")).stream()
+                .map(h -> h.findElement(By.cssSelector(".roles-assignee-kind")).getText() + " "
+                        + h.getText().substring(h.findElement(By.cssSelector(".roles-assignee-kind")).getText().length()).trim())
                 .toList();
     }
 
@@ -101,6 +136,48 @@ class RolesPage {
         return grants;
     }
 
+    /** Whether the property's Granted switch can be changed (in edit mode, unless it's locked on). */
+    boolean propertyToggleable(String name) {
+        return !"true".equals(propertySwitch(name).getAttribute("aria-readonly"));
+    }
+
+    /** What the property's Available column reads ("Any", or its values by label); "" where it has none. */
+    String available(String property) {
+        WebElement cell = availableCell(property);
+        List<WebElement> trigger = cell.findElements(By.cssSelector(".popover-button-trigger-label"));
+        return trigger.isEmpty() ? cell.getText().trim() : trigger.getFirst().getText().trim();
+    }
+
+    /** Whether the property has Available values to set (in edit mode): only granted controlled-list properties do. */
+    boolean hasAvailable(String property) {
+        return !availableCell(property).findElements(By.cssSelector(".popover-button-trigger")).isEmpty();
+    }
+
+    /** Opens the property's Available picker (in edit mode) and ticks or unticks each of these values, by label. */
+    RolesPage toggleAvailable(String property, String... values) {
+        availableCell(property).findElement(By.cssSelector(".popover-button-trigger")).click();
+        await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
+        for (String value : values) {
+            click(driver.findElement(By.xpath("//popover-button-popover//label[contains(@class,'checkbox-option-list-option') and normalize-space()='" + value + "']/input")));
+        }
+        return closePicker();
+    }
+
+    private WebElement availableCell(String property) {
+        int column = columns("Properties").indexOf("Available") + 1;
+        return section("Properties").findElement(By.xpath(".//tbody/tr[td[1][normalize-space()='" + property + "']]/td[" + column + "]"));
+    }
+
+    /** Flips the property's Granted switch (in edit mode). */
+    RolesPage toggleProperty(String name) {
+        propertySwitch(name).click();
+        return this;
+    }
+
+    private WebElement propertySwitch(String name) {
+        return section("Properties").findElement(By.cssSelector("[role='switch'][aria-label='" + name + " granted']"));
+    }
+
     /**
      * A link list's row under Links, by its name: Limit's category pills, and each switch by its column
      * ("Add", "Remove", "Granted").
@@ -124,6 +201,34 @@ class RolesPage {
 
     record LinkRow(List<String> limit, Map<String, Boolean> switches) {}
 
+    /** Each of the link list's properties by name, and whether its Granted switch is on, in table order. */
+    Map<String, Boolean> linkPropertyGrants(String link) {
+        Map<String, Boolean> grants = new LinkedHashMap<>();
+        String rows = ".//tbody/tr[contains(@class,'roles-link-property')][preceding-sibling::tr[contains(@class,'roles-link-row')][1]"
+                + "[td[1][starts-with(normalize-space(), '" + link + " ')]]]";
+        for (WebElement row : section("Links").findElements(By.xpath(rows))) {
+            grants.put(row.findElement(By.cssSelector("td")).getText(), switchOn(row.findElements(By.cssSelector("[role='switch']")).getLast()));
+        }
+        return grants;
+    }
+
+    /** Flips one of a link list's switches by its column ("Add", "Remove", "Granted"), in edit mode. */
+    RolesPage toggleLink(String name, String column) {
+        section("Links").findElement(By.cssSelector("[role='switch'][aria-label='" + name + " " + column.toLowerCase() + "']")).click();
+        return this;
+    }
+
+    /** Flips a link property's Granted switch, in edit mode. */
+    RolesPage toggleLinkProperty(String link, String property) {
+        section("Links").findElement(By.cssSelector("[role='switch'][aria-label='" + link + " " + property + " granted']")).click();
+        return this;
+    }
+
+    RolesPage toggleCanDelete() {
+        section("Delete").findElement(By.cssSelector("[role='switch']")).click();
+        return this;
+    }
+
     boolean canDelete() {
         return switchOn(section("Delete").findElement(By.cssSelector("[role='switch']")));
     }
@@ -145,12 +250,19 @@ class RolesPage {
         return this;
     }
 
+    /** Saves, expecting the server to refuse: waits for its message instead. */
+    RolesPage saveRefused() {
+        headerButton("Save");
+        await().until(d -> !errors().isEmpty());
+        return this;
+    }
+
     RolesPage cancel() {
         return headerButton("Cancel");
     }
 
     boolean editing() {
-        return !detail().findElements(By.cssSelector("roles-holder-actions")).isEmpty();
+        return !detail().findElements(By.cssSelector("roles-section-actions")).isEmpty();
     }
 
     /** Opens "Choose groups" and ticks or unticks each of these groups in its tree, then closes it. */
@@ -160,6 +272,24 @@ class RolesPage {
             click(driver.findElement(By.xpath("//roles-picker//label[contains(@class,'checkbox-tree-label') and normalize-space()='" + group + "']/input")));
         }
         return closePicker();
+    }
+
+    /** Opens "Choose categories" and ticks or unticks each of these categories (as the list labels them). */
+    RolesPage toggleCategories(String... categories) {
+        openPicker("Choose categories");
+        for (String category : categories) {
+            click(driver.findElement(By.xpath("//label[contains(@class,'checkbox-option-list-option') and normalize-space()='" + category + "']/input")));
+        }
+        return closePicker();
+    }
+
+    /** The categories "Choose categories" offers, as labelled; opens the picker and closes it again. */
+    List<String> categoryOptions() {
+        openPicker("Choose categories");
+        List<String> options = driver.findElements(By.cssSelector("popover-button-popover .checkbox-option-list-option"))
+                .stream().map(WebElement::getText).toList();
+        closePicker();
+        return options;
     }
 
     /** Opens "Choose users" and ticks or unticks each of these users in its list, then closes it. */
@@ -172,13 +302,13 @@ class RolesPage {
     }
 
     private void openPicker(String label) {
-        detail().findElement(By.xpath(".//roles-holder-actions//button[normalize-space()='" + label + "']")).click();
+        detail().findElement(By.xpath(".//roles-section//button[normalize-space()='" + label + "']")).click();
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
     }
 
     // A pointer press outside the popover closes it.
     private RolesPage closePicker() {
-        driver.findElement(By.cssSelector("roles-detail h2")).click();
+        driver.findElement(By.xpath("//roles-detail/roles-section/h3[normalize-space()='Assigned To']")).click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         return this;
     }

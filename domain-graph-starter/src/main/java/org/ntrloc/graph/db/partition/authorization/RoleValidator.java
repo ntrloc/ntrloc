@@ -124,7 +124,8 @@ public class RoleValidator {
 
     private static void requireCategories(Role role, List<Problem> problems) {
         if (role.categoryIds().isEmpty()) {
-            problems.add(new Problem("categories", "a " + role.kind().name().toLowerCase() + " role needs at least one category"));
+            String kind = role.kind() == Kind.EDITOR ? "an editor" : "a " + role.kind().name().toLowerCase();
+            problems.add(new Problem("categories", kind + " role needs at least one category"));
         }
     }
 

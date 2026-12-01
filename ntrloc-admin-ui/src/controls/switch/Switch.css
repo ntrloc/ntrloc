@@ -21,8 +21,26 @@ switch-control {
   background: var(--primary);
 }
 
+/* Read-only: the inverse of the live switch -- an outlined track with a filled thumb, in the same colour (blue
+   on, grey off) -- so it still reads on or off at a glance, but as a display, not something to click. The grey
+   is muted text, not --border: on a dark background --border all but disappears. */
 .switch[data-readonly] {
+  --switch-readonly-off: color-mix(in srgb, var(--text) 60%, transparent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--switch-readonly-off);
   cursor: default;
+}
+
+.switch[data-readonly][data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.switch[data-readonly] .switch-thumb {
+  background: var(--switch-readonly-off);
+}
+
+.switch[data-readonly][data-on] .switch-thumb {
+  background: var(--primary);
 }
 
 .switch:disabled {

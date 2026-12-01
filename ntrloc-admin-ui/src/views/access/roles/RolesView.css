@@ -62,7 +62,7 @@ roles-list {
   font-weight: 500;
 }
 
-.roles-list-holders {
+.roles-list-assignees {
   font-size: 12px;
   color: var(--text-muted, #9a9a9a);
 }
@@ -73,30 +73,30 @@ roles-detail {
   padding: 16px 24px;
   overflow-y: auto;
 
-  h2 {
-    margin: 0;
-    font-size: 18px;
-  }
-
+  /* Section headings read like the Name and Description labels (.input-control-name). */
   h3 {
     margin: 0 0 6px;
-    font-size: 13px;
+    font-size: 0.9em;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--primary); /* the form-label blue (.input-control-name) */
+    color: var(--primary);
   }
 }
 
 roles-detail-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 20px;
 }
 
-.roles-description {
-  margin: 6px 0 18px;
-  color: var(--text);
+roles-detail-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  max-width: 720px;
 }
 
 roles-section {
@@ -116,7 +116,7 @@ roles-chips {
   border-radius: 10px;
   font-size: 12px;
 
-  /* Categories: outlined and filled like holder pills. */
+  /* Categories: outlined and filled like assignee pills. */
   &[data-kind='category'] {
     border-color: var(--primary-border);
     background: var(--primary-bg);
@@ -148,8 +148,8 @@ roles-toggle-row {
   gap: 10px;
 }
 
-/* A holder pill: a G or U badge, then the name; outlined and filled. */
-.roles-holder {
+/* A assignee pill: a G or U badge, then the name; outlined and filled. */
+.roles-assignee {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -159,7 +159,7 @@ roles-toggle-row {
   color: var(--text-h);
 }
 
-.roles-holder-kind {
+.roles-assignee-kind {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -213,12 +213,12 @@ roles-toggle-row {
 }
 
 roles-detail-actions,
-roles-holder-actions {
+roles-section-actions {
   display: flex;
   gap: 8px;
 }
 
-roles-holder-actions {
+roles-section-actions {
   margin-top: 8px;
 }
 
