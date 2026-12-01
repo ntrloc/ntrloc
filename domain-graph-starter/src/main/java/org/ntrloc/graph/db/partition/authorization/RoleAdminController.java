@@ -45,8 +45,8 @@ public class RoleAdminController {
     // Flags are Boolean, not boolean: absent means false (Jackson refuses a missing primitive).
     public record PropertyBody(UUID propertyId, UUID propertyGroupId, Set<String> allowedValues, JsonNode prefill) {}
 
-    public record LinkBody(UUID perspectiveId, Boolean canAdd, Boolean canRemove, Set<UUID> farCategoryIds,
-                           List<PropertyBody> properties) {}
+    public record LinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove, Set<UUID> farCategoryIds,
+                           List<PropertyBody> properties, List<PropertyBody> addProperties) {}
 
     public record RoleBody(UUID itemTypeId, String name, String description, Kind kind, Boolean canDelete, Set<UUID> categoryIds,
                            List<PropertyBody> properties, List<LinkBody> links, Set<UUID> transitionIds, Set<UUID> stateMachineStartIds) {}
@@ -167,8 +167,9 @@ public class RoleAdminController {
         if (body.kind() == null) throw new IllegalArgumentException("kind is required");
         return new Role(id, body.itemTypeId(), body.name(), body.description(), body.kind(), Boolean.TRUE.equals(body.canDelete()),
                 orEmpty(body.categoryIds()), covers(body.properties()),
-                orEmpty(body.links()).stream().map(l -> new LinkCover(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()), Boolean.TRUE.equals(l.canRemove()),
-                        orEmpty(l.farCategoryIds()), covers(l.properties()))).toList(),
+                orEmpty(body.links()).stream().map(l -> new LinkCover(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()),
+                        Boolean.TRUE.equals(l.canEdit()), Boolean.TRUE.equals(l.canRemove()), orEmpty(l.farCategoryIds()),
+                        covers(l.properties()), covers(l.addProperties()))).toList(),
                 orEmpty(body.transitionIds()), orEmpty(body.stateMachineStartIds()));
     }
 
@@ -185,8 +186,8 @@ public class RoleAdminController {
     private RoleView view(Role role) {
         return new RoleView(role.id(), role.itemTypeId(), role.name(), role.description(), role.kind(), role.canDelete(),
                 role.categoryIds(), bodies(role.properties()),
-                role.links().stream().map(l -> new LinkBody(l.perspectiveId(), l.canAdd(), l.canRemove(), l.farCategoryIds(),
-                        bodies(l.properties()))).toList(),
+                role.links().stream().map(l -> new LinkBody(l.perspectiveId(), l.canAdd(), l.canEdit(), l.canRemove(),
+                        l.farCategoryIds(), bodies(l.properties()), bodies(l.addProperties()))).toList(),
                 role.transitionIds(), role.stateMachineStartIds(),
                 roleService.getAssignments(role.id()).stream().map(a -> new AssignmentView(a.principalType(), a.principalId())).toList());
     }

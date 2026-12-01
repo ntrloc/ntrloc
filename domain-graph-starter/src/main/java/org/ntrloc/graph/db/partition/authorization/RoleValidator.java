@@ -10,6 +10,7 @@ import org.ntrloc.graph.db.partition.schema.AllowedValue;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
@@ -224,14 +225,23 @@ public class RoleValidator {
             problems.add(new Problem(at, "not valid JSON"));
             return;
         }
-        if (property.controlledListId() == null || !prefill.isValueNode()) return;
-        String key = ControlledListValues.key(property.type(), prefill.asString());
+        // One value for a single-value property; a list of them for a set or list.
+        boolean many = property.cardinality() != PropertyCardinality.SINGLE;
+        if (many != prefill.isArray()) {
+            problems.add(new Problem(at, many ? "a pre-fill for several values is a list" : "a pre-fill for one value isn't a list"));
+            return;
+        }
+        if (property.controlledListId() == null) return;
         Set<String> keys = listKeys != null ? listKeys : listKeys(property);
-        if (!keys.contains(key)) {
-            problems.add(new Problem(at, "the pre-fill isn't in the property's list"));
-        } else if (!cover.allowedValues().isEmpty() && cover.allowedValues().stream()
-                .noneMatch(v -> ControlledListValues.key(property.type(), v).equals(key))) {
-            problems.add(new Problem(at, "the pre-fill isn't one of the allowed values"));
+        for (JsonNode value : many ? prefill.values() : List.of(prefill)) {
+            if (!value.isValueNode()) continue;
+            String key = ControlledListValues.key(property.type(), value.asString());
+            if (!keys.contains(key)) {
+                problems.add(new Problem(at, "the pre-fill isn't in the property's list"));
+            } else if (!cover.allowedValues().isEmpty() && cover.allowedValues().stream()
+                    .noneMatch(v -> ControlledListValues.key(property.type(), v).equals(key))) {
+                problems.add(new Problem(at, "the pre-fill isn't one of the allowed values"));
+            }
         }
     }
 
@@ -257,9 +267,13 @@ public class RoleValidator {
                 problems.add(new Problem(at, "no such link list on this item type"));
                 continue;
             }
-            if (role.kind() != Kind.EDITOR && (link.canAdd() || link.canRemove())) {
-                problems.add(new Problem(at, "only editor roles add or remove links"));
+            if (role.kind() != Kind.EDITOR && (link.canAdd() || link.canEdit() || link.canRemove())) {
+                problems.add(new Problem(at, "only editor roles add, edit or remove links"));
             }
+            if (role.kind() != Kind.EDITOR && !link.addProperties().isEmpty()) {
+                problems.add(new Problem(at + ".addProperties", "only editor roles add links, with or without properties"));
+            }
+            if (role.kind() == Kind.EDITOR) checkEditorLink(link, at, problems);
             if (role.kind() == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
                 problems.add(new Problem(at + ".farCategories", "a viewer role sees links to whatever its holders can see"));
             }
@@ -267,6 +281,24 @@ public class RoleValidator {
             AdminLinkView linkType = context.links().get(perspective.linkId());
             Contents linkContents = linkType == null ? new Contents(Map.of(), Set.of()) : contents(linkType.properties(), linkType.groups());
             checkProperties(role.kind(), link.properties(), linkContents, at + ".properties", problems);
+            checkProperties(role.kind(), link.addProperties(), linkContents, at + ".addProperties", problems);
+        }
+    }
+
+    // An editor's link list grants something, and each set of link properties goes with its switch: those it
+    // edits with Edit (which then needs some), those it sets when adding with Add.
+    private static void checkEditorLink(LinkCover link, String at, List<Problem> problems) {
+        if (!link.canAdd() && !link.canEdit() && !link.canRemove()) {
+            problems.add(new Problem(at, "an editor role's link list adds, edits or removes links"));
+        }
+        if (link.canEdit() && link.properties().isEmpty()) {
+            problems.add(new Problem(at + ".properties", "editing links needs at least one link property to change"));
+        }
+        if (!link.canEdit() && !link.properties().isEmpty()) {
+            problems.add(new Problem(at + ".properties", "link properties to change need editing links on"));
+        }
+        if (!link.canAdd() && !link.addProperties().isEmpty()) {
+            problems.add(new Problem(at + ".addProperties", "link properties to set when adding need adding links on"));
         }
     }
 

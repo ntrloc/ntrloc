@@ -89,8 +89,8 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         UUID category = category(fixture.productTypeId());
         Role role = roleService.createRole(new Role(null, fixture.productTypeId(), "Editor " + UUID.randomUUID(), null, Kind.EDITOR, true,
                 Set.of(category), List.of(PropertyCover.property(fixture.namePropertyId())),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, false, Set.of(),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())))),
+                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, false, Set.of(),
+                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())),
                 Set.of(), Set.of()));
         UUID user = createUser();
 
@@ -102,6 +102,24 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         assertThat(grants.getLinkPerspectiveCreateGrantsByCategory(user, Set.of()).get(category)).contains(fixture.productPerspectiveId());
         assertThat(grants.getLinkPerspectiveDeleteGrantsByCategory(user, Set.of())).doesNotContainKey(category);
         assertThat(grants.getLinkPropertyWriteGrantsByCategory(user, Set.of()).get(category)).contains(fixture.rolePropertyId());
+    }
+
+    // Link properties an editor only sets when adding a link it can read, but not change on existing links.
+    @Test
+    void anEditor_writesTheLinkPropertiesItEdits_notThoseItOnlySetsWhenAdding() {
+        UUID category = category(fixture.productTypeId());
+        Role role = roleService.createRole(new Role(null, fixture.productTypeId(), "Editor " + UUID.randomUUID(), null, Kind.EDITOR,
+                false, Set.of(category), List.of(),
+                List.of(new LinkCover(fixture.productPerspectiveId(), true, false, false, Set.of(), List.of(),
+                        List.of(PropertyCover.property(fixture.rolePropertyId())))),
+                Set.of(), Set.of()));
+        UUID user = createUser();
+
+        roleService.assign(role.id(), "USER", user);
+
+        assertThat(grants.getLinkPerspectiveCreateGrantsByCategory(user, Set.of()).get(category)).contains(fixture.productPerspectiveId());
+        assertThat(grants.getLinkPropertyWriteGrantsByCategory(user, Set.of()).getOrDefault(category, Set.of()))
+                .doesNotContain(fixture.rolePropertyId());
     }
 
     @Test

@@ -455,13 +455,15 @@ CREATE TABLE authorization_role_category (
     PRIMARY KEY (role_id, category_id)
 );
 
--- A link list (this type's perspective) the role covers. can_add/can_remove are the editor's; a creator
--- role has a row for each link it permits, required links included, so their far categories have a place.
+-- A link list (this type's perspective) the role covers. can_add/can_edit/can_remove are the editor's, each
+-- separate; a creator role has a row for each link it permits, required links included, so their far
+-- categories have a place.
 CREATE TABLE authorization_role_link (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
     perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
     can_add        BOOLEAN NOT NULL DEFAULT FALSE,
+    can_edit       BOOLEAN NOT NULL DEFAULT FALSE,
     can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (role_id, perspective_id)
 );
@@ -474,16 +476,20 @@ CREATE TABLE authorization_role_link_category (
 );
 
 -- A property or property group the role covers: on the item (role_id) or on a covered link (role_link_id).
--- prefill is the creator's suggested value, as JSON.
+-- An editor's link property with on_add is one it sets when adding a link; the others it changes on existing
+-- links (can_edit). A viewer's and a creator's are all on_add = FALSE. prefill is the creator's suggested value,
+-- as JSON.
 CREATE TABLE authorization_role_property (
     id                UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id           UUID REFERENCES authorization_role(id) ON DELETE CASCADE,
     role_link_id      UUID REFERENCES authorization_role_link(id) ON DELETE CASCADE,
+    on_add            BOOLEAN NOT NULL DEFAULT FALSE,
     property_id       UUID REFERENCES schema_property(id) ON DELETE CASCADE,
     property_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
     prefill           JSONB,
     CHECK (num_nonnulls(role_id, role_link_id) = 1),
-    CHECK (num_nonnulls(property_id, property_group_id) = 1)
+    CHECK (num_nonnulls(property_id, property_group_id) = 1),
+    CHECK (NOT on_add OR role_link_id IS NOT NULL)
 );
 CREATE INDEX authorization_role_property_role_idx ON authorization_role_property (role_id) WHERE role_id IS NOT NULL;
 CREATE INDEX authorization_role_property_link_idx ON authorization_role_property (role_link_id) WHERE role_link_id IS NOT NULL;

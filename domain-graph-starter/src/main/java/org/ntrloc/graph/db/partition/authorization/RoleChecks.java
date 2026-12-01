@@ -104,9 +104,10 @@ public class RoleChecks {
 
     /**
      * A change to a link between existing items (docs/ntrloc-roles-plan.md B.4), allowed from either side: one
-     * editor role on an end's type, over that end's categories, covering that end's link list -- adding or
-     * removing as asked, the other end in its far categories where it names any and readable by the principal,
-     * and every link property set covered and within its allowed values.
+     * editor role on an end's type, over that end's categories, covering that end's link list -- adding,
+     * editing or removing as asked, the other end in its far categories where it names any and readable by the
+     * principal, and every link property set covered and within its allowed values: by the properties it sets
+     * when adding (required ones implied) for an add, by those it edits for an edit.
      */
     public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId,
                                    Map<UUID, Object> properties, Predicate<UUID> readable) {
@@ -124,16 +125,18 @@ public class RoleChecks {
                 considered.add(role);
                 List<String> reasons = new ArrayList<>();
                 if (change == LinkChange.ADD && !cover.canAdd()) reasons.add("this role doesn't add these links");
+                if (change == LinkChange.UPDATE && !cover.canEdit()) reasons.add("this role doesn't edit these links");
                 if (change == LinkChange.REMOVE && !cover.canRemove()) reasons.add("this role doesn't remove these links");
                 if (!cover.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(cover.farCategoryIds()::contains)) {
                     reasons.add("the item at the other end isn't in a category this role links to");
                 }
                 if (!readable.test(far.itemId())) reasons.add("you can't see the item at the other end");
                 if (linkType != null) {
-                    checkProperties(cover.properties(), properties, RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
-                            RoleCoverage.leaves(cover.properties(), linkType.properties(), linkType.groups()), "link ",
-                            change == LinkChange.ADD, reasons); // a link added carries its required properties, implied
-
+                    boolean adding = change == LinkChange.ADD;
+                    List<PropertyCover> covers = adding ? cover.addProperties() : cover.properties();
+                    checkProperties(covers, properties, RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
+                            RoleCoverage.leaves(covers, linkType.properties(), linkType.groups()), "link ",
+                            adding, reasons); // a link added carries its required properties, implied
                 }
                 if (reasons.isEmpty()) return Outcome.allow();
                 if (closest == null || reasons.size() < closest.size()) closest = reasons;

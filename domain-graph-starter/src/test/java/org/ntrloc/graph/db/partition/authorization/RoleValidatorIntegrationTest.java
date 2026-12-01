@@ -43,9 +43,11 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
-    // A type of this test's own, with a property backed by a controlled list (PRINT, DIGITAL).
+    // A type of this test's own, with a property backed by a controlled list (PRINT, DIGITAL), and a set one
+    // backed by another (WEB, STORE).
     private UUID typeId;
     private UUID mediumPropertyId;
+    private UUID channelsPropertyId;
     private UUID category;
 
     @BeforeEach
@@ -53,16 +55,23 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         String name = "RoleValidatorType" + UUID.randomUUID().toString().replace("-", "");
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d",
                 List.of(new CreatePropertyDefinitionMutation("medium", "d", PropertyType.STRING, PropertyCardinality.SINGLE,
-                        PropertyUsage.OPTIONAL, false)), null, false, null)));
+                                PropertyUsage.OPTIONAL, false),
+                        new CreatePropertyDefinitionMutation("channels", "d", PropertyType.STRING, PropertyCardinality.SET,
+                                PropertyUsage.OPTIONAL, false)), null, false, null)));
         AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.name().equals(name)).findFirst().orElseThrow();
         typeId = type.id();
-        mediumPropertyId = type.properties().getFirst().id();
+        mediumPropertyId = type.properties().stream().filter(p -> p.name().equals("medium")).findFirst().orElseThrow().id();
+        channelsPropertyId = type.properties().stream().filter(p -> p.name().equals("channels")).findFirst().orElseThrow().id();
         schemaService.applyMutations(List.of(
                 new CreateControlledListMutation("media", "Media " + name, PropertyType.STRING,
                         List.of(new CreateControlledListMutation.Entry("PRINT", null),
                                 new CreateControlledListMutation.Entry("DIGITAL", null))),
-                new SetPropertyControlledListMutation(mediumPropertyId, new NewControlledListReference("media"))));
+                new SetPropertyControlledListMutation(mediumPropertyId, new NewControlledListReference("media")),
+                new CreateControlledListMutation("channels", "Channels " + name, PropertyType.STRING,
+                        List.of(new CreateControlledListMutation.Entry("WEB", null),
+                                new CreateControlledListMutation.Entry("STORE", null))),
+                new SetPropertyControlledListMutation(channelsPropertyId, new NewControlledListReference("channels"))));
         category = category(typeId);
     }
 
@@ -130,6 +139,20 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         assertThat(problems(editorPrefill)).extracting(Problem::path).containsExactly("properties[0].prefill");
     }
 
+    // A pre-fill is the property's own shape -- one value, or a list for a set -- each value in the list.
+    @Test
+    void aPrefill_isOneValue_orAListOfThemForASet_eachInTheList() {
+        Role setFilled = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "[\"WEB\"]")));
+        Role setNotInList = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "[\"MAIL\"]")));
+        Role setAsOne = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "\"WEB\"")));
+        Role oneAsList = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(mediumPropertyId, null, Set.of(), "[\"PRINT\"]")));
+
+        assertThat(problems(setFilled)).isEmpty();
+        assertThat(problems(setNotInList)).extracting(Problem::message).containsExactly("the pre-fill isn't in the property's list");
+        assertThat(problems(setAsOne)).extracting(Problem::message).containsExactly("a pre-fill for several values is a list");
+        assertThat(problems(oneAsList)).extracting(Problem::message).containsExactly("a pre-fill for one value isn't a list");
+    }
+
     @Test
     void viewers_setNoValues() {
         Role role = role(typeId, Kind.VIEWER, Set.of(category),
@@ -143,21 +166,58 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         UUID productCategory = category(fixture.productTypeId());
         UUID contributorCategory = category(fixture.contributorTypeId());
         Role ok = new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(productCategory), List.of(),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, Set.of(contributorCategory),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())))), Set.of(), Set.of());
+                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, true, Set.of(contributorCategory),
+                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
         Role wrongFarCategory = new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(productCategory),
-                List.of(), List.of(new LinkCover(fixture.productPerspectiveId(), true, false, Set.of(productCategory), List.of())),
+                List.of(), List.of(addsLinks(fixture.productPerspectiveId(), Set.of(productCategory))),
                 Set.of(), Set.of());
         Role notItsLinkList = new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(productCategory),
-                List.of(), List.of(new LinkCover(fixture.contributorPerspectiveId(), true, false, Set.of(), List.of())),
+                List.of(), List.of(addsLinks(fixture.contributorPerspectiveId(), Set.of())),
                 Set.of(), Set.of());
         Role creatorAdds = new Role(null, fixture.productTypeId(), "Role", null, Kind.CREATOR, false, Set.of(), List.of(),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, false, Set.of(), List.of())), Set.of(), Set.of());
+                List.of(addsLinks(fixture.productPerspectiveId(), Set.of())), Set.of(), Set.of());
 
         assertThat(problems(ok)).isEmpty();
         assertThat(problems(wrongFarCategory)).extracting(Problem::path).containsExactly("links[0].farCategories");
         assertThat(problems(notItsLinkList)).extracting(Problem::path).containsExactly("links[0]");
         assertThat(problems(creatorAdds)).extracting(Problem::path).containsExactly("links[0]");
+    }
+
+    private static LinkCover addsLinks(UUID perspectiveId, Set<UUID> farCategories) {
+        return new LinkCover(perspectiveId, true, false, false, farCategories, List.of(), List.of());
+    }
+
+    private Role editorWith(LinkCover link) {
+        return new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(category(fixture.productTypeId())),
+                List.of(), List.of(link), Set.of(), Set.of());
+    }
+
+    // An editor's link properties go with the switch they're for: those it changes with Edit, those it sets
+    // when adding with Add; and a link list it covers does something.
+    @Test
+    void anEditorsLinkProperties_goWithAddOrEdit() {
+        UUID perspective = fixture.productPerspectiveId();
+        List<PropertyCover> role = List.of(PropertyCover.property(fixture.rolePropertyId()));
+
+        assertThat(problems(editorWith(new LinkCover(perspective, true, false, false, Set.of(), List.of(), role)))).isEmpty();
+        assertThat(problems(editorWith(new LinkCover(perspective, false, true, false, Set.of(), role, List.of())))).isEmpty();
+        assertThat(problems(editorWith(new LinkCover(perspective, false, false, false, Set.of(), List.of(), List.of()))))
+                .extracting(Problem::message).containsExactly("an editor role's link list adds, edits or removes links");
+        assertThat(problems(editorWith(new LinkCover(perspective, false, true, true, Set.of(), List.of(), List.of()))))
+                .extracting(Problem::message).containsExactly("editing links needs at least one link property to change");
+        assertThat(problems(editorWith(new LinkCover(perspective, true, false, false, Set.of(), role, List.of()))))
+                .extracting(Problem::message).containsExactly("link properties to change need editing links on");
+        assertThat(problems(editorWith(new LinkCover(perspective, false, false, true, Set.of(), List.of(), role))))
+                .extracting(Problem::message).containsExactly("link properties to set when adding need adding links on");
+    }
+
+    @Test
+    void onlyEditors_addEditOrRemoveLinks() {
+        Role viewer = new Role(null, fixture.productTypeId(), "Role", null, Kind.VIEWER, false, Set.of(category(fixture.productTypeId())),
+                List.of(), List.of(new LinkCover(fixture.productPerspectiveId(), false, true, false, Set.of(),
+                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
+
+        assertThat(problems(viewer)).extracting(Problem::message).containsExactly("only editor roles add, edit or remove links");
     }
 
     @Test

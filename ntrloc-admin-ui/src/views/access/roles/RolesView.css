@@ -206,10 +206,66 @@ roles-toggle-row {
   }
 }
 
-/* A link property sits under its link, indented. */
-.roles-link-property td:first-child {
-  padding-left: 20px;
-  color: var(--text);
+/* A link list: a header (its name and target, its Limit, its switches) over a rule, then its properties. */
+roles-link {
+  display: block;
+  margin-bottom: 18px;
+
+  .roles-property-table {
+    margin-top: 4px;
+  }
+}
+
+roles-link-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+roles-link-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.roles-link-name {
+  font-weight: 600;
+}
+
+.roles-link-description {
+  margin-left: 8px;
+}
+
+roles-link-categories {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A link property's cell: its Available values, if any, beside its switch. */
+roles-link-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+roles-link-switches {
+  display: flex;
+  gap: 20px;
+}
+
+roles-link-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
 }
 
 roles-detail-actions,

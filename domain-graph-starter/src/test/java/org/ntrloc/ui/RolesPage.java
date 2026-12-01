@@ -156,11 +156,52 @@ class RolesPage {
     /** Opens the property's Available picker (in edit mode) and ticks or unticks each of these values, by label. */
     RolesPage toggleAvailable(String property, String... values) {
         availableCell(property).findElement(By.cssSelector(".popover-button-trigger")).click();
+        return tickInPicker(values);
+    }
+
+    // In the open picker, ticks or unticks each option by label, then closes it.
+    private RolesPage tickInPicker(String... labels) {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
-        for (String value : values) {
-            click(driver.findElement(By.xpath("//popover-button-popover//label[contains(@class,'checkbox-option-list-option') and normalize-space()='" + value + "']/input")));
+        for (String label : labels) {
+            click(driver.findElement(By.xpath("//popover-button-popover//label[contains(@class,'checkbox-option-list-option') and normalize-space()='" + label + "']/input")));
         }
         return closePicker();
+    }
+
+    /** What the property's Selected column reads: its pre-filled values by label, "" where none. */
+    String selected(String property) {
+        return cellText(propertyCell(property, "Selected"));
+    }
+
+    /** Chooses a single-value property's Selected value by label ("None" for none), in edit mode. */
+    RolesPage chooseSelected(String property, String label) {
+        propertyCell(property, "Selected").findElement(By.cssSelector(".popover-button-trigger")).click();
+        return chooseInPicker(label);
+    }
+
+    /** Ticks or unticks each of these Selected values of a set or list property, by label, in edit mode. */
+    RolesPage toggleSelected(String property, String... labels) {
+        propertyCell(property, "Selected").findElement(By.cssSelector(".popover-button-trigger")).click();
+        return tickInPicker(labels);
+    }
+
+    private WebElement propertyCell(String property, String column) {
+        int index = columns("Properties").indexOf(column) + 1;
+        return section("Properties").findElement(By.xpath(".//tbody/tr[td[1][normalize-space()='" + property + "']]/td[" + index + "]"));
+    }
+
+    // A picker's own text, or the cell's where it has none (outside edit mode).
+    private static String cellText(WebElement cell) {
+        List<WebElement> trigger = cell.findElements(By.cssSelector(".popover-button-trigger-label"));
+        return trigger.isEmpty() ? cell.getText().trim() : trigger.getFirst().getText().trim();
+    }
+
+    // In the open single-choice picker, chooses the option by label; choosing closes it.
+    private RolesPage chooseInPicker(String label) {
+        await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
+        click(driver.findElement(By.xpath("//popover-button-popover//button[contains(@class,'option-list-option') and normalize-space()='" + label + "']")));
+        await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
+        return this;
     }
 
     private WebElement availableCell(String property) {
@@ -179,49 +220,91 @@ class RolesPage {
     }
 
     /**
-     * A link list's row under Links, by its name: Limit's category pills, and each switch by its column
-     * ("Add", "Remove", "Granted").
+     * A link list's block under Links, by its name: the categories the item at the other end must carry (none for
+     * any), and each of the link's switches by its label.
      */
     LinkRow link(String name) {
-        WebElement table = section("Links");
-        List<String> columns = columns("Links");
-        WebElement row = table.findElement(By.xpath(".//tbody/tr[contains(@class,'roles-link-row')][td[1][starts-with(normalize-space(), '" + name + " ')]]"));
-        List<WebElement> cells = row.findElements(By.cssSelector("td"));
+        WebElement header = linkBlock(name).findElement(By.cssSelector("roles-link-header"));
+        List<String> categories = header.findElements(By.cssSelector("roles-link-categories [data-kind='category']")).stream()
+                .map(WebElement::getText).toList();
         Map<String, Boolean> switches = new LinkedHashMap<>();
-        List<String> limit = List.of();
-        for (int i = 0; i < columns.size(); i++) {
-            List<WebElement> toggle = cells.get(i).findElements(By.cssSelector("[role='switch']"));
-            if (!toggle.isEmpty()) switches.put(columns.get(i), switchOn(toggle.getFirst()));
-            if (columns.get(i).equals("Limit")) {
-                limit = cells.get(i).findElements(By.cssSelector("[data-kind='category']")).stream().map(WebElement::getText).toList();
-            }
+        for (WebElement labeled : header.findElements(By.cssSelector("roles-link-switch"))) {
+            switches.put(labeled.findElement(By.cssSelector("span")).getText(), switchOn(labeled.findElement(By.cssSelector("[role='switch']"))));
         }
-        return new LinkRow(limit, switches);
+        return new LinkRow(categories, switches);
     }
 
-    record LinkRow(List<String> limit, Map<String, Boolean> switches) {}
+    record LinkRow(List<String> categories, Map<String, Boolean> switches) {}
 
-    /** Each of the link list's properties by name, and whether its Granted switch is on, in table order. */
-    Map<String, Boolean> linkPropertyGrants(String link) {
-        Map<String, Boolean> grants = new LinkedHashMap<>();
-        String rows = ".//tbody/tr[contains(@class,'roles-link-property')][preceding-sibling::tr[contains(@class,'roles-link-row')][1]"
-                + "[td[1][starts-with(normalize-space(), '" + link + " ')]]]";
-        for (WebElement row : section("Links").findElements(By.xpath(rows))) {
-            grants.put(row.findElement(By.cssSelector("td")).getText(), switchOn(row.findElements(By.cssSelector("[role='switch']")).getLast()));
-        }
-        return grants;
+    /** Opens the link list's "Choose categories" and ticks or unticks each of these categories, by label. */
+    RolesPage toggleLinkCategories(String link, String... categories) {
+        linkBlock(link).findElement(By.xpath(".//roles-link-categories//button[normalize-space()='Choose categories']")).click();
+        return tickInPicker(categories);
     }
 
-    /** Flips one of a link list's switches by its column ("Add", "Remove", "Granted"), in edit mode. */
-    RolesPage toggleLink(String name, String column) {
-        section("Links").findElement(By.cssSelector("[role='switch'][aria-label='" + name + " " + column.toLowerCase() + "']")).click();
+    /**
+     * What a link property's cell in that column reads: its Available values ("Any", or by label), or a
+     * creator's Selected values by label.
+     */
+    String linkAvailable(String link, String property, String column) {
+        return cellText(linkCell(link, property, column));
+    }
+
+    /** Chooses a creator's Selected value for a single-value link property, by label, in edit mode. */
+    RolesPage chooseLinkSelected(String link, String property, String label) {
+        linkCell(link, property, "Selected").findElement(By.cssSelector(".popover-button-trigger")).click();
+        return chooseInPicker(label);
+    }
+
+    /** Opens a link property's Available picker in that column and ticks or unticks each of these values, by label. */
+    RolesPage toggleLinkAvailable(String link, String property, String column, String... values) {
+        linkCell(link, property, column).findElement(By.cssSelector(".popover-button-trigger")).click();
+        return tickInPicker(values);
+    }
+
+    private WebElement linkCell(String link, String property, String column) {
+        int index = linkColumns(link).indexOf(column) + 1;
+        return linkBlock(link).findElement(By.xpath(".//tbody/tr[td[1][normalize-space()='" + property + "']]/td[" + index + "]"));
+    }
+
+    /** The columns of a link list's property table. */
+    List<String> linkColumns(String link) {
+        return linkBlock(link).findElements(By.cssSelector("thead th")).stream().map(WebElement::getText).toList();
+    }
+
+    /** Each of a link list's properties by name, and whether its switch in that column ("Add", "Edit", "View") is on. */
+    Map<String, Boolean> linkProperties(String link, String column) {
+        Map<String, Boolean> on = new LinkedHashMap<>();
+        for (WebElement row : linkBlock(link).findElements(By.cssSelector("tbody tr"))) {
+            String property = row.findElement(By.cssSelector("td")).getText();
+            on.put(property, switchOn(linkSwitch(link, property + " " + column)));
+        }
+        return on;
+    }
+
+    /** Whether a link property's switch in that column can be changed (in edit mode, unless it's locked). */
+    boolean linkPropertyToggleable(String link, String property, String column) {
+        return !"true".equals(linkSwitch(link, property + " " + column).getAttribute("aria-readonly"));
+    }
+
+    /** Flips one of a link list's own switches by its label ("Add", "Edit", "Remove", "View"), in edit mode. */
+    RolesPage toggleLink(String name, String label) {
+        linkSwitch(name, label).click();
         return this;
     }
 
-    /** Flips a link property's Granted switch, in edit mode. */
-    RolesPage toggleLinkProperty(String link, String property) {
-        section("Links").findElement(By.cssSelector("[role='switch'][aria-label='" + link + " " + property + " granted']")).click();
+    /** Flips a link property's switch in that column, in edit mode. */
+    RolesPage toggleLinkProperty(String link, String property, String column) {
+        linkSwitch(link, property + " " + column).click();
         return this;
+    }
+
+    private WebElement linkBlock(String name) {
+        return section("Links").findElement(By.cssSelector("roles-link[data-link='" + name + "']"));
+    }
+
+    private WebElement linkSwitch(String link, String what) {
+        return linkBlock(link).findElement(By.cssSelector("[role='switch'][aria-label='" + link + " " + what.toLowerCase() + "']"));
     }
 
     RolesPage toggleCanDelete() {

@@ -25,7 +25,7 @@ examples as living tests; role drafting.
   | Kind | Contents |
   |---|---|
   | **Viewer** | categories (any of); selected properties / property groups, link lists, link properties |
-  | **Editor** | categories; editable properties / groups (allowed values on controlled lists); per link list: can add, can remove, editable link properties, far-item categories; delete yes/no; transitions it may execute and state machines it may start |
+  | **Editor** | categories; editable properties / groups (allowed values on controlled lists); per link list: can add (with the link properties it may set when adding; required ones implied), can edit (with the link properties it may change on existing links), can remove, far-item categories; delete yes/no; transitions it may execute and state machines it may start |
   | **Creator** | required properties, links and link properties (implied by the schema); optional properties / groups it selects (allowed values, pre-fills); optional link lists it permits (far-item categories, link-property allowed values and pre-fills) |
 
 - **Each role conveys type visibility** (in the schema). Editors imply read of what they edit. Creators
@@ -73,9 +73,9 @@ warning, Phase D).
 |---|---|---|
 | `authorization_role` | id, item_type_id → `schema_item` (cascade), name, description, kind (`VIEWER`/`EDITOR`/`CREATOR`), can_delete | unique (item_type_id, name); can_delete only for editors |
 | `authorization_role_category` | role_id, category_id → `authorization_category` (cascade) | viewer and editor only; the category must be scoped to the type or one of its traits |
-| `authorization_role_link` | id, role_id, perspective_id → `schema_entity_link_perspective` (cascade), can_add, can_remove | viewer: read; editor: add/remove; creator: permitted (required links get a row too, to carry far categories) |
+| `authorization_role_link` | id, role_id, perspective_id → `schema_entity_link_perspective` (cascade), can_add, can_edit, can_remove | viewer: read; editor: add/edit/remove; creator: permitted (required links get a row too, to carry far categories) |
 | `authorization_role_link_category` | role_link_id, category_id | far-item categories; categories scoped to the far type |
-| `authorization_role_property` | id, role_id *or* role_link_id, property_id *or* property_group_id, prefill (JSONB) | item properties (parent role) or link properties (parent role link); viewer: read, editor: write, creator: may set; prefill creator only |
+| `authorization_role_property` | id, role_id *or* role_link_id, on_add, property_id *or* property_group_id, prefill (JSONB) | item properties (parent role) or link properties (parent role link); viewer: read, editor: write, creator: may set; an editor's link property with on_add is one it may set when adding a link, the others it changes with can_edit; prefill creator only |
 | `authorization_role_allowed_value` | role_property_id, value (TEXT) | controlled-list properties only; a list value's identity is the value (no FK: one value table per list), validated in the application and re-checked when a list changes |
 | `authorization_role_transition` | role_id, transition_id | editor only |
 | `authorization_role_state_machine_start` | role_id, state_machine_id | editor only |

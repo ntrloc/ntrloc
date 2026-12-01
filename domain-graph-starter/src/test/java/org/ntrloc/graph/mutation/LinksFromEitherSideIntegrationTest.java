@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -187,6 +189,28 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         refused(link(tradeBook, Map.of("role", "author")), "none of your roles allows this link change on its own");
         UUID linkId = as(user, link(tradeBook, Map.of())).links().getFirst().linkId();
         assertThat(as(user, new LinkUpdateMutation(linkId, Map.of("role", "author"))).links()).hasSize(1);
+    }
+
+    // An editor may set a link property when adding a link without being able to change it afterwards...
+    @Test
+    void settingALinkPropertyWhenAdding_doesntAllowChangingItLater() {
+        roles.editor(contributorTypeId).categories(authors).link(new LinkCover(contributorProducts, true, false, false, Set.of(),
+                List.of(), List.of(PropertyCover.property(role)))).grantToUser(user.id());
+        seesProducts(trade);
+
+        UUID linkId = as(user, link(tradeBook, Map.of("role", "author"))).links().getFirst().linkId();
+        refused(new LinkUpdateMutation(linkId, Map.of("role", "editor")), "this role doesn't edit these links");
+    }
+
+    // ...and change it on existing links without being able to add any.
+    @Test
+    void changingALinkProperty_doesntAllowAddingLinks() {
+        roles.editor(contributorTypeId).categories(authors).link(new LinkCover(contributorProducts, false, true, false, Set.of(),
+                List.of(PropertyCover.property(role)), List.of())).grantToUser(user.id());
+        seesProducts(trade);
+
+        refused(link(tradeBook, Map.of()), "this role doesn't add these links");
+        assertThat(as(user, new LinkUpdateMutation(linkedByAdmin(tradeBook), Map.of("role", "editor"))).links()).hasSize(1);
     }
 
     // The Collection/Photograph case (notes §35.3): if only one side's roles cover the link list, the other

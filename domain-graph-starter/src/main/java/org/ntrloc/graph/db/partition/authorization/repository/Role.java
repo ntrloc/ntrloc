@@ -50,14 +50,24 @@ public record Role(UUID id, UUID itemTypeId, String name, String description, Ki
     }
 
     /**
-     * A link list (perspective) the role covers: whether links may be added or removed (editors), the
-     * categories the far item must carry (empty: any), and the link properties covered.
+     * A link list (perspective) the role covers, with the categories the far item must carry (empty: any) and
+     * the link properties covered -- what {@code properties} means depends on the kind: a viewer sees them, a
+     * creator sets them on the links it creates the item with, an editor changes them on existing links (with
+     * {@code canEdit}). An editor's other grants are its own: {@code canAdd} with {@code addProperties}, the
+     * link properties it may set on a link it adds (required ones always, and needn't be listed), and
+     * {@code canRemove}.
      */
-    public record LinkCover(UUID perspectiveId, boolean canAdd, boolean canRemove, Set<UUID> farCategoryIds,
-                            List<PropertyCover> properties) {
+    public record LinkCover(UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove, Set<UUID> farCategoryIds,
+                            List<PropertyCover> properties, List<PropertyCover> addProperties) {
         public LinkCover {
             farCategoryIds = Set.copyOf(farCategoryIds);
             properties = List.copyOf(properties);
+            addProperties = List.copyOf(addProperties);
+        }
+
+        /** A viewer's or creator's link list, which only covers it and its properties. */
+        public static LinkCover covering(UUID perspectiveId, Set<UUID> farCategoryIds, List<PropertyCover> properties) {
+            return new LinkCover(perspectiveId, false, false, false, farCategoryIds, properties, List.of());
         }
     }
 

@@ -46,8 +46,9 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
         return Map.of("itemTypeId", fixture.productTypeId(), "name", name, "kind", "EDITOR", "canDelete", true,
                 "categoryIds", List.of(category),
                 "properties", List.of(Map.of("propertyId", fixture.namePropertyId())),
-                "links", List.of(Map.of("perspectiveId", fixture.productPerspectiveId(), "canAdd", true, "canRemove", false,
-                        "properties", List.of(Map.of("propertyId", fixture.rolePropertyId())))));
+                "links", List.of(Map.of("perspectiveId", fixture.productPerspectiveId(), "canAdd", true, "canEdit", true,
+                        "canRemove", false, "properties", List.of(Map.of("propertyId", fixture.rolePropertyId())),
+                        "addProperties", List.of(Map.of("propertyId", fixture.rolePropertyId())))));
     }
 
     private WebTestClient.ResponseSpec post(Object body, String as) {
@@ -68,6 +69,8 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(read).isEqualTo(created);
         assertThat(read.links().getFirst().canAdd()).isTrue();
+        assertThat(read.links().getFirst().canEdit()).isTrue();
+        assertThat(read.links().getFirst().addProperties()).hasSize(1);
         assertThat(read.properties()).hasSize(1);
     }
 

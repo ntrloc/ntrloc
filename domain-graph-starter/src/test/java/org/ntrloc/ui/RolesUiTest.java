@@ -46,12 +46,15 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     private static UUID formatId;
     private static UUID topicsId;
     private static UUID issued; // Magazine's category
+    private static UUID magazineCoverLink; // Magazine's "cover" link list
+    private static UUID sideId; // its controlled-list property
     private static UUID bookTypeId;
     private static UUID coverTypeId;
     private static UUID titleId;
     private static UUID codeId;
     private static UUID bookCoverLink; // Book's "cover" link list
     private static UUID creditId; // its optional property
+    private static UUID positionId; // its required one
     private static UUID published;
     private static UUID drafted;
     private static UUID approvedCover;
@@ -95,8 +98,10 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 new CreatePerspectiveDefinitionMutation(coverTypeId, "book", "d", 1, 1)))));
         var coverLink = testData.itemType(BOOK).links().get("cover").getFirst();
         bookCoverLink = coverLink.id();
-        creditId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(coverLink.linkId())).findFirst()
-                .orElseThrow().properties().stream().filter(p -> p.name().equals("credit")).findFirst().orElseThrow().id();
+        var linkProperties = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(coverLink.linkId()))
+                .findFirst().orElseThrow().properties();
+        creditId = linkProperties.stream().filter(p -> p.name().equals("credit")).findFirst().orElseThrow().id();
+        positionId = linkProperties.stream().filter(p -> p.name().equals("position")).findFirst().orElseThrow().id();
         published = accessService.createCategory("Published", "", "ITEM_TYPE", bookTypeId).id();
         drafted = accessService.createCategory("Drafted", "", "ITEM_TYPE", bookTypeId).id();
         approvedCover = accessService.createCategory("Approved", "", "ITEM_TYPE", coverTypeId).id();
@@ -121,6 +126,20 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                         new CreateControlledListMutation.Entry("Travel", null))),
                 new SetPropertyControlledListMutation(topicsId, new NewControlledListReference("topics"))));
         issued = accessService.createCategory("Issued", "", "ITEM_TYPE", magazineTypeId).id();
+
+        // Magazine's "cover" link, with a controlled-list link property.
+        schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(property("side", PropertyType.STRING)), List.of(
+                new CreatePerspectiveDefinitionMutation(magazineTypeId, "cover", "d", 0, 1),
+                new CreatePerspectiveDefinitionMutation(coverTypeId, "magazine", "d", 0, 1)))));
+        var magazineCover = testData.itemType(MAGAZINE).links().get("cover").getFirst();
+        magazineCoverLink = magazineCover.id();
+        sideId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(magazineCover.linkId())).findFirst()
+                .orElseThrow().properties().getFirst().id();
+        schemaService.applyMutations(List.of(
+                new CreateControlledListMutation("sides", "UiRole sides", PropertyType.STRING, List.of(
+                        new CreateControlledListMutation.Entry("FRONT", "Front"),
+                        new CreateControlledListMutation.Entry("BACK", "Back"))),
+                new SetPropertyControlledListMutation(sideId, new NewControlledListReference("sides"))));
     }
 
     // Opened after the test's roles exist: the tab loads them once.
@@ -171,28 +190,28 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.columns("Properties")).containsExactly("Name", "Description", "Available", "Selected", "Granted");
         // A required property is always on for a creator: the schema needs it set.
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", false), Map.entry("code", true));
-        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("Granted", false));
-        // A link not granted brings none of its properties, required or not.
-        assertThat(roles.linkPropertyGrants("cover")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
+        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("Add", false));
+        // A link not added brings none of its properties, required or not.
+        assertThat(roles.linkProperties("cover", "Add")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
         assertThat(roles.anySwitchEditable()).isFalse();
     }
 
     @Test
     void aCreatorRole_grantingALink_alwaysGrantsTheLinksRequiredProperties() {
         Role role = role("Book and cover setup", Kind.CREATOR, false, Set.of(), List.of(),
-                List.of(new LinkCover(bookCoverLink, false, false, Set.of(), List.of())), newGroup("Book and cover setup"));
+                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Book and cover setup"));
 
         openRoles().kind("Creators").role(role.name());
 
         // A link created with the item carries its required properties: the schema needs them set.
-        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("Granted", true));
-        assertThat(roles.linkPropertyGrants("cover")).containsExactly(Map.entry("credit", false), Map.entry("position", true));
+        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("Add", true));
+        assertThat(roles.linkProperties("cover", "Add")).containsExactly(Map.entry("credit", false), Map.entry("position", true));
     }
 
     @Test
     void aViewerRole_showsItsCategories_andOnlyWhetherEachThingIsSeen() {
         Role role = role("Readers", Kind.VIEWER, false, Set.of(published), List.of(PropertyCover.property(titleId)),
-                List.of(new LinkCover(bookCoverLink, false, false, Set.of(), List.of())), newGroup("Readers"));
+                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Readers"));
 
         openRoles().kind("Viewers").role(role.name());
 
@@ -200,23 +219,26 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.columns("Properties")).containsExactly("Name", "Description", "Granted");
         // Nothing is implied for a viewer: a required property is seen only if granted.
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", true), Map.entry("code", false));
-        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("Granted", true));
-        assertThat(roles.linkPropertyGrants("cover")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
+        assertThat(roles.link("cover").switches()).containsExactly(Map.entry("View", true));
+        assertThat(roles.linkProperties("cover", "View")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
         assertThat(roles.hasSection("Delete")).isFalse();
     }
 
     @Test
-    void anEditorRole_showsWhichLinksItAddsOrRemoves_whereTo_andWhetherItDeletes() {
+    void anEditorRole_showsWhichLinksItAddsEditsOrRemoves_whereTo_andWhetherItDeletes() {
         Role role = role("Stewards", Kind.EDITOR, true, Set.of(published, drafted), List.of(PropertyCover.property(titleId)),
-                List.of(new LinkCover(bookCoverLink, true, false, Set.of(approvedCover), List.of())), newGroup("Stewards"));
+                List.of(new LinkCover(bookCoverLink, true, false, false, Set.of(approvedCover), List.of(), List.of())), newGroup("Stewards"));
 
         openRoles().kind("Editors").role(role.name());
 
         assertThat(roles.categories()).containsExactlyInAnyOrder("Published", "Drafted");
-        assertThat(roles.columns("Links")).containsExactly("Name", "Description", "Limit", "Add", "Remove", "Granted");
         var cover = roles.link("cover");
-        assertThat(cover.limit()).containsExactly("Approved");
-        assertThat(cover.switches()).containsExactly(Map.entry("Add", true), Map.entry("Remove", false), Map.entry("Granted", true));
+        assertThat(cover.categories()).containsExactly("Approved");
+        assertThat(cover.switches()).containsExactly(Map.entry("Add", true), Map.entry("Edit", false), Map.entry("Remove", false));
+        // A link property's switches: set when adding, changed by editing.
+        assertThat(roles.linkColumns("cover")).containsExactly("Name", "Description", "Add", "Edit");
+        // Adding a link always sets its required properties.
+        assertThat(roles.linkProperties("cover", "Add")).containsExactly(Map.entry("credit", false), Map.entry("position", true));
         assertThat(roles.canDelete()).isTrue();
     }
 
@@ -392,11 +414,11 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aViewerRole_grantsALinksProperties() {
         Role role = role("Link reader", Kind.VIEWER, false, Set.of(published),
-                List.of(), List.of(new LinkCover(bookCoverLink, false, false, Set.of(), List.of())), newGroup("Link reader"));
+                List.of(), List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Link reader"));
 
-        openRoles().kind("Viewers").role(role.name()).edit().toggleLinkProperty("cover", "credit").save();
+        openRoles().kind("Viewers").role(role.name()).edit().toggleLinkProperty("cover", "credit", "View").save();
 
-        assertThat(roles.linkPropertyGrants("cover")).containsExactly(Map.entry("credit", true), Map.entry("position", false));
+        assertThat(roles.linkProperties("cover", "View")).containsExactly(Map.entry("credit", true), Map.entry("position", false));
         assertThat(linkCover(role).properties()).extracting(PropertyCover::propertyId).containsExactly(creditId);
     }
 
@@ -404,12 +426,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     void anEditorRole_changesWhetherItAddsLinks_andWhetherItDeletes() {
         Role role = role("Link adder", Kind.EDITOR, false, Set.of(published), List.of(), List.of(), newGroup("Link adder"));
 
-        openRoles().kind("Editors").role(role.name()).edit();
-        // Adding links needs the link list granted, so turning on Add grants it too.
-        roles.toggleLink("cover", "Add");
-        assertThat(roles.link("cover").switches()).containsExactly(
-                Map.entry("Add", true), Map.entry("Remove", false), Map.entry("Granted", true));
-        roles.toggleCanDelete().save();
+        openRoles().kind("Editors").role(role.name()).edit().toggleLink("cover", "Add").toggleCanDelete().save();
 
         LinkCover cover = linkCover(role);
         assertThat(cover.canAdd()).isTrue();
@@ -418,14 +435,104 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.canDelete()).isTrue();
     }
 
+    // An editor's Add and Edit each grant their own link properties: those it sets when adding a link, and those
+    // it changes on existing links.
+    @Test
+    void anEditorRole_grantsTheLinkPropertiesItSetsWhenAdding_apartFromThoseItEdits() {
+        Role role = role("Link setter", Kind.EDITOR, false, Set.of(published), List.of(), List.of(), newGroup("Link setter"));
+
+        openRoles().kind("Editors").role(role.name()).edit();
+        // A property's switch waits for its link's.
+        assertThat(roles.linkPropertyToggleable("cover", "credit", "Add")).isFalse();
+        roles.toggleLink("cover", "Add");
+        assertThat(roles.linkPropertyToggleable("cover", "credit", "Add")).isTrue();
+        assertThat(roles.linkPropertyToggleable("cover", "position", "Add")).isFalse(); // required: always set
+
+        roles.toggleLinkProperty("cover", "credit", "Add").toggleLink("cover", "Edit");
+        // Editing needs something to change.
+        assertThat(roles.errors()).containsExactly("cover: Edit is on, but none of its properties can be changed.");
+        assertThat(roles.saveEnabled()).isFalse();
+        roles.toggleLinkProperty("cover", "position", "Edit").save();
+
+        LinkCover cover = linkCover(role);
+        assertThat(cover.canAdd()).isTrue();
+        assertThat(cover.canEdit()).isTrue();
+        assertThat(cover.addProperties()).extracting(PropertyCover::propertyId).containsExactly(creditId);
+        assertThat(cover.properties()).extracting(PropertyCover::propertyId).containsExactly(positionId);
+        assertThat(roles.linkProperties("cover", "Add")).containsExactly(Map.entry("credit", true), Map.entry("position", true));
+        assertThat(roles.linkProperties("cover", "Edit")).containsExactly(Map.entry("credit", false), Map.entry("position", true));
+    }
+
+    // A creator or editor names the categories the item at a link's other end must carry, and narrows a
+    // controlled-list link property's values -- for an editor, separately for adding and for editing.
+    @Test
+    void aLinksCategoriesAndAvailableValues_areChosenPerLink() {
+        Role role = roleOn(magazineTypeId, "Cover setter", Kind.EDITOR, false, Set.of(issued), List.of(),
+                List.of(new LinkCover(magazineCoverLink, true, false, false, Set.of(), List.of(), List.of())), newGroup("Cover setter"));
+
+        openMagazineRoles("Editors", role);
+        assertThat(roles.link("cover").categories()).isEmpty(); // any
+        roles.edit().toggleLinkCategories("cover", "Approved")
+                .toggleLinkProperty("cover", "side", "Add").toggleLinkAvailable("cover", "side", "Add", "Front")
+                .toggleLink("cover", "Edit").toggleLinkProperty("cover", "side", "Edit")
+                .save();
+
+        LinkCover cover = roleService.getRole(role.id()).orElseThrow().links().getFirst();
+        assertThat(cover.farCategoryIds()).containsExactly(approvedCover);
+        assertThat(cover.addProperties()).extracting(PropertyCover::allowedValues).containsExactly(Set.of("FRONT"));
+        assertThat(cover.properties()).extracting(PropertyCover::allowedValues).containsExactly(Set.of());
+        assertThat(roles.link("cover").categories()).containsExactly("Approved");
+        assertThat(roles.linkAvailable("cover", "side", "Add")).isEqualTo("Front");
+        assertThat(roles.linkAvailable("cover", "side", "Edit")).isEqualTo("Any");
+    }
+
+    private String prefill(Role role, UUID propertyId) {
+        return roleService.getRole(role.id()).orElseThrow().properties().stream()
+                .filter(c -> propertyId.equals(c.propertyId())).findFirst().orElseThrow().prefillJson();
+    }
+
+    // Selected pre-fills a creator's controlled-list property: one value or none for a single-value property,
+    // several for a set.
+    @Test
+    void aCreatorsSelectedValues_areOneOrNone_orSeveralForASet() {
+        Role role = roleOn(magazineTypeId, "Preset", Kind.CREATOR, false, Set.of(),
+                List.of(PropertyCover.property(formatId), PropertyCover.property(topicsId)), List.of(), newGroup("Preset"));
+
+        openMagazineRoles("Creators", role);
+        assertThat(roles.selected("format")).isEmpty(); // nothing chosen shows nothing
+        roles.edit().chooseSelected("format", "Digital").toggleSelected("topics", "Travel", "Science").save();
+
+        assertThat(prefill(role, formatId)).isEqualTo("\"DIGITAL\"");
+        assertThat(prefill(role, topicsId)).isEqualTo("[\"Science\", \"Travel\"]");
+        assertThat(roles.selected("format")).isEqualTo("Digital");
+        assertThat(roles.selected("topics")).isEqualTo("Science, Travel");
+
+        roles.edit().chooseSelected("format", "None").save();
+        assertThat(prefill(role, formatId)).isNull();
+    }
+
+    @Test
+    void aCreatorsLinkProperty_isPrefilledToo() {
+        Role role = roleOn(magazineTypeId, "Cover preset", Kind.CREATOR, false, Set.of(), List.of(),
+                List.of(LinkCover.covering(magazineCoverLink, Set.of(), List.of())), newGroup("Cover preset"));
+
+        openMagazineRoles("Creators", role);
+        assertThat(roles.linkColumns("cover")).containsExactly("Name", "Description", "Available", "Selected", "Add");
+        roles.edit().toggleLinkProperty("cover", "side", "Add").chooseLinkSelected("cover", "side", "Back").save();
+
+        assertThat(roleService.getRole(role.id()).orElseThrow().links().getFirst().properties())
+                .extracting(PropertyCover::prefillJson).containsExactly("\"BACK\"");
+        assertThat(roles.linkAvailable("cover", "side", "Selected")).isEqualTo("Back");
+    }
+
     @Test
     void ungrantingALink_takesItsPropertiesWithIt() {
         Role role = role("Link dropper", Kind.VIEWER, false, Set.of(published), List.of(),
-                List.of(new LinkCover(bookCoverLink, false, false, Set.of(), List.of(PropertyCover.property(creditId)))),
+                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of(PropertyCover.property(creditId)))),
                 newGroup("Link dropper"));
 
-        openRoles().kind("Viewers").role(role.name()).edit().toggleLink("cover", "Granted");
-        assertThat(roles.linkPropertyGrants("cover")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
+        openRoles().kind("Viewers").role(role.name()).edit().toggleLink("cover", "View");
+        assertThat(roles.linkProperties("cover", "View")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
         roles.save();
 
         assertThat(linkCover(role)).isNull();

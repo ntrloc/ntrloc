@@ -20,7 +20,12 @@ public record CompiledGrant(UUID categoryId, String principalType, UUID principa
         stateMachineStartIds = Set.copyOf(stateMachineStartIds);
     }
 
-    public record ReadWrite(boolean read, boolean write) {}
+    public record ReadWrite(boolean read, boolean write) {
+        /** Both together: read or write where either does. */
+        public ReadWrite or(ReadWrite other) {
+            return new ReadWrite(read || other.read, write || other.write);
+        }
+    }
 
     public record LinkListAccess(boolean create, boolean read, boolean delete) {}
 }

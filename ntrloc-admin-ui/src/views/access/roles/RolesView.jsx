@@ -4,6 +4,7 @@ import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import { selectEach } from '../../../controls/checkbox-tree/checkboxTreeSelection'
 import Input from '../../../controls/input/Input'
 import CheckboxOptionList from '../../../controls/option-list/CheckboxOptionList'
+import OptionList from '../../../controls/option-list/OptionList'
 import PopoverButton from '../../../controls/popover-button/PopoverButton'
 import Switch from '../../../controls/switch/Switch'
 import TabView from '../../../controls/tabview/TabView'
@@ -97,7 +98,8 @@ const indent = (depth) => (depth ? { paddingLeft: `${depth * 20}px` } : undefine
 // cover required properties like any other (nothing is implied for an edit) and has no pre-fills; a viewer
 // has neither available values nor pre-fills. A granted group grants everything inside it. While editing,
 // every other switch toggles (onToggle(id, on)), and a granted controlled-list property's Available values --
-// `available`, by property id -- can narrow (onAvailable(id, values)). Only those properties have them.
+// `available`, by property id -- can narrow (onAvailable(id, values)), and a creator's Selected values --
+// `selected`, by property id -- be chosen from them (onSelected(id, values)).
 // A controlled-list property's Available values: which of its list's values the role may choose from (`allowed`,
 // raw values -- the server's allowed values; none means any). While editing, a picker of the list's values,
 // shown by label.
@@ -123,7 +125,54 @@ function AvailableCell({ property, allowed, editing, onChange }) {
   )
 }
 
-function PropertyGrants({ role, type, granted, available, editing = false, onToggle = off, onAvailable = off }) {
+// A creator's Selected values for a property: what it's pre-filled with (`values`, raw). A controlled-list
+// property chooses from its Available values (`allowed`; all of its list's where none) -- one or none for a
+// single-value property, any number for a set or list; nothing chosen shows nothing. Any other property shows
+// what it's pre-filled with, unchanged here.
+function SelectedCell({ property, allowed, values, editing, onChange }) {
+  const { values: listValues } = useControlledListValues(property.listId)
+  if (!property.listId) return values.join(', ')
+  const options = listValues
+    .map((v) => ({ value: String(v.value), label: v.label ?? String(v.value) }))
+    .filter((o) => !allowed.length || allowed.includes(o.value))
+  const labelOf = (value) => listValues.find((v) => String(v.value) === value)?.label ?? value
+  const summary = values.map(labelOf).join(', ')
+  if (!editing) return summary
+  return (
+    <PopoverButton summary={summary || 'None'}>
+      {property.many ? (
+        <CheckboxOptionList
+          options={options}
+          selectedValues={values}
+          onChange={(next) => onChange(options.map((o) => o.value).filter((v) => next.includes(v)))}
+        />
+      ) : (
+        ({ close }) => (
+          <OptionList
+            options={[{ value: '', label: 'None' }, ...options]}
+            value={values[0] ?? ''}
+            onChange={(value) => {
+              close()
+              onChange(value ? [value] : [])
+            }}
+          />
+        )
+      )}
+    </PopoverButton>
+  )
+}
+
+function PropertyGrants({
+  role,
+  type,
+  granted,
+  available,
+  selected,
+  editing = false,
+  onToggle = off,
+  onAvailable = off,
+  onSelected = off,
+}) {
   const creator = role.kind === 'CREATOR'
   const viewer = role.kind === 'VIEWER'
   return (
@@ -141,8 +190,6 @@ function PropertyGrants({ role, type, granted, available, editing = false, onTog
         </thead>
         <tbody>
           {flattenTree(type.properties, (id) => granted.has(id)).map(({ node: property, depth, inherited }) => {
-            // Pre-fills are the saved ones, shown while the property stays granted.
-            const cover = granted.has(property.id) ? role.properties.find((c) => c.id === property.id) : undefined
             const lockedReason = inherited
               ? 'Granted with its group'
               : creator && property.required
@@ -166,7 +213,19 @@ function PropertyGrants({ role, type, granted, available, editing = false, onTog
                     )}
                   </td>
                 )}
-                {creator && <td>{cover?.prefill ?? ''}</td>}
+                {creator && (
+                  <td>
+                    {on && !property.group && (
+                      <SelectedCell
+                        property={property}
+                        allowed={available[property.id] ?? []}
+                        values={selected[property.id] ?? []}
+                        editing={editing}
+                        onChange={(values) => onSelected(property.id, values)}
+                      />
+                    )}
+                  </td>
+                )}
                 <td>
                   <Switch
                     on={on}
@@ -185,119 +244,274 @@ function PropertyGrants({ role, type, granted, available, editing = false, onTog
   )
 }
 
-// A role's links: every link list of the type, each followed by its link properties. Granted on a link list
-// means the role covers it at all; an editor's Add and Remove say whether it changes membership (a role can
-// cover a link list for its properties only). Limit names the far categories, where the role restricts which
-// items it links to. For a creator, a required link (minimum > 0) is always on, as required properties are, and
-// a granted link's required properties are too -- the server implies them (RoleChecks). `links` is what the role
-// grants, by link list id: { add, remove, properties: Set of property and group ids } (the draft's while editing).
-// While editing, onChange(listId, grant) changes one link list's grant, null to take it away; turning on Add,
-// Remove or a property grants the link list too.
-function LinkGrants({ role, type, links, editing = false, onChange = off }) {
+// A property tree as rows, each { node, depth, groups }: `groups` the ids of the property groups above it.
+function treeRows(nodes, depth = 0, groups = []) {
+  return nodes.flatMap((node) => [
+    { node, depth, groups },
+    ...(node.group ? treeRows(node.children, depth + 1, [...groups, node.id]) : []),
+  ])
+}
+
+const noLinkGrant = {
+  add: false,
+  edit: false,
+  remove: false,
+  farCategories: new Set(),
+  properties: new Set(),
+  addProperties: new Set(),
+  available: {},
+  addAvailable: {},
+  selected: {},
+}
+
+// One link list of a role, as a block: its name, what it links to, its Categories (those the item at the other
+// end must carry, if any; a viewer has none) and the link's own switches, then its properties with a switch for
+// each of the link's that has properties -- and, for a controlled-list property a creator or editor grants, its
+// Available values beside it.
+//
+// What the switches are depends on the kind. A viewer's View sees the link and the properties turned on. A
+// creator's Add creates the item with this link -- always on for a required link -- setting the properties
+// turned on, and a link's required properties always. An editor's Add adds links, setting the properties
+// turned on in its Add column (required ones always); Edit changes those in its Edit column on existing links
+// (only offered where the link has properties); Remove removes links. A property's switch can only be turned on
+// while its link's is on; a granted group grants everything inside it.
+//
+// `grant` is what the role grants on this link list: { add, edit, remove, farCategories, properties, addProperties,
+// available, addAvailable } (farCategories a Set of category ids; properties and addProperties Sets of property
+// and group ids: `properties` a viewer's, a creator's, or an editor's Edit column, `addProperties` an editor's Add
+// column; available and addAvailable each column's available values by property id), or undefined for none.
+// While editing, onChange(grant) changes it, null taking it away.
+function LinkBlock({ role, list, grant, editing, onChange }) {
   const creator = role.kind === 'CREATOR'
   const editor = role.kind === 'EDITOR'
   const viewer = role.kind === 'VIEWER'
-  const toggle = (on, label, lockedReason, onToggle) => (
-    <Switch
-      on={on}
-      label={label}
-      editable={editing && !lockedReason}
-      lockedReason={editing ? lockedReason : undefined}
-      onChange={onToggle}
-    />
+  const hasProperties = list.properties.length > 0
+  const requiredLink = creator && list.min > 0
+  const current = grant ?? noLinkGrant
+  // An editor's grant goes when it neither adds, edits nor removes.
+  const update = (changes) => {
+    const next = { ...current, ...changes }
+    onChange(editor && !next.add && !next.edit && !next.remove ? null : next)
+  }
+
+  const linkSwitches = editor
+    ? [
+        { label: 'Add', on: current.add, toggle: (on) => update({ add: on, addProperties: new Set() }) },
+        hasProperties && {
+          label: 'Edit',
+          on: current.edit,
+          toggle: (on) => update({ edit: on, properties: new Set() }),
+        },
+        { label: 'Remove', on: current.remove, toggle: (on) => update({ remove: on }) },
+      ].filter(Boolean)
+    : [
+        {
+          label: creator ? 'Add' : 'View',
+          on: requiredLink || Boolean(grant),
+          lockedReason: requiredLink ? 'Creator roles always add required links' : undefined,
+          toggle: (on) => onChange(on ? noLinkGrant : null),
+        },
+      ]
+
+  // Each property column: which link switch it follows, the set it edits, whether required properties
+  // come with the link switch, and where its available values are kept (none for a viewer).
+  const column = (label, enabled, field, impliesRequired, availableField) => ({
+    label,
+    enabled,
+    field,
+    impliesRequired,
+    availableField,
+  })
+  const columns = editor
+    ? [
+        column('Add', current.add, 'addProperties', true, 'addAvailable'),
+        ...(hasProperties ? [column('Edit', current.edit, 'properties', false, 'available')] : []),
+      ]
+    : // A creator's Available and Selected have columns of their own, as on its Properties table.
+      [column(creator ? 'Add' : 'View', requiredLink || Boolean(grant), 'properties', creator, null)]
+
+  // Why a property's switch in a column can't change, if it can't, and whether it's on.
+  const lockOf = (col, property, groups) =>
+    !col.enabled
+      ? `Turn on ${col.label} for this link first`
+      : groups.some((id) => current[col.field].has(id))
+        ? 'Granted with its group'
+        : col.impliesRequired && property.required
+          ? 'Always set when adding a link'
+          : undefined
+  const isOn = (col, property, groups) =>
+    col.enabled && (Boolean(lockOf(col, property, groups)) || current[col.field].has(property.id))
+
+  // Choosing a creator's Available or Selected values grants the property explicitly, a required one included.
+  const choose = (field, property) => (values) =>
+    update({
+      properties: new Set(current.properties).add(property.id),
+      [field]: { ...current[field], [property.id]: values },
+    })
+
+  const propertySwitch = (col, property, groups) => {
+    const chosen = current[col.field]
+    const lockedReason = lockOf(col, property, groups)
+    const on = isOn(col, property, groups)
+    const toggle = (next) => {
+      const ids = new Set(chosen)
+      if (next) ids.add(property.id)
+      else ids.delete(property.id)
+      update({ [col.field]: ids })
+    }
+    // Narrowing a property's values makes it an explicit grant, a required one included.
+    const narrow = (values) =>
+      update({
+        [col.field]: new Set(chosen).add(property.id),
+        [col.availableField]: { ...current[col.availableField], [property.id]: values },
+      })
+    return (
+      <roles-link-cell>
+        {on && col.availableField && property.listId && (
+          <AvailableCell
+            property={property}
+            allowed={current[col.availableField][property.id] ?? []}
+            editing={editing}
+            onChange={narrow}
+          />
+        )}
+        <Switch
+          on={on}
+          label={`${list.name} ${property.name} ${col.label.toLowerCase()}`}
+          editable={editing && !lockedReason}
+          lockedReason={editing ? lockedReason : undefined}
+          onChange={toggle}
+        />
+      </roles-link-cell>
+    )
+  }
+
+  // Categories only mean something once the role covers the link list.
+  const covered = Boolean(grant) || requiredLink
+  const categoryName = (id) => list.farCategories.find((c) => c.id === id)?.name ?? id
+  const categoryLabel = (c) => (c.from ? `${c.name} (${c.from})` : c.name)
+
+  return (
+    <roles-link data-link={list.name}>
+      <roles-link-header>
+        <roles-link-title>
+          <span className="roles-link-name">{list.name}</span> <span className="roles-muted">→ {list.target}</span>
+          {list.description && <span className="roles-muted roles-link-description">{list.description}</span>}
+        </roles-link-title>
+        {!viewer && covered && (
+          <roles-link-categories title={`Only links to ${list.target} items in these categories`}>
+            <span className="roles-muted">Categories</span>
+            {current.farCategories.size > 0 ? (
+              <roles-chips>
+                {[...current.farCategories]
+                  .map(categoryName)
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((name) => (
+                    <span key={name} className="roles-chip" data-kind="category">
+                      {name}
+                    </span>
+                  ))}
+              </roles-chips>
+            ) : (
+              <span className="roles-muted">Any</span>
+            )}
+            {editing && (
+              <PopoverButton icon="tag" summary="Choose categories">
+                <CheckboxOptionList
+                  options={list.farCategories.map((c) => ({ value: c.id, label: categoryLabel(c) }))}
+                  selectedValues={[...current.farCategories]}
+                  onChange={(next) => update({ farCategories: new Set(next) })}
+                />
+              </PopoverButton>
+            )}
+          </roles-link-categories>
+        )}
+        <roles-link-switches>
+          {linkSwitches.map((s) => (
+            <roles-link-switch key={s.label}>
+              <span>{s.label}</span>
+              <Switch
+                on={s.on}
+                label={`${list.name} ${s.label.toLowerCase()}`}
+                editable={editing && !s.lockedReason}
+                lockedReason={editing ? s.lockedReason : undefined}
+                onChange={s.toggle}
+              />
+            </roles-link-switch>
+          ))}
+        </roles-link-switches>
+      </roles-link-header>
+      {hasProperties && (
+        <table className="roles-table roles-property-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Description</th>
+              {creator && <th>Available</th>}
+              {creator && <th>Selected</th>}
+              {columns.map((c) => (
+                <th key={c.label}>{c.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {treeRows(list.properties).map(({ node: property, depth, groups }) => (
+              <tr key={property.id} data-group={property.group || undefined}>
+                <td style={indent(depth)}>{property.name}</td>
+                <td>{property.description}</td>
+                {creator && (
+                  <td>
+                    {isOn(columns[0], property, groups) && property.listId && (
+                      <AvailableCell
+                        property={property}
+                        allowed={current.available[property.id] ?? []}
+                        editing={editing}
+                        onChange={choose('available', property)}
+                      />
+                    )}
+                  </td>
+                )}
+                {creator && (
+                  <td>
+                    {isOn(columns[0], property, groups) && !property.group && (
+                      <SelectedCell
+                        property={property}
+                        allowed={current.available[property.id] ?? []}
+                        values={current.selected[property.id] ?? []}
+                        editing={editing}
+                        onChange={choose('selected', property)}
+                      />
+                    )}
+                  </td>
+                )}
+                {columns.map((c) => (
+                  <td key={c.label}>{propertySwitch(c, property, groups)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </roles-link>
   )
-  const none = { add: false, remove: false, properties: new Set() }
+}
+
+// A role's links: every link list of the type, each a LinkBlock. `links` is what the role grants, by link list id
+// (the draft's while editing); onChange(listId, grant) changes one.
+function LinkGrants({ role, type, links, editing = false, onChange = off }) {
   return (
     <roles-section>
       <h3>Links</h3>
-      <table className="roles-table roles-property-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Description</th>
-            {!viewer && <th>Limit</th>}
-            {editor && <th>Add</th>}
-            {editor && <th>Remove</th>}
-            <th>Granted</th>
-          </tr>
-        </thead>
-        <tbody>
-          {type.linkLists.flatMap((list) => {
-            const grant = links[list.id]
-            // Far categories aren't edited yet: the saved ones show.
-            const saved = role.links.find((l) => l.id === list.id)
-            const locked = creator && list.min > 0
-            const granted = locked || Boolean(grant)
-            const lockedReason = locked ? 'Creator roles always grant required links' : undefined
-            const update = (changes) => onChange(list.id, { ...(grant ?? none), ...changes })
-            const hasProperty = (id) => Boolean(grant?.properties.has(id))
-            const setProperty = (id, on) => {
-              const properties = new Set(grant?.properties)
-              if (on) properties.add(id)
-              else properties.delete(id)
-              update({ properties })
-            }
-            return [
-              <tr key={list.id} className="roles-link-row">
-                <td>
-                  {list.name} <span className="roles-muted">→ {list.target}</span>
-                </td>
-                <td>{list.description}</td>
-                {!viewer && (
-                  <td>
-                    <roles-chips>
-                      {(saved?.farCategories ?? []).map((n) => (
-                        <span key={n} className="roles-chip" data-kind="category">
-                          {n}
-                        </span>
-                      ))}
-                    </roles-chips>
-                  </td>
-                )}
-                {editor && (
-                  <td>{toggle(Boolean(grant?.add), `${list.name} add`, undefined, (on) => update({ add: on }))}</td>
-                )}
-                {editor && (
-                  <td>
-                    {toggle(Boolean(grant?.remove), `${list.name} remove`, undefined, (on) => update({ remove: on }))}
-                  </td>
-                )}
-                <td>
-                  {toggle(granted, `${list.name} granted`, lockedReason, (on) =>
-                    on ? update({}) : onChange(list.id, null),
-                  )}
-                </td>
-              </tr>,
-              ...flattenTree(list.properties, hasProperty, 1).map(({ node: property, depth, inherited }) => {
-                const lockedReason = inherited
-                  ? 'Granted with its group'
-                  : creator && granted && property.required
-                    ? "Creator roles always grant a granted link's required properties"
-                    : undefined
-                const on = Boolean(lockedReason) || hasProperty(property.id)
-                return (
-                  <tr
-                    key={`${list.id}-${property.id}`}
-                    className="roles-link-property"
-                    data-group={property.group || undefined}
-                  >
-                    <td style={indent(depth)}>{property.name}</td>
-                    <td>{property.description}</td>
-                    {!viewer && <td />}
-                    {editor && <td />}
-                    {editor && <td />}
-                    <td>
-                      {toggle(on, `${list.name} ${property.name} granted`, lockedReason, (next) =>
-                        setProperty(property.id, next),
-                      )}
-                    </td>
-                  </tr>
-                )
-              }),
-            ]
-          })}
-        </tbody>
-      </table>
+      {type.linkLists.map((list) => (
+        <LinkBlock
+          key={list.id}
+          role={role}
+          list={list}
+          grant={links[list.id]}
+          editing={editing}
+          onChange={(grant) => onChange(list.id, grant)}
+        />
+      ))}
     </roles-section>
   )
 }
@@ -351,6 +565,22 @@ function CategoryChips({ type, categoryIds }) {
   )
 }
 
+// Each selected value of a granted property that isn't among its available values, as a problem.
+function unavailableSelections(granted, selected, available, nameOf) {
+  return Object.entries(selected)
+    .filter(([id]) => granted.has(id) && available[id]?.length)
+    .flatMap(([id, values]) =>
+      values
+        .filter((v) => !available[id].includes(v))
+        .map((v) => `${nameOf(id)}'s selected value, ${v}, isn't one of its available values.`),
+    )
+}
+
+function nodeName(nodes, id) {
+  const find = (list) => list.flatMap((n) => (n.id === id ? [n] : n.group ? find(n.children) : []))
+  return find(nodes)[0]?.name ?? id
+}
+
 function propertyName(type, id) {
   const find = (nodes) => nodes.flatMap((n) => (n.id === id ? [n] : n.group ? find(n.children) : []))
   return find(type.properties)[0]?.name ?? id
@@ -361,11 +591,24 @@ const linksOf = (role) =>
   Object.fromEntries(
     role.links.map((l) => [
       l.id,
-      { add: Boolean(l.add), remove: Boolean(l.remove), properties: new Set(l.properties) },
+      {
+        add: l.add,
+        edit: l.edit,
+        remove: l.remove,
+        farCategories: new Set(l.farCategories),
+        properties: new Set(l.properties),
+        addProperties: new Set(l.addProperties),
+        available: l.available,
+        addAvailable: l.addAvailable,
+        selected: l.selected,
+      },
     ]),
   )
 
 // A role's allowed values by property id, for the properties that name any.
+// A creator role's Selected (pre-filled) values by property id.
+const selectedOf = (role) => Object.fromEntries(role.properties.map((c) => [c.id, c.selected]))
+
 const availableOf = (role) => Object.fromEntries(role.properties.filter((c) => c.allowed).map((c) => [c.id, c.allowed]))
 
 function RoleDetail({ role, type }) {
@@ -389,10 +632,22 @@ function RoleDetail({ role, type }) {
           draft.categories.size === 0 &&
           `${editor ? 'An editor' : 'A viewer'} role needs at least one category.`,
         // A selected (pre-filled) value must be one of the available values.
-        ...role.properties
-          .filter((c) => c.prefill !== undefined && draft.properties.has(c.id) && draft.available[c.id]?.length)
-          .filter((c) => !draft.available[c.id].includes(c.prefill))
-          .map((c) => `${propertyName(type, c.id)}'s selected value, ${c.prefill}, isn't one of its available values.`),
+        ...unavailableSelections(draft.properties, draft.selected, draft.available, (id) => propertyName(type, id)),
+        ...type.linkLists.flatMap((l) => {
+          const grant = draft.links[l.id]
+          return grant
+            ? unavailableSelections(
+                grant.properties,
+                grant.selected,
+                grant.available,
+                (id) => `${l.name} ${nodeName(l.properties, id)}`,
+              )
+            : []
+        }),
+        // The server's too: editing links needs something to change.
+        ...type.linkLists
+          .filter((l) => draft.links[l.id]?.edit && draft.links[l.id].properties.size === 0)
+          .map((l) => `${l.name}: Edit is on, but none of its properties can be changed.`),
       ].filter(Boolean)
     : []
 
@@ -453,6 +708,7 @@ function RoleDetail({ role, type }) {
                 categories: new Set(role.categories),
                 properties: new Set(role.properties.map((c) => c.id)),
                 available: availableOf(role),
+                selected: selectedOf(role),
                 assignees: new Set(role.assignees),
                 links: linksOf(role),
                 canDelete: Boolean(role.canDelete),
@@ -506,7 +762,15 @@ function RoleDetail({ role, type }) {
         type={type}
         granted={editing ? draft.properties : new Set(role.properties.map((c) => c.id))}
         available={editing ? draft.available : availableOf(role)}
+        selected={editing ? draft.selected : selectedOf(role)}
         editing={editing}
+        onSelected={(id, values) =>
+          setDraft((d) => ({
+            ...d,
+            selected: { ...d.selected, [id]: values },
+            properties: new Set(d.properties).add(id),
+          }))
+        }
         onAvailable={(id, values) => {
           // Narrowing a required property a creator only implies makes it an explicit grant.
           setDraft((d) => ({

@@ -19,6 +19,7 @@ function propertyTree(properties = [], groups = []) {
       description: p.description,
       required: p.usage === 'REQUIRED',
       listId: p.controlledListId ?? null,
+      many: p.cardinality !== 'SINGLE',
     })),
     ...groups.map((g) => ({
       id: g.id,
@@ -34,16 +35,43 @@ function propertyTree(properties = [], groups = []) {
 // traits', and its supertypes' and their traits'. Each { id, name, from }, `from` naming the trait or supertype
 // a category comes from (null for the type's own).
 function categoriesFor(item, schema, allCategories) {
+  return categoriesIn(scopesOf(item, schema), item.id, allCategories)
+}
+
+// The scopes an item's categories come from, into `scopes` (scope id -> its name): the item, its traits, and its
+// supertypes and their traits.
+function scopesOf(item, schema, scopes = new Map()) {
   const items = new Map(schema.items.map((i) => [i.id, i]))
-  const scopes = new Map() // scope id -> its name
   for (let current = item; current && !scopes.has(current.id); current = items.get(current.supertypeId)) {
     scopes.set(current.id, current.name)
     current.traits.forEach((t) => scopes.set(t.id, t.name))
   }
+  return scopes
+}
+
+// The categories in those scopes, each { id, name, from }: `from` names the scope, except for `ownId`'s own.
+function categoriesIn(scopes, ownId, allCategories) {
   return allCategories
     .filter((c) => c.scopeKind !== 'LINK_PERSPECTIVE' && scopes.has(c.scopeId))
-    .map((c) => ({ id: c.id, name: c.name, from: c.scopeId === item.id ? null : scopes.get(c.scopeId) }))
+    .map((c) => ({ id: c.id, name: c.name, from: c.scopeId === ownId ? null : scopes.get(c.scopeId) }))
     .sort((a, b) => (a.from ?? '').localeCompare(b.from ?? '') || a.name.localeCompare(b.name))
+}
+
+// The categories a role may require of the item at a link's other end -- the server's rule (RoleValidator): a
+// target item type's categories as above; a target trait's own, and those of every item type implementing it.
+function farCategoriesFor(perspective, schema, allCategories) {
+  const scopes = new Map()
+  for (const target of perspective.targets) {
+    const item = target.kind === 'item' && schema.items.find((i) => i.name === target.name)
+    const trait = !item && (schema.traits ?? []).find((t) => t.name === target.name)
+    if (item) scopesOf(item, schema, scopes)
+    if (trait) {
+      scopes.set(trait.id, trait.name)
+      schema.items.filter((i) => i.traits.some((t) => t.id === trait.id)).forEach((i) => scopesOf(i, schema, scopes))
+    }
+  }
+  const sole = perspective.targets.length === 1 && schema.items.find((i) => i.name === perspective.targets[0].name)
+  return categoriesIn(scopes, sole ? sole.id : null, allCategories)
 }
 
 function shapeItemType(item, schema, allCategories) {
@@ -59,6 +87,7 @@ function shapeItemType(item, schema, allCategories) {
         min: p.minCardinality ?? 0,
         max: p.maxCardinality,
         properties: propertyTree(linkType?.properties, linkType?.groups),
+        farCategories: farCategoriesFor(p, schema, allCategories),
       }
     }),
   )
@@ -79,43 +108,73 @@ function shapeItemType(item, schema, allCategories) {
 
 const coverId = (cover) => cover.propertyId ?? cover.propertyGroupId
 
-function isGroup(nodes, id) {
-  return nodes.some((n) => (n.id === id && n.group) || (n.group && isGroup(n.children, id)))
+function findNode(nodes, id) {
+  for (const n of nodes) {
+    if (n.id === id) return n
+    const inside = n.group && findNode(n.children, id)
+    if (inside) return inside
+  }
+  return null
 }
 
-// The role's property covers for the server (PropertyBody): each granted id's saved cover, keeping its pre-fill,
-// or a plain new one for a property or group just granted -- `tree` being the property tree the ids are from. With
-// `available` (by property id, the server's allowed values; none means any value), each property takes the draft's
-// available values; without, the saved ones stay.
-function propertyBodies(savedCovers, granted, tree, available) {
+// A pre-fill (Selected) as the server keeps it -- one value, or a list for a set or list property -- as a list
+// of values, and back.
+export const selectedValues = (prefill) =>
+  (prefill == null ? [] : Array.isArray(prefill) ? prefill : [prefill]).map(String)
+const prefillOf = (values, property) => (!values?.length ? null : property?.many ? values : values[0])
+
+// The role's property covers for the server (PropertyBody): each granted id's saved cover, or a plain new one for
+// a property or group just granted -- `tree` being the property tree the ids are from -- each property with the
+// draft's available values (`available`, by property id: the server's allowed values; none means any value) and,
+// where given, its Selected values (`selected`, by property id: its pre-fill).
+function propertyBodies(savedCovers, granted, tree, available, selected) {
   return [...granted].map((id) => {
+    const node = findNode(tree, id)
     const cover =
       savedCovers.find((c) => coverId(c) === id) ??
-      (isGroup(tree, id)
+      (node?.group
         ? { propertyId: null, propertyGroupId: id, allowedValues: [], prefill: null }
         : { propertyId: id, propertyGroupId: null, allowedValues: [], prefill: null })
-    return cover.propertyId && available ? { ...cover, allowedValues: available[id] ?? [] } : cover
-  })
-}
-
-// The role's link covers for the server (LinkBody): each granted link list's saved cover, keeping its far
-// categories and its properties' allowed values and pre-fills, with the draft's add, remove and properties.
-function linkBodies(savedLinks, links, type) {
-  return Object.entries(links).map(([perspectiveId, { add, remove, properties }]) => {
-    const saved = savedLinks.find((l) => l.perspectiveId === perspectiveId)
-    const list = type.linkLists.find((l) => l.id === perspectiveId)
+    if (!cover.propertyId) return cover
     return {
-      perspectiveId,
-      canAdd: add,
-      canRemove: remove,
-      farCategoryIds: saved?.farCategoryIds ?? [],
-      properties: propertyBodies(saved?.properties ?? [], properties, list?.properties ?? []),
+      ...cover,
+      allowedValues: available[id] ?? [],
+      ...(selected && { prefill: prefillOf(selected[id], node) }),
     }
   })
 }
 
-// categoryName resolves any category, not just the role's type's: a link's far categories are the far type's.
-function shapeRole(role, type, categoryName) {
+// The role's link covers for the server (LinkBody): each granted link list's saved cover, keeping its far
+// with the draft's switches, categories, properties, their available values and (a creator's) Selected values.
+function linkBodies(savedLinks, links, type) {
+  return Object.entries(links).map(([perspectiveId, grant]) => {
+    const saved = savedLinks.find((l) => l.perspectiveId === perspectiveId)
+    const tree = type.linkLists.find((l) => l.id === perspectiveId)?.properties ?? []
+    return {
+      perspectiveId,
+      canAdd: grant.add,
+      canEdit: grant.edit,
+      canRemove: grant.remove,
+      farCategoryIds: [...grant.farCategories],
+      properties: propertyBodies(saved?.properties ?? [], grant.properties, tree, grant.available, grant.selected),
+      addProperties: propertyBodies(saved?.addProperties ?? [], grant.addProperties, tree, grant.addAvailable),
+    }
+  })
+}
+
+// Selected values by property id, for the covers that pre-fill any.
+const selectedOf = (covers) =>
+  Object.fromEntries(
+    covers.filter((c) => c.propertyId && c.prefill != null).map((c) => [c.propertyId, selectedValues(c.prefill)]),
+  )
+
+// Allowed values by property id, for the covers that name any.
+const allowedOf = (covers) =>
+  Object.fromEntries(
+    covers.filter((c) => c.propertyId && c.allowedValues?.length).map((c) => [c.propertyId, c.allowedValues]),
+  )
+
+function shapeRole(role, type) {
   return {
     id: role.id,
     itemType: role.itemTypeId,
@@ -127,15 +186,19 @@ function shapeRole(role, type, categoryName) {
     properties: role.properties.map((p) => ({
       id: coverId(p),
       allowed: p.allowedValues?.length ? p.allowedValues : undefined,
-      prefill:
-        p.prefill == null ? undefined : typeof p.prefill === 'object' ? JSON.stringify(p.prefill) : String(p.prefill),
+      selected: selectedValues(p.prefill),
     })),
     links: role.links.map((l) => ({
       id: l.perspectiveId,
       add: l.canAdd,
+      edit: l.canEdit,
       remove: l.canRemove,
-      farCategories: l.farCategoryIds?.length ? l.farCategoryIds.map(categoryName) : undefined,
+      farCategories: l.farCategoryIds ?? [],
       properties: (l.properties ?? []).map(coverId),
+      addProperties: (l.addProperties ?? []).map(coverId),
+      available: allowedOf(l.properties ?? []),
+      addAvailable: allowedOf(l.addProperties ?? []),
+      selected: selectedOf(l.properties ?? []),
     })),
     canDelete: role.canDelete,
     transitions: role.transitionIds.length ? role.transitionIds.map((id) => type?.transitionName(id) ?? id) : undefined,
@@ -169,8 +232,6 @@ export function useRolesViewModel() {
       .filter((i) => !i.abstractType)
       .map((i) => shapeItemType(i, schema, getAllCategories()))
       .sort((a, b) => a.name.localeCompare(b.name))
-    const categoryNames = new Map(getAllCategories().map((c) => [c.id, c.name]))
-    const categoryName = (id) => categoryNames.get(id) ?? id
     const principals = Object.fromEntries([
       ...loaded.groups.map((g) => [g.id, { kind: 'group', name: g.name }]),
       ...loaded.users.map((u) => [u.id, { kind: 'user', name: u.displayName }]),
@@ -180,7 +241,6 @@ export function useRolesViewModel() {
         shapeRole(
           r,
           itemTypes.find((t) => t.id === r.itemTypeId),
-          categoryName,
         ),
       )
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -193,8 +253,16 @@ export function useRolesViewModel() {
   // draft's name, description, categories and properties, then who it's assigned to -- assigning those added,
   // unassigning those removed. A refused definition stops there, changing nothing; once it's saved, reloads
   // either way, so a partial save still shows what landed.
-  async function saveRole(role, { name, description, categories, properties, available, links, canDelete, assignees }) {
+  async function saveRole(
+    role,
+    { name, description, categories, properties, available, selected, links, canDelete, assignees },
+  ) {
     const same = (set, ids) => set.size === ids.length && ids.every((id) => set.has(id))
+    // Values by property id (available or selected); none and an empty list alike.
+    const sameAvailable = (draft, saved) =>
+      [...new Set([...Object.keys(draft), ...Object.keys(saved)])].every((id) =>
+        same(new Set(draft[id] ?? []), saved[id] ?? []),
+      )
     const definitionChanged =
       name !== role.name ||
       description !== (role.description ?? '') ||
@@ -204,6 +272,7 @@ export function useRolesViewModel() {
         role.properties.map((c) => c.id),
       ) ||
       role.properties.some((c) => !same(new Set(available[c.id] ?? []), c.allowed ?? [])) ||
+      !sameAvailable(selected, Object.fromEntries(role.properties.map((c) => [c.id, c.selected]))) ||
       canDelete !== Boolean(role.canDelete) ||
       !same(
         new Set(Object.keys(links)),
@@ -213,7 +282,15 @@ export function useRolesViewModel() {
         const grant = links[l.id]
         return (
           grant &&
-          (grant.add !== Boolean(l.add) || grant.remove !== Boolean(l.remove) || !same(grant.properties, l.properties))
+          (grant.add !== l.add ||
+            grant.edit !== l.edit ||
+            grant.remove !== l.remove ||
+            !same(grant.properties, l.properties) ||
+            !same(grant.addProperties, l.addProperties) ||
+            !same(grant.farCategories, l.farCategories) ||
+            !sameAvailable(grant.available, l.available) ||
+            !sameAvailable(grant.addAvailable, l.addAvailable) ||
+            !sameAvailable(grant.selected, l.selected))
         )
       })
     if (definitionChanged) {
@@ -225,7 +302,7 @@ export function useRolesViewModel() {
         name,
         description: description || null,
         categoryIds: [...categories],
-        properties: propertyBodies(definition.properties, properties, type.properties, available),
+        properties: propertyBodies(definition.properties, properties, type.properties, available, selected),
         links: linkBodies(definition.links, links, type),
         canDelete,
       })

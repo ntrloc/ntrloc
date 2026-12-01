@@ -92,7 +92,11 @@ public class TestRoles {
             return this;
         }
 
-        /** A link list: read for a viewer; for an editor, also add and/or remove; for a creator, permitted. */
+        /**
+         * A link list: read for a viewer; for a creator, permitted; for an editor, also add and/or remove, and the
+         * link properties both set when adding (if it adds) and changed on existing links. {@link #link(LinkCover)}
+         * grants an editor's adding and editing separately.
+         */
         public Builder link(UUID perspectiveId, boolean canAdd, boolean canRemove, UUID... linkPropertyIds) {
             return link(perspectiveId, canAdd, canRemove, Set.of(), linkPropertyIds);
         }
@@ -100,7 +104,13 @@ public class TestRoles {
         public Builder link(UUID perspectiveId, boolean canAdd, boolean canRemove, Set<UUID> farCategories, UUID... linkPropertyIds) {
             List<PropertyCover> linkProperties = new ArrayList<>();
             for (UUID id : linkPropertyIds) linkProperties.add(PropertyCover.property(id));
-            links.add(new LinkCover(perspectiveId, canAdd, canRemove, farCategories, linkProperties));
+            if (kind != Kind.EDITOR) return link(LinkCover.covering(perspectiveId, farCategories, linkProperties));
+            return link(new LinkCover(perspectiveId, canAdd, !linkProperties.isEmpty(), canRemove, farCategories, linkProperties,
+                    canAdd ? linkProperties : List.of()));
+        }
+
+        public Builder link(LinkCover link) {
+            links.add(link);
             return this;
         }
 

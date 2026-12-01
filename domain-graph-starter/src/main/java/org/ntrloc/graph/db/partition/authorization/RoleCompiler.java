@@ -20,10 +20,10 @@ import java.util.UUID;
 /**
  * Turns a role and its holders into grants (docs/ntrloc-roles-plan.md A.3): one per (category, holder),
  * groups staying groups. A viewer reads what it covers; an editor reads and writes it, adds and removes
- * links as it says, deletes if it may, and executes its transitions. A creator compiles to nothing here:
- * a new item has no categories, so creates are checked against the role itself (B.2). Property groups are
- * expanded to the properties in them now, so a role covering a group must be compiled again when the
- * group changes.
+ * links as it says, writes the link properties it edits, deletes if it may, and executes its transitions. A
+ * creator compiles to nothing here: a new item has no categories, so creates are checked against the role
+ * itself (B.2). Property groups are expanded to the properties in them now, so a role covering a group must
+ * be compiled again when the group changes.
  */
 @Component
 public class RoleCompiler {
@@ -48,8 +48,12 @@ public class RoleCompiler {
             linkLists.put(link.perspectiveId(), new LinkListAccess(editor && link.canAdd(), true, editor && link.canRemove()));
             AdminLinkView linkType = links.get(linkTypeOfPerspective.get(link.perspectiveId()));
             if (linkType == null) continue;
+            // An editor writes the properties it edits; those it only sets when adding a link, it reads.
+            for (UUID propertyId : RoleCoverage.leaves(link.addProperties(), linkType.properties(), linkType.groups())) {
+                linkProperties.merge(propertyId, new ReadWrite(true, false), ReadWrite::or);
+            }
             for (UUID propertyId : RoleCoverage.leaves(link.properties(), linkType.properties(), linkType.groups())) {
-                linkProperties.put(propertyId, new ReadWrite(true, editor));
+                linkProperties.merge(propertyId, new ReadWrite(true, editor && link.canEdit()), ReadWrite::or);
             }
         }
 

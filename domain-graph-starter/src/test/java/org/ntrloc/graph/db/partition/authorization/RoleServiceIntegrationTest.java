@@ -60,7 +60,8 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
         return new Role(null, fixture.productTypeId(), name, "edits products", Kind.EDITOR, true, categories,
                 List.of(PropertyCover.property(fixture.colorPropertyId()),
                         PropertyCover.property(fixture.namePropertyId())),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, false, Set.of(contributorCategory()),
+                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, false, Set.of(contributorCategory()),
+                        List.of(new PropertyCover(fixture.rolePropertyId(), null, Set.of(), null)),
                         List.of(new PropertyCover(fixture.rolePropertyId(), null, Set.of(), null)))),
                 Set.of(), Set.of());
     }
