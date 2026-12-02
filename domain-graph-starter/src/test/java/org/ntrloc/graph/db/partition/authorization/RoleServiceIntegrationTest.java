@@ -165,13 +165,16 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingACategory_removesItFromTheRole() {
+    void aCategoryTheRoleUses_cantBeDeleted_untilTheRoleLetsGoOfIt() {
         UUID kept = productCategory();
         UUID removed = productCategory();
         Role role = roleService.createRole(editor("Product editor " + UUID.randomUUID(), Set.of(kept, removed)));
 
-        accessService.deleteCategory(removed);
+        assertThatThrownBy(() -> accessService.deleteCategory(removed)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(roleService.getRole(role.id()).orElseThrow().categoryIds()).containsExactlyInAnyOrder(kept, removed);
 
+        roleService.updateRole(editor(role.name(), Set.of(kept)).withId(role.id()));
+        accessService.deleteCategory(removed);
         assertThat(roleService.getRole(role.id()).orElseThrow().categoryIds()).containsExactly(kept);
     }
 

@@ -198,17 +198,16 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingACategory_isOneEntry_listingTheGrantsThatWentWithIt() {
-        UUID g = group("category-holder");
-        UUID category = accessService.createCategory("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
-        roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(g);
+    void deletingACategory_isOneEntry_namingIt() {
+        String name = "doomed-" + UUID.randomUUID();
+        UUID category = accessService.createCategory(name, "", "ITEM_TYPE", fixture.productTypeId()).id();
         start = changeLog.latestPosition();
 
         accessService.deleteCategory(category);
 
         assertThat(since()).singleElement().satisfies(e -> {
             assertThat(e.kind()).isEqualTo("category.deleted");
-            assertThat((List<?>) e.before().get("grants")).hasSize(1);
+            assertThat(e.before()).containsEntry("name", name);
         });
     }
 

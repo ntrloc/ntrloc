@@ -32,9 +32,6 @@ class GrantStoreLookupIntegrationTest extends AbstractIntegrationTest {
     private RoleService roleService;
 
     @Autowired
-    private AccessService accessService;
-
-    @Autowired
     private UserStore userStore;
 
     @Autowired
@@ -91,18 +88,18 @@ class GrantStoreLookupIntegrationTest extends AbstractIntegrationTest {
         assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
     }
 
-    // A category's grants are deleted through the Grant Store before the category itself, so the lookups stop
-    // answering for it at once rather than waiting for the next unrelated rebuild.
     @Test
-    void deletingACategory_takesEffectImmediately() {
+    void takingACategoryOutOfARole_takesEffectImmediately() {
         UUID category = category();
+        UUID kept = category();
         UUID user = user();
-        roles.viewer(fixture.productTypeId()).categories(category, category()).grantToUser(user);
+        Role role = roles.viewer(fixture.productTypeId()).categories(category, kept).grantToUser(user);
         assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(category);
 
-        accessService.deleteCategory(category);
+        roleService.updateRole(new Role(role.id(), role.itemTypeId(), role.name(), role.description(), role.kind(), role.canDelete(),
+                Set.of(kept), role.properties(), role.links(), role.transitionIds(), role.stateMachineStartIds()));
 
-        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).doesNotContain(category);
+        assertThat(grants.getGrantedItemReadCategoryIds(user, Set.of())).contains(kept).doesNotContain(category);
     }
 
     @Test

@@ -62,7 +62,7 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
                 .optional();
     }
 
-    // Its grants must already be gone (GrantStoreWriter.deleteGrantsForCategory).
+    // No role may name it any more (AccessService), so it has no grants.
     @Override
     public void deleteCategory(UUID id) {
         jdbcClient.sql("DELETE FROM authorization_category WHERE id = :id").param("id", id).update();

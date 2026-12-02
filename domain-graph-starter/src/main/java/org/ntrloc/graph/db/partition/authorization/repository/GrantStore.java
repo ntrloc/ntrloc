@@ -222,14 +222,6 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         grantsChanged();
     }
 
-    // Before a category is deleted (CategoryStore): its grants go first, here, so the grants view is
-    // rebuilt -- rather than leaving them to the database cascade, which this store wouldn't see.
-    @Override
-    public void deleteGrantsForCategory(UUID categoryId) {
-        jdbcClient.sql("DELETE FROM category_grant WHERE category_id = :categoryId").param(PARAM_CATEGORY_ID, categoryId).update();
-        grantsChanged();
-    }
-
     // Each node calls this itself on a schema change (SchemaService), so there's nothing to publish. Also
     // after a role's own rows went by cascade.
     @Override

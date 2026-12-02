@@ -439,7 +439,9 @@ CREATE TABLE category_grant_state_machine_start (
 -- === authorization_role* (docs/ntrloc-roles-plan.md A.1) ===
 -- Roles are what admins author; grants are compiled from them. One item type per role. The kind decides
 -- what a row means (viewer: read; editor: write; creator: may set), so one shape serves all three; the
--- per-kind rules are RoleService's, not the database's.
+-- per-kind rules are RoleService's, not the database's. Deleting the item type takes its roles with it; anything
+-- else a role names (category, property, group, link list, transition, state machine) can't be removed while it
+-- does -- RoleService refuses the change with reasons, and these deferred keys catch whatever it misses at commit.
 CREATE TABLE authorization_role (
     id           UUID PRIMARY KEY DEFAULT uuidv7(),
     item_type_id UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
@@ -453,7 +455,7 @@ CREATE TABLE authorization_role (
 -- The role's categories (viewer and editor roles): items carrying any of these categories.
 CREATE TABLE authorization_role_category (
     role_id   UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    category_id UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES authorization_category(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, category_id)
 );
 
@@ -463,7 +465,7 @@ CREATE TABLE authorization_role_category (
 CREATE TABLE authorization_role_link (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
+    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) DEFERRABLE INITIALLY DEFERRED,
     can_add        BOOLEAN NOT NULL DEFAULT FALSE,
     can_edit       BOOLEAN NOT NULL DEFAULT FALSE,
     can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -473,7 +475,7 @@ CREATE TABLE authorization_role_link (
 -- The categories the item at the other end of an included link list must carry (any of them).
 CREATE TABLE authorization_role_link_category (
     role_link_id UUID NOT NULL REFERENCES authorization_role_link(id) ON DELETE CASCADE,
-    category_id    UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    category_id    UUID NOT NULL REFERENCES authorization_category(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_link_id, category_id)
 );
 
@@ -486,8 +488,8 @@ CREATE TABLE authorization_role_property (
     role_id           UUID REFERENCES authorization_role(id) ON DELETE CASCADE,
     role_link_id      UUID REFERENCES authorization_role_link(id) ON DELETE CASCADE,
     on_add            BOOLEAN NOT NULL DEFAULT FALSE,
-    property_id       UUID REFERENCES schema_property(id) ON DELETE CASCADE,
-    property_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    property_id       UUID REFERENCES schema_property(id) DEFERRABLE INITIALLY DEFERRED,
+    property_group_id UUID REFERENCES schema_property_group(id) DEFERRABLE INITIALLY DEFERRED,
     prefill           JSONB,
     CHECK (num_nonnulls(role_id, role_link_id) = 1),
     CHECK (num_nonnulls(property_id, property_group_id) = 1),
@@ -506,13 +508,13 @@ CREATE TABLE authorization_role_allowed_value (
 
 CREATE TABLE authorization_role_transition (
     role_id       UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    transition_id UUID NOT NULL REFERENCES schema_state_transition(id) ON DELETE CASCADE,
+    transition_id UUID NOT NULL REFERENCES schema_state_transition(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, transition_id)
 );
 
 CREATE TABLE authorization_role_state_machine_start (
     role_id          UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) ON DELETE CASCADE,
+    state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, state_machine_id)
 );
 

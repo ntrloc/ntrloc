@@ -109,7 +109,7 @@ export function describeNotice(notice) {
     case 'user.deleted':
       return `User ${before.displayName} was deleted, with their grants.`
     case 'category.deleted':
-      return `Category ${before.name} was deleted, with its grants.`
+      return `Category ${before.name} was deleted.`
     default:
       return 'Something changed.'
   }

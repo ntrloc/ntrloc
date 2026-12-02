@@ -182,13 +182,7 @@ public class RoleChecks {
     }
 
     private List<Role> heldRoles(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Kind kind) {
-        Set<UUID> held = new java.util.HashSet<>();
-        for (Role.Assignment a : roleReader.getAllAssignments()) {
-            boolean mine = "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId());
-            if (mine) held.add(a.roleId());
-        }
-        return roleReader.getRolesForItemType(itemTypeId).stream()
-                .filter(r -> r.kind() == kind && held.contains(r.id())).toList();
+        return roleReader.getHeldRoles(userId, groupIds, itemTypeId, kind);
     }
 
     private List<String> reasons(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema, FarItems farItems) {

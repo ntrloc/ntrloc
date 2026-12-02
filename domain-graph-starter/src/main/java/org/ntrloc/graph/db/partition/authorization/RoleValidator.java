@@ -85,10 +85,14 @@ public class RoleValidator {
     }
 
     public List<Problem> check(Role role) {
+        return check(role, schemaService.getAdminSchema());
+    }
+
+    /** Against this schema: the one a schema change is about to leave (RoleService), rather than the live one. */
+    public List<Problem> check(Role role, AdminSchemaView schema) {
         List<Problem> problems = new ArrayList<>();
         if (role.name() == null || role.name().isBlank()) problems.add(new Problem("name", "a role needs a name"));
 
-        AdminSchemaView schema = schemaService.getAdminSchema();
         Optional<AdminItemDefinitionView> type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst();
         if (type.isEmpty()) {
             problems.add(new Problem("itemTypeId", "no such item type"));

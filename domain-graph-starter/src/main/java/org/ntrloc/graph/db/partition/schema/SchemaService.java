@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -124,8 +125,9 @@ public class SchemaService {
     // trait created earlier in it by its refId.
     //
     // The batch is all-or-nothing: one transaction covers every mutation, including the register
-    // tables, grants and pipelines the SchemaChangeEvent listeners create along the way. The cache
-    // is rebuilt (and other nodes told) only after that transaction commits.
+    // tables, grants and pipelines the SchemaChangeEvent listeners create along the way, and a
+    // SchemaApplyingEvent listener (roles that would no longer be valid) may still refuse it. The
+    // cache is rebuilt (and other nodes told) only after that transaction commits.
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
             Map<String, UUID> refIdToListId = new HashMap<>();
@@ -134,6 +136,7 @@ public class SchemaService {
             for (DefinitionMutation mutation : mutations) {
                 applyMutation(mutation, refIdToListId, refIdToEntityId, applied);
             }
+            events.publishEvent(new SchemaApplyingEvent(adminViewBuilder.buildAdminSchema()));
             return applied;
         });
         refreshCache();

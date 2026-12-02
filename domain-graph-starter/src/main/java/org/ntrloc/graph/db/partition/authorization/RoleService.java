@@ -6,11 +6,13 @@ import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreWriter;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -147,6 +149,24 @@ public class RoleService {
     @Transactional
     public void onSchemaApplied(SchemaAppliedEvent event) {
         compileAll();
+    }
+
+    /**
+     * A schema change about to be applied (in its transaction) is refused while it would leave a role invalid:
+     * removing something a role names, or a list value it allows or pre-fills. The admin changes the roles
+     * first. Deleting an item type takes its own roles with it, so they're gone before this looks.
+     */
+    @EventListener
+    public void onSchemaApplying(SchemaApplyingEvent event) {
+        RoleProblemWording wording = new RoleProblemWording(schemaService.getAdminSchema());
+        List<String> problems = new ArrayList<>();
+        for (Role role : roleReader.getAllRoles()) {
+            validator.check(role, event.schema()).forEach(problem -> problems.add(wording.describe(role, problem)));
+        }
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("Roles still depend on what this change removes or alters; change them first: "
+                    + String.join("; ", problems));
+        }
     }
 
     // Locks the role first: compiling replaces all its grants, so two changes to one role compiling at once

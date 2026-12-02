@@ -8299,3 +8299,44 @@ other category decisions).
 that configuration matches intent; that check moves to the role editor, which shows what the role actually
 covers (categories, properties, link lists, values) next to the description. Generated sentences can come
 back later if descriptions drift in practice.
+
+## 50. Guided assembly of a mutation request (user, 2026-12-02)
+
+**Context:** roles plan C.4, gap 3. A Cover creator role whose `product` link list allows only Products in
+"Trade Product", and a user who may also create Products (Trade product creators: owner = Trade; Education
+product creators: owner = Education). Product's pipeline: owner = Trade → Trade Product; owner = Education →
+Education Product. A Cover needs exactly one Product.
+
+**User: what we're talking about, in general, is a "guided assembly" of the overall mutation request.**
+Expected to take a few passes.
+
+- The user starts to create a Cover. The UI can tell the conditions for creating it aren't met yet: no
+  Product is linked. The system can also tell the Product must be in "Trade Product".
+- The user decides: choose an existing Product, or create a new one.
+  - **Existing:** search for Products in "Trade Product" (plus other criteria, possibly), and choose one.
+  - **New** (if a role allows it): start creating a Product. However it's set up, it must *arrive* at
+    "Trade Product". A new, blank one won't; what the user really wants to know is what to do to *make* it
+    have that category.
+- **Guidance:** "this Product won't be a Trade Product yet, because its owner isn't Trade." The user sets
+  owner to Trade; the overall request's prerequisites are then met, and it can be executed.
+
+**Proposed (first pass):**
+
+- **The request is assembled step by step.** At each step, the system evaluates the request as assembled
+  so far and answers two questions: what's still unmet, and what would meet each requirement.
+- **Requirements come from three places:** the schema (Cover.product needs 1), the role (the far item in
+  "Trade Product"), and creator roles for each new item in the request.
+- **A link requirement has two routes:**
+  - **Existing far item:** a search filtered by what the role needs (category) and by what the user can
+    read. Projections have no category predicate today, so this needs one.
+  - **New far item:** a nested assembly with a target ("arrive at Trade Product"). Guidance comes from walking the far
+    type's pipeline backwards from the target, against the new item's values so far (§35). It's stated as
+    the changes still needed ("owner = Trade"), intersected with what the user's creator roles let them
+    set. If no role of theirs can reach the target, only the existing route is offered.
+- **Execution stays the authority:** the forward check at save (gap 3, option B) decides; guidance only
+  makes refusals rare.
+
+**Open for the next pass:** where the evaluation runs (a server-side "assess this request" call vs. the
+client working from the schema); the shape of a requirement; several paths to one category; nested
+requirements (the new Product's own required links); disclosure; whether category names are something a
+user may search on and see.

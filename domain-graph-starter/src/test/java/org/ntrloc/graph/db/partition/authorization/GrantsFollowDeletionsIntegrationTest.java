@@ -6,13 +6,6 @@ import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,14 +13,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user, a group or a
-// grant target goes, so do its role assignments and the grants compiled for it -- in the tables and in the
-// grant view permission checks read.
+// Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user or a group goes, so
+// do its role assignments and the grants compiled for it -- in the tables and in the grant view permission
+// checks read. (What a role names can't go while it does: RolesHoldOffSchemaChangesIntegrationTest.)
 class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -49,9 +41,6 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GrantStoreReader grants;
-
-    @Autowired
-    private SchemaService schemaService;
 
     @Autowired
     private CoordinatorTestDomainInitializer products;
@@ -138,26 +127,5 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(grantRows(user)).isZero();
         assertThat(grants.getPermissions("USER", user)).isEmpty();
-    }
-
-    @Test
-    void deletingAPropertyThatHasGrants_takesThemOutOfTheGrantView() {
-        String name = "deletable" + UUID.randomUUID().toString().substring(0, 8);
-        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, products.productTypeId(), name,
-                "deleted by this test", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID property = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(products.productTypeId()))
-                .flatMap(item -> item.properties().stream())
-                .filter(p -> p.name().equals(name))
-                .findFirst().orElseThrow().id();
-        UUID group = userGroupStore.createUserGroup("property-grants-" + UUID.randomUUID()).id();
-        UUID category = newCategory();
-        roles.viewer(products.productTypeId()).categories(category).properties(property).grantToGroup(group);
-        Permission readProperty = Permission.forCategory(category, Permission.AREA_PROPERTY, property, "read");
-        assertThat(grants.getPermissions("USER_GROUP", group)).contains(readProperty);
-
-        schemaService.applyMutations(List.of(new DeletePropertyDefinitionMutation(property)));
-
-        assertThat(grants.getPermissions("USER_GROUP", group)).doesNotContain(readProperty);
     }
 }

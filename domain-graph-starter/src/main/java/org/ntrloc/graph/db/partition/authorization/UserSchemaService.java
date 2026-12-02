@@ -86,7 +86,7 @@ public class UserSchemaService {
     @PreAuthorize("#grants != null")
     public UserSchemaView getSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds) {
         AdminSchemaView admin = schemaService.getAdminSchema();
-        Build build = new Build(admin, grants, heldRoleIds(userId, groupIds));
+        Build build = new Build(admin, grants, userId, groupIds);
         List<UserItemTypeView> items = admin.items().stream()
                 .filter(type -> grants.mayReadItemType(type.id()))
                 .map(build::itemType)
@@ -94,21 +94,13 @@ public class UserSchemaService {
         return new UserSchemaView(items);
     }
 
-    private Set<UUID> heldRoleIds(UUID userId, Set<UUID> groupIds) {
-        Set<UUID> held = new HashSet<>();
-        for (Role.Assignment a : roleReader.getAllAssignments()) {
-            boolean mine = "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId());
-            if (mine) held.add(a.roleId());
-        }
-        return held;
-    }
-
     // One user's build: what they can read, by id, worked out once; then each type in turn.
     private final class Build {
 
         private final AdminSchemaView admin;
         private final UserGrantsView grants;
-        private final Set<UUID> heldRoleIds;
+        private final UUID userId;
+        private final Set<UUID> groupIds;
         private final Set<UUID> readableProperties;
         private final Set<UUID> readableLinkProperties;
         private final Set<UUID> readablePerspectives;
@@ -116,10 +108,11 @@ public class UserSchemaService {
         private final Map<String, AdminItemDefinitionView> typesByName = new HashMap<>();
         private final Map<UUID, List<AllowedValue>> listValues = new HashMap<>();
 
-        Build(AdminSchemaView admin, UserGrantsView grants, Set<UUID> heldRoleIds) {
+        Build(AdminSchemaView admin, UserGrantsView grants, UUID userId, Set<UUID> groupIds) {
             this.admin = admin;
             this.grants = grants;
-            this.heldRoleIds = heldRoleIds;
+            this.userId = userId;
+            this.groupIds = groupIds;
             this.readableProperties = union(grants.propertyReadGrantsByCategory());
             this.readableLinkProperties = union(grants.linkPropertyReadGrantsByCategory());
             this.readablePerspectives = union(grants.linkPerspectiveReadGrantsByCategory());
@@ -152,9 +145,7 @@ public class UserSchemaService {
         }
 
         private List<Role> creatorRoles(UUID itemTypeId) {
-            return roleReader.getRolesForItemType(itemTypeId).stream()
-                    .filter(r -> r.kind() == Kind.CREATOR && heldRoleIds.contains(r.id()))
-                    .toList();
+            return roleReader.getHeldRoles(userId, groupIds, itemTypeId, Kind.CREATOR);
         }
 
         // A link end, if the user can see it and something at its far end: through a role that includes

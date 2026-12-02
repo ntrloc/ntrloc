@@ -1,7 +1,6 @@
 package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreWriter;
@@ -9,12 +8,12 @@ import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReade
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreWriter;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,11 +33,13 @@ public class AccessService {
     private final GrantStoreWriter grantWriter;
     private final CategoryStoreReader categoryReader;
     private final CategoryStoreWriter categoryWriter;
+    private final RoleStoreReader roleReader;
     private final ChangeLog changeLog;
 
     public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, CategoryStoreReader categoryReader,
-                         CategoryStoreWriter categoryWriter, ChangeLog changeLog) {
+                         CategoryStoreWriter categoryWriter, RoleStoreReader roleReader, ChangeLog changeLog) {
         this.grantReader = grantReader;
+        this.roleReader = roleReader;
         this.grantWriter = grantWriter;
         this.categoryReader = categoryReader;
         this.categoryWriter = categoryWriter;
@@ -92,23 +93,21 @@ public class AccessService {
         grantWriter.deleteGrantsForPrincipals(principalType, principalIds);
     }
 
-    // One changelog entry for the category, listing the grants that go with it (docs/ntrloc-system-model-notes.md §13.6).
+    // Refused while a role names the category (as its own, or a link list's far category): only roles give
+    // grants, so a category no role names has none to take with it. One changelog entry.
     @Transactional
     public void deleteCategory(UUID id) {
-        GrantsView view = grantReader.getGrantsView();
-        List<Map<String, Object>> grants = new ArrayList<>();
-        List<UUID> refs = new ArrayList<>(List.of(id));
-        view.rows().categoryGrants().stream().filter(g -> g.categoryId().equals(id)).forEach(g -> {
-            var permissions = view.permissionsOf(g.principalType(), g.principalId()).stream().filter(p -> id.equals(p.categoryId())).toList();
-            if (permissions.isEmpty()) return;
-            grants.add(Map.of("principalType", g.principalType(), "principalId", g.principalId(), "permissions", permissions));
-            refs.add(g.principalId());
-        });
+        List<String> users = roleReader.getAllRoles().stream()
+                .filter(r -> r.categoryIds().contains(id) || r.links().stream().anyMatch(l -> l.farCategoryIds().contains(id)))
+                .map(r -> "'" + r.name() + "'").toList();
+        String name = categoryReader.getCategoryNames(Set.of(id)).get(id);
+        if (!users.isEmpty()) {
+            throw new IllegalArgumentException("Category '" + name + "' is used by " + (users.size() == 1 ? "role " : "roles ")
+                    + String.join(", ", users) + "; take it out of them first");
+        }
         Map<String, Object> before = new LinkedHashMap<>();
-        before.put("name", categoryReader.getCategoryNames(Set.of(id)).get(id));
-        before.put("grants", grants);
-        grantWriter.deleteGrantsForCategory(id);
+        before.put("name", name);
         categoryWriter.deleteCategory(id);
-        changeLog.append("category.deleted", "category:" + id, refs, before, null);
+        changeLog.append("category.deleted", "category:" + id, List.of(id), before, null);
     }
 }
