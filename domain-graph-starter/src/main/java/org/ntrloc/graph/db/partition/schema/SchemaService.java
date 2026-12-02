@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import com.hazelcast.topic.ITopic;
 import org.ntrloc.graph.cluster.ClusterService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
@@ -106,6 +108,11 @@ public class SchemaService {
                 accessService.schemaChanged();
             }
         });
+    }
+
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        rebuildCache();
     }
 
     private void rebuildCache() {

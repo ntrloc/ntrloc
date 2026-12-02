@@ -254,19 +254,24 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         Role viewer = roles.viewer(thingTypeId).categories(thingCategoryId).grantToUser(user.id());
         reload();
 
+        // Only this test's item type: other tests may give everyone roles on theirs.
         access.section("Groups").select("Granted " + tag).detailTab("Roles");
-        assertThat(access.heldRoles()).containsExactly(
+        assertThat(heldRolesOnTheThing()).containsExactly(
                 new HeldRole(THING_TYPE, creator.name(), "Creator", "Directly"),
                 new HeldRole(THING_TYPE, editor.name(), "Editor", "Directly"));
 
         access.section("Users").select(user.displayName()).detailTab("Roles");
-        assertThat(access.heldRoles()).containsExactly(
+        assertThat(heldRolesOnTheThing()).containsExactly(
                 new HeldRole(THING_TYPE, creator.name(), "Creator", "Through Granted " + tag),
                 new HeldRole(THING_TYPE, viewer.name(), "Viewer", "Directly"),
                 new HeldRole(THING_TYPE, editor.name(), "Editor", "Through Granted " + tag));
 
         access.openHeldRole(viewer.name());
         assertThat(RolesPage.open(driver).heading()).isEqualTo(viewer.name());
+    }
+
+    private List<HeldRole> heldRolesOnTheThing() {
+        return access.heldRoles().stream().filter(r -> r.itemType().equals(THING_TYPE)).toList();
     }
 
     @Test

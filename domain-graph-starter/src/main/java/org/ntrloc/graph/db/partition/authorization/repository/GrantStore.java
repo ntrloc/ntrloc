@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization.repository;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import com.hazelcast.topic.ITopic;
 import org.ntrloc.graph.cluster.ClusterService;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -60,6 +62,11 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 rebuildGrants();
             }
         });
+    }
+
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        rebuildGrants();
     }
 
     private void rebuildGrants() {

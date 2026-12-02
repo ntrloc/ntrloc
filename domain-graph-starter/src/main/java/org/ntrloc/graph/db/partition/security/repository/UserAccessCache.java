@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.security.repository;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import com.hazelcast.topic.ITopic;
 import org.ntrloc.graph.cluster.ClusterService;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -83,6 +85,12 @@ public class UserAccessCache {
     private void clearEverywhere() {
         clear();
         topic.publish(UUID.randomUUID().toString());
+    }
+
+    // Only this node's: whoever replaced the database tells each node.
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        clear();
     }
 
     private void clear() {
