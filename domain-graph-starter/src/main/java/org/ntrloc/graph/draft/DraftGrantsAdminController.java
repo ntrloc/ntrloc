@@ -28,7 +28,7 @@ public class DraftGrantsAdminController {
     @GetMapping
     List<PrincipalPermissions> getPermissions(DraftScope scope, @RequestParam("principal") List<String> principals) {
         GrantsApi.requireAdmin(scope.user());
-        return grantsApi.permissions(draftAccessService.getGrantsView(scope), principals,
+        return grantsApi.permissions(draftAccessService.getGrantsView(), principals,
                 principal -> draftAccessService.exists(scope.draftId(), principal, grantsApi));
     }
 

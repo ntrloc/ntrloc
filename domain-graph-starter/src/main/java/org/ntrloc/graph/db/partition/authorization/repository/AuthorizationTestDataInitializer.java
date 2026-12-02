@@ -6,7 +6,7 @@ import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -50,7 +50,7 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
     // guarantees this runs after the whole context -- including that listener -- is ready.
     @Override
     public void run(ApplicationArguments args) {
-        ChangeLog.withSource("test data", this::createTestData);
+        ChangeEntries.withSource("test data", this::createTestData);
     }
 
     private void createTestData() {

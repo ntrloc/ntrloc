@@ -345,8 +345,8 @@ public class MutationRequestProcessor {
             // under decides it, link properties included (checkCreatorRoles, docs/ntrloc-roles-plan.md B.2).
             if (aIsNew) state.proposedLink(endpointA, endpointB, bIsNew, linkTypeId, properties);
             if (bIsNew) state.proposedLink(endpointB, endpointA, aIsNew, linkTypeId, properties);
-        } else if (!linkChangeAllowed(principal, RoleChecks.LinkChange.ADD, endpointA.itemId(), endpointA.perspectiveId(),
-                endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties, path, "create this link", errors)) {
+        } else if (!linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.ADD, endpointA.itemId(), endpointA.perspectiveId(),
+                endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties), path, "create this link", errors)) {
             return;
         }
         state.recordLinkDelta(endpointA.itemId(), endpointA.perspectiveId(), path, +1);
@@ -366,8 +366,8 @@ public class MutationRequestProcessor {
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         if (!properties.isEmpty() && endpoints.size() == 2) {
-            linkChangeAllowed(principal, RoleChecks.LinkChange.UPDATE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
-                    endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties, path, "change this link", errors);
+            linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
+                    endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties), path, "change this link", errors);
         }
         propertyValidator.checkRequiredLinkPropertiesOnUpdate(linkTypeId.get(), m.linkId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
@@ -380,8 +380,9 @@ public class MutationRequestProcessor {
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
         Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
         if (endpoints.size() == 2 && linkTypeId.isPresent()
-                && !linkChangeAllowed(principal, RoleChecks.LinkChange.REMOVE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
-                        endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), Map.of(), path, "delete this link", state.errors)) {
+                && !linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.REMOVE, endpoints.get(0).itemId(),
+                        endpoints.get(0).perspectiveId(), endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), Map.of()),
+                        path, "delete this link", state.errors)) {
             return;
         }
         if (state.removedLinks.add(m.linkId())) {
@@ -393,18 +394,23 @@ public class MutationRequestProcessor {
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.DELETE));
     }
 
+    // A change to a link between two existing items, each end an item and its perspective.
+    private record LinkChangeRequest(RoleChecks.LinkChange change, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB,
+                                     UUID linkTypeId, Map<UUID, Object> properties) {}
+
     // A link between existing items is changed under a role on either end's type (docs/ntrloc-roles-plan.md B.4);
     // admins aren't limited by roles. Adds the refusal, with its reasons, to errors.
-    private boolean linkChangeAllowed(NtrlocPrincipal principal, RoleChecks.LinkChange change, UUID itemA, UUID perspectiveA,
-                                      UUID itemB, UUID perspectiveB, UUID linkTypeId, Map<UUID, Object> properties,
-                                      String path, String what, List<ValidationError> errors) {
+    private boolean linkChangeAllowed(NtrlocPrincipal principal, LinkChangeRequest request, String path, String what,
+                                      List<ValidationError> errors) {
         if (principal.isAdmin()) return true;
         var grants = accessService.getUserGrants(principal);
+        UUID itemA = request.itemA();
         Set<UUID> categoriesA = registerStore.getCategoryIdsForItem(itemA);
-        Set<UUID> categoriesB = registerStore.getCategoryIdsForItem(itemB);
-        var a = new RoleChecks.LinkEnd(itemA, registerStore.findItemTypeId(itemA).orElse(null), perspectiveA, categoriesA);
-        var b = new RoleChecks.LinkEnd(itemB, registerStore.findItemTypeId(itemB).orElse(null), perspectiveB, categoriesB);
-        var outcome = roleChecks.checkLinkChange(principal.id(), principal.groupIds(), change, a, b, linkTypeId, properties,
+        Set<UUID> categoriesB = registerStore.getCategoryIdsForItem(request.itemB());
+        var a = new RoleChecks.LinkEnd(itemA, registerStore.findItemTypeId(itemA).orElse(null), request.perspectiveA(), categoriesA);
+        var b = new RoleChecks.LinkEnd(request.itemB(), registerStore.findItemTypeId(request.itemB()).orElse(null), request.perspectiveB(), categoriesB);
+        var proposed = new RoleChecks.ProposedLinkChange(request.change(), a, b, request.linkTypeId(), request.properties());
+        var outcome = roleChecks.checkLinkChange(principal.id(), principal.groupIds(), proposed,
                 item -> grants.mayReadItem(() -> item.equals(itemA) ? categoriesA : categoriesB));
         if (outcome.allowed()) return true;
         errors.add(new ValidationError(path, "Not permitted to " + what + ": " + String.join("; ", outcome.reasons())));

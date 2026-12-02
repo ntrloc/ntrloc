@@ -46,8 +46,8 @@ public class DraftAccessService {
         draftLog.append(scope.draftId(), "notice.acknowledged", elementKey, List.of(), null, java.util.Map.of("seq", seq));
     }
 
-    /** The grants a draft sees: live's. */
-    public GrantsView getGrantsView(DraftScope scope) {
+    /** The grants a draft sees: live's (grants aren't drafted). */
+    public GrantsView getGrantsView() {
         return liveGrants.getGrantsView();
     }
 
@@ -55,7 +55,7 @@ public class DraftAccessService {
     public UserGrantsView getUserGrants(DraftScope scope) {
         var user = scope.user();
         return user.isAdmin() ? UserGrantsView.forAdmin()
-                : getGrantsView(scope).forUser(user.id(), groups.view(scope.draftId()).effectiveGroupIds(user.id()));
+                : getGrantsView().forUser(user.id(), groups.view(scope.draftId()).effectiveGroupIds(user.id()));
     }
 
     /** The groups the user is in, in the draft: their memberships and everything above them. */

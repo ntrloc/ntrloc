@@ -28,6 +28,9 @@ public class UserGroupStore {
     public record MembershipRow(UUID userId, UUID groupId) {}
 
     private static final String SELECT_GROUPS = "SELECT g.id, g.name, g.parent_id FROM security_user_group g";
+    private static final String PARENT_NAME = "parentName";
+    private static final String GROUP_KEY_PREFIX = "group:";
+    private static final String PARENT_ID = "parentId";
 
     private static final RowMapper<UserGroupRow> GROUP_ROW = (rs, _) -> new UserGroupRow(
             rs.getObject("id", UUID.class), rs.getString("name"), rs.getObject("parent_id", UUID.class));
@@ -74,7 +77,7 @@ public class UserGroupStore {
         accessCache.changed();
         UUID id = jdbcClient.sql("INSERT INTO security_user_group (name) VALUES (:name) RETURNING id")
                 .param("name", name).query(UUID.class).single();
-        changeLog.append("group.created", "group:" + id, List.of(id), null, Map.of("name", name));
+        changeLog.append("group.created", GROUP_KEY_PREFIX + id, List.of(id), null, Map.of("name", name));
         return new UserGroupRow(id, name, null);
     }
 
@@ -94,10 +97,10 @@ public class UserGroupStore {
         id = jdbcClient.sql("INSERT INTO security_user_group (id, name, parent_id) VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :name, :parentId) RETURNING id")
                 .param("id", id)
                 .param("name", name)
-                .param("parentId", java.util.Objects.requireNonNull(parentId, "every group but the root has a parent"))
+                .param(PARENT_ID, java.util.Objects.requireNonNull(parentId, "every group but the root has a parent"))
                 .query(UUID.class).single();
-        changeLog.append("group.created", "group:" + id, List.of(id, parentId), null,
-                Map.of("name", name, "parentId", parentId, "parentName", groupName(parentId)));
+        changeLog.append("group.created", GROUP_KEY_PREFIX + id, List.of(id, parentId), null,
+                Map.of("name", name, PARENT_ID, parentId, PARENT_NAME, groupName(parentId)));
         return new UserGroupRow(id, name, parentId);
     }
 
@@ -121,14 +124,14 @@ public class UserGroupStore {
         UUID oldParentId = group.parentId();
         if (newParentId.equals(oldParentId)) return;
         jdbcClient.sql("UPDATE security_user_group SET parent_id = :parentId WHERE id = :id")
-                .param("parentId", newParentId).param("id", groupId).update();
+                .param(PARENT_ID, newParentId).param("id", groupId).update();
         var changed = new ArrayList<UUID>(List.of(groupId, newParentId));
         if (oldParentId != null) changed.add(oldParentId);
         Map<String, Object> before = new LinkedHashMap<>();
-        before.put("parentId", oldParentId);
-        before.put("parentName", oldParentId == null ? null : groupName(oldParentId));
-        changeLog.append("group.moved", "group:" + groupId, changed, before,
-                Map.of("name", group.name(), "parentId", newParentId, "parentName", groupName(newParentId)));
+        before.put(PARENT_ID, oldParentId);
+        before.put(PARENT_NAME, oldParentId == null ? null : groupName(oldParentId));
+        changeLog.append("group.moved", GROUP_KEY_PREFIX + groupId, changed, before,
+                Map.of("name", group.name(), PARENT_ID, newParentId, PARENT_NAME, groupName(newParentId)));
     }
 
     public UserGroupRow updateUserGroup(UUID groupId, String name) {
@@ -137,7 +140,7 @@ public class UserGroupStore {
         jdbcClient.sql("UPDATE security_user_group SET name = :name WHERE id = :id")
                 .param("name", name).param("id", groupId).update();
         if (!name.equals(oldName)) {
-            changeLog.append("group.renamed", "group:" + groupId, List.of(groupId), Map.of("name", oldName), Map.of("name", name));
+            changeLog.append("group.renamed", GROUP_KEY_PREFIX + groupId, List.of(groupId), Map.of("name", oldName), Map.of("name", name));
         }
         return findUserGroupById(groupId).orElseThrow();
     }
@@ -181,7 +184,7 @@ public class UserGroupStore {
     }
 
     private void logMembership(String kind, UUID userId, UUID groupId) {
-        Map<String, Object> membership = Map.of("userId", userId, "userName", userName(userId), "groupId", groupId, "groupName", groupName(groupId));
+        Map<String, Object> membership = Map.of(PARAM_USER_ID, userId, "userName", userName(userId), PARAM_GROUP_ID, groupId, "groupName", groupName(groupId));
         changeLog.append(kind, "membership:" + groupId + ":" + userId, List.of(userId, groupId),
                 kind.endsWith("removed") ? membership : null, kind.endsWith("added") ? membership : null);
     }

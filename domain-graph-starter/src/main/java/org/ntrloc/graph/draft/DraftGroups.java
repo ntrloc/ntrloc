@@ -30,29 +30,35 @@ public final class DraftGroups {
     DraftGroups(List<UserGroupRow> liveGroups, List<MembershipRow> liveMemberships, List<DraftGroupChange> changes,
                 List<DraftMembershipChange> membershipChanges) {
         liveGroups.forEach(g -> groups.put(g.id(), g));
-        for (var c : changes) {
-            if (c.created()) {
-                created.add(c.groupId());
-                groups.put(c.groupId(), new UserGroupRow(c.groupId(), c.name(), c.parentId()));
-            } else if (c.deleted()) {
-                deleted.add(c.groupId());
-                groups.remove(c.groupId());
-            } else {
-                groups.computeIfPresent(c.groupId(), (id, live) -> new UserGroupRow(id,
-                        c.name() != null ? c.name() : live.name(), c.parentId() != null ? c.parentId() : live.parentId()));
-            }
+        changes.forEach(this::apply);
+        for (var m : memberships(liveMemberships, membershipChanges)) {
+            if (!groups.containsKey(m.groupId())) continue;
+            membersByGroup.computeIfAbsent(m.groupId(), k -> new HashSet<>()).add(m.userId());
+            groupsByUser.computeIfAbsent(m.userId(), k -> new HashSet<>()).add(m.groupId());
         }
+    }
+
+    private void apply(DraftGroupChange c) {
+        if (c.created()) {
+            created.add(c.groupId());
+            groups.put(c.groupId(), new UserGroupRow(c.groupId(), c.name(), c.parentId()));
+        } else if (c.deleted()) {
+            deleted.add(c.groupId());
+            groups.remove(c.groupId());
+        } else {
+            groups.computeIfPresent(c.groupId(), (id, live) -> new UserGroupRow(id,
+                    c.name() != null ? c.name() : live.name(), c.parentId() != null ? c.parentId() : live.parentId()));
+        }
+    }
+
+    private static Set<MembershipRow> memberships(List<MembershipRow> liveMemberships, List<DraftMembershipChange> membershipChanges) {
         Set<MembershipRow> memberships = new HashSet<>(liveMemberships);
         for (var m : membershipChanges) {
             var row = new MembershipRow(m.userId(), m.groupId());
             if (m.member()) memberships.add(row);
             else memberships.remove(row);
         }
-        for (var m : memberships) {
-            if (!groups.containsKey(m.groupId())) continue;
-            membersByGroup.computeIfAbsent(m.groupId(), k -> new HashSet<>()).add(m.userId());
-            groupsByUser.computeIfAbsent(m.userId(), k -> new HashSet<>()).add(m.groupId());
-        }
+        return memberships;
     }
 
     /** Every group in the draft, by name. */

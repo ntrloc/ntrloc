@@ -43,6 +43,12 @@ import java.util.stream.Collectors;
 @Component
 public class RoleValidator {
 
+    private static final String PATH_TRANSITIONS = "transitions";
+    private static final String PATH_ALLOWED_VALUES = ".allowedValues";
+    private static final String PATH_ADD_PROPERTIES = ".addProperties";
+    private static final String PATH_PROPERTIES = ".properties";
+    private static final String PATH_CATEGORIES = "categories";
+
     /** One thing wrong with a role: where (e.g. {@code properties[1].allowedValues}) and why. */
     public record Problem(String path, String message) {}
 
@@ -91,7 +97,7 @@ public class RoleValidator {
         Context context = new Context(schema, categoryReader.getAllCategories());
 
         checkKind(role, problems);
-        checkCategories(role.categoryIds(), context.categoryScopes(type.get()), context, "categories", problems);
+        checkCategories(role.categoryIds(), context.categoryScopes(type.get()), context, PATH_CATEGORIES, problems);
         checkProperties(role.kind(), role.properties(), contents(type.get().properties(), type.get().groups()), "properties", problems);
         checkLinks(role, type.get(), context, problems);
         checkStateMachines(role, type.get(), problems);
@@ -105,16 +111,16 @@ public class RoleValidator {
             case VIEWER -> {
                 requireCategories(role, problems);
                 if (!role.transitionIds().isEmpty() || !role.stateMachineStartIds().isEmpty()) {
-                    problems.add(new Problem("transitions", "only editor roles may execute transitions or start state machines"));
+                    problems.add(new Problem(PATH_TRANSITIONS, "only editor roles may execute transitions or start state machines"));
                 }
             }
             case EDITOR -> requireCategories(role, problems);
             case CREATOR -> {
                 if (!role.categoryIds().isEmpty()) {
-                    problems.add(new Problem("categories", "a creator role has no categories: the item doesn't exist yet"));
+                    problems.add(new Problem(PATH_CATEGORIES, "a creator role has no categories: the item doesn't exist yet"));
                 }
                 if (!role.transitionIds().isEmpty() || !role.stateMachineStartIds().isEmpty()) {
-                    problems.add(new Problem("transitions", "only editor roles may execute transitions or start state machines"));
+                    problems.add(new Problem(PATH_TRANSITIONS, "only editor roles may execute transitions or start state machines"));
                 }
             }
         }
@@ -126,7 +132,7 @@ public class RoleValidator {
     private static void requireCategories(Role role, List<Problem> problems) {
         if (role.categoryIds().isEmpty()) {
             String kind = role.kind() == Kind.EDITOR ? "an editor" : "a " + role.kind().name().toLowerCase();
-            problems.add(new Problem("categories", kind + " role needs at least one category"));
+            problems.add(new Problem(PATH_CATEGORIES, kind + " role needs at least one category"));
         }
     }
 
@@ -173,47 +179,52 @@ public class RoleValidator {
             UUID id = roleProperty.propertyId() != null ? roleProperty.propertyId() : roleProperty.propertyGroupId();
             if (!seen.add(id)) problems.add(new Problem(at, "included more than once"));
 
-            if (roleProperty.propertyGroupId() != null) {
-                if (!contents.groups().contains(roleProperty.propertyGroupId())) {
-                    problems.add(new Problem(at, "no such property group here"));
-                }
-                if (!roleProperty.allowedValues().isEmpty() || roleProperty.prefillJson() != null) {
-                    problems.add(new Problem(at, "allowed values and pre-fills are set on a property, not a group"));
-                }
-                continue;
-            }
-            AdminPropertyDefinitionView property = contents.properties().get(roleProperty.propertyId());
-            if (property == null) {
-                problems.add(new Problem(at, "no such property here"));
-                continue;
-            }
-            checkValues(kind, roleProperty, property, at, problems);
+            if (roleProperty.propertyGroupId() != null) checkGroup(roleProperty, contents, at, problems);
+            else checkProperty(kind, roleProperty, contents, at, problems);
+        }
+    }
+
+    private void checkProperty(Kind kind, RoleProperty roleProperty, Contents contents, String at, List<Problem> problems) {
+        AdminPropertyDefinitionView property = contents.properties().get(roleProperty.propertyId());
+        if (property == null) problems.add(new Problem(at, "no such property here"));
+        else checkValues(kind, roleProperty, property, at, problems);
+    }
+
+    private static void checkGroup(RoleProperty roleProperty, Contents contents, String at, List<Problem> problems) {
+        if (!contents.groups().contains(roleProperty.propertyGroupId())) {
+            problems.add(new Problem(at, "no such property group here"));
+        }
+        if (!roleProperty.allowedValues().isEmpty() || roleProperty.prefillJson() != null) {
+            problems.add(new Problem(at, "allowed values and pre-fills are set on a property, not a group"));
         }
     }
 
     private void checkValues(Kind kind, RoleProperty roleProperty, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
         if (kind == Kind.VIEWER && !roleProperty.allowedValues().isEmpty()) {
-            problems.add(new Problem(at + ".allowedValues", "a viewer role doesn't set values"));
+            problems.add(new Problem(at + PATH_ALLOWED_VALUES, "a viewer role doesn't set values"));
         }
         if (kind != Kind.CREATOR && roleProperty.prefillJson() != null) {
             problems.add(new Problem(at + ".prefill", "only creator roles pre-fill values"));
         }
-        Set<String> listKeys = null;
-        if (!roleProperty.allowedValues().isEmpty()) {
-            if (property.controlledListId() == null) {
-                problems.add(new Problem(at + ".allowedValues", "allowed values apply only to controlled-list properties"));
-            } else {
-                listKeys = listKeys(property);
-                for (String value : roleProperty.allowedValues()) {
-                    if (!listKeys.contains(ControlledListValues.key(property.type(), value))) {
-                        problems.add(new Problem(at + ".allowedValues", "'" + value + "' isn't in the property's list"));
-                    }
-                }
-            }
-        }
+        Set<String> listKeys = roleProperty.allowedValues().isEmpty() ? null : checkAllowedValues(roleProperty, property, at, problems);
         if (roleProperty.prefillJson() != null) {
             checkPrefill(roleProperty, property, listKeys, at + ".prefill", problems);
         }
+    }
+
+    // Each allowed value is in the property's controlled list; returns the list's keys (null: it has no list).
+    private Set<String> checkAllowedValues(RoleProperty roleProperty, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
+        if (property.controlledListId() == null) {
+            problems.add(new Problem(at + PATH_ALLOWED_VALUES, "allowed values apply only to controlled-list properties"));
+            return null;
+        }
+        Set<String> listKeys = listKeys(property);
+        for (String value : roleProperty.allowedValues()) {
+            if (!listKeys.contains(ControlledListValues.key(property.type(), value))) {
+                problems.add(new Problem(at + PATH_ALLOWED_VALUES, "'" + value + "' isn't in the property's list"));
+            }
+        }
+        return listKeys;
     }
 
     private void checkPrefill(RoleProperty roleProperty, AdminPropertyDefinitionView property, Set<String> listKeys, String at,
@@ -267,21 +278,29 @@ public class RoleValidator {
                 problems.add(new Problem(at, "no such link list on this item type"));
                 continue;
             }
-            if (role.kind() != Kind.EDITOR && (link.canAdd() || link.canEdit() || link.canRemove())) {
-                problems.add(new Problem(at, "only editor roles add, edit or remove links"));
-            }
-            if (role.kind() != Kind.EDITOR && !link.addProperties().isEmpty()) {
-                problems.add(new Problem(at + ".addProperties", "only editor roles add links, with or without properties"));
-            }
-            if (role.kind() == Kind.EDITOR) checkEditorLink(link, at, problems);
-            if (role.kind() == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
-                problems.add(new Problem(at + ".farCategories", "a viewer role sees links to whatever its holders can see"));
-            }
+            checkLinkForKind(role.kind(), link, at, problems);
             checkCategories(link.farCategoryIds(), context.farScopes(perspective), context, at + ".farCategories", problems);
             AdminLinkView linkType = context.links().get(perspective.linkId());
             Contents linkContents = linkType == null ? new Contents(Map.of(), Set.of()) : contents(linkType.properties(), linkType.groups());
-            checkProperties(role.kind(), link.properties(), linkContents, at + ".properties", problems);
-            checkProperties(role.kind(), link.addProperties(), linkContents, at + ".addProperties", problems);
+            checkProperties(role.kind(), link.properties(), linkContents, at + PATH_PROPERTIES, problems);
+            checkProperties(role.kind(), link.addProperties(), linkContents, at + PATH_ADD_PROPERTIES, problems);
+        }
+    }
+
+    // What a link list may do for the role's kind: only an editor's adds, edits or removes links.
+    private static void checkLinkForKind(Kind kind, RoleLink link, String at, List<Problem> problems) {
+        if (kind == Kind.EDITOR) {
+            checkEditorLink(link, at, problems);
+            return;
+        }
+        if (link.canAdd() || link.canEdit() || link.canRemove()) {
+            problems.add(new Problem(at, "only editor roles add, edit or remove links"));
+        }
+        if (!link.addProperties().isEmpty()) {
+            problems.add(new Problem(at + PATH_ADD_PROPERTIES, "only editor roles add links, with or without properties"));
+        }
+        if (kind == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
+            problems.add(new Problem(at + ".farCategories", "a viewer role sees links to whatever its holders can see"));
         }
     }
 
@@ -292,13 +311,13 @@ public class RoleValidator {
             problems.add(new Problem(at, "an editor role's link list adds, edits or removes links"));
         }
         if (link.canEdit() && link.properties().isEmpty()) {
-            problems.add(new Problem(at + ".properties", "editing links needs at least one link property to change"));
+            problems.add(new Problem(at + PATH_PROPERTIES, "editing links needs at least one link property to change"));
         }
         if (!link.canEdit() && !link.properties().isEmpty()) {
-            problems.add(new Problem(at + ".properties", "link properties to change need editing links on"));
+            problems.add(new Problem(at + PATH_PROPERTIES, "link properties to change need editing links on"));
         }
         if (!link.canAdd() && !link.addProperties().isEmpty()) {
-            problems.add(new Problem(at + ".addProperties", "link properties to set when adding need adding links on"));
+            problems.add(new Problem(at + PATH_ADD_PROPERTIES, "link properties to set when adding need adding links on"));
         }
     }
 
@@ -310,7 +329,7 @@ public class RoleValidator {
         Set<UUID> transitionIds = machines.stream().flatMap(m -> m.states().stream())
                 .flatMap(s -> s.transitions().stream()).map(t -> t.id()).collect(Collectors.toSet());
         for (UUID id : role.transitionIds()) {
-            if (!transitionIds.contains(id)) problems.add(new Problem("transitions", "no such transition on this item type: " + id));
+            if (!transitionIds.contains(id)) problems.add(new Problem(PATH_TRANSITIONS, "no such transition on this item type: " + id));
         }
         for (UUID id : role.stateMachineStartIds()) {
             if (!machineIds.contains(id)) problems.add(new Problem("stateMachineStarts", "no such state machine on this item type: " + id));

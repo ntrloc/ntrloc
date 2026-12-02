@@ -21,6 +21,7 @@ public class DraftChangeLog extends ChangeEntries {
         super(jdbcClient, "draft_change_log", "draft_id");
     }
 
+    @Override
     public void append(UUID draftId, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before, Map<String, ?> after) {
         super.append(draftId, kind, elementKey, refs, before, after);
     }

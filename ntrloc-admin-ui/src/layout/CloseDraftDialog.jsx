@@ -5,18 +5,21 @@ import { applyDraft, discardDraft } from '../global/delegate/DraftDelegate'
 import { useDraftMode } from '../global/viewmodel/useDraftMode'
 import './CloseDraftDialog.css'
 
-// What applying did, by family and outcome: [family, one, many, { outcome: label }].
+// What applying did, by family and outcome.
+const LABELS = { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }
 const OUTCOMES = [
-  ['groups', 'group change', 'group changes', { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }],
-  ['memberships', 'membership change', 'membership changes', { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }],
+  { family: 'groups', one: 'group change', many: 'group changes' },
+  { family: 'memberships', one: 'membership change', many: 'membership changes' },
 ]
 
 function outcomeLines(applied) {
-  return OUTCOMES.flatMap(([family, one, many, labels]) =>
-    Object.entries(labels)
+  return OUTCOMES.flatMap(({ family, one, many }) =>
+    Object.entries(LABELS)
       .map(([outcome, label]) => {
         const count = (applied[family] ?? []).filter((c) => c.outcome === outcome).length
-        return count === 0 ? null : `${count} ${count === 1 ? one : many} ${label}`
+        if (count === 0) return null
+        const noun = count === 1 ? one : many
+        return `${count} ${noun} ${label}`
       })
       .filter(Boolean),
   )

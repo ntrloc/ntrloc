@@ -22,6 +22,9 @@ import java.util.stream.Collectors;
 @Component
 public class GroupReconciler {
 
+    private static final String GROUP_KEY_PREFIX = "group:";
+    private static final String FIELD_PARENT = "parent";
+
     public enum Kind {
         /** Both sides changed the field from the same start, to different values. */
         CONFLICT,
@@ -109,11 +112,11 @@ public class GroupReconciler {
         if (!live.containsKey(g)) return;
         if (touches(g, since) > c.deletedTouches()) {
             found.add(new Found(g, null, reason(Kind.CHANGED_IN_LIVE, "deleted", null, side(live.get(g)), null, KEEP_OR_LIVE),
-                    key -> key.equals("group:" + g) || key.startsWith("membership:" + g + ":")));
+                    key -> key.equals(GROUP_KEY_PREFIX + g) || key.startsWith("membership:" + g + ":")));
         }
         List<UserGroupRow> subgroups = draft.groups().stream().filter(sub -> g.equals(sub.parentId())).toList();
         if (!subgroups.isEmpty()) {
-            Set<String> keys = subgroups.stream().map(sub -> "group:" + sub.id()).collect(Collectors.toSet());
+            Set<String> keys = subgroups.stream().map(sub -> GROUP_KEY_PREFIX + sub.id()).collect(Collectors.toSet());
             found.add(new Found(g, null, new Reason(Kind.NEW_SUBGROUPS, "deleted", null, side(live.get(g)), null,
                     subgroups.stream().map(GroupReconciler::side).toList(), List.of(Resolution.DELETE_SUBGROUPS, Resolution.USE_LIVE), List.of()), keys::contains));
         }
@@ -136,13 +139,13 @@ public class GroupReconciler {
         }
         if (c.parentId() != null && !c.parentId().equals(live.parentId())) {
             if (draft.find(c.parentId()).isEmpty()) {
-                found.add(new Found(g, null, reason(Kind.PARENT_GONE, "parent", names.of(c.parentId()), names.of(live.parentId()), null, ABANDON_ONLY),
+                found.add(new Found(g, null, reason(Kind.PARENT_GONE, FIELD_PARENT, names.of(c.parentId()), names.of(live.parentId()), null, ABANDON_ONLY),
                         group(c.parentId())));
             } else if (draft.ancestorsOf(g).contains(g)) {
-                Set<String> keys = draft.ancestorsOf(g).stream().map(id -> "group:" + id).collect(Collectors.toSet());
-                found.add(new Found(g, null, reason(Kind.CYCLE, "parent", names.of(c.parentId()), names.of(live.parentId()), null, ABANDON_ONLY), keys::contains));
+                Set<String> keys = draft.ancestorsOf(g).stream().map(id -> GROUP_KEY_PREFIX + id).collect(Collectors.toSet());
+                found.add(new Found(g, null, reason(Kind.CYCLE, FIELD_PARENT, names.of(c.parentId()), names.of(live.parentId()), null, ABANDON_ONLY), keys::contains));
             } else if (!live.parentId().equals(c.baseParentId())) {
-                found.add(new Found(g, null, reason(Kind.CONFLICT, "parent", names.of(c.parentId()), names.of(live.parentId()),
+                found.add(new Found(g, null, reason(Kind.CONFLICT, FIELD_PARENT, names.of(c.parentId()), names.of(live.parentId()),
                         names.of(c.baseParentId()), KEEP_OR_LIVE), group(g)));
             }
         }
@@ -172,7 +175,7 @@ public class GroupReconciler {
                     OR (kind IN ('membership.added', 'membership.removed') AND element_key LIKE :membershipKeys))
                 """)
                 .param("since", since).param("groupId", groupId)
-                .param("groupKey", "group:" + groupId).param("membershipKeys", "membership:" + groupId + ":%")
+                .param("groupKey", GROUP_KEY_PREFIX + groupId).param("membershipKeys", "membership:" + groupId + ":%")
                 .query(Integer.class).single();
     }
 
@@ -185,7 +188,7 @@ public class GroupReconciler {
     }
 
     private static Predicate<String> group(UUID groupId) {
-        return ("group:" + groupId)::equals;
+        return (GROUP_KEY_PREFIX + groupId)::equals;
     }
 
     private static Side side(UserGroupRow g) {
@@ -214,6 +217,6 @@ public class GroupReconciler {
     private String deletedName(UUID groupId) {
         return jdbcClient.sql("""
                 SELECT before ->> 'name' FROM config_change_log WHERE element_key = :key AND kind = 'group.deleted' ORDER BY seq DESC LIMIT 1
-                """).param("key", "group:" + groupId).query(String.class).optional().orElse(null);
+                """).param("key", GROUP_KEY_PREFIX + groupId).query(String.class).optional().orElse(null);
     }
 }

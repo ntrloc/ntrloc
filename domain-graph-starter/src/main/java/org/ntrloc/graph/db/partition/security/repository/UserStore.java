@@ -22,6 +22,8 @@ public class UserStore {
 
     private static final String COL_EMAIL = "email";
     private static final String PARAM_USER_ID = "userId";
+    private static final String DISPLAY_NAME = "displayName";
+    private static final String IS_ADMIN = "isAdmin";
 
     public record UserRow(UUID id, String displayName, String email, boolean isAdmin) {}
 
@@ -92,11 +94,11 @@ public class UserStore {
                 INSERT INTO security_user (display_name, email, is_admin)
                 VALUES (:displayName, :email, :isAdmin) RETURNING id
                 """)
-                .param("displayName", displayName)
-                .param(COL_EMAIL, email).param("isAdmin", isAdmin)
+                .param(DISPLAY_NAME, displayName)
+                .param(COL_EMAIL, email).param(IS_ADMIN, isAdmin)
                 .query(UUID.class).single();
         changeLog.append("user.created", "user:" + id, List.of(id), null,
-                Map.of("displayName", displayName, "email", email, "isAdmin", isAdmin));
+                Map.of(DISPLAY_NAME, displayName, COL_EMAIL, email, IS_ADMIN, isAdmin));
         return new UserRow(id, displayName, email, isAdmin);
     }
 
@@ -123,18 +125,18 @@ public class UserStore {
         accessCache.changed();
         UserRow old = findUserById(userId).orElseThrow();
         jdbcClient.sql("UPDATE security_user SET display_name = :displayName, email = :email, is_admin = :isAdmin WHERE id = :userId")
-                .param("displayName", displayName)
+                .param(DISPLAY_NAME, displayName)
                 .param(COL_EMAIL, email)
-                .param("isAdmin", isAdmin)
+                .param(IS_ADMIN, isAdmin)
                 .param(PARAM_USER_ID, userId)
                 .update();
         Map<String, Object> before = new LinkedHashMap<>();
         Map<String, Object> after = new LinkedHashMap<>();
-        if (!old.displayName().equals(displayName)) { before.put("displayName", old.displayName()); after.put("displayName", displayName); }
-        if (!old.email().equals(email)) { before.put("email", old.email()); after.put("email", email); }
-        if (old.isAdmin() != isAdmin) { before.put("isAdmin", old.isAdmin()); after.put("isAdmin", isAdmin); }
+        if (!old.displayName().equals(displayName)) { before.put(DISPLAY_NAME, old.displayName()); after.put(DISPLAY_NAME, displayName); }
+        if (!old.email().equals(email)) { before.put(COL_EMAIL, old.email()); after.put(COL_EMAIL, email); }
+        if (old.isAdmin() != isAdmin) { before.put(IS_ADMIN, old.isAdmin()); after.put(IS_ADMIN, isAdmin); }
         if (!after.isEmpty()) {
-            after.put("displayName", displayName);
+            after.put(DISPLAY_NAME, displayName);
             changeLog.append("user.updated", "user:" + userId, List.of(userId), before, after);
         }
     }

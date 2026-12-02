@@ -119,9 +119,15 @@ function findNode(nodes, id) {
 
 // A pre-fill (Selected) as the server keeps it -- one value, or a list for a set or list property -- as a list
 // of values, and back.
-export const selectedValues = (prefill) =>
-  (prefill == null ? [] : Array.isArray(prefill) ? prefill : [prefill]).map(String)
-const prefillOf = (values, property) => (!values?.length ? null : property?.many ? values : values[0])
+export function selectedValues(prefill) {
+  if (prefill == null) return []
+  return (Array.isArray(prefill) ? prefill : [prefill]).map(String)
+}
+
+function prefillOf(values, property) {
+  if (!values?.length) return null
+  return property?.many ? values : values[0]
+}
 
 // The role's properties for the server (PropertyBody): each granted id's saved one, or a plain new one for
 // a property or group just granted -- `tree` being the property tree the ids are from -- each property with the
@@ -249,8 +255,8 @@ export function useRolesViewModel() {
     shaped = { itemTypes, principals, roles, users: loaded.users, groups: loaded.groups }
   }
 
-  const status =
-    error || schemaStatus === 'error' || categoryStatus === 'error' ? 'error' : shaped ? 'ready' : 'loading'
+  let status = shaped ? 'ready' : 'loading'
+  if (error || schemaStatus === 'error' || categoryStatus === 'error') status = 'error'
   // Saves an edit to a role (RoleDetail's draft), or creates a new one (a role with no id yet): its definition
   // first, sent whole as the server has it with the draft's name, description, categories and properties, then
   // who it's assigned to -- assigning those added, unassigning those removed. A refused definition stops there,

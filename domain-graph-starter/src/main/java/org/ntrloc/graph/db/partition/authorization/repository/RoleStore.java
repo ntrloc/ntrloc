@@ -26,6 +26,10 @@ import java.util.UUID;
 public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
     private static final String ROLE_ID = "roleId";
+    private static final String PARAM_VALUE = "value";
+    private static final String COL_ROLE_ID = "role_id";
+    private static final String PARAM_DESCRIPTION = "description";
+    private static final String PARAM_PRINCIPAL_TYPE = "principalType";
 
     private final JdbcClient jdbcClient;
 
@@ -43,7 +47,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 VALUES (:itemTypeId, :name, :description, :kind, :canDelete) RETURNING id
                 """)
                 .param("itemTypeId", role.itemTypeId()).param("name", role.name())
-                .param("description", role.description()).param("kind", role.kind().name())
+                .param(PARAM_DESCRIPTION, role.description()).param("kind", role.kind().name())
                 .param("canDelete", role.canDelete())
                 .query(UUID.class).single();
         insertChildren(id, role);
@@ -58,7 +62,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 UPDATE authorization_role SET name = :name, description = :description, can_delete = :canDelete
                 WHERE id = :id
                 """)
-                .param("id", role.id()).param("name", role.name()).param("description", role.description())
+                .param("id", role.id()).param("name", role.name()).param(PARAM_DESCRIPTION, role.description())
                 .param("canDelete", role.canDelete())
                 .update();
         if (updated == 0) return false;
@@ -86,7 +90,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 INSERT INTO authorization_role_assignment (role_id, principal_type, principal_id)
                 VALUES (:roleId, :principalType, :principalId) ON CONFLICT DO NOTHING
                 """)
-                .param(ROLE_ID, assignment.roleId()).param("principalType", assignment.principalType())
+                .param(ROLE_ID, assignment.roleId()).param(PARAM_PRINCIPAL_TYPE, assignment.principalType())
                 .param("principalId", assignment.principalId())
                 .update() > 0;
     }
@@ -97,7 +101,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 DELETE FROM authorization_role_assignment
                 WHERE role_id = :roleId AND principal_type = :principalType AND principal_id = :principalId
                 """)
-                .param(ROLE_ID, assignment.roleId()).param("principalType", assignment.principalType())
+                .param(ROLE_ID, assignment.roleId()).param(PARAM_PRINCIPAL_TYPE, assignment.principalType())
                 .param("principalId", assignment.principalId())
                 .update() > 0;
     }
@@ -109,7 +113,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 DELETE FROM authorization_role_assignment
                 WHERE principal_type = :principalType AND principal_id IN (:principalIds) RETURNING role_id
                 """)
-                .param("principalType", principalType).param("principalIds", principalIds)
+                .param(PARAM_PRINCIPAL_TYPE, principalType).param("principalIds", principalIds)
                 .query(UUID.class).list());
     }
 
@@ -170,7 +174,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 .query(UUID.class).single();
         for (String value : property.allowedValues()) {
             jdbcClient.sql("INSERT INTO authorization_role_allowed_value (role_property_id, value) VALUES (:id, :value)")
-                    .param("id", id).param("value", value).update();
+                    .param("id", id).param(PARAM_VALUE, value).update();
         }
     }
 
@@ -198,7 +202,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 WHERE role_id = :roleId ORDER BY principal_type, principal_id
                 """)
                 .param(ROLE_ID, roleId)
-                .query((rs, _) -> new Assignment(rs.getObject("role_id", UUID.class), rs.getString("principal_type"),
+                .query((rs, _) -> new Assignment(rs.getObject(COL_ROLE_ID, UUID.class), rs.getString("principal_type"),
                         rs.getObject("principal_id", UUID.class)))
                 .list();
     }
@@ -206,7 +210,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     @Override
     public List<Assignment> getAllAssignments() {
         return jdbcClient.sql("SELECT role_id, principal_type, principal_id FROM authorization_role_assignment")
-                .query((rs, _) -> new Assignment(rs.getObject("role_id", UUID.class), rs.getString("principal_type"),
+                .query((rs, _) -> new Assignment(rs.getObject(COL_ROLE_ID, UUID.class), rs.getString("principal_type"),
                         rs.getObject("principal_id", UUID.class)))
                 .list();
     }
@@ -227,25 +231,25 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 + " ORDER BY r.name", value, rs -> {
             UUID id = rs.getObject("id", UUID.class);
             headers.put(id, new Header(id, rs.getObject("item_type_id", UUID.class), rs.getString("name"),
-                    rs.getString("description"), Role.Kind.valueOf(rs.getString("kind")), rs.getBoolean("can_delete")));
+                    rs.getString(PARAM_DESCRIPTION), Role.Kind.valueOf(rs.getString("kind")), rs.getBoolean("can_delete")));
         });
         if (headers.isEmpty()) return List.of();
 
         Map<UUID, Set<UUID>> categories = new HashMap<>();
         query("SELECT role_id, category_id FROM authorization_role_category WHERE role_id IN (" + roles + ")", value,
-                rs -> add(categories, rs.getObject("role_id", UUID.class), rs.getObject("category_id", UUID.class)));
+                rs -> add(categories, rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("category_id", UUID.class)));
 
         Map<UUID, Set<UUID>> transitions = new HashMap<>();
         query("SELECT role_id, transition_id FROM authorization_role_transition WHERE role_id IN (" + roles + ")", value,
-                rs -> add(transitions, rs.getObject("role_id", UUID.class), rs.getObject("transition_id", UUID.class)));
+                rs -> add(transitions, rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("transition_id", UUID.class)));
 
         Map<UUID, Set<UUID>> starts = new HashMap<>();
         query("SELECT role_id, state_machine_id FROM authorization_role_state_machine_start WHERE role_id IN (" + roles + ")", value,
-                rs -> add(starts, rs.getObject("role_id", UUID.class), rs.getObject("state_machine_id", UUID.class)));
+                rs -> add(starts, rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)));
 
         List<LinkRow> links = new ArrayList<>();
         query("SELECT id, role_id, perspective_id, can_add, can_edit, can_remove FROM authorization_role_link WHERE role_id IN (" + roles
-                + ") ORDER BY id", value, rs -> links.add(new LinkRow(rs.getObject("id", UUID.class), rs.getObject("role_id", UUID.class),
+                + ") ORDER BY id", value, rs -> links.add(new LinkRow(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
                 rs.getObject("perspective_id", UUID.class), rs.getBoolean("can_add"), rs.getBoolean("can_edit"),
                 rs.getBoolean("can_remove"))));
         String linkIds = "SELECT l.id FROM authorization_role_link l WHERE l.role_id IN (" + roles + ")";
@@ -257,7 +261,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         List<PropertyRow> properties = new ArrayList<>();
         query("SELECT id, role_id, role_link_id, on_add, property_id, property_group_id, prefill::text AS prefill"
                 + " FROM authorization_role_property WHERE role_id IN (" + roles + ") OR role_link_id IN (" + linkIds + ") ORDER BY id", value,
-                rs -> properties.add(new PropertyRow(rs.getObject("id", UUID.class), rs.getObject("role_id", UUID.class),
+                rs -> properties.add(new PropertyRow(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
                         rs.getObject("role_link_id", UUID.class), rs.getBoolean("on_add"), rs.getObject("property_id", UUID.class),
                         rs.getObject("property_group_id", UUID.class), rs.getString("prefill"))));
 
@@ -265,7 +269,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         query("SELECT v.role_property_id, v.value FROM authorization_role_allowed_value v JOIN authorization_role_property p"
                 + " ON p.id = v.role_property_id WHERE p.role_id IN (" + roles + ") OR p.role_link_id IN (" + linkIds + ")", value,
                 rs -> allowedValues.computeIfAbsent(rs.getObject("role_property_id", UUID.class), _ -> new HashSet<>())
-                        .add(rs.getString("value")));
+                        .add(rs.getString(PARAM_VALUE)));
 
         Map<UUID, List<RoleProperty>> propertiesByRole = new HashMap<>();
         Map<UUID, List<RoleProperty>> propertiesByLink = new HashMap<>();
@@ -296,7 +300,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
     private void query(String sql, UUID value, RowCallbackHandler handler) {
         JdbcClient.StatementSpec spec = jdbcClient.sql(sql);
-        if (sql.contains(":value")) spec = spec.param("value", value);
+        if (sql.contains(":value")) spec = spec.param(PARAM_VALUE, value);
         spec.query(handler);
     }
 

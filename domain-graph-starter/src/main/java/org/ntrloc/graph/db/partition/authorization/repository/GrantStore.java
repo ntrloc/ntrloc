@@ -41,6 +41,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private static final String PARAM_CAN_WRITE = "canWrite";
 
     private static final String GRANTS_CHANGED_TOPIC = "authorizationChanged";
+    private static final String PARAM_GRANT_ID = "grantId";
 
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
@@ -197,25 +198,25 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
             grant.properties().forEach((propertyId, access) -> jdbcClient.sql("""
                     INSERT INTO category_grant_property (category_grant_id, property_id, can_read, can_write)
                     VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
-                    .param("grantId", grantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_GRANT_ID, grantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
             grant.linkProperties().forEach((propertyId, access) -> jdbcClient.sql("""
                     INSERT INTO category_grant_link_property (category_grant_id, property_id, can_read, can_write)
                     VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
-                    .param("grantId", grantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_GRANT_ID, grantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
             grant.linkLists().forEach((perspectiveId, access) -> jdbcClient.sql("""
                     INSERT INTO category_grant_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
                     VALUES (:grantId, :perspectiveId, :canCreate, :canRead, :canDelete)""")
-                    .param("grantId", grantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                    .param(PARAM_GRANT_ID, grantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                     .param("canCreate", access.create()).param(PARAM_CAN_READ, access.read()).param("canDelete", access.delete()).update());
             for (UUID transitionId : grant.transitionIds()) {
                 jdbcClient.sql("INSERT INTO category_grant_transition (category_grant_id, transition_id) VALUES (:grantId, :id)")
-                        .param("grantId", grantId).param("id", transitionId).update();
+                        .param(PARAM_GRANT_ID, grantId).param("id", transitionId).update();
             }
             for (UUID stateMachineId : grant.stateMachineStartIds()) {
                 jdbcClient.sql("INSERT INTO category_grant_state_machine_start (category_grant_id, state_machine_id) VALUES (:grantId, :id)")
-                        .param("grantId", grantId).param("id", stateMachineId).update();
+                        .param(PARAM_GRANT_ID, grantId).param("id", stateMachineId).update();
             }
         }
         grantsChanged();
@@ -242,7 +243,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         if (principalIds.isEmpty()) return;
         for (String table : List.of("category_grant")) {
             jdbcClient.sql("DELETE FROM " + table + " WHERE principal_type = :principalType AND principal_id IN (:principalIds)")
-                    .param("principalType", principalType).param("principalIds", principalIds).update();
+                    .param(PARAM_PRINCIPAL_TYPE, principalType).param("principalIds", principalIds).update();
         }
         grantsChanged();
     }

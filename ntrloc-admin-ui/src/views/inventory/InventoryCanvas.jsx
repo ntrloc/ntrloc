@@ -2,6 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { startDiagramDrag } from '../../controls/diagram/startDiagramDrag'
 import { ITEM_DRAG_TYPE } from '../search/searchpane/SearchResultItemView'
 
+// An item dragged from a search result may be dropped here.
+function handleDragOver(event) {
+  if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE)) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+}
+
 // Where items dropped from the search results sit, one node each, with lines for the links drawn
 // between them. A node can be dragged to move it; clicking (not dragging) a node or a line selects it,
 // clicking the background clears the selection. Hovering a node shows a menu beside it: dragging its
@@ -90,12 +97,6 @@ function InventoryCanvas({
     return { x: node.x + size.w / 2, y: node.y + size.h / 2 }
   }
 
-  function handleDragOver(event) {
-    if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE)) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-  }
-
   function handleDrop(event) {
     const data = event.dataTransfer.getData(ITEM_DRAG_TYPE)
     if (!data) return
@@ -131,7 +132,7 @@ function InventoryCanvas({
       window.removeEventListener('pointercancel', end)
       setLinking(null)
       const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-node-id]')
-      const to = target?.getAttribute('data-node-id')
+      const to = target?.dataset.nodeId
       if (to && to !== node.itemId) onLinkNodes(node.itemId, to)
     }
     window.addEventListener('pointermove', move)

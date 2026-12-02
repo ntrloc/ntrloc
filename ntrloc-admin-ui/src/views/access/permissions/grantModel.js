@@ -90,7 +90,7 @@ export function describeNotice(notice) {
   const { kind, before, after } = notice.latest
   switch (kind) {
     case 'group.created':
-      return `Group ${after.name} was created${after.parentName ? ` under ${after.parentName}` : ''}.`
+      return after.parentName ? `Group ${after.name} was created under ${after.parentName}.` : `Group ${after.name} was created.`
     case 'group.renamed':
       return `Group ${before.name} was renamed ${after.name}.`
     case 'group.moved':
@@ -119,7 +119,8 @@ export function describeNotice(notice) {
 export function describeNoticeOrigin(notice) {
   const { actorName, source, at } = notice.latest
   const when = new Date(at).toLocaleString()
-  const who = actorName ? `by ${actorName}${source ? ` (${source})` : ''}` : `system${source ? ` (${source})` : ''}`
+  const from = source ? ` (${source})` : ''
+  const who = actorName ? `by ${actorName}${from}` : `system${from}`
   const more = notice.changes > 1 ? ` · ${notice.changes} changes` : ''
   return `${who} · ${when}${more}`
 }

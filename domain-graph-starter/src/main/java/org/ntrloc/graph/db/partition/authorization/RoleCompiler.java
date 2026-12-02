@@ -40,6 +40,23 @@ public class RoleCompiler {
         }
         Map<UUID, LinkListAccess> linkLists = new HashMap<>();
         Map<UUID, ReadWrite> linkProperties = new HashMap<>();
+        compileLinks(role, type, schema, linkLists, linkProperties);
+
+        List<CompiledGrant> grants = new ArrayList<>();
+        for (UUID categoryId : role.categoryIds()) {
+            for (Role.Assignment holder : holders) {
+                grants.add(new CompiledGrant(categoryId, holder.principalType(), holder.principalId(), true, editor && role.canDelete(),
+                        properties, linkProperties, linkLists,
+                        editor ? role.transitionIds() : Set.of(), editor ? role.stateMachineStartIds() : Set.of()));
+            }
+        }
+        return grants;
+    }
+
+    // Each link list the role includes, and the link properties it reads or writes.
+    private static void compileLinks(Role role, AdminItemDefinitionView type, AdminSchemaView schema,
+                                     Map<UUID, LinkListAccess> linkLists, Map<UUID, ReadWrite> linkProperties) {
+        boolean editor = role.kind() == Kind.EDITOR;
         Map<UUID, AdminLinkView> links = new HashMap<>();
         schema.links().forEach(l -> links.put(l.id(), l));
         Map<UUID, UUID> linkTypeOfPerspective = new HashMap<>();
@@ -56,15 +73,5 @@ public class RoleCompiler {
                 linkProperties.merge(propertyId, new ReadWrite(true, editor && link.canEdit()), ReadWrite::or);
             }
         }
-
-        List<CompiledGrant> grants = new ArrayList<>();
-        for (UUID categoryId : role.categoryIds()) {
-            for (Role.Assignment holder : holders) {
-                grants.add(new CompiledGrant(categoryId, holder.principalType(), holder.principalId(), true, editor && role.canDelete(),
-                        properties, linkProperties, linkLists,
-                        editor ? role.transitionIds() : Set.of(), editor ? role.stateMachineStartIds() : Set.of()));
-            }
-        }
-        return grants;
     }
 }

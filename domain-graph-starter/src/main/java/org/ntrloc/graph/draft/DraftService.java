@@ -2,6 +2,7 @@ package org.ntrloc.graph.draft;
 
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.GrantsApi;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -23,6 +24,8 @@ import java.util.UUID;
 // changes as the record.
 @Service
 public class DraftService {
+
+    private static final String DRAFT_KEY_PREFIX = "draft:";
 
     /** The request can't be carried out as things stand (e.g. a draft is already open). */
     public static class DraftConflictException extends RuntimeException {
@@ -77,7 +80,7 @@ public class DraftService {
             throw new DraftConflictException("\"" + open.name() + "\" is still open: apply or discard it first");
         });
         var draft = draftStore.create(name.trim(), admin.id(), changeLog.latestPosition());
-        draftLog.append(draft.id(), "draft.started", "draft:" + draft.id(), List.of(draft.id()), null, Map.of("name", draft.name()));
+        draftLog.append(draft.id(), "draft.started", DRAFT_KEY_PREFIX + draft.id(), List.of(draft.id()), null, Map.of("name", draft.name()));
         return draft;
     }
 
@@ -86,7 +89,7 @@ public class DraftService {
         requireAdmin(admin);
         var closed = draftStore.close(draftId, Status.DISCARDED, admin.id()).orElseThrow(DraftNotFoundException::new);
         draftUserService.draftClosed(draftId);
-        draftLog.append(draftId, "draft.discarded", "draft:" + draftId, List.of(draftId), null, Map.of("name", closed.name()));
+        draftLog.append(draftId, "draft.discarded", DRAFT_KEY_PREFIX + draftId, List.of(draftId), null, Map.of("name", closed.name()));
         return closed;
     }
 
@@ -107,7 +110,7 @@ public class DraftService {
         try {
             // Live's changelog entries for these writes say they came from the draft. Groups first, so
             // memberships find the groups the draft makes; deletions last.
-            ChangeLog.withSource("draft '" + draft.name() + "'", () -> {
+            ChangeEntries.withSource("draft '" + draft.name() + "'", () -> {
                 groups.addAll(draftUserService.applyGroupChanges(draftId));
                 memberships.addAll(draftUserService.applyMemberships(draftId));
                 groups.addAll(draftUserService.applyDeletes(draftId));
@@ -117,7 +120,7 @@ public class DraftService {
         }
         var closed = draftStore.close(draftId, Status.APPLIED, admin.id()).orElseThrow(DraftNotFoundException::new);
         draftUserService.draftClosed(draftId);
-        draftLog.append(draftId, "draft.applied", "draft:" + draftId, List.of(draftId), null, Map.of("name", closed.name()));
+        draftLog.append(draftId, "draft.applied", DRAFT_KEY_PREFIX + draftId, List.of(draftId), null, Map.of("name", closed.name()));
         return new AppliedDraft(closed, groups, memberships);
     }
 

@@ -20,14 +20,11 @@ public class GrantsAdminController {
 
     private final GrantsApi grantsApi;
     private final GrantStoreReader grantReader;
-    private final AccessService accessService;
     private final ExternalPrincipalResolver principalResolver;
 
-    public GrantsAdminController(GrantsApi grantsApi, GrantStoreReader grantReader, AccessService accessService,
-                                 ExternalPrincipalResolver principalResolver) {
+    public GrantsAdminController(GrantsApi grantsApi, GrantStoreReader grantReader, ExternalPrincipalResolver principalResolver) {
         this.grantsApi = grantsApi;
         this.grantReader = grantReader;
-        this.accessService = accessService;
         this.principalResolver = principalResolver;
     }
 

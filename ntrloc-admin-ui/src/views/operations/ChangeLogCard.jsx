@@ -2,7 +2,10 @@ import Button from '../../controls/button/Button'
 import Input from '../../controls/input/Input'
 import { useChangeLogCardViewModel } from './ChangeLogCardViewModel'
 
-const retentionText = (days) => (days == null ? 'Everything' : days === 1 ? '1 day' : `${days} days`)
+function retentionText(days) {
+  if (days == null) return 'Everything'
+  return days === 1 ? '1 day' : `${days} days`
+}
 
 // The live changelog (docs/ntrloc-system-model-notes.md §13.6): every change to users, groups,
 // memberships and grants. How long it keeps entries; entries an open draft still needs are kept

@@ -102,6 +102,9 @@ public class RoleChecks {
     /** One end of an existing link, or of one about to be added between existing items. */
     public record LinkEnd(UUID itemId, UUID itemTypeId, UUID perspectiveId, Set<UUID> categoryIds) {}
 
+    /** A change to a link between ends a and b, of this link type: for an add or edit, the link properties set. */
+    public record ProposedLinkChange(LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId, Map<UUID, Object> properties) {}
+
     /**
      * A change to a link between existing items (docs/ntrloc-roles-plan.md B.4), allowed from either side: one
      * editor role on an end's type, over that end's categories, including that end's link list -- adding,
@@ -109,41 +112,51 @@ public class RoleChecks {
      * principal, and every link property set included and within its allowed values: by the properties it sets
      * when adding (required ones implied) for an add, by those it edits for an edit.
      */
-    public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId,
-                                   Map<UUID, Object> properties, Predicate<UUID> readable) {
-        AdminSchemaView schema = schemaService.getAdminSchema();
-        AdminLinkView linkType = schema.links().stream().filter(l -> l.id().equals(linkTypeId)).findFirst().orElse(null);
+    public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, ProposedLinkChange proposed, Predicate<UUID> readable) {
+        AdminLinkView linkType = schemaService.getAdminSchema().links().stream()
+                .filter(l -> l.id().equals(proposed.linkTypeId())).findFirst().orElse(null);
         List<Role> considered = new ArrayList<>();
         List<String> closest = null;
-        for (LinkEnd[] ends : List.of(new LinkEnd[]{a, b}, new LinkEnd[]{b, a})) {
+        for (LinkEnd[] ends : List.of(new LinkEnd[]{proposed.a(), proposed.b()}, new LinkEnd[]{proposed.b(), proposed.a()})) {
             LinkEnd mine = ends[0];
-            LinkEnd far = ends[1];
             for (Role role : heldRoles(userId, groupIds, mine.itemTypeId(), Kind.EDITOR)) {
-                if (role.categoryIds().stream().noneMatch(mine.categoryIds()::contains)) continue;
-                RoleLink roleLink = role.links().stream().filter(l -> l.perspectiveId().equals(mine.perspectiveId())).findFirst().orElse(null);
+                RoleLink roleLink = linkListOn(role, mine);
                 if (roleLink == null) continue;
                 considered.add(role);
-                List<String> reasons = new ArrayList<>();
-                if (change == LinkChange.ADD && !roleLink.canAdd()) reasons.add("this role doesn't add these links");
-                if (change == LinkChange.UPDATE && !roleLink.canEdit()) reasons.add("this role doesn't edit these links");
-                if (change == LinkChange.REMOVE && !roleLink.canRemove()) reasons.add("this role doesn't remove these links");
-                if (!roleLink.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(roleLink.farCategoryIds()::contains)) {
-                    reasons.add("the item at the other end isn't in a category this role links to");
-                }
-                if (!readable.test(far.itemId())) reasons.add("you can't see the item at the other end");
-                if (linkType != null) {
-                    boolean adding = change == LinkChange.ADD;
-                    List<RoleProperty> roleProperties = adding ? roleLink.addProperties() : roleLink.properties();
-                    checkProperties(roleProperties, properties, RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
-                            RolePropertyLeaves.leaves(roleProperties, linkType.properties(), linkType.groups()), "link ",
-                            adding, reasons); // a link added carries its required properties, implied
-                }
+                List<String> reasons = linkChangeReasons(roleLink, proposed, ends[1], linkType, readable);
                 if (reasons.isEmpty()) return Outcome.allow();
                 if (closest == null || reasons.size() < closest.size()) closest = reasons;
             }
         }
         if (considered.isEmpty()) return new Outcome(false, List.of("you hold no role that changes these links, on either side"));
         return closest(considered, closest, "link change");
+    }
+
+    // The role's link list for this end's perspective, if the role is over one of the end's categories.
+    private static RoleLink linkListOn(Role role, LinkEnd end) {
+        if (role.categoryIds().stream().noneMatch(end.categoryIds()::contains)) return null;
+        return role.links().stream().filter(l -> l.perspectiveId().equals(end.perspectiveId())).findFirst().orElse(null);
+    }
+
+    private static List<String> linkChangeReasons(RoleLink roleLink, ProposedLinkChange proposed, LinkEnd far, AdminLinkView linkType,
+                                                  Predicate<UUID> readable) {
+        List<String> reasons = new ArrayList<>();
+        LinkChange change = proposed.change();
+        if (change == LinkChange.ADD && !roleLink.canAdd()) reasons.add("this role doesn't add these links");
+        if (change == LinkChange.UPDATE && !roleLink.canEdit()) reasons.add("this role doesn't edit these links");
+        if (change == LinkChange.REMOVE && !roleLink.canRemove()) reasons.add("this role doesn't remove these links");
+        if (!roleLink.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(roleLink.farCategoryIds()::contains)) {
+            reasons.add("the item at the other end isn't in a category this role links to");
+        }
+        if (!readable.test(far.itemId())) reasons.add("you can't see the item at the other end");
+        if (linkType != null) {
+            boolean adding = change == LinkChange.ADD;
+            List<RoleProperty> roleProperties = adding ? roleLink.addProperties() : roleLink.properties();
+            checkProperties(roleProperties, proposed.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                    RolePropertyLeaves.leaves(roleProperties, linkType.properties(), linkType.groups()), "link ",
+                    adding, reasons); // a link added carries its required properties, implied
+        }
+        return reasons;
     }
 
     public Outcome check(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
@@ -205,13 +218,8 @@ public class RoleChecks {
             if (!link.farItemIsNew() && !farItems.readable(link.farItemId())) {
                 reasons.add("you can't see the item linked through '" + name + "'");
             }
-            if (roleLink != null && !roleLink.farCategoryIds().isEmpty()) {
-                if (link.farItemIsNew()) {
-                    reasons.add("the item linked through '" + name + "' is new, so its categories aren't known yet");
-                } else if (farItems.categoryIds(link.farItemId()).stream().noneMatch(roleLink.farCategoryIds()::contains)) {
-                    reasons.add("the item linked through '" + name + "' isn't in a category this role links to");
-                }
-            }
+            String farCategoryProblem = farCategoryProblem(roleLink, link, farItems);
+            if (farCategoryProblem != null) reasons.add("the item linked through '" + name + "' " + farCategoryProblem);
             AdminLinkView linkType = linkTypes.get(link.linkTypeId());
             if (linkType != null) {
                 List<RoleProperty> linkProperties = roleLink == null ? List.of() : roleLink.properties();
@@ -220,6 +228,16 @@ public class RoleChecks {
             }
         }
         return reasons;
+    }
+
+    // Why the item at a new link's far end doesn't do for the role's far categories, if it doesn't.
+    private static String farCategoryProblem(RoleLink roleLink, ProposedLink link, FarItems farItems) {
+        if (roleLink == null || roleLink.farCategoryIds().isEmpty()) return null;
+        if (link.farItemIsNew()) return "is new, so its categories aren't known yet";
+        if (farItems.categoryIds(link.farItemId()).stream().noneMatch(roleLink.farCategoryIds()::contains)) {
+            return "isn't in a category this role links to";
+        }
+        return null;
     }
 
     // Each value set must be included (or, when creating, required -- the schema implies those); a
@@ -236,16 +254,18 @@ public class RoleChecks {
             boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
             if (!implied && !includedLeaves.contains(propertyId)) {
                 reasons.add(prefix + "property '" + property.name() + (creating ? "' can't be set when creating" : "' can't be changed"));
-                return;
+            } else if (value != null && !isAllowed(property, value, allowed.get(propertyId))) {
+                reasons.add(prefix + "property '" + property.name() + "' must be one of " + new java.util.TreeSet<>(allowed.get(propertyId)));
             }
-            if (value == null) return;
-            Set<String> allowedValues = allowed.get(propertyId);
-            if (allowedValues == null) return;
-            Set<String> allowedKeys = new java.util.HashSet<>();
-            allowedValues.forEach(v -> allowedKeys.add(ControlledListValues.key(property.type(), v)));
-            Predicate<Object> ok = v -> allowedKeys.contains(ControlledListValues.key(property.type(), v));
-            boolean fits = value instanceof Collection<?> many ? many.stream().allMatch(ok) : ok.test(value);
-            if (!fits) reasons.add(prefix + "property '" + property.name() + "' must be one of " + new java.util.TreeSet<>(allowedValues));
         });
+    }
+
+    // A value (or each of a set's values) is among the allowed values, if the role names any.
+    private static boolean isAllowed(AdminPropertyDefinitionView property, Object value, Set<String> allowedValues) {
+        if (allowedValues == null) return true;
+        Set<String> allowedKeys = new java.util.HashSet<>();
+        allowedValues.forEach(v -> allowedKeys.add(ControlledListValues.key(property.type(), v)));
+        Predicate<Object> ok = v -> allowedKeys.contains(ControlledListValues.key(property.type(), v));
+        return value instanceof Collection<?> many ? many.stream().allMatch(ok) : ok.test(value);
     }
 }

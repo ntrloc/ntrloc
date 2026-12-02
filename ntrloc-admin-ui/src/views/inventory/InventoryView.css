@@ -1,10 +1,6 @@
 /* Inventory: search on the left, the canvas in the middle, the inspector on the right. */
 
-/* A node's background: black in the dark theme, so nodes stand out from the canvas. */
-inventory-view {
-  --inventory-node-bg: var(--bg);
-}
-
+/* A node's background (--inventory-node-bg): black in the dark theme, so nodes stand out from the canvas. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) inventory-view {
     --inventory-node-bg: #000;
@@ -16,6 +12,7 @@ inventory-view {
 }
 
 inventory-view {
+  --inventory-node-bg: var(--bg);
   display: flex;
   gap: 10px;
   height: 100%;

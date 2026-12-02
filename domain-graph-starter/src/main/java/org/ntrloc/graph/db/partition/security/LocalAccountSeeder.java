@@ -3,7 +3,7 @@ package org.ntrloc.graph.db.partition.security;
 import jakarta.annotation.PostConstruct;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -29,7 +29,7 @@ public class LocalAccountSeeder {
 
     @PostConstruct
     void init() {
-        ChangeLog.withSource("local account seeding", () -> {
+        ChangeEntries.withSource("local account seeding", () -> {
             seedAccount("Local Admin", "admin@local", "admin", true);
             seedAccount("Local User", "localuser@local", "password", false);
         });

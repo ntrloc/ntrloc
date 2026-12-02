@@ -18,6 +18,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.UserCreateView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.UserItemTypeView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.UserLinkView;
@@ -38,9 +39,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The schema as one user sees it (UserSchemaView): the admin schema cut down to what their roles reach,
@@ -208,23 +211,12 @@ public class UserSchemaService {
 
         // What the far end calls the link: its other perspective's name.
         private String reverseName(AdminItemLinkPerspectiveView end) {
-            for (var type : admin.items()) {
-                if (type.links() == null) continue;
-                for (var entry : type.links().entrySet()) {
-                    for (var other : entry.getValue()) {
-                        if (other.linkId().equals(end.linkId()) && !other.id().equals(end.id())) return entry.getKey();
-                    }
-                }
-            }
-            for (var trait : admin.traits()) {
-                if (trait.links() == null) continue;
-                for (var entry : trait.links().entrySet()) {
-                    for (var other : entry.getValue()) {
-                        if (other.linkId().equals(end.linkId()) && !other.id().equals(end.id())) return entry.getKey();
-                    }
-                }
-            }
-            return "";
+            return Stream.concat(admin.items().stream().map(AdminItemDefinitionView::links), admin.traits().stream().map(AdminTraitDefinitionView::links))
+                    .filter(Objects::nonNull)
+                    .flatMap(links -> links.entrySet().stream())
+                    .filter(entry -> entry.getValue().stream().anyMatch(other -> other.linkId().equals(end.linkId()) && !other.id().equals(end.id())))
+                    .map(Map.Entry::getKey)
+                    .findFirst().orElse("");
         }
 
         // What may be set when creating, from what the creator roles include (or what a link in
@@ -233,31 +225,35 @@ public class UserSchemaService {
         private Creation creation(List<List<RoleProperty>> propertiesByRole, List<AdminPropertyDefinitionView> properties,
                                   List<AdminPropertyGroupView> groups) {
             Map<UUID, AdminPropertyDefinitionView> leaves = RolePropertyLeaves.allLeaves(properties, groups);
-            Set<UUID> settable = new HashSet<>();
-            Map<UUID, Set<String>> allowed = new HashMap<>();
-            Set<UUID> unrestricted = new HashSet<>();
-            Map<UUID, Object> prefill = new HashMap<>();
-            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.REQUIRED).forEach(p -> settable.add(p.id()));
+            Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>());
+            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.REQUIRED).forEach(p -> creation.settable().add(p.id()));
             if (grants.isAdmin()) {
-                settable.addAll(leaves.keySet());
-                unrestricted.addAll(leaves.keySet());
+                creation.settable().addAll(leaves.keySet());
+                creation.unrestricted().addAll(leaves.keySet());
             }
             for (List<RoleProperty> roleProperties : propertiesByRole) {
                 Set<UUID> included = RolePropertyLeaves.leaves(roleProperties, properties, groups);
-                settable.addAll(included);
-                Map<UUID, RoleProperty> byProperty = new HashMap<>();
-                roleProperties.stream().filter(c -> c.propertyId() != null).forEach(c -> byProperty.put(c.propertyId(), c));
-                for (UUID id : leaves.keySet()) {
-                    RoleProperty roleProperty = byProperty.get(id);
-                    boolean settableHere = included.contains(id) || leaves.get(id).usage() == PropertyUsage.REQUIRED;
-                    if (!settableHere) continue;
-                    if (roleProperty == null || roleProperty.allowedValues().isEmpty()) unrestricted.add(id);
-                    else allowed.computeIfAbsent(id, k -> new HashSet<>()).addAll(roleProperty.allowedValues());
-                    if (roleProperty != null && roleProperty.prefillJson() != null) prefill.putIfAbsent(id, parse(roleProperty.prefillJson()));
-                }
+                creation.settable().addAll(included);
+                addRole(creation, roleProperties, included, leaves);
             }
-            leaves.keySet().stream().filter(settable::contains).filter(id -> !allowed.containsKey(id)).forEach(unrestricted::add);
-            return new Creation(settable, allowed, unrestricted, prefill);
+            leaves.keySet().stream().filter(creation.settable()::contains).filter(id -> !creation.allowed().containsKey(id))
+                    .forEach(creation.unrestricted()::add);
+            return creation;
+        }
+
+        // One creator role's say on each property it may set: the values it allows (none: any), and its prefill.
+        private void addRole(Creation creation, List<RoleProperty> roleProperties, Set<UUID> included,
+                             Map<UUID, AdminPropertyDefinitionView> leaves) {
+            Map<UUID, RoleProperty> byProperty = new HashMap<>();
+            roleProperties.stream().filter(c -> c.propertyId() != null).forEach(c -> byProperty.put(c.propertyId(), c));
+            for (var leaf : leaves.entrySet()) {
+                UUID id = leaf.getKey();
+                if (!included.contains(id) && leaf.getValue().usage() != PropertyUsage.REQUIRED) continue;
+                RoleProperty roleProperty = byProperty.get(id);
+                if (roleProperty == null || roleProperty.allowedValues().isEmpty()) creation.unrestricted().add(id);
+                else creation.allowed().computeIfAbsent(id, k -> new HashSet<>()).addAll(roleProperty.allowedValues());
+                if (roleProperty != null && roleProperty.prefillJson() != null) creation.prefill().putIfAbsent(id, parse(roleProperty.prefillJson()));
+            }
         }
 
         private Object parse(String json) {

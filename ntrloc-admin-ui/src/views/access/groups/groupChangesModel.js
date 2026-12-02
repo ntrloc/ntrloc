@@ -2,19 +2,26 @@
 // showing each item to reconcile beside what it's about (docs/ntrloc-system-model-notes.md §13.4.1).
 
 const NONE = []
-const mark = (changes) => (changes.some((c) => c.reconcile.length > 0) ? 'reconcile' : changes.length > 0 ? 'modified' : null)
+function mark(changes) {
+  if (changes.some((c) => c.reconcile.length > 0)) return 'reconcile'
+  return changes.length > 0 ? 'modified' : null
+}
 
 export function indexGroupChanges(groupChanges, membershipChanges) {
   const groupChange = (id) => groupChanges.find((c) => c.groupId === id) ?? null
   const membershipsOfGroup = (id) => membershipChanges.filter((m) => m.groupId === id)
   const membershipsOfUser = (id) => membershipChanges.filter((m) => m.userId === id)
   const ofGroup = (id) => [groupChange(id), ...membershipsOfGroup(id)].filter(Boolean)
+  const byKind = { group: [...groupChanges, ...membershipChanges], user: membershipChanges }
   return {
-    kindMark: (kind) => mark(kind === 'group' ? [...groupChanges, ...membershipChanges] : kind === 'user' ? membershipChanges : NONE),
+    kindMark: (kind) => mark(byKind[kind] ?? NONE),
     principalMark: ({ kind, id }) => mark(kind === 'group' ? ofGroup(id) : membershipsOfUser(id)),
     // A group's Info / Members tab, or a user's Groups tab.
-    areaMark: ({ kind, id }, area) =>
-      kind === 'group' && area === 'overview' ? mark(ofGroup(id)) : kind === 'user' && area === 'membership' ? mark(membershipsOfUser(id)) : null,
+    areaMark: ({ kind, id }, area) => {
+      if (kind === 'group' && area === 'overview') return mark(ofGroup(id))
+      if (kind === 'user' && area === 'membership') return mark(membershipsOfUser(id))
+      return null
+    },
     // The reasons to show beside one field of a group: 'name', 'parent', 'deleted' (a group the draft
     // makes has its own under 'created': its name and parent).
     reasonsFor: (groupId, field) => {

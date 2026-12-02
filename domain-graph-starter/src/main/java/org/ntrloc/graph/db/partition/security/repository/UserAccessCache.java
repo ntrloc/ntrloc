@@ -28,7 +28,7 @@ public class UserAccessCache {
 
     public record UserAccess(String displayName, String email, Set<UUID> groupIds, boolean isAdmin) {}
 
-    private static final String TOPIC = "usersChanged";
+    private static final String TOPIC_NAME = "usersChanged";
 
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
@@ -42,7 +42,7 @@ public class UserAccessCache {
     public UserAccessCache(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
         this.clusterService = clusterService;
-        this.topic = clusterService.getTopic(TOPIC);
+        this.topic = clusterService.getTopic(TOPIC_NAME);
         topic.addMessageListener(message -> {
             if (!message.getPublishingMember().equals(clusterService.getLocalMember())) clear();
         });

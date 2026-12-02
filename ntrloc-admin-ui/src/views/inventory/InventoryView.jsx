@@ -76,11 +76,9 @@ function InventoryView() {
   }
 
   const { selectedNode, selectedLink } = canvas
-  const title = selectedNode
-    ? `${selectedNode.itemType}: ${selectedNode.displayLabel}`
-    : selectedLink
-      ? `Link: ${selectedLink.fromName}`
-      : 'Inspector'
+  let title = 'Inspector'
+  if (selectedNode) title = `${selectedNode.itemType}: ${selectedNode.displayLabel}`
+  else if (selectedLink) title = `Link: ${selectedLink.fromName}`
   const selection = selectedNode
     ? { kind: 'node', id: selectedNode.itemId }
     : selectedLink && { kind: 'link', id: selectedLink.id }
@@ -122,8 +120,8 @@ function InventoryView() {
           (canvas.errors || notice) && (
             <inventory-canvas-banner role="alert">
               {notice && <div>{notice}</div>}
-              {canvas.errors?.map((e, i) => (
-                <div key={i}>
+              {canvas.errors?.map((e) => (
+                <div key={`${e.subject ?? ''}|${e.message}`}>
                   {e.subject && <strong>{e.subject}: </strong>}
                   {e.message}
                 </div>

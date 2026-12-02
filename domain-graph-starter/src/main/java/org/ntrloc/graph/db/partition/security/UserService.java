@@ -26,6 +26,8 @@ import java.util.UUID;
 @Service
 public class UserService {
 
+    private static final String PRINCIPAL_USER_GROUP = "USER_GROUP";
+
     private final UserStore userStore;
     private final UserGroupStore userGroupStore;
     private final AccessService accessService;
@@ -138,12 +140,12 @@ public class UserService {
             before.put("parentName", group.parentId() == null ? null : userGroupStore.findUserGroupById(group.parentId()).map(UserGroupRow::name).orElse(null));
             before.put("members", userGroupStore.listUserGroupMembers(id).stream()
                     .map(u -> Map.<String, Object>of("id", u.id(), "name", u.displayName())).toList());
-            before.put("grants", accessService.getPermissions("USER_GROUP", id));
+            before.put("grants", accessService.getPermissions(PRINCIPAL_USER_GROUP, id));
             deleting.add(Map.entry(id, before));
         }
         List<UUID> deleted = userGroupStore.deleteUserGroup(groupId, force);
-        accessService.deleteGrantsForPrincipals("USER_GROUP", deleted);
-        roleService.removeAssignmentsForPrincipals("USER_GROUP", deleted);
+        accessService.deleteGrantsForPrincipals(PRINCIPAL_USER_GROUP, deleted);
+        roleService.removeAssignmentsForPrincipals(PRINCIPAL_USER_GROUP, deleted);
         for (var entry : deleting) {
             List<UUID> refs = new ArrayList<>(List.of(entry.getKey()));
             if (entry.getValue().get("parentId") instanceof UUID parent) refs.add(parent);

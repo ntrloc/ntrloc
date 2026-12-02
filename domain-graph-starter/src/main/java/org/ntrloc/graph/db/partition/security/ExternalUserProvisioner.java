@@ -7,7 +7,7 @@ import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,7 +51,7 @@ public class ExternalUserProvisioner {
     private NtrlocPrincipal provision(String email, String displayName) {
         LOG.info("Provisioning an ntrloc account for {}", email);
         try {
-            ChangeLog.withSource("sign-in provisioning", () -> transactionTemplate.executeWithoutResult(status -> {
+            ChangeEntries.withSource("sign-in provisioning", () -> transactionTemplate.executeWithoutResult(status -> {
                 var user = userService.createUser(displayName, email, false);
                 defaultUserGroupInitializer.addUserToDefaultUserGroup(user.id());
             }));

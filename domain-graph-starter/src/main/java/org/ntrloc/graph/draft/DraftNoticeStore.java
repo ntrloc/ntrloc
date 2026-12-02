@@ -14,6 +14,8 @@ import java.util.UUID;
 @Component
 public class DraftNoticeStore {
 
+    private static final String PARAM_DRAFT_ID = "draftId";
+
     private final JdbcClient jdbcClient;
 
     public DraftNoticeStore(JdbcClient jdbcClient) {
@@ -23,7 +25,7 @@ public class DraftNoticeStore {
     /** False when the draft isn't open; otherwise applying or discarding it waits for the caller's transaction. */
     public boolean holdOpen(UUID draftId) {
         return jdbcClient.sql("SELECT 1 FROM draft WHERE id = :draftId AND status = 'OPEN' FOR SHARE")
-                .param("draftId", draftId).query((rs, _) -> 1).optional().isPresent();
+                .param(PARAM_DRAFT_ID, draftId).query((rs, _) -> 1).optional().isPresent();
     }
 
     public List<DraftNotice> open(UUID draftId, long since) {
@@ -33,7 +35,7 @@ public class DraftNoticeStore {
                         + " LEFT JOIN draft_notice_ack a ON a.draft_id = :draftId AND a.element_key = l.element_key"
                         + " WHERE l.seq > :since AND (a.seq IS NULL OR l.seq > a.seq)"
                         + " ORDER BY l.element_key, l.seq DESC")
-                .param("draftId", draftId).param("since", since)
+                .param(PARAM_DRAFT_ID, draftId).param("since", since)
                 .query((rs, _) -> new DraftNotice(ChangeEntries.entry(rs), rs.getInt("changes")))
                 .list().stream()
                 .sorted((a, b) -> Long.compare(a.latest().seq(), b.latest().seq()))
@@ -46,6 +48,6 @@ public class DraftNoticeStore {
                 INSERT INTO draft_notice_ack (draft_id, element_key, seq, acked_by) VALUES (:draftId, :elementKey, :seq, :by)
                 ON CONFLICT (draft_id, element_key) DO UPDATE SET seq = GREATEST(draft_notice_ack.seq, EXCLUDED.seq),
                     acked_by = EXCLUDED.acked_by, acked_at = now()
-                """).param("draftId", draftId).param("elementKey", elementKey).param("seq", seq).param("by", by).update();
+                """).param(PARAM_DRAFT_ID, draftId).param("elementKey", elementKey).param("seq", seq).param("by", by).update();
     }
 }

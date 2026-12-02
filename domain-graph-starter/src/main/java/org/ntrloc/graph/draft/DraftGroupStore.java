@@ -23,6 +23,8 @@ public class DraftGroupStore implements DraftGroupStoreReader {
     private static final String GROUPS_CHANGED_TOPIC = "groupsChanged";
     private static final String PARAM_DRAFT_ID = "draftId";
     private static final String PARAM_GROUP_ID = "groupId";
+    private static final String PARAM_VALUE = "value";
+    private static final String PARAM_USER_ID = "userId";
 
     // A draft's view, and the live generation it was built at: a later one means a rebuild.
     private record CachedView(long liveGeneration, DraftGroups draft) {}
@@ -109,12 +111,12 @@ public class DraftGroupStore implements DraftGroupStoreReader {
     // set back to live's, neither (and a row left with no change goes).
     private void setField(UUID draftId, UUID groupId, String column, String baseColumn, String type, Object value, Object base) {
         int updated = jdbcClient.sql("UPDATE draft_group_change SET " + column + " = CAST(:value AS " + type + ") WHERE draft_id = :draftId AND group_id = :groupId AND created")
-                .param(PARAM_DRAFT_ID, draftId).param(PARAM_GROUP_ID, groupId).param("value", value).update();
+                .param(PARAM_DRAFT_ID, draftId).param(PARAM_GROUP_ID, groupId).param(PARAM_VALUE, value).update();
         if (updated == 0) {
             jdbcClient.sql("INSERT INTO draft_group_change (draft_id, group_id, " + column + ", " + baseColumn + ") VALUES (:draftId, :groupId, CAST(:value AS " + type + "), CAST(:base AS " + type + "))"
                             + " ON CONFLICT (draft_id, group_id) DO UPDATE SET " + column + " = EXCLUDED." + column + ", " + baseColumn + " = EXCLUDED." + baseColumn)
                     .param(PARAM_DRAFT_ID, draftId).param(PARAM_GROUP_ID, groupId)
-                    .param("value", value).param("base", value == null ? null : base).update();
+                    .param(PARAM_VALUE, value).param("base", value == null ? null : base).update();
             removeIfUnchanged(draftId, groupId);
         }
         changed(draftId);
@@ -163,7 +165,7 @@ public class DraftGroupStore implements DraftGroupStoreReader {
 
     private void rebase(UUID draftId, UUID groupId, String set, Object value) {
         jdbcClient.sql("UPDATE draft_group_change SET " + set + " WHERE draft_id = :draftId AND group_id = :groupId")
-                .param(PARAM_DRAFT_ID, draftId).param(PARAM_GROUP_ID, groupId).param("value", value).update();
+                .param(PARAM_DRAFT_ID, draftId).param(PARAM_GROUP_ID, groupId).param(PARAM_VALUE, value).update();
         changed(draftId);
     }
 
@@ -177,19 +179,19 @@ public class DraftGroupStore implements DraftGroupStoreReader {
     /** The draft no longer changes this membership (live deleted the user or group). */
     public void discardMembership(UUID draftId, UUID userId, UUID groupId) {
         jdbcClient.sql("DELETE FROM draft_membership_change WHERE draft_id = :draftId AND user_id = :userId AND group_id = :groupId")
-                .param(PARAM_DRAFT_ID, draftId).param("userId", userId).param(PARAM_GROUP_ID, groupId).update();
+                .param(PARAM_DRAFT_ID, draftId).param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
         changed(draftId);
     }
 
     /** Whether the user is in the group in the draft; set to live's value, the draft no longer changes it. */
     public void setMembership(UUID draftId, UUID userId, UUID groupId, boolean member, boolean liveMember) {
         jdbcClient.sql("DELETE FROM draft_membership_change WHERE draft_id = :draftId AND user_id = :userId AND group_id = :groupId")
-                .param(PARAM_DRAFT_ID, draftId).param("userId", userId).param(PARAM_GROUP_ID, groupId).update();
+                .param(PARAM_DRAFT_ID, draftId).param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
         if (member != liveMember) {
             jdbcClient.sql("""
                     INSERT INTO draft_membership_change (draft_id, user_id, group_id, member, base_member)
                     VALUES (:draftId, :userId, :groupId, :member, :baseMember)
-                    """).param(PARAM_DRAFT_ID, draftId).param("userId", userId).param(PARAM_GROUP_ID, groupId)
+                    """).param(PARAM_DRAFT_ID, draftId).param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId)
                     .param("member", member).param("baseMember", liveMember).update();
         }
         changed(draftId);

@@ -2,7 +2,7 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import jakarta.annotation.PostConstruct;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -34,14 +34,14 @@ public class DefaultUserGroupInitializer {
     @PostConstruct
     void ensureUserGroupExists() {
         if (userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).isEmpty()) {
-            ChangeLog.withSource("startup", () -> userService.createRootUserGroup(DEFAULT_GROUP_NAME));
+            ChangeEntries.withSource("startup", () -> userService.createRootUserGroup(DEFAULT_GROUP_NAME));
         }
     }
 
     @EventListener(ApplicationReadyEvent.class)
     void populateAfterStartup() {
         var group = userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).orElseThrow();
-        ChangeLog.withSource("startup", () -> {
+        ChangeEntries.withSource("startup", () -> {
             userService.addEveryUser(group.id());
         });
     }

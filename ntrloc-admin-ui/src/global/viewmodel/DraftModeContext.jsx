@@ -29,6 +29,14 @@ function loadChanges(draftId, latestRequest, setChanges) {
     .catch(() => {})
 }
 
+// The sidebar's mark: 'reconcile' if live has moved underneath any change, 'notice' if live changed
+// something since, 'modified' if there are changes, null if none.
+function changesMarkOf(needsReconciling, notices, anyChanges) {
+  if (needsReconciling > 0) return 'reconcile'
+  if (notices.length > 0) return 'notice'
+  return anyChanges ? 'modified' : null
+}
+
 export function DraftModeProvider({ children }) {
   // { id, name } while in a draft; null while live.
   const [draft, setDraft] = useState(null)
@@ -139,8 +147,7 @@ export function DraftModeProvider({ children }) {
       leaveDraft,
       groupChanges,
       membershipChanges,
-      // The sidebar's mark: 'reconcile' if live has moved underneath any change, 'modified' if there are any.
-      changesMark: needsReconciling > 0 ? 'reconcile' : notices.length > 0 ? 'notice' : anyChanges ? 'modified' : null,
+      changesMark: changesMarkOf(needsReconciling, notices, anyChanges),
       notices,
       acknowledgeNotice,
       needsReconciling,

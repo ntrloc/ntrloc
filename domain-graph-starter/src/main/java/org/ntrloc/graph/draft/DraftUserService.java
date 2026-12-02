@@ -24,6 +24,12 @@ import java.util.UUID;
 @Service
 public class DraftUserService {
 
+    private static final String GROUP_KEY_PREFIX = "group:";
+    private static final String PARENT_ID = "parentId";
+    private static final String PARENT_NAME = "parentName";
+    private static final String FIELD_PARENT = "parent";
+    private static final String GROUP_NOT_FOUND = "UserGroup not found";
+
     /**
      * A group change as it stands against live now: fields live has caught up with are left out (null).
      * `reconcile`: why live has put it in question (step 2.5); empty if it hasn't.
@@ -75,8 +81,8 @@ public class DraftUserService {
         requireGroup(groups, parentId, "Parent group not found");
         requireNameFree(groups, trimmed, null);
         UUID id = store.create(scope.draftId(), trimmed, parentId);
-        draftLog.append(scope.draftId(), "group.created", "group:" + id, List.of(id, parentId), null,
-                Map.of("name", trimmed, "parentId", parentId, "parentName", groups.find(parentId).orElseThrow().name()));
+        draftLog.append(scope.draftId(), "group.created", GROUP_KEY_PREFIX + id, List.of(id, parentId), null,
+                Map.of("name", trimmed, PARENT_ID, parentId, PARENT_NAME, groups.find(parentId).orElseThrow().name()));
         return new UserGroupRow(id, trimmed, parentId);
     }
 
@@ -87,12 +93,12 @@ public class DraftUserService {
 
     private UserGroupRow rename(DraftScope scope, UUID groupId, String name) {
         DraftGroups groups = open(scope);
-        UserGroupRow group = requireGroup(groups, groupId, "UserGroup not found");
+        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         String trimmed = requireName(name);
         if (trimmed.equals(group.name())) return group;
         requireNameFree(groups, trimmed, groupId);
         store.setName(scope.draftId(), groupId, trimmed, groups.creates(groupId) ? null : liveGroup(groupId).name());
-        draftLog.append(scope.draftId(), "group.renamed", "group:" + groupId, List.of(groupId), Map.of("name", group.name()), Map.of("name", trimmed));
+        draftLog.append(scope.draftId(), "group.renamed", GROUP_KEY_PREFIX + groupId, List.of(groupId), Map.of("name", group.name()), Map.of("name", trimmed));
         return new UserGroupRow(groupId, trimmed, group.parentId());
     }
 
@@ -103,7 +109,7 @@ public class DraftUserService {
 
     private UserGroupRow move(DraftScope scope, UUID groupId, UUID parentId) {
         DraftGroups groups = open(scope);
-        UserGroupRow group = requireGroup(groups, groupId, "UserGroup not found");
+        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         if (parentId == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A parent group is required -- 'everyone' is the only top-level group");
         if (group.parentId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'everyone' has no parent");
         UserGroupRow parent = requireGroup(groups, parentId, "Parent group not found");
@@ -113,10 +119,10 @@ public class DraftUserService {
         if (parentId.equals(group.parentId())) return group;
         store.setParent(scope.draftId(), groupId, parentId, groups.creates(groupId) ? null : liveGroup(groupId).parentId());
         Map<String, Object> before = new LinkedHashMap<>();
-        before.put("parentId", group.parentId());
-        before.put("parentName", groups.find(group.parentId()).map(UserGroupRow::name).orElse(null));
-        draftLog.append(scope.draftId(), "group.moved", "group:" + groupId, List.of(groupId, parentId, group.parentId()), before,
-                Map.of("name", group.name(), "parentId", parentId, "parentName", parent.name()));
+        before.put(PARENT_ID, group.parentId());
+        before.put(PARENT_NAME, groups.find(group.parentId()).map(UserGroupRow::name).orElse(null));
+        draftLog.append(scope.draftId(), "group.moved", GROUP_KEY_PREFIX + groupId, List.of(groupId, parentId, group.parentId()), before,
+                Map.of("name", group.name(), PARENT_ID, parentId, PARENT_NAME, parent.name()));
         return new UserGroupRow(groupId, group.name(), parentId);
     }
 
@@ -129,7 +135,7 @@ public class DraftUserService {
     public void deleteGroup(DraftScope scope, UUID groupId, boolean force) {
         settling(scope, () -> {
             DraftGroups groups = open(scope);
-            UserGroupRow group = requireGroup(groups, groupId, "UserGroup not found");
+            UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
             if (group.parentId() == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot delete the default group");
             int subgroups = groups.subtreeOf(groupId).size() - 1;
             if (subgroups > 0 && !force) throw new ResponseStatusException(HttpStatus.CONFLICT, new UserGroupStore.HasSubgroupsException(subgroups).getMessage());
@@ -147,9 +153,9 @@ public class DraftUserService {
             store.delete(scope.draftId(), id, groups.creates(id) ? 0 : reconciler.touches(id, scope.draft().changelogPosition()));
             Map<String, Object> before = new LinkedHashMap<>();
             before.put("name", deleting.name());
-            before.put("parentId", deleting.parentId());
-            before.put("parentName", groups.find(deleting.parentId()).map(UserGroupRow::name).orElse(null));
-            draftLog.append(scope.draftId(), "group.deleted", "group:" + id, List.of(id, deleting.parentId()), before, null);
+            before.put(PARENT_ID, deleting.parentId());
+            before.put(PARENT_NAME, groups.find(deleting.parentId()).map(UserGroupRow::name).orElse(null));
+            draftLog.append(scope.draftId(), "group.deleted", GROUP_KEY_PREFIX + id, List.of(id, deleting.parentId()), before, null);
         }
     }
 
@@ -171,7 +177,7 @@ public class DraftUserService {
         }
         requireNameFree(groups, restored.name(), groupId);
         store.restore(scope.draftId(), groupId);
-        draftLog.append(scope.draftId(), "group.restored", "group:" + groupId, List.of(groupId), null, Map.of("name", restored.name()));
+        draftLog.append(scope.draftId(), "group.restored", GROUP_KEY_PREFIX + groupId, List.of(groupId), null, Map.of("name", restored.name()));
         return restored;
     }
 
@@ -194,7 +200,7 @@ public class DraftUserService {
 
     private void writeMembership(DraftScope scope, UUID userId, UUID groupId, boolean member) {
         DraftGroups groups = open(scope);
-        UserGroupRow group = requireGroup(groups, groupId, "UserGroup not found");
+        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         var user = liveUsers.findUserById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (groups.isMember(userId, groupId) == member) return;
         boolean liveMember = !groups.creates(groupId) && liveGroups.getUserGroupsForUser(userId).stream().anyMatch(g -> g.id().equals(groupId));
@@ -225,7 +231,7 @@ public class DraftUserService {
     }
 
     private UserGroupRow liveGroup(UUID groupId) {
-        return liveGroups.findUserGroupById(groupId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "UserGroup not found"));
+        return liveGroups.findUserGroupById(groupId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, GROUP_NOT_FOUND));
     }
 
     // --- What the draft changes, against live now ---
@@ -253,25 +259,25 @@ public class DraftUserService {
     private List<GroupChange> groupChanges(UUID draftId, Map<List<UUID>, List<GroupReconciler.Reason>> reasons) {
         List<GroupChange> changes = new ArrayList<>();
         for (var c : store.groupChanges(draftId)) {
-            var reconcile = reasons.getOrDefault(java.util.Arrays.asList(c.groupId(), null), List.of());
-            if (c.created()) {
-                changes.add(new GroupChange(c.groupId(), true, false, c.name(), null, c.parentId(), null, reconcile));
-                continue;
-            }
-            var live = liveGroups.findUserGroupById(c.groupId());
-            if (live.isEmpty()) {
-                // Live deleted it: a delete is already done; anything else is for reconciling.
-                if (!c.deleted()) changes.add(new GroupChange(c.groupId(), false, false, c.name(), c.baseName(), c.parentId(), c.baseParentId(), reconcile));
-                continue;
-            }
-            boolean renamed = c.name() != null && !c.name().equals(live.get().name());
-            boolean moved = c.parentId() != null && !c.parentId().equals(live.get().parentId());
-            if (c.deleted() || renamed || moved) {
-                changes.add(new GroupChange(c.groupId(), false, c.deleted(), renamed ? c.name() : null, renamed ? c.baseName() : null,
-                        moved ? c.parentId() : null, moved ? c.baseParentId() : null, reconcile));
-            }
+            GroupChange change = groupChange(c, reasons.getOrDefault(java.util.Arrays.asList(c.groupId(), null), List.of()));
+            if (change != null) changes.add(change);
         }
         return changes;
+    }
+
+    // What the draft changes about one group, against live as it is now; null when that's nothing.
+    private GroupChange groupChange(DraftGroupChange c, List<GroupReconciler.Reason> reconcile) {
+        if (c.created()) return new GroupChange(c.groupId(), true, false, c.name(), null, c.parentId(), null, reconcile);
+        var live = liveGroups.findUserGroupById(c.groupId());
+        if (live.isEmpty()) {
+            // Live deleted it: a delete is already done; anything else is for reconciling.
+            return c.deleted() ? null : new GroupChange(c.groupId(), false, false, c.name(), c.baseName(), c.parentId(), c.baseParentId(), reconcile);
+        }
+        boolean renamed = c.name() != null && !c.name().equals(live.get().name());
+        boolean moved = c.parentId() != null && !c.parentId().equals(live.get().parentId());
+        if (!c.deleted() && !renamed && !moved) return null;
+        return new GroupChange(c.groupId(), false, c.deleted(), renamed ? c.name() : null, renamed ? c.baseName() : null,
+                moved ? c.parentId() : null, moved ? c.baseParentId() : null, reconcile);
     }
 
     private List<MembershipChange> membershipChanges(DraftGroups groups, UUID draftId, Map<List<UUID>, List<GroupReconciler.Reason>> reasons) {
@@ -307,31 +313,37 @@ public class DraftUserService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, open.isEmpty() ? "Nothing to reconcile there" : "That isn't one of the choices there");
             }
             UUID draftId = scope.draftId();
-            var live = liveGroups.findUserGroupById(groupId);
             switch (resolution) {
-                case KEEP -> {
-                    switch (field) {
-                        case "name" -> store.rebaseName(draftId, groupId, live.orElseThrow().name());
-                        case "parent" -> store.rebaseParent(draftId, groupId, live.orElseThrow().parentId());
-                        default -> store.rebaseDelete(draftId, groupId, reconciler.touches(groupId, since));
-                    }
-                }
-                case USE_LIVE, ABANDON -> {
-                    if (field == null) store.discard(draftId, groupId);
-                    else if (field.equals("name")) store.setName(draftId, groupId, live.orElseThrow().name(), live.orElseThrow().name());
-                    else if (field.equals("parent")) store.setParent(draftId, groupId, live.orElseThrow().parentId(), live.orElseThrow().parentId());
-                    else if (field.equals("created")) deleteSubtree(scope, groups, groupId);
-                    else restoreWithAncestors(scope, groups, groupId);
-                }
+                case KEEP -> keepDraftChange(draftId, groupId, field, since);
+                case USE_LIVE, ABANDON -> useLive(scope, groups, groupId, field);
                 case DELETE_SUBGROUPS -> open.stream().filter(r -> r.kind() == GroupReconciler.Kind.NEW_SUBGROUPS)
                         .flatMap(r -> r.groups().stream()).forEach(sub -> deleteSubtree(scope, groups, sub.id()));
             }
             Map<String, Object> after = new LinkedHashMap<>();
             after.put("field", field);
             after.put("resolution", resolution.name());
-            draftLog.append(draftId, "group.reconciled", "group:" + groupId, List.of(groupId), null, after);
+            draftLog.append(draftId, "group.reconciled", GROUP_KEY_PREFIX + groupId, List.of(groupId), null, after);
             return null;
         });
+    }
+
+    // Keep draft change: the field's change now depends on live as it is.
+    private void keepDraftChange(UUID draftId, UUID groupId, String field, long since) {
+        switch (field) {
+            case "name" -> store.rebaseName(draftId, groupId, liveGroup(groupId).name());
+            case FIELD_PARENT -> store.rebaseParent(draftId, groupId, liveGroup(groupId).parentId());
+            default -> store.rebaseDelete(draftId, groupId, reconciler.touches(groupId, since));
+        }
+    }
+
+    // Preserve live change (or abandon the draft's): the draft stops changing the field, or the group.
+    private void useLive(DraftScope scope, DraftGroups groups, UUID groupId, String field) {
+        UUID draftId = scope.draftId();
+        if (field == null) store.discard(draftId, groupId);
+        else if (field.equals("name")) store.setName(draftId, groupId, liveGroup(groupId).name(), liveGroup(groupId).name());
+        else if (field.equals(FIELD_PARENT)) store.setParent(draftId, groupId, liveGroup(groupId).parentId(), liveGroup(groupId).parentId());
+        else if (field.equals("created")) deleteSubtree(scope, groups, groupId);
+        else restoreWithAncestors(scope, groups, groupId);
     }
 
     /** Drops a membership change live has orphaned (deleting its user or group): the only way to settle it. */
@@ -355,7 +367,8 @@ public class DraftUserService {
         Map<UUID, DraftGroupChange> changes = new LinkedHashMap<>();
         store.groupChanges(scope.draftId()).forEach(c -> changes.put(c.groupId(), c));
         List<UserGroupRow> chain = new ArrayList<>();
-        for (UUID id = groupId; id != null && groups.deletes(id); ) {
+        UUID id = groupId;
+        while (id != null && groups.deletes(id)) {
             var change = changes.get(id);
             var live = liveGroup(id);
             var restored = new UserGroupRow(id, change.name() != null ? change.name() : live.name(), change.parentId() != null ? change.parentId() : live.parentId());
@@ -365,7 +378,7 @@ public class DraftUserService {
         for (var restored : chain) {
             requireNameFree(groups, restored.name(), restored.id());
             store.restore(scope.draftId(), restored.id());
-            draftLog.append(scope.draftId(), "group.restored", "group:" + restored.id(), List.of(restored.id()), null, Map.of("name", restored.name()));
+            draftLog.append(scope.draftId(), "group.restored", GROUP_KEY_PREFIX + restored.id(), List.of(restored.id()), null, Map.of("name", restored.name()));
         }
     }
 

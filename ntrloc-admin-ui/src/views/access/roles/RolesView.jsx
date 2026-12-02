@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import Button from '../../../controls/button/Button'
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import Dialog from '../../../controls/dialog/Dialog'
@@ -114,7 +114,7 @@ function AvailableCell({ property, allowed, editing, onChange }) {
     ...allowed.filter((v) => !options.some((o) => o.value === v)),
   ]
   const summary = ordered.length ? ordered.map(labelOf).join(', ') : 'Any'
-  if (!editing) return allowed.length ? summary : <span className="roles-muted">Any</span>
+  if (!editing) return allowed.length ? <>{summary}</> : <span className="roles-muted">Any</span>
   return (
     <PopoverButton summary={summary}>
       <CheckboxOptionList
@@ -191,11 +191,7 @@ function PropertyGrants({
         </thead>
         <tbody>
           {flattenTree(type.properties, (id) => granted.has(id)).map(({ node: property, depth, inherited }) => {
-            const lockedReason = inherited
-              ? 'Granted with its group'
-              : creator && property.required
-                ? 'Creator roles always grant required properties'
-                : undefined
+            const lockedReason = propertyLockReason(inherited, creator && property.required)
             const locked = Boolean(lockedReason)
             const on = locked || granted.has(property.id)
             return (
@@ -332,14 +328,11 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
       [column(creator ? 'Add' : 'View', requiredLink || Boolean(grant), 'properties', creator, null)]
 
   // Why a property's switch in a column can't change, if it can't, and whether it's on.
-  const lockOf = (col, property, groups) =>
-    !col.enabled
-      ? `Turn on ${col.label} for this link first`
-      : groups.some((id) => current[col.field].has(id))
-        ? 'Granted with its group'
-        : col.impliesRequired && property.required
-          ? 'Always set when adding a link'
-          : undefined
+  const lockOf = (col, property, groups) => {
+    if (!col.enabled) return `Turn on ${col.label} for this link first`
+    if (groups.some((id) => current[col.field].has(id))) return 'Granted with its group'
+    return col.impliesRequired && property.required ? 'Always set when adding a link' : undefined
+  }
   const isOn = (col, property, groups) =>
     col.enabled && (Boolean(lockOf(col, property, groups)) || current[col.field].has(property.id))
 
@@ -578,13 +571,16 @@ function unavailableSelections(granted, selected, available, nameOf) {
 }
 
 function nodeName(nodes, id) {
-  const find = (list) => list.flatMap((n) => (n.id === id ? [n] : n.group ? find(n.children) : []))
+  const find = (list) =>
+    list.flatMap((n) => {
+      if (n.id === id) return [n]
+      return n.group ? find(n.children) : []
+    })
   return find(nodes)[0]?.name ?? id
 }
 
 function propertyName(type, id) {
-  const find = (nodes) => nodes.flatMap((n) => (n.id === id ? [n] : n.group ? find(n.children) : []))
-  return find(type.properties)[0]?.name ?? id
+  return nodeName(type.properties, id)
 }
 
 // What a role grants on each link list it includes, by link list id (LinkGrants' `links`).
@@ -644,6 +640,35 @@ const blankRole = (type, kind) => ({
   canDelete: false,
 })
 
+// Why a property's switch can't change, if it can't: granted with its group, or required for a creator.
+function propertyLockReason(inherited, requiredForCreator) {
+  if (inherited) return 'Granted with its group'
+  return requiredForCreator ? 'Creator roles always grant required properties' : undefined
+}
+
+// What keeps a role's draft from being saved: the server's rules too (RoleValidator), checked here so Save
+// can wait until they're met.
+function draftProblems(draft, kind, type) {
+  return [
+    !draft.name.trim() && 'A role needs a name.',
+    kind !== 'CREATOR' &&
+      draft.categories.size === 0 &&
+      `${kind === 'EDITOR' ? 'An editor' : 'A viewer'} role needs at least one category.`,
+    // A selected (pre-filled) value must be one of the available values.
+    ...unavailableSelections(draft.properties, draft.selected, draft.available, (id) => propertyName(type, id)),
+    ...type.linkLists.flatMap((l) => {
+      const grant = draft.links[l.id]
+      return grant
+        ? unavailableSelections(grant.properties, grant.selected, grant.available, (id) => `${l.name} ${nodeName(l.properties, id)}`)
+        : []
+    }),
+    // Editing links needs something to change.
+    ...type.linkLists
+      .filter((l) => draft.links[l.id]?.edit && draft.links[l.id].properties.size === 0)
+      .map((l) => `${l.name}: Edit is on, but none of its properties can be changed.`),
+  ].filter(Boolean)
+}
+
 // A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so
 // until it's saved (onCreated(id, error), the error if not everything landed) or cancelled (onCancelNew).
 function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null }) {
@@ -657,32 +682,7 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
   const change = (field) => (value) => setDraft((d) => ({ ...d, [field]: value }))
   const creator = role.kind === 'CREATOR'
   const editor = role.kind === 'EDITOR'
-  // The server's rules too (RoleValidator); checked here so Save can wait until they're met.
-  const problems = editing
-    ? [
-        !draft.name.trim() && 'A role needs a name.',
-        !creator &&
-          draft.categories.size === 0 &&
-          `${editor ? 'An editor' : 'A viewer'} role needs at least one category.`,
-        // A selected (pre-filled) value must be one of the available values.
-        ...unavailableSelections(draft.properties, draft.selected, draft.available, (id) => propertyName(type, id)),
-        ...type.linkLists.flatMap((l) => {
-          const grant = draft.links[l.id]
-          return grant
-            ? unavailableSelections(
-                grant.properties,
-                grant.selected,
-                grant.available,
-                (id) => `${l.name} ${nodeName(l.properties, id)}`,
-              )
-            : []
-        }),
-        // The server's too: editing links needs something to change.
-        ...type.linkLists
-          .filter((l) => draft.links[l.id]?.edit && draft.links[l.id].properties.size === 0)
-          .map((l) => `${l.name}: Edit is on, but none of its properties can be changed.`),
-      ].filter(Boolean)
-    : []
+  const problems = editing ? draftProblems(draft, role.kind, type) : []
 
   async function save() {
     setSaving(true)
@@ -913,6 +913,24 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
   const [createError, setCreateError] = useState(null)
   // A deleted role's place goes to the first one left.
   const selected = kindRoles.find((r) => r.id === selectedId) ?? kindRoles[0]
+  let detail = <p className="roles-muted roles-placeholder">Select a role.</p>
+  if (creating) {
+    detail = (
+      <RoleDetail
+        key="new"
+        role={blankRole(type, kind.key)}
+        type={type}
+        onCancelNew={() => setCreating(false)}
+        onCreated={(id, error) => {
+          setSelectedId(id)
+          setCreateError(error ?? null)
+          setCreating(false)
+        }}
+      />
+    )
+  } else if (selected) {
+    detail = <RoleDetail key={selected.id} role={selected} type={type} initialError={createError} />
+  }
 
   return (
     <roles-kind>
@@ -946,23 +964,7 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
           ))}
         </ul>
       </roles-list>
-      {creating ? (
-        <RoleDetail
-          key="new"
-          role={blankRole(type, kind.key)}
-          type={type}
-          onCancelNew={() => setCreating(false)}
-          onCreated={(id, error) => {
-            setSelectedId(id)
-            setCreateError(error ?? null)
-            setCreating(false)
-          }}
-        />
-      ) : selected ? (
-        <RoleDetail key={selected.id} role={selected} type={type} initialError={createError} />
-      ) : (
-        <p className="roles-muted roles-placeholder">Select a role.</p>
-      )}
+      {detail}
     </roles-kind>
   )
 }
@@ -970,8 +972,12 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
 // `focus`, when given ({ itemTypeId, kind, roleId }), is a role to open on -- e.g. from a user's Roles tab.
 function RolesView({ focus }) {
   const { status, itemTypes, principals, roles, users, groups, saveRole, removeRole } = useRolesViewModel()
-  const [chosenTypeId, setTypeId] = useState(focus?.itemTypeId ?? null)
+  const [chosenTypeId, setChosenTypeId] = useState(focus?.itemTypeId ?? null)
   const [kindKey, setKindKey] = useState(focus?.kind ?? 'CREATOR')
+  const context = useMemo(
+    () => ({ principals, users, groups, saveRole, removeRole }),
+    [principals, users, groups, saveRole, removeRole],
+  )
 
   if (status === 'error') return <p className="access-view-error">Failed to load roles.</p>
   if (status !== 'ready') return <p className="access-view-loading">Loading…</p>
@@ -982,13 +988,13 @@ function RolesView({ focus }) {
   const count = (k) => roles.filter((r) => r.itemType === typeId && r.kind === k).length
 
   return (
-    <RolesContext.Provider value={{ principals, users, groups, saveRole, removeRole }}>
+    <RolesContext.Provider value={context}>
       <access-view-split>
         <access-view-nav data-fit="">
           <AccessList
             items={itemTypes.map((t) => ({ id: t.id, label: t.name }))}
             selectedId={typeId}
-            onSelect={setTypeId}
+            onSelect={setChosenTypeId}
           />
         </access-view-nav>
         <access-view-content>
