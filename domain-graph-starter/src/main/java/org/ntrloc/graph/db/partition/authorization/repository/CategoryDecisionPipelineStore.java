@@ -75,6 +75,14 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
                 .list();
     }
 
+    @Override
+    public List<Pipeline> pipelinesFor(UUID itemTypeId) {
+        return jdbcClient.sql("SELECT pipeline::text AS pipeline FROM category_decision_pipeline WHERE item_type_id = :itemTypeId AND enabled = true")
+                .param(PARAM_ITEM_TYPE_ID, itemTypeId)
+                .query((rs, _) -> readPipeline(rs.getString(COL_PIPELINE)))
+                .list();
+    }
+
     public PipelineRow createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO category_decision_pipeline (item_type_id, enabled, pipeline, layout)

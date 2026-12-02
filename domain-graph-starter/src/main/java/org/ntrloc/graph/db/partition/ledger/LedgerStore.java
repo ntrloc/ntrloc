@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.ledger;
 
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,15 +28,17 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
     }
 
     @Override
-    public void append(List<LedgerEntry> entries, UUID transactionId, UUID createdBy, OffsetDateTime createdDate) {
-        entries.forEach(entry -> insert(entry, transactionId, createdBy, createdDate));
+    public void append(List<LedgerEntry> entries, UUID transactionId, UUID createdBy, @Nullable UUID impersonatedBy, OffsetDateTime createdDate) {
+        entries.forEach(entry -> insert(entry, transactionId, createdBy, impersonatedBy, createdDate));
     }
 
-    private void insert(LedgerEntry entry, UUID transactionId, UUID createdBy, OffsetDateTime createdDate) {
+    private void insert(LedgerEntry entry, UUID transactionId, UUID createdBy, @Nullable UUID impersonatedBy, OffsetDateTime createdDate) {
         TargetRef target = targetOf(entry);
         jdbcClient.sql("""
-                INSERT INTO ledger_entry (target_type, target_id, entry_type, payload, transaction_id, state, created_by, created_date)
-                VALUES (:targetType, :targetId, :entryType, :payload::jsonb, :transactionId, 'UNCOMMITTED', :createdBy, :createdDate)
+                INSERT INTO ledger_entry (target_type, target_id, entry_type, payload, transaction_id, state, created_by, impersonated_by,
+                                          created_date)
+                VALUES (:targetType, :targetId, :entryType, :payload::jsonb, :transactionId, 'UNCOMMITTED', :createdBy, :impersonatedBy,
+                        :createdDate)
                 """)
                 .param("targetType", target.type())
                 .param("targetId", target.id())
@@ -43,6 +46,7 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
                 .param(COL_PAYLOAD, writeEntry(entry))
                 .param(PARAM_TRANSACTION_ID, transactionId)
                 .param("createdBy", createdBy)
+                .param("impersonatedBy", impersonatedBy)
                 .param("createdDate", createdDate)
                 .update();
     }

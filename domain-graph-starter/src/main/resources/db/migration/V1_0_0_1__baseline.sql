@@ -161,7 +161,9 @@ CREATE TABLE schema_state_transition (
 --
 -- No UNIQUE(entity_id, link_definition_id): it made same-type/same-trait self-links (e.g. Person
 -- "mother of" Person) impossible -- see SchemaMutationValidation.requireConsistentPerspectiveTarget
--- for the guardrail that replaced it.
+-- for the guardrail that replaced it. A link has two perspectives (what each side calls it), or one when
+-- both sides call it the same: a symmetric link (Product's relatedProducts), whose single perspective the
+-- items at both ends share (LinkMutationApplier).
 CREATE TABLE schema_entity_link_perspective (
     id                  UUID PRIMARY KEY DEFAULT uuidv7(),
     entity_id           UUID NOT NULL,
@@ -455,7 +457,7 @@ CREATE TABLE authorization_role_category (
     PRIMARY KEY (role_id, category_id)
 );
 
--- A link list (this type's perspective) the role covers. can_add/can_edit/can_remove are the editor's, each
+-- A link list (this type's perspective) the role includes. can_add/can_edit/can_remove are the editor's, each
 -- separate; a creator role has a row for each link it permits, required links included, so their far
 -- categories have a place.
 CREATE TABLE authorization_role_link (
@@ -468,14 +470,14 @@ CREATE TABLE authorization_role_link (
     UNIQUE (role_id, perspective_id)
 );
 
--- The categories the item at the other end of a covered link list must carry (any of them).
+-- The categories the item at the other end of an included link list must carry (any of them).
 CREATE TABLE authorization_role_link_category (
     role_link_id UUID NOT NULL REFERENCES authorization_role_link(id) ON DELETE CASCADE,
     category_id    UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
     PRIMARY KEY (role_link_id, category_id)
 );
 
--- A property or property group the role covers: on the item (role_id) or on a covered link (role_link_id).
+-- A property or property group the role includes: on the item (role_id) or on an included link (role_link_id).
 -- An editor's link property with on_add is one it sets when adding a link; the others it changes on existing
 -- links (can_edit). A viewer's and a creator's are all on_add = FALSE. prefill is the creator's suggested value,
 -- as JSON.
@@ -702,7 +704,10 @@ CREATE TABLE ledger_entry (
     state             TEXT NOT NULL,
     commit_id         UUID,
     created_date      TIMESTAMPTZ NOT NULL,
-    created_by        UUID NOT NULL REFERENCES security_user(id)
+    created_by        UUID NOT NULL REFERENCES security_user(id),
+    -- Set only when an admin acted on someone's behalf (the On-Behalf-Of header): created_by is the user
+    -- acted for, impersonated_by the admin who really did it. NULL for every ordinary action.
+    impersonated_by   UUID REFERENCES security_user(id)
 );
 CREATE INDEX ledger_entry_target_idx ON ledger_entry (target_type, target_id, sequence_number);
 CREATE INDEX ledger_entry_transaction_idx ON ledger_entry (transaction_id);

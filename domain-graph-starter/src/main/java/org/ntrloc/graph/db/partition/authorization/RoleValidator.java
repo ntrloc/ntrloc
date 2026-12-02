@@ -4,8 +4,8 @@ import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReade
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.AllowedValue;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
@@ -165,62 +165,62 @@ public class RoleValidator {
         }
     }
 
-    private void checkProperties(Kind kind, List<PropertyCover> covers, Contents contents, String path, List<Problem> problems) {
+    private void checkProperties(Kind kind, List<RoleProperty> roleProperties, Contents contents, String path, List<Problem> problems) {
         Set<UUID> seen = new HashSet<>();
-        for (int i = 0; i < covers.size(); i++) {
-            PropertyCover cover = covers.get(i);
+        for (int i = 0; i < roleProperties.size(); i++) {
+            RoleProperty roleProperty = roleProperties.get(i);
             String at = path + "[" + i + "]";
-            UUID id = cover.propertyId() != null ? cover.propertyId() : cover.propertyGroupId();
-            if (!seen.add(id)) problems.add(new Problem(at, "covered more than once"));
+            UUID id = roleProperty.propertyId() != null ? roleProperty.propertyId() : roleProperty.propertyGroupId();
+            if (!seen.add(id)) problems.add(new Problem(at, "included more than once"));
 
-            if (cover.propertyGroupId() != null) {
-                if (!contents.groups().contains(cover.propertyGroupId())) {
+            if (roleProperty.propertyGroupId() != null) {
+                if (!contents.groups().contains(roleProperty.propertyGroupId())) {
                     problems.add(new Problem(at, "no such property group here"));
                 }
-                if (!cover.allowedValues().isEmpty() || cover.prefillJson() != null) {
+                if (!roleProperty.allowedValues().isEmpty() || roleProperty.prefillJson() != null) {
                     problems.add(new Problem(at, "allowed values and pre-fills are set on a property, not a group"));
                 }
                 continue;
             }
-            AdminPropertyDefinitionView property = contents.properties().get(cover.propertyId());
+            AdminPropertyDefinitionView property = contents.properties().get(roleProperty.propertyId());
             if (property == null) {
                 problems.add(new Problem(at, "no such property here"));
                 continue;
             }
-            checkValues(kind, cover, property, at, problems);
+            checkValues(kind, roleProperty, property, at, problems);
         }
     }
 
-    private void checkValues(Kind kind, PropertyCover cover, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
-        if (kind == Kind.VIEWER && !cover.allowedValues().isEmpty()) {
+    private void checkValues(Kind kind, RoleProperty roleProperty, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
+        if (kind == Kind.VIEWER && !roleProperty.allowedValues().isEmpty()) {
             problems.add(new Problem(at + ".allowedValues", "a viewer role doesn't set values"));
         }
-        if (kind != Kind.CREATOR && cover.prefillJson() != null) {
+        if (kind != Kind.CREATOR && roleProperty.prefillJson() != null) {
             problems.add(new Problem(at + ".prefill", "only creator roles pre-fill values"));
         }
         Set<String> listKeys = null;
-        if (!cover.allowedValues().isEmpty()) {
+        if (!roleProperty.allowedValues().isEmpty()) {
             if (property.controlledListId() == null) {
                 problems.add(new Problem(at + ".allowedValues", "allowed values apply only to controlled-list properties"));
             } else {
                 listKeys = listKeys(property);
-                for (String value : cover.allowedValues()) {
+                for (String value : roleProperty.allowedValues()) {
                     if (!listKeys.contains(ControlledListValues.key(property.type(), value))) {
                         problems.add(new Problem(at + ".allowedValues", "'" + value + "' isn't in the property's list"));
                     }
                 }
             }
         }
-        if (cover.prefillJson() != null) {
-            checkPrefill(cover, property, listKeys, at + ".prefill", problems);
+        if (roleProperty.prefillJson() != null) {
+            checkPrefill(roleProperty, property, listKeys, at + ".prefill", problems);
         }
     }
 
-    private void checkPrefill(PropertyCover cover, AdminPropertyDefinitionView property, Set<String> listKeys, String at,
+    private void checkPrefill(RoleProperty roleProperty, AdminPropertyDefinitionView property, Set<String> listKeys, String at,
                               List<Problem> problems) {
         JsonNode prefill;
         try {
-            prefill = JSON.readTree(cover.prefillJson());
+            prefill = JSON.readTree(roleProperty.prefillJson());
         } catch (JacksonException _) {
             problems.add(new Problem(at, "not valid JSON"));
             return;
@@ -238,7 +238,7 @@ public class RoleValidator {
             String key = ControlledListValues.key(property.type(), value.asString());
             if (!keys.contains(key)) {
                 problems.add(new Problem(at, "the pre-fill isn't in the property's list"));
-            } else if (!cover.allowedValues().isEmpty() && cover.allowedValues().stream()
+            } else if (!roleProperty.allowedValues().isEmpty() && roleProperty.allowedValues().stream()
                     .noneMatch(v -> ControlledListValues.key(property.type(), v).equals(key))) {
                 problems.add(new Problem(at, "the pre-fill isn't one of the allowed values"));
             }
@@ -259,9 +259,9 @@ public class RoleValidator {
         if (type.links() != null) type.links().values().forEach(list -> list.forEach(p -> perspectives.put(p.id(), p)));
         Set<UUID> seen = new HashSet<>();
         for (int i = 0; i < role.links().size(); i++) {
-            LinkCover link = role.links().get(i);
+            RoleLink link = role.links().get(i);
             String at = "links[" + i + "]";
-            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "covered more than once"));
+            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "included more than once"));
             AdminItemLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
             if (perspective == null) {
                 problems.add(new Problem(at, "no such link list on this item type"));
@@ -287,7 +287,7 @@ public class RoleValidator {
 
     // An editor's link list grants something, and each set of link properties goes with its switch: those it
     // edits with Edit (which then needs some), those it sets when adding with Add.
-    private static void checkEditorLink(LinkCover link, String at, List<Problem> problems) {
+    private static void checkEditorLink(RoleLink link, String at, List<Problem> problems) {
         if (!link.canAdd() && !link.canEdit() && !link.canRemove()) {
             problems.add(new Problem(at, "an editor role's link list adds, edits or removes links"));
         }

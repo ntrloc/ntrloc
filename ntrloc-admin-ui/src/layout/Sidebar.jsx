@@ -46,6 +46,24 @@ function Sidebar({ extensions = [] }) {
           </svg>
           <span className="sidebar-nav-label">Search</span>
         </NavLink>
+        <NavLink to="/inventory" aria-label="Inventory" className={navItemClassName}>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="2" y="4" width="7" height="5" rx="1" />
+            <rect x="15" y="4" width="7" height="5" rx="1" />
+            <rect x="8.5" y="15" width="7" height="5" rx="1" />
+          </svg>
+          <span className="sidebar-nav-label">Inventory</span>
+        </NavLink>
         {/* to is a remembered path (possibly deep, e.g. /schema/item-types/<id>), not a fixed
             "/schema" -- NavLink's own active-matching is prefix-based against that same `to`
             value, so it would only highlight while sitting on that exact remembered sub-path.

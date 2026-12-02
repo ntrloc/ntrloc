@@ -3,6 +3,9 @@ package org.ntrloc.graph.principal;
 import org.ntrloc.graph.db.partition.security.PersonalAccessTokenService;
 import org.ntrloc.graph.db.partition.security.repository.UserAccessCache;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.springframework.lang.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -22,6 +25,8 @@ import java.util.UUID;
 // sign-in, and a deleted user's session stops resolving at all. The cache makes that a map lookup.
 @Component
 class PrincipalResolverImpl implements ExternalPrincipalResolver, InternalPrincipalResolver {
+
+    private static final Logger log = LoggerFactory.getLogger(PrincipalResolverImpl.class);
 
     private final UserStore store;
     private final UserAccessCache access;
@@ -66,6 +71,27 @@ class PrincipalResolverImpl implements ExternalPrincipalResolver, InternalPrinci
     @Override
     public NtrlocPrincipal resolve(Authentication auth) {
         return fromAuthentication(auth).orElseThrow(PrincipalResolverImpl::notAuthenticated);
+    }
+
+    @Override
+    public NtrlocPrincipal resolveOnBehalf(Authentication auth, @Nullable String onBehalfOf) {
+        NtrlocPrincipal admin = resolve(auth);
+        if (onBehalfOf == null) {
+            return admin;
+        }
+        if (!admin.isAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin can act on another user's behalf");
+        }
+        UUID userId;
+        try {
+            userId = UUID.fromString(onBehalfOf.strip());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ON_BEHALF_OF_HEADER + " must be a user id");
+        }
+        NtrlocPrincipal user = current(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No user " + userId));
+        log.info("{} ({}) acting on behalf of {} ({})", admin.email(), admin.id(), user.email(), user.id());
+        return user.impersonated(admin.id());
     }
 
     private static ResponseStatusException notAuthenticated() {

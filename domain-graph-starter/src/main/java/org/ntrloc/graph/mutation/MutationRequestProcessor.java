@@ -1,6 +1,7 @@
 package org.ntrloc.graph.mutation;
 
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
+import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.RoleChecks;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
@@ -69,6 +70,7 @@ public class MutationRequestProcessor {
     private final AccessService accessService;
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
     private final RoleChecks roleChecks;
+    private final PipelineCategoryDecisionService pipelineDecisions;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -77,7 +79,8 @@ public class MutationRequestProcessor {
                                      LinkEndpointResolver linkEndpointResolver,
                                      AccessService accessService,
                                      StateTransitionMutationAdvisor stateTransitionAdvisor,
-                                     RoleChecks roleChecks) {
+                                     RoleChecks roleChecks,
+                                     PipelineCategoryDecisionService pipelineDecisions) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -86,6 +89,20 @@ public class MutationRequestProcessor {
         this.accessService = accessService;
         this.stateTransitionAdvisor = stateTransitionAdvisor;
         this.roleChecks = roleChecks;
+        this.pipelineDecisions = pipelineDecisions;
+    }
+
+    /**
+     * Recalculates an existing item's categories on request: its type's pipelines decide again from the item as
+     * it is now, and any change is ledgered like any other (categories only, attributed to the principal).
+     * Returns the entry submitted, or empty when nothing changed. The caller decides who may (an admin, for now).
+     */
+    @Transactional
+    @PreAuthorize("#principal != null")
+    public Optional<ItemUpdateEntry> recalculateCategories(UUID itemId, NtrlocPrincipal principal) {
+        Optional<ItemUpdateEntry> recalculation = pipelineDecisions.recalculation(itemId);
+        recalculation.ifPresent(entry -> submit(List.of(entry), principal, true));
+        return recalculation;
     }
 
     @Transactional
@@ -145,7 +162,7 @@ public class MutationRequestProcessor {
         // REQUIRES_NEW) regardless of which branch runs next -- commit=false intentionally stops
         // here, leaving a genuinely prepared, independently-recoverable transaction for a later
         // confirmCommit() call, not a half-finished one.
-        coordinator.prepare(entries, transactionId, actorUserId, createdDate);
+        coordinator.prepare(entries, transactionId, actorUserId, principal.impersonatedBy(), createdDate);
         if (commit) {
             coordinator.commit(transactionId, commitId);
         }
@@ -267,7 +284,7 @@ public class MutationRequestProcessor {
             return;
         }
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        // One editor role over one of the item's categories must cover the whole edit, values included
+        // One editor role over one of the item's categories must include the whole edit, values and all
         // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
         if (!principal.isAdmin()) {
             var outcome = roleChecks.checkItemEdit(principal.id(), principal.groupIds(), itemTypeId.get(),

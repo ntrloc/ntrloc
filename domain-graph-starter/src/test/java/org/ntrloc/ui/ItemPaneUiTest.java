@@ -182,7 +182,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         ItemPanePage item = openItem(name);
 
         assertThat(item.openTab("Links").tabText()).isEqualTo("No links.");
-        assertThat(item.openTab("Categories").tabText()).isEqualTo("No categories.");
+        assertThat(item.openTab("Categories").categories()).isEqualTo("No categories.");
     }
 
     @Test
@@ -195,7 +195,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
 
         ItemPanePage item = openItem(gadget.name()).openTab("Categories");
 
-        assertThat(item.tabText()).isEqualTo(categoryName);
+        assertThat(item.categories()).isEqualTo(categoryName);
     }
 
     @Test

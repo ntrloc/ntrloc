@@ -7,7 +7,7 @@ import { assignRole, createRole, deleteRole, fetchRoles, unassignRole, updateRol
 
 // The Roles tab's data: the roles (GET /api/admin/roles, ids only) resolved against the schema, the
 // categories, and the users and groups, into what the screens read -- item types with their properties,
-// property groups and link lists; assignees by id; and each role with its covers keyed by those ids.
+// property groups and link lists; assignees by id; and each role with what it includes, keyed by those ids.
 
 // A property group's tree, each node { id, name, description, group: true, children }; properties are
 // leaves { id, name, description, required }.
@@ -106,7 +106,7 @@ function shapeItemType(item, schema, allCategories) {
   }
 }
 
-const coverId = (cover) => cover.propertyId ?? cover.propertyGroupId
+const rolePropertyId = (roleProperty) => roleProperty.propertyId ?? roleProperty.propertyGroupId
 
 function findNode(nodes, id) {
   for (const n of nodes) {
@@ -123,28 +123,28 @@ export const selectedValues = (prefill) =>
   (prefill == null ? [] : Array.isArray(prefill) ? prefill : [prefill]).map(String)
 const prefillOf = (values, property) => (!values?.length ? null : property?.many ? values : values[0])
 
-// The role's property covers for the server (PropertyBody): each granted id's saved cover, or a plain new one for
+// The role's properties for the server (PropertyBody): each granted id's saved one, or a plain new one for
 // a property or group just granted -- `tree` being the property tree the ids are from -- each property with the
 // draft's available values (`available`, by property id: the server's allowed values; none means any value) and,
 // where given, its Selected values (`selected`, by property id: its pre-fill).
-function propertyBodies(savedCovers, granted, tree, available, selected) {
+function propertyBodies(savedProperties, granted, tree, available, selected) {
   return [...granted].map((id) => {
     const node = findNode(tree, id)
-    const cover =
-      savedCovers.find((c) => coverId(c) === id) ??
+    const roleProperty =
+      savedProperties.find((p) => rolePropertyId(p) === id) ??
       (node?.group
         ? { propertyId: null, propertyGroupId: id, allowedValues: [], prefill: null }
         : { propertyId: id, propertyGroupId: null, allowedValues: [], prefill: null })
-    if (!cover.propertyId) return cover
+    if (!roleProperty.propertyId) return roleProperty
     return {
-      ...cover,
+      ...roleProperty,
       allowedValues: available[id] ?? [],
       ...(selected && { prefill: prefillOf(selected[id], node) }),
     }
   })
 }
 
-// The role's link covers for the server (LinkBody): each granted link list's saved cover, keeping its far
+// The role's links for the server (LinkBody): each granted link list's saved one, keeping its far
 // with the draft's switches, categories, properties, their available values and (a creator's) Selected values.
 function linkBodies(savedLinks, links, type) {
   return Object.entries(links).map(([perspectiveId, grant]) => {
@@ -162,16 +162,18 @@ function linkBodies(savedLinks, links, type) {
   })
 }
 
-// Selected values by property id, for the covers that pre-fill any.
-const selectedOf = (covers) =>
+// Selected values by property id, for the role properties that pre-fill any.
+const selectedOf = (roleProperties) =>
   Object.fromEntries(
-    covers.filter((c) => c.propertyId && c.prefill != null).map((c) => [c.propertyId, selectedValues(c.prefill)]),
+    roleProperties
+      .filter((c) => c.propertyId && c.prefill != null)
+      .map((c) => [c.propertyId, selectedValues(c.prefill)]),
   )
 
-// Allowed values by property id, for the covers that name any.
-const allowedOf = (covers) =>
+// Allowed values by property id, for the role properties that name any.
+const allowedOf = (roleProperties) =>
   Object.fromEntries(
-    covers.filter((c) => c.propertyId && c.allowedValues?.length).map((c) => [c.propertyId, c.allowedValues]),
+    roleProperties.filter((c) => c.propertyId && c.allowedValues?.length).map((c) => [c.propertyId, c.allowedValues]),
   )
 
 function shapeRole(role, type) {
@@ -184,7 +186,7 @@ function shapeRole(role, type) {
     assignees: role.assignments.map((a) => a.principalId),
     categories: role.categoryIds,
     properties: role.properties.map((p) => ({
-      id: coverId(p),
+      id: rolePropertyId(p),
       allowed: p.allowedValues?.length ? p.allowedValues : undefined,
       selected: selectedValues(p.prefill),
     })),
@@ -194,8 +196,8 @@ function shapeRole(role, type) {
       edit: l.canEdit,
       remove: l.canRemove,
       farCategories: l.farCategoryIds ?? [],
-      properties: (l.properties ?? []).map(coverId),
-      addProperties: (l.addProperties ?? []).map(coverId),
+      properties: (l.properties ?? []).map(rolePropertyId),
+      addProperties: (l.addProperties ?? []).map(rolePropertyId),
       available: allowedOf(l.properties ?? []),
       addAvailable: allowedOf(l.addProperties ?? []),
       selected: selectedOf(l.properties ?? []),

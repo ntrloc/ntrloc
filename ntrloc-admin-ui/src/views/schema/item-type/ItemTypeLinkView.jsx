@@ -34,7 +34,8 @@ function ArrowLabel({ perspective }) {
 }
 
 // One link, as a box of its own: the arrow out to its target labeled above with this item type's
-// name for it, the arrow back labeled below with the target's, and then the link's properties --
+// name for it, the arrow back labeled below with the target's (or, for a symmetric link, that both sides
+// call it the same), and then the link's properties --
 // shown and edited the same way as the item type's own, in a box with its own heading and filter.
 // The triangle folds the box down to just the arrows. An inherited link says where it comes from,
 // linking there, and can't be changed here.
@@ -116,6 +117,14 @@ function ItemTypeLinkView({
             <>
               <div className="item-type-link-arrow item-type-link-arrow-backward" />
               <ArrowLabel perspective={link.reverse} />
+            </>
+          )}
+          {link.symmetric && (
+            <>
+              <div className="item-type-link-arrow item-type-link-arrow-backward" />
+              <span className="item-type-link-arrow-label">
+                both sides call it <span className="item-type-link-name">{link.name}</span> (symmetric)
+              </span>
             </>
           )}
         </div>

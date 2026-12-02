@@ -70,7 +70,7 @@ const ROUTES = [
 class NtrlocNav extends HTMLElement {
   constructor() {
     super();
-    // "Tasks needing this user's attention" -- same count GET /api/admin/process/tasks already
+    // "Tasks needing this user's attention" -- same count GET /api/process/tasks already
     // filters to (assignee/candidate, or everything for an admin). Kept live via task-events.js
     // rather than polling: any task-created/assigned/completed signal triggers a re-fetch.
     this.taskCount = 0;
@@ -106,7 +106,7 @@ class NtrlocNav extends HTMLElement {
 
   async fetchTaskCount() {
     try {
-      const response = await fetch('/api/admin/process/tasks', { credentials: 'include' });
+      const response = await fetch('/api/process/tasks', { credentials: 'include' });
       if (!response.ok) return;
       this.taskCount = (await response.json()).length;
       this.render();

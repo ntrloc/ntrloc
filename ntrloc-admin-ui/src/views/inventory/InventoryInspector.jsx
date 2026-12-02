@@ -1,0 +1,36 @@
+import { useEffect } from 'react'
+import { ItemPaneContent } from '../search/itempane/ItemPaneView'
+import { useItemPaneViewModel } from '../search/itempane/ItemPaneViewModel'
+
+// The selected node's item, as the search view's item pane shows it: its properties (editable when
+// the user may), links, states and categories. Tells the canvas when the item's label changes or
+// the item is deleted.
+function InventoryInspector({ node, onRelabel, onDeleted }) {
+  const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(
+    node.itemType,
+    node.itemId,
+  )
+
+  const label = item?.displayLabel
+  useEffect(() => {
+    if (label !== undefined) onRelabel(node.itemId, label)
+  }, [label, node.itemId, onRelabel])
+
+  if (status === 'loading' && !item) return <p className="inventory-inspector-message">Loading…</p>
+  if (status === 'notFound') return <p className="inventory-inspector-message">Item not found.</p>
+  if (status === 'error') return <p className="inventory-inspector-message">Failed to load item.</p>
+  if (!item) return null
+
+  return (
+    <ItemPaneContent
+      item={item}
+      groupedProperties={groupedProperties}
+      editableGroups={editableGroups}
+      onItemDeleted={onDeleted}
+      onSaved={reload}
+      writable={writable}
+    />
+  )
+}
+
+export default InventoryInspector

@@ -5,8 +5,8 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,16 +58,16 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Role editor(String name, Set<UUID> categories) {
         return new Role(null, fixture.productTypeId(), name, "edits products", Kind.EDITOR, true, categories,
-                List.of(PropertyCover.property(fixture.colorPropertyId()),
-                        PropertyCover.property(fixture.namePropertyId())),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, false, Set.of(contributorCategory()),
-                        List.of(new PropertyCover(fixture.rolePropertyId(), null, Set.of(), null)),
-                        List.of(new PropertyCover(fixture.rolePropertyId(), null, Set.of(), null)))),
+                List.of(RoleProperty.property(fixture.colorPropertyId()),
+                        RoleProperty.property(fixture.namePropertyId())),
+                List.of(new RoleLink(fixture.productPerspectiveId(), true, true, false, Set.of(contributorCategory()),
+                        List.of(new RoleProperty(fixture.rolePropertyId(), null, Set.of(), null)),
+                        List.of(new RoleProperty(fixture.rolePropertyId(), null, Set.of(), null)))),
                 Set.of(), Set.of());
     }
 
     @Test
-    void aRole_isReadBackWithEverythingItCovers() {
+    void aRole_isReadBackWithEverythingItIncludes() {
         Role created = roleService.createRole(editor("Product editor " + UUID.randomUUID(), Set.of(productCategory(), productCategory())));
 
         Role read = roleService.getRole(created.id()).orElseThrow();
@@ -81,7 +81,7 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aCreatorsPrefill_isKeptAsJson() {
         Role creator = new Role(null, fixture.productTypeId(), "Print stewards " + UUID.randomUUID(), null, Kind.CREATOR, false,
-                Set.of(), List.of(new PropertyCover(fixture.colorPropertyId(), null, Set.of(), "\"RED\"")),
+                Set.of(), List.of(new RoleProperty(fixture.colorPropertyId(), null, Set.of(), "\"RED\"")),
                 List.of(), Set.of(), Set.of());
 
         Role read = roleService.getRole(roleService.createRole(creator).id()).orElseThrow();
@@ -90,16 +90,16 @@ class RoleServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void updatingARole_replacesWhatItCovers() {
+    void updatingARole_replacesWhatItIncludes() {
         Role created = roleService.createRole(editor("Product editor " + UUID.randomUUID(), Set.of(productCategory())));
         UUID otherCategory = productCategory();
         Role changed = new Role(created.id(), created.itemTypeId(), created.name(), "narrower", Kind.EDITOR, false,
-                Set.of(otherCategory), List.of(PropertyCover.property(fixture.namePropertyId())), List.of(), Set.of(), Set.of());
+                Set.of(otherCategory), List.of(RoleProperty.property(fixture.namePropertyId())), List.of(), Set.of(), Set.of());
 
         Role read = roleService.updateRole(changed).orElseThrow();
 
         assertThat(read.categoryIds()).containsExactly(otherCategory);
-        assertThat(read.properties()).containsExactly(PropertyCover.property(fixture.namePropertyId()));
+        assertThat(read.properties()).containsExactly(RoleProperty.property(fixture.namePropertyId()));
         assertThat(read.links()).isEmpty();
         assertThat(read.canDelete()).isFalse();
     }

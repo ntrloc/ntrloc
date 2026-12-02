@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -127,6 +128,26 @@ public class PipelineCategoryDecisionService {
         Set<CategoryAttribution> categoriesRemoved = new HashSet<>(e.categoriesRemoved());
         categoriesRemoved.addAll(toRemove);
         return new ItemUpdateEntry(e.itemId(), e.properties(), e.stateChanges(), e.stateMachinesEnded(), categoriesAdded, categoriesRemoved);
+    }
+
+    /**
+     * Recalculating an existing item's categories, on request: every pipeline bound to its type decides again
+     * from the item as it is now, and whatever differs from what the pipelines applied before is the entry
+     * returned (categories only), or empty when nothing would change. For an item last changed before a
+     * pipeline existed or changed, which a pipeline otherwise only revisits when something it watches changes.
+     */
+    public Optional<ItemUpdateEntry> recalculation(UUID itemId) {
+        UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);
+        if (itemTypeId == null) return Optional.empty();
+        List<Pipeline> pipelines = pipelineSource.pipelinesFor(itemTypeId);
+        if (pipelines.isEmpty()) return Optional.empty();
+
+        Map<UUID, Object> current = registerStore.resolveMergedPropertiesById(itemId, itemTypeId, Map.of());
+        Set<CategoryAttribution> toAdd = new HashSet<>();
+        Set<CategoryAttribution> toRemove = new HashSet<>();
+        collectPipelineDecisions(pipelines, current, itemId, replayCurrentPipelineAttribution(itemId), toAdd, toRemove);
+        if (toAdd.isEmpty() && toRemove.isEmpty()) return Optional.empty();
+        return Optional.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), toAdd, toRemove));
     }
 
     private void collectPipelineDecisions(List<Pipeline> pipelines, Map<UUID, Object> merged, UUID itemId,

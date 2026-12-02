@@ -17,7 +17,7 @@ import './RolesView.css'
 
 // The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
 // roles in tabs; a role's list beside the selected role's detail. Roles are created, edited and deleted here;
-// editing covers all but an editor's transitions and state machine starts.
+// editing handles all but an editor's transitions and state machine starts.
 
 // What everything below shares: principals (users and groups by id, { kind: 'user' | 'group', name }), the
 // users and groups themselves (for the pickers), saveRole(role, draft) -- see draftOf -- and removeRole(role).
@@ -94,9 +94,9 @@ function flattenTree(nodes, isGranted, depth = 0, inherited = false) {
 const indent = (depth) => (depth ? { paddingLeft: `${depth * 20}px` } : undefined)
 
 // A role's properties: every property of the type, on where the role grants it -- `granted`, the ids of the
-// properties and property groups it covers (the draft's while editing). For a creator, required properties are
+// properties and property groups it includes (the draft's while editing). For a creator, required properties are
 // always on and can't be turned off (the schema implies them), and Selected shows a pre-fill; an editor must
-// cover required properties like any other (nothing is implied for an edit) and has no pre-fills; a viewer
+// include required properties like any other (nothing is implied for an edit) and has no pre-fills; a viewer
 // has neither available values nor pre-fills. A granted group grants everything inside it. While editing,
 // every other switch toggles (onToggle(id, on)), and a granted controlled-list property's Available values --
 // `available`, by property id -- can narrow (onAvailable(id, values)), and a creator's Selected values --
@@ -387,8 +387,8 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
     )
   }
 
-  // Categories only mean something once the role covers the link list.
-  const covered = Boolean(grant) || requiredLink
+  // Categories only mean something once the role includes the link list.
+  const included = Boolean(grant) || requiredLink
   const categoryName = (id) => list.farCategories.find((c) => c.id === id)?.name ?? id
   const categoryLabel = (c) => (c.from ? `${c.name} (${c.from})` : c.name)
 
@@ -399,7 +399,7 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
           <span className="roles-link-name">{list.name}</span> <span className="roles-muted">→ {list.target}</span>
           {list.description && <span className="roles-muted roles-link-description">{list.description}</span>}
         </roles-link-title>
-        {!viewer && covered && (
+        {!viewer && included && (
           <roles-link-categories title={`Only links to ${list.target} items in these categories`}>
             <span className="roles-muted">Categories</span>
             {current.farCategories.size > 0 ? (
@@ -587,7 +587,7 @@ function propertyName(type, id) {
   return find(type.properties)[0]?.name ?? id
 }
 
-// What a role grants on each link list it covers, by link list id (LinkGrants' `links`).
+// What a role grants on each link list it includes, by link list id (LinkGrants' `links`).
 const linksOf = (role) =>
   Object.fromEntries(
     role.links.map((l) => [

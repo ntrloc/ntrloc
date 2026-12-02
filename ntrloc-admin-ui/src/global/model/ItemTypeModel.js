@@ -109,6 +109,12 @@ function editablePropertyGroups(adminSchema, itemTypeName) {
   return item ? walkSchemaGroup(item.properties, item.groups, null) : []
 }
 
+// The same, for a link's own properties.
+function editableLinkPropertyGroups(adminSchema, linkId) {
+  const link = adminSchema.links.find((l) => l.id === linkId)
+  return link ? walkSchemaGroup(link.properties, link.groups, null) : []
+}
+
 function walkSchemaGroup(properties, groups, path) {
   const leaves = [...properties].sort((a, b) => a.name.localeCompare(b.name))
   const subgroups = [...groups].sort((a, b) => a.name.localeCompare(b.name))
@@ -149,5 +155,6 @@ export function useItemTypeModel() {
     getHasStateMachines: (itemTypeName) => (schema ? hasStateMachines(schema, itemTypeName) : false),
     getHasTrait: (itemTypeName, traitName) => (schema ? hasTrait(schema, itemTypeName, traitName) : false),
     getEditablePropertyGroups: (itemTypeName) => (schema ? editablePropertyGroups(schema, itemTypeName) : []),
+    getEditableLinkPropertyGroups: (linkId) => (schema ? editableLinkPropertyGroups(schema, linkId) : []),
   }
 }

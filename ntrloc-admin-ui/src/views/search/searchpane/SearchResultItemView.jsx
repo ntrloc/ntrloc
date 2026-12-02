@@ -3,7 +3,11 @@ import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import PropertyTreeView from '../PropertyTreeView'
 import './SearchResultItemView.css'
 
-function SearchResultItemView({ item, onOpen, onDelete }) {
+// The MIME type a dragged result carries, for whatever it's dropped on (the Inventory canvas).
+export const ITEM_DRAG_TYPE = 'application/x-ntrloc-item'
+
+// `draggable` lets the card be dragged, carrying the item's id, type and label as ITEM_DRAG_TYPE.
+function SearchResultItemView({ item, onOpen, onDelete, draggable = false }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   function handleConfirmDelete() {
@@ -12,7 +16,18 @@ function SearchResultItemView({ item, onOpen, onDelete }) {
   }
 
   return (
-    <search-result-item-view>
+    <search-result-item-view
+      draggable={draggable || undefined}
+      onDragStart={
+        draggable
+          ? (event) => {
+              const { itemId, itemType, displayLabel } = item
+              event.dataTransfer.setData(ITEM_DRAG_TYPE, JSON.stringify({ itemId, itemType, displayLabel }))
+              event.dataTransfer.effectAllowed = 'copy'
+            }
+          : undefined
+      }
+    >
       <search-result-item-header>
         <search-result-item-identity>
           <span className="search-result-item-label">{item.displayLabel}</span>
@@ -29,9 +44,11 @@ function SearchResultItemView({ item, onOpen, onDelete }) {
               🗑
             </button>
           )}
-          <button type="button" className="search-result-item-open-btn" title="Open" onClick={() => onOpen(item)}>
-            ↗
-          </button>
+          {onOpen && (
+            <button type="button" className="search-result-item-open-btn" title="Open" onClick={() => onOpen(item)}>
+              ↗
+            </button>
+          )}
         </search-result-item-actions>
       </search-result-item-header>
       <PropertyTreeView properties={item.properties} />

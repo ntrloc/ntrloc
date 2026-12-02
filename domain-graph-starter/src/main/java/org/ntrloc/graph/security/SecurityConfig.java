@@ -117,10 +117,12 @@ public class SecurityConfig {
                         // tests returned 302 instead of the expected 4xx until this was added.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(openPathPatterns()).permitAll()
-                        // Both admin UIs. Admin comes only from security_user.is_admin, read off the
-                        // principal like every controller's own admin check -- never from granted
-                        // authorities.
-                        .requestMatchers("/admin/**", "/admin-react/**").access((authentication, _) ->
+                        // Both admin UIs, and the admin API behind them: schema changes, processes,
+                        // decisions, access, security settings. Admin comes only from
+                        // security_user.is_admin, read off the principal like every controller's own
+                        // admin check -- never from granted authorities. Those checks stay, as a second
+                        // line; this one means an admin endpoint that forgets its own isn't left open.
+                        .requestMatchers("/admin/**", "/admin-react/**", "/api/admin/**").access((authentication, _) ->
                                 new AuthorizationDecision(principals.fromAuthentication(authentication.get())
                                         .map(NtrlocPrincipal::isAdmin).orElse(false)))
                         .anyRequest().authenticated()

@@ -1,0 +1,400 @@
+/* Inventory: search on the left, the canvas in the middle, the inspector on the right. */
+
+/* A node's background: black in the dark theme, so nodes stand out from the canvas. */
+inventory-view {
+  --inventory-node-bg: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) inventory-view {
+    --inventory-node-bg: #000;
+  }
+}
+
+:root[data-theme='dark'] inventory-view {
+  --inventory-node-bg: #000;
+}
+
+inventory-view {
+  display: flex;
+  gap: 10px;
+  height: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+inventory-search,
+inventory-canvas,
+inventory-inspector {
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+inventory-search {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 320px;
+  overflow: hidden;
+
+  search-pane-controls-view {
+    flex: none;
+  }
+
+  search-pane-results-view {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* One card per row: the pane is too narrow to put them side by side. */
+  search-result-item-view {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
+
+inventory-canvas {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Pans and zooms under the toolbar: it shows `inventory-canvas-world`, where the nodes are placed,
+   moved and scaled. */
+inventory-canvas-surface {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+inventory-canvas-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  transform-origin: 0 0;
+}
+
+inventory-canvas-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.inventory-canvas-hint {
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.inventory-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 220px;
+  padding: 8px 12px;
+  z-index: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--inventory-node-bg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  /* Not created yet. */
+  &[data-new] {
+    border-style: dashed;
+  }
+
+  &[data-selected] {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+}
+
+.inventory-node-label {
+  overflow: hidden;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-node-type {
+  color: var(--text);
+  font-size: 12px;
+}
+
+inventory-inspector {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 380px;
+  overflow: hidden;
+
+  &:not([data-open]) {
+    width: auto;
+  }
+
+  item-pane-view {
+    flex: 1;
+  }
+}
+
+inventory-inspector-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+inventory-inspector:not([data-open]) inventory-inspector-header {
+  padding: 8px 6px;
+  border-bottom: none;
+}
+
+.inventory-inspector-title {
+  overflow: hidden;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-inspector-toggle {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--primary-bg);
+    color: var(--text-h);
+  }
+}
+
+.inventory-inspector-message {
+  margin: 0;
+  padding: 12px;
+  color: var(--text);
+}
+
+/* What the server refused on the last save, or why two nodes couldn't be linked. */
+inventory-canvas-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  z-index: 1;
+  display: block;
+  max-width: 70%;
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--danger);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+/* Under the nodes, drawn wherever they are (a box of no size, its lines overflowing it); only the
+   lines themselves take clicks. */
+.inventory-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.inventory-link-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.inventory-link-line,
+.inventory-link-drag {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.inventory-link[data-pending] .inventory-link-line,
+.inventory-link-drag {
+  stroke-dasharray: 6 4;
+}
+
+.inventory-link[data-selected] .inventory-link-line {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+
+.inventory-link-label {
+  fill: var(--text);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+/* Beside a node while it's hovered; the padding bridges the gap so the pointer can reach it. */
+.inventory-node-menu {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  display: none;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.inventory-node:hover .inventory-node-menu {
+  display: flex;
+}
+
+/* A hovered node's menu and flyout go over the nodes around it. */
+.inventory-node:hover {
+  z-index: 2;
+}
+
+inventory-canvas[data-linking] .inventory-node-menu {
+  display: none;
+}
+
+.inventory-node-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: crosshair;
+
+  &:hover {
+    color: var(--primary);
+  }
+}
+
+/* Its link lists, beside the expand handle while it's hovered. */
+.inventory-node-expand {
+  position: relative;
+}
+
+.inventory-node-flyout {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  display: none;
+  min-width: 160px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  list-style: none;
+
+  button {
+    display: block;
+    width: 100%;
+    padding: 5px 8px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-h);
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--primary-bg);
+    }
+  }
+}
+
+.inventory-node-expand:hover .inventory-node-flyout {
+  display: block;
+}
+
+.inventory-node-flyout-target,
+.inventory-node-flyout-empty {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.inventory-node-flyout-empty {
+  padding: 5px 8px;
+}
+
+.inventory-inspector-note {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.inventory-link-ends {
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 0 16px 4px 0;
+    color: var(--text);
+    font-weight: normal;
+    text-align: left;
+  }
+
+  td {
+    padding: 3px 16px 3px 0;
+    vertical-align: top;
+  }
+}
+
+.inventory-link-end-label {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-link-end-type {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.inventory-link-end-name {
+  color: var(--primary);
+}

@@ -1,6 +1,6 @@
 package org.ntrloc.graph.db.partition.authorization;
 
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 
@@ -11,26 +11,26 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// What a role's property covers reach, in leaf properties: each property as itself, each group as every property
+// The properties a role includes, as leaf properties: each property as itself, each group as every property
 // under it (nested groups included). Shared by compilation (RoleCompiler) and create checks (RoleChecks).
-final class RoleCoverage {
+final class RolePropertyLeaves {
 
-    private RoleCoverage() {
+    private RolePropertyLeaves() {
     }
 
-    /** The leaf properties covered, among those of the container (an item type or a link type). */
-    static Set<UUID> leaves(List<PropertyCover> covers, List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+    /** The leaf properties included, among those of the container (an item type or a link type). */
+    static Set<UUID> leaves(List<RoleProperty> roleProperties, List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
         Set<UUID> known = new LinkedHashSet<>();
         properties.forEach(p -> known.add(p.id()));
         Map<UUID, Set<UUID>> leavesByGroup = new HashMap<>();
         collect(groups, known, leavesByGroup);
 
         Set<UUID> result = new LinkedHashSet<>();
-        for (PropertyCover cover : covers) {
-            if (cover.propertyId() != null) {
-                if (known.contains(cover.propertyId())) result.add(cover.propertyId());
+        for (RoleProperty roleProperty : roleProperties) {
+            if (roleProperty.propertyId() != null) {
+                if (known.contains(roleProperty.propertyId())) result.add(roleProperty.propertyId());
             } else {
-                result.addAll(leavesByGroup.getOrDefault(cover.propertyGroupId(), Set.of()));
+                result.addAll(leavesByGroup.getOrDefault(roleProperty.propertyGroupId(), Set.of()));
             }
         }
         return result;

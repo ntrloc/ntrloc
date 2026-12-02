@@ -51,9 +51,9 @@ final class SchemaMutationValidation {
     }
 
     // One name in a namespace, with what it belongs to: the item type or trait declaring a property
-    // or group, or the link a perspective is one end of. The same name twice is a collision only
-    // between different owners -- a trait reached at two levels of a supertype chain, or both ends of
-    // one symmetric self-link ("siblings" both ways), are one owner.
+    // or group, or the perspective itself. The same name twice is a collision only between different
+    // owners -- a trait reached at two levels of a supertype chain is one owner. Two perspectives of one
+    // link are two owners: a link both sides call the same is a symmetric link, with one perspective.
     private record OwnedName(String name, UUID owner) {}
 
     // One of the two namespaces an item type has, as declared by an item type or by a trait.
@@ -69,7 +69,7 @@ final class SchemaMutationValidation {
     private static Namespace perspectiveNames(SchemaStore store) {
         Map<UUID, List<SchemaStore.PerspectiveRow>> byEntity = store.getPerspectivesByEntity();
         Function<UUID, List<OwnedName>> declared = entityId -> byEntity.getOrDefault(entityId, List.of()).stream()
-                .map(p -> new OwnedName(p.name(), p.linkId()))
+                .map(p -> new OwnedName(p.name(), p.id()))
                 .toList();
         return new Namespace("a link perspective", declared, declared);
     }
@@ -249,9 +249,11 @@ final class SchemaMutationValidation {
     // A perspective named `name`, one end of link linkId, on an item type or trait. On an item type
     // it joins that type's perspective namespace; on a trait, the trait's own and every implementing
     // item type's.
-    static void requirePerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID linkId) {
+    // owner: the perspective being renamed, or (for one not created yet) anything no existing perspective
+    // is, such as its new link's id.
+    static void requirePerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID owner) {
         Namespace namespace = perspectiveNames(store);
-        List<OwnedName> added = List.of(new OwnedName(name, linkId));
+        List<OwnedName> added = List.of(new OwnedName(name, owner));
         boolean isItemType = store.getAllItems().stream().anyMatch(item -> item.id().equals(entityId));
         if (isItemType) {
             requireAvailableAcrossChain(store, namespace, entityId, added);

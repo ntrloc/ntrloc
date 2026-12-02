@@ -7,8 +7,8 @@ import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.RoleValidator.Problem;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -79,7 +79,7 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         return accessService.createCategory("rv-" + UUID.randomUUID(), "d", "ITEM_TYPE", scopeTypeId).id();
     }
 
-    private static Role role(UUID typeId, Kind kind, Set<UUID> categories, List<PropertyCover> properties) {
+    private static Role role(UUID typeId, Kind kind, Set<UUID> categories, List<RoleProperty> properties) {
         return new Role(null, typeId, "Role", null, kind, false, categories, properties, List.of(), Set.of(), Set.of());
     }
 
@@ -90,11 +90,11 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aWellFormedRole_hasNoProblems() {
         Role creator = role(typeId, Kind.CREATOR, Set.of(),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of("PRINT"), "\"PRINT\"")));
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of("PRINT"), "\"PRINT\"")));
 
         assertThat(problems(creator)).isEmpty();
         assertThat(problems(role(typeId, Kind.EDITOR, Set.of(category),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of("PRINT", "DIGITAL"), null))))).isEmpty();
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of("PRINT", "DIGITAL"), null))))).isEmpty();
     }
 
     @Test
@@ -112,7 +112,7 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aProperty_mustBelongToTheRolesType() {
-        Role role = role(typeId, Kind.VIEWER, Set.of(category), List.of(PropertyCover.property(fixture.namePropertyId())));
+        Role role = role(typeId, Kind.VIEWER, Set.of(category), List.of(RoleProperty.property(fixture.namePropertyId())));
 
         assertThat(problems(role)).extracting(Problem::path).containsExactly("properties[0]");
     }
@@ -120,9 +120,9 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void allowedValues_mustBeInTheList_andOnlyOnControlledListProperties() {
         Role notInList = role(typeId, Kind.EDITOR, Set.of(category),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of("AUDIO"), null)));
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of("AUDIO"), null)));
         Role notAList = role(fixture.productTypeId(), Kind.EDITOR, Set.of(category(fixture.productTypeId())),
-                List.of(new PropertyCover(fixture.namePropertyId(), null, Set.of("X"), null)));
+                List.of(new RoleProperty(fixture.namePropertyId(), null, Set.of("X"), null)));
 
         assertThat(problems(notInList)).extracting(Problem::path).containsExactly("properties[0].allowedValues");
         assertThat(problems(notAList)).extracting(Problem::path).containsExactly("properties[0].allowedValues");
@@ -131,9 +131,9 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aPrefill_mustBeOneOfTheAllowedValues_andOnlyOnCreators() {
         Role outsideAllowed = role(typeId, Kind.CREATOR, Set.of(),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of("PRINT"), "\"DIGITAL\"")));
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of("PRINT"), "\"DIGITAL\"")));
         Role editorPrefill = role(typeId, Kind.EDITOR, Set.of(category),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of(), "\"PRINT\"")));
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of(), "\"PRINT\"")));
 
         assertThat(problems(outsideAllowed)).extracting(Problem::path).containsExactly("properties[0].prefill");
         assertThat(problems(editorPrefill)).extracting(Problem::path).containsExactly("properties[0].prefill");
@@ -142,10 +142,10 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     // A pre-fill is the property's own shape -- one value, or a list for a set -- each value in the list.
     @Test
     void aPrefill_isOneValue_orAListOfThemForASet_eachInTheList() {
-        Role setFilled = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "[\"WEB\"]")));
-        Role setNotInList = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "[\"MAIL\"]")));
-        Role setAsOne = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(channelsPropertyId, null, Set.of(), "\"WEB\"")));
-        Role oneAsList = role(typeId, Kind.CREATOR, Set.of(), List.of(new PropertyCover(mediumPropertyId, null, Set.of(), "[\"PRINT\"]")));
+        Role setFilled = role(typeId, Kind.CREATOR, Set.of(), List.of(new RoleProperty(channelsPropertyId, null, Set.of(), "[\"WEB\"]")));
+        Role setNotInList = role(typeId, Kind.CREATOR, Set.of(), List.of(new RoleProperty(channelsPropertyId, null, Set.of(), "[\"MAIL\"]")));
+        Role setAsOne = role(typeId, Kind.CREATOR, Set.of(), List.of(new RoleProperty(channelsPropertyId, null, Set.of(), "\"WEB\"")));
+        Role oneAsList = role(typeId, Kind.CREATOR, Set.of(), List.of(new RoleProperty(mediumPropertyId, null, Set.of(), "[\"PRINT\"]")));
 
         assertThat(problems(setFilled)).isEmpty();
         assertThat(problems(setNotInList)).extracting(Problem::message).containsExactly("the pre-fill isn't in the property's list");
@@ -156,7 +156,7 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void viewers_setNoValues() {
         Role role = role(typeId, Kind.VIEWER, Set.of(category),
-                List.of(new PropertyCover(mediumPropertyId, null, Set.of("PRINT"), null)));
+                List.of(new RoleProperty(mediumPropertyId, null, Set.of("PRINT"), null)));
 
         assertThat(problems(role)).extracting(Problem::path).containsExactly("properties[0].allowedValues");
     }
@@ -166,8 +166,8 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         UUID productCategory = category(fixture.productTypeId());
         UUID contributorCategory = category(fixture.contributorTypeId());
         Role ok = new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(productCategory), List.of(),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, true, Set.of(contributorCategory),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
+                List.of(new RoleLink(fixture.productPerspectiveId(), true, true, true, Set.of(contributorCategory),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
         Role wrongFarCategory = new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(productCategory),
                 List.of(), List.of(addsLinks(fixture.productPerspectiveId(), Set.of(productCategory))),
                 Set.of(), Set.of());
@@ -183,39 +183,39 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
         assertThat(problems(creatorAdds)).extracting(Problem::path).containsExactly("links[0]");
     }
 
-    private static LinkCover addsLinks(UUID perspectiveId, Set<UUID> farCategories) {
-        return new LinkCover(perspectiveId, true, false, false, farCategories, List.of(), List.of());
+    private static RoleLink addsLinks(UUID perspectiveId, Set<UUID> farCategories) {
+        return new RoleLink(perspectiveId, true, false, false, farCategories, List.of(), List.of());
     }
 
-    private Role editorWith(LinkCover link) {
+    private Role editorWith(RoleLink link) {
         return new Role(null, fixture.productTypeId(), "Role", null, Kind.EDITOR, false, Set.of(category(fixture.productTypeId())),
                 List.of(), List.of(link), Set.of(), Set.of());
     }
 
     // An editor's link properties go with the switch they're for: those it changes with Edit, those it sets
-    // when adding with Add; and a link list it covers does something.
+    // when adding with Add; and a link list it includes does something.
     @Test
     void anEditorsLinkProperties_goWithAddOrEdit() {
         UUID perspective = fixture.productPerspectiveId();
-        List<PropertyCover> role = List.of(PropertyCover.property(fixture.rolePropertyId()));
+        List<RoleProperty> role = List.of(RoleProperty.property(fixture.rolePropertyId()));
 
-        assertThat(problems(editorWith(new LinkCover(perspective, true, false, false, Set.of(), List.of(), role)))).isEmpty();
-        assertThat(problems(editorWith(new LinkCover(perspective, false, true, false, Set.of(), role, List.of())))).isEmpty();
-        assertThat(problems(editorWith(new LinkCover(perspective, false, false, false, Set.of(), List.of(), List.of()))))
+        assertThat(problems(editorWith(new RoleLink(perspective, true, false, false, Set.of(), List.of(), role)))).isEmpty();
+        assertThat(problems(editorWith(new RoleLink(perspective, false, true, false, Set.of(), role, List.of())))).isEmpty();
+        assertThat(problems(editorWith(new RoleLink(perspective, false, false, false, Set.of(), List.of(), List.of()))))
                 .extracting(Problem::message).containsExactly("an editor role's link list adds, edits or removes links");
-        assertThat(problems(editorWith(new LinkCover(perspective, false, true, true, Set.of(), List.of(), List.of()))))
+        assertThat(problems(editorWith(new RoleLink(perspective, false, true, true, Set.of(), List.of(), List.of()))))
                 .extracting(Problem::message).containsExactly("editing links needs at least one link property to change");
-        assertThat(problems(editorWith(new LinkCover(perspective, true, false, false, Set.of(), role, List.of()))))
+        assertThat(problems(editorWith(new RoleLink(perspective, true, false, false, Set.of(), role, List.of()))))
                 .extracting(Problem::message).containsExactly("link properties to change need editing links on");
-        assertThat(problems(editorWith(new LinkCover(perspective, false, false, true, Set.of(), List.of(), role))))
+        assertThat(problems(editorWith(new RoleLink(perspective, false, false, true, Set.of(), List.of(), role))))
                 .extracting(Problem::message).containsExactly("link properties to set when adding need adding links on");
     }
 
     @Test
     void onlyEditors_addEditOrRemoveLinks() {
         Role viewer = new Role(null, fixture.productTypeId(), "Role", null, Kind.VIEWER, false, Set.of(category(fixture.productTypeId())),
-                List.of(), List.of(new LinkCover(fixture.productPerspectiveId(), false, true, false, Set.of(),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
+                List.of(), List.of(new RoleLink(fixture.productPerspectiveId(), false, true, false, Set.of(),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())), List.of())), Set.of(), Set.of());
 
         assertThat(problems(viewer)).extracting(Problem::message).containsExactly("only editor roles add, edit or remove links");
     }
@@ -231,8 +231,8 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void everyProblem_isReportedAtOnce() {
         Role role = new Role(null, typeId, " ", null, Kind.EDITOR, false, Set.of(),
-                List.of(PropertyCover.property(UUID.randomUUID()), PropertyCover.property(mediumPropertyId),
-                        PropertyCover.property(mediumPropertyId)),
+                List.of(RoleProperty.property(UUID.randomUUID()), RoleProperty.property(mediumPropertyId),
+                        RoleProperty.property(mediumPropertyId)),
                 List.of(), Set.of(), Set.of());
 
         assertThat(problems(role)).extracting(Problem::path)

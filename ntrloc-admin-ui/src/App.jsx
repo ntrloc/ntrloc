@@ -8,6 +8,7 @@ import AccessView from './views/access/AccessView'
 import SecurityView from './views/security/SecurityView'
 import OperationsView from './views/operations/OperationsView'
 import AccountView from './views/account/AccountView'
+import InventoryView from './views/inventory/InventoryView'
 import './App.css'
 
 // Every top-level view stays mounted forever once first activated -- visibility (not mounting)
@@ -44,6 +45,9 @@ function App({ extensions = [] }) {
       <LayoutView extensions={extensions}>
         <ViewGate active={path === '/' || path === '/search'}>
           <SearchView />
+        </ViewGate>
+        <ViewGate active={path === '/inventory'}>
+          <InventoryView />
         </ViewGate>
         <ViewGate active={path.startsWith('/schema')}>
           <SchemaView />

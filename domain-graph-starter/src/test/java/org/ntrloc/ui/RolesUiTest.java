@@ -14,8 +14,8 @@ import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -157,13 +157,13 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         return userStore.createUser(name + " " + tag, "ui-roles-" + UUID.randomUUID() + "@example.com", false);
     }
 
-    private Role role(String name, Kind kind, boolean canDelete, Set<UUID> categories, List<PropertyCover> properties,
-                      List<LinkCover> links, UUID... groups) {
+    private Role role(String name, Kind kind, boolean canDelete, Set<UUID> categories, List<RoleProperty> properties,
+                      List<RoleLink> links, UUID... groups) {
         return roleOn(bookTypeId, name, kind, canDelete, categories, properties, links, groups);
     }
 
     private Role roleOn(UUID itemTypeId, String name, Kind kind, boolean canDelete, Set<UUID> categories,
-                        List<PropertyCover> properties, List<LinkCover> links, UUID... groups) {
+                        List<RoleProperty> properties, List<RoleLink> links, UUID... groups) {
         Role role = roleService.createRole(new Role(null, itemTypeId, name + " " + tag, "A role for " + name, kind,
                 canDelete, categories, properties, links, Set.of(), Set.of()));
         for (UUID group : groups) roleService.assign(role.id(), "USER_GROUP", group);
@@ -199,7 +199,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aCreatorRole_grantingALink_alwaysGrantsTheLinksRequiredProperties() {
         Role role = role("Book and cover setup", Kind.CREATOR, false, Set.of(), List.of(),
-                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Book and cover setup"));
+                List.of(RoleLink.of(bookCoverLink, Set.of(), List.of())), newGroup("Book and cover setup"));
 
         openRoles().kind("Creators").role(role.name());
 
@@ -210,8 +210,8 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
     @Test
     void aViewerRole_showsItsCategories_andOnlyWhetherEachThingIsSeen() {
-        Role role = role("Readers", Kind.VIEWER, false, Set.of(published), List.of(PropertyCover.property(titleId)),
-                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Readers"));
+        Role role = role("Readers", Kind.VIEWER, false, Set.of(published), List.of(RoleProperty.property(titleId)),
+                List.of(RoleLink.of(bookCoverLink, Set.of(), List.of())), newGroup("Readers"));
 
         openRoles().kind("Viewers").role(role.name());
 
@@ -226,8 +226,8 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
     @Test
     void anEditorRole_showsWhichLinksItAddsEditsOrRemoves_whereTo_andWhetherItDeletes() {
-        Role role = role("Stewards", Kind.EDITOR, true, Set.of(published, drafted), List.of(PropertyCover.property(titleId)),
-                List.of(new LinkCover(bookCoverLink, true, false, false, Set.of(approvedCover), List.of(), List.of())), newGroup("Stewards"));
+        Role role = role("Stewards", Kind.EDITOR, true, Set.of(published, drafted), List.of(RoleProperty.property(titleId)),
+                List.of(new RoleLink(bookCoverLink, true, false, false, Set.of(approvedCover), List.of(), List.of())), newGroup("Stewards"));
 
         openRoles().kind("Editors").role(role.name());
 
@@ -304,7 +304,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void renamingARole_savesItsNameAndDescription_andKeepsEverythingElse() {
         UUID group = newGroup("Renamed");
-        Role role = role("Before", Kind.EDITOR, true, Set.of(published), List.of(PropertyCover.property(titleId)), List.of(), group);
+        Role role = role("Before", Kind.EDITOR, true, Set.of(published), List.of(RoleProperty.property(titleId)), List.of(), group);
 
         openRoles().kind("Editors").role(role.name()).edit()
                 .type("Name", "After " + tag).type("Description", "Renamed in the UI").save();
@@ -338,7 +338,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void choosingCategories_offersTheTypesOwnAndItsTraits_andSavesThem() {
         UUID group = newGroup("Recategorised");
-        Role role = role("Recategorised", Kind.VIEWER, false, Set.of(published), List.of(PropertyCover.property(titleId)), List.of(), group);
+        Role role = role("Recategorised", Kind.VIEWER, false, Set.of(published), List.of(RoleProperty.property(titleId)), List.of(), group);
 
         openRoles().kind("Viewers").role(role.name()).edit();
         assertThat(roles.categoryOptions()).containsExactly("Drafted", "Published", "Tracked (" + TRACKED + ")");
@@ -386,13 +386,13 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", true), Map.entry("code", true));
         assertThat(roleService.getRole(role.id()).orElseThrow().properties())
-                .extracting(PropertyCover::propertyId).containsExactly(titleId);
+                .extracting(RoleProperty::propertyId).containsExactly(titleId);
     }
 
     // Nothing is implied for an edit: an editor role grants a required property only if it says so.
     @Test
     void anEditorRolesProperties_allToggle_requiredOnesToo() {
-        Role role = role("Toggled editor", Kind.EDITOR, false, Set.of(published), List.of(PropertyCover.property(titleId)),
+        Role role = role("Toggled editor", Kind.EDITOR, false, Set.of(published), List.of(RoleProperty.property(titleId)),
                 List.of(), newGroup("Toggled editor"));
 
         openRoles().kind("Editors").role(role.name()).edit();
@@ -403,10 +403,10 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", false), Map.entry("code", true));
         assertThat(roleService.getRole(role.id()).orElseThrow().properties())
-                .extracting(PropertyCover::propertyId).containsExactly(codeId);
+                .extracting(RoleProperty::propertyId).containsExactly(codeId);
     }
 
-    private LinkCover linkCover(Role role) {
+    private RoleLink linkOf(Role role) {
         return roleService.getRole(role.id()).orElseThrow().links().stream().filter(l -> l.perspectiveId().equals(bookCoverLink))
                 .findFirst().orElse(null);
     }
@@ -414,12 +414,12 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aViewerRole_grantsALinksProperties() {
         Role role = role("Link reader", Kind.VIEWER, false, Set.of(published),
-                List.of(), List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of())), newGroup("Link reader"));
+                List.of(), List.of(RoleLink.of(bookCoverLink, Set.of(), List.of())), newGroup("Link reader"));
 
         openRoles().kind("Viewers").role(role.name()).edit().toggleLinkProperty("cover", "credit", "View").save();
 
         assertThat(roles.linkProperties("cover", "View")).containsExactly(Map.entry("credit", true), Map.entry("position", false));
-        assertThat(linkCover(role).properties()).extracting(PropertyCover::propertyId).containsExactly(creditId);
+        assertThat(linkOf(role).properties()).extracting(RoleProperty::propertyId).containsExactly(creditId);
     }
 
     @Test
@@ -428,9 +428,9 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
         openRoles().kind("Editors").role(role.name()).edit().toggleLink("cover", "Add").toggleCanDelete().save();
 
-        LinkCover cover = linkCover(role);
-        assertThat(cover.canAdd()).isTrue();
-        assertThat(cover.canRemove()).isFalse();
+        RoleLink roleLink = linkOf(role);
+        assertThat(roleLink.canAdd()).isTrue();
+        assertThat(roleLink.canRemove()).isFalse();
         assertThat(roleService.getRole(role.id()).orElseThrow().canDelete()).isTrue();
         assertThat(roles.canDelete()).isTrue();
     }
@@ -454,11 +454,11 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.saveEnabled()).isFalse();
         roles.toggleLinkProperty("cover", "position", "Edit").save();
 
-        LinkCover cover = linkCover(role);
-        assertThat(cover.canAdd()).isTrue();
-        assertThat(cover.canEdit()).isTrue();
-        assertThat(cover.addProperties()).extracting(PropertyCover::propertyId).containsExactly(creditId);
-        assertThat(cover.properties()).extracting(PropertyCover::propertyId).containsExactly(positionId);
+        RoleLink roleLink = linkOf(role);
+        assertThat(roleLink.canAdd()).isTrue();
+        assertThat(roleLink.canEdit()).isTrue();
+        assertThat(roleLink.addProperties()).extracting(RoleProperty::propertyId).containsExactly(creditId);
+        assertThat(roleLink.properties()).extracting(RoleProperty::propertyId).containsExactly(positionId);
         assertThat(roles.linkProperties("cover", "Add")).containsExactly(Map.entry("credit", true), Map.entry("position", true));
         assertThat(roles.linkProperties("cover", "Edit")).containsExactly(Map.entry("credit", false), Map.entry("position", true));
     }
@@ -468,7 +468,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aLinksCategoriesAndAvailableValues_areChosenPerLink() {
         Role role = roleOn(magazineTypeId, "Cover setter", Kind.EDITOR, false, Set.of(issued), List.of(),
-                List.of(new LinkCover(magazineCoverLink, true, false, false, Set.of(), List.of(), List.of())), newGroup("Cover setter"));
+                List.of(new RoleLink(magazineCoverLink, true, false, false, Set.of(), List.of(), List.of())), newGroup("Cover setter"));
 
         openMagazineRoles("Editors", role);
         assertThat(roles.link("cover").categories()).isEmpty(); // any
@@ -477,10 +477,10 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 .toggleLink("cover", "Edit").toggleLinkProperty("cover", "side", "Edit")
                 .save();
 
-        LinkCover cover = roleService.getRole(role.id()).orElseThrow().links().getFirst();
-        assertThat(cover.farCategoryIds()).containsExactly(approvedCover);
-        assertThat(cover.addProperties()).extracting(PropertyCover::allowedValues).containsExactly(Set.of("FRONT"));
-        assertThat(cover.properties()).extracting(PropertyCover::allowedValues).containsExactly(Set.of());
+        RoleLink roleLink = roleService.getRole(role.id()).orElseThrow().links().getFirst();
+        assertThat(roleLink.farCategoryIds()).containsExactly(approvedCover);
+        assertThat(roleLink.addProperties()).extracting(RoleProperty::allowedValues).containsExactly(Set.of("FRONT"));
+        assertThat(roleLink.properties()).extracting(RoleProperty::allowedValues).containsExactly(Set.of());
         assertThat(roles.link("cover").categories()).containsExactly("Approved");
         assertThat(roles.linkAvailable("cover", "side", "Add")).isEqualTo("Front");
         assertThat(roles.linkAvailable("cover", "side", "Edit")).isEqualTo("Any");
@@ -496,7 +496,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aCreatorsSelectedValues_areOneOrNone_orSeveralForASet() {
         Role role = roleOn(magazineTypeId, "Preset", Kind.CREATOR, false, Set.of(),
-                List.of(PropertyCover.property(formatId), PropertyCover.property(topicsId)), List.of(), newGroup("Preset"));
+                List.of(RoleProperty.property(formatId), RoleProperty.property(topicsId)), List.of(), newGroup("Preset"));
 
         openMagazineRoles("Creators", role);
         assertThat(roles.selected("format")).isEmpty(); // nothing chosen shows nothing
@@ -514,28 +514,28 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aCreatorsLinkProperty_isPrefilledToo() {
         Role role = roleOn(magazineTypeId, "Cover preset", Kind.CREATOR, false, Set.of(), List.of(),
-                List.of(LinkCover.covering(magazineCoverLink, Set.of(), List.of())), newGroup("Cover preset"));
+                List.of(RoleLink.of(magazineCoverLink, Set.of(), List.of())), newGroup("Cover preset"));
 
         openMagazineRoles("Creators", role);
         assertThat(roles.linkColumns("cover")).containsExactly("Name", "Description", "Available", "Selected", "Add");
         roles.edit().toggleLinkProperty("cover", "side", "Add").chooseLinkSelected("cover", "side", "Back").save();
 
         assertThat(roleService.getRole(role.id()).orElseThrow().links().getFirst().properties())
-                .extracting(PropertyCover::prefillJson).containsExactly("\"BACK\"");
+                .extracting(RoleProperty::prefillJson).containsExactly("\"BACK\"");
         assertThat(roles.linkAvailable("cover", "side", "Selected")).isEqualTo("Back");
     }
 
     @Test
     void ungrantingALink_takesItsPropertiesWithIt() {
         Role role = role("Link dropper", Kind.VIEWER, false, Set.of(published), List.of(),
-                List.of(LinkCover.covering(bookCoverLink, Set.of(), List.of(PropertyCover.property(creditId)))),
+                List.of(RoleLink.of(bookCoverLink, Set.of(), List.of(RoleProperty.property(creditId)))),
                 newGroup("Link dropper"));
 
         openRoles().kind("Viewers").role(role.name()).edit().toggleLink("cover", "View");
         assertThat(roles.linkProperties("cover", "View")).containsExactly(Map.entry("credit", false), Map.entry("position", false));
         roles.save();
 
-        assertThat(linkCover(role)).isNull();
+        assertThat(linkOf(role)).isNull();
     }
 
     private Role roleNamed(String name) {
@@ -559,7 +559,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         Role created = roleNamed(name);
         assertThat(created.kind()).isEqualTo(Kind.VIEWER);
         assertThat(created.categoryIds()).containsExactly(published);
-        assertThat(created.properties()).extracting(PropertyCover::propertyId).containsExactly(titleId);
+        assertThat(created.properties()).extracting(RoleProperty::propertyId).containsExactly(titleId);
         assertThat(assignees(created)).containsExactly(group);
         assertThat(roles.selectedRole()).isEqualTo(name);
         assertThat(roles.heading()).isEqualTo(name);
@@ -605,7 +605,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void availableValues_narrowWhichListValuesTheRoleMayChoose_forOneValueOrASet() {
         Role role = roleOn(magazineTypeId, "Limited", Kind.EDITOR, false, Set.of(issued),
-                List.of(PropertyCover.property(formatId), PropertyCover.property(topicsId)), List.of(), newGroup("Limited"));
+                List.of(RoleProperty.property(formatId), RoleProperty.property(topicsId)), List.of(), newGroup("Limited"));
 
         openMagazineRoles("Editors", role);
         assertThat(roles.available("format")).isEqualTo("Any");
@@ -624,7 +624,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @Test
     void aCreatorsSelectedValue_mustBeOneOfTheAvailableValues() {
         Role role = roleOn(magazineTypeId, "Prefilled", Kind.CREATOR, false, Set.of(),
-                List.of(new PropertyCover(formatId, null, Set.of(), "\"PRINT\"")), List.of(), newGroup("Prefilled"));
+                List.of(new RoleProperty(formatId, null, Set.of(), "\"PRINT\"")), List.of(), newGroup("Prefilled"));
 
         openMagazineRoles("Creators", role).edit().toggleAvailable("format", "Digital");
 

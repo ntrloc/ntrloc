@@ -1626,7 +1626,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
     // --- Link-create permission (docs/ntrloc-roles-plan.md B.4) ---
     //
-    // From either side: a role on one end covering its link list is enough, as long as the user can read the
+    // From either side: a role on one end including its link list is enough, as long as the user can read the
     // other end. These tests give the user a role on side A only, with side B unreadable, or roles on both sides.
     // (Either-side cases in full: LinksFromEitherSideIntegrationTest.)
 
@@ -1723,7 +1723,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role covering the
+    // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role including the
     // property as part of the link list ---
 
     // AdminLinkView has no name of its own to filter links by first, so the property name has to

@@ -41,8 +41,20 @@ function ItemPanePropertyGroupsEditView({ groups, draft, onChange }) {
 // of values, so the editor is a picker over controlledList.values, not an <input> at all. SET/LIST
 // gets a checkbox multi-select (any number of the list's values); SINGLE gets the same
 // closes-on-pick single-select OptionList the item-type/sort-field pickers elsewhere already use.
+//
+// A leaf from the user schema carries its list's values (`values`); one from the admin schema names
+// the list (controlledListId), whose values are fetched.
 function ControlledListPropertyInput({ leaf, value, onChange }) {
+  if (leaf.values) return <ControlledListPicker leaf={leaf} list={{ status: 'ready', values: leaf.values }} value={value} onChange={onChange} />
+  return <FetchedControlledListPropertyInput leaf={leaf} value={value} onChange={onChange} />
+}
+
+function FetchedControlledListPropertyInput({ leaf, value, onChange }) {
   const controlledList = useControlledListValues(leaf.controlledListId)
+  return <ControlledListPicker leaf={leaf} list={controlledList} value={value} onChange={onChange} />
+}
+
+function ControlledListPicker({ leaf, list: controlledList, value, onChange }) {
   const isMulti = leaf.cardinality !== 'SINGLE'
   let selected = value
   if (isMulti) selected = Array.isArray(value) ? value : []
@@ -76,7 +88,7 @@ function ItemPanePropertyInput({ leaf, value, onChange }) {
     return <Input name={leaf.name} editable={false} value={formatReadOnly(leaf.value)} />
   }
 
-  if (leaf.controlledListId) {
+  if (leaf.controlledListId || leaf.values) {
     return <ControlledListPropertyInput leaf={leaf} value={value} onChange={onChange} />
   }
 

@@ -15,6 +15,7 @@ import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.register.RegisterStoreWriter;
 import org.ntrloc.graph.db.partition.register.StagingContext;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +67,8 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     // design notes for the fuller discussion of why this needed fixing.
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, OffsetDateTime createdDate) {
+    public void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, @Nullable UUID impersonatedByUserId,
+                        OffsetDateTime createdDate) {
         // No-op filtering runs first, before cascade expansion and before pipeline evaluation: a
         // mutation describes a desired state, and whatever's already true needs neither a cascade
         // nor a pipeline re-run, let alone a ledger row. See NoOpMutationFilter's own comment.
@@ -77,7 +79,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // prepare()'s job, not commit()'s. commit() needs no changes to apply what this produces:
         // it already reads categoriesAdded/Removed off whatever entries it's given.
         expanded = pipelineCategoryDecisionService.enrichWithPipelineDecisions(expanded);
-        ledgerWriter.append(expanded, transactionId, actorUserId, createdDate);
+        ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
 
         // Items before links: link endpoint resolution needs same-transaction item staging
         // to already exist so it can prefer the fresh row over the old committed one.

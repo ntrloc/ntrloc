@@ -7,7 +7,7 @@ import java.util.UUID;
 /** Writing the Role Store: roles and who holds them. See RoleStore. */
 public interface RoleStoreWriter {
 
-    /** Stores a new role with everything it covers; returns it with its id. */
+    /** Stores a new role with everything it includes; returns it with its id. */
     Role createRole(Role role);
 
     /** Replaces the role's definition (by its id) with this one; false when there's no such role. */

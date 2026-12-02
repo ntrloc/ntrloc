@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // Access inside a draft. Grants are compiled from roles and aren't drafted (docs/ntrloc-roles-plan.md A.4;
@@ -55,6 +56,11 @@ public class DraftAccessService {
         var user = scope.user();
         return user.isAdmin() ? UserGrantsView.forAdmin()
                 : getGrantsView(scope).forUser(user.id(), groups.view(scope.draftId()).effectiveGroupIds(user.id()));
+    }
+
+    /** The groups the user is in, in the draft: their memberships and everything above them. */
+    public Set<UUID> effectiveGroupIds(DraftScope scope) {
+        return groups.view(scope.draftId()).effectiveGroupIds(scope.user().id());
     }
 
     /** Whether the principal is there in the draft: users are live's, groups the draft's. */

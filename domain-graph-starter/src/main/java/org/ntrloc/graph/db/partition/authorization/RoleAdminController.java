@@ -4,8 +4,8 @@ import org.ntrloc.graph.db.partition.authorization.RoleValidator.InvalidRoleExce
 import org.ntrloc.graph.db.partition.authorization.RoleValidator.Problem;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
@@ -166,20 +166,20 @@ public class RoleAdminController {
     private static Role role(UUID id, RoleBody body) {
         if (body.kind() == null) throw new IllegalArgumentException("kind is required");
         return new Role(id, body.itemTypeId(), body.name(), body.description(), body.kind(), Boolean.TRUE.equals(body.canDelete()),
-                orEmpty(body.categoryIds()), covers(body.properties()),
-                orEmpty(body.links()).stream().map(l -> new LinkCover(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()),
+                orEmpty(body.categoryIds()), roleProperties(body.properties()),
+                orEmpty(body.links()).stream().map(l -> new RoleLink(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()),
                         Boolean.TRUE.equals(l.canEdit()), Boolean.TRUE.equals(l.canRemove()), orEmpty(l.farCategoryIds()),
-                        covers(l.properties()), covers(l.addProperties()))).toList(),
+                        roleProperties(l.properties()), roleProperties(l.addProperties()))).toList(),
                 orEmpty(body.transitionIds()), orEmpty(body.stateMachineStartIds()));
     }
 
-    private static List<PropertyCover> covers(List<PropertyBody> bodies) {
+    private static List<RoleProperty> roleProperties(List<PropertyBody> bodies) {
         return orEmpty(bodies).stream().map(p -> {
             if ((p.propertyId() == null) == (p.propertyGroupId() == null)) {
                 throw new IllegalArgumentException("each property needs exactly one of propertyId and propertyGroupId");
             }
             String prefill = p.prefill() == null || p.prefill().isNull() ? null : JSON.writeValueAsString(p.prefill());
-            return new PropertyCover(p.propertyId(), p.propertyGroupId(), orEmpty(p.allowedValues()), prefill);
+            return new RoleProperty(p.propertyId(), p.propertyGroupId(), orEmpty(p.allowedValues()), prefill);
         }).toList();
     }
 
@@ -192,8 +192,8 @@ public class RoleAdminController {
                 roleService.getAssignments(role.id()).stream().map(a -> new AssignmentView(a.principalType(), a.principalId())).toList());
     }
 
-    private static List<PropertyBody> bodies(List<PropertyCover> covers) {
-        return covers.stream().map(c -> new PropertyBody(c.propertyId(), c.propertyGroupId(), c.allowedValues(),
+    private static List<PropertyBody> bodies(List<RoleProperty> roleProperties) {
+        return roleProperties.stream().map(c -> new PropertyBody(c.propertyId(), c.propertyGroupId(), c.allowedValues(),
                 c.prefillJson() == null ? null : JSON.readTree(c.prefillJson()))).toList();
     }
 

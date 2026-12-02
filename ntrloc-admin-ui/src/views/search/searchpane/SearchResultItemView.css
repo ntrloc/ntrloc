@@ -7,6 +7,10 @@ search-result-item-view {
   border-radius: 8px;
 }
 
+search-result-item-view[draggable] {
+  cursor: grab;
+}
+
 search-result-item-header {
   display: flex;
   align-items: center;

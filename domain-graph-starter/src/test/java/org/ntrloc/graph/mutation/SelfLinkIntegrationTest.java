@@ -8,6 +8,11 @@ import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
+import org.ntrloc.graph.db.partition.authorization.UserSchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.UserItemTypeView;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -22,12 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Covers the family-tree scenario that motivated dropping schema_entity_link_perspective's old
-// UNIQUE(entity_id, link_definition_id): Alice is the mother of Bob and Charlie (an asymmetric
-// self-link, two differently-named perspectives on Person), and Bob and Charlie are siblings of
-// each other (a symmetric self-link, two identically-named perspectives on Person -- the one case
-// where a perspective name may appear twice on a type, since both are ends of the same link). Also
-// covers SchemaMutationValidation.requirePerspectiveNameAvailable: otherwise a perspective name
-// appears once per item type.
+// UNIQUE(entity_id, link_definition_id): Alice is the mother of Bob and Charlie (a self-link with two
+// differently-named perspectives on Person), and Bob and Charlie are siblings of each other (a
+// symmetric self-link: one perspective on Person, which both siblings share). Also covers
+// SchemaMutationValidation.requirePerspectiveNameAvailable: a perspective name appears once per item
+// type, so a link's two sides can't share one -- that's a symmetric link.
 class SelfLinkIntegrationTest extends AbstractIntegrationTest {
 
     // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
@@ -47,6 +51,9 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private SelfLinkTestDomainInitializer fixture;
+
+    @Autowired
+    private UserSchemaService userSchemaService;
 
     @Autowired
     private UserStore userStore;
@@ -96,6 +103,47 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
         assertThat(linkedItemIds(charlie, "mother")).containsExactly(alice);
         assertThat(linkedItemIds(bob, "sibling")).containsExactly(charlie);
         assertThat(linkedItemIds(charlie, "sibling")).containsExactly(bob);
+    }
+
+    @Test
+    void aSymmetricLink_hasOnePerspective_sharedByBothSides_andItsOwnTypeAsTarget() {
+        var sibling = person().links().get("sibling");
+
+        assertThat(sibling).hasSize(1);
+        assertThat(sibling.getFirst().symmetric()).isTrue();
+        assertThat(sibling.getFirst().targets()).extracting(TargetEntityView::name).containsExactly("SelfLinkPerson");
+        assertThat(person().links().get("mother").getFirst().symmetric()).isFalse();
+
+        // What a user sees: the far side calls it the same.
+        UserItemTypeView person = userSchemaService.getSchema(SOME_PRINCIPAL).items().stream()
+                .filter(t -> t.name().equals("SelfLinkPerson")).findFirst().orElseThrow();
+        assertThat(person.links().get("sibling").reverse()).isEqualTo("sibling");
+        assertThat(person.links().get("mother").reverse()).isEqualTo("children");
+    }
+
+    @Test
+    void twoPerspectivesWithOneNameOnOneType_areRefused_thatsASymmetricLink() {
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
+                new CreatePerspectiveDefinitionMutation(fixture.personTypeId(), "cousin", "d", 0, null),
+                new CreatePerspectiveDefinitionMutation(fixture.personTypeId(), "cousin", "d", 0, null))))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Both sides of this link call it 'cousin'");
+        assertThat(person().links()).doesNotContainKey("cousin");
+    }
+
+    @Test
+    void renamingOneSideToTheOthersName_isRefused() {
+        UUID children = person().links().get("children").getFirst().id();
+
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(
+                new UpdatePerspectiveDefinitionMutation(children, "mother", "d", 0, null))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is already a link perspective");
+    }
+
+    private AdminItemDefinitionView person() {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(i -> i.id().equals(fixture.personTypeId())).findFirst().orElseThrow();
     }
 
     @Test

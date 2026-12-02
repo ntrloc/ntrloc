@@ -1,5 +1,6 @@
 import { useDraftMode } from '../global/viewmodel/useDraftMode'
 import DraftModeSwitch from './DraftModeSwitch'
+import UserMenu from './UserMenu'
 import './Navbar.css'
 
 function Navbar() {
@@ -9,6 +10,7 @@ function Navbar() {
       <span className="navbar-brand">ntrloc Admin</span>
       <navbar-actions>
         <DraftModeSwitch />
+        <UserMenu />
       </navbar-actions>
     </layout-navbar>
   )

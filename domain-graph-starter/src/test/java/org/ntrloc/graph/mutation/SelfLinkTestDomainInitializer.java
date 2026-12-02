@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.UUID;
 
 // Dedicated fixture for SelfLinkIntegrationTest -- a Person item type linked to itself two ways,
-// the two shapes a same-type self-link can take: an asymmetric "mother"/"children" link (two
-// distinctly-named perspectives on the same entity) and a symmetric "sibling"/"sibling" link (two
-// identically-named perspectives on the same entity). See LinkMutationApplier and
+// the two shapes a same-type self-link can take: a "mother"/"children" link (two distinctly-named
+// perspectives on the same entity) and a symmetric "sibling" link (one perspective, which both
+// siblings share). See LinkMutationApplier and
 // SchemaMutationValidation.requireConsistentPerspectiveTarget for what makes both possible now
 // that schema_entity_link_perspective's old UNIQUE(entity_id, link_definition_id) is gone.
 @Component
@@ -48,7 +48,6 @@ public class SelfLinkTestDomainInitializer implements DomainInitializer, Applica
                 new CreatePerspectiveDefinitionMutation(personTypeId, "children", "the children of this person", 0, null)))));
 
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
-                new CreatePerspectiveDefinitionMutation(personTypeId, "sibling", "the siblings of this person", 0, null),
                 new CreatePerspectiveDefinitionMutation(personTypeId, "sibling", "the siblings of this person", 0, null)))));
     }
 

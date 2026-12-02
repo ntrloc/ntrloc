@@ -6,8 +6,8 @@ import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
@@ -65,7 +65,7 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         return userStore.createUser("User", "rc-" + UUID.randomUUID() + "@example.com", false).id();
     }
 
-    private Role viewer(UUID category, List<PropertyCover> properties) {
+    private Role viewer(UUID category, List<RoleProperty> properties) {
         return roleService.createRole(new Role(null, fixture.productTypeId(), "Viewer " + UUID.randomUUID(), null, Kind.VIEWER, false,
                 Set.of(category), properties, List.of(), Set.of(), Set.of()));
     }
@@ -73,7 +73,7 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aViewer_readsItsCategoriesAndProperties_andWritesNothing() {
         UUID category = category(fixture.productTypeId());
-        Role role = viewer(category, List.of(PropertyCover.property(fixture.namePropertyId())));
+        Role role = viewer(category, List.of(RoleProperty.property(fixture.namePropertyId())));
         UUID user = createUser();
 
         roleService.assign(role.id(), "USER", user);
@@ -88,9 +88,9 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
     void anEditor_readsAndWrites_deletesIfItMay_andAddsLinksAsItSays() {
         UUID category = category(fixture.productTypeId());
         Role role = roleService.createRole(new Role(null, fixture.productTypeId(), "Editor " + UUID.randomUUID(), null, Kind.EDITOR, true,
-                Set.of(category), List.of(PropertyCover.property(fixture.namePropertyId())),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, true, false, Set.of(),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())), List.of())),
+                Set.of(category), List.of(RoleProperty.property(fixture.namePropertyId())),
+                List.of(new RoleLink(fixture.productPerspectiveId(), true, true, false, Set.of(),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())), List.of())),
                 Set.of(), Set.of()));
         UUID user = createUser();
 
@@ -110,8 +110,8 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         UUID category = category(fixture.productTypeId());
         Role role = roleService.createRole(new Role(null, fixture.productTypeId(), "Editor " + UUID.randomUUID(), null, Kind.EDITOR,
                 false, Set.of(category), List.of(),
-                List.of(new LinkCover(fixture.productPerspectiveId(), true, false, false, Set.of(), List.of(),
-                        List.of(PropertyCover.property(fixture.rolePropertyId())))),
+                List.of(new RoleLink(fixture.productPerspectiveId(), true, false, false, Set.of(), List.of(),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())))),
                 Set.of(), Set.of()));
         UUID user = createUser();
 
@@ -125,7 +125,7 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aCreator_compilesToNoCategoryGrants() {
         Role role = roleService.createRole(new Role(null, fixture.productTypeId(), "Creator " + UUID.randomUUID(), null, Kind.CREATOR,
-                false, Set.of(), List.of(PropertyCover.property(fixture.namePropertyId())), List.of(), Set.of(), Set.of()));
+                false, Set.of(), List.of(RoleProperty.property(fixture.namePropertyId())), List.of(), Set.of(), Set.of()));
         UUID user = createUser();
 
         roleService.assign(role.id(), "USER", user);
@@ -187,10 +187,10 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         assertThat(roleService.getAssignments(role.id())).isEmpty();
     }
 
-    // A role covering a property group covers what's added to the group later: applying the schema change
+    // A role including a property group includes what's added to the group later: applying the schema change
     // compiles every role again.
     @Test
-    void aPropertyGroup_coversPropertiesAddedToItLater() {
+    void aPropertyGroup_includesPropertiesAddedToItLater() {
         String name = "RoleCompilationType" + UUID.randomUUID().toString().replace("-", "");
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(), null, false, null, List.of(),
                 List.of(new CreatePropertyGroupDefinitionMutation("trade", "d",
@@ -200,7 +200,7 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         UUID groupId = type.groups().getFirst().id();
         UUID category = category(type.id());
         Role role = roleService.createRole(new Role(null, type.id(), "Trade viewer", null, Kind.VIEWER, false, Set.of(category),
-                List.of(PropertyCover.group(groupId)), List.of(), Set.of(), Set.of()));
+                List.of(RoleProperty.group(groupId)), List.of(), Set.of(), Set.of()));
         UUID user = createUser();
         roleService.assign(role.id(), "USER", user);
         assertThat(grants.getPropertyReadGrantsByCategory(user, Set.of()).get(category)).hasSize(1);

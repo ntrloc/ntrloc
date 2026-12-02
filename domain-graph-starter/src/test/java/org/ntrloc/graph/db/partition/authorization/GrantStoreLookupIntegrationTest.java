@@ -67,7 +67,7 @@ class GrantStoreLookupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void propertyAndLinkListReads_areScopedToWhatTheRoleCovers() {
+    void propertyAndLinkListReads_areScopedToWhatTheRoleIncludes() {
         UUID category = category();
         UUID user = user();
 

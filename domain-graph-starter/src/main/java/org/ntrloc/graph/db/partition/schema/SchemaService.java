@@ -3,7 +3,6 @@ package org.ntrloc.graph.db.partition.schema;
 import com.hazelcast.topic.ITopic;
 import org.ntrloc.graph.cluster.ClusterService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ReplaceControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -13,13 +12,10 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyG
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
-import org.ntrloc.graph.db.partition.schema.definition.view.calculated.SchemaView;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.events.ClusterEventBroadcaster;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,7 +55,6 @@ public class SchemaService {
 
     private final ControlledListService controlledListService;
     private final SchemaAdminViewBuilder adminViewBuilder;
-    private final SchemaCalculatedViewBuilder calculatedViewBuilder;
     private final ItemMutationApplier itemMutationApplier;
     private final TraitMutationApplier traitMutationApplier;
     private final PropertyMutationApplier propertyMutationApplier;
@@ -77,14 +72,12 @@ public class SchemaService {
 
     // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
     // message-listener thread (a remote node's change arriving) as well as on whatever thread
-    // called applyMutations() -- readers of getAdminSchema()/getSchema() need to see a completed
-    // rebuild from either thread promptly, not just eventually. AdminSchemaView/SchemaView are
-    // themselves immutable records, so this is safe publication of the reference either way.
+    // called applyMutations() -- readers of getAdminSchema() need to see a completed
+    // rebuild from either thread promptly, not just eventually. AdminSchemaView is
+    // itself an immutable record, so this is safe publication of the reference either way.
     private final AtomicReference<AdminSchemaView> cachedAdminSchema = new AtomicReference<>();
-    private final AtomicReference<SchemaView> cachedSchema = new AtomicReference<>();
 
     public SchemaService(ControlledListService controlledListService, SchemaAdminViewBuilder adminViewBuilder,
-                          SchemaCalculatedViewBuilder calculatedViewBuilder,
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
@@ -93,7 +86,6 @@ public class SchemaService {
                           ApplicationEventPublisher events) {
         this.controlledListService = controlledListService;
         this.adminViewBuilder = adminViewBuilder;
-        this.calculatedViewBuilder = calculatedViewBuilder;
         this.itemMutationApplier = itemMutationApplier;
         this.traitMutationApplier = traitMutationApplier;
         this.propertyMutationApplier = propertyMutationApplier;
@@ -118,7 +110,6 @@ public class SchemaService {
 
     private void rebuildCache() {
         cachedAdminSchema.set(adminViewBuilder.buildAdminSchema());
-        cachedSchema.set(calculatedViewBuilder.buildSchema());
     }
 
     // Returns one ControlledListMutationResult per controlled list the batch created: the caller's
@@ -175,27 +166,6 @@ public class SchemaService {
 
     public AdminSchemaView getAdminSchema() {
         return cachedAdminSchema.get();
-    }
-
-    // Top-level component, independently reachable (SchemaController) -- demands a real principal
-    // via @PreAuthorize, same as EntityReadService/EntityWriteService/MutationRequestProcessor (see
-    // docs/ntrloc-principal-enforcement-plan.md, Part C).
-    @PreAuthorize("#principal != null")
-    public SchemaView getSchema(NtrlocPrincipal principal) {
-        return getSchema(accessService.getUserGrants(principal));
-    }
-
-    /** The schema as the user these grants are for sees it: only the item types they may read. */
-    @PreAuthorize("#grants != null")
-    public SchemaView getSchema(UserGrantsView grants) {
-        SchemaView schema = cachedSchema.get();
-        if (grants.isAdmin()) {
-            return schema;
-        }
-        var visibleItems = schema.items().stream()
-                .filter(item -> grants.mayReadItemType(item.id()))
-                .toList();
-        return new SchemaView(visibleItems, schema.traits());
     }
 
     // A state machine name is mutable, so callers translate it to the machine's stable id here and

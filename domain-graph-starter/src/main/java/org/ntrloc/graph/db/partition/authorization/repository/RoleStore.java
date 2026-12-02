@@ -1,8 +1,8 @@
 package org.ntrloc.graph.db.partition.authorization.repository;
 
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Assignment;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -127,10 +127,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
             jdbcClient.sql("INSERT INTO authorization_role_category (role_id, category_id) VALUES (:roleId, :categoryId)")
                     .param(ROLE_ID, roleId).param("categoryId", category).update();
         }
-        for (PropertyCover property : role.properties()) {
+        for (RoleProperty property : role.properties()) {
             insertProperty(roleId, null, false, property);
         }
-        for (LinkCover link : role.links()) {
+        for (RoleLink link : role.links()) {
             UUID linkId = jdbcClient.sql("""
                     INSERT INTO authorization_role_link (role_id, perspective_id, can_add, can_edit, can_remove)
                     VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
@@ -142,10 +142,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 jdbcClient.sql("INSERT INTO authorization_role_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
                         .param("linkId", linkId).param("categoryId", category).update();
             }
-            for (PropertyCover property : link.properties()) {
+            for (RoleProperty property : link.properties()) {
                 insertProperty(null, linkId, false, property);
             }
-            for (PropertyCover property : link.addProperties()) {
+            for (RoleProperty property : link.addProperties()) {
                 insertProperty(null, linkId, true, property);
             }
         }
@@ -159,7 +159,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         }
     }
 
-    private void insertProperty(UUID roleId, UUID roleLinkId, boolean onAdd, PropertyCover property) {
+    private void insertProperty(UUID roleId, UUID roleLinkId, boolean onAdd, RoleProperty property) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO authorization_role_property (role_id, role_link_id, on_add, property_id, property_group_id, prefill)
                 VALUES (:roleId, :roleLinkId, :onAdd, :propertyId, :propertyGroupId, CAST(:prefill AS jsonb)) RETURNING id
@@ -267,19 +267,19 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 rs -> allowedValues.computeIfAbsent(rs.getObject("role_property_id", UUID.class), _ -> new HashSet<>())
                         .add(rs.getString("value")));
 
-        Map<UUID, List<PropertyCover>> propertiesByRole = new HashMap<>();
-        Map<UUID, List<PropertyCover>> propertiesByLink = new HashMap<>();
-        Map<UUID, List<PropertyCover>> addPropertiesByLink = new HashMap<>();
+        Map<UUID, List<RoleProperty>> propertiesByRole = new HashMap<>();
+        Map<UUID, List<RoleProperty>> propertiesByLink = new HashMap<>();
+        Map<UUID, List<RoleProperty>> addPropertiesByLink = new HashMap<>();
         for (PropertyRow row : properties) {
-            PropertyCover cover = new PropertyCover(row.propertyId(), row.propertyGroupId(),
+            RoleProperty roleProperty = new RoleProperty(row.propertyId(), row.propertyGroupId(),
                     allowedValues.getOrDefault(row.id(), Set.of()), row.prefill());
-            if (row.roleId() != null) propertiesByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(cover);
-            else (row.onAdd() ? addPropertiesByLink : propertiesByLink).computeIfAbsent(row.roleLinkId(), _ -> new ArrayList<>()).add(cover);
+            if (row.roleId() != null) propertiesByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(roleProperty);
+            else (row.onAdd() ? addPropertiesByLink : propertiesByLink).computeIfAbsent(row.roleLinkId(), _ -> new ArrayList<>()).add(roleProperty);
         }
 
-        Map<UUID, List<LinkCover>> linksByRole = new HashMap<>();
+        Map<UUID, List<RoleLink>> linksByRole = new HashMap<>();
         for (LinkRow row : links) {
-            linksByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(new LinkCover(row.perspectiveId(), row.canAdd(),
+            linksByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(new RoleLink(row.perspectiveId(), row.canAdd(),
                     row.canEdit(), row.canRemove(), farCategories.getOrDefault(row.id(), Set.of()),
                     propertiesByLink.getOrDefault(row.id(), List.of()), addPropertiesByLink.getOrDefault(row.id(), List.of())));
         }

@@ -4,8 +4,8 @@ import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -56,8 +56,8 @@ public class TestRoles {
         private final UUID itemTypeId;
         private final Kind kind;
         private final Set<UUID> categories = new LinkedHashSet<>();
-        private final List<PropertyCover> properties = new ArrayList<>();
-        private final List<LinkCover> links = new ArrayList<>();
+        private final List<RoleProperty> properties = new ArrayList<>();
+        private final List<RoleLink> links = new ArrayList<>();
         private final Set<UUID> transitions = new LinkedHashSet<>();
         private final Set<UUID> starts = new LinkedHashSet<>();
         private boolean deletes;
@@ -73,28 +73,28 @@ public class TestRoles {
         }
 
         public Builder properties(UUID... propertyIds) {
-            for (UUID id : propertyIds) properties.add(PropertyCover.property(id));
+            for (UUID id : propertyIds) properties.add(RoleProperty.property(id));
             return this;
         }
 
         public Builder propertyGroup(UUID groupId) {
-            properties.add(PropertyCover.group(groupId));
+            properties.add(RoleProperty.group(groupId));
             return this;
         }
 
         public Builder allowedValues(UUID propertyId, String... values) {
-            properties.add(new PropertyCover(propertyId, null, Set.of(values), null));
+            properties.add(new RoleProperty(propertyId, null, Set.of(values), null));
             return this;
         }
 
         public Builder prefill(UUID propertyId, String json) {
-            properties.add(new PropertyCover(propertyId, null, Set.of(), json));
+            properties.add(new RoleProperty(propertyId, null, Set.of(), json));
             return this;
         }
 
         /**
          * A link list: read for a viewer; for a creator, permitted; for an editor, also add and/or remove, and the
-         * link properties both set when adding (if it adds) and changed on existing links. {@link #link(LinkCover)}
+         * link properties both set when adding (if it adds) and changed on existing links. {@link #link(RoleLink)}
          * grants an editor's adding and editing separately.
          */
         public Builder link(UUID perspectiveId, boolean canAdd, boolean canRemove, UUID... linkPropertyIds) {
@@ -102,14 +102,14 @@ public class TestRoles {
         }
 
         public Builder link(UUID perspectiveId, boolean canAdd, boolean canRemove, Set<UUID> farCategories, UUID... linkPropertyIds) {
-            List<PropertyCover> linkProperties = new ArrayList<>();
-            for (UUID id : linkPropertyIds) linkProperties.add(PropertyCover.property(id));
-            if (kind != Kind.EDITOR) return link(LinkCover.covering(perspectiveId, farCategories, linkProperties));
-            return link(new LinkCover(perspectiveId, canAdd, !linkProperties.isEmpty(), canRemove, farCategories, linkProperties,
+            List<RoleProperty> linkProperties = new ArrayList<>();
+            for (UUID id : linkPropertyIds) linkProperties.add(RoleProperty.property(id));
+            if (kind != Kind.EDITOR) return link(RoleLink.of(perspectiveId, farCategories, linkProperties));
+            return link(new RoleLink(perspectiveId, canAdd, !linkProperties.isEmpty(), canRemove, farCategories, linkProperties,
                     canAdd ? linkProperties : List.of()));
         }
 
-        public Builder link(LinkCover link) {
+        public Builder link(RoleLink link) {
             links.add(link);
             return this;
         }

@@ -19,10 +19,10 @@ import java.util.UUID;
 
 /**
  * Turns a role and its holders into grants (docs/ntrloc-roles-plan.md A.3): one per (category, holder),
- * groups staying groups. A viewer reads what it covers; an editor reads and writes it, adds and removes
+ * groups staying groups. A viewer reads what it includes; an editor reads and writes it, adds and removes
  * links as it says, writes the link properties it edits, deletes if it may, and executes its transitions. A
  * creator compiles to nothing here: a new item has no categories, so creates are checked against the role
- * itself (B.2). Property groups are expanded to the properties in them now, so a role covering a group must
+ * itself (B.2). Property groups are expanded to the properties in them now, so a role including a group must
  * be compiled again when the group changes.
  */
 @Component
@@ -35,7 +35,7 @@ public class RoleCompiler {
         if (type == null) return List.of();
 
         Map<UUID, ReadWrite> properties = new HashMap<>();
-        for (UUID propertyId : RoleCoverage.leaves(role.properties(), type.properties(), type.groups())) {
+        for (UUID propertyId : RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups())) {
             properties.put(propertyId, new ReadWrite(true, editor));
         }
         Map<UUID, LinkListAccess> linkLists = new HashMap<>();
@@ -44,15 +44,15 @@ public class RoleCompiler {
         schema.links().forEach(l -> links.put(l.id(), l));
         Map<UUID, UUID> linkTypeOfPerspective = new HashMap<>();
         if (type.links() != null) type.links().values().forEach(list -> list.forEach(p -> linkTypeOfPerspective.put(p.id(), p.linkId())));
-        for (Role.LinkCover link : role.links()) {
+        for (Role.RoleLink link : role.links()) {
             linkLists.put(link.perspectiveId(), new LinkListAccess(editor && link.canAdd(), true, editor && link.canRemove()));
             AdminLinkView linkType = links.get(linkTypeOfPerspective.get(link.perspectiveId()));
             if (linkType == null) continue;
             // An editor writes the properties it edits; those it only sets when adding a link, it reads.
-            for (UUID propertyId : RoleCoverage.leaves(link.addProperties(), linkType.properties(), linkType.groups())) {
+            for (UUID propertyId : RolePropertyLeaves.leaves(link.addProperties(), linkType.properties(), linkType.groups())) {
                 linkProperties.merge(propertyId, new ReadWrite(true, false), ReadWrite::or);
             }
-            for (UUID propertyId : RoleCoverage.leaves(link.properties(), linkType.properties(), linkType.groups())) {
+            for (UUID propertyId : RolePropertyLeaves.leaves(link.properties(), linkType.properties(), linkType.groups())) {
                 linkProperties.merge(propertyId, new ReadWrite(true, editor && link.canEdit()), ReadWrite::or);
             }
         }

@@ -87,6 +87,11 @@ class ItemPanePage {
         return text(pane.findElement(By.cssSelector("tab-view-panel")));
     }
 
+    /** The Categories tab's list of the item's categories (or that it has none), without its actions. */
+    String categories() {
+        return text(pane.findElement(By.cssSelector(".item-pane-category-list")));
+    }
+
     /** The States tab's rows, state machine name to current state, in order. */
     Map<String, String> states() {
         Map<String, String> states = new LinkedHashMap<>();

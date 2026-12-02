@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // -- the mode-1 existence gate is covered by InstanceReadFilteringIntegrationTest.
 //
 // Link grants are anchored to the *source* item's own category (categories only ever apply to items,
-// never links), so every link-related test below covers the link list in a role on the product.
+// never links), so every link-related test below includes the link list in a role on the product.
 class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -387,7 +387,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id());
         contributorReadable(contributorId, principal);
-        // Deliberately not covering the link property "role".
+        // Deliberately not including the link property "role".
 
         var result = entityReadService.project(
                 new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
@@ -463,7 +463,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     // Distinct from the per-item property:read filtering above -- a collection query has no single
     // item in play yet, so this asks the coarser "could this principal ever read this property via
     // *any* category they hold at all," independent of which item. Where a test gives its user no other
-    // role, it makes the type visible (typeVisibleTo) and covers no property, so it isolates this check.
+    // role, it makes the type visible (typeVisibleTo) and includes no property, so it isolates this check.
 
     @Test
     void collectionProjection_sortingOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {

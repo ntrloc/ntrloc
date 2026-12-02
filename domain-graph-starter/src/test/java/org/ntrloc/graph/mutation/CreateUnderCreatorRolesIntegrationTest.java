@@ -175,7 +175,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void optionalProperties_mustBeCovered_andWithinTheAllowedValues() {
+    void optionalProperties_mustBeIncluded_andWithinTheAllowedValues() {
         coverAuthors().properties(title).allowedValues(medium, "PRINT").grantToUser(author.id());
 
         assertThat(createCover(Map.of("title", "T", "medium", "PRINT"), tradeProduct, Map.of("active", "yes")).items()).hasSize(1);
@@ -193,7 +193,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anOptionalLinkProperty_mustBeCovered() {
+    void anOptionalLinkProperty_mustBeIncluded() {
         coverAuthors().grantToUser(author.id());
 
         refused(() -> createCover(Map.of(), tradeProduct, Map.of("active", "yes", "remark", "r")), "'product' link property 'remark'");

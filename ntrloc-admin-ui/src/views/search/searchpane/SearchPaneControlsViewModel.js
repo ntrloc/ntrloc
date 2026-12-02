@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useSchemaStatus } from '../../../global/model/SchemaCache'
-import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
+import { useUserSchemaStatus } from '../../../global/model/UserSchemaCache'
+import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { useDelayedLoading } from '../../../global/viewmodel/useDelayedLoading'
 import { ALL_PROPERTIES_KEY, buildPropertyTree } from './propertyTree'
 
@@ -38,8 +38,9 @@ function sortArrow(sortDirection) {
 }
 
 export function useSearchPaneControlsViewModel() {
-  const schemaStatus = useSchemaStatus()
-  const { getConcreteItemTypes, getProjectableProperties, getSortableFields } = useItemTypeModel()
+  // The user schema: what the user (or the one acted for) can search, and see of each type.
+  const schemaStatus = useUserSchemaStatus()
+  const { getConcreteItemTypes, getProjectableProperties, getSortableFields } = useUserSchemaModel()
   const [selectedItemTypeId, setSelectedItemTypeId] = useState('')
   const [selectedPropertyKeys, setSelectedPropertyKeys] = useState(() => new Set([ALL_PROPERTIES_KEY]))
   const [sortField, setSortField] = useState('')
@@ -61,8 +62,9 @@ export function useSearchPaneControlsViewModel() {
   // Defaults to the first item type once the schema becomes ready, without clobbering a
   // user-made selection on a later re-render (itemTypes is a fresh array each render, so this
   // guards on selectedItemTypeId rather than itemTypes identity).
+  // Also when the selected type is gone -- e.g. the user acted for can't see it.
   useEffect(() => {
-    if (!selectedItemTypeId && itemTypes.length > 0) {
+    if (itemTypes.length > 0 && !itemTypes.some((t) => t.id === selectedItemTypeId)) {
       setSelectedItemTypeId(itemTypes[0].id)
     }
   }, [itemTypes, selectedItemTypeId])

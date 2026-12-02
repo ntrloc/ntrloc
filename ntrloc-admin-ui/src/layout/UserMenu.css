@@ -1,0 +1,59 @@
+user-menu {
+  display: inline-block;
+}
+
+/* While impersonating, the trigger carries the primary colour, so it reads at a glance. */
+user-menu[data-impersonating] .popover-button-trigger {
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+}
+
+.user-menu-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-menu-email {
+  color: var(--text);
+}
+
+.user-menu-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+user-menu-options {
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+}
+
+user-menu-actions {
+  display: flex;
+  padding: 6px 8px;
+}
+
+.user-menu-heading {
+  margin: 0;
+  padding: 8px 12px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.user-menu-note {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 13px;
+}

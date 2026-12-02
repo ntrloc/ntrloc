@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Links between existing items, changed from either side (docs/ntrloc-roles-plan.md B.4; notes §40.3, the
-// Contributor/Product example): one editor role on either end's type, over that end's categories, covering
+// Contributor/Product example): one editor role on either end's type, over that end's categories, including
 // that end's link list -- with the other end readable and in the role's far categories, where it names any.
 class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
 
@@ -179,7 +179,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aLinkProperty_mustBeCoveredByTheRoleThatMakesTheChange() {
+    void aLinkProperty_mustBeIncludedInTheRoleThatMakesTheChange() {
         roles.editor(contributorTypeId).categories(authors).link(contributorProducts, true, false).grantToUser(user.id());
         roles.editor(productTypeId).categories(trade).link(productContributors, false, false, role).grantToUser(user.id());
         seesContributors();
@@ -194,8 +194,8 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
     // An editor may set a link property when adding a link without being able to change it afterwards...
     @Test
     void settingALinkPropertyWhenAdding_doesntAllowChangingItLater() {
-        roles.editor(contributorTypeId).categories(authors).link(new LinkCover(contributorProducts, true, false, false, Set.of(),
-                List.of(), List.of(PropertyCover.property(role)))).grantToUser(user.id());
+        roles.editor(contributorTypeId).categories(authors).link(new RoleLink(contributorProducts, true, false, false, Set.of(),
+                List.of(), List.of(RoleProperty.property(role)))).grantToUser(user.id());
         seesProducts(trade);
 
         UUID linkId = as(user, link(tradeBook, Map.of("role", "author"))).links().getFirst().linkId();
@@ -205,18 +205,18 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
     // ...and change it on existing links without being able to add any.
     @Test
     void changingALinkProperty_doesntAllowAddingLinks() {
-        roles.editor(contributorTypeId).categories(authors).link(new LinkCover(contributorProducts, false, true, false, Set.of(),
-                List.of(PropertyCover.property(role)), List.of())).grantToUser(user.id());
+        roles.editor(contributorTypeId).categories(authors).link(new RoleLink(contributorProducts, false, true, false, Set.of(),
+                List.of(RoleProperty.property(role)), List.of())).grantToUser(user.id());
         seesProducts(trade);
 
         refused(link(tradeBook, Map.of()), "this role doesn't add these links");
         assertThat(as(user, new LinkUpdateMutation(linkedByAdmin(tradeBook), Map.of("role", "editor"))).links()).hasSize(1);
     }
 
-    // The Collection/Photograph case (notes §35.3): if only one side's roles cover the link list, the other
+    // The Collection/Photograph case (notes §35.3): if only one side's roles include the link list, the other
     // side can't change membership, however much else it may edit.
     @Test
-    void withoutARoleCoveringEitherLinkList_nothingChanges() {
+    void withoutARoleIncludingEitherLinkList_nothingChanges() {
         roles.editor(productTypeId).categories(trade).grantToUser(user.id());
         roles.editor(contributorTypeId).categories(authors).grantToUser(user.id());
 

@@ -2,8 +2,8 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.LinkCover;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.PropertyCover;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -31,7 +31,7 @@ import java.util.function.Predicate;
  *
  * <ul>
  *   <li>Required properties, required links and required link properties are implied by the schema; optional
- *       ones must be covered by the role (directly or through a property group).</li>
+ *       ones must be included in the role (directly or through a property group).</li>
  *   <li>A controlled-list value must be among the role's allowed values, where it names any.</li>
  *   <li>A link must be to an item carrying one of the role's far categories, where it names any, and the
  *       principal must be able to read that item.</li>
@@ -73,8 +73,8 @@ public class RoleChecks {
 
     /**
      * An edit of an existing item's properties (leaf property id -> new value; null clears it): one editor role
-     * whose categories include one of the item's must cover every property changed, each value within its
-     * allowed values. Unlike a create, nothing is implied: required properties too must be covered to be edited.
+     * whose categories include one of the item's must include every property changed, each value within its
+     * allowed values. Unlike a create, nothing is implied: required properties too must be included to be edited.
      */
     public Outcome checkItemEdit(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Set<UUID> itemCategoryIds, Map<UUID, Object> changes) {
         if (changes.isEmpty()) return Outcome.allow();
@@ -83,12 +83,12 @@ public class RoleChecks {
         if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that edits this item"));
         AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
         if (type == null) return new Outcome(false, List.of("no such item type"));
-        Map<UUID, AdminPropertyDefinitionView> typeProperties = RoleCoverage.allLeaves(type.properties(), type.groups());
+        Map<UUID, AdminPropertyDefinitionView> typeProperties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
 
         List<String> closest = null;
         for (Role role : roles) {
             List<String> reasons = new ArrayList<>();
-            checkProperties(role.properties(), changes, typeProperties, RoleCoverage.leaves(role.properties(), type.properties(), type.groups()),
+            checkProperties(role.properties(), changes, typeProperties, RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()),
                     "", false, reasons);
             if (reasons.isEmpty()) return Outcome.allow();
             if (closest == null || reasons.size() < closest.size()) closest = reasons;
@@ -104,9 +104,9 @@ public class RoleChecks {
 
     /**
      * A change to a link between existing items (docs/ntrloc-roles-plan.md B.4), allowed from either side: one
-     * editor role on an end's type, over that end's categories, covering that end's link list -- adding,
+     * editor role on an end's type, over that end's categories, including that end's link list -- adding,
      * editing or removing as asked, the other end in its far categories where it names any and readable by the
-     * principal, and every link property set covered and within its allowed values: by the properties it sets
+     * principal, and every link property set included and within its allowed values: by the properties it sets
      * when adding (required ones implied) for an add, by those it edits for an edit.
      */
     public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId,
@@ -120,22 +120,22 @@ public class RoleChecks {
             LinkEnd far = ends[1];
             for (Role role : heldRoles(userId, groupIds, mine.itemTypeId(), Kind.EDITOR)) {
                 if (role.categoryIds().stream().noneMatch(mine.categoryIds()::contains)) continue;
-                LinkCover cover = role.links().stream().filter(l -> l.perspectiveId().equals(mine.perspectiveId())).findFirst().orElse(null);
-                if (cover == null) continue;
+                RoleLink roleLink = role.links().stream().filter(l -> l.perspectiveId().equals(mine.perspectiveId())).findFirst().orElse(null);
+                if (roleLink == null) continue;
                 considered.add(role);
                 List<String> reasons = new ArrayList<>();
-                if (change == LinkChange.ADD && !cover.canAdd()) reasons.add("this role doesn't add these links");
-                if (change == LinkChange.UPDATE && !cover.canEdit()) reasons.add("this role doesn't edit these links");
-                if (change == LinkChange.REMOVE && !cover.canRemove()) reasons.add("this role doesn't remove these links");
-                if (!cover.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(cover.farCategoryIds()::contains)) {
+                if (change == LinkChange.ADD && !roleLink.canAdd()) reasons.add("this role doesn't add these links");
+                if (change == LinkChange.UPDATE && !roleLink.canEdit()) reasons.add("this role doesn't edit these links");
+                if (change == LinkChange.REMOVE && !roleLink.canRemove()) reasons.add("this role doesn't remove these links");
+                if (!roleLink.farCategoryIds().isEmpty() && far.categoryIds().stream().noneMatch(roleLink.farCategoryIds()::contains)) {
                     reasons.add("the item at the other end isn't in a category this role links to");
                 }
                 if (!readable.test(far.itemId())) reasons.add("you can't see the item at the other end");
                 if (linkType != null) {
                     boolean adding = change == LinkChange.ADD;
-                    List<PropertyCover> covers = adding ? cover.addProperties() : cover.properties();
-                    checkProperties(covers, properties, RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
-                            RoleCoverage.leaves(covers, linkType.properties(), linkType.groups()), "link ",
+                    List<RoleProperty> roleProperties = adding ? roleLink.addProperties() : roleLink.properties();
+                    checkProperties(roleProperties, properties, RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                            RolePropertyLeaves.leaves(roleProperties, linkType.properties(), linkType.groups()), "link ",
                             adding, reasons); // a link added carries its required properties, implied
                 }
                 if (reasons.isEmpty()) return Outcome.allow();
@@ -180,61 +180,61 @@ public class RoleChecks {
 
     private List<String> reasons(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema, FarItems farItems) {
         List<String> reasons = new ArrayList<>();
-        Map<UUID, AdminPropertyDefinitionView> typeProperties = RoleCoverage.allLeaves(type.properties(), type.groups());
+        Map<UUID, AdminPropertyDefinitionView> typeProperties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
         checkProperties(role.properties(), proposal.properties(), typeProperties,
-                RoleCoverage.leaves(role.properties(), type.properties(), type.groups()), "", true, reasons);
+                RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()), "", true, reasons);
 
         Map<UUID, AdminItemLinkPerspectiveView> perspectives = new HashMap<>();
         if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectives.put(p.id(), p)));
         Map<UUID, String> perspectiveNames = new HashMap<>();
         if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectiveNames.put(p.id(), name)));
-        Map<UUID, LinkCover> covered = new HashMap<>();
-        role.links().forEach(l -> covered.put(l.perspectiveId(), l));
+        Map<UUID, RoleLink> linksByPerspective = new HashMap<>();
+        role.links().forEach(l -> linksByPerspective.put(l.perspectiveId(), l));
         Map<UUID, AdminLinkView> linkTypes = new HashMap<>();
         schema.links().forEach(l -> linkTypes.put(l.id(), l));
 
         for (ProposedLink link : proposal.links()) {
             AdminItemLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
             String name = perspectiveNames.getOrDefault(link.perspectiveId(), "a link");
-            LinkCover cover = covered.get(link.perspectiveId());
+            RoleLink roleLink = linksByPerspective.get(link.perspectiveId());
             boolean required = perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
-            if (cover == null && !required) {
+            if (roleLink == null && !required) {
                 reasons.add("links through '" + name + "' aren't permitted when creating");
                 continue;
             }
             if (!link.farItemIsNew() && !farItems.readable(link.farItemId())) {
                 reasons.add("you can't see the item linked through '" + name + "'");
             }
-            if (cover != null && !cover.farCategoryIds().isEmpty()) {
+            if (roleLink != null && !roleLink.farCategoryIds().isEmpty()) {
                 if (link.farItemIsNew()) {
                     reasons.add("the item linked through '" + name + "' is new, so its categories aren't known yet");
-                } else if (farItems.categoryIds(link.farItemId()).stream().noneMatch(cover.farCategoryIds()::contains)) {
+                } else if (farItems.categoryIds(link.farItemId()).stream().noneMatch(roleLink.farCategoryIds()::contains)) {
                     reasons.add("the item linked through '" + name + "' isn't in a category this role links to");
                 }
             }
             AdminLinkView linkType = linkTypes.get(link.linkTypeId());
             if (linkType != null) {
-                List<PropertyCover> linkCovers = cover == null ? List.of() : cover.properties();
-                checkProperties(linkCovers, link.properties(), RoleCoverage.allLeaves(linkType.properties(), linkType.groups()),
-                        RoleCoverage.leaves(linkCovers, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
+                List<RoleProperty> linkProperties = roleLink == null ? List.of() : roleLink.properties();
+                checkProperties(linkProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                        RolePropertyLeaves.leaves(linkProperties, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
             }
         }
         return reasons;
     }
 
-    // Each value set must be covered (or, when creating, required -- the schema implies those); a
+    // Each value set must be included (or, when creating, required -- the schema implies those); a
     // controlled-list value must be allowed where the role names allowed values for that property.
-    private static void checkProperties(List<PropertyCover> covers, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
-                                        Set<UUID> coveredLeaves, String prefix, boolean creating, List<String> reasons) {
+    private static void checkProperties(List<RoleProperty> roleProperties, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
+                                        Set<UUID> includedLeaves, String prefix, boolean creating, List<String> reasons) {
         Map<UUID, Set<String>> allowed = new HashMap<>();
-        for (PropertyCover cover : covers) {
-            if (cover.propertyId() != null && !cover.allowedValues().isEmpty()) allowed.put(cover.propertyId(), cover.allowedValues());
+        for (RoleProperty roleProperty : roleProperties) {
+            if (roleProperty.propertyId() != null && !roleProperty.allowedValues().isEmpty()) allowed.put(roleProperty.propertyId(), roleProperty.allowedValues());
         }
         values.forEach((propertyId, value) -> {
             AdminPropertyDefinitionView property = properties.get(propertyId);
             if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
             boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
-            if (!implied && !coveredLeaves.contains(propertyId)) {
+            if (!implied && !includedLeaves.contains(propertyId)) {
                 reasons.add(prefix + "property '" + property.name() + (creating ? "' can't be set when creating" : "' can't be changed"));
                 return;
             }

@@ -3,11 +3,13 @@ package org.ntrloc.graph.mutation;
 import org.ntrloc.graph.db.EntityWriteService;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
+import org.springframework.lang.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,11 +31,12 @@ public class MutationController {
     }
 
     @PostMapping
-    ResponseEntity<?> mutate(@RequestBody MutationRequest request, Authentication authentication) {
+    ResponseEntity<?> mutate(@RequestBody MutationRequest request, Authentication authentication, @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
         try {
             // Never returns null (throws 401 instead), which entityWriteService.mutate() demands via
             // @PreAuthorize (see docs/ntrloc-principal-enforcement-plan.md, Part C).
-            NtrlocPrincipal principal = principalResolver.resolve(authentication);
+            // An admin's On-Behalf-Of request runs as that user, recorded as impersonated by the admin.
+            NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
             return ResponseEntity.ok(entityWriteService.mutate(request, principal));
         } catch (MutationValidationException e) {
             return ResponseEntity.badRequest().body(new MutationErrorResponse(e.errors()));

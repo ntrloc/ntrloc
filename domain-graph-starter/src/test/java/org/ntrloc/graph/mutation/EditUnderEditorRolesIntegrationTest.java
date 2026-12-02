@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Edits checked against editor roles (docs/ntrloc-roles-plan.md B.3): one editor role over one of the item's
-// categories must cover the whole edit, each value within its allowed values -- roles aren't combined.
+// categories must include the whole edit, each value within its allowed values -- roles aren't combined.
 class EditUnderEditorRolesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -103,7 +103,7 @@ class EditUnderEditorRolesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anEditTheRoleCovers_isMade_andOneItDoesnt_isRefused() {
+    void anEditTheRoleIncludes_isMade_andOneItDoesnt_isRefused() {
         roles.editor(productTypeId).categories(trade).properties(note).grantToUser(editor.id());
 
         assertThat(edit(Map.of("note", "n")).items()).hasSize(1);
