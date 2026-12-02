@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
-import { buildDraft, buildPropertyDiff, mergeEditableGroups } from '../search/itempane/ItemPaneViewModel'
+import { buildDraft, buildPropertyDiff, mergeEditableGroups, uploadFiles, withoutFiles } from '../search/itempane/ItemPaneViewModel'
 import { fetchItemProjection, sendMutation, validateMutation } from '../search/searchpane/SearchDelegate'
 
 // What's on the Inventory canvas, and the changes waiting to be saved there, all together in one
@@ -222,7 +222,8 @@ export function useInventoryViewModel() {
   }
 
   // Checked again (after a pause) whenever what would be sent changes; an answer to an older request is dropped.
-  const requestKey = pendingCount > 0 ? JSON.stringify(buildRequest()) : null
+  // Chosen files are left out of the check: they have no id until they're uploaded on save.
+  const requestKey = pendingCount > 0 ? JSON.stringify(buildRequest(), withoutFiles) : null
   useEffect(() => {
     const check = ++checks.current
     if (!requestKey) return undefined
@@ -244,6 +245,7 @@ export function useInventoryViewModel() {
     setSaving(true)
     setErrors(null)
     try {
+      for (const item of request.items) item.properties = await uploadFiles(item.properties ?? {})
       const result = await sendMutation(request)
       if (!result.ok) {
         setErrors(result.errors.map((e) => ({ ...e, subject: subjectOf(e.path, newNodes, sentLinks, byId) })))

@@ -39,6 +39,15 @@ export async function deleteItem(itemId) {
   return res.json()
 }
 
+// A file stored as a binary, for a BINARY property to name: resolves to its id.
+export async function uploadBinary(file) {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const res = await fetch('/api/binary/upload', { method: 'POST', credentials: 'same-origin', body })
+  if (!res.ok) throw new Error(`Failed to upload ${file.name} (${res.status})`)
+  return (await res.json()).id
+}
+
 // Several items deleted in one request: all or none.
 export async function deleteItems(itemIds) {
   const res = await fetch('/api/mutation', {

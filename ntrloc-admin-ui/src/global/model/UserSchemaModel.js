@@ -31,8 +31,8 @@ function leaf(p, values = p.values) {
     cardinality: p.cardinality,
     usage: p.required ? 'REQUIRED' : 'OPTIONAL',
     values: values ?? undefined,
-    // A BINARY value is an uploaded blob, which a plain input can't set.
-    editable: p.type !== 'BINARY',
+    // A BINARY value is set by choosing a file, uploaded when the item is saved.
+    editable: true,
   }
 }
 

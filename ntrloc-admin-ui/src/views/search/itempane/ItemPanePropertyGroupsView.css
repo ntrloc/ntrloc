@@ -54,3 +54,10 @@ item-pane-property-groups {
 .item-pane-property-group-leaf.wide {
   grid-column: span 2;
 }
+
+.item-pane-binary-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}

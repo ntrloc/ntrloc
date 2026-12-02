@@ -3,6 +3,7 @@ import { ItemPaneModel } from './ItemPaneModel'
 import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
 import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
+import { uploadBinary } from '../searchpane/SearchDelegate'
 
 // One ItemPaneModel per pane, created once and reused across re-renders -- same convention as
 // useSearchPaneViewModel. itemTypeName/itemId are fixed for the pane's lifetime (an ItemPane always
@@ -143,6 +144,8 @@ function draftValue(leaf) {
     return Array.isArray(value) ? value.join(', ') : ''
   }
   if (leaf.type === 'BOOLEAN') return Boolean(value)
+  // A BINARY's draft is a newly chosen File; null leaves it as it is.
+  if (leaf.type === 'BINARY') return null
   return value ?? ''
 }
 
@@ -158,6 +161,11 @@ export function buildPropertyDiff(editableGroups, draft) {
     for (const leaf of group.leaves) {
       if (!leaf.editable) continue
       const key = leafKey(group.path, leaf.name)
+      // A chosen file goes in as the File itself: uploaded on save, for the id it gets (see uploadFiles).
+      if (leaf.type === 'BINARY') {
+        if (draft[key] instanceof File) setNestedValue(diff, group.path, leaf.name, draft[key])
+        continue
+      }
       const nextValue = toWireValue(leaf, draft[key])
       // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
       // comparing, or every labeled controlled-list field would always look "changed" against
@@ -228,4 +236,20 @@ function setNestedValue(target, path, name, value) {
     node = node[segment]
   }
   node[name] = value
+}
+
+// The diff with each chosen File replaced by the id it's stored under (uploaded now, one by one).
+export async function uploadFiles(diff) {
+  const result = {}
+  for (const [key, value] of Object.entries(diff)) {
+    if (value instanceof File) result[key] = await uploadBinary(value)
+    else if (value && typeof value === 'object' && !Array.isArray(value)) result[key] = await uploadFiles(value)
+    else result[key] = value
+  }
+  return result
+}
+
+// A JSON.stringify replacer leaving chosen Files out: they have no id until they're uploaded.
+export function withoutFiles(_, value) {
+  return value instanceof File ? undefined : value
 }

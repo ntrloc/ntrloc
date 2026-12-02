@@ -9,7 +9,7 @@ import { deleteItems, recalculateCategories, updateItem, validateMutation } from
 import { describe } from '../../inventory/describeRequirement'
 import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
-import { useItemPaneViewModel, buildDraft, buildPropertyDiff } from './ItemPaneViewModel'
+import { useItemPaneViewModel, buildDraft, buildPropertyDiff, uploadFiles, withoutFiles } from './ItemPaneViewModel'
 import './ItemPaneView.css'
 
 function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized, onToggleMaximize }) {
@@ -59,7 +59,8 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   // Checked (after a pause) whenever the edit changes: what saving it would mean for the user's sight of the
   // item (docs/ntrloc-roles-plan.md E.2). An answer to an older edit is dropped.
   const [checked, setChecked] = useState(null)
-  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft)) : null
+  // A chosen file isn't checked (it has no id until it's uploaded), so it's left out here.
+  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft), withoutFiles) : null
   useEffect(() => {
     if (!diffKey || diffKey === '{}') return undefined
     let current = true
@@ -126,7 +127,12 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
     }
     setSaving(true)
     setSaveErrors(null)
-    const result = await updateItem(item.itemId, diff)
+    let result
+    try {
+      result = await updateItem(item.itemId, await uploadFiles(diff))
+    } catch (e) {
+      result = { ok: false, errors: [{ path: '', message: e.message }] }
+    }
     setSaving(false)
     if (result.ok) {
       setEditing(false)
@@ -391,3 +397,4 @@ function deletionPlan(result, item) {
   }
   return { blocked: null, alsoDelete: requirements.map((r) => ({ itemId: r.subject.item, label: label(r) })) }
 }
+
