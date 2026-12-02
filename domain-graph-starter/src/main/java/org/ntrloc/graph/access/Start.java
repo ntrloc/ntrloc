@@ -3,7 +3,7 @@ package org.ntrloc.graph.access;
 import java.util.UUID;
 
 // Exactly one per pipeline -- a pure carrier source (no carrier-in, only out), feeding the first
-// action block(s) with the empty marker set.
+// action block(s) with the empty category set.
 public record Start(UUID id) implements CarrierBlock {
 
     public Start {

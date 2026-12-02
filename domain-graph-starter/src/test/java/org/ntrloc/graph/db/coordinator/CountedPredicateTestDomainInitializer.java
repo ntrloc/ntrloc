@@ -1,6 +1,6 @@
 package org.ntrloc.graph.db.coordinator;
 
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerDecisionPipelineStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// Dedicated fixture for CountedPredicateMarkerDecisionIntegrationTest -- mirrors the real,
-// production Photographer marker-decision pipeline's own shape (self -> photos (each) -> portfolios
+// Dedicated fixture for CountedPredicateCategoryDecisionIntegrationTest -- mirrors the real,
+// production Photographer category-decision pipeline's own shape (self -> photos (each) -> portfolios
 // (each) -> state machine) at a scale small enough to drive deliberately from a test: Photographer
 // -> (photos) -> Photo -> (portfolios) -> Portfolio, with Portfolio carrying the one state machine
 // the CountedPredicate reads. Kept separate from CoordinatorTestDomainInitializer (no link/state
@@ -37,7 +37,7 @@ public class CountedPredicateTestDomainInitializer implements DomainInitializer,
     public static final String PUBLISHED = "Published";
 
     private final SchemaService schemaService;
-    private final MarkerDecisionPipelineStore pipelineStore;
+    private final CategoryDecisionPipelineStore pipelineStore;
 
     private UUID photographerTypeId;
     private UUID photoTypeId;
@@ -49,7 +49,7 @@ public class CountedPredicateTestDomainInitializer implements DomainInitializer,
     private UUID draftStateId;
     private UUID publishedStateId;
 
-    public CountedPredicateTestDomainInitializer(SchemaService schemaService, MarkerDecisionPipelineStore pipelineStore) {
+    public CountedPredicateTestDomainInitializer(SchemaService schemaService, CategoryDecisionPipelineStore pipelineStore) {
         this.schemaService = schemaService;
         this.pipelineStore = pipelineStore;
     }

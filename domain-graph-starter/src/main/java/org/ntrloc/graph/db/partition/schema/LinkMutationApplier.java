@@ -54,6 +54,7 @@ class LinkMutationApplier {
         var perspectives = m.perspectives();
         List<UUID> itemIds = perspectives.stream().map(p -> resolveItemId(p, refIdToEntityId)).toList();
         // Every perspective is checked before any is written, so a failure leaves no half-built link.
+        requireOneOrTwoPerspectives(perspectives, itemIds);
         for (int i = 0; i < perspectives.size(); i++) {
             SchemaMutationValidation.requireKnownItemOrTrait(store, itemIds.get(i));
             SchemaMutationValidation.requirePerspectiveNameAvailable(store, itemIds.get(i), perspectives.get(i).name(), linkId);
@@ -64,6 +65,20 @@ class LinkMutationApplier {
                     perspective.minCardinality(), perspective.maxCardinality());
         }
         eventPublisher.publishEvent(new SchemaChangeEvent.LinkTypeCreated(linkId));
+    }
+
+    // A link has two perspectives, what each side calls it -- or, when both sides call it the same (Product's
+    // relatedProducts), one perspective the two share: a symmetric link. Two perspectives with one name on one
+    // type would be that symmetric link in disguise, with a second perspective nothing could ever use.
+    private static void requireOneOrTwoPerspectives(List<CreatePerspectiveDefinitionMutation> perspectives, List<UUID> itemIds) {
+        if (perspectives.isEmpty() || perspectives.size() > 2) {
+            throw new IllegalArgumentException("A link has two perspectives, or one when it's symmetric; got " + perspectives.size());
+        }
+        if (perspectives.size() == 2 && itemIds.get(0).equals(itemIds.get(1))
+                && perspectives.get(0).name().equals(perspectives.get(1).name())) {
+            throw new IllegalArgumentException("Both sides of this link call it '" + perspectives.get(0).name()
+                    + "': make it a symmetric link, with that one perspective, or give the two sides different names");
+        }
     }
 
     private static UUID resolveItemId(CreatePerspectiveDefinitionMutation perspective, Map<String, UUID> refIdToEntityId) {
@@ -96,7 +111,7 @@ class LinkMutationApplier {
     private void applyUpdatePerspective(UpdatePerspectiveDefinitionMutation m) {
         var existing = store.findPerspectiveById(m.id());
         if (!existing.name().equals(m.name())) {
-            SchemaMutationValidation.requirePerspectiveNameAvailable(store, existing.entityId(), m.name(), existing.linkId());
+            SchemaMutationValidation.requirePerspectiveNameAvailable(store, existing.entityId(), m.name(), m.id());
         }
         store.updatePerspective(m.id(), m.name(), m.description(), m.minCardinality(), m.maxCardinality());
     }

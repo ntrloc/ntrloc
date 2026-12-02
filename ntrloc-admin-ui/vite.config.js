@@ -72,6 +72,9 @@ export default defineConfig(({ command, mode }) => ({
         target: 'http://localhost:9090',
         changeOrigin: true,
       },
+      // Logging out from the user menu, and the login page it ends at.
+      '/logout': { target: 'http://localhost:9090', changeOrigin: true },
+      '/login': { target: 'http://localhost:9090', changeOrigin: true },
     },
   },
 }))

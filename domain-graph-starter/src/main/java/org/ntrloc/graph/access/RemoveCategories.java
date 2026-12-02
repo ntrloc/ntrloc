@@ -1,0 +1,18 @@
+package org.ntrloc.graph.access;
+
+import java.util.List;
+import java.util.UUID;
+
+// Same shape as AddCategories, opposite operation (set difference instead of union). Commutative, same
+// as AddCategories -- safe in any order, from any starting carrier.
+public record RemoveCategories(UUID id, Gate gate, List<UUID> categoryIds) implements CarrierBlock {
+
+    public RemoveCategories {
+        if (id == null) throw new IllegalArgumentException("RemoveCategories requires an id");
+        gate = gate == null ? Gate.UNCONDITIONAL : gate;
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            throw new IllegalArgumentException("RemoveCategories requires at least 1 category");
+        }
+        categoryIds = List.copyOf(categoryIds);
+    }
+}

@@ -3,6 +3,7 @@ package org.ntrloc.graph.db.partition.security;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,17 +39,23 @@ public class UserAdminController {
 
     public record CreatedTokenResponse(UUID id, String name, String token, OffsetDateTime expiresAt) {}
 
+    public record UserGroupMembershipView(UUID id, String name) {}
+
     public record TokenSummaryResponse(UUID id, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
 
     private final UserStore store;
+    private final UserGroupStore userGroupStore;
+    private final UserService userService;
     private final PersonalAccessTokenService patService;
     private final ExternalPrincipalResolver principalResolver;
     private final DefaultUserGroupInitializer defaultUserGroupInitializer;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public UserAdminController(UserStore store, PersonalAccessTokenService patService,
+    public UserAdminController(UserStore store, UserGroupStore userGroupStore, UserService userService, PersonalAccessTokenService patService,
                                ExternalPrincipalResolver principalResolver, DefaultUserGroupInitializer defaultUserGroupInitializer) {
         this.store = store;
+        this.userGroupStore = userGroupStore;
+        this.userService = userService;
         this.patService = patService;
         this.principalResolver = principalResolver;
         this.defaultUserGroupInitializer = defaultUserGroupInitializer;
@@ -76,7 +83,7 @@ public class UserAdminController {
         }
 
         boolean isAdmin = isAdminRole(body.role());
-        var user = store.createUser(body.displayName(), body.email(), isAdmin);
+        var user = userService.createUser(body.displayName(), body.email(), isAdmin);
         String passwordHash = "{bcrypt}" + encoder.encode(body.password());
         store.createLocalCredentials(user.id(), passwordHash);
         defaultUserGroupInitializer.addUserToDefaultUserGroup(user.id());
@@ -97,7 +104,7 @@ public class UserAdminController {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use: " + body.email());
                 });
         boolean isAdmin = isAdminRole(body.role());
-        store.updateUser(userId, body.displayName(), body.email(), isAdmin);
+        userService.updateUser(userId, body.displayName(), body.email(), isAdmin);
         return new UserView(userId, body.displayName(), body.email(), isAdmin);
     }
 
@@ -110,7 +117,7 @@ public class UserAdminController {
         if (principal.id().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot delete your own account");
         }
-        store.deleteUser(userId);
+        userService.deleteUser(userId);
         return ResponseEntity.noContent().build();
     }
 
@@ -124,6 +131,13 @@ public class UserAdminController {
         String passwordHash = "{bcrypt}" + encoder.encode(body.newPassword());
         store.updatePasswordHash(userId, passwordHash);
         return ResponseEntity.noContent().build();
+    }
+
+    /** The groups the user is a member of (not the groups above them). */
+    @GetMapping("/{userId}/user-groups")
+    List<UserGroupMembershipView> getUserGroups(@PathVariable("userId") UUID userId, Authentication authentication) {
+        requireAdmin(authentication);
+        return userGroupStore.getUserGroupsForUser(userId).stream().map(g -> new UserGroupMembershipView(g.id(), g.name())).toList();
     }
 
     @GetMapping("/{userId}/tokens")

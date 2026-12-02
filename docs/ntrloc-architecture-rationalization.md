@@ -262,6 +262,8 @@ in the schema, pinning an exact definition id. Consequences:
 Processes declare **typed parameters** (e.g. `ownerProperty`: STRING, SINGLE; `productLink`: a link
 perspective). A binding maps each parameter to a schema element **by id**. Collaborators accept only bound
 parameters, never raw names; outputs use the same parameters, translated to ids by Process Service.
+Decision tables (DMN) declare typed parameters and are bound the same way (agreed 2026-11-12, schema
+evolution notes §0.2).
 
 - **Complete compatibility checking.** Renames can't break a process (bindings hold ids); deletions and
   shape changes (STRING SINGLE → LIST) are caught against the staged schema.

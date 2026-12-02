@@ -15,6 +15,7 @@ import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.register.RegisterStoreWriter;
 import org.ntrloc.graph.db.partition.register.StagingContext;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +34,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final RegisterStoreWriter registerWriter;
     private final ItemDeleteCascadeExpander cascadeExpander;
     private final NoOpMutationFilter noOpMutationFilter;
-    private final PipelineMarkerDecisionService pipelineMarkerDecisionService;
+    private final PipelineCategoryDecisionService pipelineCategoryDecisionService;
     private final BinaryAttachmentReconciler binaryAttachmentReconciler;
     private final SchemaService schemaService;
 
@@ -41,7 +42,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
                                           ItemDeleteCascadeExpander cascadeExpander,
                                           NoOpMutationFilter noOpMutationFilter,
-                                          PipelineMarkerDecisionService pipelineMarkerDecisionService,
+                                          PipelineCategoryDecisionService pipelineCategoryDecisionService,
                                           BinaryAttachmentReconciler binaryAttachmentReconciler,
                                           SchemaService schemaService) {
         this.ledgerReader = ledgerReader;
@@ -50,7 +51,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.registerWriter = registerWriter;
         this.cascadeExpander = cascadeExpander;
         this.noOpMutationFilter = noOpMutationFilter;
-        this.pipelineMarkerDecisionService = pipelineMarkerDecisionService;
+        this.pipelineCategoryDecisionService = pipelineCategoryDecisionService;
         this.binaryAttachmentReconciler = binaryAttachmentReconciler;
         this.schemaService = schemaService;
     }
@@ -62,31 +63,32 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     // later, separate transaction -- and it was missing before: MutationRequestProcessor.process()
     // called prepare() then commit() from inside its own single @Transactional method, so both were
     // just joining that one outer transaction and a crash between them would have rolled back the
-    // "already prepared" work right along with everything else. See the marker decision pipeline
+    // "already prepared" work right along with everything else. See the category decision pipeline
     // design notes for the fuller discussion of why this needed fixing.
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, OffsetDateTime createdDate) {
+    public void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, @Nullable UUID impersonatedByUserId,
+                        OffsetDateTime createdDate) {
         // No-op filtering runs first, before cascade expansion and before pipeline evaluation: a
         // mutation describes a desired state, and whatever's already true needs neither a cascade
         // nor a pipeline re-run, let alone a ledger row. See NoOpMutationFilter's own comment.
         List<LedgerEntry> expanded = cascadeExpander.expand(noOpMutationFilter.filter(entries));
-        // Marker decision pipelines fire here, before the ledger append below -- not in commit(),
-        // after it -- so a pipeline's marker decision lands in the SAME ledger row as the property
-        // change that triggered it. See the marker decision pipeline design notes for why this is
+        // Category decision pipelines fire here, before the ledger append below -- not in commit(),
+        // after it -- so a pipeline's category decision lands in the SAME ledger row as the property
+        // change that triggered it. See the category decision pipeline design notes for why this is
         // prepare()'s job, not commit()'s. commit() needs no changes to apply what this produces:
-        // it already reads markersAdded/Removed off whatever entries it's given.
-        expanded = pipelineMarkerDecisionService.enrichWithPipelineDecisions(expanded);
-        ledgerWriter.append(expanded, transactionId, actorUserId, createdDate);
+        // it already reads categoriesAdded/Removed off whatever entries it's given.
+        expanded = pipelineCategoryDecisionService.enrichWithPipelineDecisions(expanded);
+        ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
 
         // Items before links: link endpoint resolution needs same-transaction item staging
         // to already exist so it can prefer the fresh row over the old committed one.
         //
-        // Each of properties/stateChanges/markers is a facet of ONE ItemUpdateEntry now, not a
+        // Each of properties/stateChanges/categories is a facet of ONE ItemUpdateEntry now, not a
         // separate entry type, so there's exactly one entry per item to stage here -- no grouping
         // or merging needed (that used to be a real requirement when state changes were their own
-        // entry type; see git history). markers never touch staging at all -- they apply directly
-        // against the already-committed row at commit time (see postItemMarkerAdd's own comment),
+        // entry type; see git history). categories never touch staging at all -- they apply directly
+        // against the already-committed row at commit time (see postItemCategoryAdd's own comment),
         // so only properties/stateChanges gate whether there's a row to stage.
         StagingContext staging = new StagingContext(transactionId, actorUserId, createdDate);
         for (LedgerEntry entry : expanded) {
@@ -121,13 +123,13 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // cascade, so a still-linked item can't be deleted until its links are gone first.
         deleteLinks(entries);
         deleteItems(entries);
-        // Markers apply last, once the row they attach to is guaranteed to exist in its final
-        // committed form (a fresh create's row, or an update's swapped-in row). Only markerId
+        // Categories apply last, once the row they attach to is guaranteed to exist in its final
+        // committed form (a fresh create's row, or an update's swapped-in row). Only categoryId
         // crosses into the register -- ruleId/ruleVersion/reason are attribution, a ledger-only
-        // concern (the register only ever needs "is this marker currently applied," never why).
-        // Items only -- markers never apply to links (see LinkCreateEntry/LinkUpdateEntry's own
+        // concern (the register only ever needs "is this category currently applied," never why).
+        // Items only -- categories never apply to links (see LinkCreateEntry/LinkUpdateEntry's own
         // comments).
-        applyMarkers(entries);
+        applyCategories(entries);
 
         ledgerWriter.commit(transactionId, commitId);
     }
@@ -166,13 +168,13 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         }
     }
 
-    private void applyMarkers(List<LedgerEntry> entries) {
+    private void applyCategories(List<LedgerEntry> entries) {
         for (LedgerEntry entry : entries) {
             switch (entry) {
-                case ItemCreateEntry e -> e.initialMarkers().forEach(m -> registerWriter.postItemMarkerAdd(e.itemId(), m.markerId()));
+                case ItemCreateEntry e -> e.initialCategories().forEach(m -> registerWriter.postItemCategoryAdd(e.itemId(), m.categoryId()));
                 case ItemUpdateEntry e -> {
-                    e.markersAdded().forEach(m -> registerWriter.postItemMarkerAdd(e.itemId(), m.markerId()));
-                    e.markersRemoved().forEach(m -> registerWriter.postItemMarkerRemove(e.itemId(), m.markerId()));
+                    e.categoriesAdded().forEach(m -> registerWriter.postItemCategoryAdd(e.itemId(), m.categoryId()));
+                    e.categoriesRemoved().forEach(m -> registerWriter.postItemCategoryRemove(e.itemId(), m.categoryId()));
                 }
                 default -> { /* handled in another phase */ }
             }
@@ -187,7 +189,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     }
 
     // An ItemUpdateEntry only needs a staged/committed register row when it actually changes the
-    // register: a property diff, a state change, or a state machine ending (markers apply directly
+    // register: a property diff, a state change, or a state machine ending (categories apply directly
     // to the already-committed row and never gate staging).
     private static boolean hasRegisterEffect(ItemUpdateEntry e) {
         return !e.properties().isEmpty() || !e.stateChanges().isEmpty() || !e.stateMachinesEnded().isEmpty();

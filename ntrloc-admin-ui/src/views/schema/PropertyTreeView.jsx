@@ -29,8 +29,8 @@ function DeleteToggle({ id, name, deletion, variant }) {
 }
 
 // "(trait)" or "(supertype)" after something inherited, linking to where it comes from -- the same
-// marker an inherited link carries.
-function SourceMarker({ source, actions }) {
+// category an inherited link carries.
+function SourceCategory({ source, actions }) {
   const open = source.kind === 'trait' ? actions.onSelectTrait : actions.onSelectItemType
   return (
     <span className="property-tree-source">
@@ -74,7 +74,7 @@ function PropertyTable({ properties, actions, withinDeleted }) {
             <tr key={property.id} data-marked-for-delete={marked || undefined} data-edited={property.edited || undefined}>
               <td>
                 <span className="property-tree-name">{property.name}</span>
-                {property.source && <SourceMarker source={property.source} actions={actions} />}
+                {property.source && <SourceCategory source={property.source} actions={actions} />}
               </td>
               <td>{property.description}</td>
               <td>{formatPropertyType(property)}</td>
@@ -129,7 +129,7 @@ function GroupBox({ group, actions, withinDeleted }) {
           <ChevronIcon expanded={!group.collapsed} />
           <span className="property-tree-group-name">{group.name}</span>
         </button>
-        {group.source && <SourceMarker source={group.source} actions={actions} />}
+        {group.source && <SourceCategory source={group.source} actions={actions} />}
         {changeable && !marked && onAddGroup && (
           <AddButtons name={group.name} onAddGroup={() => onAddGroup(group.id)} onAddProperty={() => onAddProperty(group.id)} />
         )}
@@ -163,7 +163,7 @@ function GroupBox({ group, actions, withinDeleted }) {
 // it outright; a group marked for deletion takes everything inside it along. `onEdit` opens the
 // editor on a property or group, and `onAddProperty`/`onAddGroup` add one at the top level (null) or
 // inside a group (its id). Anything inherited from a trait or supertype gets no buttons, and a
-// "(trait)" or "(supertype)" marker linking there through onSelectTrait/onSelectItemType. Pending
+// "(trait)" or "(supertype)" category linking there through onSelectTrait/onSelectItemType. Pending
 // edits (`edited` on a node) are flagged until they're saved.
 function PropertyTreeView({
   tree,

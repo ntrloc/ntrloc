@@ -85,7 +85,7 @@ public class ProjectedUserInfoEnricher {
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         e -> e.getValue().stream().map(link -> rewrite(link, userInfoById)).toList()));
         return new ProjectedItem(item.itemId(), item.itemType(), item.properties(), rewrittenLinks, item.states(), item.permissions(),
-                item.displayLabel(), item.markers(),
+                item.displayLabel(), item.categories(),
                 item.createdDate(), item.createdByUserId(), userInfoById.get(item.createdByUserId()),
                 item.updatedDate(), item.updatedByUserId(), userInfoById.get(item.updatedByUserId()));
     }

@@ -7,9 +7,9 @@ import java.util.UUID;
 // properties is a diff keyed by property id, not name (see ItemCreateEntry): an absent key
 // leaves that property unchanged, a null value clears it. stateChanges is the same kind of
 // sparse delta, one entry per state machine actually transitioning (an absent machine id is left
-// alone). markersAdded/markersRemoved are set deltas, not a wholesale replacement -- unlike state
+// alone). categoriesAdded/categoriesRemoved are set deltas, not a wholesale replacement -- unlike state
 // (one value per machine, so "replace" and "diff" are the same operation), an item can carry
-// several independent markers, and two different writers touching different markers in the same
+// several independent categories, and two different writers touching different categories in the same
 // transaction must not be able to clobber each other by each submitting "the new complete set."
 //
 // stateMachinesEnded is the counterpart to stateChanges for the END pseudostate: the listed
@@ -23,16 +23,16 @@ import java.util.UUID;
 // reading the ledger than two separate rows correlated only by a shared transaction_id.
 public record ItemUpdateEntry(UUID itemId, Map<UUID, Object> properties, Map<UUID, UUID> stateChanges,
                                Set<UUID> stateMachinesEnded,
-                               Set<MarkerAttribution> markersAdded, Set<MarkerAttribution> markersRemoved) implements LedgerEntry {
+                               Set<CategoryAttribution> categoriesAdded, Set<CategoryAttribution> categoriesRemoved) implements LedgerEntry {
 
     // Same null-normalizing compact constructor as ItemCreateEntry, same reason: a stored ledger
-    // payload missing one of these facets (predates markers being written at all, e.g.) would
+    // payload missing one of these facets (predates categories being written at all, e.g.) would
     // otherwise deserialize it as null instead of empty.
     public ItemUpdateEntry {
         if (properties == null) properties = Map.of();
         if (stateChanges == null) stateChanges = Map.of();
         if (stateMachinesEnded == null) stateMachinesEnded = Set.of();
-        if (markersAdded == null) markersAdded = Set.of();
-        if (markersRemoved == null) markersRemoved = Set.of();
+        if (categoriesAdded == null) categoriesAdded = Set.of();
+        if (categoriesRemoved == null) categoriesRemoved = Set.of();
     }
 }

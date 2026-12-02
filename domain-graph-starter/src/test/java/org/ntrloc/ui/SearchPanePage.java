@@ -48,6 +48,17 @@ class SearchPanePage {
         return new SearchPanePage(driver, panes.get(panes.size() - 1));
     }
 
+    /** The item types the pane offers to search, once its schema has loaded. */
+    List<String> itemTypes() {
+        WebElement trigger = pane.findElement(ITEM_TYPE_TRIGGER);
+        await().until(d -> trigger.isEnabled());
+        trigger.click();
+        List<String> names = pane.findElements(By.cssSelector("popover-button-popover button")).stream()
+                .map(b -> b.getDomProperty("textContent").trim()).toList();
+        trigger.click();
+        return names;
+    }
+
     SearchPanePage selectItemType(String name) {
         WebElement trigger = pane.findElement(ITEM_TYPE_TRIGGER);
         await().until(d -> trigger.isEnabled());
@@ -87,7 +98,7 @@ class SearchPanePage {
 
     /** Unchecks "(All properties)", then checks only the named top-level properties. */
     SearchPanePage onlyProperties(String... names) {
-        WebElement trigger = pane.findElement(By.cssSelector("tree-select > .tree-select-trigger"));
+        WebElement trigger = pane.findElement(By.cssSelector("search-pane-properties .popover-button-trigger"));
         trigger.click();
         checkboxLabeled("(All properties)").click();
         for (String name : names) {
@@ -188,7 +199,7 @@ class SearchPanePage {
     }
 
     private WebElement checkboxLabeled(String label) {
-        return pane.findElement(By.xpath(".//tree-select-popover//label[normalize-space()='" + label + "']/input[@type='checkbox']"));
+        return pane.findElement(By.xpath(".//search-pane-properties//popover-button-popover//label[normalize-space()='" + label + "']/input[@type='checkbox']"));
     }
 
     // A search replaces the results list with "Searching…" and then a new list, so the old list

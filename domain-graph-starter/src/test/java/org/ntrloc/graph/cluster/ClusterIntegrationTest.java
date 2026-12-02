@@ -1,5 +1,6 @@
 package org.ntrloc.graph.cluster;
 
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import com.hazelcast.core.HazelcastInstance;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -10,10 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.TestDatabases;
-import org.ntrloc.graph.db.partition.authorization.PermissionService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.security.PersonalAccessTokenService;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
+import org.ntrloc.graph.db.partition.security.UserService;
 import org.ntrloc.graph.security.KeycloakContainers;
 import org.ntrloc.graph.security.OidcProviderService;
 import org.ntrloc.graph.security.SamlProviderService;
@@ -132,18 +134,37 @@ class ClusterIntegrationTest {
         }
 
         @Test
-        @DisplayName("a permission granted on one node is enforced on the other")
+        @DisplayName("a role assigned on one node is enforced on the other")
         void permissionGrantReachesTheOtherNode() {
             UUID carol = nodeA.getBean(UserStore.class).findUserByEmail("carol@example.com").orElseThrow().id();
             UUID publicDoc = itemTypeId("AclTestPublicDoc");
             String carolsToken = tokenFor("carol@example.com");
             assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
 
-            changePermission(a.post(), carol, publicDoc);
+            UUID role = publicDocViewersRole(publicDoc);
+            changeAssignment(a.put(), role, carol);
             try {
                 await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
-                changePermission(a.method(HttpMethod.DELETE), carol, publicDoc);
+                changeAssignment(a.method(HttpMethod.DELETE), role, carol);
+            }
+            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
+        }
+
+        @Test
+        @DisplayName("a group membership changed on one node applies on the other at once")
+        void membershipChangeReachesTheOtherNode() {
+            UUID carol = nodeA.getBean(UserStore.class).findUserByEmail("carol@example.com").orElseThrow().id();
+            UUID viewers = nodeA.getBean(UserGroupStore.class).findUserGroupByName("viewers").orElseThrow().id();
+            String carolsToken = tokenFor("carol@example.com");
+            // Carol is now cached on node B, without viewers, whose grants include AclTestPublicDoc.
+            assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
+
+            nodeA.getBean(UserService.class).addMember(carol, viewers);
+            try {
+                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
+            } finally {
+                nodeA.getBean(UserService.class).removeMember(carol, viewers);
             }
             await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
@@ -436,11 +457,18 @@ class ClusterIntegrationTest {
                 .expectStatus().isNoContent();
     }
 
-    private void changePermission(WebTestClient.RequestBodyUriSpec request, UUID userId, UUID itemTypeId) {
-        request.uri("/api/admin/users/{userId}/permissions", userId)
+    // Access comes from roles (docs/ntrloc-roles-plan.md A.4): the seeded role that makes public docs visible.
+    @SuppressWarnings("unchecked")
+    private UUID publicDocViewersRole(UUID itemTypeId) {
+        List<Map<String, Object>> roles = (List<Map<String, Object>>) (List<?>) a.get().uri("/api/admin/roles?itemTypeId={id}", itemTypeId)
+                .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
+                .expectBodyList(Map.class).returnResult().getResponseBody();
+        return UUID.fromString((String) roles.getFirst().get("id"));
+    }
+
+    private void changeAssignment(WebTestClient.RequestBodyUriSpec request, UUID roleId, UUID userId) {
+        request.uri("/api/admin/roles/{roleId}/assignments/USER/{userId}", roleId, userId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemTypeId", itemTypeId, "operation", PermissionService.ITEM_TYPE_READ))
                 .exchange()
                 .expectStatus().isNoContent();
     }

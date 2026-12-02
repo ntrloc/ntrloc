@@ -1,8 +1,10 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import com.hazelcast.topic.ITopic;
 import org.ntrloc.graph.cluster.ClusterService;
-import org.ntrloc.graph.db.partition.authorization.PermissionService;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ReplaceControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -12,13 +14,10 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyG
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
-import org.ntrloc.graph.db.partition.schema.definition.view.calculated.SchemaView;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.events.ClusterEventBroadcaster;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -56,62 +57,66 @@ public class SchemaService {
 
     private final ControlledListService controlledListService;
     private final SchemaAdminViewBuilder adminViewBuilder;
-    private final SchemaCalculatedViewBuilder calculatedViewBuilder;
     private final ItemMutationApplier itemMutationApplier;
     private final TraitMutationApplier traitMutationApplier;
     private final PropertyMutationApplier propertyMutationApplier;
     private final LinkMutationApplier linkMutationApplier;
     private final StateMutationApplier stateMutationApplier;
     private final ControlledListMutationApplier controlledListMutationApplier;
-    private final PermissionService permissionService;
+    private final AccessService accessService;
     private final ClusterService clusterService;
     private final ITopic<String> schemaChangedTopic;
     // New, parallel signal -- see ClusterEventBroadcaster's own comment. Published alongside
     // schemaChangedTopic above, not instead of it, while the new SSE relay is proven out.
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher events;
 
     // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
     // message-listener thread (a remote node's change arriving) as well as on whatever thread
-    // called applyMutations() -- readers of getAdminSchema()/getSchema() need to see a completed
-    // rebuild from either thread promptly, not just eventually. AdminSchemaView/SchemaView are
-    // themselves immutable records, so this is safe publication of the reference either way.
+    // called applyMutations() -- readers of getAdminSchema() need to see a completed
+    // rebuild from either thread promptly, not just eventually. AdminSchemaView is
+    // itself an immutable record, so this is safe publication of the reference either way.
     private final AtomicReference<AdminSchemaView> cachedAdminSchema = new AtomicReference<>();
-    private final AtomicReference<SchemaView> cachedSchema = new AtomicReference<>();
 
     public SchemaService(ControlledListService controlledListService, SchemaAdminViewBuilder adminViewBuilder,
-                          SchemaCalculatedViewBuilder calculatedViewBuilder,
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
-                          PermissionService permissionService, ClusterService clusterService,
-                          ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate) {
+                          AccessService accessService, ClusterService clusterService,
+                          ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate,
+                          ApplicationEventPublisher events) {
         this.controlledListService = controlledListService;
         this.adminViewBuilder = adminViewBuilder;
-        this.calculatedViewBuilder = calculatedViewBuilder;
         this.itemMutationApplier = itemMutationApplier;
         this.traitMutationApplier = traitMutationApplier;
         this.propertyMutationApplier = propertyMutationApplier;
         this.linkMutationApplier = linkMutationApplier;
         this.stateMutationApplier = stateMutationApplier;
         this.controlledListMutationApplier = controlledListMutationApplier;
-        this.permissionService = permissionService;
+        this.accessService = accessService;
         this.clusterService = clusterService;
         this.clusterEventBroadcaster = clusterEventBroadcaster;
         this.transactionTemplate = transactionTemplate;
+        this.events = events;
         rebuildCache();
 
         this.schemaChangedTopic = clusterService.getTopic(SCHEMA_CHANGED_TOPIC);
         schemaChangedTopic.addMessageListener(message -> {
             if (!message.getPublishingMember().equals(clusterService.getLocalMember())) {
                 rebuildCache();
+                accessService.schemaChanged();
             }
         });
     }
 
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        rebuildCache();
+    }
+
     private void rebuildCache() {
         cachedAdminSchema.set(adminViewBuilder.buildAdminSchema());
-        cachedSchema.set(calculatedViewBuilder.buildSchema());
     }
 
     // Returns one ControlledListMutationResult per controlled list the batch created: the caller's
@@ -132,6 +137,7 @@ public class SchemaService {
             return applied;
         });
         refreshCache();
+        events.publishEvent(new SchemaAppliedEvent());
         return results;
     }
 
@@ -139,6 +145,7 @@ public class SchemaService {
     // DB, outside applyMutations.
     public void refreshCache() {
         rebuildCache();
+        accessService.schemaChanged();
         LOG.info("Schema changed: cache rebuilt ({} item types), publishing schemaChanged", cachedAdminSchema.get().items().size());
         schemaChangedTopic.publish(UUID.randomUUID().toString());
         clusterEventBroadcaster.publish(SCHEMA_CHANGED_TOPIC, UUID.randomUUID().toString());
@@ -166,22 +173,6 @@ public class SchemaService {
 
     public AdminSchemaView getAdminSchema() {
         return cachedAdminSchema.get();
-    }
-
-    // Top-level component, independently reachable (SchemaController) -- demands a real principal
-    // via @PreAuthorize, same as EntityReadService/EntityWriteService/PermissionService/MutationRequestProcessor (see
-    // docs/ntrloc-principal-enforcement-plan.md, Part C).
-    @PreAuthorize("#principal != null")
-    public SchemaView getSchema(NtrlocPrincipal principal) {
-        SchemaView schema = cachedSchema.get();
-        if (principal.isAdmin()) {
-            return schema;
-        }
-        var readableItemTypeIds = permissionService.readableItemTypeIds(principal);
-        var visibleItems = schema.items().stream()
-                .filter(item -> readableItemTypeIds.contains(item.id()))
-                .toList();
-        return new SchemaView(visibleItems, schema.traits());
     }
 
     // A state machine name is mutable, so callers translate it to the machine's stable id here and

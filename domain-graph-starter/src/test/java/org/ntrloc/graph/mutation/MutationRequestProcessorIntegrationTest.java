@@ -1,13 +1,15 @@
 package org.ntrloc.graph.mutation;
 
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.projection.ProjectionEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.PermissionService;
-import org.ntrloc.graph.db.partition.authorization.repository.AccessStore;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
 import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
@@ -98,13 +100,16 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private ControlledListStore controlledListStore;
 
     @Autowired
-    private AccessStore accessStore;
+    private TestRoles roles;
+
+    @Autowired
+    private CategoryStore categoryStore;
 
     @Autowired
     private UserStore userStore;
 
     @Autowired
-    private ManualMarkerAssignmentService markerAssignmentService;
+    private ManualCategoryAssignmentService categoryAssignmentService;
 
     @BeforeEach
     void setUpSomePrincipal() {
@@ -376,54 +381,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("items[0].properties.notes") && err.message().toLowerCase().contains("must be set")));
     }
 
-    // --- Deprecated properties (PropertyUsage.DEPRECATED) ---
-    //
-    // Covers both creation-time and update-time enforcement in MutationRequestProcessor.
-
-    @Test
-    void itemCreateMutation_settingADeprecatedProperty_reportsAValidationErrorNamingIt() {
-        String typeName = "MutReqProcDeprecated-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("legacyCode", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)),
-                null, false, null)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, typeName, Map.of("legacyCode", "ABC"))), List.of()), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("items[0].properties.legacyCode") && err.message().toLowerCase().contains("deprecated")));
-    }
-
-    // A property can become DEPRECATED after an item already exists (e.g. it was OPTIONAL at
-    // creation time), the same retroactive-schema-change shape as the REQUIRED case above -- the
-    // existing item isn't touched just by the schema changing underneath it, but a later update that
-    // sets the now-deprecated property has to be rejected the same way creating a new item with it
-    // set would be.
-    @Test
-    void itemUpdateMutation_settingADeprecatedProperty_reportsAValidationErrorNamingIt() {
-        String typeName = "MutReqProcDeprecatedUpdate-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("legacyCode", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
-                null, false, null)));
-        UUID legacyCodePropertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
-                .properties().stream().filter(p -> p.name().equals("legacyCode")).findFirst().orElseThrow().id();
-
-        UUID itemId = processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
-                .items().get(0).itemId();
-
-        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(
-                legacyCodePropertyId, "legacyCode", "d", PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemUpdateMutation(itemId, Map.of("legacyCode", "ABC"))), List.of()), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("items[0].properties.legacyCode") && err.message().toLowerCase().contains("deprecated")));
-    }
-
-    // --- Required and deprecated link properties (mirrors the item-side sections above) ---
+    // --- Required link properties (mirrors the item-side sections above) ---
     //
     // A fresh link type between two fresh, UUID-suffixed item types, defined inline per test -- the
     // shared fixtures' own link (CoordinatorTestDomainInitializer's C/D link) has every property
@@ -464,18 +422,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.path().equals("links[0].properties.role") && err.message().toLowerCase().contains("required")));
-    }
-
-    @Test
-    void linkCreateMutation_settingADeprecatedLinkProperty_reportsAValidationErrorNamingIt() {
-        FreshLinkFixture link = createFreshLinkType(List.of(
-                new CreatePropertyDefinitionMutation("legacyRole", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(link.create(Map.of("legacyRole", "X")))), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.legacyRole") && err.message().toLowerCase().contains("deprecated")));
     }
 
     @Test
@@ -529,21 +475,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("links[0].properties." + notesPropertyName) && err.message().toLowerCase().contains("must be set")));
     }
 
-    @Test
-    void linkUpdateMutation_settingADeprecatedLinkProperty_reportsAValidationErrorNamingIt() {
-        FreshLinkFixture link = createFreshLinkType(List.of(
-                new CreatePropertyDefinitionMutation("legacyRole", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.DEPRECATED, false)));
-        UUID linkId = processor.process(new MutationRequest(List.of(),
-                List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("legacyRole", "X")))), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.legacyRole") && err.message().toLowerCase().contains("deprecated")));
-    }
-
     // --- Property cardinality (PropertyCardinality.SINGLE/LIST/SET) ---
     //
     // A value's shape has to match its property's declared cardinality -- a LIST/SET property
@@ -551,7 +482,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // mutation is a create or an update, since both resolve through the same
     // resolvePropertyIds/validatePropertyValue path. Each item/link type here is a fresh,
     // UUID-suffixed one defined inline, not a shared fixture, same reasoning as the
-    // required/deprecated sections above.
+    // required sections above.
 
     private String createCardinalityTestItemType() {
         String typeName = "MutReqProcCardinality-" + UUID.randomUUID();
@@ -720,7 +651,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // only ever be set to one of that list's own values. Not yet enforced anywhere -- the schema
     // records which list a property is backed by, but nothing in MutationRequestProcessor reads it
     // today, so these are written TDD-first against the intended behavior (fail red until that
-    // enforcement exists), the same approach the required/deprecated sections above used. Checked
+    // enforcement exists), the same approach the required sections above used. Checked
     // per scalar value, so it applies identically whether the property's cardinality is SINGLE (the
     // value itself) or LIST/SET (each element) -- covering all three the same way the cardinality
     // section above did. Each item/link type here is a fresh, UUID-suffixed one defined inline, not
@@ -1580,7 +1511,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        accessStore.grantItemType(typeId, "USER", user.id(), PermissionService.ITEM_TYPE_CREATE);
+        roles.creator(typeId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), principal);
@@ -1588,10 +1519,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).hasSize(1);
     }
 
-    // --- Item property-write permission (property:write, marker-mediated) ---
+    // --- Item property-write permission (property:write, category-mediated) ---
     //
     // Update only -- see checkCanWriteItemProperties' own comment on why create is out of scope
-    // (property:write is marker-mediated, and a brand-new item has no markers yet to grant against).
+    // (property:write is category-mediated, and a brand-new item has no categories yet to grant against).
 
     @Test
     void itemUpdateMutation_byAUserLackingPropertyWritePermission_reportsAValidationError() {
@@ -1607,10 +1538,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        // Deliberately no property:write grant for "notes".
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        roles.viewer(typeId).categories(category.id()).grantToUser(user.id());
+        // Deliberately no role that writes "notes".
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemUpdateMutation(itemId, Map.of("notes", "hello"))), List.of()), principal))
@@ -1636,10 +1567,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.grantPropertyAccess(grantId, notesPropertyId, false, true);
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        roles.editor(typeId).categories(category.id()).properties(notesPropertyId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemUpdateMutation(itemId, Map.of("notes", "hello"))), List.of()), principal);
@@ -1647,7 +1577,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).hasSize(1);
     }
 
-    // --- Item-delete permission (item:delete, marker-mediated) ---
+    // --- Item-delete permission (item:delete, category-mediated) ---
 
     @Test
     void itemDeleteMutation_byAUserLackingItemDeletePermission_reportsAValidationError() {
@@ -1661,10 +1591,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.setItemPermissions(grantId, true, false); // item:read only, no item:delete
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        roles.editor(typeId).categories(category.id()).grantToUser(user.id()); // no delete
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemDeleteMutation(itemId)), List.of()), principal))
@@ -1685,10 +1614,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
-        markerAssignmentService.addItemMarker(itemId, marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.setItemPermissions(grantId, true, true); // item:read + item:delete
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), SOME_PRINCIPAL, "test");
+        roles.editor(typeId).categories(category.id()).deletes().grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemDeleteMutation(itemId)), List.of()), principal);
@@ -1696,9 +1624,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link-create permission (link:create, marker-mediated, per perspective) ---
+    // --- Link-create permission (docs/ntrloc-roles-plan.md B.4) ---
     //
-    // Both endpoints' own link:create grant are required -- see processLinkCreate's own comment.
+    // From either side: a role on one end including its link list is enough, as long as the user can read the
+    // other end. These tests give the user a role on side A only, with side B unreadable, or roles on both sides.
+    // (Either-side cases in full: LinksFromEitherSideIntegrationTest.)
 
     private UUID perspectiveIdFor(UUID itemId, String perspectiveName) {
         UUID typeId = registerStore.findItemTypeId(itemId).orElseThrow();
@@ -1708,16 +1638,15 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkCreateMutation_byAUserLackingLinkCreatePermissionOnOneSide_reportsAValidationError() {
+    void linkCreateMutation_toAnItemTheUserCantSee_reportsAValidationError() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, true, false, false); // link:create on side A only
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, true, false).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal))
@@ -1727,21 +1656,19 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkCreateMutation_byAUserGrantedLinkCreatePermissionOnBothSides_succeeds() {
+    void linkCreateMutation_byAUserWithRolesOnBothSides_succeeds() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
         UUID perspectiveBId = perspectiveIdFor(link.bItemId(), link.perspectiveB());
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = accessStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
-        var markerB = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = accessStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, true, false).grantToUser(user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, true, false).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal);
@@ -1749,12 +1676,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).hasSize(1);
     }
 
-    // --- Link-delete permission (link:delete, marker-mediated, per perspective) ---
-    //
-    // Both endpoints' own link:delete grant are required, same symmetric reasoning as link:create.
+    // --- Link-delete permission (docs/ntrloc-roles-plan.md B.4): from either side, as link create ---
 
     @Test
-    void linkDeleteMutation_byAUserLackingLinkDeletePermissionOnOneSide_reportsAValidationError() {
+    void linkDeleteMutation_toAnItemTheUserCantSee_reportsAValidationError() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
@@ -1763,10 +1688,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), marker.id(), SOME_PRINCIPAL, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantId, perspectiveAId, false, false, true); // link:delete on side A only
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), category.id(), SOME_PRINCIPAL, "test");
+        roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, false, true).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkDeleteMutation(linkId))), principal))
@@ -1776,7 +1700,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkDeleteMutation_byAUserGrantedLinkDeletePermissionOnBothSides_succeeds() {
+    void linkDeleteMutation_byAUserWithRolesOnBothSides_succeeds() {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
@@ -1786,14 +1710,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = accessStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, false, false, true);
-        var markerB = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = accessStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, false, false, true);
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, false, true).grantToUser(user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, false, true).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(new LinkDeleteMutation(linkId))), principal);
@@ -1801,11 +1723,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link property-write permission (link_property:write, marker-mediated) ---
-    //
-    // Applies to both create and update -- see checkCanWriteLinkProperties' own comment on why
-    // link properties don't share item properties' create-time exemption. Both endpoints' own
-    // grant are required, same symmetric reasoning as link:create/delete.
+    // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role including the
+    // property as part of the link list ---
 
     // AdminLinkView has no name of its own to filter links by first, so the property name has to
     // be globally unique to find this exact property back afterward -- same reasoning as
@@ -1824,7 +1743,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkUpdateMutation_byAUserLackingLinkPropertyWritePermissionOnOneSide_reportsAValidationError() {
+    void linkUpdateMutation_onALinkToAnItemTheUserCantSee_reportsAValidationError() {
         String propertyName = "note-" + UUID.randomUUID();
         FreshLinkFixture link = createFreshLinkTypeWithProperty(propertyName);
         UUID notePropertyId = linkPropertyId(propertyName);
@@ -1834,10 +1753,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = accessStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
-        accessStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true); // write on side A only
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
                 List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal))
@@ -1847,7 +1765,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void linkUpdateMutation_byAUserGrantedLinkPropertyWritePermissionOnBothSides_succeeds() {
+    void linkUpdateMutation_byAUserWithRolesOnBothSides_succeeds() {
         String propertyName = "note-" + UUID.randomUUID();
         FreshLinkFixture link = createFreshLinkTypeWithProperty(propertyName);
         UUID notePropertyId = linkPropertyId(propertyName);
@@ -1857,14 +1775,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = accessStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
-        accessStore.grantLinkPropertyAccess(grantIdA, notePropertyId, false, true);
-        var markerB = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = accessStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
-        accessStore.grantLinkPropertyAccess(grantIdB, notePropertyId, false, true);
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveIdFor(link.bItemId(), link.perspectiveB()), false, false, notePropertyId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal);
@@ -1872,9 +1788,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("UPDATE");
     }
 
-    // Isolates the NEW create-time link-property-write check from the already-covered
-    // link:create check above -- link:create is granted on both sides here, so the only thing
-    // that can still fail is the property-write grant itself (deliberately absent).
+    // Isolates the link-property check from the link-add check above -- adding is allowed on both sides here,
+    // so the only thing that can still fail is the uncovered link property.
     @Test
     void linkCreateMutation_withLinkCreateGrantedButLinkPropertyWriteNotGranted_reportsAValidationError() {
         String propertyName = "note-" + UUID.randomUUID();
@@ -1884,14 +1799,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        var markerA = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.aItemId(), markerA.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdA = accessStore.ensureMarkerGrant(markerA.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdA, perspectiveAId, true, false, false);
-        var markerB = accessStore.createMarker("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
-        markerAssignmentService.addItemMarker(link.bItemId(), markerB.id(), SOME_PRINCIPAL, "test");
-        UUID grantIdB = accessStore.ensureMarkerGrant(markerB.id(), "USER", user.id());
-        accessStore.grantLinkPerspectiveAccess(grantIdB, perspectiveBId, true, false, false);
+        var categoryA = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.aItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.aItemId(), categoryA.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveAId, true, false).grantToUser(user.id());
+        var categoryB = categoryStore.createCategory("sme-" + UUID.randomUUID(), "test", "ITEM_TYPE", registerStore.findItemTypeId(link.bItemId()).orElseThrow());
+        categoryAssignmentService.addItemCategory(link.bItemId(), categoryB.id(), SOME_PRINCIPAL, "test");
+        roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, true, false).grantToUser(user.id());
         // Deliberately no link_property:write grant for this property on either side.
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),

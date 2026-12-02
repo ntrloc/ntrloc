@@ -28,7 +28,7 @@ import java.util.Map;
 //
 // createLinks is a third, independent capability, not part of the edit tree -- it names the link
 // perspectives (by name) this item type defines that this principal may originate a *new* link
-// through, from this item, anchored to the item's own marker via marker_grant_link_perspective.
+// through, from this item, anchored to the item's own category via category_grant_link_perspective.
 // can_create (see docs/ntrloc-marker-admin-ui-design-notes.md, the link:create section). Unlike
 // edit/delete, this has no meaning at all on a link's own permissions (a link doesn't originate
 // further links) -- it's always null there. Null (not empty) when nothing is creatable, same

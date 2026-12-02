@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -20,8 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+// Tasks are every user's own work -- each sees and works the tasks assigned to them, or that they or a
+// process group they're in may claim -- so they live outside /api/admin, which is for admins only
+// (SecurityConfig). The list of process groups is the process editor's, so it stays there.
 @RestController
-@RequestMapping("/api/admin/process")
 // java.util.Date is unavoidable here: TaskView.createTime mirrors Flowable's own Task.getCreateTime(),
 // which predates java.time.
 @SuppressWarnings("java:S2143")
@@ -56,7 +57,7 @@ public class TaskAdminController {
     // A trivial "something changed" signal, not a data channel -- every connected client just
     // re-fetches GET /tasks (see TaskEventBroadcaster for why), so this needs no per-principal
     // filtering of its own.
-    @GetMapping(value = "/tasks/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = "/api/process/tasks/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter taskEvents() {
         return broadcaster.register();
     }
@@ -65,7 +66,7 @@ public class TaskAdminController {
     // everyone else sees only tasks assigned to them or where they're a candidate (by user id
     // directly, or via a process_group they belong to -- see ProcessGroupStore, deliberately
     // not Flowable's own unwired IdentityService).
-    @GetMapping("/tasks")
+    @GetMapping("/api/process/tasks")
     List<TaskView> listTasks(Authentication authentication) {
         NtrlocPrincipal principal = principalResolver.resolve(authentication);
         var query = taskService.createTaskQuery();
@@ -82,7 +83,7 @@ public class TaskAdminController {
         return taskViews.toViews(query.list());
     }
 
-    @PostMapping("/tasks/{id}/claim")
+    @PostMapping("/api/process/tasks/{id}/claim")
     ResponseEntity<?> claim(@PathVariable String id, Authentication authentication) {
         NtrlocPrincipal principal = principalResolver.resolve(authentication);
         try {
@@ -95,7 +96,7 @@ public class TaskAdminController {
         }
     }
 
-    @PostMapping("/tasks/{id}/complete")
+    @PostMapping("/api/process/tasks/{id}/complete")
     ResponseEntity<?> complete(@PathVariable String id, @RequestBody(required = false) Map<String, Object> variables) {
         try {
             taskService.complete(id, variables == null ? Map.of() : variables);
@@ -107,7 +108,7 @@ public class TaskAdminController {
         }
     }
 
-    @GetMapping("/groups")
+    @GetMapping("/api/admin/process/groups")
     List<ProcessGroupView> listGroups() {
         return groupStore.listGroups().stream()
                 .map(g -> new ProcessGroupView(g.name()))

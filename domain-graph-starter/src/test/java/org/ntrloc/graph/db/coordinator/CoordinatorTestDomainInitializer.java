@@ -1,6 +1,6 @@
 package org.ntrloc.graph.db.coordinator;
 
-import org.ntrloc.graph.db.partition.authorization.repository.MarkerDecisionPipelineStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -36,7 +36,7 @@ import java.util.UUID;
 public class CoordinatorTestDomainInitializer implements DomainInitializer, ApplicationRunner {
 
     private final SchemaService schemaService;
-    private final MarkerDecisionPipelineStore pipelineStore;
+    private final CategoryDecisionPipelineStore pipelineStore;
 
     private UUID productTypeId;
     private UUID contributorTypeId;
@@ -50,7 +50,7 @@ public class CoordinatorTestDomainInitializer implements DomainInitializer, Appl
     private UUID dimensionsWidthPropertyId;
     private UUID dimensionsHeightPropertyId;
 
-    public CoordinatorTestDomainInitializer(SchemaService schemaService, MarkerDecisionPipelineStore pipelineStore) {
+    public CoordinatorTestDomainInitializer(SchemaService schemaService, CategoryDecisionPipelineStore pipelineStore) {
         this.schemaService = schemaService;
         this.pipelineStore = pipelineStore;
     }

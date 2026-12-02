@@ -72,21 +72,21 @@ Each deployment is expected to use a single authentication mechanism per user po
 > filtering), `property:read`/`write`/`link_property:read`/`write` (field filtering),
 > `item:delete`/`link:delete` (capability flags), and grant caching are all built and tested — see
 > `ntrloc-acl-design-notes.md` for the as-built mechanics and file references. **Not built:**
-> Marker Assignment Rules (the rule engine), Ad-Hoc Markers (TTL/audit), Temporary Security
-> Overrides, `item:create`/`link:create`'s Hypothetical Instance Gate, `marker:apply`/
-> `marker:remove`/`security:override`/`binary:download` as enforced primitives, and Permission
-> Transparency Tools. Markers today are assigned only via the minimal, manual
-> `MarkerAssignmentService` write path.
+> Category Assignment Rules (the rule engine), Ad-Hoc Categories (TTL/audit), Temporary Security
+> Overrides, `item:create`/`link:create`'s Hypothetical Instance Gate, `category:apply`/
+> `category:remove`/`security:override`/`binary:download` as enforced primitives, and Permission
+> Transparency Tools. Categories today are assigned only via the minimal, manual
+> `CategoryAssignmentService` write path.
 
 ### Core Concepts
 
-**Type Visibility** — the only permission defined at the item-type level, and structurally separate from the marker/grant mechanism below. Two primitives, `item-type:read` and `item-type:create`, granted directly to a user or group against an item type — no marker indirection. See "Type Visibility" below.
+**Type Visibility** — the only permission defined at the item-type level, and structurally separate from the category/grant mechanism below. Two primitives, `item-type:read` and `item-type:create`, granted directly to a user or group against an item type — no category indirection. See "Type Visibility" below.
 
-**Policy Markers** — simple identifier tags applied to item and link *instances*. Markers carry no logic; they are the attachment point for instance-level permission grants. The term "policy" is a misnomer — markers are tags, and the user/group permission grants against them are the actual policy.
+**Policy Categories** — simple identifier tags applied to item and link *instances*. Categories carry no logic; they are the attachment point for instance-level permission grants. The term "policy" is a misnomer — categories are tags, and the user/group permission grants against them are the actual policy.
 
-**Permission Grants** — a user or group is granted specific operation primitives on a marker. The effective permission set for a principal on an item is the union of all grants across all markers applied to that item.
+**Permission Grants** — a user or group is granted specific operation primitives on a category. The effective permission set for a principal on an item is the union of all grants across all categories applied to that item.
 
-**Marker Assignment Rules** — declarative rules that automatically assign or remove markers from items and links based on properties, type, trait, or properties of related items via link traversal. Rules fire as part of the atomic commit pipeline.
+**Category Assignment Rules** — declarative rules that automatically assign or remove categories from items and links based on properties, type, trait, or properties of related items via link traversal. Rules fire as part of the atomic commit pipeline.
 
 **Temporary Security Overrides** — time-bounded, item-scoped ephemeral policies granting specific permissions to specific users/groups, created by privileged users with `security:override` permission.
 
@@ -94,10 +94,10 @@ Each deployment is expected to use a single authentication mechanism per user po
 
 ### Type Visibility
 
-The one gate that exists outside the marker system entirely. `item-type:read` and `item-type:create` are granted directly — `(principal, item_type, permission)` — to a user or group, the same way any admin grant works, but with no marker in between.
+The one gate that exists outside the category system entirely. `item-type:read` and `item-type:create` are granted directly — `(principal, item_type, permission)` — to a user or group, the same way any admin grant works, but with no category in between.
 
 - **`item-type:read`** — can this principal see that the type exists at all. Governs whether the type appears in the caller's projected schema and whether the caller can issue any projection/mutation request against it.
-- **`item-type:create`** — can this principal attempt to create items of this type at all. A prerequisite check that runs before the marker-based Hypothetical Instance Gate (see Create Permission Evaluation below) — passing it doesn't by itself authorize a create, it just means the type isn't closed to this principal outright.
+- **`item-type:create`** — can this principal attempt to create items of this type at all. A prerequisite check that runs before the category-based Hypothetical Instance Gate (see Create Permission Evaluation below) — passing it doesn't by itself authorize a create, it just means the type isn't closed to this principal outright.
 
 Without `item-type:read`, the type does not exist for this principal: it is absent from `getSchema`, and any projection/mutation naming it directly returns 404 ("unknown item type"), never 403 — indistinguishable from a genuinely nonexistent type. This is deliberate: existence of a type a principal can't see must not be observable.
 
@@ -109,29 +109,29 @@ Link types have no independent type-visibility grant of their own — a link typ
 
 | Primitive | Applies to |
 |---|---|
-| `item-type:read` | Item type (direct grant, not marker-mediated) |
-| `item-type:create` | Item type (direct grant, not marker-mediated) |
-| `item:create` | Item instance (hypothetical, evaluated pre-creation via markers the new item would carry) |
+| `item-type:read` | Item type (direct grant, not category-mediated) |
+| `item-type:create` | Item type (direct grant, not category-mediated) |
+| `item:create` | Item instance (hypothetical, evaluated pre-creation via categories the new item would carry) |
 | `item:read` | Item instance |
 | `item:delete` | Item instance |
 | `property:read` | Property on item |
 | `property:write` | Property on item (implies read) |
-| `link:create` | Link instance (hypothetical, evaluated pre-creation via markers the new link would carry) |
+| `link:create` | Link instance (hypothetical, evaluated pre-creation via categories the new link would carry) |
 | `link:read` | Link instance |
 | `link:delete` | Link instance |
 | `link_property:read` | Property on link |
 | `link_property:write` | Property on link (implies read) |
 | `binary:download` | Binary record |
 | `security:override` | Permission to create temporary overrides |
-| `marker:apply` | Apply a specific marker to an item/link |
-| `marker:remove` | Remove a specific marker from an item/link |
+| `category:apply` | Apply a specific category to an item/link |
+| `category:remove` | Remove a specific category from an item/link |
 
 ---
 
 ### Permission Principles
 
 1. **Default deny** — a principal has no permissions on any item unless explicitly granted
-2. **Union across markers** — effective permissions are the union of all grants across all markers on an item
+2. **Union across categories** — effective permissions are the union of all grants across all categories on an item
 3. **Write implies read** — `property:write` cannot be granted without `property:read`; there are no write-only properties
 4. **Positive assertions only** — there are no explicit deny grants; permissions are additive
 5. **All-or-nothing proposals** — if any property in a mutation fails a permission check, the entire proposal is rejected
@@ -141,13 +141,13 @@ Link types have no independent type-visibility grant of their own — a link typ
 
 ### Property-Level Permission Granularity
 
-Permissions are granted at the individual property level — not as blanket "read all properties" or "write all properties". A user might have `property:read` on some properties and `property:write` on others, independently controlled per marker.
+Permissions are granted at the individual property level — not as blanket "read all properties" or "write all properties". A user might have `property:read` on some properties and `property:write` on others, independently controlled per category.
 
 Unlike `item:read`/`link:read`, this is never expressed as a query-level filter — it doesn't change which rows come back, only which fields of an already-visible row are shown or writable, so it's resolved in memory against a request-scoped grant map rather than a SQL predicate. **Built** — full mechanism, including the `authorization_grant.property_id` scope column this requires, in `ntrloc-acl-design-notes.md`'s "Grants need a property-scope column" and "Request-scoped permission context" sections. (This is per-instance filtering on projection responses — see the "Projected Schema" gap noted above for where this doesn't yet extend to the schema contract itself.)
 
 ---
 
-### Marker Assignment Rules
+### Category Assignment Rules
 
 Rules are declarative and fire as part of the commit pipeline. They are evaluated when:
 - An item or link is created or modified
@@ -167,43 +167,43 @@ Condition:
   linked Product.embargoed = true
   OR linked Campaign (via Product).restricted = true
 Action:
-  IF true:  apply marker 'embargoed'
-  IF false: remove marker 'embargoed'
+  IF true:  apply category 'embargoed'
+  IF false: remove category 'embargoed'
 Precedence: 10
 ```
 
-**Cascading re-evaluation** is triggered by property changes only, never by marker changes. Markers are orthogonal to properties — a marker change on item X does not trigger rule re-evaluation on items linked to X.
+**Cascading re-evaluation** is triggered by property changes only, never by category changes. Categories are orthogonal to properties — a category change on item X does not trigger rule re-evaluation on items linked to X.
 
-Rule re-evaluation is part of the atomic commit — marker assignments are never asynchronously lagged behind property changes.
+Rule re-evaluation is part of the atomic commit — category assignments are never asynchronously lagged behind property changes.
 
 **Rule precedence** is explicit and admin-defined. No implicit precedence rules.
 
 ---
 
-### Create Permission Rules vs. Marker Assignment Rules
+### Create Permission Rules vs. Category Assignment Rules
 
 These are distinct:
 
 **Create permission rules** — evaluated before create, determine whether this caller can create this item given its intended properties and relationships. May traverse linked items (e.g. "this user can create a Cover only for Products whose owner = 'Education'").
 
-**Marker assignment rules** — fire after create/modify, determine which markers an item carries. Only relevant if the user had permission to create the item in the first place.
+**Category assignment rules** — fire after create/modify, determine which categories an item carries. Only relevant if the user had permission to create the item in the first place.
 
 **Create permission evaluation — two gates:**
 
-1. **Type-level gate** — does this principal have `item-type:create` for this item type (direct grant, no marker involved)? This is a coarse prerequisite, not the actual authorization decision.
-2. **Hypothetical instance gate** — given the intended properties and links of the new item, what markers would be assigned? Does the principal have `item:create` on any of those markers? Do create-specific rules (which may traverse linked items) permit this creation?
+1. **Type-level gate** — does this principal have `item-type:create` for this item type (direct grant, no category involved)? This is a coarse prerequisite, not the actual authorization decision.
+2. **Hypothetical instance gate** — given the intended properties and links of the new item, what categories would be assigned? Does the principal have `item:create` on any of those categories? Do create-specific rules (which may traverse linked items) permit this creation?
 
-**Creator visibility check** — if the creating principal would not have `item:read` on the newly-created item under the markers that would be assigned, the create is rejected. A user should never be able to create something they immediately can't see.
+**Creator visibility check** — if the creating principal would not have `item:read` on the newly-created item under the categories that would be assigned, the create is rejected. A user should never be able to create something they immediately can't see.
 
 ---
 
-### Ad-Hoc Markers
+### Ad-Hoc Categories
 
-Applied manually by privileged users (`marker:apply` permission):
+Applied manually by privileged users (`category:apply` permission):
 - **Persistent** — never overridden or removed by the rule engine regardless of rule precedence
-- **TTL is mandatory** — there is no such thing as a permanent ad-hoc marker
+- **TTL is mandatory** — there is no such thing as a permanent ad-hoc category
 - **Audited** — creation and expiry are both write layer events
-- A user can only apply markers they themselves have permissions on — you cannot grant access you don't have
+- A user can only apply categories they themselves have permissions on — you cannot grant access you don't have
 
 ---
 
@@ -219,9 +219,9 @@ A privileged user with `security:override` permission on an item can create a te
 
 ---
 
-### Policy Markers and Audit Trail
+### Policy Categories and Audit Trail
 
-Policy marker changes — both rule-assigned and ad-hoc — are first-class events in the write layer changelog. They participate in the same versioning model as property changes. An item's full history includes when its security posture changed and why.
+Policy category changes — both rule-assigned and ad-hoc — are first-class events in the write layer changelog. They participate in the same versioning model as property changes. An item's full history includes when its security posture changed and why.
 
 ---
 
@@ -229,7 +229,7 @@ Policy marker changes — both rule-assigned and ad-hoc — are first-class even
 
 The schema endpoint returns a caller-scoped projection:
 - Item types the caller lacks `item-type:read` on are omitted entirely — **built**
-- Properties are included only if the caller has `property:read` or `property:write` — **not reconciled with the instance-scoped marker model.** `property:read`/`write` grants are scoped to markers on specific item *instances* (see "Request-scoped permission context" in `ntrloc-acl-design-notes.md`), so "can this caller read this property" has no single type-wide answer independent of which instance's markers are in play — the schema endpoint has no instance in hand. What property-level filtering *is* built operates per returned item in a projection response, not in the schema contract. Needs a real decision (a type-level default? "readable on at least one currently-existing instance"?) before this bullet is implementable as stated.
+- Properties are included only if the caller has `property:read` or `property:write` — **not reconciled with the instance-scoped category model.** `property:read`/`write` grants are scoped to categories on specific item *instances* (see "Request-scoped permission context" in `ntrloc-acl-design-notes.md`), so "can this caller read this property" has no single type-wide answer independent of which instance's categories are in play — the schema endpoint has no instance in hand. What property-level filtering *is* built operates per returned item in a projection response, not in the schema contract. Needs a real decision (a type-level default? "readable on at least one currently-existing instance"?) before this bullet is implementable as stated.
 - Each property indicates read-only or read-write — same gap as above
 - Link types are included only if both participant item types are visible (`item-type:read` on each) — **built**
 - Traits are included only if at least one property is visible in an accessible type context — same gap as above
@@ -244,23 +244,23 @@ Reading a link is not gated by a single check — it composes five independent c
 
 1. `item-type:read` on item A's type
 2. `item-type:read` on item B's type
-3. `item:read` on item A specifically (instance-level, marker-based)
-4. `item:read` on item B specifically (instance-level, marker-based)
+3. `item:read` on item A specifically (instance-level, category-based)
+4. `item:read` on item B specifically (instance-level, category-based)
 5. `link:read` on that link, evaluated from item A's perspective (respecting the participant-label model in §3 Link Model — a link with no label on a given slot is invisible from that participant's perspective regardless of permission)
 
-All five are ANDed; the first failure prunes the branch. (1)/(2) are cheap direct-grant lookups checked in memory before any query runs — an invisible type prunes the entire link with no database access at all. (3)/(4)/(5) are the per-item marker checks, resolved with **`grantedItemReadMarkerIds`**/**`grantedLinkReadMarkerIds`** (the principal's effective grants, computed once per request as part of `RequestPermissionContext`) joined into the *same* query that retrieves the link and projects its target — a `WHERE ... register_item_id IN (SELECT register_item_id FROM register_item_marker WHERE marker_id IN (:grantedItemReadMarkerIds))`-shaped semi-join against the target item's register row, not a separate fetch. Because it composes as one more predicate rather than a round trip, it costs the same as the existing top-level item-visibility filter, and — unlike a post-fetch filter — it stays correct under pagination and `totalCount`, both of which must reflect the already-filtered result set.
+All five are ANDed; the first failure prunes the branch. (1)/(2) are cheap direct-grant lookups checked in memory before any query runs — an invisible type prunes the entire link with no database access at all. (3)/(4)/(5) are the per-item category checks, resolved with **`grantedItemReadCategoryIds`**/**`grantedLinkReadCategoryIds`** (the principal's effective grants, computed once per request as part of `RequestPermissionContext`) joined into the *same* query that retrieves the link and projects its target — a `WHERE ... register_item_id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:grantedItemReadCategoryIds))`-shaped semi-join against the target item's register row, not a separate fetch. Because it composes as one more predicate rather than a round trip, it costs the same as the existing top-level item-visibility filter, and — unlike a post-fetch filter — it stays correct under pagination and `totalCount`, both of which must reflect the already-filtered result set.
 
 **Built** — see `ntrloc-acl-design-notes.md` "Link existence filtering: two semi-joins in `fetchLinksByItem`" for the as-implemented SQL and test coverage.
 
-This resolves what an earlier draft called `link_target:read` — a proposal to let a link's own markers govern disclosure of the connected item's data *without* checking that item's own markers, to avoid exactly this join. That's dropped as a separate primitive: it bought nothing in performance once the check is expressed as a join instead of a fetch, and it would have opened a second, unaudited channel for an item's data to become visible — one a domain admin configuring markers on the link wouldn't necessarily connect back to that item's own read grants. Keeping a single channel (`item:read`, intrinsic or, later, extrinsic-rule-derived) for "can this principal see this item's data" keeps the permission model something an admin can actually reason about and the "Current state explanation" tooling can actually explain, at the cost of foreclosing pure relationship-conferred visibility (see `ntrloc-acl-design-notes.md`'s note on the caseworker/assigned-client pattern) until extrinsic rules exist to grant it properly. This generalizes a principle the design already committed to for the cross-domain case — `ntrloc-design-summary.md` §5 "Supergraph and Regulatory Compliance": "if a linked item in another domain is not visible to the caller, the link itself is not surfaced" — to link visibility generally, rather than introducing a new, narrower stance.
+This resolves what an earlier draft called `link_target:read` — a proposal to let a link's own categories govern disclosure of the connected item's data *without* checking that item's own categories, to avoid exactly this join. That's dropped as a separate primitive: it bought nothing in performance once the check is expressed as a join instead of a fetch, and it would have opened a second, unaudited channel for an item's data to become visible — one a domain admin configuring categories on the link wouldn't necessarily connect back to that item's own read grants. Keeping a single channel (`item:read`, intrinsic or, later, extrinsic-rule-derived) for "can this principal see this item's data" keeps the permission model something an admin can actually reason about and the "Current state explanation" tooling can actually explain, at the cost of foreclosing pure relationship-conferred visibility (see `ntrloc-acl-design-notes.md`'s note on the caseworker/assigned-client pattern) until extrinsic rules exist to grant it properly. This generalizes a principle the design already committed to for the cross-domain case — `ntrloc-design-summary.md` §5 "Supergraph and Regulatory Compliance": "if a linked item in another domain is not visible to the caller, the link itself is not surfaced" — to link visibility generally, rather than introducing a new, narrower stance.
 
 ---
 
 ### Permission Transparency Tools
 
-**Current state explanation** — for any item: who can do what and why, with full explanation of which markers grant which permissions.
+**Current state explanation** — for any item: who can do what and why, with full explanation of which categories grant which permissions.
 
-**Rule simulation** — for any item: what markers would be assigned if properties were X? Preview security implications without making changes.
+**Rule simulation** — for any item: what categories would be assigned if properties were X? Preview security implications without making changes.
 
 **Change impact analysis** — for any proposed security model change: how many items affected, which users gain or lose access, warnings for unexpected implications.
 
@@ -268,9 +268,9 @@ This resolves what an earlier draft called `link_target:read` — a proposal to 
 
 ### Delegated Security Administration
 
-**Delegated admin scope** — a system admin can delegate marker management authority to a privileged user within a defined scope:
+**Delegated admin scope** — a system admin can delegate category management authority to a privileged user within a defined scope:
 - Scoped to specific item types, traits, or property values
-- User can only apply/remove markers they themselves have permissions on
+- User can only apply/remove categories they themselves have permissions on
 - Cannot grant access they don't have
 
 ---
@@ -331,12 +331,12 @@ The client submits its changes (new properties, changed properties, cleared prop
 2. Evaluate create permission rules → allow or deny (for creates)
 3. Validate all proposed values against current schema → reject invalid
 4. Evaluate permissions for every property and link in the mutation → reject entire proposal if any single check fails
-5. Preview marker assignment → check creator visibility coherence (for creates)
+5. Preview category assignment → check creator visibility coherence (for creates)
 6. Accept into write layer
 7. Commit pipeline:
    a. Persist to write layer changelog
-   b. Evaluate marker assignment rules → assign markers
-   c. Evaluate cascading rules on linked items/links → update markers if needed
+   b. Evaluate category assignment rules → assign categories
+   c. Evaluate cascading rules on linked items/links → update categories if needed
    d. Update read layer
 8. Return result to caller projected through their permissions
 ```

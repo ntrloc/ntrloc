@@ -29,7 +29,7 @@ public class ProcessTools {
     // anything else, same floor as the other three MCP tool services -- but, same as
     // SchemaTools, that's as far as Part D goes: the resolved principal isn't used for
     // anything beyond existence-checking. These task operations still don't go through ntrloc's
-    // own marker/permission system at all (TaskAdminController's principal-based filtering needs
+    // own category/permission system at all (TaskAdminController's principal-based filtering needs
     // both an HttpServletRequest and an Authentication, resolved as controller-method
     // parameters, which an MCP tool call doesn't have) -- listTasks still returns every task
     // unfiltered, and claimTask/completeTask still take an explicit assignee/userId parameter

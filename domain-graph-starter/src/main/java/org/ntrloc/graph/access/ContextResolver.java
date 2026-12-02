@@ -9,7 +9,7 @@ import java.util.UUID;
 // evaluated. Only "one of this item's own scalar properties" (a StepToProperty terminating in
 // Self, no `each`) is implemented so far -- link traversal, nested object properties, state
 // machine lookups, and each-iteration all need real register reads and are built scenario by
-// scenario as the evaluator grows; see the marker decision pipeline design notes.
+// scenario as the evaluator grows; see the category decision pipeline design notes.
 public final class ContextResolver {
 
     private ContextResolver() {

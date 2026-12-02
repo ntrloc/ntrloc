@@ -1,0 +1,83 @@
+access-categories-view {
+  display: flex;
+  height: 100%;
+  min-height: 400px;
+}
+
+.access-categories-new-button {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+/* Collapsed-and-not-floating is too narrow for any of this to render sensibly -- same idea as
+   Sidebar.css's own collapsed handling of its nav items, just hiding outright here instead of a
+   rotated-label rail, since there's no single "active" category to privilege the way the nav always
+   has an active section. */
+collapsible-panel[data-collapsed]:not([data-floating]) .access-categories-new-button,
+collapsible-panel[data-collapsed]:not([data-floating]) .access-categories-list,
+collapsible-panel[data-collapsed]:not([data-floating]) .access-categories-error,
+collapsible-panel[data-collapsed]:not([data-floating]) .status {
+  display: none;
+}
+
+.access-categories-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-categories-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.access-category-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.access-category-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.access-category-action {
+  background: none;
+  border: none;
+  color: var(--primary);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.access-category-action:hover {
+  text-decoration: underline;
+}
+
+.access-categories-error {
+  color: #f85149;
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+access-categories-pipeline-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  margin: 2px;
+}
+
+/* The empty-state status message is the one case this area still wants centered -- everything else
+   (CategoryPipelineView's own root) fills and scrolls on its own. */
+access-categories-pipeline-area > .status {
+  margin: auto;
+}

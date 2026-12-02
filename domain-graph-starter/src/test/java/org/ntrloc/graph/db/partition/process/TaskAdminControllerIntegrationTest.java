@@ -94,7 +94,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> listTasksAs(String email) {
-        return (List<Map<String, Object>>) (List<?>) webTestClient.get().uri("/api/admin/process/tasks")
+        return (List<Map<String, Object>>) (List<?>) webTestClient.get().uri("/api/process/tasks")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
                 .exchange()
                 .expectStatus().isOk()
@@ -179,7 +179,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
         Task task = startProcessAndGetReviewTask();
         var root = userStore.findUserByEmail("root@example.com").orElseThrow();
 
-        webTestClient.post().uri("/api/admin/process/tasks/{id}/claim", task.getId())
+        webTestClient.post().uri("/api/process/tasks/{id}/claim", task.getId())
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .exchange()
                 .expectStatus().isOk()
@@ -192,7 +192,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void claim_forAnUnknownTaskId_returnsBadRequestWithAMessage() {
-        webTestClient.post().uri("/api/admin/process/tasks/{id}/claim", "no-such-task")
+        webTestClient.post().uri("/api/process/tasks/{id}/claim", "no-such-task")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .exchange()
                 .expectStatus().isBadRequest()
@@ -207,7 +207,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
         Task task = startProcessAndGetReviewTask();
         taskService.claim(task.getId(), "root");
 
-        webTestClient.post().uri("/api/admin/process/tasks/{id}/complete", task.getId())
+        webTestClient.post().uri("/api/process/tasks/{id}/complete", task.getId())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of())
                 .exchange()
@@ -221,14 +221,14 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
         Task task = startProcessAndGetReviewTask();
         taskService.claim(task.getId(), "root");
 
-        webTestClient.post().uri("/api/admin/process/tasks/{id}/complete", task.getId())
+        webTestClient.post().uri("/api/process/tasks/{id}/complete", task.getId())
                 .exchange()
                 .expectStatus().isNoContent();
     }
 
     @Test
     void complete_forAnUnknownTaskId_returnsBadRequestWithAMessage() {
-        webTestClient.post().uri("/api/admin/process/tasks/{id}/complete", "no-such-task")
+        webTestClient.post().uri("/api/process/tasks/{id}/complete", "no-such-task")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of())
                 .exchange()
@@ -278,14 +278,15 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
         try {
             delayedPublisher.schedule(() -> broadcaster.publish("task-changed"), 500, TimeUnit.MILLISECONDS);
 
-            Flux<ServerSentEvent<String>> body = webTestClient.get().uri("/api/admin/process/tasks/events")
+            Flux<ServerSentEvent<String>> body = webTestClient.get().uri("/api/process/tasks/events")
                     .accept(MediaType.TEXT_EVENT_STREAM)
                     .exchange()
                     .expectStatus().isOk()
                     .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
                     .getResponseBody();
 
-            StepVerifier.create(body)
+            // Comments (the "connected" sent at once, heartbeats) aren't events: EventSource ignores them.
+            StepVerifier.create(body.filter(event -> event.data() != null))
                     .assertNext(event -> assertThat(event.data()).isEqualTo("task-changed"))
                     .thenCancel()
                     .verify(Duration.ofSeconds(5));

@@ -99,7 +99,7 @@ class SignalBlockTest {
     @Test
     void countedPredicateCanWrapATotalityPredicate() {
         // The HAS ACTIVE PORTFOLIO PHOTO shape: counted predicate wrapping a totality predicate,
-        // nesting arbitrarily deep -- see the worked example in "Marker actions" / "Conditions: reading
+        // nesting arbitrarily deep -- see the worked example in "Category actions" / "Conditions: reading
         // facts".
         Context eachPortfolio = new StepToItem(UUID.randomUUID(), true, new Self());
         Predicate createDate = new DatePredicate(null, DateComparisonOperator.AFTER, java.time.Instant.EPOCH, null);

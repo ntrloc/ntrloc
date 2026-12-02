@@ -1,5 +1,6 @@
 package org.ntrloc.graph;
 
+import org.junit.jupiter.api.extension.ExtendWith;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -13,7 +14,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * Base for integration tests that need a real Postgres and a running application context: the
- * shared context, on the shared container's own database (see TestDatabases).
+ * shared context, on the shared database (see TestDatabases), which every test class gets back as it was
+ * when the context had just started (FreshDatabaseExtension).
  *
  * The container is Postgres 18 ("uuidv7()" needs it natively). It deliberately doesn't use
  * @Testcontainers/@Container/@ServiceConnection: that ties a container to whichever test class
@@ -23,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+@ExtendWith(FreshDatabaseExtension.class)
 public abstract class AbstractIntegrationTest {
 
     @DynamicPropertySource
@@ -30,8 +33,13 @@ public abstract class AbstractIntegrationTest {
         TestDatabases.registerShared(registry);
     }
 
-    // One token per user for the whole JVM run, like the context.
+    // One token per user, until the database is put back to its starting point (FreshDatabaseExtension),
+    // which takes the tokens with it.
     private static final Map<String, String> BEARER_TOKENS = new ConcurrentHashMap<>();
+
+    static void forgetTokens() {
+        BEARER_TOKENS.clear();
+    }
 
     @Autowired
     private UserStore userStore;

@@ -1,7 +1,9 @@
 package org.ntrloc.graph.mutation;
 
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.authorization.PermissionService;
+import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.RoleChecks;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 // Turns a client-facing MutationRequest -- which speaks only in names (item type, property,
 // perspective), never internal schema ids -- into concrete LedgerEntry objects (which speak
@@ -64,23 +67,42 @@ public class MutationRequestProcessor {
     private final SchemaService schemaService;
     private final PropertyValidator propertyValidator;
     private final LinkEndpointResolver linkEndpointResolver;
-    private final PermissionService permissionService;
+    private final AccessService accessService;
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
+    private final RoleChecks roleChecks;
+    private final PipelineCategoryDecisionService pipelineDecisions;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
                                      SchemaService schemaService,
                                      PropertyValidator propertyValidator,
                                      LinkEndpointResolver linkEndpointResolver,
-                                     PermissionService permissionService,
-                                     StateTransitionMutationAdvisor stateTransitionAdvisor) {
+                                     AccessService accessService,
+                                     StateTransitionMutationAdvisor stateTransitionAdvisor,
+                                     RoleChecks roleChecks,
+                                     PipelineCategoryDecisionService pipelineDecisions) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
         this.propertyValidator = propertyValidator;
         this.linkEndpointResolver = linkEndpointResolver;
-        this.permissionService = permissionService;
+        this.accessService = accessService;
         this.stateTransitionAdvisor = stateTransitionAdvisor;
+        this.roleChecks = roleChecks;
+        this.pipelineDecisions = pipelineDecisions;
+    }
+
+    /**
+     * Recalculates an existing item's categories on request: its type's pipelines decide again from the item as
+     * it is now, and any change is ledgered like any other (categories only, attributed to the principal).
+     * Returns the entry submitted, or empty when nothing changed. The caller decides who may (an admin, for now).
+     */
+    @Transactional
+    @PreAuthorize("#principal != null")
+    public Optional<ItemUpdateEntry> recalculateCategories(UUID itemId, NtrlocPrincipal principal) {
+        Optional<ItemUpdateEntry> recalculation = pipelineDecisions.recalculation(itemId);
+        recalculation.ifPresent(entry -> submit(List.of(entry), principal, true));
+        return recalculation;
     }
 
     @Transactional
@@ -114,6 +136,7 @@ public class MutationRequestProcessor {
         }
 
         checkLinkPerspectiveCardinality(state);
+        checkCreatorRoles(principal, state);
 
         if (!state.errors.isEmpty()) {
             throw new MutationValidationException(state.errors);
@@ -139,7 +162,7 @@ public class MutationRequestProcessor {
         // REQUIRES_NEW) regardless of which branch runs next -- commit=false intentionally stops
         // here, leaving a genuinely prepared, independently-recoverable transaction for a later
         // confirmCommit() call, not a half-finished one.
-        coordinator.prepare(entries, transactionId, actorUserId, createdDate);
+        coordinator.prepare(entries, transactionId, actorUserId, principal.impersonatedBy(), createdDate);
         if (commit) {
             coordinator.commit(transactionId, commitId);
         }
@@ -165,12 +188,12 @@ public class MutationRequestProcessor {
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown transition"));
 
         // A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation.
-        var ctx = permissionService.buildContext(principal);
-        Set<UUID> markerIds = permissionService.markerIdsForItem(itemId);
-        if (request.isStart() && !permissionService.mayStartStateMachine(ctx, markerIds, machine.id())) {
+        var grants = accessService.getUserGrants(principal);
+        Supplier<Set<UUID>> categoryIds = () -> registerStore.getCategoryIdsForItem(itemId);
+        if (request.isStart() && !grants.mayStartStateMachine(categoryIds, machine.id())) {
             throw new MutationValidationException(List.of(new ValidationError("stateMachine", "Not permitted to start this state machine")));
         }
-        if (!request.isStart() && !permissionService.mayExecuteTransition(ctx, markerIds, transition.id())) {
+        if (!request.isStart() && !grants.mayExecuteTransition(categoryIds, transition.id())) {
             throw new MutationValidationException(List.of(new ValidationError("stateMachine", "Not permitted to execute this transition")));
         }
 
@@ -227,7 +250,7 @@ public class MutationRequestProcessor {
             return;
         }
         // Permission before anything else about the request (§5.3): without it nothing else is relevant.
-        if (!permissionService.canCreateItemType(principal, itemTypeId.get())) {
+        if (!accessService.getUserGrants(principal).mayCreateItemType(itemTypeId.get())) {
             errors.add(new ValidationError(path + ITEM_TYPE_NAME_PATH_SUFFIX, "Not permitted to create items of type: " + m.itemTypeName()));
             return;
         }
@@ -245,10 +268,10 @@ public class MutationRequestProcessor {
             state.refIdToItemTypeId.put(m.refId(), itemTypeId.get());
         }
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        state.newItemProperties.put(itemId, properties);
         // Create only, never update -- see PropertyValidator.checkRequiredItemProperties' comment on why an
         // update's partial-diff payload can't be checked the same way.
         propertyValidator.checkRequiredItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemCreateEntry(itemId, itemTypeId.get(), properties, Map.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(m.refId(), itemId, MutationOperation.CREATE));
     }
@@ -260,18 +283,22 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
-        // Property-write is marker-mediated, so it only ever applies here (an existing item, which
-        // can already carry markers) -- never on create, where the item (and any markers on it)
-        // doesn't exist yet. item-type:create alone governs what create-time properties are set.
-        propertyValidator.checkCanWriteItemProperties(principal, itemTypeId.get(), m.itemId(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        // One editor role over one of the item's categories must include the whole edit, values and all
+        // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
+        if (!principal.isAdmin()) {
+            var outcome = roleChecks.checkItemEdit(principal.id(), principal.groupIds(), itemTypeId.get(),
+                    registerStore.getCategoryIdsForItem(m.itemId()), properties);
+            if (!outcome.allowed()) {
+                errors.add(new ValidationError(path + PROPERTIES_PATH_SUFFIX, "Not permitted to make this edit: " + String.join("; ", outcome.reasons())));
+            }
+        }
         // The schema can require a property today that didn't exist, or wasn't REQUIRED, when this
         // item was created -- see PropertyValidator.checkRequiredPropertiesById's comment. Checked against the
         // item's own *resulting* state (current register row merged with this diff), not just the
         // diff in isolation, so a mutation that never mentions the property at all still has to
         // fail if the item would still be missing it afterward.
         propertyValidator.checkRequiredItemPropertiesOnUpdate(itemTypeId.get(), m.itemId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedItemProperties(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemUpdateEntry(m.itemId(), properties, Map.of(), Set.of(), Set.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.UPDATE));
     }
@@ -281,20 +308,23 @@ public class MutationRequestProcessor {
             state.errors.add(new ValidationError(path, "Not permitted to delete this item"));
             return;
         }
+        // Every link the item is party to goes with it (ItemDeleteCascadeExpander writes a ledger entry for
+        // each), so each counts against both ends' link totals: an item on the other end left below its
+        // minimum blocks the delete, unless the same request deletes or relinks it (docs/ntrloc-roles-plan.md B.5).
+        state.deletedItems.add(m.itemId());
+        for (var linked : registerStore.findLinksForItem(m.itemId())) {
+            if (!state.removedLinks.add(linked.linkId())) continue;
+            for (RegisterLinkEndpoint endpoint : registerStore.findLinkEndpoints(linked.linkId())) {
+                state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+            }
+        }
         state.entries.add(new ItemDeleteEntry(m.itemId()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.DELETE));
     }
 
     private boolean canDeleteItem(NtrlocPrincipal principal, UUID itemId) {
         if (principal.isAdmin()) return true;
-        var ctx = permissionService.buildContext(principal);
-        return permissionService.mayDeleteItem(ctx, permissionService.markerIdsForItem(itemId));
-    }
-
-    private boolean canCreateLink(NtrlocPrincipal principal, LinkEndpoint endpoint) {
-        if (principal.isAdmin()) return true;
-        var ctx = permissionService.buildContext(principal);
-        return permissionService.mayCreateLink(ctx, permissionService.markerIdsForItem(endpoint.itemId()), endpoint.perspectiveId());
+        return accessService.getUserGrants(principal).mayDeleteItem(() -> registerStore.getCategoryIdsForItem(itemId));
     }
 
     private void processLinkCreate(LinkCreateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
@@ -307,18 +337,21 @@ public class MutationRequestProcessor {
         UUID linkTypeId = resolved.get().linkTypeId();
         LinkEndpoint endpointA = resolved.get().first();
         LinkEndpoint endpointB = resolved.get().second();
-        // Both sides' own link:create grant are required, not just one -- a user with rights on
-        // only one endpoint's perspective can't unilaterally attach a link into the other side.
-        if (!canCreateLink(principal, endpointA) || !canCreateLink(principal, endpointB)) {
-            errors.add(new ValidationError(path, "Not permitted to create this link"));
+        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        boolean aIsNew = state.newItems.containsKey(endpointA.itemId());
+        boolean bIsNew = state.newItems.containsKey(endpointB.itemId());
+        if (aIsNew || bIsNew) {
+            // A link created with a new item is part of that item's proposal: the creator role it's created
+            // under decides it, link properties included (checkCreatorRoles, docs/ntrloc-roles-plan.md B.2).
+            if (aIsNew) state.proposedLink(endpointA, endpointB, bIsNew, linkTypeId, properties);
+            if (bIsNew) state.proposedLink(endpointB, endpointA, aIsNew, linkTypeId, properties);
+        } else if (!linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.ADD, endpointA.itemId(), endpointA.perspectiveId(),
+                endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties), path, "create this link", errors)) {
             return;
         }
         state.recordLinkDelta(endpointA.itemId(), endpointA.perspectiveId(), path, +1);
         state.recordLinkDelta(endpointB.itemId(), endpointB.perspectiveId(), path, +1);
-        propertyValidator.checkCanWriteLinkProperties(principal, List.of(endpointA.itemId(), endpointB.itemId()), linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         propertyValidator.checkRequiredLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
         state.linkResults.add(new LinkMutationResult(linkId, MutationOperation.CREATE));
     }
@@ -330,11 +363,13 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".linkId", "Unknown link: " + m.linkId()));
             return;
         }
-        List<UUID> endpointItemIds = registerStore.findLinkEndpoints(m.linkId()).stream().map(RegisterLinkEndpoint::itemId).toList();
-        propertyValidator.checkCanWriteLinkProperties(principal, endpointItemIds, linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        if (!properties.isEmpty() && endpoints.size() == 2) {
+            linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
+                    endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties), path, "change this link", errors);
+        }
         propertyValidator.checkRequiredLinkPropertiesOnUpdate(linkTypeId.get(), m.linkId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
-        propertyValidator.checkDeprecatedLinkProperties(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
@@ -343,28 +378,69 @@ public class MutationRequestProcessor {
     // create/delete there is no perspective-cardinality delta to record here.
     private void processLinkDelete(LinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
-        // Both sides' own link:delete grant are required, same symmetric reasoning as
-        // processLinkCreate's own link:create check.
-        if (!canDeleteLink(principal, endpoints)) {
-            state.errors.add(new ValidationError(path, "Not permitted to delete this link"));
+        Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
+        if (endpoints.size() == 2 && linkTypeId.isPresent()
+                && !linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.REMOVE, endpoints.get(0).itemId(),
+                        endpoints.get(0).perspectiveId(), endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), Map.of()),
+                        path, "delete this link", state.errors)) {
             return;
         }
-        for (RegisterLinkEndpoint endpoint : endpoints) {
-            state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+        if (state.removedLinks.add(m.linkId())) {
+            for (RegisterLinkEndpoint endpoint : endpoints) {
+                state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
+            }
         }
         state.entries.add(new LinkDeleteEntry(m.linkId()));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.DELETE));
     }
 
-    private boolean canDeleteLink(NtrlocPrincipal principal, List<RegisterLinkEndpoint> endpoints) {
+    // A change to a link between two existing items, each end an item and its perspective.
+    private record LinkChangeRequest(RoleChecks.LinkChange change, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB,
+                                     UUID linkTypeId, Map<UUID, Object> properties) {}
+
+    // A link between existing items is changed under a role on either end's type (docs/ntrloc-roles-plan.md B.4);
+    // admins aren't limited by roles. Adds the refusal, with its reasons, to errors.
+    private boolean linkChangeAllowed(NtrlocPrincipal principal, LinkChangeRequest request, String path, String what,
+                                      List<ValidationError> errors) {
         if (principal.isAdmin()) return true;
-        var ctx = permissionService.buildContext(principal);
-        for (RegisterLinkEndpoint endpoint : endpoints) {
-            if (!permissionService.mayDeleteLink(ctx, permissionService.markerIdsForItem(endpoint.itemId()), endpoint.perspectiveId())) {
-                return false;
+        var grants = accessService.getUserGrants(principal);
+        UUID itemA = request.itemA();
+        Set<UUID> categoriesA = registerStore.getCategoryIdsForItem(itemA);
+        Set<UUID> categoriesB = registerStore.getCategoryIdsForItem(request.itemB());
+        var a = new RoleChecks.LinkEnd(itemA, registerStore.findItemTypeId(itemA).orElse(null), request.perspectiveA(), categoriesA);
+        var b = new RoleChecks.LinkEnd(request.itemB(), registerStore.findItemTypeId(request.itemB()).orElse(null), request.perspectiveB(), categoriesB);
+        var proposed = new RoleChecks.ProposedLinkChange(request.change(), a, b, request.linkTypeId(), request.properties());
+        var outcome = roleChecks.checkLinkChange(principal.id(), principal.groupIds(), proposed,
+                item -> grants.mayReadItem(() -> item.equals(itemA) ? categoriesA : categoriesB));
+        if (outcome.allowed()) return true;
+        errors.add(new ValidationError(path, "Not permitted to " + what + ": " + String.join("; ", outcome.reasons())));
+        return false;
+    }
+
+    // Each new item must be allowed, whole, by one of the principal's creator roles: its properties and the
+    // links it's created with (docs/ntrloc-roles-plan.md B.2). Admins aren't limited by roles.
+    private void checkCreatorRoles(NtrlocPrincipal principal, RequestState state) {
+        if (principal.isAdmin() || state.newItems.isEmpty()) return;
+        var grants = accessService.getUserGrants(principal);
+        RoleChecks.FarItems farItems = new RoleChecks.FarItems() {
+            @Override
+            public Set<UUID> categoryIds(UUID itemId) {
+                return registerStore.getCategoryIdsForItem(itemId);
             }
-        }
-        return true;
+
+            @Override
+            public boolean readable(UUID itemId) {
+                return grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(itemId));
+            }
+        };
+        state.newItems.forEach((itemId, info) -> {
+            var proposal = new RoleChecks.Proposal(info.itemTypeId(), state.newItemProperties.getOrDefault(itemId, Map.of()),
+                    state.newItemLinks.getOrDefault(itemId, List.of()));
+            var outcome = roleChecks.check(principal.id(), principal.groupIds(), proposal, farItems);
+            if (!outcome.allowed()) {
+                state.errors.add(new ValidationError(info.path(), "Not permitted to create this item: " + String.join("; ", outcome.reasons())));
+            }
+        });
     }
 
     private record LinkPerspectiveKey(UUID itemId, UUID perspectiveId) {}
@@ -385,6 +461,15 @@ public class MutationRequestProcessor {
         final Map<UUID, NewItemInfo> newItems = new HashMap<>();
         final Map<LinkPerspectiveKey, Integer> perspectiveDelta = new HashMap<>();
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
+        final Set<UUID> deletedItems = new java.util.HashSet<>();
+        final Set<UUID> removedLinks = new java.util.HashSet<>();
+        final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
+        final Map<UUID, List<RoleChecks.ProposedLink>> newItemLinks = new HashMap<>();
+
+        void proposedLink(LinkEndpoint newSide, LinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
+            newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new RoleChecks.ProposedLink(
+                    newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, properties));
+        }
 
         void recordLinkDelta(UUID itemId, UUID perspectiveId, String path, int change) {
             LinkPerspectiveKey key = new LinkPerspectiveKey(itemId, perspectiveId);
@@ -412,7 +497,8 @@ public class MutationRequestProcessor {
         // -- same forward-only philosophy as the required-property checks (a schema/data change only
         // ever blocks a write that moves the needle, never retroactively flags one that doesn't).
         perspectiveDelta.forEach((key, change) -> {
-            if (change == 0) return;
+            // An item deleted in this request has no links left to count.
+            if (change == 0 || state.deletedItems.contains(key.itemId())) return;
             PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
             NewItemInfo newItem = newItems.get(key.itemId());
             int existing = newItem != null ? 0 : registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());

@@ -19,6 +19,8 @@ function StructureDialogs({ vm }) {
         <LinkEditDialog
           isNew={vm.linkEditor.isNew}
           sourceName={vm.linkEditor.sourceName}
+          sourceId={vm.linkEditor.sourceId}
+          symmetric={vm.linkEditor.symmetric}
           targetOptions={vm.linkEditor.targetOptions}
           targetId={vm.linkEditor.targetId}
           targetName={vm.linkEditor.targetName}

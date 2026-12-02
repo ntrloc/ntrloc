@@ -8,38 +8,38 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-// Pins down the carrier side from "Marker actions: carriers and virtual blocks": AddMarkers/
-// RemoveMarkers/SetMarkers need at least 1 marker and an optional Gate; Filter has no markers at all
+// Pins down the carrier side from "Category actions: carriers and virtual blocks": AddCategories/
+// RemoveCategories/SetCategories need at least 1 category and an optional Gate; Filter has no categories at all
 // and a mandatory signal; Start/End are pure source/sink; Route is the one place carrier fan-out/
 // fan-in connectivity lives, separate from the (tree-shaped) block definitions themselves.
 class CarrierBlockTest {
 
     @Test
-    void addMarkersRequiresAtLeastOneMarker() {
+    void addCategoriesRequiresAtLeastOneCategory() {
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new AddMarkers(UUID.randomUUID(), null, List.of()));
+                new AddCategories(UUID.randomUUID(), null, List.of()));
     }
 
     @Test
-    void addMarkersGateIsOptional() {
-        AddMarkers unconditional = new AddMarkers(UUID.randomUUID(), null, List.of(UUID.randomUUID()));
+    void addCategoriesGateIsOptional() {
+        AddCategories unconditional = new AddCategories(UUID.randomUUID(), null, List.of(UUID.randomUUID()));
         assertThat(unconditional.gate().isUnconditional()).isTrue();
     }
 
     @Test
-    void removeMarkersSameShapeAsAddMarkers() {
-        RemoveMarkers remove = new RemoveMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
-        assertThat(remove.markerIds()).hasSize(1);
+    void removeCategoriesSameShapeAsAddCategories() {
+        RemoveCategories remove = new RemoveCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        assertThat(remove.categoryIds()).hasSize(1);
     }
 
     @Test
-    void setMarkersSameShapeToo() {
-        SetMarkers set = new SetMarkers(UUID.randomUUID(), null, List.of(UUID.randomUUID(), UUID.randomUUID()));
-        assertThat(set.markerIds()).hasSize(2);
+    void setCategoriesSameShapeToo() {
+        SetCategories set = new SetCategories(UUID.randomUUID(), null, List.of(UUID.randomUUID(), UUID.randomUUID()));
+        assertThat(set.categoryIds()).hasSize(2);
     }
 
     @Test
-    void filterHasNoMarkersAndASignalIsMandatory() {
+    void filterHasNoCategoriesAndASignalIsMandatory() {
         assertThatIllegalArgumentException().isThrownBy(() ->
                 new Filter(UUID.randomUUID(), null));
     }
@@ -73,17 +73,17 @@ class CarrierBlockTest {
 
     @Test
     void selectGateIsOptional_defaultingToUnconditional() {
-        AddMarkers row = new AddMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        AddCategories row = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), null, List.of(row));
         assertThat(select.gate().isUnconditional()).isTrue();
     }
 
     @Test
-    void selectsRowsAreOrdinaryAddMarkersEachWithItsOwnId() {
-        // Nothing Select-specific about a row's own shape -- it's exactly the same AddMarkers any
+    void selectsRowsAreOrdinaryAddCategoriesEachWithItsOwnId() {
+        // Nothing Select-specific about a row's own shape -- it's exactly the same AddCategories any
         // standalone carrier block already is, independently gated, independently addressable.
-        AddMarkers nature = new AddMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
-        AddMarkers weddings = new AddMarkers(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        AddCategories nature = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
+        AddCategories weddings = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(nature, weddings));
 
         assertThat(select.adds()).containsExactly(nature, weddings);

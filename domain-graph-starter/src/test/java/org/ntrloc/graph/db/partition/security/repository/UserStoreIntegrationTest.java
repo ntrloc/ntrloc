@@ -21,6 +21,9 @@ class UserStoreIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
+    @Autowired
+    private UserGroupStore userGroupStore;
+
     // --- Users ---
 
     @Test
@@ -83,38 +86,53 @@ class UserStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void listUserGroups_includesCreatedUserGroups() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
 
-        assertThat(userStore.listUserGroups()).contains(group);
+        assertThat(userGroupStore.listUserGroups()).contains(group);
     }
 
     @Test
     void updateUserGroup_persistsNewName() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
 
-        userStore.updateUserGroup(group.id(), "renamed-" + UUID.randomUUID());
+        userGroupStore.updateUserGroup(group.id(), "renamed-" + UUID.randomUUID());
 
-        assertThat(userStore.findUserGroupById(group.id())).isPresent().get()
+        assertThat(userGroupStore.findUserGroupById(group.id())).isPresent().get()
                 .satisfies(g -> assertThat(g.name()).startsWith("renamed-"));
     }
 
     @Test
     void deleteUserGroup_removesIt() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
 
-        userStore.deleteUserGroup(group.id());
+        assertThat(userGroupStore.deleteUserGroup(group.id(), false)).containsExactly(group.id());
 
-        assertThat(userStore.findUserGroupById(group.id())).isEmpty();
+        assertThat(userGroupStore.findUserGroupById(group.id())).isEmpty();
+    }
+
+    @Test
+    void deleteUserGroup_withSubgroups_isRefused_unlessForced_whichDeletesThemToo() {
+        var top = userGroupStore.createUserGroup("top-" + UUID.randomUUID());
+        var middle = userGroupStore.createUserGroup("middle-" + UUID.randomUUID(), top.id());
+        var bottom = userGroupStore.createUserGroup("bottom-" + UUID.randomUUID(), middle.id());
+
+        assertThatThrownBy(() -> userGroupStore.deleteUserGroup(top.id(), false))
+                .isInstanceOf(UserGroupStore.HasSubgroupsException.class)
+                .hasMessageContaining("2 subgroups");
+        assertThat(userGroupStore.findUserGroupById(top.id())).isPresent();
+
+        assertThat(userGroupStore.deleteUserGroup(top.id(), true)).containsExactly(top.id(), middle.id(), bottom.id());
+        assertThat(userGroupStore.findUserGroupById(bottom.id())).isEmpty();
     }
 
     @Test
     void listUserGroupMembers_returnsOnlyMembersOfThatUserGroup() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
         var member = userStore.createUser("Member", "user-" + UUID.randomUUID() + "@example.com", false);
         var nonMember = userStore.createUser("Non-Member", "user-" + UUID.randomUUID() + "@example.com", false);
-        userStore.addUserToUserGroup(member.id(), group.id());
+        userGroupStore.addUserToUserGroup(member.id(), group.id());
 
-        assertThat(userStore.listUserGroupMembers(group.id()))
+        assertThat(userGroupStore.listUserGroupMembers(group.id()))
                 .extracting(UserStore.UserRow::id)
                 .contains(member.id())
                 .doesNotContain(nonMember.id());
@@ -122,103 +140,78 @@ class UserStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void removeUserFromUserGroup_removesMembership() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
         var user = userStore.createUser("Member", "user-" + UUID.randomUUID() + "@example.com", false);
-        userStore.addUserToUserGroup(user.id(), group.id());
+        userGroupStore.addUserToUserGroup(user.id(), group.id());
 
-        userStore.removeUserFromUserGroup(user.id(), group.id());
+        userGroupStore.removeUserFromUserGroup(user.id(), group.id());
 
-        assertThat(userStore.getUserGroupIdsForUser(user.id())).doesNotContain(group.id());
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).doesNotContain(group.id());
     }
 
-    // --- UserGroup nesting ---
+    // --- The group tree ---
 
     @Test
-    void getUserGroupIdsForUser_includesUserGroupsTransitivelyContainingTheUsersDirectUserGroup() {
-        var outer = userStore.createUserGroup("outer-" + UUID.randomUUID());
-        var inner = userStore.createUserGroup("inner-" + UUID.randomUUID());
+    void aGroupCreatedWithoutAParent_goesUnderTheRoot() {
+        var root = userGroupStore.listUserGroups().stream().filter(g -> g.parentId() == null).findFirst().orElseThrow();
+
+        assertThat(userGroupStore.createUserGroup("group-" + UUID.randomUUID()).parentId()).isEqualTo(root.id());
+    }
+
+    @Test
+    void thereIsOnlyOneRoot() {
+        assertThatThrownBy(() -> userGroupStore.createRootUserGroup("second-root-" + UUID.randomUUID()))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void getUserGroupIdsForUser_includesEveryGroupAboveTheUsersGroups() {
+        var grandparent = userGroupStore.createUserGroup("grandparent-" + UUID.randomUUID());
+        var parent = userGroupStore.createUserGroup("parent-" + UUID.randomUUID(), grandparent.id());
+        var child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent.id());
         var user = userStore.createUser("Member", "user-" + UUID.randomUUID() + "@example.com", false);
-        userStore.addUserGroupToUserGroup(inner.id(), outer.id());
-        userStore.addUserToUserGroup(user.id(), inner.id());
+        userGroupStore.addUserToUserGroup(user.id(), child.id());
 
-        assertThat(userStore.getUserGroupIdsForUser(user.id())).contains(inner.id(), outer.id());
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).contains(child.id(), parent.id(), grandparent.id());
     }
 
     @Test
-    void getUserGroupIdsForUser_resolvesMultipleLevelsOfNesting() {
-        var grandparent = userStore.createUserGroup("grandparent-" + UUID.randomUUID());
-        var parent = userStore.createUserGroup("parent-" + UUID.randomUUID());
-        var child = userStore.createUserGroup("child-" + UUID.randomUUID());
+    void setParent_movesTheGroup_andWhatItsMembersInherit() {
+        var oldParent = userGroupStore.createUserGroup("old-" + UUID.randomUUID());
+        var newParent = userGroupStore.createUserGroup("new-" + UUID.randomUUID());
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID(), oldParent.id());
         var user = userStore.createUser("Member", "user-" + UUID.randomUUID() + "@example.com", false);
-        userStore.addUserGroupToUserGroup(parent.id(), grandparent.id());
-        userStore.addUserGroupToUserGroup(child.id(), parent.id());
-        userStore.addUserToUserGroup(user.id(), child.id());
+        userGroupStore.addUserToUserGroup(user.id(), group.id());
 
-        assertThat(userStore.getUserGroupIdsForUser(user.id())).contains(child.id(), parent.id(), grandparent.id());
+        userGroupStore.setParent(group.id(), newParent.id());
+
+        assertThat(userGroupStore.findUserGroupById(group.id()).orElseThrow().parentId()).isEqualTo(newParent.id());
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).contains(newParent.id()).doesNotContain(oldParent.id());
     }
 
     @Test
-    void addUserGroupToUserGroup_rejectsSelfMembership() {
-        var group = userStore.createUserGroup("group-" + UUID.randomUUID());
+    void setParent_refusesTheGroupItself() {
+        var group = userGroupStore.createUserGroup("group-" + UUID.randomUUID());
 
-        assertThatThrownBy(() -> userStore.addUserGroupToUserGroup(group.id(), group.id()))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> userGroupStore.setParent(group.id(), group.id())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void addUserGroupToUserGroup_rejectsACycle() {
-        var a = userStore.createUserGroup("a-" + UUID.randomUUID());
-        var b = userStore.createUserGroup("b-" + UUID.randomUUID());
-        userStore.addUserGroupToUserGroup(a.id(), b.id()); // a is a member of b
+    void setParent_refusesASubgroup_whichWouldMakeACycle() {
+        var a = userGroupStore.createUserGroup("a-" + UUID.randomUUID());
+        var b = userGroupStore.createUserGroup("b-" + UUID.randomUUID(), a.id());
+        var c = userGroupStore.createUserGroup("c-" + UUID.randomUUID(), b.id());
 
-        assertThatThrownBy(() -> userStore.addUserGroupToUserGroup(b.id(), a.id())) // b member of a would close the loop
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> userGroupStore.setParent(a.id(), c.id())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void addUserGroupToUserGroup_rejectsAMultiLevelCycle() {
-        var a = userStore.createUserGroup("a-" + UUID.randomUUID());
-        var b = userStore.createUserGroup("b-" + UUID.randomUUID());
-        var c = userStore.createUserGroup("c-" + UUID.randomUUID());
-        userStore.addUserGroupToUserGroup(a.id(), b.id()); // a member of b
-        userStore.addUserGroupToUserGroup(b.id(), c.id()); // b member of c, so a is transitively a member of c
+    void listMemberUserGroups_returnsOnlyDirectSubgroups() {
+        var outer = userGroupStore.createUserGroup("outer-" + UUID.randomUUID());
+        var inner = userGroupStore.createUserGroup("inner-" + UUID.randomUUID(), outer.id());
+        userGroupStore.createUserGroup("innermost-" + UUID.randomUUID(), inner.id());
 
-        assertThatThrownBy(() -> userStore.addUserGroupToUserGroup(c.id(), a.id())) // c member of a would close a->b->c->a
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void listMemberUserGroups_returnsOnlyDirectChildren() {
-        var outer = userStore.createUserGroup("outer-" + UUID.randomUUID());
-        var inner = userStore.createUserGroup("inner-" + UUID.randomUUID());
-        var innermost = userStore.createUserGroup("innermost-" + UUID.randomUUID());
-        userStore.addUserGroupToUserGroup(inner.id(), outer.id());
-        userStore.addUserGroupToUserGroup(innermost.id(), inner.id());
-
-        // innermost is a transitive, not direct, member of outer -- must not appear here.
-        assertThat(userStore.listMemberUserGroups(outer.id())).containsExactly(inner);
-    }
-
-    @Test
-    void listContainingUserGroups_returnsOnlyDirectParents() {
-        var outer = userStore.createUserGroup("outer-" + UUID.randomUUID());
-        var inner = userStore.createUserGroup("inner-" + UUID.randomUUID());
-        userStore.addUserGroupToUserGroup(inner.id(), outer.id());
-
-        assertThat(userStore.listContainingUserGroups(inner.id())).containsExactly(outer);
-    }
-
-    @Test
-    void removeUserGroupFromUserGroup_removesTransitiveMembershipEffect() {
-        var outer = userStore.createUserGroup("outer-" + UUID.randomUUID());
-        var inner = userStore.createUserGroup("inner-" + UUID.randomUUID());
-        var user = userStore.createUser("Member", "user-" + UUID.randomUUID() + "@example.com", false);
-        userStore.addUserGroupToUserGroup(inner.id(), outer.id());
-        userStore.addUserToUserGroup(user.id(), inner.id());
-
-        userStore.removeUserGroupFromUserGroup(inner.id(), outer.id());
-
-        assertThat(userStore.getUserGroupIdsForUser(user.id())).contains(inner.id()).doesNotContain(outer.id());
+        assertThat(userGroupStore.listMemberUserGroups(outer.id())).containsExactly(inner);
     }
 
     // --- Local credentials ---

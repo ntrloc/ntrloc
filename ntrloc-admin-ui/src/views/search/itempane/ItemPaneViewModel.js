@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
-import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
+import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
 
 // One ItemPaneModel per pane, created once and reused across re-renders -- same convention as
@@ -13,11 +14,13 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   const [model] = useState(() => new ItemPaneModel())
   const status = useSyncExternalStore(model.subscribe, model.getStatus)
   const item = useSyncExternalStore(model.subscribe, model.getItem)
-  const { getEditablePropertyGroups } = useItemTypeModel()
+  const { getEditablePropertyGroups } = useUserSchemaModel()
+  const { draft } = useDraftMode()
+  const draftId = draft?.id ?? null
 
   useEffect(() => {
-    void model.load(itemTypeName, itemId)
-  }, [model, itemTypeName, itemId])
+    void model.load(itemTypeName, itemId, draftId)
+  }, [model, itemTypeName, itemId, draftId])
 
   return {
     status,
@@ -27,7 +30,9 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
     // value for) merged with the item's own current values -- what editing needs that read-only
     // display doesn't, see ItemTypeModel.getEditablePropertyGroups' own comment.
     editableGroups: item ? mergeEditableGroups(getEditablePropertyGroups(itemTypeName), item.properties) : [],
-    reload: () => model.load(itemTypeName, itemId),
+    reload: () => model.load(itemTypeName, itemId, draftId),
+    // Items aren't drafted yet, so a draft only reads them.
+    writable: draftId === null,
   }
 }
 
@@ -93,7 +98,7 @@ function resolveGroupValue(properties, path) {
   return path.split('.').reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), properties) ?? {}
 }
 
-function mergeEditableGroups(schemaGroups, properties) {
+export function mergeEditableGroups(schemaGroups, properties) {
   return schemaGroups.map((group) => {
     const groupValue = resolveGroupValue(properties, group.path)
     return { path: group.path, leaves: group.leaves.map((leaf) => ({ ...leaf, value: groupValue[leaf.name] })) }
@@ -122,13 +127,19 @@ export function buildDraft(editableGroups) {
   return draft
 }
 
+// Whether a leaf takes its values from a controlled list: one from the admin schema names the list,
+// one from the user schema carries its values.
+function hasList(leaf) {
+  return Boolean(leaf.controlledListId || leaf.values)
+}
+
 function draftValue(leaf) {
   // Every picker/input downstream (CheckboxOptionList's selectedValues, OptionList's value,
   // a plain text input) works against raw values, never a {value,label} wrapper -- see
   // ControlledListValue.js's own comment on why a labeled controlled list projects wrapped.
   const value = controlledListRawValue(leaf.value)
   if (leaf.cardinality !== 'SINGLE') {
-    if (leaf.controlledListId) return Array.isArray(value) ? [...value] : []
+    if (hasList(leaf)) return Array.isArray(value) ? [...value] : []
     return Array.isArray(value) ? value.join(', ') : ''
   }
   if (leaf.type === 'BOOLEAN') return Boolean(value)
@@ -163,7 +174,7 @@ function toWireValue(leaf, rawDraft) {
     // A controlled-list value already came straight from the list's own API response -- it's
     // already correctly typed (matching the list's own valueType), so this is a
     // plain pass-through rather than re-parsing user-typed text through coerceScalar.
-    if (leaf.controlledListId) {
+    if (hasList(leaf)) {
       const values = Array.isArray(rawDraft) ? rawDraft : []
       return values.length > 0 ? values : null
     }

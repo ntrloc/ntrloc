@@ -28,7 +28,7 @@ function ChevronIcon({ direction }) {
 // collapses and its chevron points.
 //
 // title is optional: the nav Sidebar renders no header text of its own (just the toggle, with its
-// nav links as the body), while e.g. a marker list panel names itself. Either way the toggle
+// nav links as the body), while e.g. a category list panel names itself. Either way the toggle
 // button sits in the same header row, pushed to the far side when a title is present.
 function CollapsiblePanel({ title, side = 'left', locked, collapsed, floating, onToggleLocked, onMouseEnter, onMouseLeave, children, ...rest }) {
   // Points the way the panel would move: towards its edge to collapse, away from it to open.

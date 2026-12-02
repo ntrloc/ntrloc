@@ -1,18 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import PaneView from '../PaneView'
 import ItemPanePropertyGroupsView from './ItemPanePropertyGroupsView'
 import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
 import TabView from '../../../controls/tabview/TabView'
 import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import { flattenProperties } from '../flattenProperties'
-import { deleteItem, updateItem } from '../searchpane/SearchDelegate'
-import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
+import { deleteItem, recalculateCategories, updateItem } from '../searchpane/SearchDelegate'
+import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
 import { useItemPaneViewModel, buildDraft, buildPropertyDiff } from './ItemPaneViewModel'
 import './ItemPaneView.css'
 
 function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized, onToggleMaximize }) {
-  const { status, item, groupedProperties, editableGroups, reload } = useItemPaneViewModel(itemTypeName, itemId)
+  const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
   // "Photo: IMG_0988.JPG" -- the item type used to be shown as its own line in the content area;
   // folding it into the header leaves the content area free for just the tabs (see
   // ItemPaneContent) and matches how SearchResultItemView already pairs type + label.
@@ -30,20 +30,19 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
           editableGroups={editableGroups}
           onItemDeleted={onItemDeleted}
           onSaved={reload}
+          writable={writable}
         />
       )}
     </PaneView>
   )
 }
 
-function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDeleted, onSaved }) {
-  const { getHasStateMachines, getHasTrait } = useItemTypeModel()
-  // File is the trait's own fixed namespace/group name, "content" the fixed BINARY property name
-  // within it (see ControlledListManager-adjacent schema: every File-trait item type shares this
-  // exact shape) -- so this path is safe to hardcode rather than look up, the same way
-  // ItemPaneLinks/States already know their own data's shape without a schema lookup.
+// An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too.
+export function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDeleted, onSaved, writable }) {
+  // File is the File trait's fixed group name, "content" its BINARY property -- every item with the
+  // trait has this shape, so a file to preview is found in the item's own data, no schema lookup.
   const fileContent = item.properties?.File?.content
-  const canPreview = getHasTrait(item.itemType, 'File') && Boolean(fileContent?.url) && isPreviewableMimeType(fileContent?.mimeType)
+  const canPreview = Boolean(fileContent?.url) && isPreviewableMimeType(fileContent?.mimeType)
 
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -62,7 +61,7 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
     onItemDeleted?.(item.itemId)
   }
 
-  // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Markers/etc and
+  // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
   // land on a tab that isn't the one that just became editable.
   function handleEditClick() {
     setDraft(buildDraft(editableGroups))
@@ -99,12 +98,10 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
     }
   }
 
-  // Properties/Links/States/Markers used to be always-visible, independently collapsible/plain
+  // Properties/Links/States/Categories used to be always-visible, independently collapsible/plain
   // sections; a tab view reads better now that each has real content worth its own screen space --
-  // only one needs to be visible at a time. States is omitted entirely (not just shown empty) for
-  // an item type with no state machine defined -- unlike Links/Markers, which can always gain a
-  // link/marker later, this item can never have states, so the tab would be permanently, not just
-  // currently, empty. Preview is the same kind of omission, and -- unlike every other tab -- goes
+  // only one needs to be visible at a time. States is omitted for an item in no state machine (the
+  // user schema doesn't say which types have them). Preview is the same kind of omission, and -- unlike every other tab -- goes
   // first when present, since it's the thing most worth seeing immediately for a file whose content
   // a browser can actually render. Properties itself is the flattened dot-path/grid layout
   // (ItemPanePropertyGroupsView) rather than PropertyTreeView's indented tree -- an item-pane-only
@@ -123,20 +120,20 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
       ),
     },
     { key: 'links', label: 'Links', view: <ItemPaneLinks linkEntries={linkEntries} /> },
-    ...(getHasStateMachines(item.itemType)
+    ...(stateEntries.length > 0
       ? [{ key: 'states', label: 'States', view: <ItemPaneStates stateEntries={stateEntries} /> }]
       : []),
-    { key: 'markers', label: 'Markers', view: <ItemPaneMarkers markers={item.markers} /> },
+    { key: 'categories', label: 'Categories', view: <ItemPaneCategories item={item} onRecalculated={onSaved} /> },
   ]
 
   return (
     <item-pane-view>
       {/* Edit/Save+Cancel and Delete sit in their own fixed left/right slots (not a single flex row
-          with space-between) so one appearing without the other -- e.g. a marker grants delete but
+          with space-between) so one appearing without the other -- e.g. a category grants delete but
           not edit -- doesn't pull the remaining button to the wrong side. */}
       <item-pane-actions>
         <div className="item-pane-actions-left">
-          {!editing && item.permissions?.edit && (
+          {writable && !editing && item.permissions?.edit && (
             <button type="button" className="item-pane-action-btn" title="Edit" onClick={handleEditClick}>
               <span aria-hidden="true">✎</span> Edit
             </button>
@@ -153,7 +150,7 @@ function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDelete
           )}
         </div>
         <div className="item-pane-actions-right">
-          {item.permissions?.delete && (
+          {writable && item.permissions?.delete && (
             <button
               type="button"
               className="item-pane-action-btn item-pane-action-delete"
@@ -251,12 +248,54 @@ function ItemPaneStates({ stateEntries }) {
   )
 }
 
-function ItemPaneMarkers({ markers }) {
-  if (!markers || markers.length === 0) {
-    return <div className="item-pane-empty">No markers.</div>
+// The item's categories; for an admin, a way to have its type's pipelines decide them again -- for an item
+// last changed before a pipeline existed or changed, which a pipeline otherwise leaves as it was.
+// onRecalculated() reloads the item once anything changed.
+function ItemPaneCategories({ item, onRecalculated }) {
+  const { categories } = item
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [note, setNote] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    fetchMe()
+      .then((me) => setIsAdmin(me.isAdmin))
+      .catch(() => setIsAdmin(false))
+  }, [])
+
+  async function recalculate() {
+    setBusy(true)
+    try {
+      const { added, removed } = await recalculateCategories(item.itemId)
+      const changes = [added.length && `added ${added.join(', ')}`, removed.length && `removed ${removed.join(', ')}`]
+      setNote(changes.some(Boolean) ? `Recalculated: ${changes.filter(Boolean).join('; ')}.` : 'Recalculated: no change.')
+      if (added.length || removed.length) onRecalculated?.()
+    } catch (e) {
+      setNote(e.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  return <div className="item-pane-markers">{markers.join(', ')}</div>
+  return (
+    <div className="item-pane-categories">
+      <div className="item-pane-category-list">
+        {!categories || categories.length === 0 ? (
+          <span className="item-pane-empty">No categories.</span>
+        ) : (
+          categories.join(', ')
+        )}
+      </div>
+      {isAdmin && (
+        <div className="item-pane-categories-recalculate">
+          <button type="button" className="item-pane-action-btn" onClick={() => void recalculate()} disabled={busy}>
+            {busy ? 'Recalculating…' : 'Recalculate categories'}
+          </button>
+          {note && <span className="item-pane-empty">{note}</span>}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default ItemPaneView

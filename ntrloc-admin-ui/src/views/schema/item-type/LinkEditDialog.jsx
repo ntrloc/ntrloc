@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Button from '../../../controls/button/Button'
 import Dialog from '../../../controls/dialog/Dialog'
 import Input from '../../../controls/input/Input'
+import Switch from '../../../controls/switch/Switch'
 import ChoiceField from './ChoiceField'
 import './PropertyEditDialog.css'
 import './LinkEditDialog.css'
@@ -49,16 +50,21 @@ function DirectionFields({ heading, draft, onChange, autoFocus }) {
 }
 
 // Creates a link (`isNew`) or edits one: its two directions, this item type's own (`forward`) and
-// the target's way back (`reverse`, absent for a one-way link), each with its name, description,
-// and how many items it allows. Only a new link's target -- an item type or a trait -- can be
+// the target's way back (`reverse`, absent for a symmetric link), each with its name, description,
+// and how many items it allows. A new link from this item type to itself (`sourceId`) can be made
+// symmetric: both sides call it the same, so it has the one direction, shared -- chosen now, for good. Only a new link's target -- an item type or a trait -- can be
 // chosen, from `targetOptions`; `targetName` names the target with a given id. Properties are added once the link is in the
 // list, not here. As with PropertyEditDialog, Apply only hands the values back to the item type's
 // pending edits, and waits until everything is valid. Problems show once something has been
 // changed, not as soon as the dialog opens.
-function LinkEditDialog({ isNew = false, sourceName, targetOptions, targetId, targetName, forward, reverse, onApply, onCancel }) {
+function LinkEditDialog({ isNew = false, sourceName, sourceId, symmetric: initiallySymmetric = false, targetOptions, targetId, targetName, forward, reverse, onApply, onCancel }) {
   const [target, setTarget] = useState(targetId)
   const [forwardDraft, setForwardDraft] = useState(() => toDraft(forward))
   const [reverseDraft, setReverseDraft] = useState(() => reverse && toDraft(reverse))
+  const [symmetric, setSymmetric] = useState(initiallySymmetric)
+  // Only a link to this item type itself can be symmetric.
+  const canBeSymmetric = isNew && target != null && target === sourceId
+  const oneWay = !reverseDraft || (canBeSymmetric && symmetric)
   const [touched, setTouched] = useState(false)
   const touch = (setter) => (value) => {
     setTouched(true)
@@ -68,7 +74,7 @@ function LinkEditDialog({ isNew = false, sourceName, targetOptions, targetId, ta
   const error =
     (isNew && !target ? 'Choose what this links to.' : null) ??
     problem(forwardDraft, 'This link') ??
-    (reverseDraft && problem(reverseDraft, 'The way back'))
+    (!oneWay && problem(reverseDraft, 'The way back'))
   const shownTarget = isNew && !target ? 'the target' : targetName(target)
 
   return (
@@ -83,7 +89,7 @@ function LinkEditDialog({ isNew = false, sourceName, targetOptions, targetId, ta
           <Button
             variant="secondary"
             disabled={Boolean(error)}
-            onClick={() => onApply(toValues(forwardDraft), reverseDraft && toValues(reverseDraft), target)}
+            onClick={() => onApply(toValues(forwardDraft), oneWay ? null : toValues(reverseDraft), target)}
           >
             Apply
           </Button>
@@ -102,13 +108,16 @@ function LinkEditDialog({ isNew = false, sourceName, targetOptions, targetId, ta
         ) : (
           <Input name="Links to" editable={false} value={shownTarget} />
         )}
+        {canBeSymmetric && (
+          <Switch name="Both sides call it the same (symmetric)" on={symmetric} onChange={touch(setSymmetric)} />
+        )}
         <DirectionFields
-          heading={`${sourceName} to ${shownTarget}`}
+          heading={oneWay ? `${sourceName} and ${shownTarget}, both ways` : `${sourceName} to ${shownTarget}`}
           draft={forwardDraft}
           onChange={touch(setForwardDraft)}
           autoFocus
         />
-        {reverseDraft && (
+        {!oneWay && (
           <DirectionFields heading={`${shownTarget} back to ${sourceName}`} draft={reverseDraft} onChange={touch(setReverseDraft)} />
         )}
       </link-edit-fields>

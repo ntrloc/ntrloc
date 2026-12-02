@@ -115,7 +115,7 @@ class NtrlocTasks extends HTMLElement {
     this.loading = true;
     this.render();
     try {
-      const response = await fetch('/api/admin/process/tasks', { credentials: 'include' });
+      const response = await fetch('/api/process/tasks', { credentials: 'include' });
       if (!response.ok) throw new Error('Request failed: ' + response.status);
       this.tasks = await response.json();
       this.error = null;
@@ -129,7 +129,7 @@ class NtrlocTasks extends HTMLElement {
 
   async claim(taskId) {
     try {
-      const response = await fetch(`/api/admin/process/tasks/${encodeURIComponent(taskId)}/claim`, {
+      const response = await fetch(`/api/process/tasks/${encodeURIComponent(taskId)}/claim`, {
         method: 'POST',
         credentials: 'include',
       });
@@ -155,7 +155,7 @@ class NtrlocTasks extends HTMLElement {
       return;
     }
     try {
-      const response = await fetch(`/api/admin/process/tasks/${encodeURIComponent(taskId)}/complete`, {
+      const response = await fetch(`/api/process/tasks/${encodeURIComponent(taskId)}/complete`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

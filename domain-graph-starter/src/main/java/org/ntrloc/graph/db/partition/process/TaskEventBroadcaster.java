@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 // A trivial broadcast signal, not a data channel: every connected SSE client (TaskAdminController)
-// gets every published event and just re-fetches GET /api/admin/process/tasks, which already does
+// gets every published event and just re-fetches GET /api/process/tasks, which already does
 // the correct per-principal (assignee/candidate) filtering (see TaskAdminController.listTasks).
 // Replicating that filtering here, per-connection, would be a second copy of the same logic with
 // real risk of drifting from the first -- not worth it for what's ultimately just a "something

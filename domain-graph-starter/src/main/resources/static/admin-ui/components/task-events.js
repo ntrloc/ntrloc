@@ -15,7 +15,7 @@ const taskEventListeners = new Set();
 
 function onTaskEvent(listener) {
   if (!taskEventSource) {
-    taskEventSource = new EventSource('/api/admin/process/tasks/events');
+    taskEventSource = new EventSource('/api/process/tasks/events');
     taskEventSource.addEventListener('message', (event) => {
       taskEventListeners.forEach((l) => l(event.data));
     });

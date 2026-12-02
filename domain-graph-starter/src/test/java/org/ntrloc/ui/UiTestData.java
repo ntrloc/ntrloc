@@ -37,8 +37,9 @@ import org.ntrloc.graph.db.partition.security.repository.UserStore;
  */
 final class UiTestData {
 
-    // Every fixture item needs a real, existing creator; one per test run is enough.
-    private static UUID actorId;
+    // Every fixture item needs a real, existing creator. Not one for the whole run: each test class gets the
+    // database back as it started (FreshDatabaseExtension), without anyone an earlier class made.
+    private UUID actorId;
 
     private final SchemaService schemaService;
     private final LedgerRegisterCoordinator coordinator;

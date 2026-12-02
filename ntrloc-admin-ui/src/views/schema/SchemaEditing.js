@@ -166,14 +166,13 @@ const perspectiveCreateSpec = (itemId, values) => ({
 })
 
 // A new link, with anything new on it, as one mutation. `owner` names this item type or trait:
-// { itemId }, or { itemRefId } while it's still being created in the same batch.
+// { itemId }, or { itemRefId } while it's still being created in the same batch. A symmetric link (no
+// `reverse`) has the one perspective, which both sides share.
 export function linkCreateMutation(owner, link, state) {
+  const own = { ...perspectiveCreateSpec(null, link.forward), ...owner }
   return {
     type: 'CREATE_LINK',
-    perspectives: [
-      { ...perspectiveCreateSpec(null, link.forward), ...owner },
-      perspectiveCreateSpec(link.targetId, link.reverse),
-    ],
+    perspectives: link.reverse ? [own, perspectiveCreateSpec(link.targetId, link.reverse)] : [own],
     properties: state.newProperties.filter((p) => p.parentId === link.id).map((p) => propertyCreateSpec(p.values)),
     groups: state.newGroups
       .filter((g) => g.parentId === link.id)
@@ -195,7 +194,8 @@ function newLinkDetails(link, target) {
     ...shown(link.id, link.forward),
     linkId: link.id,
     target: { name: target?.name ?? 'Unknown', kind: target?.kind ?? 'item' },
-    reverse: shown(null, link.reverse),
+    reverse: link.reverse ? shown(null, link.reverse) : null,
+    symmetric: !link.reverse,
     inherited: false,
     source: null,
     isNew: true,
@@ -620,7 +620,7 @@ export class SchemaEditorViewModel {
 
 // Every item type's (or every trait's) SchemaEditorViewModel, created on first use. One subscription
 // covers them all, and getDirtyIds gives the ones with unsaved changes (for the sidebar list's
-// marker).
+// category).
 //
 // Also the new ones not yet saved (drafts): each has a temporary id, starting with `draftPrefix`, and
 // starts out being edited. That id is the refId the server knows it by within the batch that creates
@@ -734,11 +734,13 @@ function linkEditorFor(vm, state, itemType, links, targets) {
     return {
       isNew: true,
       sourceName: itemType.name,
+      sourceId: itemType.id,
+      symmetric: Boolean(addedLink && !addedLink.reverse),
       targetOptions: targets.map((t) => ({ value: t.id, label: t.kind === 'trait' ? `${t.name} (trait)` : t.name })),
       targetId: addedLink?.targetId ?? null,
       targetName,
       forward: addedLink?.forward ?? BLANK_PERSPECTIVE,
-      reverse: addedLink?.reverse ?? BLANK_PERSPECTIVE,
+      reverse: addedLink ? (addedLink.reverse ?? BLANK_PERSPECTIVE) : BLANK_PERSPECTIVE,
       apply: (forward, reverse, targetId) =>
         addedLink ? vm.updateNewLink(addedLink.id, targetId, forward, reverse) : vm.addLink(targetId, forward, reverse),
       cancel: vm.closeLinkEditor,

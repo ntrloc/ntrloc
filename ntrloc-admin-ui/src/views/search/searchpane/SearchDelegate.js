@@ -1,18 +1,24 @@
 // Owns the calls to the projection API -- what the Search view shows the user is really a
 // collection or single-item projection over the graph, not a distinct "search" concept on the
-// backend.
-export async function fetchCollectionProjection(spec) {
-  return postProjection('/api/projection/collection', spec)
+// backend. In a draft, projections read live's items with the user's draft grants. Projections and
+// mutations run on behalf of the user an admin is acting for, if any (actingFor).
+import { draftAddress } from '../../../global/delegate/draftAddress'
+import { onBehalfOfHeaders } from '../../../global/viewmodel/actingFor'
+
+const projectionAddress = (draftId) => (draftId ? draftAddress(draftId, 'projection') : '/api/projection')
+
+export async function fetchCollectionProjection(draftId, spec) {
+  return postProjection(`${projectionAddress(draftId)}/collection`, spec)
 }
 
 // Unlike fetchCollectionProjection, a 404 here is a real, expected outcome (the item was deleted,
 // or the caller can no longer read it) -- returned as null rather than thrown, so callers don't
 // need to special-case an HTTP status out of a generic error path.
-export async function fetchItemProjection(spec) {
-  const res = await fetch('/api/projection/item', {
+export async function fetchItemProjection(draftId, spec) {
+  const res = await fetch(`${projectionAddress(draftId)}/item`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
     body: JSON.stringify(spec),
   })
   if (res.status === 404) return null
@@ -26,11 +32,40 @@ export async function deleteItem(itemId) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
     body: JSON.stringify({ items: [{ type: 'DELETE', itemId }], links: [] }),
   })
   if (!res.ok) throw new Error(`Failed to delete item (${res.status})`)
   return res.json()
+}
+
+// An admin's request to recalculate an item's categories: its type's pipelines decide again from the item
+// as it is now. Always as the admin, never on anyone's behalf. Resolves to { added, removed }, by name.
+export async function recalculateCategories(itemId) {
+  const res = await fetch(`/api/admin/items/${itemId}/categories/recalculate`, {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
+  if (!res.ok) throw new Error(`Failed to recalculate categories (${res.status})`)
+  return res.json()
+}
+
+// Any mutation request ({ items, links }), sent as one: { ok: true, response } once applied, or
+// { ok: false, errors } when the server refuses it (a missing required property, a role that
+// doesn't allow it, ...), like updateItem.
+export async function sendMutation(request) {
+  const res = await fetch('/api/mutation', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
+    body: JSON.stringify(request),
+  })
+  if (res.status === 400 || res.status === 403) {
+    const body = await res.json().catch(() => ({}))
+    return { ok: false, errors: body.errors ?? [{ path: '', message: body.message ?? `Refused (${res.status})` }] }
+  }
+  if (!res.ok) throw new Error(`Failed to save (${res.status})`)
+  return { ok: true, response: await res.json() }
 }
 
 // An UPDATE mutation, same endpoint. `properties` is the diff ItemUpdateMutation itself expects --
@@ -43,7 +78,7 @@ export async function updateItem(itemId, properties) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
     body: JSON.stringify({ items: [{ type: 'UPDATE', itemId, properties }], links: [] }),
   })
   if (res.status === 400) {
@@ -58,7 +93,7 @@ async function postProjection(url, spec) {
   const res = await fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
     body: JSON.stringify(spec),
   })
   if (!res.ok) throw new Error(`Failed to run projection (${res.status})`)

@@ -35,6 +35,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
     private static final String PUBLICATION_TYPE = "UiSchemaPublication";
     private static final String BOOK_TYPE = "UiSchemaBook";
     private static final String AUTHOR_TYPE = "UiSchemaAuthor";
+    private static final String PERSON_TYPE = "UiSchemaPerson";
     private static final String TRACKED_TRAIT = "UiSchemaTracked";
     private static final String GENRE_LIST = "UiSchemaGenre";
 
@@ -64,7 +65,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
 
         assertThat(driver.getCurrentUrl()).endsWith("/schema/item-types/" + bookTypeId);
         assertThat(schema.selectedListEntry()).isEqualTo(BOOK_TYPE);
-        assertThat(schema.tabs()).containsExactly("Structure", "State Machines", "Access Markers");
+        assertThat(schema.tabs()).containsExactly("Structure", "State Machines", "Access Categories");
         assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Links");
         assertThat(schema.itemTypeOverview()).containsExactly(
                 entry("Item type name", BOOK_TYPE),
@@ -199,6 +200,18 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.cardText("Links")).isEqualTo("No links yet.");
     }
 
+    // A link from a type to itself has both its ends there. Named the same both ways, it's one
+    // symmetric link and listed once; named differently, each end is listed, read from that end.
+    @Test
+    void aSymmetricSelfLinkIsListedOnce_anAsymmetricOneFromEachEnd() {
+        schema.selectItemType(PERSON_TYPE);
+
+        assertThat(schema.linkDiagrams()).containsExactlyInAnyOrder(
+                List.of("siblings (0-any)", "both sides call it siblings (symmetric)", PERSON_TYPE),
+                List.of("children (0-any)", "parents (0-2)", PERSON_TYPE),
+                List.of("parents (0-2)", "children (0-any)", PERSON_TYPE));
+    }
+
     @Test
     void linksStartFoldedAndStayOpenOnceOpened() {
         schema.selectItemType(BOOK_TYPE);
@@ -304,6 +317,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
                                 List.of(described("name", PropertyType.STRING, "Publisher's name")), List.of())))),
                 publicationTypeId, false, List.of(trackedTraitId)).id();
         UUID authorTypeId = testData.createItemType(AUTHOR_TYPE, "name", List.of(property("name", PropertyType.STRING)), List.of()).id();
+        UUID personTypeId = testData.createItemType(PERSON_TYPE, "name", List.of(property("name", PropertyType.STRING)), List.of()).id();
 
         schemaService.applyMutations(List.of(
                 new CreateLinkDefinitionMutation(
@@ -312,6 +326,11 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
                                 new CreatePerspectiveDefinitionMutation(bookId, "authors", "Who wrote it", 0, null),
                                 new CreatePerspectiveDefinitionMutation(authorTypeId, "books", "What they wrote", 1, 1)),
                         List.of()),
+                new CreateLinkDefinitionMutation(List.of(), List.of(
+                        new CreatePerspectiveDefinitionMutation(personTypeId, "siblings", null, 0, null)), List.of()),
+                new CreateLinkDefinitionMutation(List.of(), List.of(
+                        new CreatePerspectiveDefinitionMutation(personTypeId, "children", null, 0, null),
+                        new CreatePerspectiveDefinitionMutation(personTypeId, "parents", null, 0, 2)), List.of()),
                 new CreateControlledListMutation("genre", GENRE_LIST, PropertyType.STRING, List.of(
                         new CreateControlledListMutation.Entry("FICTION", "Fiction"),
                         new CreateControlledListMutation.Entry("REFERENCE", "Reference"))),

@@ -3,10 +3,12 @@ package org.ntrloc.graph.db.partition.register;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.EntityWriteService;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.authorization.ManualMarkerAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.AccessStore;
+import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTransitionMutation;
@@ -41,8 +43,11 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     @Autowired private LedgerRegisterCoordinator coordinator;
     @Autowired private RegisterStore registerStore;
     @Autowired private SchemaService schemaService;
-    @Autowired private AccessStore accessStore;
-    @Autowired private ManualMarkerAssignmentService markerAssignmentService;
+    @Autowired private GrantStore grantStore;
+    @Autowired private TestRoles roles;
+    @Autowired private org.ntrloc.graph.db.partition.authorization.RoleService roleService;
+    @Autowired private CategoryStore categoryStore;
+    @Autowired private ManualCategoryAssignmentService categoryAssignmentService;
     @Autowired private UserStore userStore;
     @Autowired private RegisterProjectionTestDomainInitializer fixture;
 
@@ -122,14 +127,13 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startStateMachine_startGrantViaAMarker_isHonoredAndRevocable() {
+    void startStateMachine_startGrantViaACategory_isHonoredAndRevocable() {
         UUID book = createBook("Dune");
         NtrlocPrincipal user = nonAdmin();
-        var marker = accessStore.createMarker("sme-" + UUID.randomUUID(), "fixture", "ITEM_TYPE", fixture.bookTypeId());
-        markerAssignmentService.addItemMarker(book, marker.id(), ADMIN, "test");
-        UUID grantId = accessStore.ensureMarkerGrant(marker.id(), "USER", user.id());
-        accessStore.grantStateMachineStart(grantId, machineId());
-        assertThat(accessStore.getStateMachineStartGrantsForMarker(marker.id(), "USER", user.id())).contains(machineId());
+        var category = categoryStore.createCategory("sme-" + UUID.randomUUID(), "fixture", "ITEM_TYPE", fixture.bookTypeId());
+        categoryAssignmentService.addItemCategory(book, category.id(), ADMIN, "test");
+        var role = roles.editor(fixture.bookTypeId()).categories(category.id()).starts(machineId()).grantToUser(user.id());
+        assertThat(grantStore.getStateMachineStartGrantsByCategory(user.id(), Set.of()).get(category.id())).contains(machineId());
 
         entityWriteService.startStateMachine(book, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE, user);
         assertThat(registerStore.currentStateIds(book)).containsKey(machineId());
@@ -144,7 +148,7 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
         entityWriteService.executeTransition(book, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE, transitionId("Discontinue"), ADMIN);
         entityWriteService.executeTransition(book, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE, transitionId("RevokeTestEnd"), ADMIN);
         assertThat(registerStore.currentStateIds(book)).doesNotContainKey(machineId());
-        accessStore.revokeStateMachineStart(grantId, machineId());
+        roleService.unassign(role.id(), "USER", user.id());
 
         assertThatThrownBy(() -> entityWriteService.startStateMachine(book, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE, user))
                 .isInstanceOf(MutationValidationException.class)

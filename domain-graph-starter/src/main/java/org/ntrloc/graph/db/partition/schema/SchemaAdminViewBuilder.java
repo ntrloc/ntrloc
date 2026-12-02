@@ -202,7 +202,8 @@ class SchemaAdminViewBuilder {
         var result = new LinkedHashMap<String, List<AdminItemLinkPerspectiveView>>();
         links.forEach((name, list) -> result.put(name, list.stream()
                 .map(p -> p.definedIn() == null
-                        ? new AdminItemLinkPerspectiveView(p.id(), p.linkId(), p.targets(), p.description(), p.minCardinality(), p.maxCardinality(), definedIn)
+                        ? new AdminItemLinkPerspectiveView(p.id(), p.linkId(), p.targets(), p.description(), p.minCardinality(), p.maxCardinality(), definedIn,
+                                p.symmetric())
                         : p)
                 .toList()));
         return result;
@@ -259,12 +260,14 @@ class SchemaAdminViewBuilder {
         if (perspectives == null || perspectives.isEmpty()) return null;
         return perspectives.stream().map(p -> {
             var inverses = store.findInversePerspectives(p.linkId(), p.id());
-            var targets = inverses.stream()
+            // No other perspective: a symmetric link, whose far end is this same entity.
+            boolean symmetric = inverses.isEmpty();
+            var targets = (symmetric ? List.of(p) : inverses).stream()
                     .map(inv -> new TargetEntityView(entityNameMap.get(inv.entityId()),
                             itemEntityIds.contains(inv.entityId()) ? "item" : SchemaContentResolver.ENTITY_KIND_TRAIT))
                     .toList();
             return Map.entry(p.name(), new AdminItemLinkPerspectiveView(
-                    p.id(), p.linkId(), targets, p.description(), p.minCardinality(), p.maxCardinality(), definedIn));
+                    p.id(), p.linkId(), targets, p.description(), p.minCardinality(), p.maxCardinality(), definedIn, symmetric));
         }).collect(Collectors.groupingBy(Map.Entry::getKey, LinkedHashMap::new, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 

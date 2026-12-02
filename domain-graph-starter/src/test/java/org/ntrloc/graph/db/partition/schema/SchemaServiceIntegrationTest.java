@@ -1,11 +1,13 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
-import org.ntrloc.graph.db.partition.authorization.PermissionService;
-import org.ntrloc.graph.db.partition.authorization.repository.AccessStore;
+import org.ntrloc.graph.TestRoles;
+import org.ntrloc.graph.db.partition.authorization.UserSchemaService;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -95,10 +97,16 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     private SchemaService schemaService;
 
     @Autowired
+    private UserSchemaService userSchemaService;
+
+    @Autowired
     private ControlledListStore controlledListStore;
 
     @Autowired
-    private AccessStore accessStore;
+    private GrantStore grantStore;
+
+    @Autowired
+    private TestRoles roles;
 
     @Autowired
     private UserStore userStore;
@@ -167,7 +175,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(reviewerAdminItem.links().get("reviewedTrait").get(0).targets())
                 .extracting(t -> t.kind()).contains("trait");
 
-        var calculatedItem = schemaService.getSchema(ADMIN).items().stream()
+        var calculatedItem = userSchemaService.getSchema(ADMIN).items().stream()
                 .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow();
         assertThat(calculatedItem.properties()).extracting(p -> p.name()).contains("inheritedProp");
         assertThat(calculatedItem.links()).containsKey("reviewers");
@@ -1138,10 +1146,10 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(car.properties()).filteredOn(p -> p.name().equals("doors"))
                 .allSatisfy(p -> assertThat(p.definedIn()).isNull());
 
-        var calculatedCar = schemaService.getSchema(ADMIN).items().stream()
+        var calculatedCar = userSchemaService.getSchema(ADMIN).items().stream()
                 .filter(i -> i.name().equals(carName)).findFirst().orElseThrow();
         assertThat(calculatedCar.properties()).extracting(p -> p.name()).contains("wheels", "doors");
-        assertThat(calculatedCar.supertypeId()).isEqualTo(vehicleId);
+        assertThat(calculatedCar.supertype()).isEqualTo(vehicleName);
     }
 
     @Test
@@ -1742,9 +1750,9 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
-        accessStore.grantItemType(visibleTypeId, "USER", user.id(), PermissionService.ITEM_TYPE_READ);
+        roles.typeVisibleTo(visibleTypeId, "USER", user.id());
 
-        var visibleNames = schemaService.getSchema(principal).items().stream().map(i -> i.name()).toList();
+        var visibleNames = userSchemaService.getSchema(principal).items().stream().map(i -> i.name()).toList();
         assertThat(visibleNames).contains(visibleTypeName);
         assertThat(visibleNames).doesNotContain(hiddenTypeName);
     }

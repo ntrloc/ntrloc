@@ -2,6 +2,8 @@ package org.ntrloc.graph.db.coordinator;
 
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
 
+import org.springframework.lang.Nullable;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +19,17 @@ public interface LedgerRegisterCoordinator {
     // threaded unchanged into both the ledger entries and the register rows they stage, so a
     // register row's created_date/updated_date is byte-for-byte identical to the ledger entry
     // that produced it, not an independently-generated, merely-close timestamp.
-    void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, OffsetDateTime createdDate);
+    //
+    // impersonatedByUserId: the admin who actually made the change on the actor's behalf, or null when
+    // the actor made it themselves. Recorded on the ledger entries only; the register's
+    // created_by/updated_by stay the actor's.
+    void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, @Nullable UUID impersonatedByUserId,
+                 OffsetDateTime createdDate);
+
+    // The actor making the change themselves.
+    default void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, OffsetDateTime createdDate) {
+        prepare(entries, transactionId, actorUserId, null, createdDate);
+    }
 
     // Flips the transaction's ledger entries and staged register rows to COMMITTED, deletes the
     // superseded old register row for any update, and applies deletes directly. Resumable from

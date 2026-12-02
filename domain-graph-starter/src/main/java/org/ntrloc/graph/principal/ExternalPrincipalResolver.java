@@ -1,5 +1,6 @@
 package org.ntrloc.graph.principal;
 
+import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
 
 import java.util.Optional;
@@ -28,4 +29,17 @@ public interface ExternalPrincipalResolver {
      * authentication for every non-open path, so this throws a 401 only as a safety net.
      */
     NtrlocPrincipal resolve(Authentication authentication);
+
+    /** The header naming the user (by id) an admin's request acts on behalf of. */
+    String ON_BEHALF_OF_HEADER = "On-Behalf-Of";
+
+    /**
+     * The principal a request runs as: the authenticated user's, or -- when {@code onBehalfOf} (the
+     * On-Behalf-Of header) names a user -- that user's, impersonated by the authenticated user. Only an admin may act on another's behalf: anyone else is refused (403) before the header is
+     * even read. A malformed id is a 400, an unknown user a 404.
+     *
+     * <p>Only the endpoints that serve what a user sees and does -- the user schema, projections and
+     * mutations -- call this; everything else (admin screens, tokens, the account) ignores the header.
+     */
+    NtrlocPrincipal resolveOnBehalf(Authentication authentication, @Nullable String onBehalfOf);
 }

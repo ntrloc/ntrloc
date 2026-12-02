@@ -1,40 +1,50 @@
 package org.ntrloc.graph.db.partition.security.repository;
 
+import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+// Users, their local credentials and their personal access tokens. Groups and memberships are
+// UserGroupStore's. Writes go through UserService (ArchUnit), which gives them a transaction for the
+// changelog entries they append.
 @Component
 public class UserStore {
 
     private static final String COL_EMAIL = "email";
     private static final String PARAM_USER_ID = "userId";
-    private static final String PARAM_GROUP_ID = "groupId";
+    private static final String DISPLAY_NAME = "displayName";
+    private static final String IS_ADMIN = "isAdmin";
 
     public record UserRow(UUID id, String displayName, String email, boolean isAdmin) {}
-
-    public record UserGroupRow(UUID id, String name) {}
 
     public record LocalCredentialsRow(UUID userId, String passwordHash, boolean active) {}
 
     public record PersonalAccessTokenRow(UUID id, UUID userId, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
 
-    private static final RowMapper<UserRow> USER_ROW = (rs, _) -> new UserRow(
+    static final RowMapper<UserRow> USER_ROW = (rs, _) -> new UserRow(
             rs.getObject("id", UUID.class),
             rs.getString("display_name"),
             rs.getString(COL_EMAIL),
             rs.getBoolean("is_admin"));
 
     private final JdbcClient jdbcClient;
+    private final ChangeLog changeLog;
+    private final UserAccessCache accessCache;
 
-    public UserStore(JdbcClient jdbcClient) {
+    public UserStore(JdbcClient jdbcClient, ChangeLog changeLog, UserAccessCache accessCache) {
         this.jdbcClient = jdbcClient;
+        this.changeLog = changeLog;
+        this.accessCache = accessCache;
     }
 
     // --- Principal resolution reads ---
@@ -76,173 +86,20 @@ public class UserStore {
                 .list();
     }
 
-    // Transitive: a user's effective groups are their direct groups, plus every group any of those
-    // groups is itself (transitively) a member of via security_user_group_member_group. Everything
-    // downstream (the Access Store's grant lookups, RequestPermissionContext)
-    // already unions grants over whatever this returns, so nothing above this method needs to know
-    // nesting exists at all -- the closure has to be complete by the time it leaves here.
-    public Set<UUID> getUserGroupIdsForUser(UUID userId) {
-        return Set.copyOf(jdbcClient.sql("""
-                WITH RECURSIVE effective_groups(group_id) AS (
-                    SELECT group_id FROM security_user_group_member WHERE user_id = :userId
-                    UNION
-                    SELECT smg.group_id
-                    FROM security_user_group_member_group smg
-                    JOIN effective_groups eg ON smg.member_group_id = eg.group_id
-                )
-                SELECT group_id FROM effective_groups
-                """)
-                .param(PARAM_USER_ID, userId)
-                .query((rs, _) -> rs.getObject("group_id", UUID.class))
-                .list());
-    }
-
-    public List<UserGroupRow> getUserGroupsForUser(UUID userId) {
-        return jdbcClient.sql("""
-                SELECT g.id, g.name FROM security_user_group g
-                JOIN security_user_group_member gm ON gm.group_id = g.id
-                WHERE gm.user_id = :userId ORDER BY g.name
-                """)
-                .param(PARAM_USER_ID, userId)
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .list();
-    }
-
-    // --- Test-data seeding writes ---
+    // --- Writes. Each appends its changelog entry (docs/ntrloc-system-model-notes.md §13.6), in the
+    // caller's transaction (UserService). ---
 
     public UserRow createUser(String displayName, String email, boolean isAdmin) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO security_user (display_name, email, is_admin)
                 VALUES (:displayName, :email, :isAdmin) RETURNING id
                 """)
-                .param("displayName", displayName)
-                .param(COL_EMAIL, email).param("isAdmin", isAdmin)
+                .param(DISPLAY_NAME, displayName)
+                .param(COL_EMAIL, email).param(IS_ADMIN, isAdmin)
                 .query(UUID.class).single();
+        changeLog.append("user.created", "user:" + id, List.of(id), null,
+                Map.of(DISPLAY_NAME, displayName, COL_EMAIL, email, IS_ADMIN, isAdmin));
         return new UserRow(id, displayName, email, isAdmin);
-    }
-
-    public UserGroupRow createUserGroup(String name) {
-        UUID id = jdbcClient.sql("INSERT INTO security_user_group (name) VALUES (:name) RETURNING id")
-                .param("name", name)
-                .query(UUID.class).single();
-        return new UserGroupRow(id, name);
-    }
-
-    public void addUserToUserGroup(UUID userId, UUID groupId) {
-        jdbcClient.sql("INSERT INTO security_user_group_member (user_id, group_id) VALUES (:userId, :groupId) ON CONFLICT DO NOTHING")
-                .param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
-    }
-
-    // memberUserGroupId becomes a member of groupId (same direction as addUserToUserGroup: member, then
-    // container). Self-membership is caught by the table's own CHECK; a deeper cycle (groupId
-    // already transitively a member of memberUserGroupId) has no equivalent constraint, so it's checked
-    // here before the insert.
-    public void addUserGroupToUserGroup(UUID memberUserGroupId, UUID groupId) {
-        if (memberUserGroupId.equals(groupId)) {
-            throw new IllegalArgumentException("A group cannot be a member of itself");
-        }
-        if (isTransitiveMemberOf(groupId, memberUserGroupId)) {
-            throw new IllegalArgumentException("Adding this membership would create a cycle");
-        }
-        jdbcClient.sql("INSERT INTO security_user_group_member_group (member_group_id, group_id) VALUES (:memberUserGroupId, :groupId) ON CONFLICT DO NOTHING")
-                .param("memberUserGroupId", memberUserGroupId).param(PARAM_GROUP_ID, groupId).update();
-    }
-
-    // True iff candidateMemberId is already (directly or transitively) a member of ofUserGroupId --
-    // i.e. whether groupId already appears somewhere in candidateMemberId's own membership chain.
-    // Used as the cycle guard for addUserGroupToUserGroup: adding "ofUserGroupId member of candidateMemberId"
-    // when this already holds true would close a loop.
-    private boolean isTransitiveMemberOf(UUID candidateMemberId, UUID ofUserGroupId) {
-        return Boolean.TRUE.equals(jdbcClient.sql("""
-                WITH RECURSIVE ancestors(group_id) AS (
-                    SELECT group_id FROM security_user_group_member_group WHERE member_group_id = :candidateMemberId
-                    UNION
-                    SELECT smg.group_id
-                    FROM security_user_group_member_group smg
-                    JOIN ancestors a ON smg.member_group_id = a.group_id
-                )
-                SELECT EXISTS (SELECT 1 FROM ancestors WHERE group_id = :ofUserGroupId)
-                """)
-                .param("candidateMemberId", candidateMemberId).param("ofUserGroupId", ofUserGroupId)
-                .query(Boolean.class).single());
-    }
-
-    public void removeUserGroupFromUserGroup(UUID memberUserGroupId, UUID groupId) {
-        jdbcClient.sql("DELETE FROM security_user_group_member_group WHERE member_group_id = :memberUserGroupId AND group_id = :groupId")
-                .param("memberUserGroupId", memberUserGroupId).param(PARAM_GROUP_ID, groupId).update();
-    }
-
-    // Direct (non-transitive) child groups -- groups that are themselves members of groupId.
-    public List<UserGroupRow> listMemberUserGroups(UUID groupId) {
-        return jdbcClient.sql("""
-                SELECT g.id, g.name FROM security_user_group g
-                JOIN security_user_group_member_group smg ON smg.member_group_id = g.id
-                WHERE smg.group_id = :groupId ORDER BY g.name
-                """)
-                .param(PARAM_GROUP_ID, groupId)
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .list();
-    }
-
-    // Direct (non-transitive) parent groups -- groups that groupId is itself a member of.
-    public List<UserGroupRow> listContainingUserGroups(UUID groupId) {
-        return jdbcClient.sql("""
-                SELECT g.id, g.name FROM security_user_group g
-                JOIN security_user_group_member_group smg ON smg.group_id = g.id
-                WHERE smg.member_group_id = :groupId ORDER BY g.name
-                """)
-                .param(PARAM_GROUP_ID, groupId)
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .list();
-    }
-
-    public List<UserGroupRow> listUserGroups() {
-        return jdbcClient.sql("SELECT id, name FROM security_user_group ORDER BY name")
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .list();
-    }
-
-    public Optional<UserGroupRow> findUserGroupById(UUID groupId) {
-        return jdbcClient.sql("SELECT id, name FROM security_user_group WHERE id = :id")
-                .param("id", groupId)
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .optional();
-    }
-
-    public UserGroupRow updateUserGroup(UUID groupId, String name) {
-        jdbcClient.sql("UPDATE security_user_group SET name = :name WHERE id = :id")
-                .param("name", name).param("id", groupId).update();
-        return new UserGroupRow(groupId, name);
-    }
-
-    public void deleteUserGroup(UUID groupId) {
-        jdbcClient.sql("DELETE FROM security_user_group WHERE id = :id")
-                .param("id", groupId).update();
-    }
-
-    public List<UserRow> listUserGroupMembers(UUID groupId) {
-        return jdbcClient.sql("""
-                SELECT u.id, u.display_name, u.email, u.is_admin
-                FROM security_user u
-                JOIN security_user_group_member gm ON gm.user_id = u.id
-                WHERE gm.group_id = :groupId
-                ORDER BY u.display_name
-                """)
-                .param(PARAM_GROUP_ID, groupId)
-                .query(USER_ROW)
-                .list();
-    }
-
-    public void removeUserFromUserGroup(UUID userId, UUID groupId) {
-        jdbcClient.sql("DELETE FROM security_user_group_member WHERE user_id = :userId AND group_id = :groupId")
-                .param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
-    }
-
-    public Optional<UserGroupRow> findUserGroupByName(String name) {
-        return jdbcClient.sql("SELECT id, name FROM security_user_group WHERE name = :name")
-                .param("name", name)
-                .query((rs, _) -> new UserGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
-                .optional();
     }
 
     // --- Local credentials ---
@@ -265,19 +122,30 @@ public class UserStore {
     }
 
     public void updateUser(UUID userId, String displayName, String email, boolean isAdmin) {
+        accessCache.changed();
+        UserRow old = findUserById(userId).orElseThrow();
         jdbcClient.sql("UPDATE security_user SET display_name = :displayName, email = :email, is_admin = :isAdmin WHERE id = :userId")
-                .param("displayName", displayName)
+                .param(DISPLAY_NAME, displayName)
                 .param(COL_EMAIL, email)
-                .param("isAdmin", isAdmin)
+                .param(IS_ADMIN, isAdmin)
                 .param(PARAM_USER_ID, userId)
                 .update();
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        if (!old.displayName().equals(displayName)) { before.put(DISPLAY_NAME, old.displayName()); after.put(DISPLAY_NAME, displayName); }
+        if (!old.email().equals(email)) { before.put(COL_EMAIL, old.email()); after.put(COL_EMAIL, email); }
+        if (old.isAdmin() != isAdmin) { before.put(IS_ADMIN, old.isAdmin()); after.put(IS_ADMIN, isAdmin); }
+        if (!after.isEmpty()) {
+            after.put(DISPLAY_NAME, displayName);
+            changeLog.append("user.updated", "user:" + userId, List.of(userId), before, after);
+        }
     }
 
-    // Cascades to security_user_group_member, security_local_credentials, security_personal_access_token,
-    // and process_group_member (all ON DELETE CASCADE) -- nothing else references security_user via
-    // a real FK, since authorization grant tables key principals by a plain UUID (GROUP or USER)
-    // rather than an FK to either table.
+    // Cascades to memberships, credentials, tokens and process_group_member. Grant tables refer to
+    // principals by a bare UUID, so the user's grants, and the changelog entry, are the caller's
+    // (UserService).
     public void deleteUser(UUID userId) {
+        accessCache.changed();
         jdbcClient.sql("DELETE FROM security_user WHERE id = :userId")
                 .param(PARAM_USER_ID, userId)
                 .update();

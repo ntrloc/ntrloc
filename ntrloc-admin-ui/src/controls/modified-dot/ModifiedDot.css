@@ -1,0 +1,17 @@
+.modified-dot {
+  flex: none;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--secondary);
+  vertical-align: middle;
+}
+
+.modified-dot[data-kind='reconcile'] {
+  background: var(--danger);
+}
+
+.modified-dot[data-kind='notice'] {
+  background: var(--primary);
+}

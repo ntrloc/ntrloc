@@ -1,5 +1,7 @@
 package org.ntrloc.graph.security;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore;
 import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.KeyRole;
 import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.SamlKeyRow;
@@ -79,6 +81,12 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     private final SamlProviderStore store;
     private final SecretCipher cipher;
     private final Map<String, CachedRegistration> registrations = new ConcurrentHashMap<>();
+
+    // Their version checks would compare against a database that's gone.
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        registrations.clear();
+    }
 
     public SamlProviderService(SamlProviderStore store, SecretCipher cipher) {
         this.store = store;

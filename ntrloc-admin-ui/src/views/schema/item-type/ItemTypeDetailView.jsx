@@ -8,7 +8,7 @@ import PropertyTreeView from '../PropertyTreeView'
 import ItemTypeOverviewView from './ItemTypeOverviewView'
 import ItemTypeLinksView from './ItemTypeLinksView'
 import ItemTypeStateMachinesView from './state-machine/ItemTypeStateMachinesView'
-import AccessMarkersView from './AccessMarkersView'
+import AccessCategoriesView from './AccessCategoriesView'
 import EditMessages from '../EditMessages'
 import StructureDialogs from './StructureDialogs'
 import { useItemTypeViewModel } from './ItemTypeViewModel'
@@ -33,7 +33,7 @@ function ItemTypeDetailView({
   if (!itemType) return <p>Item type not found.</p>
 
   // The item type's own shape -- everything schema editing will cover -- grouped under one tab,
-  // apart from State Machines and Access Markers, which are edited separately.
+  // apart from State Machines and Access Categories, which are edited separately.
   const structureCards = [
     {
       key: 'overview',
@@ -122,9 +122,9 @@ function ItemTypeDetailView({
       padding: 0,
     },
     {
-      key: 'accessMarkers',
-      label: 'Access Markers',
-      view: <AccessMarkersView itemTypeId={itemType.id} itemTypeName={itemType.name} />,
+      key: 'accessCategories',
+      label: 'Access Categories',
+      view: <AccessCategoriesView itemTypeId={itemType.id} itemTypeName={itemType.name} />,
       padding: 0,
     },
   ]

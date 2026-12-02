@@ -166,11 +166,11 @@ Traversals up to approximately 5 hops are handled efficiently via PostgreSQL rec
 
 ### Core Concepts
 
-**Policy Markers** — Simple identifier tags applied to items and links. Markers carry no logic themselves; they are the attachment point for permission grants.
+**Policy Categories** — Simple identifier tags applied to items and links. Categories carry no logic themselves; they are the attachment point for permission grants.
 
-**Permission Grants** — A user or group is granted specific operation primitives on a marker. The grant defines what that principal can do with items/links carrying that marker.
+**Permission Grants** — A user or group is granted specific operation primitives on a category. The grant defines what that principal can do with items/links carrying that category.
 
-**Marker Assignment Rules** — Declarative rules that automatically assign or remove markers from items and links based on item/link properties, type, trait, or properties of related items via link traversal.
+**Category Assignment Rules** — Declarative rules that automatically assign or remove categories from items and links based on item/link properties, type, trait, or properties of related items via link traversal.
 
 **Temporary Security Overrides** — Time-bounded, item-scoped ephemeral policies granting specific permissions to specific users/groups, created by privileged users.
 
@@ -190,18 +190,18 @@ Traversals up to approximately 5 hops are handled efficiently via PostgreSQL rec
 | `link_property:write` | Property on link (implies read) |
 | `binary:download` | Binary record |
 | `security:override` | Permission to create temporary overrides |
-| `marker:apply` | Apply a specific marker to an item/link |
-| `marker:remove` | Remove a specific marker from an item/link |
+| `category:apply` | Apply a specific category to an item/link |
+| `category:remove` | Remove a specific category from an item/link |
 
 ### Permission Principles
 
 1. **Default deny** — a principal has no permissions on any item unless explicitly granted
-2. **Union across markers** — effective permissions are the union of all grants across all markers applied to an item
+2. **Union across categories** — effective permissions are the union of all grants across all categories applied to an item
 3. **Write implies read** — `property:write` cannot be granted without `property:read`; there are no write-only properties
 4. **All-or-nothing proposals** — if any property in a mutation fails a permission check, the entire proposal is rejected
 5. **Admins bypass all policy** — system admins are not constrained by security policies; all actions are still fully audited
 
-### Marker Assignment Rules
+### Category Assignment Rules
 
 Rules fire as part of the commit pipeline. They are evaluated when:
 - An item or link is created or modified
@@ -221,18 +221,18 @@ Condition:
   linked Product.embargoed = true
   OR linked Campaign (via Product).restricted = true
 Action:
-  IF true:  apply marker 'embargoed'
-  IF false: remove marker 'embargoed'
+  IF true:  apply category 'embargoed'
+  IF false: remove category 'embargoed'
 Precedence: 10
 ```
 
-Rule re-evaluation is part of the atomic commit — marker changes are never asynchronously lagged behind property changes.
+Rule re-evaluation is part of the atomic commit — category changes are never asynchronously lagged behind property changes.
 
-### Ad-Hoc Markers
+### Ad-Hoc Categories
 
-Ad-hoc markers are applied manually by privileged users (those with `marker:apply` permission). They are:
+Ad-hoc categories are applied manually by privileged users (those with `category:apply` permission). They are:
 - **Persistent** — not overridden or removed by the rule engine regardless of rule precedence
-- **Time-bounded** — a TTL is mandatory; there is no such thing as a permanent ad-hoc marker
+- **Time-bounded** — a TTL is mandatory; there is no such thing as a permanent ad-hoc category
 - **Audited** — creation and expiry are both write layer events
 
 ### Temporary Security Overrides
@@ -249,14 +249,14 @@ A privileged user with `security:override` permission on an item can create a te
 
 Create permission is evaluated in two gates before any data is persisted:
 
-1. **Type-level gate** — does this principal have `item:create` for this item type, via any marker governing that type?
-2. **Hypothetical instance gate** — given the intended properties and links of the new item, what markers would be assigned? Does the principal have `item:create` on any of those markers? Do create-specific rules (which may traverse linked items) permit this creation?
+1. **Type-level gate** — does this principal have `item:create` for this item type, via any category governing that type?
+2. **Hypothetical instance gate** — given the intended properties and links of the new item, what categories would be assigned? Does the principal have `item:create` on any of those categories? Do create-specific rules (which may traverse linked items) permit this creation?
 
-If the creating principal would not have `item:read` on the newly-created item under the markers that would be assigned, the create is rejected with a meaningful error rather than creating an item the creator cannot see.
+If the creating principal would not have `item:read` on the newly-created item under the categories that would be assigned, the create is rejected with a meaningful error rather than creating an item the creator cannot see.
 
 ### Policy Changes and the Audit Trail
 
-Policy marker changes — both rule-assigned and ad-hoc — are first-class events in the write layer changelog. They participate in the same versioning model as property changes. An item's full history includes not just when its properties changed but when its security posture changed and why.
+Policy category changes — both rule-assigned and ad-hoc — are first-class events in the write layer changelog. They participate in the same versioning model as property changes. An item's full history includes not just when its properties changed but when its security posture changed and why.
 
 ### Projected Schema
 
@@ -273,9 +273,9 @@ This makes the projected schema a complete, accurate contract for what the calle
 
 ntrloc provides first-class administrative tools for understanding and previewing the security model:
 
-**Current state explanation** — for any item: who can do what, and why, with full explanation of which markers grant which permissions.
+**Current state explanation** — for any item: who can do what, and why, with full explanation of which categories grant which permissions.
 
-**Rule simulation** — for any item: what markers would be assigned if this item's properties were X? Preview security implications of hypothetical property values without making any changes.
+**Rule simulation** — for any item: what categories would be assigned if this item's properties were X? Preview security implications of hypothetical property values without making any changes.
 
 **Change impact analysis** — for any proposed security model change: how many items are affected, which users gain or lose access, warnings for unexpected implications (e.g. contractors gaining access to embargoed items).
 
@@ -332,7 +332,7 @@ Consent and legal basis records are first-class write layer entities — structu
 |---|---|---|
 | Purge | Complete removal including changelog | COPPA, GDPR |
 | Anonymization | Identifying values replaced with non-identifying equivalents | GDPR |
-| Redaction | Values replaced with deletion marker | Various |
+| Redaction | Values replaced with deletion category | Various |
 | Suppression | Retained internally, excluded from all external exposure | Financial retention regulations |
 
 Every deletion produces a signed **deletion certificate** — verifiable proof of compliance without containing the deleted data.
@@ -368,8 +368,8 @@ A **changeset** is a named, persistent, admin-managed staging context. It is opt
 
 A changeset can contain any combination of:
 - Schema changes (new/modified item types, property types, traits, enum values)
-- Security changes (new/modified markers, rules, permission grants)
-- Data transformations (bulk property changes, marker reassignments)
+- Security changes (new/modified categories, rules, permission grants)
+- Data transformations (bulk property changes, category reassignments)
 
 All constituent changes are committed atomically as a single unit. Partial commits are not possible.
 
@@ -407,7 +407,7 @@ Phase 2: BUILD
 Phase 3: STAGED
   Staged overlay is queryable
   Admin and designated testers review results
-  Diff available: before/after per item, marker changes, warnings
+  Diff available: before/after per item, category changes, warnings
   New live writes continue propagating into staged overlay
   Admin can adjust transformations and rebuild if needed
   Can remain in this phase indefinitely
@@ -441,7 +441,7 @@ This constraint is intentional — it eliminates the complexity of concurrent ch
 
 - Browse the staged view — query items as they would appear post-commit
 - Spot-check specific items — before/after comparison
-- Review marker changes — which items gain or lose security markers
+- Review category changes — which items gain or lose security categories
 - Run permission simulations — what would user X be able to do post-commit?
 - Adjust transformation criteria and observe the updated scope
 - Invite other admins or testers to review

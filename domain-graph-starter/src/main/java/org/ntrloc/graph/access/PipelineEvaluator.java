@@ -13,7 +13,7 @@ import java.util.UUID;
 // SignalEvaluator and applying its own transform to the carrier flowing through it. A block fed by
 // more than one Route merges every incoming carrier by union before applying its own transform
 // (Route's own comment: "fan-in... is just implicit carrier merge"); End is the union of every
-// carrier that ever arrives there -- the pipeline's final marker decision for this item.
+// carrier that ever arrives there -- the pipeline's final category decision for this item.
 public final class PipelineEvaluator {
 
     private PipelineEvaluator() {
@@ -57,7 +57,7 @@ public final class PipelineEvaluator {
             for (CarrierBlock block : pipeline.carrierBlocks()) {
                 blocksById.put(block.id(), block);
                 if (block instanceof Select s) {
-                    for (AddMarkers row : s.adds()) {
+                    for (AddCategories row : s.adds()) {
                         blocksById.put(row.id(), row);
                         selectOwningRow.put(row.id(), s);
                     }
@@ -106,17 +106,17 @@ public final class PipelineEvaluator {
         private Set<UUID> applyBlock(CarrierBlock block, Set<UUID> carrierIn) {
             return switch (block) {
                 case End _ -> carrierIn;
-                case AddMarkers b -> applyAddMarkers(b, fires(b.gate()), carrierIn);
-                case RemoveMarkers b -> {
+                case AddCategories b -> applyAddCategories(b, fires(b.gate()), carrierIn);
+                case RemoveCategories b -> {
                     if (!fires(b.gate())) yield carrierIn;
                     Set<UUID> out = new LinkedHashSet<>(carrierIn);
-                    out.removeAll(b.markerIds());
+                    out.removeAll(b.categoryIds());
                     yield out;
                 }
-                case SetMarkers b -> fires(b.gate()) ? new LinkedHashSet<>(b.markerIds()) : carrierIn;
+                case SetCategories b -> fires(b.gate()) ? new LinkedHashSet<>(b.categoryIds()) : carrierIn;
                 case Filter f -> fires(f.signal()) ? carrierIn : Set.of();
                 // The Select's own primary pin is (Otherwise), gated like any other block. Its rows are
-                // ordinary AddMarkers, handled above.
+                // ordinary AddCategories, handled above.
                 case Select s -> fires(s.gate()) ? carrierIn : Set.of();
                 case Start _ -> throw new IllegalStateException("Start has no carrier input; carrierOut handles it");
             };
@@ -127,10 +127,10 @@ public final class PipelineEvaluator {
             return SignalEvaluator.evaluateGate(gate, topLevelSignals, selfProperties, selfId, facts);
         }
 
-        private static Set<UUID> applyAddMarkers(AddMarkers add, boolean fires, Set<UUID> carrierIn) {
+        private static Set<UUID> applyAddCategories(AddCategories add, boolean fires, Set<UUID> carrierIn) {
             if (!fires) return carrierIn;
             Set<UUID> out = new LinkedHashSet<>(carrierIn);
-            out.addAll(add.markerIds());
+            out.addAll(add.categoryIds());
             return out;
         }
     }

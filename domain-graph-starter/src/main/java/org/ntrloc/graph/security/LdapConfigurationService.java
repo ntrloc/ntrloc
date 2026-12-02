@@ -1,5 +1,7 @@
 package org.ntrloc.graph.security;
 
+import org.springframework.context.event.EventListener;
+import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import org.ntrloc.graph.db.partition.security.repository.LdapConfigurationStore;
 import org.ntrloc.graph.db.partition.security.repository.LdapConfigurationStore.LdapConfigurationRow;
 import org.slf4j.Logger;
@@ -67,6 +69,12 @@ public class LdapConfigurationService {
     private final LdapConfigurationStore store;
     private final SecretCipher cipher;
     private final AtomicReference<CachedDirectory> cached = new AtomicReference<>();
+
+    // Its version check would compare against a database that's gone.
+    @EventListener(DatabaseReplacedEvent.class)
+    void onDatabaseReplaced() {
+        cached.set(null);
+    }
 
     public LdapConfigurationService(LdapConfigurationStore store, SecretCipher cipher) {
         this.store = store;

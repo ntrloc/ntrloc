@@ -3,15 +3,8 @@
 // a schema_* table; creating a marker is a direct, immediate write, not staged into
 // schemaViewModel.collectMutations()).
 //
-// Two independent consumers now call into this (schema-view-model.js's own marker CRUD, used by
-// the schema editor's "Access Markers" panel, and ntrloc-access.js's Markers panel on the Access
-// tab) -- each keeps its own local marker list, and this app has no shadow DOM/single-store
-// architecture to keep them in sync automatically. onMarkersChange/notifyMarkersChange below is
-// the same shared-pub/sub idiom global-schema-model.js already uses for exactly this problem on
-// the schema side: any component that writes a marker calls notifyMarkersChange() (done centrally
-// here, not left to each caller to remember) and any component displaying markers should
-// subscribe and refetch, or a marker created/edited/deleted in one place silently never appears in
-// the other until a full page reload.
+// Any component that writes a marker calls notifyMarkersChange() (done centrally here); any that
+// displays markers subscribes with onMarkersChange and refetches.
 const markerChangeListeners = new Set();
 
 function onMarkersChange(listener) {

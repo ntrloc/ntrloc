@@ -1,5 +1,7 @@
 package org.ntrloc.graph.principal;
 
+import org.springframework.lang.Nullable;
+
 import java.io.Serializable;
 import java.security.Principal;
 import java.util.Objects;
@@ -25,13 +27,27 @@ public final class NtrlocPrincipal implements Principal, Serializable {
     private final String email;
     private final Set<UUID> groupIds;
     private final boolean isAdmin;
+    @Nullable
+    private final UUID impersonatedBy;
 
     NtrlocPrincipal(UUID id, String displayName, String email, Set<UUID> groupIds, boolean isAdmin) {
+        this(id, displayName, email, groupIds, isAdmin, null);
+    }
+
+    private NtrlocPrincipal(UUID id, String displayName, String email, Set<UUID> groupIds, boolean isAdmin,
+                            @Nullable UUID impersonatedBy) {
         this.id = id;
         this.displayName = displayName;
         this.email = email;
         this.groupIds = Set.copyOf(groupIds);
         this.isAdmin = isAdmin;
+        this.impersonatedBy = impersonatedBy;
+    }
+
+    // This user, impersonated by the admin `admin` (an On-Behalf-Of request, see
+    // ExternalPrincipalResolver.resolveOnBehalf). Everything still runs as this user.
+    NtrlocPrincipal impersonated(UUID admin) {
+        return new NtrlocPrincipal(id, displayName, email, groupIds, isAdmin, admin);
     }
 
     public UUID id() {
@@ -50,7 +66,16 @@ public final class NtrlocPrincipal implements Principal, Serializable {
         return groupIds;
     }
 
-    /** Admins bypass marker authorization entirely -- not constrained by any policy. */
+    /**
+     * The admin actually making this request on this user's behalf, or null when it's this user's own.
+     * Recorded as a ledger entry's impersonated_by; created_by is always this user.
+     */
+    @Nullable
+    public UUID impersonatedBy() {
+        return impersonatedBy;
+    }
+
+    /** Admins bypass category authorization entirely -- not constrained by any policy. */
     public boolean isAdmin() {
         return isAdmin;
     }
@@ -67,16 +92,18 @@ public final class NtrlocPrincipal implements Principal, Serializable {
                 && Objects.equals(displayName, other.displayName)
                 && Objects.equals(email, other.email)
                 && groupIds.equals(other.groupIds)
-                && isAdmin == other.isAdmin;
+                && isAdmin == other.isAdmin
+                && Objects.equals(impersonatedBy, other.impersonatedBy);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, displayName, email, groupIds, isAdmin);
+        return Objects.hash(id, displayName, email, groupIds, isAdmin, impersonatedBy);
     }
 
     @Override
     public String toString() {
-        return "NtrlocPrincipal[id=" + id + ", email=" + email + ", isAdmin=" + isAdmin + "]";
+        return "NtrlocPrincipal[id=" + id + ", email=" + email + ", isAdmin=" + isAdmin
+                + (impersonatedBy != null ? ", impersonatedBy=" + impersonatedBy : "") + "]";
     }
 }

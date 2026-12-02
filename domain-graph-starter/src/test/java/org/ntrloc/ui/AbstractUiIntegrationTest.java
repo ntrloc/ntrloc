@@ -119,6 +119,11 @@ public abstract class AbstractUiIntegrationTest extends AbstractIntegrationTest 
         signedInAs = user;
     }
 
+    /** After a test signs the browser out: whoever opens a page next signs in afresh. */
+    protected static void forgetSignIn() {
+        signedInAs = null;
+    }
+
     protected String serverUrl(String path) {
         return browser.serverUrl(path);
     }

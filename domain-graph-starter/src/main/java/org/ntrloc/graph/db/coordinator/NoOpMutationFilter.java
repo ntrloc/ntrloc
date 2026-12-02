@@ -25,8 +25,8 @@ import java.util.UUID;
 // A mutation describes a *desired* state, not a command to blindly record -- if the system is
 // already in the state being asked for, there's nothing to do and nothing worth ledgering. This
 // runs first in LedgerRegisterCoordinatorImpl.prepare(), before cascade expansion and before
-// pipeline marker evaluation: a no-op property "change" must never register as a changed fact for
-// PipelineMarkerDecisionService's watch-scoped lookup either, or a repeated no-op mutation would
+// pipeline category evaluation: a no-op property "change" must never register as a changed fact for
+// PipelineCategoryDecisionService's watch-scoped lookup either, or a repeated no-op mutation would
 // still pay to re-evaluate every pipeline watching that property.
 //
 // An entry that turns out to have nothing left to do is dropped entirely -- not ledgered as an
@@ -87,10 +87,10 @@ public class NoOpMutationFilter {
         }
 
         if (properties.isEmpty() && stateChanges.isEmpty() && stateMachinesEnded.isEmpty()
-                && e.markersAdded().isEmpty() && e.markersRemoved().isEmpty()) {
+                && e.categoriesAdded().isEmpty() && e.categoriesRemoved().isEmpty()) {
             return null;
         }
-        return new ItemUpdateEntry(e.itemId(), properties, stateChanges, stateMachinesEnded, e.markersAdded(), e.markersRemoved());
+        return new ItemUpdateEntry(e.itemId(), properties, stateChanges, stateMachinesEnded, e.categoriesAdded(), e.categoriesRemoved());
     }
 
     private static final Set<UUID> NO_BINARY_PROPERTIES = Set.of();
