@@ -89,6 +89,7 @@ public class CategoryDecisionPipelineAdminController {
         if (body.pipeline() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pipeline is required");
         }
+        requireOutputsLead(body.pipeline());
         try {
             return toView(store.createPipeline(body.itemTypeId(), body.pipeline(), orEmpty(body.layout())));
         } catch (DuplicateKeyException e) {
@@ -105,6 +106,7 @@ public class CategoryDecisionPipelineAdminController {
         if (body.pipeline() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pipeline is required");
         }
+        requireOutputsLead(body.pipeline());
         return toView(store.updatePipeline(id, body.pipeline(), body.enabled(), orEmpty(body.layout()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This pipeline was deleted by someone else.")));
     }
@@ -124,6 +126,13 @@ public class CategoryDecisionPipelineAdminController {
     void deletePipeline(@PathVariable UUID id, Authentication authentication) {
         requireAdmin(authentication);
         store.deletePipeline(id);
+    }
+
+    private static void requireOutputsLead(Pipeline pipeline) {
+        List<String> loose = pipeline.outputsLeadingNowhere();
+        if (!loose.isEmpty()) {
+            throw new IllegalArgumentException("Every output must lead somewhere; these don't: " + String.join(", ", loose));
+        }
     }
 
     private PipelineView toView(PipelineRow row) {

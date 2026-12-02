@@ -8340,3 +8340,89 @@ Expected to take a few passes.
 client working from the schema); the shape of a requirement; several paths to one category; nested
 requirements (the new Product's own required links); disclosure; whether category names are something a
 user may search on and see.
+
+**User (2026-12-02), second pass:**
+
+- Evaluation runs on the server, so API clients get the same guidance as the UI.
+- The shape is a "little language" for validating a proposed mutation, built on **subject/predicate**.
+- Every path to a category is mentioned, each expressed as the subjects/predicates that lead to it.
+- Assembly is a tree; start with the simpler variations.
+- Disclosing categories is unavoidable and fine. What matters is concrete guidance: *what do I need to set,
+  on which items, to complete this work*. "This new Product isn't a Trade Product" says what blocks the
+  work, not how to unblock it.
+- Endpoint: `/api/mutation/validate`.
+
+**Built (2026-12-02, first cut, stages 1–2 of the proposed staging):**
+
+- `POST /api/mutation/validate` takes the same body as `/api/mutation`, runs every check it runs, writes
+  nothing, and returns `{ready, requirements, problems}`.
+  - A requirement is a subject (`$refId` / item id / `$new`, item type, property or link list), a
+    predicate, the current value, `because`, and `ways`.
+  - Predicates are the pipeline's own (e.g. `STRING_EQUALS`) where a category asks for them. Otherwise
+    they're validation's: PRESENT, ABSENT, ONE_OF, LINK_COUNT, IN_CATEGORY, NOT_LINKED, READABLE,
+    ALLOWED_BY_ROLE.
+  - Ways are EXISTING (type + filter), NEW (type + steps on `$new`), STEPS (per role), or UNLINK.
+- A new item's categories are decided in the request by the same enrichment the write performs. This
+  closes C.4 gap 3: a Cover may link to a Product created with it, judged by the Product's decided
+  categories.
+- Backward walk (`CategoryPathFinder`): for each block adding a wanted category, the conditions on its
+  gate that read the item's own properties (gates ALL or ANY). Each is given a value that meets its
+  predicate and that one of the user's creator roles allows, and the path is kept only if the forward
+  evaluation confirms it. Traversal, state and NONE gates are skipped (no path offered, never a wrong one).
+- **Decided along the way (proposed, open to change):** a link between two new items is allowed by
+  either end's creator roles, as links between existing items are (B.4), and the other end isn't asked.
+  Before this, a Product creator role without the Product's own `cover` list refused the combined create.
+- Inventory (prototype): a "To finish" panel re-checks after each change. It has buttons for "Choose an
+  existing Product in Trade Product…", "Create a new Product", and "Set owner to Trade".
+
+**Noticed:**
+
+- With two creator roles that pre-fill different values (Trade vs Education), the create form takes one
+  of them arbitrarily: the new Product started as Education.
+- The existing-item picker filters client-side on the categories the user can see. A user without a
+  viewer role on Products sees none.
+
+**Second pass (2026-12-02):**
+
+- **Conflicting pre-fills are left blank (user).** When a user's creator roles pre-fill a property
+  differently, the create form starts it empty; roles that agree keep their value. Users don't know what
+  role names mean, so asking which role to create under was rejected.
+- A required single-valued list property with no value is now asked for as ONE_OF the values the user's
+  creator roles allow ("owner needs a value: Trade or Education"), with a Set button for each. A category's
+  own predicate on the same property (e.g. "set owner to Trade") still replaces it.
+- **Every output must lead somewhere (user, 2026-12-02).** Found when the guidance offered only "owner =
+  Trade": the Product pipeline's Education row wasn't routed to End, so no Product ever got Education
+  Product, and the forward check rightly dropped that path. A pipeline with an output going nowhere (Start,
+  a block, or a Select row) can't be saved: the editor marks the block and holds Save, and the server
+  refuses it (400, naming each). Pipelines saved before the rule still load.
+- **One choice, not one way per value (user, 2026-12-02).** Paths to the wanted categories that each set
+  the same one property, differing only in its value, are merged: one "Create a new Product, then set owner
+  to Trade or Education", and on the new item one requirement, ONE_OF those values (in the list's order),
+  with each category's reason. Paths that differ in more than that are still offered separately.
+- **"Choose an existing…" filters on the server (2026-12-02).** Collection projections take `categories`
+  (names): only items in at least one of them, of those the caller can read (read access intersected with
+  them; for an admin, just them). A name no category has matches nothing. Kept out of the predicate
+  language, which pipelines share, where a test on an item's own categories would be circular. The picker
+  sends the EXISTING way's categories and no longer filters in the browser.
+- **Warnings: what you won't see (E.1, E.2, 2026-12-02).** `validate` returns `warnings` alongside the
+  requirements, in the same language: a READABLE requirement on the item, its reasons and the ways that would
+  keep it in sight. They never affect `ready`. A new item is warned once its values are chosen; while they're
+  still asked for, only when no value the user could set would bring it into a category they read. Links in the
+  request that touch it are named ("nor its 'cover' link"). An edit that moves an item out of every category
+  the user reads is warned too; the Search item pane checks edits as they're typed.
+- **Concern (user, 2026-12-02), open, to think over; not reverted.** The E.1 warning's "to keep it in sight:
+  set owner to Trade" nudges a user toward the value they can see rather than the one that's true (they meant
+  Education). The temptation will be real and the data wrong. What the user actually asked for was the admin
+  side: catch it when roles are set up (D.3), e.g. "Local User may create Covers linked to Education Product
+  items but can't see Education Product", long before an end user meets it.
+- **Admin warnings (D.2, D.3, 2026-12-02).** The role editor now says, per assignment, what a creator or
+  editor role lets its holders reach but not see: links to far categories (or a far type) none of their roles
+  read, and new items whose categories, always or for some values, aren't theirs to read. Judged per person,
+  groups expanded to their members. This is the place the user wanted the Education case caught.
+- **D.1 (2026-12-02).** Each item type's Roles screen says what of it no one sees: items in a category, a
+  property, a link list, a link property, that no assigned viewer or editor role includes, and separately
+  what only unassigned roles include.
+- **Edits and deletes guided (E.3, 2026-12-02).** The same language covers existing items: a delete that
+  leaves another item short of a required link names it, with "link it another" or "delete it too" where the
+  user may (DELETE is a new way); a blocker the user can't see is stated, not guided. Edits a role doesn't allow
+  are guided per role like creates (UNCHANGED is a new predicate: leave it as it was).

@@ -42,8 +42,20 @@ public record CollectionProjectionSpec(
         @Nullable List<String> properties,
         // See ProjectionSpec's own comment -- both default to false (null) rather than true.
         @Nullable Boolean includePermissions,
-        @Nullable Boolean includeStates
+        @Nullable Boolean includeStates,
+        // Only items in at least one of these categories (by name), of those the caller can read. A name no
+        // category has matches nothing. Null: no such restriction.
+        @Nullable List<String> categories
 ) implements ProjectionSpec {
+
+    public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
+            @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
+            @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
+            @Nullable Integer offset, @Nullable Integer limit, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates) {
+        this(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters, stateMachineFacets, offset, limit, links,
+                properties, includePermissions, includeStates, null);
+    }
 
     // Preserves every existing 13-arg call site (this was the canonical constructor before
     // properties was added) -- defaults to null (every property, unchanged).

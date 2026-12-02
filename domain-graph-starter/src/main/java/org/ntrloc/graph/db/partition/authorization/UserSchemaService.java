@@ -212,11 +212,11 @@ public class UserSchemaService {
 
         // What may be set when creating, from what the creator roles include (or what a link in
         // them includes): each included property, plus every required one; the values allowed, unless some role
-        // allows any; and a role's prefill. Null when nothing may be created.
+        // allows any; and the roles' prefill, unless they disagree on it. Null when nothing may be created.
         private Creation creation(List<List<RoleProperty>> propertiesByRole, List<AdminPropertyDefinitionView> properties,
                                   List<AdminPropertyGroupView> groups) {
             Map<UUID, AdminPropertyDefinitionView> leaves = RolePropertyLeaves.allLeaves(properties, groups);
-            Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>());
+            Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>(), new HashSet<>());
             leaves.values().stream().filter(p -> p.usage() == PropertyUsage.REQUIRED).forEach(p -> creation.settable().add(p.id()));
             if (grants.isAdmin()) {
                 creation.settable().addAll(leaves.keySet());
@@ -229,6 +229,7 @@ public class UserSchemaService {
             }
             leaves.keySet().stream().filter(creation.settable()::contains).filter(id -> !creation.allowed().containsKey(id))
                     .forEach(creation.unrestricted()::add);
+            creation.disputed().forEach(creation.prefill()::remove);
             return creation;
         }
 
@@ -243,7 +244,11 @@ public class UserSchemaService {
                 RoleProperty roleProperty = byProperty.get(id);
                 if (roleProperty == null || roleProperty.allowedValues().isEmpty()) creation.unrestricted().add(id);
                 else creation.allowed().computeIfAbsent(id, k -> new HashSet<>()).addAll(roleProperty.allowedValues());
-                if (roleProperty != null && roleProperty.prefillJson() != null) creation.prefill().putIfAbsent(id, parse(roleProperty.prefillJson()));
+                if (roleProperty != null && roleProperty.prefillJson() != null) {
+                    Object value = parse(roleProperty.prefillJson());
+                    Object earlier = creation.prefill().putIfAbsent(id, value);
+                    if (earlier != null && !earlier.equals(value)) creation.disputed().add(id);
+                }
             }
         }
 
@@ -325,8 +330,9 @@ public class UserSchemaService {
     }
 
     // What may be set when creating: the properties, the values allowed for those a role restricts
-    // (unless another doesn't), and prefills.
-    private record Creation(Set<UUID> settable, Map<UUID, Set<String>> allowed, Set<UUID> unrestricted, Map<UUID, Object> prefill) {
+    // (unless another doesn't), prefills, and the properties roles prefill differently (left blank).
+    private record Creation(Set<UUID> settable, Map<UUID, Set<String>> allowed, Set<UUID> unrestricted, Map<UUID, Object> prefill,
+                            Set<UUID> disputed) {
     }
 
     private record Contents(List<UserPropertyView> properties, List<UserPropertyGroupView> groups) {

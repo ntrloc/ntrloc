@@ -70,9 +70,11 @@ public class RoleAdminController {
     private final UserStore userStore;
     private final UserGroupStore userGroupStore;
     private final ExternalPrincipalResolver principalResolver;
+    private final RoleWarnings roleWarnings;
 
     public RoleAdminController(RoleService roleService, UserStore userStore, UserGroupStore userGroupStore,
-                               ExternalPrincipalResolver principalResolver) {
+                               ExternalPrincipalResolver principalResolver, RoleWarnings roleWarnings) {
+        this.roleWarnings = roleWarnings;
         this.roleService = roleService;
         this.userStore = userStore;
         this.userGroupStore = userGroupStore;
@@ -126,6 +128,20 @@ public class RoleAdminController {
     void unassign(@PathVariable UUID id, @PathVariable String principalType, @PathVariable UUID principalId, Authentication authentication) {
         requireAdmin(authentication);
         if (!roleService.unassign(id, principalType, principalId)) throw notFound("assignment");
+    }
+
+    /** What the role lets its holders reach but not see, per assignment (docs/ntrloc-roles-plan.md D.2, D.3). */
+    @GetMapping("/{id}/warnings")
+    List<RoleWarnings.Warning> warnings(@PathVariable UUID id, Authentication authentication) {
+        requireAdmin(authentication);
+        return roleWarnings.forRole(roleService.getRole(id).orElseThrow(() -> notFound("role")));
+    }
+
+    /** What of an item type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1). */
+    @GetMapping("/unseen")
+    List<RoleWarnings.Unseen> unseen(@RequestParam UUID itemTypeId, Authentication authentication) {
+        requireAdmin(authentication);
+        return roleWarnings.unseen(itemTypeId);
     }
 
     /** The roles a user holds directly and through their groups (and the groups above them), or a group holds. */

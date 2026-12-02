@@ -429,9 +429,9 @@ class RolesPage {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
     }
 
-    // A pointer press outside the popover closes it.
+    // A pointer press outside the popover closes it: on the role list's blurb, which a popover never covers.
     private RolesPage closePicker() {
-        driver.findElement(By.xpath("//roles-detail/roles-section/h3[normalize-space()='Assigned To']")).click();
+        driver.findElement(By.cssSelector("roles-list .roles-blurb")).click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         return this;
     }

@@ -5,7 +5,8 @@ import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
 import TabView from '../../../controls/tabview/TabView'
 import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import { flattenProperties } from '../flattenProperties'
-import { deleteItem, recalculateCategories, updateItem } from '../searchpane/SearchDelegate'
+import { deleteItems, recalculateCategories, updateItem, validateMutation } from '../searchpane/SearchDelegate'
+import { describe } from '../../inventory/describeRequirement'
 import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
 import { useItemPaneViewModel, buildDraft, buildPropertyDiff } from './ItemPaneViewModel'
@@ -55,10 +56,47 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   const linkEntries = Object.entries(item.links ?? {})
   const stateEntries = Object.entries(item.states ?? {})
 
+  // Checked (after a pause) whenever the edit changes: what saving it would mean for the user's sight of the
+  // item (docs/ntrloc-roles-plan.md E.2). An answer to an older edit is dropped.
+  const [checked, setChecked] = useState(null)
+  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft)) : null
+  useEffect(() => {
+    if (!diffKey || diffKey === '{}') return undefined
+    let current = true
+    const timer = setTimeout(() => {
+      validateMutation({ items: [{ type: 'UPDATE', itemId: item.itemId, properties: JSON.parse(diffKey) }], links: [] })
+        .then((result) => current && setChecked({ key: diffKey, warnings: result.warnings ?? [], requirements: result.requirements ?? [] }))
+        .catch(() => {})
+    }, 250)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [diffKey, item.itemId])
+  const warnings = checked?.key === diffKey ? checked.warnings : []
+  const needs = checked?.key === diffKey ? checked.requirements : []
+
+  // Whether deleting it would go through, checked when it's shown (docs/ntrloc-roles-plan.md E.3): as is, or
+  // along with the items that need it (where the user may delete them), or not at all.
+  const [deleteCheck, setDeleteCheck] = useState(null)
+  const mayDelete = writable && Boolean(item.permissions?.delete)
+  useEffect(() => {
+    if (!mayDelete) return undefined
+    let current = true
+    validateMutation({ items: [{ type: 'DELETE', itemId: item.itemId }], links: [] })
+      .then((result) => current && setDeleteCheck({ item, result }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [mayDelete, item])
+  const deletion = deletionPlan(deleteCheck?.item === item ? deleteCheck.result : null, item)
+
   async function handleConfirmDelete() {
     setConfirmingDelete(false)
-    await deleteItem(item.itemId)
-    onItemDeleted?.(item.itemId)
+    const ids = [item.itemId, ...deletion.alsoDelete.map((d) => d.itemId)]
+    await deleteItems(ids)
+    ids.forEach((id) => onItemDeleted?.(id))
   }
 
   // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
@@ -155,7 +193,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
               type="button"
               className="item-pane-action-btn item-pane-action-delete"
               title="Delete"
-              disabled={editing}
+              disabled={editing || deletion.blocked !== null}
               onClick={() => setConfirmingDelete(true)}
             >
               <span aria-hidden="true">🗑</span> Delete
@@ -163,6 +201,29 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           )}
         </div>
       </item-pane-actions>
+
+      {deletion.blocked && !editing && <p className="item-pane-delete-blocked">Can&apos;t be deleted: {deletion.blocked}.</p>}
+
+      {needs.length > 0 && (
+        <div className="item-pane-save-warnings">
+          {needs.map((r) => (
+            <div key={`${r.subject.item}|${r.subject.property ?? r.subject.link ?? ''}|${r.predicate.type}`}>
+              Can&apos;t save yet: {describe(r)}
+              {r.because?.length > 0 && ` (${r.because.join('; ')})`}.
+            </div>
+          ))}
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="item-pane-save-warnings">
+          {warnings.map((w) => (
+            <div key={w.subject.item}>
+              Saving this takes it out of your sight: {(w.because ?? []).join('; ')}.
+            </div>
+          ))}
+        </div>
+      )}
 
       {saveErrors && (
         <div className="item-pane-save-errors">
@@ -176,7 +237,13 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
       <ModalPopupView
         open={confirmingDelete}
-        message={`Delete "${item.displayLabel}"? This can't be undone.`}
+        message={
+          deletion.alsoDelete.length > 0
+            ? `Delete "${item.displayLabel}"? ${deletion.alsoDelete.map((d) => `"${d.label}"`).join(', ')} can't be without it, so ${
+                deletion.alsoDelete.length === 1 ? 'it' : 'they'
+              } will be deleted too. This can't be undone.`
+            : `Delete "${item.displayLabel}"? This can't be undone.`
+        }
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmingDelete(false)}
       />
@@ -299,3 +366,28 @@ function ItemPaneCategories({ item, onRecalculated }) {
 }
 
 export default ItemPaneView
+
+// What deleting the item takes, from the server's check of it: `blocked`, why it can't be (null: it can);
+// `alsoDelete`, the items that need it and would go too ({ itemId, label }). Items it links to are named from its
+// own links; one the user can't see is a problem, not a requirement.
+function deletionPlan(result, item) {
+  if (!result || result.ready) return { blocked: null, alsoDelete: [] }
+  const labels = new Map(
+    Object.values(item.links ?? {})
+      .flat()
+      .map((l) => [l.item?.itemId, l.item?.displayLabel]),
+  )
+  const problems = result.problems ?? []
+  if (problems.length > 0) return { blocked: problems.map((p) => p.message).join('; '), alsoDelete: [] }
+  const requirements = result.requirements ?? []
+  const label = (r) => labels.get(r.subject.item) ?? `a ${r.subject.itemType}`
+  const stuck = requirements.find((r) => !(r.ways ?? []).some((w) => w.kind === 'DELETE'))
+  if (stuck) {
+    const other = (stuck.ways ?? []).find((w) => w.kind === 'EXISTING')
+    return {
+      blocked: `"${label(stuck)}" needs it through '${stuck.subject.link}'${other ? `; link it to another ${other.itemType} first` : ''}`,
+      alsoDelete: [],
+    }
+  }
+  return { blocked: null, alsoDelete: requirements.map((r) => ({ itemId: r.subject.item, label: label(r) })) }
+}

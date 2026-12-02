@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import Button from '../../../controls/button/Button'
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import Dialog from '../../../controls/dialog/Dialog'
@@ -13,6 +13,7 @@ import AccessList from '../AccessList'
 import { groupHierarchy } from '../permissions/grantModel'
 import { useControlledListValues } from '../../../global/model/ControlledListModel'
 import { useRolesViewModel } from './RolesViewModel'
+import { fetchRoleWarnings, fetchUnseen } from './RolesDelegate'
 import './RolesView.css'
 
 // The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
@@ -762,6 +763,8 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
         {editing && draft.assignees.size === 0 && <p className="roles-muted">Nobody will be assigned this role.</p>}
       </roles-section>
 
+      {!editing && <RoleWarnings role={role} />}
+
       {!creator && (
         <roles-section>
           <h3>Categories</h3>
@@ -853,6 +856,79 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
       )}
     </roles-detail>
   )
+}
+
+// What the role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3), as the server finds it:
+// checked again whenever the roles change, since another role (a viewer's) can settle it.
+function RoleWarnings({ role }) {
+  const [fetched, setFetched] = useState(null)
+  useEffect(() => {
+    if (!role.id) return undefined
+    let current = true
+    fetchRoleWarnings(role.id)
+      .then((warnings) => current && setFetched({ role, warnings }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [role])
+  const warnings = fetched?.role === role ? fetched.warnings : []
+  if (warnings.length === 0) return null
+  return (
+    <roles-section>
+      <h3>Warnings</h3>
+      <ul className="roles-warnings">
+        {warnings.map((w) => (
+          <li key={`${w.principalId}|${w.message}`}>
+            <strong>{who(w)}</strong> {w.message}.
+          </li>
+        ))}
+      </ul>
+    </roles-section>
+  )
+}
+
+// What of the type no one sees (docs/ntrloc-roles-plan.md D.1), checked again whenever the roles change.
+function UnseenNotice({ type, roles }) {
+  const [fetched, setFetched] = useState(null)
+  useEffect(() => {
+    let current = true
+    fetchUnseen(type.id)
+      .then((unseen) => current && setFetched({ type, roles, unseen }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [type, roles])
+  const unseen = fetched?.type === type && fetched.roles === roles ? fetched.unseen : []
+  const nobody = unseen.filter((u) => !u.unheld)
+  const unheld = unseen.filter((u) => u.unheld)
+  if (unseen.length === 0) return null
+  return (
+    <ul className="roles-warnings roles-unseen">
+      {nobody.length > 0 && <li>No one sees {unseenWords(nobody)}: no viewer or editor role includes it.</li>}
+      {unheld.length > 0 && <li>No one sees {unseenWords(unheld)} yet: only roles no one is assigned include it.</li>}
+    </ul>
+  )
+}
+
+// "items in 'Education Product', the property owner, the link list 'cover'".
+function unseenWords(unseen) {
+  return unseen
+    .map((u) => {
+      if (u.kind === 'CATEGORY') return `items in '${u.name}'`
+      if (u.kind === 'PROPERTY') return `the property ${u.name}`
+      if (u.kind === 'LINK_LIST') return `the link list '${u.name}'`
+      return `the '${u.linkList}' link property ${u.name}`
+    })
+    .join(', ')
+}
+
+// "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)".
+function who({ principalType, principalName, affected, holders }) {
+  if (principalType === 'USER') return principalName
+  if (affected.length === holders) return holders === 1 ? `${affected[0]} (in ${principalName})` : `All ${holders} members of ${principalName}`
+  return `${affected.length} of ${holders} members of ${principalName} (${affected.join(', ')})`
 }
 
 // Deleting a role: asks first, saying who loses it, then deletes it straight away; shows why if the server refuses.
@@ -998,6 +1074,7 @@ function RolesView({ focus }) {
           />
         </access-view-nav>
         <access-view-content>
+          <UnseenNotice type={type} roles={roles} />
           <TabView
             key={typeId}
             sections={KINDS.map((k) => ({

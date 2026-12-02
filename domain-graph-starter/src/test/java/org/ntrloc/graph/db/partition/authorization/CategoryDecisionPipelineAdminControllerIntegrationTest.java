@@ -12,6 +12,7 @@ import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineLayout;
 import org.ntrloc.graph.access.Point;
 import org.ntrloc.graph.access.Route;
+import org.ntrloc.graph.access.Select;
 import org.ntrloc.graph.access.Self;
 import org.ntrloc.graph.access.Start;
 import org.ntrloc.graph.access.StepToProperty;
@@ -327,6 +328,31 @@ class CategoryDecisionPipelineAdminControllerIntegrationTest extends AbstractInt
                 .bodyValue(new CreatePipelineRequest(null, simplePipeline(UUID.randomUUID()), null))
                 .exchange()
                 .expectStatus().isBadRequest();
+    }
+
+    // The rows of a Select, red and blue; the blue row's output leads nowhere, so its category would never apply.
+    @Test
+    void aPipelineWithAnOutputLeadingNowhere_cantBeSaved() {
+        Condition red = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
+                new StringEqualsPredicate(null, "red"));
+        Condition blue = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
+                new StringEqualsPredicate(null, "blue"));
+        AddCategories redRow = new AddCategories(UUID.randomUUID(), Gate.of(red.id()), List.of(UUID.randomUUID()));
+        AddCategories blueRow = new AddCategories(UUID.randomUUID(), Gate.of(blue.id()), List.of(UUID.randomUUID()));
+        Select select = new Select(UUID.randomUUID(), null, List.of(redRow, blueRow));
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(red, blue), List.of(select), start, end, List.of(
+                new Route(start.id(), List.of(select.id())),
+                new Route(select.id(), List.of(end.id())),
+                new Route(redRow.id(), List.of(end.id()))));
+
+        webTestClient.post().uri("/api/admin/category-decision-pipelines")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
+                .bodyValue(new CreatePipelineRequest(fixture.productTypeId(), pipeline, null))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody(String.class).value(body -> assertThat(body).contains("row 2 of Select " + select.id()));
     }
 
     @Test

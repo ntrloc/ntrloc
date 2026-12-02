@@ -13,6 +13,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkP
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -34,26 +35,37 @@ import java.util.function.Predicate;
  *       ones must be included in the role (directly or through a property group).</li>
  *   <li>A controlled-list value must be among the role's allowed values, where it names any.</li>
  *   <li>A link must be to an item carrying one of the role's far categories, where it names any, and the
- *       principal must be able to read that item.</li>
+ *       principal must be able to read that item. A far item created in the same request is judged by the
+ *       categories its pipelines decide for it there.</li>
  * </ul>
  */
 @Component
 public class RoleChecks {
 
-    /** A link the new item is created with: on its own side's perspective, to another item. */
-    public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, Map<UUID, Object> properties) {}
+    /** A link the new item is created with: on its own side's perspective, to another item (on its side's perspective). */
+    public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, UUID farPerspectiveId,
+                               Map<UUID, Object> properties) {}
 
     /** The item proposed: its type, properties (by id) and links. */
     public record Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links) {}
 
     /**
-     * Facts about other items the check needs, from wherever the caller has them: an existing far item's
-     * categories, and whether the principal may read it.
+     * Facts about other items the check needs, from wherever the caller has them: a far item's categories (for
+     * one new in the same request, those decided for it there), and whether the principal may read an existing one.
      */
     public interface FarItems {
         Set<UUID> categoryIds(UUID itemId);
 
         boolean readable(UUID itemId);
+
+        /**
+         * For a far item new in the same request: whether its own creator roles create the link from its side. A
+         * link between two new items is allowed by either end (as links between existing ones are, B.4), so the
+         * other end isn't asked about it.
+         */
+        default boolean createdFromFarSide(UUID farItemId, UUID farPerspectiveId) {
+            return false;
+        }
     }
 
     /** Empty when some role allows the proposal; otherwise why not (the reasons of the closest role). */
@@ -160,19 +172,83 @@ public class RoleChecks {
     }
 
     public Outcome check(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
-        List<Role> roles = heldRoles(userId, groupIds, proposal.itemTypeId(), Kind.CREATOR);
-        if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that creates this type"));
-        AdminSchemaView schema = schemaService.getAdminSchema();
-        AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(proposal.itemTypeId())).findFirst().orElse(null);
+        List<RoleAssessment> assessments = assessCreate(userId, groupIds, proposal, farItems);
+        if (assessments.isEmpty()) return new Outcome(false, List.of("you hold no role that creates this type"));
+        AdminItemDefinitionView type = typeOf(proposal.itemTypeId());
         if (type == null) return new Outcome(false, List.of("no such item type"));
+        Names names = new Names(type, schemaService.getAdminSchema());
 
         List<String> closest = null;
-        for (Role role : roles) {
-            List<String> reasons = reasons(role, proposal, type, schema, farItems);
-            if (reasons.isEmpty()) return Outcome.allow();
+        for (RoleAssessment assessment : assessments) {
+            if (assessment.problems().isEmpty()) return Outcome.allow();
+            List<String> reasons = assessment.problems().stream().map(names::describe).toList();
             if (closest == null || reasons.size() < closest.size()) closest = reasons;
         }
-        return closest(roles, closest, "create");
+        return closest(assessments.stream().map(RoleAssessment::role).toList(), closest, "create");
+    }
+
+    /** Something one creator role finds wrong with a proposed item: what the guidance for a create works from. */
+    public sealed interface CreateProblem {
+        /** A property (or, with a perspective, a link property) the role doesn't let the creator set. */
+        record NotSettable(UUID propertyId, @Nullable UUID perspectiveId) implements CreateProblem {}
+
+        /** A value outside the role's allowed values for that property. */
+        record NotAllowed(UUID propertyId, @Nullable UUID perspectiveId, Set<String> allowedValues) implements CreateProblem {}
+
+        /** A link through a list the role doesn't permit when creating. */
+        record LinkNotPermitted(UUID perspectiveId) implements CreateProblem {}
+
+        /** A link to an item the creator can't see. */
+        record FarItemUnreadable(UUID perspectiveId, UUID farItemId) implements CreateProblem {}
+
+        /** A link to an item in none of the role's far categories; for a new far item, as decided for it in this request. */
+        record FarItemNotInCategories(UUID perspectiveId, UUID farItemId, boolean farItemIsNew, Set<UUID> farCategoryIds)
+                implements CreateProblem {}
+    }
+
+    /** One held creator role, and what it finds wrong with the proposal (nothing: it allows it). */
+    public record RoleAssessment(Role role, List<CreateProblem> problems) {}
+
+    /** Each creator role the principal holds for the proposal's type, with its problems; empty when they hold none. */
+    public List<RoleAssessment> assessCreate(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
+        List<Role> roles = heldRoles(userId, groupIds, proposal.itemTypeId(), Kind.CREATOR);
+        AdminItemDefinitionView type = typeOf(proposal.itemTypeId());
+        if (type == null) return roles.stream().map(r -> new RoleAssessment(r, List.of())).toList();
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        return roles.stream().map(role -> new RoleAssessment(role, problems(role, proposal, type, schema, farItems))).toList();
+    }
+
+    /**
+     * Each editor role the principal holds over one of the item's categories, with what it finds wrong with an edit of
+     * its properties (as {@link #checkItemEdit} judges it); empty when they hold none.
+     */
+    public List<RoleAssessment> assessEdit(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Set<UUID> itemCategoryIds, Map<UUID, Object> changes) {
+        List<Role> roles = heldRoles(userId, groupIds, itemTypeId, Kind.EDITOR).stream()
+                .filter(r -> r.categoryIds().stream().anyMatch(itemCategoryIds::contains)).toList();
+        AdminItemDefinitionView type = typeOf(itemTypeId);
+        if (type == null) return roles.stream().map(r -> new RoleAssessment(r, List.of())).toList();
+        Map<UUID, AdminPropertyDefinitionView> typeProperties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
+        return roles.stream().map(role -> {
+            List<CreateProblem> problems = new ArrayList<>();
+            propertyProblems(role.properties(), changes, typeProperties, RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()),
+                    false, null, problems);
+            return new RoleAssessment(role, problems);
+        }).toList();
+    }
+
+    /** Whether some creator role the principal holds for the type creates links through this list (or the schema requires them). */
+    public boolean createsLink(UUID userId, Set<UUID> groupIds, UUID itemTypeId, UUID perspectiveId) {
+        AdminItemDefinitionView type = typeOf(itemTypeId);
+        if (type == null) return false;
+        boolean required = type.links() != null && type.links().values().stream().flatMap(List::stream)
+                .anyMatch(p -> p.id().equals(perspectiveId) && isRequired(p));
+        return heldRoles(userId, groupIds, itemTypeId, Kind.CREATOR).stream()
+                .anyMatch(role -> required || role.links().stream().anyMatch(l -> l.perspectiveId().equals(perspectiveId)));
+    }
+
+    @Nullable
+    private AdminItemDefinitionView typeOf(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
     }
 
     private static Outcome closest(List<Role> roles, List<String> reasons, String action) {
@@ -185,16 +261,14 @@ public class RoleChecks {
         return roleReader.getHeldRoles(userId, groupIds, itemTypeId, kind);
     }
 
-    private List<String> reasons(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema, FarItems farItems) {
-        List<String> reasons = new ArrayList<>();
+    private List<CreateProblem> problems(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema, FarItems farItems) {
+        List<CreateProblem> problems = new ArrayList<>();
         Map<UUID, AdminPropertyDefinitionView> typeProperties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
-        checkProperties(role.properties(), proposal.properties(), typeProperties,
-                RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()), "", true, reasons);
+        propertyProblems(role.properties(), proposal.properties(), typeProperties,
+                RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()), true, null, problems);
 
         Map<UUID, AdminItemLinkPerspectiveView> perspectives = new HashMap<>();
         if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectives.put(p.id(), p)));
-        Map<UUID, String> perspectiveNames = new HashMap<>();
-        if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectiveNames.put(p.id(), name)));
         Map<UUID, RoleLink> linksByPerspective = new HashMap<>();
         role.links().forEach(l -> linksByPerspective.put(l.perspectiveId(), l));
         Map<UUID, AdminLinkView> linkTypes = new HashMap<>();
@@ -202,27 +276,32 @@ public class RoleChecks {
 
         for (ProposedLink link : proposal.links()) {
             UUID perspectiveId = link.perspectiveId();
-            linkReasons(link, perspectives.get(perspectiveId), perspectiveNames.getOrDefault(perspectiveId, "a link"),
-                    linksByPerspective.get(perspectiveId), linkTypes.get(link.linkTypeId()), farItems, reasons);
+            linkProblems(link, perspectives.get(perspectiveId), linksByPerspective.get(perspectiveId), linkTypes.get(link.linkTypeId()),
+                    farItems, problems);
         }
-        return reasons;
+        return problems;
     }
 
-    private static void linkReasons(ProposedLink link, AdminItemLinkPerspectiveView perspective, String name, RoleLink roleLink,
-                                    AdminLinkView linkType, FarItems farItems, List<String> reasons) {
+    private static void linkProblems(ProposedLink link, AdminItemLinkPerspectiveView perspective, RoleLink roleLink,
+                                     AdminLinkView linkType, FarItems farItems, List<CreateProblem> problems) {
+        UUID perspectiveId = link.perspectiveId();
         if (roleLink == null && !isRequired(perspective)) {
-            reasons.add("links through '" + name + "' aren't permitted when creating");
+            if (!(link.farItemIsNew() && farItems.createdFromFarSide(link.farItemId(), link.farPerspectiveId()))) {
+                problems.add(new CreateProblem.LinkNotPermitted(perspectiveId));
+            }
             return;
         }
         if (!link.farItemIsNew() && !farItems.readable(link.farItemId())) {
-            reasons.add("you can't see the item linked through '" + name + "'");
+            problems.add(new CreateProblem.FarItemUnreadable(perspectiveId, link.farItemId()));
         }
-        String farCategoryProblem = farCategoryProblem(roleLink, link, farItems);
-        if (farCategoryProblem != null) reasons.add("the item linked through '" + name + "' " + farCategoryProblem);
+        if (roleLink != null && !roleLink.farCategoryIds().isEmpty()
+                && farItems.categoryIds(link.farItemId()).stream().noneMatch(roleLink.farCategoryIds()::contains)) {
+            problems.add(new CreateProblem.FarItemNotInCategories(perspectiveId, link.farItemId(), link.farItemIsNew(), roleLink.farCategoryIds()));
+        }
         if (linkType != null) {
             List<RoleProperty> linkProperties = roleLink == null ? List.of() : roleLink.properties();
-            checkProperties(linkProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
-                    RolePropertyLeaves.leaves(linkProperties, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
+            propertyProblems(linkProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                    RolePropertyLeaves.leaves(linkProperties, linkType.properties(), linkType.groups()), true, perspectiveId, problems);
         }
     }
 
@@ -230,26 +309,66 @@ public class RoleChecks {
         return perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
     }
 
-    // Why the item at a new link's far end doesn't do for the role's far categories, if it doesn't.
-    private static String farCategoryProblem(RoleLink roleLink, ProposedLink link, FarItems farItems) {
-        if (roleLink == null || roleLink.farCategoryIds().isEmpty()) return null;
-        if (link.farItemIsNew()) return "is new, so its categories aren't known yet";
-        if (farItems.categoryIds(link.farItemId()).stream().noneMatch(roleLink.farCategoryIds()::contains)) {
-            return "isn't in a category this role links to";
+    // A create's problems in words, the item's own type naming its properties and link lists.
+    private static final class Names {
+        private final Map<UUID, String> perspectives = new HashMap<>();
+        private final Map<UUID, String> properties = new HashMap<>();
+
+        Names(AdminItemDefinitionView type, AdminSchemaView schema) {
+            RolePropertyLeaves.allLeaves(type.properties(), type.groups()).forEach((id, p) -> properties.put(id, p.name()));
+            schema.links().forEach(l -> RolePropertyLeaves.allLeaves(l.properties(), l.groups()).forEach((id, p) -> properties.put(id, p.name())));
+            if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectives.put(p.id(), name)));
         }
-        return null;
+
+        String describe(CreateProblem problem) {
+            return switch (problem) {
+                case CreateProblem.NotSettable p -> prefix(p.perspectiveId()) + "property '" + properties.get(p.propertyId()) + "' can't be set when creating";
+                case CreateProblem.NotAllowed p -> prefix(p.perspectiveId()) + "property '" + properties.get(p.propertyId()) + "' must be one of "
+                        + new java.util.TreeSet<>(p.allowedValues());
+                case CreateProblem.LinkNotPermitted p -> "links through '" + list(p.perspectiveId()) + "' aren't permitted when creating";
+                case CreateProblem.FarItemUnreadable p -> "you can't see the item linked through '" + list(p.perspectiveId()) + "'";
+                case CreateProblem.FarItemNotInCategories p -> "the item linked through '" + list(p.perspectiveId()) + "' isn't in a category this role links to";
+            };
+        }
+
+        private String list(UUID perspectiveId) {
+            return perspectives.getOrDefault(perspectiveId, "a link");
+        }
+
+        private String prefix(@Nullable UUID perspectiveId) {
+            return perspectiveId == null ? "" : "'" + list(perspectiveId) + "' link ";
+        }
     }
 
     // Each value set must be included (or, when creating, required -- the schema implies those); a
     // controlled-list value must be allowed where the role names allowed values for that property.
     private static void checkProperties(List<RoleProperty> roleProperties, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
                                         Set<UUID> includedLeaves, String prefix, boolean creating, List<String> reasons) {
+        List<CreateProblem> problems = new ArrayList<>();
+        propertyProblems(roleProperties, values, properties, includedLeaves, creating, null, problems);
+        for (CreateProblem problem : problems) {
+            switch (problem) {
+                case CreateProblem.NotSettable p -> reasons.add(prefix + "property '" + properties.get(p.propertyId()).name()
+                        + (creating ? "' can't be set when creating" : "' can't be changed"));
+                case CreateProblem.NotAllowed p -> reasons.add(prefix + "property '" + properties.get(p.propertyId()).name()
+                        + "' must be one of " + new java.util.TreeSet<>(p.allowedValues()));
+                default -> throw new IllegalStateException("not a property problem: " + problem);
+            }
+        }
+    }
+
+    private static void propertyProblems(List<RoleProperty> roleProperties, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
+                                         Set<UUID> includedLeaves, boolean creating, @Nullable UUID perspectiveId, List<CreateProblem> problems) {
         Map<UUID, Set<String>> allowed = allowedValuesByProperty(roleProperties);
         values.forEach((propertyId, value) -> {
             AdminPropertyDefinitionView property = properties.get(propertyId);
             if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
-            String problem = propertyProblem(property, value, includedLeaves.contains(propertyId), allowed.get(propertyId), creating);
-            if (problem != null) reasons.add(prefix + "property '" + property.name() + problem);
+            boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
+            if (!implied && !includedLeaves.contains(propertyId)) {
+                problems.add(new CreateProblem.NotSettable(propertyId, perspectiveId));
+            } else if (value != null && !isAllowed(property, value, allowed.get(propertyId))) {
+                problems.add(new CreateProblem.NotAllowed(propertyId, perspectiveId, allowed.get(propertyId)));
+            }
         });
     }
 
@@ -261,11 +380,13 @@ public class RoleChecks {
         return allowed;
     }
 
-    private static String propertyProblem(AdminPropertyDefinitionView property, Object value, boolean included, Set<String> allowedValues, boolean creating) {
-        boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
-        if (!implied && !included) return creating ? "' can't be set when creating" : "' can't be changed";
-        if (value != null && !isAllowed(property, value, allowedValues)) return "' must be one of " + new java.util.TreeSet<>(allowedValues);
-        return null;
+    /** Whether a creator role lets this value be set on the property (included or required, and among its allowed values). */
+    public static boolean allows(Role role, AdminItemDefinitionView type, UUID propertyId, Object value) {
+        Map<UUID, AdminPropertyDefinitionView> properties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
+        List<CreateProblem> problems = new ArrayList<>();
+        propertyProblems(role.properties(), java.util.Collections.singletonMap(propertyId, value), properties,
+                RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()), true, null, problems);
+        return problems.isEmpty();
     }
 
     // A value (or each of a set's values) is among the allowed values, if the role names any.

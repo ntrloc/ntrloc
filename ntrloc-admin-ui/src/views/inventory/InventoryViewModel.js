@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import { buildDraft, buildPropertyDiff, mergeEditableGroups } from '../search/itempane/ItemPaneViewModel'
-import { fetchItemProjection, sendMutation } from '../search/searchpane/SearchDelegate'
+import { fetchItemProjection, sendMutation, validateMutation } from '../search/searchpane/SearchDelegate'
 
 // What's on the Inventory canvas, and the changes waiting to be saved there, all together in one
 // mutation request (save).
@@ -21,15 +21,19 @@ import { fetchItemProjection, sendMutation } from '../search/searchpane/SearchDe
 // creating an item or adding a link, and the link properties they can see.
 //
 // `selection` is { kind: 'node' | 'link', id } or null. `errors` are what the server refused on the
-// last save, each with the node or link it's about (`subject`), when it says.
+// last save, each with the node or link it's about (`subject`), when it says. `guidance` is what the
+// server says the changes still need before they can be saved (/api/mutation/validate), checked again
+// whenever they change: { ready, requirements, problems }, or null with nothing to save.
 export function useInventoryViewModel() {
-  const { getCreatePropertyGroups, getLinkPropertyGroups } = useUserSchemaModel()
+  const { getCreatePropertyGroups, getLinkPropertyGroups, getLinkEnds } = useUserSchemaModel()
   const [nodes, setNodes] = useState([])
   const [links, setLinks] = useState([])
   const [selection, setSelection] = useState(null)
   const [errors, setErrors] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [guidance, setGuidance] = useState(null)
   const counter = useRef(0)
+  const checks = useRef(0)
 
   // A link's property groups, with these values: what may be set when adding it, until it's saved;
   // then what the user can see of it.
@@ -50,16 +54,32 @@ export function useInventoryViewModel() {
 
   // A node for a new item of this type, below the New item button, each a step down and right of
   // the last so they don't stack exactly.
-  function addNewNode(itemType) {
+  function addNewNode(itemType, at) {
     const step = counter.current++ % 10
     const itemId = `new-${counter.current}`
     // Starting from what the user's creator roles fill in.
     const draft = buildDraft(getCreatePropertyGroups(itemType))
-    setNodes((current) => [
-      ...current,
-      { itemId, itemType, displayLabel: `New ${itemType}`, isNew: true, draft, x: 40 + step * 24, y: 70 + step * 24 },
-    ])
+    const position = at ?? { x: 40 + step * 24, y: 70 + step * 24 }
+    setNodes((current) => [...current, { itemId, itemType, displayLabel: `New ${itemType}`, isNew: true, draft, ...position }])
     select('node', itemId)
+    return itemId
+  }
+
+  // For guidance: link `fromId` through its list `linkName` to a new item of `itemType`, placed to its right.
+  function addNewLinked(fromId, linkName, itemType) {
+    const from = nodes.find((n) => n.itemId === fromId)
+    const option = getLinkEnds(from.itemType).find((e) => e.name === linkName)
+    const itemId = addNewNode(itemType, { x: from.x + 340, y: from.y })
+    addLink(fromId, itemId, option)
+    select('node', itemId)
+  }
+
+  // For guidance: link `fromId` through `linkName` to an existing item (from a projection), placed to its right.
+  function addExistingLinked(fromId, linkName, item) {
+    const from = nodes.find((n) => n.itemId === fromId)
+    const option = getLinkEnds(from.itemType).find((e) => e.name === linkName)
+    if (!nodes.some((n) => n.itemId === item.itemId)) dropItem(item, from.x + 340, from.y + 90)
+    addLink(fromId, item.itemId, option)
   }
 
   function addLink(from, to, option) {
@@ -176,11 +196,13 @@ export function useInventoryViewModel() {
     setErrors(null)
   }
 
-  async function save() {
+  // Everything waiting, as one mutation request: new items by their made-up ids (refIds), then new and
+  // changed links.
+  function buildRequest() {
     const byId = new Map(nodes.map((n) => [n.itemId, n]))
     const reference = (itemId) =>
       byId.get(itemId)?.isNew ? { type: 'NEW', refId: itemId } : { type: 'EXISTING', itemId }
-    const request = {
+    return {
       items: newNodes.map((n) => ({
         type: 'CREATE',
         refId: n.itemId,
@@ -197,6 +219,24 @@ export function useInventoryViewModel() {
         ...changedLinks.map((l) => ({ type: 'UPDATE', linkId: l.id, properties: linkChanges(l) })),
       ],
     }
+  }
+
+  // Checked again (after a pause) whenever what would be sent changes; an answer to an older request is dropped.
+  const requestKey = pendingCount > 0 ? JSON.stringify(buildRequest()) : null
+  useEffect(() => {
+    const check = ++checks.current
+    if (!requestKey) return undefined
+    const timer = setTimeout(() => {
+      validateMutation(JSON.parse(requestKey))
+        .then((result) => check === checks.current && setGuidance(result))
+        .catch((e) => check === checks.current && setGuidance({ ready: false, problems: [{ path: '', message: e.message }] }))
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [requestKey])
+
+  async function save() {
+    const byId = new Map(nodes.map((n) => [n.itemId, n]))
+    const request = buildRequest()
     const sentLinks = [...newLinks, ...changedLinks]
     // Each link's values once saved: what was sent, over what it had.
     const savedValues = new Map(sentLinks.map((l) => [l.id, mergeValues(l.properties ?? {}, linkChanges(l))]))
@@ -265,6 +305,10 @@ export function useInventoryViewModel() {
     pendingCount,
     saving,
     errors,
+    // Nothing to save, nothing to say.
+    guidance: requestKey ? guidance : null,
+    addNewLinked,
+    addExistingLinked,
     save,
     discardAll,
     clearAll,

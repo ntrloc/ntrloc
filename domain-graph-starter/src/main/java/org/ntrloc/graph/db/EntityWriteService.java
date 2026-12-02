@@ -6,6 +6,7 @@ import org.ntrloc.graph.mutation.CommitResponse;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.mutation.MutationResponse;
+import org.ntrloc.graph.mutation.MutationValidation;
 import org.ntrloc.graph.mutation.StateTransitionRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,12 @@ public class EntityWriteService {
     @PreAuthorize("#principal != null")
     public MutationResponse mutate(MutationRequest request, NtrlocPrincipal principal) {
         return mutationRequestProcessor.process(request, principal);
+    }
+
+    /** What the request still needs before it can be executed; nothing is written (docs/ntrloc-conformance-discussion-notes.md §50). */
+    @PreAuthorize("#principal != null")
+    public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
+        return mutationRequestProcessor.validate(request, principal);
     }
 
     public CommitResponse confirmCommit(UUID transactionId) {

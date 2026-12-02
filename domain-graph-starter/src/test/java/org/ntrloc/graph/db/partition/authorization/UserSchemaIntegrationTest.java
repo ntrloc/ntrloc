@@ -234,6 +234,29 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void creatorRolesThatPrefillDifferently_leaveTheValueBlank() {
+        String author = newUser();
+        roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
+        roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"Reprint\"").grantToUser(idOf(author));
+
+        UserPropertyView note = named(typeIn(schemaOf(author), cover).properties(), "note");
+
+        assertThat(note.create()).isNotNull();
+        assertThat(note.create().prefill()).isNull();
+    }
+
+    @Test
+    void creatorRolesThatPrefillAlike_keepTheValue() {
+        String author = newUser();
+        roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
+        roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
+
+        UserPropertyView note = named(typeIn(schemaOf(author), cover).properties(), "note");
+
+        assertThat(note.create().prefill()).isEqualTo("First edition");
+    }
+
+    @Test
     void anAdmin_seesAndMaySetEverything() {
         UserSchemaView schema = schemaOf("root@example.com");
 

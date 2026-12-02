@@ -43,6 +43,15 @@ public class MutationController {
         }
     }
 
+    // The same request, checked and not executed: whether it's ready, and what it still needs
+    // (docs/ntrloc-conformance-discussion-notes.md §50). For a UI assembling a request, and for API clients alike.
+    @PostMapping("/validate")
+    ResponseEntity<MutationValidation> validate(@RequestBody MutationRequest request, Authentication authentication,
+                                                @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
+        NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
+        return ResponseEntity.ok(entityWriteService.validate(request, principal));
+    }
+
     // Confirms a transaction previously submitted with commit=false. transactionId comes back from
     // that earlier call's MutationResponse.
     @PostMapping("/{transactionId}/commit")

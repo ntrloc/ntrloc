@@ -1,0 +1,325 @@
+package org.ntrloc.graph.db.partition.authorization;
+
+import org.ntrloc.graph.access.StringEqualsPredicate;
+import org.ntrloc.graph.db.coordinator.CategoryPathFinder;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
+import org.ntrloc.graph.db.partition.schema.ControlledListService;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
+import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.db.partition.security.repository.UserStore.UserRow;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * What a role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3), for the admins setting it
+ * up: a creator or editor role that links to items in categories (or of a type) none of a holder's roles read,
+ * and a creator role whose items land, always or for some values, in categories a holder can't read.
+ * <p>
+ * Judged per person: a group's assignment is judged for each of its members (and its subgroups' members), with
+ * every role each holds, so a member who reads the far categories through another role isn't counted. Admins see
+ * everything and are left out. Warnings, never refusals: the fix is often a role not assigned yet.
+ */
+@Service
+public class RoleWarnings {
+
+    /**
+     * One thing the role's holders under one assignment can't see: {@code message} says what, without naming who;
+     * {@code affected} are the people it's true of (by display name), of {@code holders} people in all.
+     */
+    public record Warning(String principalType, UUID principalId, String principalName, String message, List<String> affected,
+                          int holders) {}
+
+    /**
+     * Part of an item type no one sees (D.1): a CATEGORY (its items), PROPERTY, LINK_LIST or LINK_PROPERTY (of
+     * {@code linkList}). {@code unheld}: some viewer or editor role includes it, but none is assigned to anyone.
+     */
+    public record Unseen(String kind, String name, @org.springframework.lang.Nullable String linkList, boolean unheld) {}
+
+    private final RoleStoreReader roleReader;
+    private final UserStore userStore;
+    private final UserGroupStore userGroupStore;
+    private final SchemaService schemaService;
+    private final CategoryStoreReader categoryReader;
+    private final CategoryPathFinder pathFinder;
+    private final ControlledListService controlledLists;
+
+    public RoleWarnings(RoleStoreReader roleReader, UserStore userStore, UserGroupStore userGroupStore, SchemaService schemaService,
+                        CategoryStoreReader categoryReader, CategoryPathFinder pathFinder, ControlledListService controlledLists) {
+        this.roleReader = roleReader;
+        this.userStore = userStore;
+        this.userGroupStore = userGroupStore;
+        this.schemaService = schemaService;
+        this.categoryReader = categoryReader;
+        this.pathFinder = pathFinder;
+        this.controlledLists = controlledLists;
+    }
+
+    public List<Warning> forRole(Role role) {
+        if (role.kind() == Kind.VIEWER) return List.of();
+        Holdings holdings = new Holdings(roleReader.getAllRoles(), roleReader.getAllAssignments());
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst().orElse(null);
+        if (type == null) return List.of();
+
+        List<Warning> warnings = new ArrayList<>();
+        for (Role.Assignment assignment : roleReader.getAssignments(role.id())) {
+            List<UserRow> people = people(assignment);
+            Map<String, List<String>> affectedByMessage = new LinkedHashMap<>();
+            for (UserRow person : people) {
+                if (person.isAdmin()) continue;
+                Sight sight = holdings.sightOf(person.id(), userGroupStore.getUserGroupIdsForUser(person.id()));
+                for (String message : gaps(role, type, schema, sight)) {
+                    affectedByMessage.computeIfAbsent(message, k -> new ArrayList<>()).add(person.displayName());
+                }
+            }
+            String name = name(assignment);
+            affectedByMessage.forEach((message, affected) ->
+                    warnings.add(new Warning(assignment.principalType(), assignment.principalId(), name, message, affected, people.size())));
+        }
+        return warnings;
+    }
+
+    /** What of the type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1). */
+    public List<Unseen> unseen(UUID itemTypeId) {
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        Map<UUID, AdminItemDefinitionView> items = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i));
+        AdminItemDefinitionView type = items.get(itemTypeId);
+        if (type == null) return List.of();
+        List<Role> seeing = roleReader.getRolesForItemType(itemTypeId).stream().filter(r -> r.kind() != Kind.CREATOR).toList();
+        Set<UUID> heldIds = roleReader.getAllAssignments().stream().map(Role.Assignment::roleId).collect(Collectors.toSet());
+        Covered held = covered(seeing.stream().filter(r -> heldIds.contains(r.id())).toList(), type, schema);
+        Covered any = covered(seeing, type, schema);
+
+        List<Unseen> unseen = new ArrayList<>();
+        Set<UUID> scopes = categoryScopes(type, items);
+        categoryReader.getAllCategories().stream()
+                .filter(c -> !"LINK_PERSPECTIVE".equals(c.scopeKind()) && scopes.contains(c.scopeId()))
+                .filter(c -> !held.categories().contains(c.id()))
+                .forEach(c -> unseen.add(new Unseen("CATEGORY", c.name(), null, any.categories().contains(c.id()))));
+        RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().stream()
+                .filter(p -> !held.properties().contains(p.id()))
+                .forEach(p -> unseen.add(new Unseen("PROPERTY", p.name(), null, any.properties().contains(p.id()))));
+        if (type.links() == null) return unseen;
+        Map<UUID, AdminLinkView> linkTypes = schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l));
+        type.links().forEach((list, ends) -> ends.forEach(end -> {
+            if (!held.linkLists().contains(end.id())) {
+                unseen.add(new Unseen("LINK_LIST", list, null, any.linkLists().contains(end.id())));
+                return;
+            }
+            AdminLinkView linkType = linkTypes.get(end.linkId());
+            if (linkType == null) return;
+            RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()).values().stream()
+                    .filter(p -> !held.linkProperties().contains(end.id() + "/" + p.id()))
+                    .forEach(p -> unseen.add(new Unseen("LINK_PROPERTY", p.name(), list, any.linkProperties().contains(end.id() + "/" + p.id()))));
+        }));
+        return unseen;
+    }
+
+    /** What some of these roles show: categories, property leaves, link lists, and link properties (list/property). */
+    private record Covered(Set<UUID> categories, Set<UUID> properties, Set<UUID> linkLists, Set<String> linkProperties) {}
+
+    private static Covered covered(List<Role> roles, AdminItemDefinitionView type, AdminSchemaView schema) {
+        Covered covered = new Covered(new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>());
+        Map<UUID, AdminLinkView> linkTypes = schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l));
+        Map<UUID, UUID> linkTypeOf = new HashMap<>();
+        if (type.links() != null) type.links().values().forEach(ends -> ends.forEach(p -> linkTypeOf.put(p.id(), p.linkId())));
+        for (Role role : roles) {
+            if (role.categoryIds().isEmpty()) continue;
+            covered.categories().addAll(role.categoryIds());
+            covered.properties().addAll(RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups()));
+            for (RoleLink link : role.links()) {
+                covered.linkLists().add(link.perspectiveId());
+                AdminLinkView linkType = linkTypes.get(linkTypeOf.get(link.perspectiveId()));
+                if (linkType == null) continue;
+                List<Role.RoleProperty> all = new ArrayList<>(link.properties());
+                all.addAll(link.addProperties());
+                RolePropertyLeaves.leaves(all, linkType.properties(), linkType.groups())
+                        .forEach(id -> covered.linkProperties().add(link.perspectiveId() + "/" + id));
+            }
+        }
+        return covered;
+    }
+
+    // The type, its supertypes, and their traits: where its categories may come from.
+    private static Set<UUID> categoryScopes(AdminItemDefinitionView type, Map<UUID, AdminItemDefinitionView> items) {
+        Set<UUID> scopes = new LinkedHashSet<>();
+        AdminItemDefinitionView current = type;
+        while (current != null && scopes.add(current.id())) {
+            current.traits().forEach(t -> scopes.add(t.id()));
+            current = current.supertypeId() == null ? null : items.get(current.supertypeId());
+        }
+        return scopes;
+    }
+
+    // --- What one person can't see of what the role lets them do ---
+
+    private List<String> gaps(Role role, AdminItemDefinitionView type, AdminSchemaView schema, Sight sight) {
+        List<String> gaps = new ArrayList<>();
+        if (role.kind() == Kind.CREATOR) createGap(type, sight).ifPresent(gaps::add);
+        Map<UUID, RoleLink> links = new LinkedHashMap<>();
+        role.links().stream().filter(l -> role.kind() == Kind.CREATOR || l.canAdd()).forEach(l -> links.put(l.perspectiveId(), l));
+        if (role.kind() == Kind.CREATOR) requiredPerspectives(type).forEach(p -> links.putIfAbsent(p, null));
+        links.forEach((perspectiveId, link) -> linkGap(type, schema, perspectiveId, link, sight).ifPresent(gaps::add));
+        return gaps;
+    }
+
+    // D.2: the categories its items can land in, against those the person reads.
+    private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight) {
+        Set<UUID> given = pathFinder.categoriesGiven(type.id());
+        Set<UUID> unread = new LinkedHashSet<>(given);
+        unread.removeAll(sight.categories());
+        if (given.isEmpty() || unread.size() == given.size()) {
+            return java.util.Optional.of("won't see any " + type.name() + " they create: "
+                    + (given.isEmpty() ? "it's given no category" : "none of their roles see " + quoted(given)));
+        }
+        if (unread.isEmpty()) return java.util.Optional.empty();
+        List<String> whens = new ArrayList<>();
+        for (UUID category : unread) {
+            String when = when(type, category);
+            whens.add(quoted(Set.of(category)) + (when.isEmpty() ? "" : " (" + when + ")"));
+        }
+        return java.util.Optional.of("won't see a " + type.name() + " they create when it's in " + String.join(" or ", whens)
+                + ", which none of their roles see");
+    }
+
+    // D.3: the items a link list reaches, against what the person reads.
+    private java.util.Optional<String> linkGap(AdminItemDefinitionView type, AdminSchemaView schema, UUID perspectiveId,
+                                               RoleLink link, Sight sight) {
+        String list = listName(type, perspectiveId);
+        if (link != null && !link.farCategoryIds().isEmpty()) {
+            Set<UUID> unread = new LinkedHashSet<>(link.farCategoryIds());
+            unread.removeAll(sight.categories());
+            if (unread.isEmpty()) return java.util.Optional.empty();
+            return java.util.Optional.of("can link a " + type.name() + " through '" + list + "' to items in " + quoted(unread)
+                    + ", which none of their roles see");
+        }
+        List<AdminItemDefinitionView> farTypes = farTypes(type, perspectiveId, schema);
+        if (farTypes.isEmpty() || farTypes.stream().anyMatch(t -> sight.types().contains(t.id()))) return java.util.Optional.empty();
+        return java.util.Optional.of("can link a " + type.name() + " through '" + list + "' to "
+                + farTypes.stream().map(t -> "a " + t.name()).collect(Collectors.joining(" or "))
+                + ", but none of their roles see any");
+    }
+
+    // "owner is Education": the values that put a new item in the category, where the pipeline says so plainly.
+    private String when(AdminItemDefinitionView type, UUID category) {
+        Map<UUID, AdminPropertyDefinitionView> properties = new HashMap<>();
+        RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().forEach(p -> properties.put(p.id(), p));
+        List<CategoryPathFinder.Path> paths = pathFinder.pathsTo(type.id(), Set.of(category), Map.of(),
+                id -> candidates(properties.get(id)), (id, value) -> true);
+        return paths.stream().map(path -> path.steps().stream()
+                        .map(step -> {
+                            AdminPropertyDefinitionView p = properties.get(step.propertyId());
+                            String name = p == null ? "?" : p.name();
+                            return step.predicate() instanceof StringEqualsPredicate ? name + " is " + step.value()
+                                    : name + " is, e.g., " + step.value();
+                        })
+                        .collect(Collectors.joining(" and ")))
+                .filter(s -> !s.isEmpty()).collect(Collectors.joining(", or "));
+    }
+
+    private List<Object> candidates(AdminPropertyDefinitionView property) {
+        if (property == null || property.controlledListId() == null) return List.of();
+        List<Object> values = controlledLists.getValues(property.controlledListId(), property.type()).stream().map(v -> v.value()).toList();
+        if (property.cardinality() == PropertyCardinality.SINGLE) return values;
+        return values.stream().<Object>map(List::of).toList();
+    }
+
+    // --- Who holds the role, and what each person reads ---
+
+    private List<UserRow> people(Role.Assignment assignment) {
+        if ("USER".equals(assignment.principalType())) {
+            return userStore.findUserById(assignment.principalId()).map(List::of).orElse(List.of());
+        }
+        Map<UUID, UserRow> people = new LinkedHashMap<>();
+        for (UUID group : userGroupStore.subtreeOf(assignment.principalId())) {
+            userGroupStore.listUserGroupMembers(group).forEach(u -> people.putIfAbsent(u.id(), u));
+        }
+        return List.copyOf(people.values());
+    }
+
+    private String name(Role.Assignment assignment) {
+        if ("USER".equals(assignment.principalType())) {
+            return userStore.findUserById(assignment.principalId()).map(UserRow::displayName).orElse("?");
+        }
+        return userGroupStore.findUserGroupById(assignment.principalId()).map(UserGroupStore.UserGroupRow::name).orElse("?");
+    }
+
+    /** What a person reads: the categories of their viewer and editor roles, and the types those roles are on. */
+    private record Sight(Set<UUID> categories, Set<UUID> types) {}
+
+    private record Holdings(List<Role> roles, Map<UUID, List<Role.Assignment>> assignmentsByRole) {
+
+        Holdings(List<Role> roles, List<Role.Assignment> assignments) {
+            this(roles, assignments.stream().collect(Collectors.groupingBy(Role.Assignment::roleId)));
+        }
+
+        Sight sightOf(UUID userId, Set<UUID> groupIds) {
+            Set<UUID> categories = new LinkedHashSet<>();
+            Set<UUID> types = new LinkedHashSet<>();
+            for (Role role : roles) {
+                if (role.kind() == Kind.CREATOR) continue;
+                boolean held = assignmentsByRole.getOrDefault(role.id(), List.of()).stream().anyMatch(a ->
+                        "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId()));
+                if (!held) continue;
+                categories.addAll(role.categoryIds());
+                types.add(role.itemTypeId());
+            }
+            return new Sight(Collections.unmodifiableSet(categories), Collections.unmodifiableSet(types));
+        }
+    }
+
+    // --- The schema ---
+
+    private static List<UUID> requiredPerspectives(AdminItemDefinitionView type) {
+        if (type.links() == null) return List.of();
+        return type.links().values().stream().flatMap(List::stream)
+                .filter(p -> p.minCardinality() != null && p.minCardinality() > 0).map(AdminItemLinkPerspectiveView::id).toList();
+    }
+
+    private static List<AdminItemDefinitionView> farTypes(AdminItemDefinitionView type, UUID perspectiveId, AdminSchemaView schema) {
+        if (type.links() == null) return List.of();
+        AdminItemLinkPerspectiveView end = type.links().values().stream().flatMap(List::stream)
+                .filter(p -> p.id().equals(perspectiveId)).findFirst().orElse(null);
+        if (end == null) return List.of();
+        List<AdminItemDefinitionView> types = new ArrayList<>();
+        for (TargetEntityView target : end.targets()) {
+            if (!"item".equals(target.kind())) continue;
+            schema.items().stream().filter(i -> i.name().equals(target.name()) && !i.abstractType()).findFirst().ifPresent(types::add);
+        }
+        return types;
+    }
+
+    private static String listName(AdminItemDefinitionView type, UUID perspectiveId) {
+        if (type.links() == null) return "?";
+        return type.links().entrySet().stream()
+                .filter(e -> e.getValue().stream().anyMatch(p -> p.id().equals(perspectiveId)))
+                .map(Map.Entry::getKey).findFirst().orElse("?");
+    }
+
+    private String quoted(Set<UUID> categories) {
+        Map<UUID, String> names = categoryReader.getCategoryNames(categories);
+        return categories.stream().map(id -> "'" + names.getOrDefault(id, "?") + "'").collect(Collectors.joining(" or "));
+    }
+}

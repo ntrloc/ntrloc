@@ -288,7 +288,7 @@ public class ProjectionEngine {
         (spec.stateMachineFacets() != null ? spec.stateMachineFacets() : List.<String>of())
                 .forEach(name -> stateMachineIds.put(name, schemaService.resolveStateMachineId(itemTypeId, name)));
 
-        RegisterRows rows = registerStore.query(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions), termsFilters,
+        RegisterRows rows = registerStore.query(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions, spec.categories()), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(),
                 stateMachineIds.entrySet().stream().map(e -> new StateMachineFacet(e.getKey(), e.getValue())).toList(),
                 toSort(spec, itemTypeId, Set.of(itemTypeId), permissions, true),
@@ -353,7 +353,7 @@ public class ProjectionEngine {
 
         // No state-machine facets across types: a machine belongs to one item type, so naming one isn't
         // meaningful across an arbitrary branch set. Binary-field sorts are single-type only too.
-        RegisterRows rows = registerStore.query(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions), termsFilters,
+        RegisterRows rows = registerStore.query(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories()), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
                 toSort(spec, representativeItemTypeId, branches, permissions, false),
                 new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true));
@@ -1591,6 +1591,17 @@ public class ProjectionEngine {
 
     // Mode-1 (existence-affecting) item:read, applied in SQL so every count, facet and page reflects
     // it -- never a post-fetch filter (see docs/ntrloc-acl-design-notes.md "Performance model").
+    // Access, narrowed to the categories a collection asks for by name (of those readable, for a non-admin).
+    private Access toAccess(UserGrantsView permissions, @Nullable List<String> categoryNames) {
+        Access access = toAccess(permissions);
+        if (categoryNames == null) return access;
+        Set<String> names = Set.copyOf(categoryNames);
+        Set<UUID> wanted = categoryStore.getAllCategories().stream().filter(c -> names.contains(c.name()))
+                .map(CategoryStoreReader.CategoryRow::id).collect(java.util.stream.Collectors.toSet());
+        if (access instanceof Access.AnyCategory readable) wanted.retainAll(readable.categoryIds());
+        return new Access.AnyCategory(wanted);
+    }
+
     private static Access toAccess(UserGrantsView permissions) {
         return permissions.isAdmin() ? Access.Unrestricted.INSTANCE : new Access.AnyCategory(permissions.grantedItemReadCategoryIds());
     }

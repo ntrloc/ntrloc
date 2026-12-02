@@ -225,7 +225,9 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
   const problems = editable ? nodeProblems(pipeline, leafProblem, draft.conditionalIds) : new Map()
   // Why it can't be saved as it is, if it can't. (New blocks go with refIds, which the server swaps
   // for ids.)
-  const saveBlocker = problems.size > 0 ? 'Some blocks still need something -- see their details.' : null
+  let saveBlocker = null
+  if (problems.has(pipeline?.start?.id)) saveBlocker = problems.get(pipeline.start.id)[0]
+  else if (problems.size > 0) saveBlocker = 'Some blocks still need something -- see their details.'
   // The item type's categories, for choosing a block's.
   const categoryOptions = getCategoriesForItemType(itemTypeId)
     .map((m) => ({ value: m.id, label: m.name }))

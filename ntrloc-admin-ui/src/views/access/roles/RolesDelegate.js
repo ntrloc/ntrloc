@@ -12,6 +12,22 @@ export async function fetchRoles() {
   return res.json()
 }
 
+// What a role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3): [{ principalType, principalId,
+// principalName, message, affected: [names], holders }], one per assignment and thing they can't see.
+export async function fetchRoleWarnings(roleId) {
+  const res = await fetch(`/api/admin/roles/${roleId}/warnings`, { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to check the role (${res.status})`))
+  return res.json()
+}
+
+// What of an item type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1): [{ kind: 'CATEGORY' |
+// 'PROPERTY' | 'LINK_LIST' | 'LINK_PROPERTY', name, linkList, unheld }]; unheld: only roles nobody holds include it.
+export async function fetchUnseen(itemTypeId) {
+  const res = await fetch(`/api/admin/roles/unseen?itemTypeId=${itemTypeId}`, { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to check the item type (${res.status})`))
+  return res.json()
+}
+
 // principal is { kind: 'user' | 'group', id }.
 const principalType = (principal) => (principal.kind === 'group' ? 'USER_GROUP' : 'USER')
 

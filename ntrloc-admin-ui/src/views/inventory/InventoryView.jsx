@@ -5,6 +5,8 @@ import { guardActingForChange } from '../../global/viewmodel/actingFor'
 import SearchPaneControlsView from '../search/searchpane/SearchPaneControlsView'
 import SearchPaneResultsView from '../search/searchpane/SearchPaneResultsView'
 import { useSearchPaneViewModel } from '../search/searchpane/SearchPaneViewModel'
+import ChooseExistingDialog from './ChooseExistingDialog'
+import GuidancePanel from './GuidancePanel'
 import InventoryCanvas from './InventoryCanvas'
 import InventoryInspector from './InventoryInspector'
 import LinkInspector from './LinkInspector'
@@ -26,6 +28,8 @@ function InventoryView() {
   // Two nodes being linked, while asking which link: { from, to, options }.
   const [choosingLink, setChoosingLink] = useState(null)
   const [notice, setNotice] = useState(null)
+  // Choosing an existing item to link, as guidance offered: { from, link, itemType, categories }.
+  const [choosingExisting, setChoosingExisting] = useState(null)
 
   const nodeById = (id) => canvas.nodes.find((n) => n.itemId === id)
 
@@ -116,6 +120,21 @@ function InventoryView() {
             </Button>
           </>
         }
+        footer={
+          <GuidancePanel
+            guidance={canvas.guidance}
+            nodes={canvas.nodes}
+            onSelect={(id) => select('node', id)}
+            onSetValue={canvas.setNodeDraft}
+            onCreateLinked={(from, link, itemType) => {
+              canvas.addNewLinked(from.itemId, link, itemType)
+              setInspectorOpen(true)
+            }}
+            onChooseExisting={(from, link, way) =>
+              setChoosingExisting({ from, link, itemType: way.itemType, categories: way.filter?.categories ?? null })
+            }
+          />
+        }
         banner={
           (canvas.errors || notice) && (
             <inventory-canvas-banner role="alert">
@@ -137,6 +156,17 @@ function InventoryView() {
             setChoosingType(false)
             canvas.addNewNode(itemType)
             setInspectorOpen(true)
+          }}
+        />
+      )}
+      {choosingExisting && (
+        <ChooseExistingDialog
+          itemType={choosingExisting.itemType}
+          categories={choosingExisting.categories}
+          onCancel={() => setChoosingExisting(null)}
+          onChoose={(item) => {
+            canvas.addExistingLinked(choosingExisting.from.itemId, choosingExisting.link, item)
+            setChoosingExisting(null)
           }}
         />
       )}
