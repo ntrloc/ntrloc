@@ -207,27 +207,33 @@ public class RoleChecks {
         schema.links().forEach(l -> linkTypes.put(l.id(), l));
 
         for (ProposedLink link : proposal.links()) {
-            AdminItemLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
-            String name = perspectiveNames.getOrDefault(link.perspectiveId(), "a link");
-            RoleLink roleLink = linksByPerspective.get(link.perspectiveId());
-            boolean required = perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
-            if (roleLink == null && !required) {
-                reasons.add("links through '" + name + "' aren't permitted when creating");
-                continue;
-            }
-            if (!link.farItemIsNew() && !farItems.readable(link.farItemId())) {
-                reasons.add("you can't see the item linked through '" + name + "'");
-            }
-            String farCategoryProblem = farCategoryProblem(roleLink, link, farItems);
-            if (farCategoryProblem != null) reasons.add("the item linked through '" + name + "' " + farCategoryProblem);
-            AdminLinkView linkType = linkTypes.get(link.linkTypeId());
-            if (linkType != null) {
-                List<RoleProperty> linkProperties = roleLink == null ? List.of() : roleLink.properties();
-                checkProperties(linkProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
-                        RolePropertyLeaves.leaves(linkProperties, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
-            }
+            UUID perspectiveId = link.perspectiveId();
+            linkReasons(link, perspectives.get(perspectiveId), perspectiveNames.getOrDefault(perspectiveId, "a link"),
+                    linksByPerspective.get(perspectiveId), linkTypes.get(link.linkTypeId()), farItems, reasons);
         }
         return reasons;
+    }
+
+    private static void linkReasons(ProposedLink link, AdminItemLinkPerspectiveView perspective, String name, RoleLink roleLink,
+                                    AdminLinkView linkType, FarItems farItems, List<String> reasons) {
+        if (roleLink == null && !isRequired(perspective)) {
+            reasons.add("links through '" + name + "' aren't permitted when creating");
+            return;
+        }
+        if (!link.farItemIsNew() && !farItems.readable(link.farItemId())) {
+            reasons.add("you can't see the item linked through '" + name + "'");
+        }
+        String farCategoryProblem = farCategoryProblem(roleLink, link, farItems);
+        if (farCategoryProblem != null) reasons.add("the item linked through '" + name + "' " + farCategoryProblem);
+        if (linkType != null) {
+            List<RoleProperty> linkProperties = roleLink == null ? List.of() : roleLink.properties();
+            checkProperties(linkProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                    RolePropertyLeaves.leaves(linkProperties, linkType.properties(), linkType.groups()), "'" + name + "' link ", true, reasons);
+        }
+    }
+
+    private static boolean isRequired(AdminItemLinkPerspectiveView perspective) {
+        return perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
     }
 
     // Why the item at a new link's far end doesn't do for the role's far categories, if it doesn't.
@@ -244,20 +250,28 @@ public class RoleChecks {
     // controlled-list value must be allowed where the role names allowed values for that property.
     private static void checkProperties(List<RoleProperty> roleProperties, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
                                         Set<UUID> includedLeaves, String prefix, boolean creating, List<String> reasons) {
+        Map<UUID, Set<String>> allowed = allowedValuesByProperty(roleProperties);
+        values.forEach((propertyId, value) -> {
+            AdminPropertyDefinitionView property = properties.get(propertyId);
+            if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
+            String problem = propertyProblem(property, value, includedLeaves.contains(propertyId), allowed.get(propertyId), creating);
+            if (problem != null) reasons.add(prefix + "property '" + property.name() + problem);
+        });
+    }
+
+    private static Map<UUID, Set<String>> allowedValuesByProperty(List<RoleProperty> roleProperties) {
         Map<UUID, Set<String>> allowed = new HashMap<>();
         for (RoleProperty roleProperty : roleProperties) {
             if (roleProperty.propertyId() != null && !roleProperty.allowedValues().isEmpty()) allowed.put(roleProperty.propertyId(), roleProperty.allowedValues());
         }
-        values.forEach((propertyId, value) -> {
-            AdminPropertyDefinitionView property = properties.get(propertyId);
-            if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
-            boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
-            if (!implied && !includedLeaves.contains(propertyId)) {
-                reasons.add(prefix + "property '" + property.name() + (creating ? "' can't be set when creating" : "' can't be changed"));
-            } else if (value != null && !isAllowed(property, value, allowed.get(propertyId))) {
-                reasons.add(prefix + "property '" + property.name() + "' must be one of " + new java.util.TreeSet<>(allowed.get(propertyId)));
-            }
-        });
+        return allowed;
+    }
+
+    private static String propertyProblem(AdminPropertyDefinitionView property, Object value, boolean included, Set<String> allowedValues, boolean creating) {
+        boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
+        if (!implied && !included) return creating ? "' can't be set when creating" : "' can't be changed";
+        if (value != null && !isAllowed(property, value, allowedValues)) return "' must be one of " + new java.util.TreeSet<>(allowedValues);
+        return null;
     }
 
     // A value (or each of a set's values) is among the allowed values, if the role names any.

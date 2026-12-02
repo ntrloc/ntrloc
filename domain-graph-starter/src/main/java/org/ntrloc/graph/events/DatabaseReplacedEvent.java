@@ -7,5 +7,6 @@ package org.ntrloc.graph.events;
  * that no longer exists, so each cache drops or rebuilds what it holds. Published locally; whoever replaces
  * the database publishes it on each node.
  */
+@SuppressWarnings("java:S2094")
 public record DatabaseReplacedEvent() {
 }
