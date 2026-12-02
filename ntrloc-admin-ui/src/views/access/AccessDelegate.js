@@ -1,6 +1,5 @@
-// Every call the Access screens make: users, groups and membership (/api/admin/users,
-// /api/admin/user-groups) and grants (/api/admin/grants); groups, membership and grants at
-// /api/drafts/{id}/admin/... in a draft.
+// Every call the Access screens make for users, groups and membership (/api/admin/users,
+// /api/admin/user-groups); groups and membership at /api/drafts/{id}/admin/... in a draft.
 import { draftAddress } from '../../global/delegate/draftAddress'
 
 async function readErrorMessage(res, fallback) {
@@ -122,15 +121,4 @@ export function addUserToGroup(draftId, userId, groupId) {
 
 export function removeUserFromGroup(draftId, userId, groupId) {
   return request('DELETE', `${groupsBase(draftId)}/user-groups/${groupId}/members/${userId}`, 'remove from the group')
-}
-
-// --- Grants ---
-// Each takes the draft to work in (its id), or null for live.
-
-const grantsAddress = (draftId) => (draftId ? draftAddress(draftId, 'admin', 'grants') : '/api/admin/grants')
-
-// What grants are made against: item types (with their properties, link perspectives and state
-// machines) and categories.
-export function fetchGrantTargets(draftId) {
-  return get(`${grantsAddress(draftId)}/targets`, 'fetch what can be granted')
 }

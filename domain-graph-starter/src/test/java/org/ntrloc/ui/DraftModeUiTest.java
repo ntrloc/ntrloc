@@ -184,6 +184,35 @@ class DraftModeUiTest extends AbstractUiIntegrationTest {
         assertThat(access.liveNotices()).isEmpty();
     }
 
+    // The same live change, from the draft menu's Review dialog: listed with who made it, Show goes to the
+    // group it's about, and Acknowledge settles it there too.
+    @Test
+    void theReviewDialog_listsALiveChange_showsWhereItIs_andAcknowledgesIt() {
+        UUID moving = userGroupStore.createUserGroup("Reviewed " + tag).id();
+        UUID target = userGroupStore.createUserGroup("Destination " + tag).id();
+        reload();
+        drafts.startDraft("Review " + tag);
+
+        userService.setParent(moving, target);
+        await().until(d -> drafts.noticeBar().contains("1 live change to review"));
+
+        drafts.openReview();
+        assertThat(drafts.reviewHeadings()).containsExactly("Needs reconciling (0)", "Changed in live (1)");
+        assertThat(drafts.dialogText()).contains("Nothing needs reconciling.");
+        assertThat(drafts.reviewRows()).singleElement().asString()
+                .contains("Reviewed " + tag + " was moved from everyone to Destination " + tag).contains("system");
+
+        drafts.resolveFirst("Show");
+        AccessPage access = AccessPage.of(driver);
+        access.await().until(d -> access.heading().equals("Reviewed " + tag));
+
+        drafts.openReview().resolveFirst("Acknowledge");
+        await().until(d -> drafts.reviewHeadings().contains("Changed in live (0)"));
+        assertThat(drafts.dialogText()).contains("Nothing to review.");
+        drafts.done();
+        assertThat(drafts.noticeBar()).isEmpty();
+    }
+
     @Test
     void anAdminInvitesAndRemovesParticipants() {
         var user = userStore.createUser("Participant " + tag, "ui-draft-" + UUID.randomUUID() + "@example.com", false);

@@ -10,7 +10,7 @@ import './UserDetailView.css'
 const SIGN_IN_LABELS = { local: 'Local account', ldap: 'LDAP', oidc: 'OpenID Connect', saml: 'SAML' }
 
 // A user: who they are and their tokens, the groups they're in, and the roles they hold (onOpenRole opens one).
-function UserDetailView({ userId, allGroups, users, onUserChanged, onOpenRole, initialTab }) {
+function UserDetailView({ userId, allGroups, onUserChanged, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useUserDetailViewModel(userId, initialTab)
   const changes = useGrantChanges()
 
@@ -59,7 +59,7 @@ function UserDetailView({ userId, allGroups, users, onUserChanged, onOpenRole, i
         {user.isAdmin && <span className="user-detail-badge">Admin</span>}
         {user.signIn && <span className="user-detail-sign-in">{SIGN_IN_LABELS[user.signIn] ?? user.signIn}</span>}
       </user-detail-header>
-      <LiveNotices principal={{ kind: 'user', id: userId }} users={users} groups={allGroups} />
+      <LiveNotices principal={{ kind: 'user', id: userId }} />
       <TabView sections={sections} activeKey={tabKey} onActiveKeyChange={setTabKey} borderStyle="top" />
     </user-detail-view>
   )

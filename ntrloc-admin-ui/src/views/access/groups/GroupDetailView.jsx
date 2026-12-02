@@ -30,7 +30,7 @@ function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted
         <user-detail-header>
           <h2 className="group-detail-deleted-name">{group.name}</h2>
         </user-detail-header>
-        <DeletedGroupPanel group={group} users={users} allGroups={allGroups} />
+        <DeletedGroupPanel group={group} />
       </user-detail-view>
     )
   }
@@ -73,7 +73,7 @@ function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted
           </user-detail-actions>
         )}
       </user-detail-header>
-      <LiveNotices principal={{ kind: 'group', id: groupId }} users={users} groups={allGroups} />
+      <LiveNotices principal={{ kind: 'group', id: groupId }} />
       {deleting && (
         <DeleteGroupDialog
           group={group}

@@ -49,18 +49,6 @@ export async function fetchDraftChanges(draftId) {
   return res.json()
 }
 
-// Reconciles one change with live (admins only): resolution 'KEEP' (it now depends on live as it is) or
-// 'USE_LIVE' (the draft stops changing it).
-export async function reconcileChange(draftId, principal, permission, resolution) {
-  const res = await fetch(draftAddress(draftId, 'reconcile'), {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ principal, permission, resolution }),
-  })
-  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to reconcile the change (${res.status})`))
-}
-
 // Settles one item on a group change (docs/ntrloc-system-model-notes.md §13.4.1): `field` is the
 // reason's (name, parent, created, deleted, or null for the change as a whole); `resolution` one of its
 // choices (KEEP, USE_LIVE, ABANDON, DELETE_SUBGROUPS).

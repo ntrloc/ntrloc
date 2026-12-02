@@ -110,6 +110,16 @@ class DraftSwitchPage {
         return this;
     }
 
+    /** The Review dialog's two headings, with their counts: "Needs reconciling (n)", "Changed in live (n)". */
+    List<String> reviewHeadings() {
+        return dialog().findElements(By.cssSelector("h4.reconcile-heading")).stream().map(WebElement::getText).toList();
+    }
+
+    /** The Review dialog's rows, both lists, in order. */
+    List<String> reviewRows() {
+        return dialog().findElements(By.cssSelector(".reconcile-rows > li")).stream().map(WebElement::getText).toList();
+    }
+
     /** Clicks a button on the first row of the Review dialog's first list. */
     DraftSwitchPage resolveFirst(String label) {
         dialog().findElement(By.xpath(".//ul[@class='reconcile-rows']/li[1]//button[normalize-space()=\"" + label + "\"]")).click();

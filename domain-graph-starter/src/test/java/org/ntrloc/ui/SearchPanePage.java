@@ -48,6 +48,17 @@ class SearchPanePage {
         return new SearchPanePage(driver, panes.get(panes.size() - 1));
     }
 
+    /** The item types the pane offers to search, once its schema has loaded. */
+    List<String> itemTypes() {
+        WebElement trigger = pane.findElement(ITEM_TYPE_TRIGGER);
+        await().until(d -> trigger.isEnabled());
+        trigger.click();
+        List<String> names = pane.findElements(By.cssSelector("popover-button-popover button")).stream()
+                .map(b -> b.getDomProperty("textContent").trim()).toList();
+        trigger.click();
+        return names;
+    }
+
     SearchPanePage selectItemType(String name) {
         WebElement trigger = pane.findElement(ITEM_TYPE_TRIGGER);
         await().until(d -> trigger.isEnabled());

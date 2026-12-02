@@ -23,9 +23,8 @@ const NO_CHANGES = []
 function loadChanges(draftId, latestRequest, setChanges) {
   const request = ++latestRequest.current
   fetchDraftChanges(draftId)
-    .then(({ groups, memberships, grants, notices }) => {
-      // Grants aren't drafted any more (docs/ntrloc-roles-plan.md A.4): no grant changes come back.
-      if (request === latestRequest.current) setChanges({ draftId, groups, memberships, grants: grants ?? [], notices })
+    .then(({ groups, memberships, notices }) => {
+      if (request === latestRequest.current) setChanges({ draftId, groups, memberships, notices })
     })
     .catch(() => {})
 }
@@ -39,7 +38,7 @@ export function DraftModeProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   // The changes as last fetched, tagged with the draft they're for.
-  const [changes, setChanges] = useState({ draftId: null, groups: [], memberships: [], grants: [], notices: [] })
+  const [changes, setChanges] = useState({ draftId: null, groups: [], memberships: [], notices: [] })
   const [draftRevision, setDraftRevision] = useState(0)
   const changesRequest = useRef(0)
 
@@ -82,15 +81,12 @@ export function DraftModeProvider({ children }) {
   useAccessChanged(reloadChanges)
 
   const current = changes.draftId === draftId
-  const grantChanges = current ? changes.grants : NO_CHANGES
   const groupChanges = current ? changes.groups : NO_CHANGES
   const membershipChanges = current ? changes.memberships : NO_CHANGES
   const notices = current ? changes.notices : NO_CHANGES
-  // Each reason is an item to settle; a grant change counts once, however many reasons it has.
-  const needsReconciling =
-    grantChanges.filter((c) => c.reconcile.length > 0).length +
-    [...groupChanges, ...membershipChanges].reduce((n, c) => n + c.reconcile.length, 0)
-  const anyChanges = grantChanges.length + groupChanges.length + membershipChanges.length > 0
+  // Each reason is an item to settle.
+  const needsReconciling = [...groupChanges, ...membershipChanges].reduce((n, c) => n + c.reconcile.length, 0)
+  const anyChanges = groupChanges.length + membershipChanges.length > 0
 
   // After a change to the draft's groups made where other views can't see it (e.g. the review dialog).
   const draftEdited = useCallback(() => {
@@ -141,7 +137,6 @@ export function DraftModeProvider({ children }) {
       enterDraft,
       startDraft,
       leaveDraft,
-      grantChanges,
       groupChanges,
       membershipChanges,
       // The sidebar's mark: 'reconcile' if live has moved underneath any change, 'modified' if there are any.
@@ -153,7 +148,7 @@ export function DraftModeProvider({ children }) {
       draftEdited,
       draftRevision,
     }),
-    [draft, drafts, isAdmin, loading, error, loadDrafts, enterDraft, startDraft, leaveDraft, grantChanges, groupChanges, membershipChanges,
+    [draft, drafts, isAdmin, loading, error, loadDrafts, enterDraft, startDraft, leaveDraft, groupChanges, membershipChanges,
       notices, needsReconciling, anyChanges, reloadChanges, draftEdited, draftRevision, acknowledgeNotice],
   )
   return <DraftModeContext.Provider value={value}>{children}</DraftModeContext.Provider>

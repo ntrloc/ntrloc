@@ -350,6 +350,135 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     }
 
     @Test
+    void aSelectGainsAndLosesTests_eachWithTheCategoriesItAdds() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Actions", "Select", 0.5, 0.8);
+        assertThat(page.detailsKind()).isEqualTo("Select");
+        assertThat(page.detailsHeadings()).containsExactly("Test 1");
+
+        page.clickInDetails("Add test");
+        assertThat(page.detailsHeadings()).containsExactly("Test 1", "Test 2");
+        page.chooseCategories("Adds", "Flagged " + tag);
+        assertThat(page.chosenCategories("Adds")).isEqualTo("Flagged " + tag);
+
+        page.clickInDetails("Remove test 2");
+        assertThat(page.detailsHeadings()).containsExactly("Test 1");
+        assertThat(page.detailsProblems()).contains("Connect something into it.");
+        page.cancelLayout();
+    }
+
+    @Test
+    void aConditionGroupGainsAndLosesConditions() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Condition group", 0.3, 0.8);
+        assertThat(page.detailsKind()).isEqualTo("Condition group");
+        assertThat(page.detailsHeadings()).containsExactly("Condition 1");
+
+        page.clickInDetails("Add condition");
+        assertThat(page.detailsHeadings()).containsExactly("Condition 1", "Condition 2");
+        page.clickInDetails("Remove condition 1");
+        assertThat(page.detailsHeadings()).containsExactly("Condition 1");
+        page.cancelLayout();
+    }
+
+    @Test
+    void aConditionsTest_canBecomeAGroupOfTests_andBackAgain() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+        page.addFromPalette("Conditions", "Condition", 0.3, 0.8)
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill");
+
+        page.clickInDetails("Move to group");
+        assertThat(page.groupQuantity()).isEqualTo("all");
+        assertThat(page.detailsButtons()).contains("Add test", "Ungroup");
+
+        page.clickInDetails("Add test");
+        assertThat(page.detailsButtons()).containsSubsequence("Remove test", "Remove test").doesNotContain("Ungroup");
+        page.chooseGroupQuantity("any");
+        assertThat(page.groupQuantity()).isEqualTo("any");
+
+        page.clickInDetails("Remove test");
+        assertThat(page.detailsButtons()).contains("Ungroup").doesNotContain("Remove test");
+        page.clickInDetails("Ungroup");
+        assertThat(page.detailsButtons()).contains("Move to group").doesNotContain("Ungroup");
+        page.cancelLayout();
+    }
+
+    @Test
+    void deletingAConditionDisconnectsIt_andDeletingABlockTakesItsConnections() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+        page.addFromPalette("Conditions", "Condition", 0.3, 0.8)
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill");
+        page.selectBlock("Add").toggleConditional().connectConditionTo("Add");
+        assertThat(page.signalEdgeCount()).isEqualTo(1);
+
+        page.deleteNode("Condition");
+        assertThat(page.signalTitles()).isEmpty();
+        assertThat(page.signalEdgeCount()).isZero();
+
+        page.deleteNode("Add");
+        assertThat(page.blockTitles()).isEmpty();
+        assertThat(page.carrierEdgeCount()).isZero();
+
+        page.cancelLayout();
+        assertThat(page.blockTitles()).containsExactly("Add");
+    }
+
+    @Test
+    void turningConditionalOff_dropsTheConditionsItRead_andItsCategoriesAreSaved() {
+        String type = createScratchTypeWithAddBlock();
+        UUID hidden = categoryStore.createCategory("Hidden " + tag, null, "ITEM_TYPE", testData.itemType(type).id()).id();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+        page.addFromPalette("Conditions", "Condition", 0.3, 0.8)
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill");
+        page.selectBlock("Add").toggleConditional().connectConditionTo("Add");
+        assertThat(page.signalEdgeCount()).isEqualTo(1);
+
+        page.selectBlock("Add").toggleConditional();
+        assertThat(page.signalEdgeCount()).isZero();
+        page.deleteNode("Condition");
+        page.selectBlock("Add").chooseCategories("Adds", "Hidden " + tag);
+        assertThat(page.chosenCategories("Adds")).contains("Flagged " + tag, "Hidden " + tag);
+        page.saveLayout();
+
+        AddCategories add = (AddCategories) pipelineStore.findByItemTypeId(testData.itemType(type).id()).orElseThrow()
+                .pipeline().carrierBlocks().getFirst();
+        assertThat(add.gate().conditionOutputPinIds()).isEmpty();
+        assertThat(add.categoryIds()).contains(hidden).hasSize(2);
+    }
+
+    @Test
+    void draggingAConnectionsEndAway_deletesIt_andDrawingOneConnectsTheBlockAgain() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+        assertThat(page.carrierEdgeCount()).isEqualTo(2);
+
+        page.selectFirstConnection().dragConnectionEnd("to", 0, 150);
+        assertThat(page.carrierEdgeCount()).isEqualTo(1);
+        page.selectBlock("Add");
+        assertThat(page.detailsProblems()).contains("Connect something into it.");
+
+        page.connectStartTo("Add");
+        assertThat(page.carrierEdgeCount()).isEqualTo(2);
+        page.saveLayout();
+
+        Pipeline saved = pipelineStore.findByItemTypeId(testData.itemType(type).id()).orElseThrow().pipeline();
+        UUID add = saved.carrierBlocks().getFirst().id();
+        assertThat(saved.routes()).contains(new Route(saved.start().id(), List.of(add)), new Route(add, List.of(saved.end().id())));
+    }
+
+    @Test
     void savingALayoutForAPipelineSomeoneElseDeletedShowsTheError() {
         String type = createScratchTypeWithAddBlock();
         AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram();

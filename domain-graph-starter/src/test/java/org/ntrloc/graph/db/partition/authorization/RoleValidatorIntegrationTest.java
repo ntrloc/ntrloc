@@ -229,6 +229,50 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void whatARoleNames_mustExist() {
+        assertThat(problems(role(UUID.randomUUID(), Kind.VIEWER, Set.of(category), List.of())))
+                .extracting(Problem::path).containsExactly("itemTypeId");
+        assertThat(problems(role(typeId, Kind.VIEWER, Set.of(UUID.randomUUID()), List.of())))
+                .extracting(Problem::message).singleElement().asString().startsWith("no such category");
+        assertThat(problems(role(typeId, Kind.VIEWER, Set.of(category), List.of(RoleProperty.group(UUID.randomUUID())))))
+                .extracting(Problem::message).containsExactly("no such property group here");
+    }
+
+    @Test
+    void aPrefill_mustBeJson() {
+        Role role = role(typeId, Kind.CREATOR, Set.of(), List.of(new RoleProperty(mediumPropertyId, null, Set.of(), "PRINT")));
+
+        assertThat(problems(role)).extracting(Problem::message).containsExactly("not valid JSON");
+    }
+
+    @Test
+    void creators_executeNoTransitions() {
+        Role creator = new Role(null, typeId, "Role", null, Kind.CREATOR, false, Set.of(), List.of(), List.of(),
+                Set.of(), Set.of(UUID.randomUUID()));
+
+        assertThat(problems(creator)).extracting(Problem::message)
+                .contains("only editor roles may execute transitions or start state machines");
+    }
+
+    // A viewer sees a link list's links as far as its holders can see what's at the other end: it sets no
+    // properties for adding links, and names no far categories.
+    @Test
+    void aViewersLinkList_addsNothing_andNamesNoFarCategories() {
+        UUID productCategory = category(fixture.productTypeId());
+        Role addProperties = new Role(null, fixture.productTypeId(), "Role", null, Kind.VIEWER, false, Set.of(productCategory), List.of(),
+                List.of(new RoleLink(fixture.productPerspectiveId(), false, false, false, Set.of(), List.of(),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())))), Set.of(), Set.of());
+        Role farCategories = new Role(null, fixture.productTypeId(), "Role", null, Kind.VIEWER, false, Set.of(productCategory), List.of(),
+                List.of(new RoleLink(fixture.productPerspectiveId(), false, false, false, Set.of(category(fixture.contributorTypeId())),
+                        List.of(), List.of())), Set.of(), Set.of());
+
+        assertThat(problems(addProperties)).extracting(Problem::message)
+                .contains("only editor roles add links, with or without properties");
+        assertThat(problems(farCategories)).extracting(Problem::message)
+                .containsExactly("a viewer role sees links to whatever its holders can see");
+    }
+
+    @Test
     void everyProblem_isReportedAtOnce() {
         Role role = new Role(null, typeId, " ", null, Kind.EDITOR, false, Set.of(),
                 List.of(RoleProperty.property(UUID.randomUUID()), RoleProperty.property(mediumPropertyId),

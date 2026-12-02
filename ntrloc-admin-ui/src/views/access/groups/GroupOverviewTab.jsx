@@ -22,12 +22,10 @@ function GroupOverviewTab(props) {
   const [adding, setAdding] = useState(false)
   const groupChanges = useGrantChanges().groups
   const reconcile = useGroupReconcile()
-  const names = { users: props.users, groups: props.allGroups, targets: { itemTypes: [], categories: [] } }
   const items = (field) => (
     <ReconcileItems
       reasons={groupChanges.reasonsFor(vm.group.id, field)}
       working={reconcile.working}
-      names={names}
       onChoose={(reason, choice) => void reconcile.chooseForGroup(vm.group.id, reason, choice)}
     />
   )
@@ -109,7 +107,6 @@ function GroupOverviewTab(props) {
             key={`${change.userId}-${reason.kind}`}
             reasons={[reason]}
             working={reconcile.working}
-            names={names}
             onChoose={(_, choice) => void reconcile.chooseForMembership(change, choice)}
           />
         ))}

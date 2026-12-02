@@ -76,7 +76,6 @@ function AccessView() {
                 key={`${selectedUserId}-${focusTab ?? ''}`}
                 userId={selectedUserId}
                 allGroups={groups}
-                users={users}
                 onUserChanged={reloadUsers}
                 onOpenRole={openRole}
                 initialTab={focusTab}

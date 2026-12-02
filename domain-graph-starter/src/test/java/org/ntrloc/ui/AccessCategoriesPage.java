@@ -320,6 +320,71 @@ class AccessCategoriesPage {
         return this;
     }
 
+    /** What the Details panel says the selection is, e.g. "Select" or "Condition group". */
+    String detailsKind() {
+        return details().findElement(By.cssSelector(".diagram-inspector-kind")).getText();
+    }
+
+    /** The Details panel's numbered tests or conditions, e.g. "Test 1", "Condition 2". */
+    List<String> detailsHeadings() {
+        return details().findElements(By.cssSelector("condition-test-header > span")).stream().map(WebElement::getText).toList();
+    }
+
+    /** What the selected block still needs before it can be saved. */
+    List<String> detailsProblems() {
+        return details().findElements(By.cssSelector(".diagram-inspector-problem")).stream().map(WebElement::getText).toList();
+    }
+
+    /** Clicks a button in the Details panel by its text ("Add test", "Add condition") or label ("Remove test 2"). */
+    AccessCategoriesPage clickInDetails(String label) {
+        details().findElement(By.xpath(".//button[normalize-space(.)='" + label + "' or @aria-label='" + label + "']")).click();
+        return this;
+    }
+
+    /** The Details panel's buttons, by text or label, in order. */
+    List<String> detailsButtons() {
+        return details().findElements(By.cssSelector("button:not(.popover-button-trigger)")).stream()
+                .map(b -> b.getText().isBlank() ? b.getDomAttribute("aria-label") : b.getText()).toList();
+    }
+
+    /** How many of a group of tests have to hold: "all", "any" or "none". */
+    String groupQuantity() {
+        return details().findElement(By.cssSelector("test-section-header .popover-button-trigger")).getText();
+    }
+
+    AccessCategoriesPage chooseGroupQuantity(String label) {
+        WebElement header = details().findElement(By.cssSelector("test-section-header"));
+        header.findElement(By.cssSelector(".popover-button-trigger")).click();
+        await().until(d -> header.findElement(By.xpath(".//button[contains(@class,'option-list-option')][normalize-space(.)='" + label + "']"))).click();
+        return this;
+    }
+
+    /** Ticks categories in one of the Details panel's checklists ("Adds", "Removes", "Sets"); the first such field. */
+    AccessCategoriesPage chooseCategories(String fieldName, String... names) {
+        WebElement field = details().findElement(By.xpath(".//popover-button[span[contains(@class,'input-control-name')][.='" + fieldName + "']]"));
+        field.findElement(By.cssSelector(".popover-button-trigger")).click();
+        for (String name : names) {
+            await().until(d -> field.findElement(By.xpath(".//label[normalize-space(.)='" + name + "']/input"))).click();
+        }
+        field.findElement(By.cssSelector(".popover-button-trigger")).click();
+        return this;
+    }
+
+    /** What one of the Details panel's checklists shows chosen, e.g. "Flagged, Hidden" or "None". */
+    String chosenCategories(String fieldName) {
+        return details().findElement(By.xpath(".//popover-button[span[contains(@class,'input-control-name')][.='" + fieldName + "']]"))
+                .findElement(By.cssSelector(".popover-button-trigger")).getText();
+    }
+
+    /** Deletes a block or condition with the delete icon its header shows while the pointer is over it. */
+    AccessCategoriesPage deleteNode(String title) {
+        WebElement node = diagram().findElement(By.xpath(".//*[local-name()='g'][contains(@class,'mp-node')][*[local-name()='text']"
+                + "[contains(@class,'mp-node-title') or contains(@class,'mp-signal-node-title')][.='" + title + "']]"));
+        new Actions(driver).moveToElement(node.findElement(By.cssSelector("text"))).perform();
+        new Actions(driver).moveToElement(node.findElement(By.cssSelector(".mp-header-icon-delete"))).click().perform();
+        return this;
+    }
+
     /** Types the selected condition's test value. */
     AccessCategoriesPage typeTestValue(String value) {
         details().findElement(By.cssSelector("test-picker input")).sendKeys(value);
@@ -338,6 +403,22 @@ class AccessCategoriesPage {
                 + "//*[local-name()='g'][contains(@class,'mp-pin-signal')]"));
         WebElement ifPin = node(blockTitle).findElement(By.cssSelector(".mp-pin-signal"));
         new Actions(driver).moveToElement(pin).clickAndHold().moveByOffset(30, 0).moveToElement(ifPin).moveByOffset(1, 1).release().perform();
+        return this;
+    }
+
+    /** Drags the selected connection's "from" or "to" end this many screen pixels (into empty space, it's deleted). */
+    AccessCategoriesPage dragConnectionEnd(String end, int dx, int dy) {
+        List<WebElement> ends = diagram().findElements(By.cssSelector(".diagram-edge-end"));
+        WebElement handle = ends.get("from".equals(end) ? 0 : 1);
+        new Actions(driver).moveToElement(handle).clickAndHold().moveByOffset(dx / 2, dy / 2).moveByOffset(dx - dx / 2, dy - dy / 2).release().perform();
+        return this;
+    }
+
+    /** Draws a connection from Start (its connector for another connection) to a block's input, its arrow. */
+    AccessCategoriesPage connectStartTo(String blockTitle) {
+        WebElement from = diagram().findElement(By.cssSelector(".mp-start-connector"));
+        WebElement input = node(blockTitle).findElement(By.cssSelector(".mp-pin-arrow"));
+        new Actions(driver).moveToElement(from).clickAndHold().moveByOffset(30, 0).moveToElement(input).moveByOffset(1, 1).release().perform();
         return this;
     }
 

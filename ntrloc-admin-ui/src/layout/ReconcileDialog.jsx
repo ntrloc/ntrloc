@@ -3,45 +3,33 @@ import { useNavigate } from 'react-router-dom'
 import Button from '../controls/button/Button'
 import Dialog from '../controls/dialog/Dialog'
 import ModifiedDot from '../controls/modified-dot/ModifiedDot'
-import { reconcileChange } from '../global/delegate/DraftDelegate'
 import { useDraftMode } from '../global/viewmodel/useDraftMode'
-import { fetchGrantTargets, fetchGroups, fetchUsers } from '../views/access/AccessDelegate'
+import { fetchGroups, fetchUsers } from '../views/access/AccessDelegate'
 import ReconcileItems from '../views/access/groups/ReconcileItems'
 import { useGroupReconcile } from '../views/access/groups/useGroupReconcile'
-import {
-  describeNotice,
-  describeNoticeOrigin,
-  describePermission,
-  describeReason,
-  noticeFocus,
-} from '../views/access/permissions/grantModel'
+import { describeNotice, describeNoticeOrigin, noticeFocus } from '../views/access/permissions/grantModel'
 import './ReconcileDialog.css'
-
-const PRINCIPAL_GONE = new Set(['PRINCIPAL_DELETED', 'TARGET_DELETED'])
 
 // Everything live has done that this draft should know about (docs/ntrloc-system-model-notes.md §13.4,
 // §13.6), in two lists:
-// - Needs reconciling: changes in the draft that live has moved underneath. Keep draft change (now
-//   depending on live as it is), or Preserve live change; one whose user, group or target is gone can only
-//   be dropped. The draft can't be applied until this list is empty.
+// - Needs reconciling: group and membership changes in the draft that live has moved underneath, each
+//   item with its choices. The draft can't be applied until this list is empty.
 // - Changed in live: everything else live changed since the draft started, each acknowledged on its own.
 // Show goes to the place in Access it concerns. Group and membership items also show there, beside what
 // they're about; here they're listed with the same choices.
 function ReconcileDialog({ onClose }) {
-  const { draft, grantChanges, groupChanges, membershipChanges, notices, needsReconciling, reloadChanges, acknowledgeNotice, draftRevision } =
-    useDraftMode()
+  const { draft, groupChanges, membershipChanges, notices, needsReconciling, acknowledgeNotice, draftRevision } = useDraftMode()
   const groupReconcile = useGroupReconcile()
   const navigate = useNavigate()
   const [names, setNames] = useState(null)
   const [error, setError] = useState(null)
   const [working, setWorking] = useState(false)
-  const items = grantChanges.filter((c) => c.reconcile.length > 0)
   const groupItems = groupChanges.filter((c) => c.reconcile.length > 0)
   const membershipItems = membershipChanges.filter((c) => c.reconcile.length > 0)
 
   useEffect(() => {
-    Promise.all([fetchGrantTargets(draft.id), fetchUsers(), fetchGroups(draft.id)])
-      .then(([targets, users, groups]) => setNames({ targets, users, groups }))
+    Promise.all([fetchUsers(), fetchGroups(draft.id)])
+      .then(([users, groups]) => setNames({ users, groups }))
       .catch((e) => setError(e.message))
   }, [draft.id, draftRevision])
 
@@ -58,12 +46,7 @@ function ReconcileDialog({ onClose }) {
 
   function show(focus) {
     onClose()
-    navigate('/access', { state: { focus } })
-  }
-
-  function principalName({ kind, id }) {
-    if (kind === 'user') return names.users.find((u) => u.id === id)?.displayName ?? 'A deleted user'
-    return names.groups.find((g) => g.id === id)?.name ?? 'A deleted group'
+    void navigate('/access', { state: { focus } })
   }
 
   return (
@@ -94,7 +77,6 @@ function ReconcileDialog({ onClose }) {
                       <ReconcileItems
                         reasons={change.reconcile}
                         working={groupReconcile.working}
-                        names={names}
                         onChoose={(reason, choice) => void groupReconcile.chooseForGroup(change.groupId, reason, choice)}
                       />
                     </span>
@@ -118,7 +100,6 @@ function ReconcileDialog({ onClose }) {
                     <ReconcileItems
                       reasons={change.reconcile}
                       working={groupReconcile.working}
-                      names={names}
                       onChoose={(_, choice) => void groupReconcile.chooseForMembership(change, choice)}
                     />
                   </span>
@@ -127,59 +108,7 @@ function ReconcileDialog({ onClose }) {
             </ul>
           )}
           {groupReconcile.error && <p className="reconcile-error">{groupReconcile.error}</p>}
-          {needsReconciling === 0 ? (
-            <p className="reconcile-muted">Nothing needs reconciling.</p>
-          ) : items.length === 0 ? null : (
-            <>
-              <p className="reconcile-hint">
-                Live has changed underneath these changes since they were made, so they may no longer do what you tested.
-                The draft can't be applied until each is settled.
-              </p>
-              <ul className="reconcile-rows">
-                {items.map((change) => {
-                  const gone = change.reconcile.some((r) => PRINCIPAL_GONE.has(r.kind))
-                  return (
-                    <li key={`${change.principal.id}|${JSON.stringify(change.permission)}`}>
-                      <span className="reconcile-row-main">
-                        <span>
-                          {principalName(change.principal)}: {describePermission(change.permission, names.targets)}{' '}
-                          {change.value ? 'granted' : 'removed'}
-                        </span>
-                        {change.reconcile.map((reason) => (
-                          <span key={`${reason.kind}-${reason.id}`} className="reconcile-muted">
-                            {describeReason(reason, change.principal.kind)}
-                          </span>
-                        ))}
-                      </span>
-                      <reconcile-actions>
-                        {!gone && (
-                          <Button variant="ghost-secondary" onClick={() => show({ ...change.principal, tab: 'roles' })}>
-                            Show
-                          </Button>
-                        )}
-                        {!gone && (
-                          <Button
-                            variant="ghost-secondary"
-                            disabled={working}
-                            onClick={() => void act(() => reconcileChange(draft.id, change.principal, change.permission, 'KEEP').then(reloadChanges))}
-                          >
-                            Keep draft change
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost-secondary"
-                          disabled={working}
-                          onClick={() => void act(() => reconcileChange(draft.id, change.principal, change.permission, 'USE_LIVE').then(reloadChanges))}
-                        >
-                          {gone ? 'Drop' : 'Preserve live change'}
-                        </Button>
-                      </reconcile-actions>
-                    </li>
-                  )
-                })}
-              </ul>
-            </>
-          )}
+          {needsReconciling === 0 && <p className="reconcile-muted">Nothing needs reconciling.</p>}
 
           <h4 className="reconcile-heading">
             <ModifiedDot kind="notice" />
@@ -194,7 +123,7 @@ function ReconcileDialog({ onClose }) {
                 return (
                   <li key={notice.latest.elementKey}>
                     <span className="reconcile-row-main">
-                      <span>{describeNotice(notice, names)}</span>
+                      <span>{describeNotice(notice)}</span>
                       <span className="reconcile-muted">{describeNoticeOrigin(notice)}</span>
                     </span>
                     <reconcile-actions>

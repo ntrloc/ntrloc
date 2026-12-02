@@ -148,6 +148,27 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         assertThat(parentNameOf(m.a())).isEqualTo(named("P4"));
     }
 
+    // The draft menu's Review dialog lists the same conflict, with the same choices.
+    @Test
+    void theConflict_canBeSettledFromTheReviewDialog_too() {
+        var m = bothMoveA();
+
+        drafts.openReview();
+        assertThat(drafts.reviewHeadings()).first().isEqualTo("Needs reconciling (1)");
+        assertThat(drafts.reviewRows()).first().asString()
+                .contains("Group " + named("A"))
+                .contains("Moved in both: draft under " + named("P2") + " · live under " + named("P3"));
+
+        drafts.resolveFirst("Keep draft change");
+
+        await().until(d -> drafts.reviewHeadings().getFirst().equals("Needs reconciling (0)"));
+        assertThat(drafts.dialogText()).contains("Nothing needs reconciling.");
+        drafts.done();
+        assertThat(drafts.apply()).containsExactly("1 group change made in live");
+        drafts.done();
+        assertThat(parentOf(m.a())).isEqualTo(m.p2());
+    }
+
     // --- A group the draft deletes ---
 
     @Test

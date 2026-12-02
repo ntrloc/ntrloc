@@ -10,7 +10,7 @@ import './DeletedGroupPanel.css'
 
 // A group the draft deletes: that, with Restore, and what live has done to it since (§13.4.1), each with
 // its choices. Live still has it until the draft is applied.
-function DeletedGroupPanel({ group, users, allGroups }) {
+function DeletedGroupPanel({ group }) {
   const { draft, draftEdited } = useDraftMode()
   const reconcile = useGroupReconcile()
   const reasons = useGrantChanges().groups.reasonsFor(group.id, 'deleted')
@@ -37,7 +37,6 @@ function DeletedGroupPanel({ group, users, allGroups }) {
       <ReconcileItems
         reasons={reasons}
         working={reconcile.working || working}
-        names={{ users, groups: allGroups, targets: { itemTypes: [], categories: [] } }}
         onChoose={(reason, choice) => void reconcile.chooseForGroup(group.id, reason, choice)}
       />
       {reasons.length === 0 && (

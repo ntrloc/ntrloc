@@ -28,7 +28,7 @@ export function useAccessViewModel() {
     setFocusTab(focus.tab)
   }
   useEffect(() => {
-    if (focus) navigate(location.pathname, { replace: true, state: null })
+    if (focus) void navigate(location.pathname, { replace: true, state: null })
   }, [focus, location.pathname, navigate])
   const [users, setUsers] = useState([])
   const [listedGroups, setListedGroups] = useState([])

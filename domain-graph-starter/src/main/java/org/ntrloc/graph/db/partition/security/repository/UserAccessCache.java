@@ -33,7 +33,8 @@ public class UserAccessCache {
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
     private final ITopic<String> topic;
-    private final Map<UUID, Optional<UserAccess>> users = new ConcurrentHashMap<>();
+    // A user who no longer exists is remembered too, as a Lookup with null access.
+    private final Map<UUID, Lookup> users = new ConcurrentHashMap<>();
     // Bumped on every clear: a load that began before a clear isn't kept, since it may hold what the
     // clear was for.
     private final AtomicLong generation = new AtomicLong();
@@ -49,11 +50,11 @@ public class UserAccessCache {
 
     /** The user as they are now; empty if they no longer exist. */
     public Optional<UserAccess> of(UUID userId) {
-        Optional<UserAccess> cached = users.get(userId);
-        if (cached != null) return cached;
+        Lookup cached = users.get(userId);
+        if (cached != null) return Optional.ofNullable(cached.access());
         long loadedAt = generation.get();
         Optional<UserAccess> loaded = load(userId);
-        if (generation.get() == loadedAt) users.putIfAbsent(userId, loaded);
+        if (generation.get() == loadedAt) users.putIfAbsent(userId, new Lookup(loaded.orElse(null)));
         return loaded;
     }
 
@@ -119,5 +120,8 @@ public class UserAccessCache {
                 )
                 SELECT group_id FROM effective_groups
                 """).param("userId", userId).query(UUID.class).list());
+    }
+
+    private record Lookup(UserAccess access) {
     }
 }

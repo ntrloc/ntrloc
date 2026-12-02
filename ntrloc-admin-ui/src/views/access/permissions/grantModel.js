@@ -35,92 +35,6 @@ export function subgroupsOf(groupId, groups) {
   return below
 }
 
-const NO_ENTRIES = []
-
-// The mark a set of changes earns: "reconcile" if live has moved underneath any of them, "modified" if
-// there are any, null if none.
-export function markOf(entries) {
-  if (entries.length === 0) return null
-  return entries.some((e) => e.reconcile.length > 0) ? 'reconcile' : 'modified'
-}
-
-// A draft's grant changes ([{ principal, permission, value, reconcile }]), for the trail of marks: the
-// mark for a kind of principal and for one principal, and each principal's changes.
-export function indexGrantChanges(grants) {
-  const byPrincipal = new Map()
-  for (const change of grants) {
-    const key = `${change.principal.kind}:${change.principal.id}`
-    if (!byPrincipal.has(key)) byPrincipal.set(key, [])
-    byPrincipal.get(key).push(change)
-  }
-  const changesOf = (principal) => byPrincipal.get(`${principal.kind}:${principal.id}`) ?? NO_ENTRIES
-  return {
-    kindMark: (kind) => markOf(grants.filter((g) => g.principal.kind === kind)),
-    principalMark: (principal) => markOf(changesOf(principal)),
-    changesOf,
-  }
-}
-
-const capitalised = (word) => (word ? word[0].toUpperCase() + word.slice(1) : '')
-
-// One permission in words, against what can be granted (the grants API's targets): e.g.
-// "Photographer: Create", or "Photographer · Default read · Property firstName: Read".
-export function describePermission(p, targets) {
-  const op = capitalised(p.op)
-  if (p.kind === 'itemType') {
-    const itemType = targets.itemTypes.find((t) => t.id === p.itemTypeId)
-    return `${itemType?.name ?? 'A deleted item type'}: ${op}`
-  }
-  const category = targets.categories.find((m) => m.id === p.categoryId)
-  if (!category) return `A deleted category: ${op || capitalised(p.area)}`
-  const itemType = targets.itemTypes.find((t) => t.id === category.scopeId)
-  const prefix = `${itemType?.name ?? '?'} · ${category.name}`
-  const named = (list) => list?.find((x) => x.id === p.targetId)?.name ?? 'something deleted'
-  const linkProperties = itemType?.perspectives.flatMap((lp) => lp.properties ?? [])
-  const machines = itemType?.stateMachines ?? []
-  switch (p.area) {
-    case 'item':
-      return `${prefix} · Items: ${op}`
-    case 'property':
-      return `${prefix} · Property ${named(itemType?.properties)}: ${op}`
-    case 'linkProperty':
-      return `${prefix} · Link property ${named(linkProperties)}: ${op}`
-    case 'perspective':
-      return `${prefix} · Link ${named(itemType?.perspectives)}: ${op}`
-    case 'transition':
-      return `${prefix} · Transition ${named(machines.flatMap((m) => m.transitions))}`
-    case 'start':
-      return `${prefix} · Start ${named(machines)}`
-    default:
-      return prefix
-  }
-}
-
-// Why a change needs reconciling, in words (GrantDependencyTracker.Kind on the server).
-export function describeReason(reason, principalKind) {
-  const who = principalKind === 'user' ? 'This user' : 'This group'
-  switch (reason.kind) {
-    case 'PRINCIPAL_DELETED':
-      return `${who} has been deleted in live.`
-    case 'TARGET_DELETED':
-      return 'What it grants on has been deleted in live.'
-    case 'PRINCIPAL_CHANGED':
-      return principalKind === 'user'
-        ? 'This user has changed in live: their groups, details or admin rights.'
-        : 'This group has changed in live: moved, renamed, or its members or subgroups changed.'
-    case 'GROUP_CHANGED':
-      return principalKind === 'user'
-        ? `Their groups have changed in live (${reason.name ?? 'a group'}).`
-        : `${reason.name ?? 'A group'}, above it, has been moved in live.`
-    case 'GROUP_DELETED':
-      return 'A group it depended on has been deleted in live.'
-    case 'INHERITED_CHANGED':
-      return 'Live now gives the same permission through a parent group, or no longer does.'
-    default:
-      return 'Live has changed underneath it.'
-  }
-}
-
 const RANK = { modified: 1, notice: 2, reconcile: 3 }
 
 // The mark to show where several apply: needs reconciling, then changed in live, then changed in the draft.
@@ -129,7 +43,7 @@ export function strongestMark(...marks) {
 }
 
 // What a live-change notice (DraftNotice: { latest, changes }) concerns in the Access view: the users and
-// groups it's about, and for each, the tab it belongs to ('overview', 'membership' or 'grants').
+// groups it's about, and for each, the tab it belongs to ('overview' or 'membership').
 function noticeTargets(notice) {
   const [type, ...rest] = notice.latest.elementKey.split(':')
   switch (type) {
@@ -142,19 +56,17 @@ function noticeTargets(notice) {
         { kind: 'group', id: rest[0], area: 'overview' },
         { kind: 'user', id: rest[1], area: 'membership' },
       ]
-    case 'grant':
-      return [{ kind: rest[0] === 'USER' ? 'user' : 'group', id: rest[1], area: 'grants' }]
     default:
       return []
   }
 }
 
-// Where Show takes a notice: the user or group it's about first, on its tab ('overview', 'groups' or
-// 'roles', the detail views' tab keys). Null for one with nowhere to show (a deleted category).
+// Where Show takes a notice: the user or group it's about first, on its tab ('overview' or 'groups', the
+// detail views' tab keys). Null for one with nowhere to show (a deleted category).
 export function noticeFocus(notice) {
   const target = noticeTargets(notice)[0]
   if (!target) return null
-  const tab = { overview: 'overview', membership: 'groups', grants: 'roles' }[target.area]
+  const tab = { overview: 'overview', membership: 'groups' }[target.area]
   return { kind: target.kind, id: target.id, tab }
 }
 
@@ -173,12 +85,9 @@ export function indexNotices(notices) {
   }
 }
 
-// A live-change notice in words. `names`: { users, groups, targets } as the Access screens load them.
-export function describeNotice(notice, names) {
+// A live-change notice in words.
+export function describeNotice(notice) {
   const { kind, before, after } = notice.latest
-  const group = (id, fallback) => names.groups.find((g) => g.id === id)?.name ?? fallback ?? 'a deleted group'
-  const user = (id, fallback) => names.users.find((u) => u.id === id)?.displayName ?? fallback ?? 'a deleted user'
-  const principal = (p) => (p.principalType === 'USER' ? user(p.principalId) : group(p.principalId))
   switch (kind) {
     case 'group.created':
       return `Group ${after.name} was created${after.parentName ? ` under ${after.parentName}` : ''}.`
@@ -199,10 +108,6 @@ export function describeNotice(notice, names) {
       return `${after.displayName}'s details were changed.`
     case 'user.deleted':
       return `User ${before.displayName} was deleted, with their grants.`
-    case 'grant.granted':
-      return `${principal(after)} was granted ${describePermission(after.permission, names.targets)}.`
-    case 'grant.revoked':
-      return `${principal(before)} lost ${describePermission(before.permission, names.targets)}.`
     case 'category.deleted':
       return `Category ${before.name} was deleted, with its grants.`
     default:

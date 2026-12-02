@@ -1,28 +1,24 @@
 import { useMemo } from 'react'
 import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
 import { indexGroupChanges } from '../groups/groupChangesModel'
-import { indexGrantChanges, indexNotices, strongestMark } from './grantModel'
+import { indexNotices, strongestMark } from './grantModel'
 
-// The current draft's grant, group and membership changes and live-change notices, merged for the trail
-// of marks: each place gets the strongest mark that applies (strongestMark). None while live.
+// The current draft's group and membership changes and live-change notices, merged for the trail of
+// marks: each place gets the strongest mark that applies (strongestMark). None while live. (Grants come
+// from roles and aren't drafted, docs/ntrloc-roles-plan.md A.4.)
 export function useGrantChanges() {
-  const { grantChanges, groupChanges, membershipChanges, notices } = useDraftMode()
+  const { groupChanges, membershipChanges, notices } = useDraftMode()
   return useMemo(() => {
-    const changes = indexGrantChanges(grantChanges)
     const groups = indexGroupChanges(groupChanges, membershipChanges)
     const live = indexNotices(notices)
     return {
-      kindMark: (kind) => strongestMark(changes.kindMark(kind), groups.kindMark(kind), live.kindMark(kind)),
-      principalMark: (principal) => strongestMark(changes.principalMark(principal), groups.principalMark(principal), live.principalMark(principal)),
-      // A user's or group's tab: 'overview', 'membership' or 'grants'.
-      tabMark: (principal, area) =>
-        area === 'grants'
-          ? strongestMark(changes.principalMark(principal), live.areaMark(principal, 'grants'))
-          : strongestMark(groups.areaMark(principal, area), live.areaMark(principal, area)),
-      changesOf: changes.changesOf,
+      kindMark: (kind) => strongestMark(groups.kindMark(kind), live.kindMark(kind)),
+      principalMark: (principal) => strongestMark(groups.principalMark(principal), live.principalMark(principal)),
+      // A user's or group's tab: 'overview' or 'membership'.
+      tabMark: (principal, area) => strongestMark(groups.areaMark(principal, area), live.areaMark(principal, area)),
       noticesFor: live.noticesFor,
       live,
       groups,
     }
-  }, [grantChanges, groupChanges, membershipChanges, notices])
+  }, [groupChanges, membershipChanges, notices])
 }

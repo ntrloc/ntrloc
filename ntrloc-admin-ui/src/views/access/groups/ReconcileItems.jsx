@@ -7,8 +7,7 @@ import './ReconcileItems.css'
 // Items to settle with live (docs/ntrloc-system-model-notes.md §13.4.1), shown beside what they're about:
 // each in words with both sides, the live changes behind it, and its choices. `onChoose(reason,
 // resolution)` settles one; editing the field is the other way, which the words say where it applies.
-// `names`: { users, groups, targets }, for the live changes.
-function ReconcileItems({ reasons, onChoose, working, names }) {
+function ReconcileItems({ reasons, onChoose, working }) {
   if (reasons.length === 0) return null
   return (
     <reconcile-items>
@@ -19,7 +18,7 @@ function ReconcileItems({ reasons, onChoose, working, names }) {
             <span>{describeGroupReason(reason)}</span>
             {reason.liveChanges.map((notice) => (
               <span key={notice.latest.elementKey} className="reconcile-item-origin">
-                {describeNotice(notice, names)} — {describeNoticeOrigin(notice)}
+                {describeNotice(notice)} — {describeNoticeOrigin(notice)}
               </span>
             ))}
             <reconcile-item-actions>

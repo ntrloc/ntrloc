@@ -15,7 +15,7 @@ function typeNamed(schema, name) {
 function walk(properties, groups, path, pick) {
   const leaves = [...properties]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map(pick)
+    .map((property) => pick(property))
     .filter(Boolean)
   const result = leaves.length > 0 ? [{ path, leaves }] : []
   for (const group of [...groups].sort((a, b) => a.name.localeCompare(b.name))) {
