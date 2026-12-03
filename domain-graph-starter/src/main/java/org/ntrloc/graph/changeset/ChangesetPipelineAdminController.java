@@ -1,0 +1,82 @@
+package org.ntrloc.graph.changeset;
+
+import org.ntrloc.graph.access.Pipeline;
+import org.ntrloc.graph.access.PipelineLayout;
+import org.ntrloc.graph.db.partition.authorization.PipelineRefIds;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// Category decision pipelines as a changeset has them (docs/ntrloc-changesets-plan.md Phase 3): the shapes of
+// /api/admin/category-decision-pipelines, at /api/changesets/{changesetId}/pipelines, admins only (ChangesetScope).
+// One per item type, read with its version and saved whole sending that version back in the data (§51).
+@RestController
+@RequestMapping("/api/changesets/{changesetId}/pipelines")
+public class ChangesetPipelineAdminController {
+
+    /** id: live's pipeline. */
+    public record PipelineView(UUID id, UUID itemTypeId, boolean enabled, Pipeline pipeline, PipelineLayout layout, String version) {}
+
+    public record SaveBody(Pipeline pipeline, boolean enabled, PipelineLayout layout, String version) {}
+
+    private final ChangesetPipelineService pipelines;
+    private final ObjectMapper objectMapper;
+
+    public ChangesetPipelineAdminController(ChangesetPipelineService pipelines, ObjectMapper objectMapper) {
+        this.pipelines = pipelines;
+        this.objectMapper = objectMapper;
+    }
+
+    @GetMapping
+    List<PipelineView> list(ChangesetScope scope) {
+        return pipelines.pipelines(scope.changesetId()).byItemType().keySet().stream()
+                .map(t -> view(pipelines.pipeline(scope.changesetId(), t).orElseThrow())).toList();
+    }
+
+    @GetMapping("/by-item-type/{itemTypeId}")
+    PipelineView get(ChangesetScope scope, @PathVariable UUID itemTypeId) {
+        return pipelines.pipeline(scope.changesetId(), itemTypeId).map(ChangesetPipelineAdminController::view).orElseThrow(this::notFound);
+    }
+
+    // Read raw, as blocks and conditions the editor has added come with refIds rather than ids (PipelineRefIds).
+    @PutMapping("/by-item-type/{itemTypeId}")
+    PipelineView save(ChangesetScope scope, @PathVariable UUID itemTypeId, @RequestBody JsonNode json) {
+        SaveBody body = read(json);
+        if (body.pipeline() == null) throw new IllegalArgumentException("pipeline is required");
+        if (body.version() == null || body.version().isBlank()) throw new IllegalArgumentException("version is required: the pipeline's, as it was read");
+        PipelineLayout layout = body.layout() != null ? body.layout() : new PipelineLayout(Map.of(), Map.of());
+        return pipelines.save(scope, itemTypeId, body.pipeline(), body.enabled(), layout, body.version())
+                .map(ChangesetPipelineAdminController::view).orElseThrow(this::notFound);
+    }
+
+    private SaveBody read(JsonNode json) {
+        try {
+            return objectMapper.treeToValue(PipelineRefIds.resolve(json), SaveBody.class);
+        } catch (JacksonException e) {
+            Throwable cause = e;
+            while (cause.getCause() != null) cause = cause.getCause();
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, cause.getMessage(), e);
+        }
+    }
+
+    private static PipelineView view(ChangesetPipelineService.VersionedPipeline v) {
+        var p = v.pipeline();
+        return new PipelineView(p.pipelineId(), p.itemTypeId(), p.enabled(), p.pipeline(), p.layout(), v.version());
+    }
+
+    private ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "no pipeline for this item type");
+    }
+}

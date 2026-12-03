@@ -145,11 +145,11 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aChangeMadeThroughTheApi_recordsWhoMadeIt() {
-        UUID g = group("api");
+        var user = userStore.createUser("Renamed", "renamed-" + UUID.randomUUID() + "@example.com", false);
         start = changeLog.latestPosition();
 
-        webTestClient.put().uri("/api/admin/user-groups/" + g).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("name", "via-api-" + g)).exchange().expectStatus().isOk();
+        webTestClient.put().uri("/api/admin/users/" + user.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("displayName", "Renamed again", "email", user.email(), "role", "USER")).exchange().expectStatus().isOk();
 
         assertThat(since()).singleElement().satisfies(e -> {
             assertThat(e.actorId()).isEqualTo(userStore.findUserByEmail(ADMIN).orElseThrow().id());

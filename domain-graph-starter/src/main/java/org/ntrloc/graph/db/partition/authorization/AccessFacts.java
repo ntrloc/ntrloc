@@ -103,10 +103,14 @@ public class AccessFacts {
 
     /** Facts in words, in a stable order: "sees Product items in 'Trade Product'". */
     public List<String> describe(Set<Fact> facts) {
+        Set<UUID> categoryIds = facts.stream().map(Fact::categoryId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        return describe(facts, categoryIds.isEmpty() ? Map.of() : categories.getCategoryNames(categoryIds));
+    }
+
+    /** As above, naming categories from these names (live's and a changeset's, say). */
+    public List<String> describe(Set<Fact> facts, Map<UUID, String> categoryNames) {
         AdminSchemaView schema = schemaService.getAdminSchema();
         Map<UUID, AdminItemDefinitionView> types = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, t -> t));
-        Set<UUID> categoryIds = facts.stream().map(Fact::categoryId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
-        Map<UUID, String> categoryNames = categoryIds.isEmpty() ? Map.of() : categories.getCategoryNames(categoryIds);
         return facts.stream()
                 .sorted(Comparator.comparing((Fact f) -> typeName(types, f.itemTypeId())).thenComparing(f -> f.kind().ordinal()))
                 .map(f -> words(f, types.get(f.itemTypeId()), typeName(types, f.itemTypeId()), categoryNames))

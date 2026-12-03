@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 // a block's or condition's id, a gate's pins, a route's ends, the layout's position keys and the
 // edge keys built from them ("new-block-1->...", "group-new-condition-3"). This gives each refId one
 // new id and puts it in every place, values and keys alike, before the save is read as a Pipeline.
-final class PipelineRefIds {
+public final class PipelineRefIds {
 
     private static final Pattern REF_ID = Pattern.compile("new-(?:block|condition)-\\d+");
 
@@ -25,7 +25,7 @@ final class PipelineRefIds {
     private PipelineRefIds() {
     }
 
-    static JsonNode resolve(JsonNode node) {
+    public static JsonNode resolve(JsonNode node) {
         return new PipelineRefIds().resolved(node);
     }
 

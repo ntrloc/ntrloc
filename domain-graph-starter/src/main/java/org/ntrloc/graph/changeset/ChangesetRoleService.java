@@ -49,16 +49,11 @@ public class ChangesetRoleService {
         PRINCIPAL_GONE
     }
 
-    /** Settling a reason: KEEP the changeset's change (rebased on live now), USE_LIVE, or ABANDON the change. */
-    public enum Resolution { KEEP, USE_LIVE, ABANDON }
-
-    public record Reason(ReasonKind kind, String message, List<Resolution> choices) {}
-
     /** A role the changeset touches: CREATED, UPDATED or DELETED, with anything to settle. */
-    public record RoleChange(UUID roleId, UUID itemTypeId, String name, String change, List<Reason> reconcile, String version) {}
+    public record RoleChange(UUID roleId, UUID itemTypeId, String name, String change, List<OverrideReason> reconcile, String version) {}
 
     /** An assignment the changeset makes (assigned) or takes away, with anything to settle. */
-    public record AssignmentChange(UUID roleId, String roleName, String principalType, UUID principalId, boolean assigned, List<Reason> reconcile,
+    public record AssignmentChange(UUID roleId, String roleName, String principalType, UUID principalId, boolean assigned, List<OverrideReason> reconcile,
                                    String version) {}
 
     public record RoleChanges(List<RoleChange> roles, List<AssignmentChange> assignments) {}
@@ -75,10 +70,16 @@ public class ChangesetRoleService {
     private final ChangesetService changesets;
     private final ChangesetGroupStoreReader groups;
     private final UserStore users;
+    private final org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader liveCategories;
+    private final ChangesetCategoryStoreReader categoryOverrides;
 
     public ChangesetRoleService(ChangesetRoleStoreWriter store, RoleStoreReader liveRoles, RoleService roleService, RoleValidator validator,
                                 ChangeLog changeLog, ChangesetChangeLog changesetLog, ChangesetService changesets,
-                                ChangesetGroupStoreReader groups, UserStore users) {
+                                ChangesetGroupStoreReader groups, UserStore users,
+                                org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader liveCategories,
+                                ChangesetCategoryStoreReader categoryOverrides) {
+        this.liveCategories = liveCategories;
+        this.categoryOverrides = categoryOverrides;
         this.store = store;
         this.liveRoles = liveRoles;
         this.roleService = roleService;
@@ -233,17 +234,17 @@ public class ChangesetRoleService {
             Optional<Role> live = liveRoles.findRole(o.roleId());
             String name = o.role() != null ? o.role().name() : live.map(Role::name).orElse("?");
             String change = o.created() ? "CREATED" : o.deleted() ? "DELETED" : "UPDATED";
-            roleChanges.add(new RoleChange(o.roleId(), o.itemTypeId(), name, change, reasons(o, live, roles), changesets.versionOf(changesetId, key(o.roleId()))));
+            roleChanges.add(new RoleChange(o.roleId(), o.itemTypeId(), name, change, reasons(changesetId, o, live, roles), changesets.versionOf(changesetId, key(o.roleId()))));
         }
         List<AssignmentChange> assignmentChanges = new ArrayList<>();
         for (AssignmentOverride a : store.assignmentOverrides(changesetId)) {
             String roleName = roles.find(a.roleId()).map(Role::name).orElseGet(() -> liveRoles.findRole(a.roleId()).map(Role::name).orElse("?"));
-            List<Reason> reasons = new ArrayList<>();
+            List<OverrideReason> reasons = new ArrayList<>();
             if (roles.find(a.roleId()).isEmpty()) {
-                reasons.add(new Reason(ReasonKind.ROLE_GONE, "The role is gone.", List.of(Resolution.ABANDON)));
+                reasons.add(OverrideReason.of(ReasonKind.ROLE_GONE, "The role is gone.", OverrideResolution.ABANDON));
             } else if (a.assigned() && !principalExists(changesetId, a.principalType(), a.principalId())) {
-                reasons.add(new Reason(ReasonKind.PRINCIPAL_GONE, "The " + ("USER".equals(a.principalType()) ? "user" : "group") + " is gone.",
-                        List.of(Resolution.ABANDON)));
+                reasons.add(new OverrideReason(ReasonKind.PRINCIPAL_GONE.name(), "The " + ("USER".equals(a.principalType()) ? "user" : "group") + " is gone.",
+                        List.of(OverrideResolution.ABANDON)));
             }
             assignmentChanges.add(new AssignmentChange(a.roleId(), roleName, a.principalType(), a.principalId(), a.assigned(), reasons,
                     changesets.versionOf(changesetId, key(a.roleId()))));
@@ -263,15 +264,15 @@ public class ChangesetRoleService {
      * as it is now. USE_LIVE or ABANDON: the changeset's change goes.
      */
     @Transactional
-    public String reconcile(ChangesetScope scope, UUID roleId, @Nullable String principalType, @Nullable UUID principalId, Resolution resolution,
+    public String reconcile(ChangesetScope scope, UUID roleId, @Nullable String principalType, @Nullable UUID principalId, OverrideResolution resolution,
                             String version) {
         String newVersion = changesets.holdForChange(scope, key(roleId), version);
         if (principalId != null) {
-            if (resolution == Resolution.KEEP) throw new IllegalArgumentException("an assignment change can only be abandoned");
+            if (resolution == OverrideResolution.KEEP) throw new IllegalArgumentException("an assignment change can only be abandoned");
             store.removeAssignment(scope.changesetId(), roleId, principalType, principalId);
         } else {
             RoleOverride o = override(scope.changesetId(), roleId).orElseThrow(ChangesetNotFoundException::new);
-            if (resolution == Resolution.KEEP) {
+            if (resolution == OverrideResolution.KEEP) {
                 if (liveRoles.findRole(roleId).isEmpty() && !o.created()) {
                     throw new IllegalArgumentException("live deleted the role: abandon the change, or make the role again");
                 }
@@ -329,35 +330,40 @@ public class ChangesetRoleService {
 
     // --- Helpers ---
 
-    private List<Reason> reasons(RoleOverride o, Optional<Role> live, ChangesetRoles roles) {
-        List<Reason> reasons = new ArrayList<>();
+    private List<OverrideReason> reasons(UUID changesetId, RoleOverride o, Optional<Role> live, ChangesetRoles roles) {
+        List<OverrideReason> reasons = new ArrayList<>();
         if (!o.created()) {
             if (live.isEmpty()) {
-                if (!o.deleted()) reasons.add(new Reason(ReasonKind.ROLE_GONE, "Live has deleted this role.", List.of(Resolution.ABANDON)));
+                if (!o.deleted()) reasons.add(OverrideReason.of(ReasonKind.ROLE_GONE, "Live has deleted this role.", OverrideResolution.ABANDON));
                 return reasons;
             }
             List<String> since = changeLog.entriesFor(key(o.roleId()), o.basePosition()).stream()
                     .map(e -> e.kind()).filter(ROLE_EDITS::contains).toList();
             if (!since.isEmpty()) {
-                reasons.add(new Reason(ReasonKind.CONFLICT, "Live has changed this role since the changeset's change was made.",
-                        List.of(Resolution.KEEP, Resolution.USE_LIVE)));
+                reasons.add(new OverrideReason(ReasonKind.CONFLICT.name(), "Live has changed this role since the changeset's change was made.",
+                        List.of(OverrideResolution.KEEP, OverrideResolution.USE_LIVE)));
             }
         }
         if (o.role() != null) {
-            List<Problem> problems = validator.check(o.role());
+            List<Problem> problems = validator.check(o.role(), categories(changesetId));
             if (!problems.isEmpty()) {
-                reasons.add(new Reason(ReasonKind.INVALID, "It no longer fits: " + String.join("; ", problems.stream().map(Problem::message).toList()),
-                        List.of(Resolution.ABANDON)));
+                reasons.add(new OverrideReason(ReasonKind.INVALID.name(), "It no longer fits: " + String.join("; ", problems.stream().map(Problem::message).toList()),
+                        List.of(OverrideResolution.ABANDON)));
             }
             if (nameTaken(roles, o.role())) {
-                reasons.add(new Reason(ReasonKind.NAME_TAKEN, "Another role of this type is called \"" + o.role().name() + "\".", List.of(Resolution.ABANDON)));
+                reasons.add(OverrideReason.of(ReasonKind.NAME_TAKEN, "Another role of this type is called \"" + o.role().name() + "\".", OverrideResolution.ABANDON));
             }
         }
         return reasons;
     }
 
+    // The categories as the changeset has them: a role may name one it makes.
+    private List<org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow> categories(UUID changesetId) {
+        return ChangesetCategories.of(liveCategories.getAllCategories(), categoryOverrides.categoryOverrides(changesetId)).categories();
+    }
+
     private void requireValid(UUID changesetId, Role role) {
-        List<Problem> problems = new ArrayList<>(validator.check(role));
+        List<Problem> problems = new ArrayList<>(validator.check(role, categories(changesetId)));
         if (nameTaken(roles(changesetId), role)) problems.add(new Problem("name", "this item type already has a role with that name"));
         if (!problems.isEmpty()) throw new InvalidRoleException(problems);
     }

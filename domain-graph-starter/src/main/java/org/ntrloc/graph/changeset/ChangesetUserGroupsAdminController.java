@@ -1,12 +1,7 @@
 package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.db.partition.security.UserAdminController.UserGroupMembershipView;
-import org.ntrloc.graph.db.partition.security.UserGroupAdminController.AddMemberRequest;
-import org.ntrloc.graph.db.partition.security.UserGroupAdminController.CreateUserGroupRequest;
 import org.ntrloc.graph.db.partition.security.UserGroupAdminController.MemberView;
-import org.ntrloc.graph.db.partition.security.UserGroupAdminController.UpdateParentRequest;
-import org.ntrloc.graph.db.partition.security.UserGroupAdminController.UpdateUserGroupRequest;
-import org.ntrloc.graph.db.partition.security.UserGroupAdminController.UserGroupView;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.http.HttpStatus;
@@ -26,12 +21,29 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-// Groups and memberships inside a changeset (docs/ntrloc-drafts-plan.md step 2.4): the same shapes as
-// UserGroupAdminController and AccessAdminController's user-groups listing, at /api/changesets/{changesetId}/admin,
-// reading and changing the changeset's groups. Admins only. Plus restore, for a group the changeset deleted.
+// Groups and memberships as a changeset has them, at /api/changesets/{changesetId}/admin, admins only: the only place
+// they change (docs/ntrloc-changesets-plan.md Phase 4; live's are read-only). A group is one element, its direct
+// members included (§51): read with its version, and every change to it -- its name and parent, deleting or restoring
+// it, adding or removing a member -- sends that version back in the data; if the group has changed in the changeset
+// since, the change is refused (409). Changes to different groups never clash.
 @RestController
 @RequestMapping("/api/changesets/{changesetId}/admin")
 public class ChangesetUserGroupsAdminController {
+
+    /** A group as the changeset has it, with its version. */
+    public record GroupView(UUID id, String name, int memberCount, List<UUID> parentIds, String version) {}
+
+    public record CreateBody(String name, UUID parentUserGroupId) {}
+
+    /** The group's name and parent, saved together. */
+    public record SaveBody(String name, UUID parentUserGroupId, String version) {}
+
+    public record VersionBody(String version) {}
+
+    public record MemberBody(UUID userId, String version) {}
+
+    /** What a change to a group answers with: its new version. */
+    public record VersionView(String version) {}
 
     private static final String GROUP_NOT_FOUND = "UserGroup not found";
 
@@ -44,52 +56,47 @@ public class ChangesetUserGroupsAdminController {
     }
 
     @GetMapping("/user-groups")
-    List<UserGroupView> list(ChangesetScope scope) {
+    List<GroupView> list(ChangesetScope scope) {
         requireAdmin(scope);
         ChangesetGroups groups = changesetUserService.groups(scope.changesetId());
-        return groups.groups().stream().map(g -> view(groups, g)).toList();
+        return groups.groups().stream().map(g -> view(scope, groups, g)).toList();
     }
 
     // The live groups the changeset deletes, where live has them, so a screen can show them and offer restore.
     @GetMapping("/user-groups/deleted")
-    List<UserGroupView> deleted(ChangesetScope scope) {
+    List<GroupView> deleted(ChangesetScope scope) {
         requireAdmin(scope);
         return changesetUserService.deletedLiveGroups(scope.changesetId()).stream().map(e -> {
             UserGroupRow g = e.getKey();
-            return new UserGroupView(g.id(), g.name(), e.getValue(), g.parentId() == null ? List.of() : List.of(g.parentId()));
+            return new GroupView(g.id(), g.name(), e.getValue(), g.parentId() == null ? List.of() : List.of(g.parentId()),
+                    changesetUserService.versionOf(scope.changesetId(), g.id()));
         }).toList();
     }
 
     @PostMapping("/user-groups")
-    UserGroupView create(ChangesetScope scope, @RequestBody CreateUserGroupRequest body) {
+    GroupView create(ChangesetScope scope, @RequestBody CreateBody body) {
         requireAdmin(scope);
         return view(scope, changesetUserService.createGroup(scope, body.name(), body.parentUserGroupId()));
     }
 
     @PutMapping("/user-groups/{groupId}")
-    UserGroupView rename(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody UpdateUserGroupRequest body) {
+    GroupView save(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody SaveBody body) {
         requireAdmin(scope);
-        return view(scope, changesetUserService.renameGroup(scope, groupId, body.name()));
-    }
-
-    @PutMapping("/user-groups/{groupId}/parent")
-    UserGroupView move(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody UpdateParentRequest body) {
-        requireAdmin(scope);
-        return view(scope, changesetUserService.moveGroup(scope, groupId, body.parentUserGroupId()));
+        return view(scope, changesetUserService.saveGroup(scope, groupId, body.name(), body.parentUserGroupId(), body.version()));
     }
 
     // As live: a group with subgroups is refused (409) unless force=true, which deletes them too.
     @DeleteMapping("/user-groups/{groupId}")
-    ResponseEntity<Void> delete(ChangesetScope scope, @PathVariable UUID groupId, @RequestParam(name = "force", defaultValue = "false") boolean force) {
+    VersionView delete(ChangesetScope scope, @PathVariable UUID groupId, @RequestParam(name = "force", defaultValue = "false") boolean force,
+                       @RequestBody VersionBody body) {
         requireAdmin(scope);
-        changesetUserService.deleteGroup(scope, groupId, force);
-        return ResponseEntity.noContent().build();
+        return new VersionView(changesetUserService.deleteGroup(scope, groupId, force, body.version()));
     }
 
     @PostMapping("/user-groups/{groupId}/restore")
-    UserGroupView restore(ChangesetScope scope, @PathVariable UUID groupId) {
+    GroupView restore(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody VersionBody body) {
         requireAdmin(scope);
-        return view(scope, changesetUserService.restoreGroup(scope, groupId));
+        return view(scope, changesetUserService.restoreGroup(scope, groupId, body.version()));
     }
 
     @GetMapping("/user-groups/{groupId}/members")
@@ -104,18 +111,16 @@ public class ChangesetUserGroupsAdminController {
     }
 
     @PostMapping("/user-groups/{groupId}/members")
-    ResponseEntity<Void> addMember(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody AddMemberRequest body) {
+    VersionView addMember(ChangesetScope scope, @PathVariable UUID groupId, @RequestBody MemberBody body) {
         requireAdmin(scope);
         if (body.userId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is required");
-        changesetUserService.addMember(scope, body.userId(), groupId);
-        return ResponseEntity.noContent().build();
+        return new VersionView(changesetUserService.addMember(scope, body.userId(), groupId, body.version()));
     }
 
     @DeleteMapping("/user-groups/{groupId}/members/{userId}")
-    ResponseEntity<Void> removeMember(ChangesetScope scope, @PathVariable UUID groupId, @PathVariable UUID userId) {
+    VersionView removeMember(ChangesetScope scope, @PathVariable UUID groupId, @PathVariable UUID userId, @RequestBody VersionBody body) {
         requireAdmin(scope);
-        changesetUserService.removeMember(scope, userId, groupId);
-        return ResponseEntity.noContent().build();
+        return new VersionView(changesetUserService.removeMember(scope, userId, groupId, body.version()));
     }
 
     @GetMapping("/users/{userId}/user-groups")
@@ -125,12 +130,15 @@ public class ChangesetUserGroupsAdminController {
                 .map(g -> new UserGroupMembershipView(g.id(), g.name())).toList();
     }
 
-    private UserGroupView view(ChangesetScope scope, UserGroupRow group) {
-        return view(changesetUserService.groups(scope.changesetId()), group);
+    private GroupView view(ChangesetScope scope, ChangesetUserService.SavedGroup saved) {
+        ChangesetGroups groups = changesetUserService.groups(scope.changesetId());
+        UserGroupRow g = saved.group();
+        return new GroupView(g.id(), g.name(), groups.members(g.id()).size(), g.parentId() == null ? List.of() : List.of(g.parentId()), saved.version());
     }
 
-    private static UserGroupView view(ChangesetGroups groups, UserGroupRow g) {
-        return new UserGroupView(g.id(), g.name(), groups.members(g.id()).size(), g.parentId() == null ? List.of() : List.of(g.parentId()));
+    private GroupView view(ChangesetScope scope, ChangesetGroups groups, UserGroupRow g) {
+        return new GroupView(g.id(), g.name(), groups.members(g.id()).size(), g.parentId() == null ? List.of() : List.of(g.parentId()),
+                changesetUserService.versionOf(scope.changesetId(), g.id()));
     }
 
     private static void requireAdmin(ChangesetScope scope) {

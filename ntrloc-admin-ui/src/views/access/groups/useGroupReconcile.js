@@ -24,7 +24,10 @@ export function useGroupReconcile() {
   return {
     working,
     error,
-    chooseForGroup: (groupId, reason, resolution) => run(() => reconcileGroupChange(changeset.id, groupId, reason.field, resolution)),
-    chooseForMembership: (change, resolution) => run(() => reconcileMembershipChange(changeset.id, change.groupId, change.userId, resolution)),
+    // `change`: the group change ({ groupId, version }) the reason belongs to.
+    chooseForGroup: (change, reason, resolution) =>
+      run(() => reconcileGroupChange(changeset.id, change.groupId, reason.field, resolution, change.version)),
+    chooseForMembership: (change, resolution) =>
+      run(() => reconcileMembershipChange(changeset.id, change.groupId, change.userId, resolution, change.version)),
   }
 }

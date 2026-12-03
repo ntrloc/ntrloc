@@ -20,7 +20,7 @@ function AddGroupDialog({ parent, onCancel, onCreated }) {
     setSaving(true)
     setSaveError(null)
     try {
-      const group = await createGroup(changeset?.id ?? null, trimmed, parent.id)
+      const group = await createGroup(changeset.id, trimmed, parent.id)
       reloadChanges()
       onCreated(group.id)
     } catch (e) {

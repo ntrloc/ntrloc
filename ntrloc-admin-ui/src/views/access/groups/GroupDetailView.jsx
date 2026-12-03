@@ -5,6 +5,7 @@ import LiveNotices from '../LiveNotices'
 import { subgroupsOf } from '../permissions/grantModel'
 import DeletedGroupPanel from './DeletedGroupPanel'
 import DeleteGroupDialog from './DeleteGroupDialog'
+import { useChangesetChooser } from '../../../layout/useChangesetChooser'
 import { useGrantChanges } from '../permissions/useGrantChanges'
 import HeldRolesTab from '../roles/HeldRolesTab'
 import { useGroupDetailViewModel } from './GroupDetailViewModel'
@@ -18,6 +19,8 @@ import './GroupDetailView.css'
 function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted, onCreated, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useGroupDetailViewModel(groupId, initialTab)
   const [deleting, setDeleting] = useState(false)
+  // Groups change only in a changeset: while live, deleting first asks for one.
+  const chooser = useChangesetChooser('Groups')
   const changes = useGrantChanges()
 
   if (status === 'error') return <p className="user-detail-message user-detail-error">Failed to load this group.</p>
@@ -67,13 +70,14 @@ function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted
         <span className="user-detail-sign-in">{detail.members.length === 1 ? '1 member' : `${detail.members.length} members`}</span>
         {group.parentIds.length > 0 && (
           <user-detail-actions>
-            <Button variant="ghost-danger" icon="trash" onClick={() => setDeleting(true)}>
+            <Button variant="ghost-danger" icon="trash" onClick={() => chooser.inChangesetOr(() => setDeleting(true))}>
               Delete
             </Button>
           </user-detail-actions>
         )}
       </user-detail-header>
       <LiveNotices principal={{ kind: 'group', id: groupId }} />
+      {chooser.chooser}
       {deleting && (
         <DeleteGroupDialog
           group={group}

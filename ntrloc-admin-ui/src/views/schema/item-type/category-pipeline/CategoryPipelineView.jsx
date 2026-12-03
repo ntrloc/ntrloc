@@ -3,6 +3,7 @@ import { useCollapsiblePanel } from '../../../../controls/collapsible-panel/useC
 import Dialog from '../../../../controls/dialog/Dialog'
 import { DiagramEndHandle } from '../../../../controls/diagram/DiagramEdge'
 import DiagramPalette from '../../../../controls/diagram/DiagramPalette'
+import ChooseChangesetDialog from '../../../../layout/ChooseChangesetDialog'
 import { usePipelineForItemType } from '../../../../global/model/PipelineModel'
 import CategoryPipelineInspector from './CategoryPipelineInspector'
 import { useCategoryPipelineViewModel } from './CategoryPipelineViewModel'
@@ -871,8 +872,10 @@ function CategoryPipelineEditDialog({ pipelineView, itemTypeId, itemTypeName, sa
 
 // The item type's pipeline, read-only, with an Edit button opening it in CategoryPipelineEditDialog.
 function CategoryPipelineView({ itemTypeId, itemTypeName, initialView, onViewChange }) {
-  const { status, pipeline, savePipeline } = usePipelineForItemType(itemTypeId)
+  const { status, pipeline, savePipeline, inChangeset } = usePipelineForItemType(itemTypeId)
   const [editing, setEditing] = useState(false)
+  // Asking for a changeset, while live: a pipeline changes only in one.
+  const [choosing, setChoosing] = useState(false)
 
   if (status === 'loading') return null
   if (!pipeline) {
@@ -882,11 +885,12 @@ function CategoryPipelineView({ itemTypeId, itemTypeName, initialView, onViewCha
   return (
     <category-pipeline-view>
       <category-pipeline-toolbar>
-        <Button variant="ghost-secondary" icon="edit" onClick={() => setEditing(true)}>
+        <Button variant="ghost-secondary" icon="edit" onClick={() => (inChangeset ? setEditing(true) : setChoosing(true))}>
           Edit
         </Button>
       </category-pipeline-toolbar>
       <ReadOnlyDiagram pipelineView={pipeline} itemTypeId={itemTypeId} initialView={initialView} onViewChange={onViewChange} />
+      {choosing && <ChooseChangesetDialog what="Pipelines" onClose={() => setChoosing(false)} />}
       {editing && (
         <CategoryPipelineEditDialog
           pipelineView={pipeline}

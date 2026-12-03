@@ -1004,6 +1004,16 @@ CREATE TABLE changeset_membership_change (
     CHECK (member <> base_member)
 );
 
+-- A changeset's group bases, for reconciling a group whole against live: for each live group a changeset
+-- touches -- renames, moves, deletes, or changes the members of -- the live changelog's position when it first did (or
+-- last reconciled it). Any live change to the group after it (renamed, moved, a member added or removed) is a conflict.
+CREATE TABLE changeset_group_base (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    group_id      UUID NOT NULL,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, group_id)
+);
+
 -- A changeset's role overrides: one row per role it touches, holding the whole role as the changeset has it
 -- (role, as JSON) or deleted. created: the changeset makes the role (its id is kept on apply). base_position:
 -- the live changelog's position when the override was made or last reconciled; live changes to the role after
@@ -1032,6 +1042,39 @@ CREATE TABLE changeset_role_assignment (
     base_assigned  BOOLEAN NOT NULL,
     PRIMARY KEY (changeset_id, role_id, principal_type, principal_id),
     CHECK (assigned <> base_assigned)
+);
+
+-- A changeset's category overrides: one row per category it touches, holding the category whole as the changeset has
+-- it (name, description, scope) or deleted. created: the changeset makes it (its id is kept on apply). base_position:
+-- the live changelog's position when the override was made or last reconciled; live changes to the category after it
+-- are a conflict.
+CREATE TABLE changeset_category (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    category_id   UUID NOT NULL,
+    created       BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted       BOOLEAN NOT NULL DEFAULT FALSE,
+    name          TEXT,
+    description   TEXT,
+    scope_kind    TEXT CHECK (scope_kind IN ('ITEM_TYPE', 'TRAIT', 'LINK_PERSPECTIVE')),
+    scope_id      UUID,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, category_id),
+    CHECK (NOT (created AND deleted)),
+    CHECK (deleted = (name IS NULL)),
+    CHECK (deleted OR (scope_kind IS NOT NULL AND scope_id IS NOT NULL))
+);
+
+-- A changeset's pipeline overrides: one row per item type whose pipeline it changes, holding the pipeline whole (its
+-- graph, layout and whether it's enabled). Every item type has a pipeline, so a changeset changes one, never makes or
+-- deletes one. base_position as for categories.
+CREATE TABLE changeset_pipeline (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    item_type_id  UUID NOT NULL,
+    enabled       BOOLEAN NOT NULL,
+    pipeline      JSONB NOT NULL,
+    layout        JSONB NOT NULL,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, item_type_id)
 );
 
 -- The sandbox registry: environments overlaying live, where invited users work. A sandbox is live data, never held

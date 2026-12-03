@@ -97,12 +97,14 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         return new Moves(a, p1, p2, p3);
     }
 
+    // A group reconciles whole (docs/ntrloc-changesets-plan.md Phase 4): live changing it since is one conflict about the
+    // group, shown at the top of its Info / Members tab with live's changes behind it.
     @Test
-    void bothSidesMovingAGroup_showsTheConflictBesideItsParent_withBothSides() {
+    void liveMovingAGroupTheChangesetMoved_showsTheConflictOnTheGroup_withLivesChange() {
         bothMoveA();
 
         assertThat(access.reconcileItems()).singleElement().asString()
-                .contains("Moved in both: changeset under " + named("P2") + " · live under " + named("P3") + " (" + named("P1") + " when the changeset started).")
+                .contains("Live has changed this group since the changeset changed it:")
                 .contains(named("A") + " was moved from " + named("P1") + " to " + named("P3"))
                 .contains("Keep changeset change").contains("Preserve live change");
         assertThat(access.needingReconciling()).contains("Access", "Groups", named("A"), "Info / Members");
@@ -139,13 +141,16 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         assertThat(parentOf(m.a())).isEqualTo(m.p3());
     }
 
+    // Changing it again doesn't settle the conflict: live's change still hasn't been looked at.
     @Test
-    void choosingAnotherParent_settlesTheConflictToo() {
+    void choosingAnotherParent_leavesTheConflict_untilItsSettled() {
         var m = bothMoveA();
-        UUID p4 = group("P4", root);
+        group("P4", root);
         access.click("Edit").chooseParent(named("P4")).click("Save");
 
         access.await().until(d -> !access.hasButton("Save") && access.parentGroup().equals(named("P4")));
+        assertThat(access.reconcileItems()).hasSize(1);
+        access.settle("Keep changeset change");
         access.await().until(d -> access.reconcileItems().isEmpty());
         drafts.apply();
         drafts.done();
@@ -161,7 +166,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         assertThat(drafts.reviewHeadings()).first().isEqualTo("Needs reconciling (1)");
         assertThat(drafts.reviewRows()).first().asString()
                 .contains("Group " + named("A"))
-                .contains("Moved in both: changeset under " + named("P2") + " · live under " + named("P3"));
+                .contains("Live has changed this group since the changeset changed it:");
 
         drafts.resolveFirst("Keep changeset change");
 

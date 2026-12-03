@@ -6,7 +6,7 @@ import { useCategoryModel } from '../../../global/model/CategoryModel'
 // categoriesForItem). Trait-scoped categories get their own panel on the trait editor when that's
 // built; not yet.
 export function useAccessCategoriesViewModel(itemTypeId) {
-  const { getCategoriesForItemType, createCategory, updateCategory, deleteCategory } = useCategoryModel()
+  const { getCategoriesForItemType, createCategory, updateCategory, deleteCategory, inChangeset } = useCategoryModel()
   const categories = [...getCategoriesForItemType(itemTypeId)].sort((a, b) => a.name.localeCompare(b.name))
 
   function create({ name, description }) {
@@ -17,5 +17,6 @@ export function useAccessCategoriesViewModel(itemTypeId) {
     return updateCategory(id, { name, description })
   }
 
-  return { categories, createCategory: create, updateCategory: update, deleteCategory }
+  // Categories change only in a changeset: while live, a change first asks for one.
+  return { categories, createCategory: create, updateCategory: update, deleteCategory, inChangeset }
 }

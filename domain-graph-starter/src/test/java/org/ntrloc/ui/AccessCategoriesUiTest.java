@@ -79,11 +79,52 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
     private SchemaPage schema;
 
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetService changesetService;
+
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetApplyService changesetApplyService;
+
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetCategoryService changesetCategories;
+
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetPipelineService changesetPipelines;
+
+    @Autowired
+    private org.ntrloc.graph.principal.InternalPrincipalResolver principals;
+
+    // Categories and pipelines change only in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each test works in
+    // one, and reads what it saved from there.
     @BeforeEach
     void signInAndOpenSchemaView() {
         createFixtureOnce();
         openAdminUiAs(admin(), "/schema");
+        WorkspaceSwitchPage.of(driver).startChangeset("Categories " + tag);
         schema = SchemaPage.of(driver);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void discardOpenChangesets() {
+        var admin = principals.byId(admin().id()).orElseThrow();
+        changesetService.openChangesets(admin).forEach(c -> changesetApplyService.discard(c.id(), admin));
+    }
+
+    // Live is read-only: changing a category or the pipeline there asks for a changeset first.
+    @Test
+    void inLive_changingACategoryOrThePipeline_asksForAChangeset() {
+        String type = createScratchType();
+        WorkspaceSwitchPage.of(driver).chooseChangeset("Live");
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram();
+
+        var workspace = WorkspaceSwitchPage.of(driver);
+        page.pressNewCategory();
+        assertThat(workspace.dialogTitle()).isEqualTo("Choose a changeset");
+        workspace.cancel();
+
+        page.pressEditPipeline();
+        assertThat(workspace.dialogTitle()).isEqualTo("Choose a changeset");
+        assertThat(page.isEditingLayout()).isFalse();
     }
 
     @Test
@@ -341,7 +382,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         assertThat(page.diagramTexts()).contains("name = bill");
         page.saveLayout();
 
-        Pipeline saved = pipelineStore.findByItemTypeId(testData.itemType(type).id()).orElseThrow().pipeline();
+        Pipeline saved = pipelineOf(type).pipeline();
         Condition condition = (Condition) saved.topLevelSignals().getFirst();
         UUID name = UiTestData.propertyId(testData.itemType(type), "name");
         assertThat(condition.predicate()).isEqualTo(new StringEqualsPredicate(new StepToProperty(name, false, new Self()), "bill"));
@@ -452,7 +493,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         assertThat(page.chosenCategories("Adds")).contains("Flagged " + tag, "Hidden " + tag);
         page.saveLayout();
 
-        AddCategories add = (AddCategories) pipelineStore.findByItemTypeId(testData.itemType(type).id()).orElseThrow()
+        AddCategories add = (AddCategories) pipelineOf(type)
                 .pipeline().carrierBlocks().getFirst();
         assertThat(add.gate().conditionOutputPinIds()).isEmpty();
         assertThat(add.categoryIds()).contains(hidden).hasSize(2);
@@ -473,7 +514,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         assertThat(page.carrierEdgeCount()).isEqualTo(2);
         page.saveLayout();
 
-        Pipeline saved = pipelineStore.findByItemTypeId(testData.itemType(type).id()).orElseThrow().pipeline();
+        Pipeline saved = pipelineOf(type).pipeline();
         UUID add = saved.carrierBlocks().getFirst().id();
         assertThat(saved.routes()).contains(new Route(saved.start().id(), List.of(add)), new Route(add, List.of(saved.end().id())));
     }
@@ -491,18 +532,26 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         assertThat(page.isEditingLayout()).isTrue();
     }
 
+    // What the tab changed is in its changeset, not live.
+    private UUID changesetId() {
+        return changesetService.openChangesets(principals.byId(admin().id()).orElseThrow()).getFirst().id();
+    }
+
     private List<CategoryStoreReader.CategoryRow> categoriesOf(String itemTypeName) {
         UUID itemTypeId = testData.itemType(itemTypeName).id();
-        return categoryStore.getAllCategories().stream().filter(m -> itemTypeId.equals(m.scopeId())).toList();
+        return changesetCategories.categories(changesetId()).categories().stream().filter(m -> itemTypeId.equals(m.scopeId())).toList();
+    }
+
+    private org.ntrloc.graph.changeset.ChangesetPipelines.Entry pipelineOf(String itemTypeName) {
+        return changesetPipelines.pipelines(changesetId()).find(testData.itemType(itemTypeName).id()).orElseThrow();
     }
 
     private PipelineLayout savedLayout(String itemTypeName) {
-        return pipelineStore.findByItemTypeId(testData.itemType(itemTypeName).id()).orElseThrow().layout();
+        return pipelineOf(itemTypeName).layout();
     }
 
     private UUID addBlockId(String itemTypeName) {
-        return pipelineStore.findByItemTypeId(testData.itemType(itemTypeName).id()).orElseThrow()
-                .pipeline().carrierBlocks().get(0).id();
+        return pipelineOf(itemTypeName).pipeline().carrierBlocks().get(0).id();
     }
 
     /** A new item type, with the pass-through pipeline every new item type gets. */

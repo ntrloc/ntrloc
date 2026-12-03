@@ -32,8 +32,10 @@ const NO_CHANGES = []
 function loadChanges(changesetId, latestRequest, setChanges) {
   const request = ++latestRequest.current
   fetchChangesetChanges(changesetId)
-    .then(({ groups, memberships, roles, roleAssignments, notices }) => {
-      if (request === latestRequest.current) setChanges({ changesetId, groups, memberships, roles, roleAssignments, notices })
+    .then(({ groups, memberships, roles, roleAssignments, categories, pipelines, notices }) => {
+      if (request === latestRequest.current) {
+        setChanges({ changesetId, groups, memberships, roles, roleAssignments, categories: categories ?? [], pipelines: pipelines ?? [], notices })
+      }
     })
     .catch(() => {})
 }
@@ -57,7 +59,16 @@ export function WorkspaceProvider({ children }) {
   const [isAdmin, setIsAdmin] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [changes, setChanges] = useState({ changesetId: null, groups: [], memberships: [], roles: [], roleAssignments: [], notices: [] })
+  const [changes, setChanges] = useState({
+    changesetId: null,
+    groups: [],
+    memberships: [],
+    roles: [],
+    roleAssignments: [],
+    categories: [],
+    pipelines: [],
+    notices: [],
+  })
   const [changesetRevision, setChangesetRevision] = useState(0)
   const changesRequest = useRef(0)
 
@@ -108,12 +119,17 @@ export function WorkspaceProvider({ children }) {
   const notices = current ? changes.notices : NO_CHANGES
   const roleChanges = current ? changes.roles : NO_CHANGES
   const roleAssignmentChanges = current ? changes.roleAssignments : NO_CHANGES
+  const categoryChanges = current ? changes.categories : NO_CHANGES
+  const pipelineChanges = current ? changes.pipelines : NO_CHANGES
+  const accessChanges = [...groupChanges, ...membershipChanges, ...roleChanges, ...roleAssignmentChanges]
+  const schemaChanges = [...categoryChanges, ...pipelineChanges]
   // Each reason is an item to settle.
-  const needsReconciling = [...groupChanges, ...membershipChanges, ...roleChanges, ...roleAssignmentChanges].reduce(
-    (n, c) => n + c.reconcile.length,
-    0,
-  )
-  const anyChanges = groupChanges.length + membershipChanges.length + roleChanges.length + roleAssignmentChanges.length > 0
+  const reasons = (changes) => changes.reduce((n, c) => n + c.reconcile.length, 0)
+  const needsReconciling = reasons(accessChanges) + reasons(schemaChanges)
+  // The sidebar's marks: Access for groups, memberships and roles (and live's notices); Schema for categories and
+  // pipelines.
+  const changesMark = changesMarkOf(reasons(accessChanges), notices, accessChanges.length > 0)
+  const schemaMark = changesMarkOf(reasons(schemaChanges), NO_CHANGES, schemaChanges.length > 0)
 
   // After a change to the changeset made where other views can't see it (e.g. the review dialog).
   const changesetEdited = useCallback(() => {
@@ -197,7 +213,10 @@ export function WorkspaceProvider({ children }) {
       membershipChanges,
       roleChanges,
       roleAssignmentChanges,
-      changesMark: changesMarkOf(needsReconciling, notices, anyChanges),
+      categoryChanges,
+      pipelineChanges,
+      changesMark,
+      schemaMark,
       notices,
       acknowledgeNotice,
       needsReconciling,
@@ -206,7 +225,8 @@ export function WorkspaceProvider({ children }) {
       changesetRevision,
     }),
     [changeset, sandbox, changesets, sandboxes, isAdmin, loading, error, loadAll, selectChangeset, startChangeset, enterSandbox,
-      startSandbox, groupChanges, membershipChanges, roleChanges, roleAssignmentChanges, notices, needsReconciling, anyChanges,
+      startSandbox, groupChanges, membershipChanges, roleChanges, roleAssignmentChanges, categoryChanges, pipelineChanges, notices, needsReconciling, changesMark,
+      schemaMark,
       reloadChanges, changesetEdited, changesetRevision, acknowledgeNotice],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>

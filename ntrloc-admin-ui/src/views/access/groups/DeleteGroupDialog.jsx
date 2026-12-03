@@ -10,7 +10,7 @@ import './DeleteGroupDialog.css'
 // appeared since, the server refuses and the dialog says so. In a changeset, the draft deletes them; they
 // can be restored there until it's applied.
 function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
-  const { changeset, reloadChanges, changesetEdited } = useWorkspace()
+  const { changeset, changesetEdited } = useWorkspace()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(null)
 
@@ -18,10 +18,9 @@ function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
     setDeleting(true)
     setError(null)
     try {
-      await deleteGroup(changeset?.id ?? null, group.id, subgroups.length > 0)
-      // In a draft the group stays listed, struck through, so everything showing it reads again.
-      if (changeset) changesetEdited()
-      else reloadChanges()
+      await deleteGroup(changeset.id, group, subgroups.length > 0)
+      // The group stays listed, struck through, so everything showing it reads again.
+      changesetEdited()
       onDeleted()
     } catch (e) {
       setError(e.message)

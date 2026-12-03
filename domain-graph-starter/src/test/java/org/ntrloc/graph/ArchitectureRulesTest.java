@@ -194,7 +194,11 @@ class ArchitectureRulesTest {
             new SingleWriter(ChangesetNoticeStore.class, ChangesetAccessService.class),
             new SingleWriter(ChangesetGroupStore.class, ChangesetUserService.class),
             new SingleWriter(SandboxStoreWriter.class, SandboxService.class),
-            new SingleWriter(org.ntrloc.graph.changeset.ChangesetRoleStoreWriter.class, org.ntrloc.graph.changeset.ChangesetRoleService.class));
+            new SingleWriter(org.ntrloc.graph.changeset.ChangesetRoleStoreWriter.class, org.ntrloc.graph.changeset.ChangesetRoleService.class),
+            new SingleWriter(org.ntrloc.graph.changeset.ChangesetCategoryStoreWriter.class, org.ntrloc.graph.changeset.ChangesetCategoryService.class),
+            new SingleWriter(org.ntrloc.graph.changeset.ChangesetPipelineStoreWriter.class, org.ntrloc.graph.changeset.ChangesetPipelineService.class),
+            new SingleWriter(org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter.class,
+                    org.ntrloc.graph.db.partition.authorization.PipelineService.class));
 
     // §8.6: each store has exactly one service that writes it (a service may own several stores).
     @ArchTest

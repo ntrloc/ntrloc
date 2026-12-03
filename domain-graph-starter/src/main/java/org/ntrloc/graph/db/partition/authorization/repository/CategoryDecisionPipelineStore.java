@@ -32,9 +32,7 @@ import java.util.UUID;
 // path through this repository that can leave them out of sync -- callers never compute or pass
 // watches themselves.
 @Component
-public class CategoryDecisionPipelineStore implements PipelineSource {
-
-    public record PipelineRow(UUID id, UUID itemTypeId, boolean enabled, Pipeline pipeline, PipelineLayout layout) {}
+public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDecisionPipelineStoreWriter {
 
     private static final String PARAM_ITEM_TYPE_ID = "itemTypeId";
     private static final String COL_ITEM_TYPE_ID = "item_type_id";
@@ -83,6 +81,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
                 .list();
     }
 
+    @Override
     public PipelineRow createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO category_decision_pipeline (item_type_id, enabled, pipeline, layout)
@@ -97,6 +96,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
     }
 
     // Empty when there's no such pipeline -- e.g. someone else deleted it meanwhile.
+    @Override
     public Optional<PipelineRow> updatePipeline(UUID id, Pipeline pipeline, boolean enabled, PipelineLayout layout) {
         Optional<UUID> itemTypeId = jdbcClient.sql("""
                 UPDATE category_decision_pipeline SET pipeline = :pipeline::jsonb, enabled = :enabled, layout = :layout::jsonb
@@ -128,10 +128,12 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
         }
     }
 
+    @Override
     public void deletePipeline(UUID id) {
         jdbcClient.sql("DELETE FROM category_decision_pipeline WHERE id = :id").param("id", id).update();
     }
 
+    @Override
     public List<PipelineRow> getAllPipelines() {
         return jdbcClient.sql(SELECT_ROW + " ORDER BY item_type_id")
                 .query((rs, _) -> new PipelineRow(
@@ -143,6 +145,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
                 .list();
     }
 
+    @Override
     public Optional<PipelineRow> findById(UUID id) {
         return jdbcClient.sql(SELECT_ROW + " WHERE id = :id")
                 .param("id", id)
@@ -157,6 +160,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource {
 
     // The admin surface's primary lookup -- one item type has at most one pipeline (see this class's
     // own comment), so "the pipeline for this item type" is a direct lookup, not a filtered list.
+    @Override
     public Optional<PipelineRow> findByItemTypeId(UUID itemTypeId) {
         return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id = :itemTypeId")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)

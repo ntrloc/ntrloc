@@ -33,15 +33,15 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
     // work per the design doc's own sequencing.
 
     @Override
-    public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
-        UUID id = jdbcClient.sql("""
-                INSERT INTO authorization_category (name, description, scope_kind, scope_id)
-                VALUES (:name, :description, :scopeKind, :scopeId) RETURNING id
+    public CategoryRow createCategory(UUID id, String name, String description, String scopeKind, UUID scopeId) {
+        UUID created = jdbcClient.sql("""
+                INSERT INTO authorization_category (id, name, description, scope_kind, scope_id)
+                VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :name, :description, :scopeKind, :scopeId) RETURNING id
                 """)
-                .param("name", name).param(COL_DESCRIPTION, description)
+                .param("id", id).param("name", name).param(COL_DESCRIPTION, description)
                 .param("scopeKind", scopeKind).param("scopeId", scopeId)
                 .query(UUID.class).single();
-        return new CategoryRow(id, name, description, scopeKind, scopeId);
+        return new CategoryRow(created, name, description, scopeKind, scopeId);
     }
 
     // Name/description only -- scope is immutable after creation (see the design doc: scope is

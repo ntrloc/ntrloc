@@ -5,18 +5,17 @@ import {
   updateCategory as updateCategoryRequest,
   deleteCategory as deleteCategoryRequest,
 } from '../delegate/CategoryDelegate'
+import { onAccessChanged, onChangesetChanged } from '../delegate/ClusterEventDelegate'
+import { useWorkspace } from '../viewmodel/useWorkspace'
 
-// Same cache-plus-useSyncExternalStore shape as SchemaCache, scoped to categories instead -- fetched
-// once, shared by every consumer. No cluster event to listen for here (see ClusterEventDelegate's
-// own hardcoded EVENT_TYPES list): nothing outside this app's own create/update/delete calls below
-// ever changes a category, so there's nothing to push-reload for, unlike the schema.
-//
-// create/update/delete mutate cachedCategories directly from the response, same as the old vanilla-JS
-// admin UI's category-service.js did -- no need to refetch the whole list after a write.
+// The categories as live has them, or as a changeset has them -- whichever the tab works in (useWorkspace) -- cached
+// per source and shared by every consumer. Categories change only in a changeset (docs/ntrloc-changesets-plan.md Phase
+// 3); a source is read again when it changes: live on accessChanged (a changeset applied), a changeset on
+// changesetChanged (anyone's edit to it). A write also updates its own source from the response at once.
 
-let cachedCategories = import.meta.hot?.data?.cachedCategories ?? null
-let status = import.meta.hot?.data?.status ?? 'loading' // 'loading' | 'ready' | 'error'
-let hasStartedLoading = import.meta.hot?.data?.hasStartedLoading ?? false
+const LIVE = 'live'
+// key -> { status: 'loading' | 'ready' | 'error', categories }
+let cache = import.meta.hot?.data?.categoryCache ?? new Map()
 const listeners = new Set()
 
 function notify() {
@@ -28,91 +27,100 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-function getSnapshot() {
-  return cachedCategories
-}
+const keyOf = (changesetId) => changesetId ?? LIVE
+const changesetOf = (key) => (key === LIVE ? null : key)
 
-function getStatusSnapshot() {
-  return status
-}
-
-function load() {
-  hasStartedLoading = true
-  const isInitialLoad = cachedCategories === null
-  if (isInitialLoad) {
-    status = 'loading'
+function load(key) {
+  const current = cache.get(key)
+  if (!current) {
+    cache = new Map(cache).set(key, { status: 'loading', categories: null })
     notify()
   }
-  return fetchCategories()
+  return fetchCategories(changesetOf(key))
     .then((categories) => {
-      cachedCategories = categories
-      status = 'ready'
+      cache = new Map(cache).set(key, { status: 'ready', categories })
       notify()
     })
     .catch((error) => {
-      if (isInitialLoad) {
-        status = 'error'
-        notify()
-      } else {
+      if (current?.status === 'ready') {
         console.error('Failed to reload categories', error)
+      } else {
+        cache = new Map(cache).set(key, { status: 'error', categories: null })
+        notify()
       }
     })
 }
 
-function ensureLoadStarted() {
-  if (!hasStartedLoading) void load()
+function reloadIfLoaded(key) {
+  if (cache.has(key)) void load(key)
 }
 
-// Same Vite-HMR hand-off as SchemaCache's own dispose handler -- see that file's comment.
+onAccessChanged(() => reloadIfLoaded(LIVE))
+onChangesetChanged((change) => {
+  if (change === null) [...cache.keys()].forEach(reloadIfLoaded)
+  else reloadIfLoaded(change.changesetId)
+})
+
 if (import.meta.hot) {
   import.meta.hot.dispose((data) => {
-    data.cachedCategories = cachedCategories
-    data.status = status
-    data.hasStartedLoading = hasStartedLoading
+    data.categoryCache = cache
   })
 }
 
+function put(key, update) {
+  const entry = cache.get(key)
+  if (!entry?.categories) return
+  cache = new Map(cache).set(key, { ...entry, categories: update(entry.categories) })
+  notify()
+}
+
+function useEntry() {
+  const { changeset } = useWorkspace()
+  const key = keyOf(changeset?.id)
+  const entry = useSyncExternalStore(subscribe, () => cache.get(key))
+  useEffect(() => {
+    if (!cache.has(key)) void load(key)
+  }, [key])
+  return { key, entry: entry ?? { status: 'loading', categories: null } }
+}
+
 export function useCategoryStatus() {
-  const currentStatus = useSyncExternalStore(subscribe, getStatusSnapshot)
-  useEffect(() => {
-    ensureLoadStarted()
-  }, [])
-  return currentStatus
+  return useEntry().entry.status
 }
 
-async function createCategory({ name, description, scopeKind, scopeId }) {
-  const category = await createCategoryRequest({ name, description, scopeKind, scopeId })
-  cachedCategories = [...(cachedCategories ?? []), category]
-  notify()
-  return category
-}
-
-async function updateCategory(id, { name, description }) {
-  const category = await updateCategoryRequest(id, { name, description })
-  cachedCategories = (cachedCategories ?? []).map((m) => (m.id === id ? category : m))
-  notify()
-  return category
-}
-
-async function deleteCategory(id) {
-  await deleteCategoryRequest(id)
-  cachedCategories = (cachedCategories ?? []).filter((m) => m.id !== id)
-  notify()
-}
-
+// Reads, and -- in a changeset only -- changes. A change names the version the category was read at; refused (409)
+// if it has changed in the changeset since.
 export function useCategoryModel() {
-  const categories = useSyncExternalStore(subscribe, getSnapshot)
-  useEffect(() => {
-    ensureLoadStarted()
-  }, [])
+  const { key, entry } = useEntry()
+  const categories = entry.categories ?? []
+  const changesetId = changesetOf(key)
 
   function getCategoriesForItemType(itemTypeId) {
-    return (categories ?? []).filter((m) => m.scopeKind === 'ITEM_TYPE' && m.scopeId === itemTypeId)
+    return categories.filter((m) => m.scopeKind === 'ITEM_TYPE' && m.scopeId === itemTypeId)
   }
 
   function getAllCategories() {
-    return categories ?? []
+    return categories
   }
 
-  return { getCategoriesForItemType, getAllCategories, createCategory, updateCategory, deleteCategory }
+  async function createCategory({ name, description, scopeKind, scopeId }) {
+    const category = await createCategoryRequest(changesetId, { name, description, scopeKind, scopeId })
+    put(key, (list) => (list.some((c) => c.id === category.id) ? list : [...list, category]))
+    return category
+  }
+
+  async function updateCategory(id, { name, description }) {
+    const version = categories.find((c) => c.id === id)?.version
+    const category = await updateCategoryRequest(changesetId, id, { name, description, version })
+    put(key, (list) => list.map((c) => (c.id === id ? category : c)))
+    return category
+  }
+
+  async function deleteCategory(id) {
+    const version = categories.find((c) => c.id === id)?.version
+    await deleteCategoryRequest(changesetId, id, version)
+    put(key, (list) => list.filter((c) => c.id !== id))
+  }
+
+  return { getCategoriesForItemType, getAllCategories, createCategory, updateCategory, deleteCategory, inChangeset: changesetId !== null }
 }

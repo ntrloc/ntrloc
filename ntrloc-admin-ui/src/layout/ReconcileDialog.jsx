@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import Button from '../controls/button/Button'
 import Dialog from '../controls/dialog/Dialog'
 import ModifiedDot from '../controls/modified-dot/ModifiedDot'
-import { reconcileRoleChange } from '../global/delegate/WorkspaceDelegate'
+import { reconcileOverride, reconcileRoleChange } from '../global/delegate/WorkspaceDelegate'
+import { useItemTypeModel } from '../global/model/ItemTypeModel'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import { fetchGroups, fetchUsers } from '../views/access/AccessDelegate'
 import ReconcileItems from '../views/access/groups/ReconcileItems'
@@ -27,6 +28,8 @@ function ReconcileDialog({ onClose }) {
     membershipChanges,
     roleChanges,
     roleAssignmentChanges,
+    categoryChanges,
+    pipelineChanges,
     notices,
     needsReconciling,
     acknowledgeNotice,
@@ -34,26 +37,53 @@ function ReconcileDialog({ onClose }) {
     changesetEdited,
   } = useWorkspace()
   const groupReconcile = useGroupReconcile()
+  const { getItemTypes } = useItemTypeModel()
+  const typeName = (id) => getItemTypes().find((t) => t.id === id)?.name ?? 'a deleted item type'
   const navigate = useNavigate()
   const [names, setNames] = useState(null)
   const [error, setError] = useState(null)
   const [working, setWorking] = useState(false)
   const groupItems = groupChanges.filter((c) => c.reconcile.length > 0)
   const membershipItems = membershipChanges.filter((c) => c.reconcile.length > 0)
-  // Role and assignment items: one row per reason, each with its choices.
+  // Role, assignment, category and pipeline items: one row per reason, each with its choices and how to settle it.
   const roleItems = [
     ...roleChanges.flatMap((c) =>
-      c.reconcile.map((reason) => ({ key: `${c.roleId}|${reason.kind}`, label: `Role ${c.name}`, roleId: c.roleId, version: c.version, reason })),
+      c.reconcile.map((reason) => ({
+        key: `${c.roleId}|${reason.kind}`,
+        label: `Role ${c.name}`,
+        reason,
+        settle: (choice) => reconcileRoleChange(changeset.id, { roleId: c.roleId, resolution: choice, version: c.version }),
+      })),
     ),
     ...roleAssignmentChanges.flatMap((c) =>
       c.reconcile.map((reason) => ({
         key: `${c.roleId}|${c.principalId}|${reason.kind}`,
         label: `Role ${c.roleName}, ${c.assigned ? 'assigned' : 'unassigned'}`,
-        roleId: c.roleId,
-        version: c.version,
-        principalType: c.principalType,
-        principalId: c.principalId,
         reason,
+        settle: (choice) =>
+          reconcileRoleChange(changeset.id, {
+            roleId: c.roleId,
+            principalType: c.principalType,
+            principalId: c.principalId,
+            resolution: choice,
+            version: c.version,
+          }),
+      })),
+    ),
+    ...categoryChanges.flatMap((c) =>
+      c.reconcile.map((reason) => ({
+        key: `${c.categoryId}|${reason.kind}`,
+        label: `Category ${c.name}`,
+        reason,
+        settle: (choice) => reconcileOverride(changeset.id, { categoryId: c.categoryId, resolution: choice, version: c.version }),
+      })),
+    ),
+    ...pipelineChanges.flatMap((c) =>
+      c.reconcile.map((reason) => ({
+        key: `${c.itemTypeId}|${reason.kind}`,
+        label: `Pipeline of ${typeName(c.itemTypeId)}`,
+        reason,
+        settle: (choice) => reconcileOverride(changeset.id, { itemTypeId: c.itemTypeId, resolution: choice, version: c.version }),
       })),
     ),
   ]
@@ -108,7 +138,7 @@ function ReconcileDialog({ onClose }) {
                       <ReconcileItems
                         reasons={change.reconcile}
                         working={groupReconcile.working}
-                        onChoose={(reason, choice) => void groupReconcile.chooseForGroup(change.groupId, reason, choice)}
+                        onChoose={(reason, choice) => void groupReconcile.chooseForGroup(change, reason, choice)}
                       />
                     </span>
                     {group && (
@@ -154,8 +184,7 @@ function ReconcileDialog({ onClose }) {
                         disabled={working}
                         onClick={() =>
                           void act(async () => {
-                            const { roleId, principalType, principalId, version } = item
-                            await reconcileRoleChange(changeset.id, { roleId, principalType, principalId, resolution: choice, version })
+                            await item.settle(choice)
                             changesetEdited()
                           })
                         }

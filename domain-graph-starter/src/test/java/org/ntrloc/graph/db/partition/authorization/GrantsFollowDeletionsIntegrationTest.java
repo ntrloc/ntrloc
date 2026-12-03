@@ -13,6 +13,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,9 +74,22 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(products.productTypeId()).categories(newCategory()).grantTo(principalType, principalId);
     }
 
-    private WebTestClient.ResponseSpec deleteGroup(UUID groupId, boolean force) {
-        return webTestClient.delete().uri("/api/admin/user-groups/" + groupId + (force ? "?force=true" : ""))
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange();
+    // Groups are deleted in live by applying a changeset that deletes them (docs/ntrloc-changesets-plan.md Phase 4): the
+    // changeset's delete answers with its status; a refused one leaves nothing to apply, and the changeset is discarded.
+    @SuppressWarnings("unchecked")
+    private int deleteGroup(UUID groupId, boolean force) {
+        String changeset = "/api/changesets/" + webTestClient.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("name", "Deleting")).exchange().expectStatus().isCreated().expectBody(Map.class).returnResult().getResponseBody().get("id");
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changeset + "/admin/user-groups")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk().expectBodyList(Map.class)
+                .returnResult().getResponseBody();
+        String version = (String) groups.stream().filter(g -> g.get("id").equals(groupId.toString())).findFirst().orElseThrow().get("version");
+        int status = webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(changeset + "/admin/user-groups/" + groupId + "?force=" + force)
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).bodyValue(Map.of("version", version)).exchange()
+                .returnResult(Void.class).getStatus().value();
+        webTestClient.post().uri(changeset + (status == 200 ? "/apply" : "/discard")).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .exchange().expectStatus().isOk();
+        return status;
     }
 
     @Test
@@ -83,7 +98,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         createsProducts("USER_GROUP", group);
         readsItems("USER_GROUP", group);
 
-        deleteGroup(group, false).expectStatus().isNoContent();
+        assertThat(deleteGroup(group, false)).isEqualTo(200);
 
         assertThat(grantRows(group)).isZero();
         assertThat(grants.getPermissions("USER_GROUP", group)).isEmpty();
@@ -95,7 +110,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         UUID child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent).id();
         createsProducts("USER_GROUP", child);
 
-        deleteGroup(parent, false).expectStatus().isEqualTo(409);
+        assertThat(deleteGroup(parent, false)).isEqualTo(409);
 
         assertThat(userGroupStore.findUserGroupById(parent)).isPresent();
         assertThat(grants.getPermissions("USER_GROUP", child)).contains(createProducts());
@@ -109,7 +124,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         createsProducts("USER_GROUP", parent);
         readsItems("USER_GROUP", grandchild);
 
-        deleteGroup(parent, true).expectStatus().isNoContent();
+        assertThat(deleteGroup(parent, true)).isEqualTo(200);
 
         assertThat(userGroupStore.findUserGroupById(child)).isEmpty();
         assertThat(userGroupStore.findUserGroupById(grandchild)).isEmpty();

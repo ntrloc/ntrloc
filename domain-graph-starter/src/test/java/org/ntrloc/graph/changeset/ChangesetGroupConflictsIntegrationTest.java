@@ -89,22 +89,54 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         return UUID.fromString((String) created.get("id"));
     }
 
+    // The group as the changeset has it, with its version (the changes list has it for a group live has deleted).
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> read(UUID group) {
+        for (String list : List.of("/user-groups", "/user-groups/deleted")) {
+            List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) asAdmin(webTestClient.get().uri(changeset() + list))
+                    .exchange().expectStatus().isOk().expectBodyList(Map.class).returnResult().getResponseBody();
+            var found = groups.stream().filter(g -> g.get("id").equals(group.toString())).findFirst();
+            if (found.isPresent()) return found.get();
+        }
+        var change = groupChange(group);
+        return Map.of("version", change == null ? "l0" : change.get("version"), "parentIds", List.of());
+    }
+
+    private String version(UUID group) {
+        return (String) read(group).get("version");
+    }
+
+    // Saves the group's name and parent together, as read, with one of them changed, from the version it was read at.
+    @SuppressWarnings("unchecked")
+    private WebTestClient.ResponseSpec save(UUID group, String name, UUID parent, String version) {
+        Map<String, Object> read = read(group);
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", name != null ? name : read.get("name"));
+        body.put("parentUserGroupId", parent != null ? parent : ((List<String>) read.get("parentIds")).getFirst());
+        body.put("version", version);
+        return asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group).bodyValue(body)).exchange();
+    }
+
     private void rename(UUID group, String name) {
-        asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group).bodyValue(Map.of("name", name))).exchange().expectStatus().isOk();
+        save(group, name, null, version(group)).expectStatus().isOk();
     }
 
     private void move(UUID group, UUID parent) {
-        asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group + "/parent").bodyValue(Map.of("parentUserGroupId", parent)))
-                .exchange().expectStatus().isOk();
+        save(group, null, parent, version(group)).expectStatus().isOk();
     }
 
     private void delete(UUID group) {
-        asAdmin(webTestClient.delete().uri(changeset() + "/user-groups/" + group + "?force=true")).exchange().expectStatus().isNoContent();
+        asAdmin(webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(changeset() + "/user-groups/" + group + "?force=true")
+                .bodyValue(Map.of("version", version(group)))).exchange().expectStatus().isOk();
+    }
+
+    private WebTestClient.ResponseSpec addMember(UUID group, UUID user, String version) {
+        return asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + group + "/members").bodyValue(Map.of("userId", user, "version", version)))
+                .exchange();
     }
 
     private void addMember(UUID group, UUID user) {
-        asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + group + "/members").bodyValue(Map.of("userId", user)))
-                .exchange().expectStatus().isNoContent();
+        addMember(group, user, version(group)).expectStatus().isOk();
     }
 
     @SuppressWarnings("unchecked")
@@ -145,16 +177,18 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
                 .map(n -> (String) ((Map<String, Object>) n.get("latest")).get("elementKey")).toList();
     }
 
+    // Settles one of the group's reasons (`field` null: the group as a whole), with its version.
     private WebTestClient.ResponseSpec reconcile(UUID group, String field, String resolution) {
         Map<String, Object> body = new HashMap<>();
         body.put("groupId", group);
         body.put("field", field);
         body.put("resolution", resolution);
+        body.put("version", version(group));
         return asAdmin(webTestClient.post().uri("/api/changesets/" + changesetId + "/reconcile").bodyValue(body)).exchange();
     }
 
     private void settle(UUID group, String field, String resolution) {
-        reconcile(group, field, resolution).expectStatus().isNoContent();
+        reconcile(group, field, resolution).expectStatus().isOk();
     }
 
     private void apply() {
@@ -187,27 +221,57 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         return new Moves(a, p1, p2, p3);
     }
 
+    // A group reconciles whole (docs/ntrloc-changesets-plan.md Phase 4): live changing it at all since the changeset's
+    // change is one conflict about the group, keep or take live's.
     @Test
-    void bothSidesMovingAGroup_isAConflict_showingBothSidesAndWhereItStarted() {
+    void liveMovingAGroupTheChangesetMoved_isAConflict_aboutTheWholeGroup() {
         var m = bothMoveA();
 
         var reason = onlyReason(m.a());
-        assertThat(reason).containsEntry("kind", "CONFLICT").containsEntry("field", "parent")
-                .containsEntry("choices", List.of("KEEP", "USE_LIVE"));
-        assertThat(side(reason, "changeset")).containsEntry("id", m.p2().toString());
-        assertThat(side(reason, "live")).containsEntry("id", m.p3().toString());
-        assertThat(side(reason, "base")).containsEntry("id", m.p1().toString()).containsEntry("name", live(m.p1()).name());
+        assertThat(reason).containsEntry("kind", "CONFLICT").containsEntry("field", null).containsEntry("choices", List.of("KEEP", "USE_LIVE"));
+        assertThat(side(reason, "live")).containsEntry("id", m.a().toString());
         assertThat(applyRefused()).isEqualTo("1 change needs reconciling with live before the changeset can be applied");
+    }
+
+    // The example behind reconciling whole: the changeset adds Pat to A while live moves A under C, so Pat would get C's
+    // roles through A. Not a clash of fields, but a conflict all the same.
+    @Test
+    void aMemberAddedToAGroupLiveMoved_isAConflict() {
+        UUID a = liveGroup(unique("A"), root);
+        UUID c = liveGroup(unique("C"), root);
+        UUID pat = freshUser();
+        addMember(a, pat);
+
+        userService.setParent(a, c);
+
+        assertThat(onlyReason(a)).containsEntry("kind", "CONFLICT");
+        applyRefused();
+        settle(a, null, "KEEP");
+        apply();
+        assertThat(live(a).parentId()).isEqualTo(c);
+        assertThat(userGroupStore.listUserGroupMembers(a)).extracting(u -> u.id()).contains(pat);
+    }
+
+    // --- Versions: a group, its members included, is one element ---
+
+    @Test
+    void twoChangesToTheSameGroup_fromTheSameVersion_clash_butChangesToDifferentGroupsDont() {
+        UUID a = liveGroup(unique("A"), root);
+        UUID b = liveGroup(unique("B"), root);
+        String version = version(a);
+
+        addMember(a, freshUser(), version).expectStatus().isOk();
+        save(a, null, liveGroup(unique("C"), root), version).expectStatus().isEqualTo(409);
+        rename(b, unique("B2"));
     }
 
     @Test
     void keepingTheChangesetsMove_movesTheGroupFromWhereLiveHasIt() {
         var m = bothMoveA();
 
-        settle(m.a(), "parent", "KEEP");
+        settle(m.a(), null, "KEEP");
 
         assertThat(reasons(m.a())).isEmpty();
-        assertThat(groupChange(m.a())).containsEntry("baseParentId", m.p3().toString());
         apply();
         assertThat(live(m.a()).parentId()).isEqualTo(m.p2());
     }
@@ -216,21 +280,23 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
     void preservingLivesMove_dropsTheChangesets() {
         var m = bothMoveA();
 
-        settle(m.a(), "parent", "USE_LIVE");
+        settle(m.a(), null, "USE_LIVE");
 
         assertThat(groupChange(m.a())).isNull();
         apply();
         assertThat(live(m.a()).parentId()).isEqualTo(m.p3());
     }
 
+    // Changing it again doesn't settle it: live's change hasn't been looked at. Keeping does.
     @Test
-    void movingTheGroupAgainInTheChangeset_settlesTheConflict() {
+    void changingTheGroupAgainInTheChangeset_leavesTheConflict_untilItsKept() {
         var m = bothMoveA();
         UUID p4 = liveGroup(unique("P4"), root);
 
         move(m.a(), p4);
 
-        assertThat(reasons(m.a())).isEmpty();
+        assertThat(onlyReason(m.a())).containsEntry("kind", "CONFLICT");
+        settle(m.a(), null, "KEEP");
         apply();
         assertThat(live(m.a()).parentId()).isEqualTo(p4);
     }
@@ -247,7 +313,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         assertThat(behind).singleElement().satisfies(n -> assertThat(n.get("latest")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("kind", "group.moved").containsEntry("elementKey", key));
 
-        settle(m.a(), "parent", "KEEP");
+        settle(m.a(), null, "KEEP");
 
         assertThat(noticeKeys()).doesNotContain(key);
     }
@@ -265,8 +331,9 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         assertThat(groupChange(a)).isNull();
     }
 
+    // Live changed the group, even if it ended where it started: a conflict, as the group reconciles whole.
     @Test
-    void liveMovingTheGroupAwayAndBack_leavesTheChangesetsMoveToApply() {
+    void liveMovingTheGroupAwayAndBack_isStillAConflict() {
         UUID p1 = liveGroup(unique("P1"), root);
         UUID p2 = liveGroup(unique("P2"), root);
         UUID a = liveGroup(unique("A"), p1);
@@ -275,9 +342,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         userService.setParent(a, liveGroup(unique("P3"), root));
         userService.setParent(a, p1);
 
-        assertThat(reasons(a)).isEmpty();
-        apply();
-        assertThat(live(a).parentId()).isEqualTo(p2);
+        assertThat(onlyReason(a)).containsEntry("kind", "CONFLICT");
     }
 
     // --- No longer valid ---
@@ -391,24 +456,25 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         userService.renameUserGroup(g, livesName);
 
         var reason = onlyReason(g);
-        assertThat(reason).containsEntry("kind", "CONFLICT").containsEntry("field", "name");
-        assertThat(side(reason, "changeset")).containsEntry("name", changeseted);
+        assertThat(reason).containsEntry("kind", "CONFLICT");
         assertThat(side(reason, "live")).containsEntry("name", livesName);
-        assertThat(side(reason, "base")).containsEntry("name", start);
-        settle(g, "name", "KEEP");
+        assertThat(start).isNotEqualTo(livesName);
+        settle(g, null, "KEEP");
         apply();
         assertThat(live(g).name()).isEqualTo(changeseted);
     }
 
     @Test
-    void aGroupWithBothItsNameAndParentInConflict_hasTwoItems_settledEachOnItsOwn() {
+    void aGroupLiveRenamedAndMoved_isOneConflict_andPreservingLiveDropsAllTheChangesetsChanges() {
         var m = bothMoveA();
         rename(m.a(), unique("changeseted"));
+        addMember(m.a(), freshUser());
         userService.renameUserGroup(m.a(), unique("lives"));
 
-        assertThat(reasons(m.a())).extracting(r -> r.get("field")).containsExactlyInAnyOrder("name", "parent");
-        settle(m.a(), "name", "USE_LIVE");
-        assertThat(onlyReason(m.a())).containsEntry("field", "parent");
+        assertThat(onlyReason(m.a())).containsEntry("kind", "CONFLICT");
+        settle(m.a(), null, "USE_LIVE");
+        assertThat(groupChange(m.a())).isNull();
+        assertThat((List<?>) changes().get("memberships")).isEmpty();
     }
 
     // --- A group the changeset deletes ---
@@ -420,9 +486,8 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
 
         userService.renameUserGroup(g, unique("renamed-in-live"));
 
-        assertThat(onlyReason(g)).containsEntry("kind", "CHANGED_IN_LIVE").containsEntry("field", "deleted")
-                .containsEntry("choices", List.of("KEEP", "USE_LIVE"));
-        settle(g, "deleted", "KEEP");
+        assertThat(onlyReason(g)).containsEntry("kind", "CONFLICT").containsEntry("choices", List.of("KEEP", "USE_LIVE"));
+        settle(g, null, "KEEP");
         assertThat(reasons(g)).isEmpty();
         apply();
         assertThat(userGroupStore.findUserGroupById(g)).isEmpty();
@@ -435,8 +500,8 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
 
         userService.addMember(freshUser(), g);
 
-        assertThat(onlyReason(g)).containsEntry("kind", "CHANGED_IN_LIVE");
-        settle(g, "deleted", "USE_LIVE");
+        assertThat(onlyReason(g)).containsEntry("kind", "CONFLICT");
+        settle(g, null, "USE_LIVE");
         assertThat(groupChange(g)).isNull();
         apply();
         assertThat(userGroupStore.findUserGroupById(g)).isPresent();
@@ -492,7 +557,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         assertThat(membershipReasons(g, user)).singleElement().satisfies(r -> assertThat(r).containsEntry("kind", "USER_GONE"));
         applyRefused();
         asAdmin(webTestClient.post().uri("/api/changesets/" + changesetId + "/reconcile")
-                .bodyValue(Map.of("groupId", g, "userId", user, "resolution", "USE_LIVE"))).exchange().expectStatus().isNoContent();
+                .bodyValue(Map.of("groupId", g, "userId", user, "resolution", "USE_LIVE", "version", version(g)))).exchange().expectStatus().isOk();
         apply();
     }
 
@@ -535,7 +600,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
     void aChoiceTheItemDoesntOffer_isRefused() {
         var m = bothMoveA();
 
-        reconcile(m.a(), "parent", "DELETE_SUBGROUPS").expectStatus().isEqualTo(409);
+        reconcile(m.a(), null, "DELETE_SUBGROUPS").expectStatus().isEqualTo(409);
         reconcile(m.a(), "name", "KEEP").expectStatus().isEqualTo(409);
     }
 }

@@ -1,6 +1,7 @@
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import { selectUpward } from '../../../controls/checkbox-tree/checkboxTreeSelection'
 import { useUserGroupsViewModel } from './UserGroupsViewModel'
+import { useChangesetChooser } from '../../../layout/useChangesetChooser'
 import '../AccessPanels.css'
 import './UserGroupsTab.css'
 
@@ -8,10 +9,18 @@ import './UserGroupsTab.css'
 // through another group show ticked but dimmed.
 function UserGroupsTab(props) {
   const vm = useUserGroupsViewModel(props)
+  // Memberships change only in a changeset: while live, a click first asks for one.
+  const chooser = useChangesetChooser('Groups')
   return (
     <user-groups-tab>
       {vm.error && <p className="user-dialog-message user-dialog-error">{vm.error}</p>}
-      <CheckboxTree nodes={vm.groupTree} selectedKeys={vm.directGroupKeys} onChange={vm.setDirectGroups} selection={selectUpward} />
+      {chooser.chooser}
+      <CheckboxTree
+        nodes={vm.groupTree}
+        selectedKeys={vm.directGroupKeys}
+        onChange={(next) => vm.setDirectGroups(next, chooser.inChangesetOr)}
+        selection={selectUpward}
+      />
     </user-groups-tab>
   )
 }

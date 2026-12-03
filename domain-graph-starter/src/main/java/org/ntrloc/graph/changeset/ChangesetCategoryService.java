@@ -1,0 +1,278 @@
+package org.ntrloc.graph.changeset;
+
+import org.ntrloc.graph.changeset.ChangesetService.ChangesetNotFoundException;
+
+import org.ntrloc.graph.changeset.ChangesetCategoryStoreReader.CategoryOverride;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+// Categories in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each one an element, made, changed (name and
+// description; its scope is fixed) or deleted as an override with its live base, against its version (§51); what the
+// changeset changes and what needs reconciling with live; and applying it, through AccessService. Checked against the
+// changeset's own roles and pipelines: a category they name can't be deleted. The only writer of ChangesetCategoryStore.
+@Service
+public class ChangesetCategoryService {
+
+    private static final Set<String> SCOPE_KINDS = Set.of("ITEM_TYPE", "TRAIT", "LINK_PERSPECTIVE");
+    private static final Set<String> CATEGORY_EDITS = Set.of("category.updated", "category.deleted");
+
+    /** How a category the changeset touches stands against live. */
+    public enum ReasonKind {
+        /** Live changed the category since the changeset's change was made: keep the changeset's, or take live's. */
+        CONFLICT,
+        /** Live deleted the category the changeset changes. */
+        CATEGORY_GONE,
+        /** Another category has the name the changeset gives. */
+        NAME_TAKEN,
+        /** The changeset deletes it, but a role or pipeline (as the changeset has them) still names it. */
+        IN_USE
+    }
+
+    /** A category as the changeset has it, with its version (an opaque token). */
+    public record VersionedCategory(CategoryRow category, String version) {}
+
+    /** A category the changeset touches: CREATED, UPDATED or DELETED, with anything to settle. */
+    public record CategoryChange(UUID categoryId, String name, String change, List<OverrideReason> reconcile, String version) {}
+
+    /** One applied change: APPLIED, ALREADY_LIVE, or DROPPED (it was gone). */
+    public record Applied(UUID categoryId, String name, String change, String outcome) {}
+
+    private final ChangesetCategoryStoreWriter store;
+    private final CategoryStoreReader liveCategories;
+    private final AccessService accessService;
+    private final ChangesetRoleService roles;
+    private final ChangesetPipelineService pipelines;
+    private final ChangeLog changeLog;
+    private final ChangesetChangeLog changesetLog;
+    private final ChangesetService changesets;
+
+    public ChangesetCategoryService(ChangesetCategoryStoreWriter store, CategoryStoreReader liveCategories, AccessService accessService,
+                                    ChangesetRoleService roles, ChangesetPipelineService pipelines, ChangeLog changeLog,
+                                    ChangesetChangeLog changesetLog, ChangesetService changesets) {
+        this.store = store;
+        this.liveCategories = liveCategories;
+        this.accessService = accessService;
+        this.roles = roles;
+        this.pipelines = pipelines;
+        this.changeLog = changeLog;
+        this.changesetLog = changesetLog;
+        this.changesets = changesets;
+    }
+
+    public static String key(UUID categoryId) {
+        return "category:" + categoryId;
+    }
+
+    // --- Reading ---
+
+    public ChangesetCategories categories(UUID changesetId) {
+        return ChangesetCategories.of(liveCategories.getAllCategories(), store.categoryOverrides(changesetId));
+    }
+
+    public Optional<VersionedCategory> category(UUID changesetId, UUID categoryId) {
+        return categories(changesetId).find(categoryId).map(c -> new VersionedCategory(c, changesets.versionOf(changesetId, key(categoryId))));
+    }
+
+    /** What role warnings and impact judge by, as the changeset has it: its roles, assignments, categories and pipelines. */
+    public org.ntrloc.graph.db.partition.authorization.RoleWarnings.RoleSet roleSet(UUID changesetId) {
+        ChangesetRoles view = roles.roles(changesetId);
+        Map<UUID, List<org.ntrloc.graph.access.Pipeline>> enabled = new HashMap<>();
+        pipelines.pipelines(changesetId).byItemType().values().stream().filter(ChangesetPipelines.Entry::enabled)
+                .forEach(p -> enabled.put(p.itemTypeId(), List.of(p.pipeline())));
+        return new org.ntrloc.graph.db.partition.authorization.RoleWarnings.RoleSet(view.roles(), view.assignments(),
+                categories(changesetId).categories(), enabled);
+    }
+
+    // --- Changing ---
+
+    /** A new category in the changeset, with an id it keeps when applied. Refused (IllegalArgumentException) if it doesn't fit. */
+    @Transactional
+    public VersionedCategory create(ChangesetScope scope, String name, @Nullable String description, String scopeKind, UUID scopeId) {
+        if (scopeKind == null || !SCOPE_KINDS.contains(scopeKind)) throw new IllegalArgumentException("scopeKind must be one of: " + SCOPE_KINDS);
+        if (scopeId == null) throw new IllegalArgumentException("scopeId is required");
+        CategoryRow created = new CategoryRow(UUID.randomUUID(), requireName(name), description, scopeKind, scopeId);
+        requireNameFree(scope.changesetId(), created);
+        String version = changesets.holdForChange(scope, key(created.id()));
+        store.putCategory(scope.changesetId(), new CategoryOverride(created.id(), true, false, created, changeLog.latestPosition()));
+        changesetLog.append(scope.changesetId(), "category.created", key(created.id()), List.of(created.id(), scopeId), null, Map.of("name", created.name()));
+        return new VersionedCategory(created, version);
+    }
+
+    /** Renames or redescribes a category against the version it was read at. Empty when the changeset has no such category. */
+    @Transactional
+    public Optional<VersionedCategory> save(ChangesetScope scope, UUID categoryId, String name, @Nullable String description, String version) {
+        Optional<CategoryRow> before = categories(scope.changesetId()).find(categoryId);
+        if (before.isEmpty()) return Optional.empty();
+        CategoryRow category = new CategoryRow(categoryId, requireName(name), description, before.get().scopeKind(), before.get().scopeId());
+        requireNameFree(scope.changesetId(), category);
+        String newVersion = changesets.holdForChange(scope, key(categoryId), version);
+        if (!category.equals(before.get())) {
+            Optional<CategoryOverride> existing = override(scope.changesetId(), categoryId);
+            boolean created = existing.map(CategoryOverride::created).orElse(false);
+            long base = existing.map(CategoryOverride::basePosition).orElseGet(changeLog::latestPosition);
+            store.putCategory(scope.changesetId(), new CategoryOverride(categoryId, created, false, category, base));
+            changesetLog.append(scope.changesetId(), "category.updated", key(categoryId), List.of(categoryId),
+                    Map.of("name", before.get().name()), Map.of("name", category.name()));
+        }
+        return Optional.of(new VersionedCategory(category, newVersion));
+    }
+
+    /**
+     * Deletes a category in the changeset against the version it was read at; one it made is simply gone. Refused
+     * (IllegalArgumentException) while a role or pipeline, as the changeset has them, names it. Empty when it has none.
+     */
+    @Transactional
+    public Optional<String> delete(ChangesetScope scope, UUID categoryId, String version) {
+        Optional<CategoryRow> category = categories(scope.changesetId()).find(categoryId);
+        if (category.isEmpty()) return Optional.empty();
+        AccessService.requireUnused(category.get().name(), categoryId, roles.roles(scope.changesetId()).roles(),
+                pipelines.pipelines(scope.changesetId()).pipelines());
+        String newVersion = changesets.holdForChange(scope, key(categoryId), version);
+        Optional<CategoryOverride> existing = override(scope.changesetId(), categoryId);
+        if (existing.map(CategoryOverride::created).orElse(false)) {
+            store.removeCategory(scope.changesetId(), categoryId);
+        } else {
+            long base = existing.map(CategoryOverride::basePosition).orElseGet(changeLog::latestPosition);
+            store.putCategory(scope.changesetId(), new CategoryOverride(categoryId, false, true, null, base));
+        }
+        changesetLog.append(scope.changesetId(), "category.deleted", key(categoryId), List.of(categoryId), Map.of("name", category.get().name()), null);
+        return Optional.of(newVersion);
+    }
+
+    // --- Against live ---
+
+    public List<CategoryChange> changes(UUID changesetId) {
+        ChangesetCategories view = categories(changesetId);
+        List<CategoryChange> changes = new ArrayList<>();
+        for (CategoryOverride o : store.categoryOverrides(changesetId)) {
+            Optional<CategoryRow> live = liveCategories.getAllCategories().stream().filter(c -> c.id().equals(o.categoryId())).findFirst();
+            String name = o.category() != null ? o.category().name() : live.map(CategoryRow::name).orElse("?");
+            String change = o.created() ? "CREATED" : o.deleted() ? "DELETED" : "UPDATED";
+            changes.add(new CategoryChange(o.categoryId(), name, change, reasons(changesetId, o, live, view), changesets.versionOf(changesetId, key(o.categoryId()))));
+        }
+        return changes;
+    }
+
+    public int unreconciled(UUID changesetId) {
+        return changes(changesetId).stream().mapToInt(c -> c.reconcile().size()).sum();
+    }
+
+    /** KEEP: the changeset's change stands, based on live as it is now. USE_LIVE or ABANDON: the change goes. */
+    @Transactional
+    public String reconcile(ChangesetScope scope, UUID categoryId, OverrideResolution resolution, String version) {
+        String newVersion = changesets.holdForChange(scope, key(categoryId), version);
+        CategoryOverride o = override(scope.changesetId(), categoryId).orElseThrow(ChangesetNotFoundException::new);
+        if (resolution == OverrideResolution.KEEP) {
+            boolean liveHasIt = liveCategories.getCategoryNames(Set.of(categoryId)).containsKey(categoryId);
+            if (!liveHasIt && !o.created()) throw new IllegalArgumentException("live deleted the category: abandon the change, or make it again");
+            store.putCategory(scope.changesetId(), new CategoryOverride(categoryId, o.created(), o.deleted(), o.category(), changeLog.latestPosition()));
+        } else {
+            store.removeCategory(scope.changesetId(), categoryId);
+        }
+        changesetLog.append(scope.changesetId(), "category.reconciled", key(categoryId), List.of(categoryId), null, Map.of("resolution", resolution.name()));
+        return newVersion;
+    }
+
+    // --- Applying (parts of ChangesetApplyService.apply's transaction) ---
+
+    /** Changed categories, then new ones (so a new one may take a name a changed one gave up); before roles and pipelines. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Applied> apply(UUID changesetId) {
+        List<Applied> applied = new ArrayList<>();
+        List<CategoryOverride> overrides = store.categoryOverrides(changesetId);
+        for (CategoryOverride o : overrides) {
+            if (!o.created() && !o.deleted()) {
+                boolean did = accessService.updateCategory(o.categoryId(), o.category().name(), o.category().description()).isPresent();
+                applied.add(new Applied(o.categoryId(), o.category().name(), "UPDATED", did ? "APPLIED" : "DROPPED"));
+            }
+        }
+        for (CategoryOverride o : overrides) {
+            if (o.created()) {
+                CategoryRow c = o.category();
+                accessService.createCategory(c.id(), c.name(), c.description(), c.scopeKind(), c.scopeId());
+                applied.add(new Applied(o.categoryId(), c.name(), "CREATED", "APPLIED"));
+            }
+        }
+        return applied;
+    }
+
+    /** Deleted categories, last: after roles and pipelines have let go of them. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Applied> applyDeletes(UUID changesetId) {
+        List<Applied> applied = new ArrayList<>();
+        for (CategoryOverride o : store.categoryOverrides(changesetId)) {
+            if (!o.deleted()) continue;
+            String name = liveCategories.getCategoryNames(Set.of(o.categoryId())).get(o.categoryId());
+            if (name == null) {
+                applied.add(new Applied(o.categoryId(), "?", "DELETED", "ALREADY_LIVE"));
+                continue;
+            }
+            accessService.deleteCategory(o.categoryId());
+            applied.add(new Applied(o.categoryId(), name, "DELETED", "APPLIED"));
+        }
+        return applied;
+    }
+
+    // --- Helpers ---
+
+    private List<OverrideReason> reasons(UUID changesetId, CategoryOverride o, Optional<CategoryRow> live, ChangesetCategories view) {
+        List<OverrideReason> reasons = new ArrayList<>();
+        if (!o.created()) {
+            if (live.isEmpty()) {
+                if (!o.deleted()) reasons.add(OverrideReason.of(ReasonKind.CATEGORY_GONE, "Live has deleted this category.", OverrideResolution.ABANDON));
+                return reasons;
+            }
+            boolean changedInLive = changeLog.entriesFor(key(o.categoryId()), o.basePosition()).stream().anyMatch(e -> CATEGORY_EDITS.contains(e.kind()));
+            if (changedInLive) {
+                reasons.add(OverrideReason.of(ReasonKind.CONFLICT, "Live has changed this category since the changeset's change was made.",
+                        OverrideResolution.KEEP, OverrideResolution.USE_LIVE));
+            }
+        }
+        if (o.category() != null && nameTaken(view, o.category())) {
+            reasons.add(OverrideReason.of(ReasonKind.NAME_TAKEN, "Another category is called \"" + o.category().name() + "\".", OverrideResolution.ABANDON));
+        }
+        if (o.deleted()) {
+            try {
+                AccessService.requireUnused(live.map(CategoryRow::name).orElse("?"), o.categoryId(), roles.roles(changesetId).roles(),
+                        pipelines.pipelines(changesetId).pipelines());
+            } catch (IllegalArgumentException e) {
+                reasons.add(OverrideReason.of(ReasonKind.IN_USE, e.getMessage(), OverrideResolution.ABANDON));
+            }
+        }
+        return reasons;
+    }
+
+    private static String requireName(String name) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("name is required");
+        return name.trim();
+    }
+
+    private void requireNameFree(UUID changesetId, CategoryRow category) {
+        if (nameTaken(categories(changesetId), category)) throw new IllegalArgumentException("Another category is called \"" + category.name() + "\"");
+    }
+
+    private static boolean nameTaken(ChangesetCategories view, CategoryRow category) {
+        Map<String, UUID> byName = new HashMap<>();
+        view.categories().forEach(c -> byName.put(c.name(), c.id()));
+        UUID holder = byName.get(category.name());
+        return holder != null && !holder.equals(category.id());
+    }
+
+    private Optional<CategoryOverride> override(UUID changesetId, UUID categoryId) {
+        return store.categoryOverrides(changesetId).stream().filter(o -> o.categoryId().equals(categoryId)).findFirst();
+    }
+}

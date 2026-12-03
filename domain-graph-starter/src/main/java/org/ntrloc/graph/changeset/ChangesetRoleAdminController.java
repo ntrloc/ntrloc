@@ -42,8 +42,10 @@ public class ChangesetRoleAdminController {
 
     private final ChangesetRoleService roles;
     private final RoleWarnings roleWarnings;
+    private final ChangesetCategoryService categories;
 
-    public ChangesetRoleAdminController(ChangesetRoleService roles, RoleWarnings roleWarnings) {
+    public ChangesetRoleAdminController(ChangesetRoleService roles, RoleWarnings roleWarnings, ChangesetCategoryService categories) {
+        this.categories = categories;
         this.roles = roles;
         this.roleWarnings = roleWarnings;
     }
@@ -87,14 +89,13 @@ public class ChangesetRoleAdminController {
     List<RoleWarnings.Warning> warnings(ChangesetScope scope, @PathVariable UUID roleId) {
         ChangesetRoles view = roles.roles(scope.changesetId());
         Role role = view.find(roleId).orElseThrow(() -> notFound("role"));
-        return roleWarnings.forRole(role, new RoleWarnings.RoleSet(view.roles(), view.assignments()));
+        return roleWarnings.forRole(role, categories.roleSet(scope.changesetId()));
     }
 
     /** As /api/admin/roles/unseen, for the changeset's roles. */
     @GetMapping("/unseen")
     List<RoleWarnings.Unseen> unseen(ChangesetScope scope, @RequestParam UUID itemTypeId) {
-        ChangesetRoles view = roles.roles(scope.changesetId());
-        return roleWarnings.unseen(itemTypeId, new RoleWarnings.RoleSet(view.roles(), view.assignments()));
+        return roleWarnings.unseen(itemTypeId, categories.roleSet(scope.changesetId()));
     }
 
     @ExceptionHandler(InvalidRoleException.class)

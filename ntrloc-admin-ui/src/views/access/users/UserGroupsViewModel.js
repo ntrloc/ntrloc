@@ -11,7 +11,7 @@ const EVERYONE = 'everyone'
 export function useUserGroupsViewModel({ detail, allGroups, reload }) {
   const { user, groups } = detail
   const { changeset, reloadChanges } = useWorkspace()
-  const draftId = changeset?.id ?? null
+  const changesetId = changeset?.id ?? null
   const [error, setError] = useState(null)
 
   const directGroupIds = groups.map((g) => g.id)
@@ -30,12 +30,16 @@ export function useUserGroupsViewModel({ detail, allGroups, reload }) {
     }
   }
 
-  // A click changes one membership; find which and make that call.
-  function setDirectGroups(next) {
+  // A click changes one membership, against that group's version; find which and make that call. Only in a changeset
+  // (`inChangesetOr` asks for one while live).
+  function setDirectGroups(next, inChangesetOr) {
     const joined = [...next].find((id) => !directGroupKeys.has(id))
     const left = directGroupIds.find((id) => !next.has(id))
-    if (joined) void run(() => addUserToGroup(draftId, user.id, joined))
-    else if (left) void run(() => removeUserFromGroup(draftId, user.id, left))
+    const group = (id) => allGroups.find((g) => g.id === id)
+    inChangesetOr(() => {
+      if (joined) void run(() => addUserToGroup(changesetId, user.id, group(joined)))
+      else if (left) void run(() => removeUserFromGroup(changesetId, user.id, group(left)))
+    })
   }
 
   return { groupTree, directGroupKeys, setDirectGroups, error }

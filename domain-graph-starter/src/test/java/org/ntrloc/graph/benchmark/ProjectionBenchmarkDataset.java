@@ -144,13 +144,16 @@ final class ProjectionBenchmarkDataset {
     }
 
     private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId, String prefix) {
+        // Categories change through a changeset (docs/ntrloc-changesets-plan.md Phase 3): made in one, applied at once.
         Map<String, UUID> categories = new LinkedHashMap<>();
+        String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + prefix)).get("id").asString();
         for (String region : REGIONS) {
-            JsonNode category = http.post(adminToken, "/api/admin/categories", Map.of(
+            JsonNode category = http.post(adminToken, "/api/changesets/" + changesetId + "/categories", Map.of(
                     "name", prefix + " " + region, "description", "Benchmark region category",
                     "scopeKind", "ITEM_TYPE", "scopeId", scopeItemTypeId));
             categories.put(region, UUID.fromString(category.get("id").asString()));
         }
+        http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
         return categories;
     }
 
@@ -180,12 +183,16 @@ final class ProjectionBenchmarkDataset {
         routes.add(new Route(previous, List.of(end.id())));
         var pipeline = new Pipeline(UUID.randomUUID(), conditions, adds, start, end, routes);
 
-        JsonNode existing = http.get(adminToken, "/api/admin/category-decision-pipelines/by-item-type/" + itemTypeId);
+        // Saved whole in a changeset, with the version it was read at, and applied.
+        String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench pipeline")).get("id").asString();
+        String uri = "/api/changesets/" + changesetId + "/pipelines/by-item-type/" + itemTypeId;
         Map<String, Object> update = new HashMap<>();
         update.put("pipeline", pipeline);
         update.put("enabled", true);
         update.put("layout", null);
-        http.put(adminToken, "/api/admin/category-decision-pipelines/" + existing.get("id").asString(), update);
+        update.put("version", http.get(adminToken, uri).get("version").asString());
+        http.put(adminToken, uri, update);
+        http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
     }
 
     // A non-admin who can read North items, their properties and their links -- and nothing else: one viewer
@@ -200,12 +207,17 @@ final class ProjectionBenchmarkDataset {
         if (everyone == null) {
             throw new IllegalStateException("No 'everyone' group");
         }
-        String groupId = http.post(adminToken, "/api/admin/user-groups",
-                Map.of("name", "bench-readers", "parentUserGroupId", everyone.get("id").asString())).get("id").asString();
         String userId = http.post(adminToken, "/api/admin/users", Map.of(
                 "displayName", "Bench Reader", "email", "bench-reader@example.com",
                 "password", "bench-" + UUID.randomUUID(), "role", "USER")).get("id").asString();
-        http.post(adminToken, "/api/admin/user-groups/" + groupId + "/members", Map.of("userId", userId));
+        // Groups change through a changeset (docs/ntrloc-changesets-plan.md Phase 4): made with its member, applied.
+        String changeset = "/api/changesets/" + http.post(adminToken, "/api/changesets", Map.of("name", "Bench readers")).get("id").asString();
+        JsonNode group = http.post(adminToken, changeset + "/admin/user-groups",
+                Map.of("name", "bench-readers", "parentUserGroupId", everyone.get("id").asString()));
+        String groupId = group.get("id").asString();
+        http.post(adminToken, changeset + "/admin/user-groups/" + groupId + "/members",
+                Map.of("userId", userId, "version", group.get("version").asString()));
+        http.post(adminToken, changeset + "/apply", Map.of());
 
         List<Map<String, Object>> assetProperties = properties(schema, ASSET);
         viewerRole(schema, ASSET, visibleAssetCategoryId, assetProperties, null, groupId);

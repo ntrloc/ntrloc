@@ -15,8 +15,9 @@ function navItemClassName({ isActive }) {
 function Sidebar({ extensions = [] }) {
   const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive } =
     useSidebarViewModel()
-  // Phase 1 drafts grants only, and they're all under Access.
-  const { changesMark } = useWorkspace()
+  // What the tab's changeset changes, by where it's shown: Access (groups, memberships, roles), Schema (categories,
+  // pipelines).
+  const { changesMark, schemaMark } = useWorkspace()
 
   return (
     <CollapsiblePanel
@@ -87,6 +88,7 @@ function Sidebar({ extensions = [] }) {
             <rect x="14" y="14" width="7" height="7" />
           </svg>
           <span className="sidebar-nav-label">Schema</span>
+          {schemaMark && <ModifiedDot kind={schemaMark} />}
         </NavLink>
         <NavLink to="/access" aria-label="Access" className={navItemClassName}>
           <svg

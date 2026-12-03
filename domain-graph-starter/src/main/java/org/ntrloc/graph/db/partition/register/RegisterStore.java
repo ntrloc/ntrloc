@@ -780,6 +780,20 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     @Override
+    public List<UUID> itemIdsOfType(UUID itemTypeId, int limit) {
+        return jdbcClient.sql("""
+                SELECT item_id FROM register_item WHERE item_type_id = :itemTypeId AND state = 'COMMITTED' ORDER BY item_id LIMIT :limit
+                """)
+                .param("itemTypeId", itemTypeId).param("limit", limit).query(UUID.class).list();
+    }
+
+    @Override
+    public long countItemsOfType(UUID itemTypeId) {
+        return jdbcClient.sql("SELECT count(*) FROM register_item WHERE item_type_id = :itemTypeId AND state = 'COMMITTED'")
+                .param("itemTypeId", itemTypeId).query(Long.class).single();
+    }
+
+    @Override
     public Optional<UUID> findItemTypeId(UUID itemId) {
         return jdbcClient.sql("SELECT item_type_id FROM register_item WHERE item_id = :itemId AND state = 'COMMITTED'")
                 .param(PARAM_ITEM_ID, itemId)

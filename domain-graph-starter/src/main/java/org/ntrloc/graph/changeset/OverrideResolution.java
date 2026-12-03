@@ -1,0 +1,7 @@
+package org.ntrloc.graph.changeset;
+
+/**
+ * Settling an override (a role, category or pipeline the changeset changes) against live: KEEP the changeset's change,
+ * rebased on live now; USE_LIVE, dropping it for live's; or ABANDON it.
+ */
+public enum OverrideResolution { KEEP, USE_LIVE, ABANDON }

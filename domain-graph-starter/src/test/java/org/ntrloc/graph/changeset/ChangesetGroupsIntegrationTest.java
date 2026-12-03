@@ -102,24 +102,55 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         return UUID.fromString((String) created.get("id"));
     }
 
+    // The group as the changeset has it (or, deleted there, as live has it), with its version: what a change sends back.
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> read(UUID group) {
+        for (String list : List.of("/user-groups", "/user-groups/deleted")) {
+            List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) asAdmin(webTestClient.get().uri(changeset() + list))
+                    .exchange().expectStatus().isOk().expectBodyList(Map.class).returnResult().getResponseBody();
+            var found = groups.stream().filter(g -> g.get("id").equals(group.toString())).findFirst();
+            if (found.isPresent()) return found.get();
+        }
+        return Map.of("version", "l0", "parentIds", List.of());
+    }
+
+    private String version(UUID group) {
+        return (String) read(group).get("version");
+    }
+
+    // Saves the group's name and parent together, as read, with one of them changed.
+    @SuppressWarnings("unchecked")
+    private WebTestClient.ResponseSpec save(UUID group, String name, UUID parent) {
+        Map<String, Object> read = read(group);
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("name", name != null ? name : read.get("name"));
+        List<String> parents = (List<String>) read.get("parentIds");
+        body.put("parentUserGroupId", parent != null ? parent : parents.isEmpty() ? null : parents.getFirst());
+        body.put("version", read.get("version"));
+        return asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group).bodyValue(body)).exchange();
+    }
+
     private WebTestClient.ResponseSpec rename(UUID group, String name) {
-        return asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group).bodyValue(Map.of("name", name))).exchange();
+        return save(group, name, null);
     }
 
     private WebTestClient.ResponseSpec move(UUID group, UUID parent) {
-        return asAdmin(webTestClient.put().uri(changeset() + "/user-groups/" + group + "/parent").bodyValue(Map.of("parentUserGroupId", parent))).exchange();
+        return save(group, null, parent);
     }
 
     private WebTestClient.ResponseSpec delete(UUID group, boolean force) {
-        return asAdmin(webTestClient.delete().uri(changeset() + "/user-groups/" + group + "?force=" + force)).exchange();
+        return asAdmin(webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(changeset() + "/user-groups/" + group + "?force=" + force)
+                .bodyValue(Map.of("version", version(group)))).exchange();
     }
 
     private WebTestClient.ResponseSpec addMember(UUID group, UUID user) {
-        return asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + group + "/members").bodyValue(Map.of("userId", user))).exchange();
+        return asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + group + "/members")
+                .bodyValue(Map.of("userId", user, "version", version(group)))).exchange();
     }
 
     private WebTestClient.ResponseSpec removeMember(UUID group, UUID user) {
-        return asAdmin(webTestClient.delete().uri(changeset() + "/user-groups/" + group + "/members/" + user)).exchange();
+        return asAdmin(webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(changeset() + "/user-groups/" + group + "/members/" + user)
+                .bodyValue(Map.of("version", version(group)))).exchange();
     }
 
     @SuppressWarnings("unchecked")
@@ -193,7 +224,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
     void aMemberGivenToAChangesetGroup_goesWithItToLive() {
         UUID id = createInChangeset(unique("granted"), root);
         var user = freshUser();
-        addMember(id, user.id()).expectStatus().isNoContent();
+        addMember(id, user.id()).expectStatus().isOk();
 
         apply();
 
@@ -224,6 +255,14 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // --- Renaming and moving ---
+
+    @Test
+    void aGroupNeedsAName_inTheChangesetAsInLive() {
+        UUID g = liveGroup(unique("named"), root);
+        rename(g, " ").expectStatus().isBadRequest();
+        asAdmin(webTestClient.post().uri(changeset() + "/user-groups").bodyValue(Map.of("name", " ", "parentUserGroupId", root)))
+                .exchange().expectStatus().isBadRequest();
+    }
 
     @Test
     void aRenameInTheChangeset_leavesLiveAlone_andSettingItBack_isNoChange() {
@@ -296,7 +335,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID id = liveGroup(unique("doomed"), root);
         roles.typeVisibleTo(fixture.productTypeId(), "USER_GROUP", id);
 
-        delete(id, false).expectStatus().isNoContent();
+        delete(id, false).expectStatus().isOk();
         assertThat(changesetGroupsByName().values()).noneMatch(g -> g.get("id").equals(id.toString()));
         assertThat(userGroupStore.findUserGroupById(id)).isPresent();
 
@@ -312,7 +351,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID parent = liveGroup(unique("deleted-parent"), root);
         UUID child = liveGroup(unique("deleted-child"), parent);
         userService.addMember(freshUser().id(), child);
-        delete(parent, true).expectStatus().isNoContent();
+        delete(parent, true).expectStatus().isOk();
 
         List<Map<String, Object>> deleted = (List<Map<String, Object>>) (List<?>) asAdmin(webTestClient.get().uri(changeset() + "/user-groups/deleted"))
                 .exchange().expectStatus().isOk().expectBodyList(Map.class).returnResult().getResponseBody();
@@ -328,7 +367,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID child = liveGroup(unique("child"), parent);
 
         delete(parent, false).expectStatus().isEqualTo(409);
-        delete(parent, true).expectStatus().isNoContent();
+        delete(parent, true).expectStatus().isOk();
 
         apply();
 
@@ -346,9 +385,9 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID id = liveGroup(unique("restored"), root);
         String renamed = unique("restored-renamed");
         rename(id, renamed).expectStatus().isOk();
-        delete(id, false).expectStatus().isNoContent();
+        delete(id, false).expectStatus().isOk();
 
-        asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + id + "/restore")).exchange().expectStatus().isOk();
+        asAdmin(webTestClient.post().uri(changeset() + "/user-groups/" + id + "/restore").bodyValue(Map.of("version", version(id)))).exchange().expectStatus().isOk();
 
         assertThat(changesetGroupsByName()).containsKey(renamed);
     }
@@ -356,9 +395,9 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aChangesetGroupDeletedAgain_leavesNothingBehind() {
         UUID id = createInChangeset(unique("fleeting"), root);
-        addMember(id, freshUser().id()).expectStatus().isNoContent();
+        addMember(id, freshUser().id()).expectStatus().isOk();
 
-        delete(id, false).expectStatus().isNoContent();
+        delete(id, false).expectStatus().isOk();
 
         assertThat(groupChanges()).isEmpty();
         assertThat(((List<?>) changes().get("memberships"))).isEmpty();
@@ -372,7 +411,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
     void aLiveChange_showsInTheChangeset_alongsideTheChangesetsOwn() {
         UUID group = liveGroup(unique("floating"), root);
         var changeseted = freshUser();
-        addMember(group, changeseted.id()).expectStatus().isNoContent();
+        addMember(group, changeseted.id()).expectStatus().isOk();
         assertThat(changesetMemberEmails(group)).containsExactly(changeseted.email());
 
         var joinedInLive = freshUser();
@@ -393,8 +432,8 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         var leaving = freshUser();
         userService.addMember(leaving.id(), group);
 
-        addMember(group, joining.id()).expectStatus().isNoContent();
-        removeMember(group, leaving.id()).expectStatus().isNoContent();
+        addMember(group, joining.id()).expectStatus().isOk();
+        removeMember(group, leaving.id()).expectStatus().isOk();
 
         assertThat(changesetMemberEmails(group)).containsExactly(joining.email());
         assertThat(userGroupStore.listUserGroupMembers(group)).extracting(UserStore.UserRow::id).containsExactly(leaving.id());
@@ -409,7 +448,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
     void aUsersGroupsInTheChangeset_includeTheChangesetsMemberships() {
         UUID group = liveGroup(unique("joined"), root);
         var user = freshUser();
-        addMember(group, user.id()).expectStatus().isNoContent();
+        addMember(group, user.id()).expectStatus().isOk();
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) asAdmin(webTestClient.get().uri(changeset() + "/users/" + user.id() + "/user-groups"))
@@ -427,7 +466,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         asAdmin(webTestClient.post().uri("/api/sandbox/" + sandboxId + "/participants").bodyValue(Map.of("userId", user.id())))
                 .exchange().expectStatus().isNoContent();
 
-        addMember(readers, user.id()).expectStatus().isNoContent();
+        addMember(readers, user.id()).expectStatus().isOk();
 
         assertThat(schemaItemTypes("/api/sandbox/" + sandboxId, user.email())).contains(PRODUCT);
         assertThat(schemaItemTypes("/api", user.email())).doesNotContain(PRODUCT);
@@ -448,8 +487,8 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID changeseted = createInChangeset(unique("logged-changeset"), root);
         rename(live, unique("logged-renamed")).expectStatus().isOk();
         move(live, changeseted).expectStatus().isOk();
-        addMember(changeseted, freshUser().id()).expectStatus().isNoContent();
-        delete(live, false).expectStatus().isNoContent();
+        addMember(changeseted, freshUser().id()).expectStatus().isOk();
+        delete(live, false).expectStatus().isOk();
 
         assertThat(changesetLogKinds()).containsSubsequence("group.created", "group.renamed", "group.moved", "membership.added", "group.deleted");
     }

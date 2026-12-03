@@ -26,7 +26,10 @@ public class GroupReconciler {
     private static final String FIELD_PARENT = "parent";
 
     public enum Kind {
-        /** Both sides changed the field from the same start, to different values. */
+        /**
+         * Live changed the group (renamed, moved, a member added or removed) since the changeset's change to it was made:
+         * keep the changeset's, or take live's (docs/ntrloc-changesets-plan.md Phase 4: a group reconciles whole).
+         */
         CONFLICT,
         /** Live deleted the group the change is about. */
         GROUP_GONE,
@@ -38,8 +41,6 @@ public class GroupReconciler {
         CYCLE,
         /** Another group has the name the changeset gives. */
         NAME_TAKEN,
-        /** Live renamed, moved or changed the members of a group the changeset deletes. */
-        CHANGED_IN_LIVE,
         /** Live put new subgroups under a group the changeset deletes. */
         NEW_SUBGROUPS
     }
@@ -84,18 +85,45 @@ public class GroupReconciler {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Everything in the changeset's group and membership changes that needs reconciling; `since`: the changeset's start. */
-    List<Found> check(ChangesetGroups changeset, List<ChangesetGroupChange> changes, List<ChangesetMembershipChange> memberships, long since) {
+    /**
+     * Everything in the changeset's group and membership changes that needs reconciling. `bases`: for each live group it
+     * touches, the live changelog's position its changes were made against; `since`: the changeset's start, for a group
+     * touched before bases were kept.
+     */
+    List<Found> check(ChangesetGroups changeset, List<ChangesetGroupChange> changes, List<ChangesetMembershipChange> memberships,
+                      Map<UUID, Long> bases, long since) {
         Map<UUID, UserGroupRow> live = liveGroups.listUserGroups().stream().collect(Collectors.toMap(UserGroupRow::id, Function.identity()));
         Names names = new Names(live, changeset);
         List<Found> found = new ArrayList<>();
+        // The live groups the changeset still changes something about: one live has since caught up with entirely
+        // (renamed or moved it the same way, made the same member changes) is no longer in question.
+        java.util.Set<UUID> touched = new java.util.LinkedHashSet<>();
         for (var c : changes) {
             if (c.created()) checkCreated(c, changeset, names, found);
-            else if (c.deleted()) checkDeleted(c, changeset, live, since, found);
-            else checkChanged(c, changeset, live.get(c.groupId()), names, found);
+            else {
+                if (stillDiffers(c, live.get(c.groupId()))) touched.add(c.groupId());
+                if (c.deleted()) checkDeleted(c, changeset, live, found);
+                else checkChanged(c, changeset, live.get(c.groupId()), names, found);
+            }
+        }
+        java.util.Set<List<UUID>> liveMembers = liveGroups.listMemberships().stream().map(m -> List.of(m.userId(), m.groupId()))
+                .collect(Collectors.toSet());
+        memberships.stream().filter(m -> !changeset.creates(m.groupId()))
+                .filter(m -> m.member() != liveMembers.contains(List.of(m.userId(), m.groupId())))
+                .forEach(m -> touched.add(m.groupId()));
+        for (UUID g : touched) {
+            if (live.containsKey(g) && touches(g, bases.getOrDefault(g, since)) > 0) {
+                found.add(new Found(g, null, reason(Kind.CONFLICT, null, null, side(live.get(g)), null, KEEP_OR_LIVE),
+                        key -> key.equals(GROUP_KEY_PREFIX + g) || key.startsWith("membership:" + g + ":")));
+            }
         }
         checkMemberships(memberships, changeset, live, found);
         return found;
+    }
+
+    private static boolean stillDiffers(ChangesetGroupChange c, UserGroupRow live) {
+        if (live == null || c.deleted()) return true;
+        return (c.name() != null && !c.name().equals(live.name())) || (c.parentId() != null && !c.parentId().equals(live.parentId()));
     }
 
     private void checkCreated(ChangesetGroupChange c, ChangesetGroups changeset, Names names, List<Found> found) {
@@ -107,13 +135,9 @@ public class GroupReconciler {
                 found.add(new Found(g, null, reason(Kind.NAME_TAKEN, "created", new Side(null, c.name()), side(other), null, ABANDON_ONLY), group(other.id()))));
     }
 
-    private void checkDeleted(ChangesetGroupChange c, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, long since, List<Found> found) {
+    private void checkDeleted(ChangesetGroupChange c, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, List<Found> found) {
         UUID g = c.groupId();
         if (!live.containsKey(g)) return;
-        if (touches(g, since) > c.deletedTouches()) {
-            found.add(new Found(g, null, reason(Kind.CHANGED_IN_LIVE, "deleted", null, side(live.get(g)), null, KEEP_OR_LIVE),
-                    key -> key.equals(GROUP_KEY_PREFIX + g) || key.startsWith("membership:" + g + ":")));
-        }
         List<UserGroupRow> subgroups = changeset.groups().stream().filter(sub -> g.equals(sub.parentId())).toList();
         if (!subgroups.isEmpty()) {
             Set<String> keys = subgroups.stream().map(sub -> GROUP_KEY_PREFIX + sub.id()).collect(Collectors.toSet());
@@ -129,13 +153,8 @@ public class GroupReconciler {
             return;
         }
         if (c.name() != null && !c.name().equals(live.name())) {
-            if (!live.name().equals(c.baseName())) {
-                found.add(new Found(g, null, reason(Kind.CONFLICT, "name", new Side(null, c.name()), new Side(null, live.name()),
-                        new Side(null, c.baseName()), KEEP_OR_LIVE), group(g)));
-            } else {
-                nameTaken(g, c.name(), changeset).ifPresent(other ->
-                        found.add(new Found(g, null, reason(Kind.NAME_TAKEN, "name", new Side(null, c.name()), side(other), null, ABANDON_ONLY), group(other.id()))));
-            }
+            nameTaken(g, c.name(), changeset).ifPresent(other ->
+                    found.add(new Found(g, null, reason(Kind.NAME_TAKEN, "name", new Side(null, c.name()), side(other), null, ABANDON_ONLY), group(other.id()))));
         }
         if (c.parentId() != null && !c.parentId().equals(live.parentId())) {
             if (changeset.find(c.parentId()).isEmpty()) {
@@ -144,9 +163,6 @@ public class GroupReconciler {
             } else if (changeset.ancestorsOf(g).contains(g)) {
                 Set<String> keys = changeset.ancestorsOf(g).stream().map(id -> GROUP_KEY_PREFIX + id).collect(Collectors.toSet());
                 found.add(new Found(g, null, reason(Kind.CYCLE, FIELD_PARENT, names.of(c.parentId()), names.of(live.parentId()), null, ABANDON_ONLY), keys::contains));
-            } else if (!live.parentId().equals(c.baseParentId())) {
-                found.add(new Found(g, null, reason(Kind.CONFLICT, FIELD_PARENT, names.of(c.parentId()), names.of(live.parentId()),
-                        names.of(c.baseParentId()), KEEP_OR_LIVE), group(g)));
             }
         }
     }

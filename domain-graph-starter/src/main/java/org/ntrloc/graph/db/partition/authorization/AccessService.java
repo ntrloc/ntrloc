@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import java.util.UUID;
 
 // Grants and categories (docs/ntrloc-drafts-plan.md step 1.2): their only writer, and where a user's
@@ -35,9 +36,12 @@ public class AccessService {
     private final CategoryStoreWriter categoryWriter;
     private final RoleStoreReader roleReader;
     private final ChangeLog changeLog;
+    private final org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelines;
 
     public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, CategoryStoreReader categoryReader,
-                         CategoryStoreWriter categoryWriter, RoleStoreReader roleReader, ChangeLog changeLog) {
+                         CategoryStoreWriter categoryWriter, RoleStoreReader roleReader, ChangeLog changeLog,
+                         org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelines) {
+        this.pipelines = pipelines;
         this.grantReader = grantReader;
         this.roleReader = roleReader;
         this.grantWriter = grantWriter;
@@ -58,14 +62,29 @@ public class AccessService {
 
     // --- Categories ---
 
+    // Categories change in live only by applying a changeset (docs/ntrloc-changesets-plan.md Phase 3), and set-up.
+    // Each change is one changelog entry (category:<id>), which open changesets reconcile against.
+
     @Transactional
     public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
-        return categoryWriter.createCategory(name, description, scopeKind, scopeId);
+        return createCategory(null, name, description, scopeKind, scopeId);
+    }
+
+    /** A new category, keeping the id given (a changeset's) or with a new one when null. */
+    @Transactional
+    public CategoryRow createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
+        CategoryRow created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
+        changeLog.append("category.created", "category:" + created.id(), List.of(created.id(), scopeId), null, Map.of("name", name));
+        return created;
     }
 
     @Transactional
     public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
-        return categoryWriter.updateCategory(id, name, description);
+        String before = categoryReader.getCategoryNames(Set.of(id)).get(id);
+        Optional<CategoryRow> updated = categoryWriter.updateCategory(id, name, description);
+        updated.ifPresent(c -> changeLog.append("category.updated", "category:" + id, List.of(id, c.scopeId()),
+                before == null ? null : Map.of("name", before), Map.of("name", name)));
+        return updated;
     }
 
     /**
@@ -93,21 +112,32 @@ public class AccessService {
         grantWriter.deleteGrantsForPrincipals(principalType, principalIds);
     }
 
-    // Refused while a role names the category (as its own, or a link list's far category): only roles give
-    // grants, so a category no role names has none to take with it. One changelog entry.
+    // Refused while a role names the category (as its own, or a link list's far category) or a pipeline does: only
+    // roles give grants, so a category no role names has none to take with it. One changelog entry.
     @Transactional
     public void deleteCategory(UUID id) {
-        List<String> users = roleReader.getAllRoles().stream()
-                .filter(r -> r.categoryIds().contains(id) || r.links().stream().anyMatch(l -> l.farCategoryIds().contains(id)))
-                .map(r -> "'" + r.name() + "'").toList();
         String name = categoryReader.getCategoryNames(Set.of(id)).get(id);
-        if (!users.isEmpty()) {
-            throw new IllegalArgumentException("Category '" + name + "' is used by " + (users.size() == 1 ? "role " : "roles ")
-                    + String.join(", ", users) + "; take it out of them first");
-        }
+        requireUnused(name, id, roleReader.getAllRoles(), pipelines.getAllPipelines().stream().map(p -> p.pipeline()).toList());
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("name", name);
         categoryWriter.deleteCategory(id);
         changeLog.append("category.deleted", "category:" + id, List.of(id), before, null);
+    }
+
+    /**
+     * Refuses (IllegalArgumentException) while any of these roles or pipelines names the category: a role as its own
+     * or a link list's far category, a pipeline in a block. Shared with changesets, which pass theirs.
+     */
+    public static void requireUnused(String name, UUID categoryId, Collection<Role> roles, Collection<org.ntrloc.graph.access.Pipeline> pipelines) {
+        List<String> users = roles.stream()
+                .filter(r -> r.categoryIds().contains(categoryId) || r.links().stream().anyMatch(l -> l.farCategoryIds().contains(categoryId)))
+                .map(r -> "'" + r.name() + "'").toList();
+        if (!users.isEmpty()) {
+            throw new IllegalArgumentException("Category '" + name + "' is used by " + (users.size() == 1 ? "role " : "roles ")
+                    + String.join(", ", users) + "; take it out of them first");
+        }
+        if (pipelines.stream().anyMatch(p -> p.categoryIds().contains(categoryId))) {
+            throw new IllegalArgumentException("Category '" + name + "' is used by its item type's category pipeline; take it out of the pipeline first");
+        }
     }
 }

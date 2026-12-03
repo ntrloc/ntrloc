@@ -77,13 +77,14 @@ export async function fetchChangesetChanges(changesetId) {
 // Settles one item on a group change (docs/ntrloc-system-model-notes.md §13.4.1): `field` is the
 // reason's (name, parent, created, deleted, or null for the change as a whole); `resolution` one of its
 // choices (KEEP, USE_LIVE, ABANDON, DELETE_SUBGROUPS).
-export async function reconcileGroupChange(changesetId, groupId, field, resolution) {
-  await postReconcile(changesetId, { groupId, field, resolution })
+// `field` null: the group as a whole. `version`: the group's, as read (from the change).
+export async function reconcileGroupChange(changesetId, groupId, field, resolution, version) {
+  await postReconcile(changesetId, { groupId, field, resolution, version })
 }
 
 // Settles a membership change live has orphaned: USE_LIVE drops it.
-export async function reconcileMembershipChange(changesetId, groupId, userId, resolution) {
-  await postReconcile(changesetId, { groupId, userId, resolution })
+export async function reconcileMembershipChange(changesetId, groupId, userId, resolution, version) {
+  await postReconcile(changesetId, { groupId, userId, resolution, version })
 }
 
 async function postReconcile(changesetId, body) {
@@ -116,6 +117,19 @@ export async function reconcileRoleChange(changesetId, body) {
   })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to settle the change (${res.status})`))
   return (await res.json()).version
+}
+
+// Settles a category change ({ categoryId }) or a pipeline change ({ itemTypeId }) against live (admins only):
+// resolution KEEP | USE_LIVE | ABANDON, with the version it was read at. Returns { version }.
+export async function reconcileOverride(changesetId, body) {
+  const res = await fetch(changesetAddress(changesetId, 'reconcile-override'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to reconcile (${res.status})`))
+  return res.json()
 }
 
 export async function acknowledgeLiveChange(changesetId, elementKey, seq) {

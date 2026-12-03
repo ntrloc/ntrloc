@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
-import { addUserToGroup, removeUserFromGroup, renameGroup, setGroupParent } from '../AccessDelegate'
+import { addUserToGroup, removeUserFromGroup, saveGroup } from '../AccessDelegate'
 import { groupHierarchy } from '../permissions/grantModel'
 
 const EVERYONE = 'everyone'
 
-// The group Info / Members tab's state and edits: its name and parent (edited together, with Save),
-// and its members. In a changeset, the edits are the draft's.
+// The group Info / Members tab's state and edits: its name and parent (edited together, with Save), and its members.
+// Each change goes into the tab's changeset, against the group's version (docs/ntrloc-changesets-plan.md Phase 4).
 export function useGroupOverviewViewModel({ detail, allGroups, users, reload, onGroupsChanged }) {
   const { group, members } = detail
   const isEveryone = group.name === EVERYONE
   const { changeset, reloadChanges } = useWorkspace()
-  const draftId = changeset?.id ?? null
+  const changesetId = changeset?.id ?? null
   const parentId = group.parentIds[0] ?? null
 
   const [form, setForm] = useState(null)
@@ -42,8 +42,7 @@ export function useGroupOverviewViewModel({ detail, allGroups, users, reload, on
     const name = form.name.trim()
     const saved = await run(
       async () => {
-        if (name !== group.name) await renameGroup(draftId, group.id, name)
-        if (form.parentId !== parentId) await setGroupParent(draftId, group.id, form.parentId)
+        if (name !== group.name || form.parentId !== parentId) await saveGroup(changesetId, group, { name, parentId: form.parentId })
       },
       { groupsChanged: true },
     )
@@ -74,7 +73,7 @@ export function useGroupOverviewViewModel({ detail, allGroups, users, reload, on
     save,
     error,
     joinableUsers: users.filter((u) => !memberIds.has(u.id)),
-    addMember: (userId) => run(() => addUserToGroup(draftId, userId, group.id)),
-    removeMember: (userId) => run(() => removeUserFromGroup(draftId, userId, group.id)),
+    addMember: (userId) => run(() => addUserToGroup(changesetId, userId, group)),
+    removeMember: (userId) => run(() => removeUserFromGroup(changesetId, userId, group)),
   }
 }

@@ -64,9 +64,12 @@ public class RoleWarnings {
     private final CategoryStoreReader categoryReader;
     private final CategoryPathFinder pathFinder;
     private final ControlledListService controlledLists;
+    private final org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelineReader;
 
     public RoleWarnings(RoleStoreReader roleReader, UserStore userStore, UserGroupStore userGroupStore, SchemaService schemaService,
-                        CategoryStoreReader categoryReader, CategoryPathFinder pathFinder, ControlledListService controlledLists) {
+                        CategoryStoreReader categoryReader, CategoryPathFinder pathFinder, ControlledListService controlledLists,
+                        org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelineReader) {
+        this.pipelineReader = pipelineReader;
         this.roleReader = roleReader;
         this.userStore = userStore;
         this.userGroupStore = userGroupStore;
@@ -76,8 +79,17 @@ public class RoleWarnings {
         this.controlledLists = controlledLists;
     }
 
-    /** The roles and assignments to judge by: live's, or a changeset's. */
-    public record RoleSet(List<Role> roles, List<Role.Assignment> assignments) {}
+    /**
+     * What to judge by: live's, or a changeset's. The roles and who holds them; the categories there are; and, by item
+     * type, the pipelines that decide an item's categories (the enabled ones).
+     */
+    public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRow> categories,
+                          Map<UUID, List<org.ntrloc.graph.access.Pipeline>> pipelines) {
+
+        public List<org.ntrloc.graph.access.Pipeline> pipelinesFor(UUID itemTypeId) {
+            return pipelines.getOrDefault(itemTypeId, List.of());
+        }
+    }
 
     public List<Warning> forRole(Role role) {
         return forRole(role, live());
@@ -97,7 +109,7 @@ public class RoleWarnings {
             for (UserRow person : people) {
                 if (person.isAdmin()) continue;
                 Sight sight = holdings.sightOf(person.id(), userGroupStore.getUserGroupIdsForUser(person.id()));
-                for (String message : gaps(role, type, schema, sight)) {
+                for (String message : gaps(role, type, schema, sight, roleSet)) {
                     affectedByMessage.computeIfAbsent(message, k -> new ArrayList<>()).add(person.displayName());
                 }
             }
@@ -125,7 +137,7 @@ public class RoleWarnings {
 
         List<Unseen> unseen = new ArrayList<>();
         Set<UUID> scopes = categoryScopes(type, items);
-        categoryReader.getAllCategories().stream()
+        roleSet.categories().stream()
                 .filter(c -> !"LINK_PERSPECTIVE".equals(c.scopeKind()) && scopes.contains(c.scopeId()))
                 .filter(c -> !held.categories().contains(c.id()))
                 .forEach(c -> unseen.add(new Unseen("CATEGORY", c.name(), null, any.categories().contains(c.id()))));
@@ -184,36 +196,40 @@ public class RoleWarnings {
         return scopes;
     }
 
-    private RoleSet live() {
-        return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments());
+    /** Live's roles, assignments, categories and pipelines. */
+    public RoleSet live() {
+        Map<UUID, List<org.ntrloc.graph.access.Pipeline>> pipelines = new HashMap<>();
+        pipelineReader.getAllPipelines().stream().filter(p -> p.enabled())
+                .forEach(p -> pipelines.computeIfAbsent(p.itemTypeId(), k -> new ArrayList<>()).add(p.pipeline()));
+        return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments(), categoryReader.getAllCategories(), pipelines);
     }
 
     // --- What one person can't see of what the role lets them do ---
 
-    private List<String> gaps(Role role, AdminItemDefinitionView type, AdminSchemaView schema, Sight sight) {
+    private List<String> gaps(Role role, AdminItemDefinitionView type, AdminSchemaView schema, Sight sight, RoleSet roleSet) {
         List<String> gaps = new ArrayList<>();
-        if (role.kind() == Kind.CREATOR) createGap(type, sight).ifPresent(gaps::add);
+        if (role.kind() == Kind.CREATOR) createGap(type, sight, roleSet).ifPresent(gaps::add);
         Map<UUID, RoleLink> links = new LinkedHashMap<>();
         role.links().stream().filter(l -> role.kind() == Kind.CREATOR || l.canAdd()).forEach(l -> links.put(l.perspectiveId(), l));
         if (role.kind() == Kind.CREATOR) requiredPerspectives(type).forEach(p -> links.putIfAbsent(p, null));
-        links.forEach((perspectiveId, link) -> linkGap(type, schema, perspectiveId, link, sight).ifPresent(gaps::add));
+        links.forEach((perspectiveId, link) -> linkGap(type, schema, perspectiveId, link, sight, roleSet).ifPresent(gaps::add));
         return gaps;
     }
 
     // D.2: the categories its items can land in, against those the person reads.
-    private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight) {
-        Set<UUID> given = pathFinder.categoriesGiven(type.id());
+    private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight, RoleSet roleSet) {
+        Set<UUID> given = CategoryPathFinder.categoriesGiven(roleSet.pipelinesFor(type.id()));
         Set<UUID> unread = new LinkedHashSet<>(given);
         unread.removeAll(sight.categories());
         if (given.isEmpty() || unread.size() == given.size()) {
             return java.util.Optional.of("won't see any " + type.name() + " they create: "
-                    + (given.isEmpty() ? "it's given no category" : "none of their roles see " + quoted(given)));
+                    + (given.isEmpty() ? "it's given no category" : "none of their roles see " + quoted(given, roleSet)));
         }
         if (unread.isEmpty()) return java.util.Optional.empty();
         List<String> whens = new ArrayList<>();
         for (UUID category : unread) {
-            String when = when(type, category);
-            whens.add(quoted(Set.of(category)) + (when.isEmpty() ? "" : " (" + when + ")"));
+            String when = when(type, category, roleSet);
+            whens.add(quoted(Set.of(category), roleSet) + (when.isEmpty() ? "" : " (" + when + ")"));
         }
         return java.util.Optional.of("won't see a " + type.name() + " they create when it's in " + String.join(" or ", whens)
                 + ", which none of their roles see");
@@ -221,13 +237,13 @@ public class RoleWarnings {
 
     // D.3: the items a link list reaches, against what the person reads.
     private java.util.Optional<String> linkGap(AdminItemDefinitionView type, AdminSchemaView schema, UUID perspectiveId,
-                                               RoleLink link, Sight sight) {
+                                               RoleLink link, Sight sight, RoleSet roleSet) {
         String list = listName(type, perspectiveId);
         if (link != null && !link.farCategoryIds().isEmpty()) {
             Set<UUID> unread = new LinkedHashSet<>(link.farCategoryIds());
             unread.removeAll(sight.categories());
             if (unread.isEmpty()) return java.util.Optional.empty();
-            return java.util.Optional.of("can link a " + type.name() + " through '" + list + "' to items in " + quoted(unread)
+            return java.util.Optional.of("can link a " + type.name() + " through '" + list + "' to items in " + quoted(unread, roleSet)
                     + ", which none of their roles see");
         }
         List<AdminItemDefinitionView> farTypes = farTypes(type, perspectiveId, schema);
@@ -238,10 +254,10 @@ public class RoleWarnings {
     }
 
     // "owner is Education": the values that put a new item in the category, where the pipeline says so plainly.
-    private String when(AdminItemDefinitionView type, UUID category) {
+    private String when(AdminItemDefinitionView type, UUID category, RoleSet roleSet) {
         Map<UUID, AdminPropertyDefinitionView> properties = new HashMap<>();
         RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().forEach(p -> properties.put(p.id(), p));
-        List<CategoryPathFinder.Path> paths = pathFinder.pathsTo(type.id(), Set.of(category), Map.of(),
+        List<CategoryPathFinder.Path> paths = pathFinder.pathsTo(roleSet.pipelinesFor(type.id()), Set.of(category), Map.of(),
                 id -> candidates(properties.get(id)), (id, value) -> true);
         return paths.stream().map(path -> path.steps().stream()
                         .map(step -> {
@@ -333,8 +349,9 @@ public class RoleWarnings {
                 .map(Map.Entry::getKey).findFirst().orElse("?");
     }
 
-    private String quoted(Set<UUID> categories) {
-        Map<UUID, String> names = categoryReader.getCategoryNames(categories);
+    private static String quoted(Set<UUID> categories, RoleSet roleSet) {
+        Map<UUID, String> names = new HashMap<>();
+        roleSet.categories().forEach(c -> names.put(c.id(), c.name()));
         return categories.stream().map(id -> "'" + names.getOrDefault(id, "?") + "'").collect(Collectors.joining(" or "));
     }
 }

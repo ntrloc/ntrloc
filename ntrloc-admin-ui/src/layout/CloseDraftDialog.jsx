@@ -5,8 +5,20 @@ import { applyChangeset, discardChangeset, fetchChangesetImpact } from '../globa
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './CloseDraftDialog.css'
 
-// What applying would do, in access terms (docs/ntrloc-changesets-plan.md Phase 2): who gains and loses what, and the
-// configuration warnings it adds or clears. Read when the Apply dialog opens.
+// What applying would do (docs/ntrloc-changesets-plan.md Phases 2 and 3): who gains and loses what, the configuration
+// warnings it adds or clears, and how many items a changed pipeline would categorize differently (they don't move on
+// apply: only when next changed or recalculated). Read when the Apply dialog opens.
+
+// "Cover: 2 would gain 'Approved', 1 would lose 'Draft'" (of the first N, for a type with more).
+function itemLine({ itemType, examined, total, moves }) {
+  const parts = moves.flatMap((m) => [
+    ...(m.gains > 0 ? [`${m.gains} would gain '${m.category}'`] : []),
+    ...(m.losses > 0 ? [`${m.losses} would lose '${m.category}'`] : []),
+  ])
+  const of = total > examined ? ` (of the first ${examined} of ${total})` : ''
+  return `${itemType}: ${parts.length === 0 ? 'no item would change category' : parts.join(', ')}${of}`
+}
+
 function ImpactSummary({ changesetId }) {
   const [impact, setImpact] = useState(null)
   const [error, setError] = useState(null)
@@ -22,7 +34,8 @@ function ImpactSummary({ changesetId }) {
   if (error) return <p className="close-draft-text close-draft-error">{error}</p>
   if (!impact) return <p className="close-draft-text">Working out what it would change…</p>
   const { people, warningsAdded, warningsCleared } = impact
-  if (people.length + warningsAdded.length + warningsCleared.length === 0) {
+  const items = impact.items ?? []
+  if (people.length + warningsAdded.length + warningsCleared.length + items.length === 0) {
     return <p className="close-draft-text">It changes no one's access.</p>
   }
   return (
@@ -69,6 +82,17 @@ function ImpactSummary({ changesetId }) {
           </ul>
         </>
       )}
+      {items.length > 0 && (
+        <>
+          <h4 className="close-draft-heading">Items its pipelines would categorize differently</h4>
+          <p className="close-draft-text">Items keep their categories when it's applied, until they're next changed or recalculated.</p>
+          <ul className="close-draft-facts close-draft-items">
+            {items.map((i) => (
+              <li key={i.itemTypeId}>{itemLine(i)}</li>
+            ))}
+          </ul>
+        </>
+      )}
     </close-draft-impact>
   )
 }
@@ -76,7 +100,9 @@ function ImpactSummary({ changesetId }) {
 // What applying did, by family and outcome.
 const LABELS = { APPLIED: 'made in live', ALREADY_LIVE: 'already in live', DROPPED: 'dropped (what it named was gone)' }
 const OUTCOMES = [
+  { family: 'categories', one: 'category change', many: 'category changes' },
   { family: 'roles', one: 'role change', many: 'role changes' },
+  { family: 'pipelines', one: 'pipeline change', many: 'pipeline changes' },
   { family: 'groups', one: 'group change', many: 'group changes' },
   { family: 'memberships', one: 'membership change', many: 'membership changes' },
 ]

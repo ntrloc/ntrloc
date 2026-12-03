@@ -81,7 +81,9 @@ export function useAccessViewModel() {
       setFocusTab(null)
       setSelectedUserId(id)
     },
-    selectedGroupId,
+    // A selected group that isn't there any more (one the changeset made, after it's discarded or the tab goes live)
+    // shows as nothing selected.
+    selectedGroupId: status === 'ready' && !listedGroups.some((g) => g.id === selectedGroupId) ? null : selectedGroupId,
     selectGroup: (id) => {
       setFocusTab(null)
       setSelectedGroupId(id)

@@ -18,6 +18,12 @@ public interface RegisterStoreReader extends FactResolver {
 
     Optional<UUID> findItemTypeId(UUID itemId);
 
+    /** The ids of the type's committed items, at most {@code limit}, in id order. */
+    List<UUID> itemIdsOfType(UUID itemTypeId, int limit);
+
+    /** How many committed items the type has. */
+    long countItemsOfType(UUID itemTypeId);
+
     Map<UUID, Object> currentPropertiesById(UUID itemId, UUID itemTypeId);
 
     Map<UUID, Object> resolveMergedPropertiesById(UUID itemId, UUID itemTypeId, Map<UUID, Object> propertiesDiff);

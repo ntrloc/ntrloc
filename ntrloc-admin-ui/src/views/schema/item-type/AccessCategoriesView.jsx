@@ -4,6 +4,7 @@ import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import CollapsiblePanel from '../../../controls/collapsible-panel/CollapsiblePanel'
 import { useCollapsiblePanel } from '../../../controls/collapsible-panel/useCollapsiblePanel'
 import CategoryDialog from './CategoryDialog'
+import ChooseChangesetDialog from '../../../layout/ChooseChangesetDialog'
 import CategoryPipelineView from './category-pipeline/CategoryPipelineView'
 import { useAccessCategoriesViewModel } from './AccessCategoriesViewModel'
 import './AccessCategoriesView.css'
@@ -14,7 +15,10 @@ import './AccessCategoriesView.css'
 // (a pipeline isn't owned by one category -- it's bound to an item type, and its own carrier blocks
 // can each reference several categories), so selecting a category here doesn't drive the main area yet.
 function AccessCategoriesView({ itemTypeId, itemTypeName }) {
-  const { categories, createCategory, updateCategory, deleteCategory } = useAccessCategoriesViewModel(itemTypeId)
+  const { categories, createCategory, updateCategory, deleteCategory, inChangeset } = useAccessCategoriesViewModel(itemTypeId)
+  // Asking for a changeset, while live: categories change only in one.
+  const [choosing, setChoosing] = useState(false)
+  const inChangesetOrAsk = (action) => () => (inChangeset ? action() : setChoosing(true))
   const panel = useCollapsiblePanel(true)
   // One remembered pan/zoom per item type, surviving CategoryPipelineView's own key={itemTypeId}
   // remount below -- this component (unlike that one) never itself remounts just because
@@ -65,7 +69,7 @@ function AccessCategoriesView({ itemTypeId, itemTypeName }) {
         onMouseEnter={panel.onMouseEnter}
         onMouseLeave={panel.onMouseLeave}
       >
-        <Button variant="secondary" className="access-categories-new-button" onClick={() => setDialogState('create')}>
+        <Button variant="secondary" className="access-categories-new-button" onClick={inChangesetOrAsk(() => setDialogState('create'))}>
           + New Category
         </Button>
         {categories.length === 0 ? (
@@ -76,10 +80,10 @@ function AccessCategoriesView({ itemTypeId, itemTypeName }) {
               <li key={category.id}>
                 <span className="access-category-name">{category.name}</span>
                 <span className="access-category-actions">
-                  <button type="button" className="access-category-action" onClick={() => setDialogState(category)}>
+                  <button type="button" className="access-category-action" onClick={inChangesetOrAsk(() => setDialogState(category))}>
                     Edit
                   </button>
-                  <button type="button" className="access-category-action" onClick={() => setPendingDelete(category)}>
+                  <button type="button" className="access-category-action" onClick={inChangesetOrAsk(() => setPendingDelete(category))}>
                     Delete
                   </button>
                 </span>
@@ -106,6 +110,8 @@ function AccessCategoriesView({ itemTypeId, itemTypeName }) {
         />
       </access-categories-pipeline-area>
 
+      {choosing && <ChooseChangesetDialog what="Categories" onClose={() => setChoosing(false)} />}
+
       {dialogState && (
         <CategoryDialog
           category={dialogState === 'create' ? null : dialogState}
@@ -117,7 +123,7 @@ function AccessCategoriesView({ itemTypeId, itemTypeName }) {
 
       <ModalPopupView
         open={!!pendingDelete}
-        message={pendingDelete ? `Delete category "${pendingDelete.name}"? This also removes any grants and item assignments that use it. This cannot be undone.` : ''}
+        message={pendingDelete ? `Delete category "${pendingDelete.name}" in this changeset? When it's applied, items lose it.` : ''}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />

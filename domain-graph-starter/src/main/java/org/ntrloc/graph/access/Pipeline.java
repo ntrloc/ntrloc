@@ -102,6 +102,21 @@ public record Pipeline(
         return loose;
     }
 
+    /** The categories the pipeline's blocks add, remove or set. */
+    public Set<UUID> categoryIds() {
+        Set<UUID> ids = new HashSet<>();
+        for (CarrierBlock block : carrierBlocks) {
+            switch (block) {
+                case AddCategories b -> ids.addAll(b.categoryIds());
+                case RemoveCategories b -> ids.addAll(b.categoryIds());
+                case SetCategories b -> ids.addAll(b.categoryIds());
+                case Select s -> s.adds().forEach(row -> ids.addAll(row.categoryIds()));
+                case Filter _, Start _, End _ -> { }
+            }
+        }
+        return ids;
+    }
+
     private static String kind(CarrierBlock block) {
         return switch (block) {
             case AddCategories _ -> "Add";

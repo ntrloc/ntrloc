@@ -98,6 +98,20 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access = AccessPage.of(driver);
     }
 
+    // Groups and memberships change only in a changeset (docs/ntrloc-changesets-plan.md Phase 4): a test that changes
+    // them reloads, works in one, and applies it to see the change in live.
+    private WorkspaceSwitchPage inAChangeset(String name) {
+        reload();
+        var workspace = WorkspaceSwitchPage.of(driver);
+        workspace.startChangeset(name + " " + tag);
+        return workspace;
+    }
+
+    private void applyChangeset(WorkspaceSwitchPage workspace) {
+        workspace.apply();
+        workspace.done();
+    }
+
     @Test
     void editingAUser_needsAName_andRenamesThemInTheList() {
         var user = newUser("Rename me");
@@ -170,14 +184,21 @@ class AccessUiTest extends AbstractUiIntegrationTest {
     void tickingAGroup_addsTheUserToIt_andUntickingRemovesThem() {
         var user = newUser("Member");
         UUID group = newGroup("Joinable");
-        reload();
+        var workspace = inAChangeset("Ticking");
         access.select(user.displayName()).detailTab("Group membership");
 
         access.tick("Joinable " + tag);
-        access.await().until(d -> userGroupStore.getUserGroupIdsForUser(user.id()).contains(group));
+        access.await().until(d -> access.ticked("Joinable " + tag));
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).doesNotContain(group);
+        applyChangeset(workspace);
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).contains(group);
 
+        workspace = inAChangeset("Unticking");
+        access.select(user.displayName()).detailTab("Group membership");
         access.tick("Joinable " + tag);
-        access.await().until(d -> !userGroupStore.getUserGroupIdsForUser(user.id()).contains(group));
+        access.await().until(d -> !access.ticked("Joinable " + tag));
+        applyChangeset(workspace);
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).doesNotContain(group);
     }
 
     @Test
@@ -185,31 +206,39 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         UUID group = newGroup("Movable");
         UUID parent = newGroup("Parent");
         var user = newUser("Joiner");
-        reload();
+        var workspace = inAChangeset("Moving");
         access.section("Groups").select("Movable " + tag);
 
         access.click("Edit").type("Name", "Moved " + tag).chooseParent("Parent " + tag).click("Save");
         access.await().until(d -> access.heading().equals("Moved " + tag));
-        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Moved " + tag);
-        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().parentId()).isEqualTo(parent);
-
         access.choose("Add member", user.displayName());
         access.await().until(d -> access.rows().contains(user.displayName()));
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Movable " + tag);
+
+        applyChangeset(workspace);
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().name()).isEqualTo("Moved " + tag);
+        assertThat(userGroupStore.findUserGroupById(group).orElseThrow().parentId()).isEqualTo(parent);
+        assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).contains(group);
+
+        workspace = inAChangeset("Leaving");
+        access.section("Groups").select("Moved " + tag);
         access.rowAction("Remove " + user.displayName());
         access.await().until(d -> !access.rows().contains(user.displayName()));
+        applyChangeset(workspace);
         assertThat(userGroupStore.getUserGroupIdsForUser(user.id())).doesNotContain(group);
     }
 
     @Test
     void aGroupIsAddedUnderTheSelectedGroup_andThenSelected() {
         UUID parent = newGroup("Container");
-        reload();
+        var workspace = inAChangeset("Adding");
         access.section("Groups").select("Container " + tag).click("Add group");
         assertThat(access.dialogText()).contains("New group in Container " + tag);
 
         access.type("Name", "Added " + tag).dialogButton("Create").awaitDialogClosed();
 
         access.await().until(d -> access.heading().equals("Added " + tag));
+        applyChangeset(workspace);
         assertThat(userGroupStore.findUserGroupByName("Added " + tag).orElseThrow().parentId()).isEqualTo(parent);
     }
 
@@ -218,15 +247,26 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         UUID parent = newGroup("Doomed");
         UUID child = userGroupStore.createUserGroup("Doomed child " + tag, parent).id();
         roles.creator(thingTypeId).grantToGroup(child);
-        reload();
+        var workspace = inAChangeset("Deleting subgroups");
         access.section("Groups").select("Doomed " + tag).click("Delete");
 
         assertThat(access.dialogText()).contains("Its subgroup is deleted too").contains("Doomed child " + tag);
         access.dialogButton("Delete").awaitDialogClosed();
+        applyChangeset(workspace);
 
         access.await().until(d -> !access.listed().contains("Doomed " + tag) && !access.listed().contains("Doomed child " + tag));
         assertThat(userGroupStore.findUserGroupById(child)).isEmpty();
         assertThat(grants.getPermissions("USER_GROUP", child)).isEmpty();
+    }
+
+    // Live is read-only: changing a group there asks for a changeset first.
+    @Test
+    void inLive_changingAGroup_asksForAChangeset() {
+        newGroup("Asked");
+        reload();
+        access.section("Groups").select("Asked " + tag).click("Edit");
+
+        assertThat(WorkspaceSwitchPage.of(driver).dialogTitle()).isEqualTo("New changeset");
     }
 
     @Test

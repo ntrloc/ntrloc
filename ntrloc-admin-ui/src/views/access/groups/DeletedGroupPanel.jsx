@@ -13,7 +13,10 @@ import './DeletedGroupPanel.css'
 function DeletedGroupPanel({ group }) {
   const { changeset, changesetEdited } = useWorkspace()
   const reconcile = useGroupReconcile()
-  const reasons = useGrantChanges().groups.reasonsFor(group.id, 'deleted')
+  const groupChanges = useGrantChanges().groups
+  // What live has done to it: changed it since (the group as a whole), or added subgroups under it.
+  const reasons = [...groupChanges.reasonsFor(group.id, null), ...groupChanges.reasonsFor(group.id, 'deleted')]
+  const change = groupChanges.groupChange(group.id) ?? { groupId: group.id, version: group.version }
   const [error, setError] = useState(null)
   const [working, setWorking] = useState(false)
 
@@ -21,7 +24,7 @@ function DeletedGroupPanel({ group }) {
     setWorking(true)
     setError(null)
     try {
-      await restoreGroup(changeset.id, group.id)
+      await restoreGroup(changeset.id, group)
       changesetEdited()
     } catch (e) {
       setError(e.message)
@@ -37,7 +40,7 @@ function DeletedGroupPanel({ group }) {
       <ReconcileItems
         reasons={reasons}
         working={reconcile.working || working}
-        onChoose={(reason, choice) => void reconcile.chooseForGroup(group.id, reason, choice)}
+        onChoose={(reason, choice) => void reconcile.chooseForGroup(change, reason, choice)}
       />
       {reasons.length === 0 && (
         <div>

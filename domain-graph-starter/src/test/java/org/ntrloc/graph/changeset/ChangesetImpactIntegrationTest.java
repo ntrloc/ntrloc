@@ -106,7 +106,8 @@ class ChangesetImpactIntegrationTest extends AbstractIntegrationTest {
         UUID readers = userGroupStore.createUserGroup("Impact readers " + UUID.randomUUID()).id();
         roles.viewer(fixture.productTypeId()).categories(trade).grantToGroup(readers);
 
-        post("/api/changesets/" + changesetId + "/admin/user-groups/" + readers + "/members", Map.of("userId", pat)).expectStatus().isNoContent();
+        post("/api/changesets/" + changesetId + "/admin/user-groups/" + readers + "/members",
+                Map.of("userId", pat, "version", groupVersion("/api/changesets/" + changesetId, readers))).expectStatus().isOk();
 
         assertThat(impactOn(pat).get("gains")).isEqualTo(List.of("sees " + PRODUCT + " items in '" + name(trade) + "'"));
     }
@@ -132,6 +133,15 @@ class ChangesetImpactIntegrationTest extends AbstractIntegrationTest {
     }
 
     // --- Helpers ---
+
+    // The group's version as the changeset has it: what a change to it sends back.
+    @SuppressWarnings("unchecked")
+    private String groupVersion(String changesetUri, UUID group) {
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changesetUri + "/admin/user-groups")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk().expectBodyList(Map.class)
+                .returnResult().getResponseBody();
+        return (String) groups.stream().filter(g -> g.get("id").equals(group.toString())).findFirst().orElseThrow().get("version");
+    }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> impactOn(UUID userId) {

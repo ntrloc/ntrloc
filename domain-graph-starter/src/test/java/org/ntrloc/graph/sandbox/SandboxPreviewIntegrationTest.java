@@ -127,8 +127,18 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         UUID group = userGroupStore.createUserGroup("changeset-preview-" + UUID.randomUUID()).id();
         giveRoleTo.accept(group);
         webTestClient.post().uri(changeset() + "/admin/user-groups/" + group + "/members").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("userId", user.id())).exchange().expectStatus().isNoContent();
+                .bodyValue(Map.of("userId", user.id(), "version", groupVersion(changeset(), group))).exchange().expectStatus().isOk();
     }
+
+    // The group's version as the changeset has it: what a change to it sends back.
+    @SuppressWarnings("unchecked")
+    private String groupVersion(String changesetUri, UUID group) {
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changesetUri + "/admin/user-groups")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk().expectBodyList(Map.class)
+                .returnResult().getResponseBody();
+        return (String) groups.stream().filter(g -> g.get("id").equals(group.toString())).findFirst().orElseThrow().get("version");
+    }
+
 
     // Item read through the category (and so the type), for the user -- in the changeset only.
     private void changesetTheUserReadingMarkedProducts() {

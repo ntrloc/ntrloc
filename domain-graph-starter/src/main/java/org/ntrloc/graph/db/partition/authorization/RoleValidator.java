@@ -88,8 +88,17 @@ public class RoleValidator {
         return check(role, schemaService.getAdminSchema());
     }
 
+    /** Against these categories: a changeset's, rather than live's. */
+    public List<Problem> check(Role role, List<CategoryRow> categories) {
+        return check(role, schemaService.getAdminSchema(), categories);
+    }
+
     /** Against this schema: the one a schema change is about to leave (RoleService), rather than the live one. */
     public List<Problem> check(Role role, AdminSchemaView schema) {
+        return check(role, schema, categoryReader.getAllCategories());
+    }
+
+    private List<Problem> check(Role role, AdminSchemaView schema, List<CategoryRow> categories) {
         List<Problem> problems = new ArrayList<>();
         if (role.name() == null || role.name().isBlank()) problems.add(new Problem("name", "a role needs a name"));
 
@@ -98,7 +107,7 @@ public class RoleValidator {
             problems.add(new Problem("itemTypeId", "no such item type"));
             return problems;
         }
-        Context context = new Context(schema, categoryReader.getAllCategories());
+        Context context = new Context(schema, categories);
 
         checkKind(role, problems);
         checkCategories(role.categoryIds(), context.categoryScopes(type.get()), context, PATH_CATEGORIES, problems);

@@ -64,8 +64,13 @@ public class CategoryPathFinder {
 
     /** The categories the type's pipelines give an item with these properties. */
     public Set<UUID> categories(UUID itemTypeId, Map<UUID, Object> properties) {
+        return categories(pipelineSource.pipelinesFor(itemTypeId), properties);
+    }
+
+    /** The categories these pipelines (a type's, as live or a changeset has them) give an item with these properties. */
+    public Set<UUID> categories(List<Pipeline> pipelines, Map<UUID, Object> properties) {
         Set<UUID> categories = new LinkedHashSet<>();
-        for (Pipeline pipeline : pipelineSource.pipelinesFor(itemTypeId)) {
+        for (Pipeline pipeline : pipelines) {
             categories.addAll(PipelineEvaluator.evaluate(pipeline, properties, UUID.randomUUID(), registerStore));
         }
         return categories;
@@ -78,9 +83,15 @@ public class CategoryPathFinder {
      */
     public List<Path> pathsTo(UUID itemTypeId, Set<UUID> wanted, Map<UUID, Object> properties,
                               Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
-        if (categories(itemTypeId, properties).stream().anyMatch(wanted::contains)) return List.of();
+        return pathsTo(pipelineSource.pipelinesFor(itemTypeId), wanted, properties, candidates, settable);
+    }
+
+    /** As above, through these pipelines (a type's, as live or a changeset has them). */
+    public List<Path> pathsTo(List<Pipeline> pipelines, Set<UUID> wanted, Map<UUID, Object> properties,
+                              Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
+        if (categories(pipelines, properties).stream().anyMatch(wanted::contains)) return List.of();
         Map<List<Step>, Path> paths = new LinkedHashMap<>();
-        for (Pipeline pipeline : pipelineSource.pipelinesFor(itemTypeId)) {
+        for (Pipeline pipeline : pipelines) {
             Map<UUID, Resolved> conditions = conditions(pipeline.topLevelSignals());
             for (Adder adder : adders(pipeline, wanted)) {
                 for (List<UUID> pins : alternatives(adder.gate())) {
@@ -88,7 +99,7 @@ public class CategoryPathFinder {
                     if (steps == null || steps.isEmpty()) continue;
                     Map<UUID, Object> with = new HashMap<>(properties);
                     steps.forEach(s -> with.put(s.propertyId(), s.value()));
-                    if (categories(itemTypeId, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
+                    if (categories(pipelines, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
                 }
             }
         }
@@ -97,8 +108,13 @@ public class CategoryPathFinder {
 
     /** Every category some block of the type's pipelines can give an item, whatever it takes. */
     public Set<UUID> categoriesGiven(UUID itemTypeId) {
+        return categoriesGiven(pipelineSource.pipelinesFor(itemTypeId));
+    }
+
+    /** As above, for these pipelines (a type's, as live or a changeset has them). */
+    public static Set<UUID> categoriesGiven(List<Pipeline> pipelines) {
         Set<UUID> given = new LinkedHashSet<>();
-        for (Pipeline pipeline : pipelineSource.pipelinesFor(itemTypeId)) {
+        for (Pipeline pipeline : pipelines) {
             for (CarrierBlock block : pipeline.carrierBlocks()) {
                 switch (block) {
                     case AddCategories b -> given.addAll(b.categoryIds());
