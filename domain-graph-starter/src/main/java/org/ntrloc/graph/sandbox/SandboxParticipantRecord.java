@@ -1,0 +1,7 @@
+package org.ntrloc.graph.sandbox;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/** A non-admin invited into a sandbox. */
+public record SandboxParticipantRecord(UUID userId, String displayName, String email, OffsetDateTime addedAt) {}

@@ -1,6 +1,6 @@
 // Every call the Access screens make for users, groups and membership (/api/admin/users,
-// /api/admin/user-groups); groups and membership at /api/drafts/{id}/admin/... in a draft.
-import { draftAddress } from '../../global/delegate/draftAddress'
+// /api/admin/user-groups); groups and membership at /api/changesets/{id}/admin/... in a draft.
+import { changesetAddress } from '../../global/delegate/draftAddress'
 
 async function readErrorMessage(res, fallback) {
   const body = await res.json().catch(() => null)
@@ -32,7 +32,7 @@ export async function fetchUsers() {
 
 // Groups and memberships: each call takes the draft to work in (its id), or null for live. Users
 // themselves are always live.
-const groupsBase = (draftId) => (draftId ? draftAddress(draftId, 'admin') : '/api/admin')
+const groupsBase = (draftId) => (draftId ? changesetAddress(draftId, 'admin') : '/api/admin')
 
 // One user, with what the Info / Tokens tab shows alongside: their tokens and the groups they're
 // directly in (in the draft, if any).

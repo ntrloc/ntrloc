@@ -107,6 +107,20 @@ public abstract class ChangeEntries {
         return entries(" WHERE seq > :value", position);
     }
 
+    /** The position of the latest entry for one element; 0 when there are none. */
+    public long latestPositionFor(String elementKey) {
+        return jdbcClient.sql("SELECT COALESCE(MAX(seq), 0) FROM " + table + " WHERE element_key = :key").param("key", elementKey)
+                .query(Long.class).single();
+    }
+
+    /** One element's entries after `position`, oldest first. */
+    public List<Entry> entriesFor(String elementKey, long position) {
+        return jdbcClient.sql("SELECT " + ENTRY_COLUMNS + " FROM " + table + " l WHERE l.element_key = :key AND l.seq > :position ORDER BY l.seq")
+                .param("key", elementKey).param("position", position)
+                .query((rs, _) -> entry(rs))
+                .list();
+    }
+
     /** The columns an Entry is read from, for queries over a log's table (aliased `l`). */
     public static final String ENTRY_COLUMNS = "l.seq, l.at, l.actor_id, l.actor_name, l.source, l.kind, l.element_key,"
             + " l.refs::text AS refs, l.before::text AS before, l.after::text AS after";

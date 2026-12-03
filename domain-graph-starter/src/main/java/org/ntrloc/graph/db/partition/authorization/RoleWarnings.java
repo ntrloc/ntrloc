@@ -76,15 +76,22 @@ public class RoleWarnings {
         this.controlledLists = controlledLists;
     }
 
+    /** The roles and assignments to judge by: live's, or a changeset's. */
+    public record RoleSet(List<Role> roles, List<Role.Assignment> assignments) {}
+
     public List<Warning> forRole(Role role) {
+        return forRole(role, live());
+    }
+
+    public List<Warning> forRole(Role role, RoleSet roleSet) {
         if (role.kind() == Kind.VIEWER) return List.of();
-        Holdings holdings = new Holdings(roleReader.getAllRoles(), roleReader.getAllAssignments());
+        Holdings holdings = new Holdings(roleSet.roles(), roleSet.assignments());
         AdminSchemaView schema = schemaService.getAdminSchema();
         AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst().orElse(null);
         if (type == null) return List.of();
 
         List<Warning> warnings = new ArrayList<>();
-        for (Role.Assignment assignment : roleReader.getAssignments(role.id())) {
+        for (Role.Assignment assignment : roleSet.assignments().stream().filter(a -> a.roleId().equals(role.id())).toList()) {
             List<UserRow> people = people(assignment);
             Map<String, List<String>> affectedByMessage = new LinkedHashMap<>();
             for (UserRow person : people) {
@@ -103,12 +110,16 @@ public class RoleWarnings {
 
     /** What of the type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1). */
     public List<Unseen> unseen(UUID itemTypeId) {
+        return unseen(itemTypeId, live());
+    }
+
+    public List<Unseen> unseen(UUID itemTypeId, RoleSet roleSet) {
         AdminSchemaView schema = schemaService.getAdminSchema();
         Map<UUID, AdminItemDefinitionView> items = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i));
         AdminItemDefinitionView type = items.get(itemTypeId);
         if (type == null) return List.of();
-        List<Role> seeing = roleReader.getRolesForItemType(itemTypeId).stream().filter(r -> r.kind() != Kind.CREATOR).toList();
-        Set<UUID> heldIds = roleReader.getAllAssignments().stream().map(Role.Assignment::roleId).collect(Collectors.toSet());
+        List<Role> seeing = roleSet.roles().stream().filter(r -> r.itemTypeId().equals(itemTypeId) && r.kind() != Kind.CREATOR).toList();
+        Set<UUID> heldIds = roleSet.assignments().stream().map(Role.Assignment::roleId).collect(Collectors.toSet());
         Covered held = covered(seeing.stream().filter(r -> heldIds.contains(r.id())).toList(), type, schema);
         Covered any = covered(seeing, type, schema);
 
@@ -171,6 +182,10 @@ public class RoleWarnings {
             current = current.supertypeId() == null ? null : items.get(current.supertypeId());
         }
         return scopes;
+    }
+
+    private RoleSet live() {
+        return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments());
     }
 
     // --- What one person can't see of what the role lets them do ---

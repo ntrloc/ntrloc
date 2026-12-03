@@ -23,9 +23,9 @@ function UserOverviewTab({ detail, reload, onUserChanged }) {
 
   return (
     <user-overview>
-      {vm.inDraft && (
+      {vm.inChangeset && (
         <p className="access-draft-note">
-          You're in a draft: a user's details, password and tokens are edited live, so they're read-only
+          You're in a sandbox: a user's details, password and tokens are edited live, so they're read-only
           here.
         </p>
       )}
@@ -122,7 +122,7 @@ function UserOverviewTab({ detail, reload, onUserChanged }) {
         open={vm.confirmingAdmin}
         message={
           vm.form?.isAdmin
-            ? `Make ${user.displayName} an admin? Admins have every permission and see every draft.`
+            ? `Make ${user.displayName} an admin? Admins have every permission and see every sandbox.`
             : `Remove ${user.displayName}'s admin rights? Their access will come from their grants alone.`
         }
         onConfirm={() => vm.save({ confirmed: true })}

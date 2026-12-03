@@ -23,7 +23,6 @@ import org.ntrloc.graph.security.SamlProviderService.SamlProvider;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -142,11 +141,11 @@ class ClusterIntegrationTest {
             assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
 
             UUID role = publicDocViewersRole(publicDoc);
-            changeAssignment(a.put(), role, carol);
+            changeAssignment(true, role, carol);
             try {
                 await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
-                changeAssignment(a.method(HttpMethod.DELETE), role, carol);
+                changeAssignment(false, role, carol);
             }
             await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
@@ -466,11 +465,27 @@ class ClusterIntegrationTest {
         return UUID.fromString((String) roles.getFirst().get("id"));
     }
 
-    private void changeAssignment(WebTestClient.RequestBodyUriSpec request, UUID roleId, UUID userId) {
-        request.uri("/api/admin/roles/{roleId}/assignments/USER/{userId}", roleId, userId)
+    // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one made, applied, on node a.
+    @SuppressWarnings("unchecked")
+    private void changeAssignment(boolean assign, UUID roleId, UUID userId) {
+        String changesetId = (String) a.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, rootToken)
+                .bodyValue(Map.of("name", "Cluster assignment")).exchange().expectStatus().isCreated()
+                .expectBody(Map.class).returnResult().getResponseBody().get("id");
+        // Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
+        Map<String, Object> role = new java.util.HashMap<>(a.get().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
+                .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
+                .expectBody(Map.class).returnResult().getResponseBody());
+        List<Map<String, Object>> held = new java.util.ArrayList<>((List<Map<String, Object>>) role.get("assignments"));
+        held.removeIf(h -> "USER".equals(h.get("principalType")) && userId.toString().equals(h.get("principalId")));
+        if (assign) held.add(Map.of("principalType", "USER", "principalId", userId.toString()));
+        role.put("assignments", held);
+        a.put().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken)
+                .bodyValue(role)
                 .exchange()
-                .expectStatus().isNoContent();
+                .expectStatus().isOk();
+        a.post().uri("/api/changesets/{changesetId}/apply", changesetId).header(HttpHeaders.AUTHORIZATION, rootToken)
+                .exchange().expectStatus().isOk();
     }
 
     private static String schemaAs(WebTestClient node, String path, String token) {

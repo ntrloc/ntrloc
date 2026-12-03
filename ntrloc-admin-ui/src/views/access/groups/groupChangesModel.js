@@ -37,9 +37,9 @@ export function indexGroupChanges(groupChanges, membershipChanges) {
 }
 
 export const CHOICE_LABELS = {
-  KEEP: 'Keep draft change',
+  KEEP: 'Keep changeset change',
   USE_LIVE: 'Preserve live change',
-  ABANDON: 'Abandon draft change',
+  ABANDON: 'Abandon changeset change',
   DELETE_SUBGROUPS: 'Delete its new subgroups too',
 }
 
@@ -52,22 +52,22 @@ export function describeGroupReason(reason) {
   switch (reason.kind) {
     case 'CONFLICT':
       return reason.field === 'name'
-        ? `Renamed in both: draft ${quoted(reason.draft)} · live ${quoted(reason.live)} (${quoted(reason.base)} when the draft started).`
-        : `Moved in both: draft under ${named(reason.draft)} · live under ${named(reason.live)} (${named(reason.base)} when the draft started).`
+        ? `Renamed in both: changeset ${quoted(reason.changeset)} · live ${quoted(reason.live)} (${quoted(reason.base)} when the changeset started).`
+        : `Moved in both: changeset under ${named(reason.changeset)} · live under ${named(reason.live)} (${named(reason.base)} when the changeset started).`
     case 'PARENT_GONE':
-      return `${created ? 'The draft makes it' : 'The draft moves it'} under ${named(reason.draft)}, which live has deleted. Choose another parent with Edit, or abandon the change.`
+      return `${created ? 'The changeset makes it' : 'The changeset moves it'} under ${named(reason.changeset)}, which live has deleted. Choose another parent with Edit, or abandon the change.`
     case 'CYCLE':
-      return `Live has moved ${named(reason.draft)} below this group, so moving it there would put it under itself. Choose another parent with Edit, or abandon the move.`
+      return `Live has moved ${named(reason.changeset)} below this group, so moving it there would put it under itself. Choose another parent with Edit, or abandon the move.`
     case 'NAME_TAKEN':
-      return `Live now has another group named ${quoted(reason.draft)}. Choose another name with Edit, or abandon the ${created ? 'new group' : 'rename'}.`
+      return `Live now has another group named ${quoted(reason.changeset)}. Choose another name with Edit, or abandon the ${created ? 'new group' : 'rename'}.`
     case 'CHANGED_IN_LIVE':
-      return 'The draft deletes this group, but live has changed it since:'
+      return 'The changeset deletes this group, but live has changed it since:'
     case 'NEW_SUBGROUPS':
-      return `The draft deletes this group, but live has added ${reason.groups.length === 1 ? 'a subgroup' : 'subgroups'} under it: ${reason.groups.map((g) => g.name).join(', ')}.`
+      return `The changeset deletes this group, but live has added ${reason.groups.length === 1 ? 'a subgroup' : 'subgroups'} under it: ${reason.groups.map((g) => g.name).join(', ')}.`
     case 'GROUP_GONE':
       return 'Live has deleted this group.'
     case 'USER_GONE':
-      return 'The draft adds a user here whom live has since deleted.'
+      return 'The changeset adds a user here whom live has since deleted.'
     default:
       return 'Live has changed this.'
   }

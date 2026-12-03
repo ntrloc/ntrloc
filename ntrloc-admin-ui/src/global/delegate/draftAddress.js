@@ -11,9 +11,14 @@ function requireId(value) {
   return encodeURIComponent(value)
 }
 
-/** The address of a draft's API: /api/drafts/{draftId}, followed by any further path segments. */
-export function draftAddress(draftId, ...segments) {
-  return [`/api/drafts/${requireId(draftId)}`, ...segments].join('/')
+/** The address of a changeset's API: /api/changesets/{changesetId}, followed by any further path segments. */
+export function changesetAddress(changesetId, ...segments) {
+  return [`/api/changesets/${requireId(changesetId)}`, ...segments].join('/')
+}
+
+/** The address of a sandbox's API: /api/sandbox/{sandboxId}, followed by any further path segments. */
+export function sandboxAddress(sandboxId, ...segments) {
+  return [`/api/sandbox/${requireId(sandboxId)}`, ...segments].join('/')
 }
 
 /** A user (or other) id as a path segment. */

@@ -2,10 +2,10 @@
 // collection or single-item projection over the graph, not a distinct "search" concept on the
 // backend. In a draft, projections read live's items with the user's draft grants. Projections and
 // mutations run on behalf of the user an admin is acting for, if any (actingFor).
-import { draftAddress } from '../../../global/delegate/draftAddress'
+import { sandboxAddress } from '../../../global/delegate/draftAddress'
 import { onBehalfOfHeaders } from '../../../global/viewmodel/actingFor'
 
-const projectionAddress = (draftId) => (draftId ? draftAddress(draftId, 'projection') : '/api/projection')
+const projectionAddress = (draftId) => (draftId ? sandboxAddress(draftId, 'projection') : '/api/projection')
 
 export async function fetchCollectionProjection(draftId, spec) {
   return postProjection(`${projectionAddress(draftId)}/collection`, spec)

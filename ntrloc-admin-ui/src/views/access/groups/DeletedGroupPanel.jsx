@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Button from '../../../controls/button/Button'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { restoreGroup } from '../AccessDelegate'
 import { useGrantChanges } from '../permissions/useGrantChanges'
 import ReconcileItems from './ReconcileItems'
@@ -11,7 +11,7 @@ import './DeletedGroupPanel.css'
 // A group the draft deletes: that, with Restore, and what live has done to it since (§13.4.1), each with
 // its choices. Live still has it until the draft is applied.
 function DeletedGroupPanel({ group }) {
-  const { draft, draftEdited } = useDraftMode()
+  const { changeset, changesetEdited } = useWorkspace()
   const reconcile = useGroupReconcile()
   const reasons = useGrantChanges().groups.reasonsFor(group.id, 'deleted')
   const [error, setError] = useState(null)
@@ -21,8 +21,8 @@ function DeletedGroupPanel({ group }) {
     setWorking(true)
     setError(null)
     try {
-      await restoreGroup(draft.id, group.id)
-      draftEdited()
+      await restoreGroup(changeset.id, group.id)
+      changesetEdited()
     } catch (e) {
       setError(e.message)
     }
@@ -32,7 +32,7 @@ function DeletedGroupPanel({ group }) {
   return (
     <deleted-group-panel>
       <p className="access-draft-note">
-        Deleted in this draft. Live keeps it, with its members and grants, until the draft is applied.
+        Deleted in this changeset. Live keeps it, with its members and grants, until the changeset is applied.
       </p>
       <ReconcileItems
         reasons={reasons}

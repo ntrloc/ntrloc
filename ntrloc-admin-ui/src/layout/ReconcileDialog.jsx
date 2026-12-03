@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import Button from '../controls/button/Button'
 import Dialog from '../controls/dialog/Dialog'
 import ModifiedDot from '../controls/modified-dot/ModifiedDot'
-import { useDraftMode } from '../global/viewmodel/useDraftMode'
+import { reconcileRoleChange } from '../global/delegate/WorkspaceDelegate'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import { fetchGroups, fetchUsers } from '../views/access/AccessDelegate'
 import ReconcileItems from '../views/access/groups/ReconcileItems'
 import { useGroupReconcile } from '../views/access/groups/useGroupReconcile'
@@ -17,8 +18,21 @@ import './ReconcileDialog.css'
 // - Changed in live: everything else live changed since the draft started, each acknowledged on its own.
 // Show goes to the place in Access it concerns. Group and membership items also show there, beside what
 // they're about; here they're listed with the same choices.
+const ROLE_CHOICES = { KEEP: 'Keep changeset change', USE_LIVE: 'Preserve live change', ABANDON: 'Abandon changeset change' }
+
 function ReconcileDialog({ onClose }) {
-  const { draft, groupChanges, membershipChanges, notices, needsReconciling, acknowledgeNotice, draftRevision } = useDraftMode()
+  const {
+    changeset,
+    groupChanges,
+    membershipChanges,
+    roleChanges,
+    roleAssignmentChanges,
+    notices,
+    needsReconciling,
+    acknowledgeNotice,
+    changesetRevision,
+    changesetEdited,
+  } = useWorkspace()
   const groupReconcile = useGroupReconcile()
   const navigate = useNavigate()
   const [names, setNames] = useState(null)
@@ -26,12 +40,29 @@ function ReconcileDialog({ onClose }) {
   const [working, setWorking] = useState(false)
   const groupItems = groupChanges.filter((c) => c.reconcile.length > 0)
   const membershipItems = membershipChanges.filter((c) => c.reconcile.length > 0)
+  // Role and assignment items: one row per reason, each with its choices.
+  const roleItems = [
+    ...roleChanges.flatMap((c) =>
+      c.reconcile.map((reason) => ({ key: `${c.roleId}|${reason.kind}`, label: `Role ${c.name}`, roleId: c.roleId, version: c.version, reason })),
+    ),
+    ...roleAssignmentChanges.flatMap((c) =>
+      c.reconcile.map((reason) => ({
+        key: `${c.roleId}|${c.principalId}|${reason.kind}`,
+        label: `Role ${c.roleName}, ${c.assigned ? 'assigned' : 'unassigned'}`,
+        roleId: c.roleId,
+        version: c.version,
+        principalType: c.principalType,
+        principalId: c.principalId,
+        reason,
+      })),
+    ),
+  ]
 
   useEffect(() => {
-    Promise.all([fetchUsers(), fetchGroups(draft.id)])
+    Promise.all([fetchUsers(), fetchGroups(changeset.id)])
       .then(([users, groups]) => setNames({ users, groups }))
       .catch((e) => setError(e.message))
-  }, [draft.id, draftRevision])
+  }, [changeset.id, changesetRevision])
 
   async function act(action) {
     setWorking(true)
@@ -51,7 +82,7 @@ function ReconcileDialog({ onClose }) {
 
   return (
     <Dialog
-      title={`Review: ${draft.name}`}
+      title={`Review: ${changeset.name}`}
       onCancel={onClose}
       actions={
         <Button variant="secondary" onClick={onClose}>
@@ -103,6 +134,36 @@ function ReconcileDialog({ onClose }) {
                       onChoose={(_, choice) => void groupReconcile.chooseForMembership(change, choice)}
                     />
                   </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {roleItems.length > 0 && (
+            <ul className="reconcile-rows">
+              {roleItems.map((item) => (
+                <li key={item.key}>
+                  <span className="reconcile-row-main">
+                    <span>{item.label}</span>
+                    <span className="reconcile-muted">{item.reason.message}</span>
+                  </span>
+                  <reconcile-actions>
+                    {item.reason.choices.map((choice) => (
+                      <Button
+                        key={choice}
+                        variant="ghost-secondary"
+                        disabled={working}
+                        onClick={() =>
+                          void act(async () => {
+                            const { roleId, principalType, principalId, version } = item
+                            await reconcileRoleChange(changeset.id, { roleId, principalType, principalId, resolution: choice, version })
+                            changesetEdited()
+                          })
+                        }
+                      >
+                        {ROLE_CHOICES[choice]}
+                      </Button>
+                    ))}
+                  </reconcile-actions>
                 </li>
               ))}
             </ul>

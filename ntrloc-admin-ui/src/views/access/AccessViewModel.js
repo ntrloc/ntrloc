@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAccessChanged } from '../../global/viewmodel/useAccessChanged'
-import { useDraftMode } from '../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
+import { useShowing } from '../../global/viewmodel/useShowing'
 import { fetchGroups, fetchUsers } from './AccessDelegate'
 
 // The Access screen's own state: which tab is showing (users, groups, or permissions by item type),
-// what's selected in each, and the users and groups to list: in a draft, the draft's groups.
+// what's selected in each, and the users and groups to list: in a changeset, the draft's groups.
 // `groups` are the groups there are; `listedGroups` add those the draft deletes (deleted: true), which
 // the list shows struck through so they can be restored.
 export function useAccessViewModel() {
@@ -33,23 +34,32 @@ export function useAccessViewModel() {
   const [users, setUsers] = useState([])
   const [listedGroups, setListedGroups] = useState([])
   const [status, setStatus] = useState('loading')
-  const { draft, draftRevision } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { changeset, changesetRevision } = useWorkspace()
+  const draftId = changeset?.id ?? null
 
+  // Answers for a changeset the tab has since left are dropped (see useShowing).
+  const showing = useShowing(draftId)
   useEffect(() => {
     Promise.all([fetchUsers(), fetchGroups(draftId)])
       .then(([loadedUsers, loadedGroups]) => {
+        if (showing.current !== draftId) return
         setUsers(loadedUsers)
         setListedGroups(loadedGroups)
         setStatus('ready')
       })
-      .catch(() => setStatus('error'))
-  }, [draftId, draftRevision])
+      .catch(() => showing.current === draftId && setStatus('error'))
+  }, [draftId, changesetRevision, showing])
 
   // After a user's details change (their name or admin flag show in the list).
   const reloadUsers = useCallback(() => fetchUsers().then(setUsers), [])
   // After a group is renamed or moved (the list, and every group tree, show those).
-  const reloadGroups = useCallback(() => fetchGroups(draftId).then(setListedGroups), [draftId])
+  const reloadGroups = useCallback(
+    () =>
+      fetchGroups(draftId)
+        .then((groups) => showing.current === draftId && setListedGroups(groups))
+        .catch(() => {}),
+    [draftId, showing],
+  )
   // Another tab or admin changed users or groups.
   useAccessChanged(() => {
     void reloadUsers()

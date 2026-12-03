@@ -1,13 +1,82 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Button from '../controls/button/Button'
 import Dialog from '../controls/dialog/Dialog'
-import { applyDraft, discardDraft } from '../global/delegate/DraftDelegate'
-import { useDraftMode } from '../global/viewmodel/useDraftMode'
+import { applyChangeset, discardChangeset, fetchChangesetImpact } from '../global/delegate/WorkspaceDelegate'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './CloseDraftDialog.css'
 
+// What applying would do, in access terms (docs/ntrloc-changesets-plan.md Phase 2): who gains and loses what, and the
+// configuration warnings it adds or clears. Read when the Apply dialog opens.
+function ImpactSummary({ changesetId }) {
+  const [impact, setImpact] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    let current = true
+    fetchChangesetImpact(changesetId)
+      .then((result) => current && setImpact(result))
+      .catch((e) => current && setError(e.message))
+    return () => {
+      current = false
+    }
+  }, [changesetId])
+  if (error) return <p className="close-draft-text close-draft-error">{error}</p>
+  if (!impact) return <p className="close-draft-text">Working out what it would change…</p>
+  const { people, warningsAdded, warningsCleared } = impact
+  if (people.length + warningsAdded.length + warningsCleared.length === 0) {
+    return <p className="close-draft-text">It changes no one's access.</p>
+  }
+  return (
+    <close-draft-impact>
+      {people.length > 0 && <h4 className="close-draft-heading">What it changes for people</h4>}
+      <ul className="close-draft-impact-people">
+        {people.map((p) => (
+          <li key={p.userId}>
+            <strong>{p.name}</strong>
+            <ul className="close-draft-facts">
+              {p.gains.map((g) => (
+                <li key={`+${g}`} className="close-draft-gain">
+                  {g}
+                </li>
+              ))}
+              {p.losses.map((l) => (
+                <li key={`-${l}`} className="close-draft-loss">
+                  no longer {l}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {warningsAdded.length > 0 && (
+        <>
+          <h4 className="close-draft-heading">Warnings it adds</h4>
+          <ul className="close-draft-facts">
+            {warningsAdded.map((w) => (
+              <li key={w} className="close-draft-warning">
+                {w}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {warningsCleared.length > 0 && (
+        <>
+          <h4 className="close-draft-heading">Warnings it clears</h4>
+          <ul className="close-draft-facts">
+            {warningsCleared.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </close-draft-impact>
+  )
+}
+
 // What applying did, by family and outcome.
-const LABELS = { APPLIED: 'made in live', ALREADY_LIVE: 'already in live' }
+const LABELS = { APPLIED: 'made in live', ALREADY_LIVE: 'already in live', DROPPED: 'dropped (what it named was gone)' }
 const OUTCOMES = [
+  { family: 'roles', one: 'role change', many: 'role changes' },
   { family: 'groups', one: 'group change', many: 'group changes' },
   { family: 'memberships', one: 'membership change', many: 'membership changes' },
 ]
@@ -25,13 +94,22 @@ function outcomeLines(applied) {
   )
 }
 
-// Applies or discards this tab's draft, after asking. Applying then says what happened to its changes;
-// either way the tab goes back to live. A draft with changes live has moved underneath can't be applied
-// until they're reconciled (the server checks too).
+function showingWords(count) {
+  if (count === 0) return ''
+  return count === 1 ? ', with the sandbox showing it' : `, with the ${count} sandboxes showing it`
+}
+
+// Applies or discards this tab's changeset, after asking. Applying shows first what it would change, then what
+// happened to its changes; either way the tab goes back to live (and leaves a sandbox showing it, which closes with
+// it). A changeset with changes live has moved underneath can't be applied until they're reconciled (the server
+// checks too).
 function CloseDraftDialog({ action, onClose, onReconcile }) {
-  const { draft, leaveDraft, loadDrafts, needsReconciling } = useDraftMode()
-  // Kept from when the dialog opened: closing the draft leaves it, and draft becomes null.
-  const [{ id, name }] = useState(() => draft)
+  const { changeset, sandbox, sandboxes, selectChangeset, enterSandbox, loadAll, needsReconciling } = useWorkspace()
+  // Kept from when the dialog opened: closing the changeset leaves it, and changeset becomes null.
+  const [{ id: changesetId, name }] = useState(() => changeset)
+  // Sandboxes showing it close with it.
+  const showing = sandboxes.filter((s) => s.changesetId === changesetId).length
+  const withSandboxes = showingWords(showing)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState(null)
   const [applied, setApplied] = useState(null)
@@ -42,10 +120,11 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
     setWorking(true)
     setError(null)
     try {
-      if (applying) setApplied(await applyDraft(id))
-      else await discardDraft(id)
-      leaveDraft()
-      void loadDrafts()
+      if (applying) setApplied(await applyChangeset(changesetId))
+      else await discardChangeset(changesetId)
+      selectChangeset(null)
+      if (sandbox?.changesetId === changesetId) enterSandbox(null)
+      void loadAll()
       if (!applying) onClose()
     } catch (e) {
       setError(e.message)
@@ -57,7 +136,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
     const lines = outcomeLines(applied)
     return (
       <Dialog
-        title="Draft applied"
+        title="Changeset applied"
         onCancel={onClose}
         actions={
           <Button variant="secondary" onClick={onClose}>
@@ -65,7 +144,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
           </Button>
         }
       >
-        <p className="close-draft-text">“{name}” is applied and closed. You're back in live.</p>
+        <p className="close-draft-text">“{name}” is applied and closed, and its sandbox with it. You're back in live.</p>
         {lines.length === 0 ? (
           <p className="close-draft-text">It didn't change anything.</p>
         ) : (
@@ -81,7 +160,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
 
   return (
     <Dialog
-      title={applying ? 'Apply draft' : 'Discard draft'}
+      title={applying ? 'Apply changeset' : 'Discard changeset'}
       onCancel={onClose}
       actions={
         <>
@@ -101,13 +180,14 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
     >
       <p className="close-draft-text">
         {applying
-          ? `Apply “${name}”? Its changes go into live for everyone, and the draft closes.`
-          : `Discard “${name}”? Its changes are thrown away, and the draft closes. Live is unchanged.`}
+          ? `Apply “${name}”? Its changes go into live for everyone, and it closes${withSandboxes}.`
+          : `Discard “${name}”? Its changes are thrown away, and it closes${withSandboxes}. Live is unchanged.`}
       </p>
+      {applying && <ImpactSummary changesetId={changesetId} />}
       {blocked && (
         <p className="close-draft-text close-draft-error">
           {needsReconciling === 1 ? '1 change needs' : `${needsReconciling} changes need`} reconciling with live before
-          this draft can be applied.
+          this changeset can be applied.
         </p>
       )}
       {error && <p className="close-draft-text close-draft-error">{error}</p>}

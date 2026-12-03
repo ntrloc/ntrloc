@@ -9,16 +9,16 @@ import {
   fetchParticipants,
   inviteParticipant,
   uninviteParticipant,
-} from '../global/delegate/DraftDelegate'
-import { useDraftMode } from '../global/viewmodel/useDraftMode'
+} from '../global/delegate/WorkspaceDelegate'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './ParticipantsDialog.css'
 
-// Who may work in this tab's draft besides admins: an admin invites non-admins and removes them.
+// Who may work in this tab's sandbox besides admins: an admin invites non-admins and removes them.
 // Each change is made at once; there's nothing to save.
 function ParticipantsDialog({ onClose }) {
-  // Kept from when the dialog opened, in case the tab leaves the draft meanwhile.
-  const { draft: current } = useDraftMode()
-  const [draft] = useState(() => current)
+  // Kept from when the dialog opened, in case the tab leaves the sandbox meanwhile.
+  const { sandbox: current } = useWorkspace()
+  const [sandbox] = useState(() => current)
   const [participants, setParticipants] = useState(null)
   const [users, setUsers] = useState([])
   const [error, setError] = useState(null)
@@ -26,13 +26,13 @@ function ParticipantsDialog({ onClose }) {
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    Promise.all([fetchParticipants(draft.id), fetchInvitableUsers()])
+    Promise.all([fetchParticipants(sandbox.id), fetchInvitableUsers()])
       .then(([loaded, invitable]) => {
         setParticipants(loaded)
         setUsers(invitable)
       })
       .catch((e) => setError(e.message))
-  }, [draft.id, version])
+  }, [sandbox.id, version])
 
   async function change(action) {
     setError(null)
@@ -48,7 +48,7 @@ function ParticipantsDialog({ onClose }) {
 
   return (
     <Dialog
-      title={`Participants: ${draft.name}`}
+      title={`Participants: ${sandbox.name}`}
       onCancel={onClose}
       actions={
         <Button variant="secondary" onClick={onClose}>
@@ -56,7 +56,7 @@ function ParticipantsDialog({ onClose }) {
         </Button>
       }
     >
-      <p className="participants-hint">Admins can work in every draft. Invite other users to let them work in this one.</p>
+      <p className="participants-hint">Admins can work in every sandbox. Invite other users to let them work in this one.</p>
       <participants-header>
         <h4>Invited</h4>
         {invitable.length > 0 && (
@@ -67,7 +67,7 @@ function ParticipantsDialog({ onClose }) {
                 value={null}
                 onChange={(userId) => {
                   close()
-                  void change(() => inviteParticipant(draft.id, userId))
+                  void change(() => inviteParticipant(sandbox.id, userId))
                 }}
               />
             )}
@@ -87,7 +87,7 @@ function ParticipantsDialog({ onClose }) {
               <IconButton
                 icon="x"
                 label={`Remove ${p.displayName}`}
-                onClick={() => void change(() => uninviteParticipant(draft.id, p.id))}
+                onClick={() => void change(() => uninviteParticipant(sandbox.id, p.id))}
               />
             </li>
           ))}

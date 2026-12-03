@@ -233,8 +233,12 @@ final class ProjectionBenchmarkDataset {
         role.put("categoryIds", List.of(categoryId));
         role.put("properties", properties);
         role.put("links", perspectiveId == null ? List.of() : List.of(Map.of("perspectiveId", perspectiveId)));
-        String roleId = http.post(adminToken, "/api/admin/roles", role).get("id").asString();
-        http.put(adminToken, "/api/admin/roles/" + roleId + "/assignments/USER_GROUP/" + groupId, Map.of());
+        // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one per role, applied at once.
+        String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + type)).get("id").asString();
+        // Made whole, with who holds it.
+        role.put("assignments", List.of(Map.of("principalType", "USER_GROUP", "principalId", groupId)));
+        http.post(adminToken, "/api/changesets/" + changesetId + "/roles", role);
+        http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
     }
 
     // Creates `count` items in batches; products each link to a supplier. Returns ids in creation

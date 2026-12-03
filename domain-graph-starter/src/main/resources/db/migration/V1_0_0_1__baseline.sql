@@ -197,9 +197,9 @@ CREATE UNIQUE INDEX security_user_email_lower_idx ON security_user (lower(email)
 -- creates (DefaultUserGroupInitializer). The partial unique index allows only one group without a
 -- parent; cycles are refused by UserStore.setParent. A group's members get its grants and those of
 -- every group above it. Changes to groups and memberships are recorded in config_change_log, which is
--- also how a draft tells that a group it depends on has changed (docs/ntrloc-system-model-notes.md §13.3).
--- The name check can be deferred to commit, so applying a draft can swap names or reuse a deleted
--- group's name (DraftUserService.applyGroupChanges).
+-- also how a changeset tells that a group it depends on has changed (docs/ntrloc-system-model-notes.md §13.3).
+-- The name check can be deferred to commit, so applying a changeset can swap names or reuse a deleted
+-- group's name (ChangesetUserService.applyGroupChanges).
 CREATE TABLE security_user_group (
     id        UUID PRIMARY KEY DEFAULT uuidv7(),
     name      TEXT NOT NULL,
@@ -936,13 +936,13 @@ CREATE TABLE decision_historic_execution (
 CREATE INDEX decision_hist_exec_def_idx ON decision_historic_execution (decision_definition_id);
 CREATE INDEX decision_hist_exec_inst_idx ON decision_historic_execution (instance_id);
 
--- === draft_* (drafts, docs/ntrloc-drafts-plan.md) ===
+-- === changeset_* and sandbox* (docs/ntrloc-changesets-plan.md) ===
 
--- The draft registry (docs/ntrloc-system-model-notes.md §11).
--- Drafts are live data and never drafted themselves. How many drafts may be open at once is the
--- service's rule, not the schema's. A user who is deleted leaves their drafts behind, unattributed.
-
-CREATE TABLE draft (
+-- The changeset registry (docs/ntrloc-system-model-notes.md §11). A changeset holds changes to configuration --
+-- groups, memberships, roles -- out of live until it's applied; it's for admins, and shared. Changesets are live data
+-- and never held in a changeset themselves. How many may be open at once is the service's rule, not the schema's. A
+-- user who is deleted leaves their changesets behind, unattributed.
+CREATE TABLE changeset (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
     name       TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'APPLIED', 'DISCARDED')),
@@ -950,57 +950,118 @@ CREATE TABLE draft (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     closed_by  UUID REFERENCES security_user(id) ON DELETE SET NULL,
     closed_at  TIMESTAMPTZ,
-    -- The live changelog's latest entry when the draft started: live changes after it are the draft's to
+    -- The live changelog's latest entry when the changeset started: live changes after it are the changeset's to
     -- hear about (docs/ntrloc-system-model-notes.md §13.6).
     changelog_position BIGINT NOT NULL DEFAULT 0,
+    -- Moved on by every change to what it holds; its row lock serializes those changes across nodes.
+    revision   BIGINT NOT NULL DEFAULT 0,
     CHECK ((status = 'OPEN') = (closed_at IS NULL))
 );
 
-CREATE INDEX draft_status_idx ON draft (status);
+CREATE INDEX changeset_status_idx ON changeset (status);
 
--- Non-admins invited to work in a draft. Admins reach every draft and are never listed here.
-CREATE TABLE draft_participant (
-    draft_id UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    user_id  UUID NOT NULL REFERENCES security_user(id) ON DELETE CASCADE,
-    added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (draft_id, user_id)
+-- Versions per element within a changeset (docs/ntrloc-conformance-discussion-notes.md §51): one row per element the
+-- changeset has changed (element_key, e.g. role:<id>), its version moved on by every change to it. A change names the
+-- version it was made against, and is refused if the element has moved on since; changes to different elements never
+-- clash. Read and compared under the changeset's row lock, so "compare, then write" is one step on any node.
+CREATE TABLE changeset_element (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    element_key  TEXT NOT NULL,
+    version      BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, element_key)
 );
 
-CREATE INDEX draft_participant_user_idx ON draft_participant (user_id);
-
--- A draft's group changes (docs/ntrloc-drafts-plan.md step 2.4): one row per group the draft touches.
--- created: the draft makes the group (its id is kept on apply), with its name and parent; deleted: the
--- draft removes a live group. Otherwise name and parent_id are what the draft sets (NULL = unchanged),
--- base_name and base_parent_id live's values when they were set, which conflicts compare against. A
--- rename or move of a group the draft deletes is kept, hidden, so restoring it brings them back.
--- deleted_touches: for a deleted live group, how many of live's changes to it (renamed, moved, members)
--- there were since the draft started, when it was deleted or the delete last kept; more now is a conflict.
-CREATE TABLE draft_group_change (
-    draft_id       UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    group_id       UUID NOT NULL,
-    created        BOOLEAN NOT NULL DEFAULT FALSE,
-    deleted        BOOLEAN NOT NULL DEFAULT FALSE,
-    name           TEXT,
-    base_name      TEXT,
-    parent_id      UUID,
-    base_parent_id UUID,
+-- A changeset's group changes: one row per group it touches. created: the changeset makes the group (its id is kept
+-- on apply), with its name and parent; deleted: it removes a live group. Otherwise name and parent_id are what it
+-- sets (NULL = unchanged), base_name and base_parent_id live's values when they were set, which conflicts compare
+-- against. A rename or move of a group it deletes is kept, hidden, so restoring it brings them back.
+-- deleted_touches: for a deleted live group, how many of live's changes to it (renamed, moved, members) there were
+-- since the changeset started, when it was deleted or the delete last kept; more now is a conflict.
+CREATE TABLE changeset_group_change (
+    changeset_id    UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    group_id        UUID NOT NULL,
+    created         BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted         BOOLEAN NOT NULL DEFAULT FALSE,
+    name            TEXT,
+    base_name       TEXT,
+    parent_id       UUID,
+    base_parent_id  UUID,
     deleted_touches INTEGER,
-    PRIMARY KEY (draft_id, group_id),
+    PRIMARY KEY (changeset_id, group_id),
     CHECK (NOT (created AND deleted)),
     CHECK (deleted = (deleted_touches IS NOT NULL)),
     CHECK (NOT created OR (name IS NOT NULL AND parent_id IS NOT NULL))
 );
 
--- A draft's membership changes: the value it sets and live's when it was set, as for grants.
-CREATE TABLE draft_membership_change (
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    user_id     UUID NOT NULL,
-    group_id    UUID NOT NULL,
-    member      BOOLEAN NOT NULL,
-    base_member BOOLEAN NOT NULL,
-    PRIMARY KEY (draft_id, user_id, group_id),
+-- A changeset's membership changes: the value it sets and live's when it was set.
+CREATE TABLE changeset_membership_change (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    user_id      UUID NOT NULL,
+    group_id     UUID NOT NULL,
+    member       BOOLEAN NOT NULL,
+    base_member  BOOLEAN NOT NULL,
+    PRIMARY KEY (changeset_id, user_id, group_id),
     CHECK (member <> base_member)
 );
+
+-- A changeset's role overrides: one row per role it touches, holding the whole role as the changeset has it
+-- (role, as JSON) or deleted. created: the changeset makes the role (its id is kept on apply). base_position:
+-- the live changelog's position when the override was made or last reconciled; live changes to the role after
+-- it are a conflict. item_type_id is the role's, kept here so the changeset's roles of a type are found
+-- without reading every override.
+CREATE TABLE changeset_role (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    role_id       UUID NOT NULL,
+    item_type_id  UUID NOT NULL,
+    created       BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted       BOOLEAN NOT NULL DEFAULT FALSE,
+    role          JSONB,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, role_id),
+    CHECK (NOT (created AND deleted)),
+    CHECK (deleted = (role IS NULL))
+);
+
+-- A changeset's assignment changes: the value it sets and live's when it was set, as for memberships.
+CREATE TABLE changeset_role_assignment (
+    changeset_id   UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    role_id        UUID NOT NULL,
+    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
+    principal_id   UUID NOT NULL,
+    assigned       BOOLEAN NOT NULL,
+    base_assigned  BOOLEAN NOT NULL,
+    PRIMARY KEY (changeset_id, role_id, principal_type, principal_id),
+    CHECK (assigned <> base_assigned)
+);
+
+-- The sandbox registry: environments overlaying live, where invited users work. A sandbox is live data, never held
+-- in a changeset. changeset_id: the changeset shown in it (NULL: none, live as it is); a sandbox whose changeset is
+-- applied or discarded is over (the service's rule). A user who is deleted leaves their sandboxes behind,
+-- unattributed.
+CREATE TABLE sandbox (
+    id           UUID PRIMARY KEY DEFAULT uuidv7(),
+    name         TEXT NOT NULL,
+    changeset_id UUID REFERENCES changeset(id) ON DELETE SET NULL,
+    status       TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+    created_by   UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    closed_by    UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    closed_at    TIMESTAMPTZ,
+    CHECK ((status = 'OPEN') = (closed_at IS NULL))
+);
+
+CREATE INDEX sandbox_status_idx ON sandbox (status);
+CREATE INDEX sandbox_changeset_idx ON sandbox (changeset_id);
+
+-- Non-admins invited to work in a sandbox. Admins reach every sandbox and are never listed here.
+CREATE TABLE sandbox_participant (
+    sandbox_id UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL REFERENCES security_user(id) ON DELETE CASCADE,
+    added_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, user_id)
+);
+
+CREATE INDEX sandbox_participant_user_idx ON sandbox_participant (user_id);
 
 -- === config_change_log: the live changelog (docs/ntrloc-system-model-notes.md §13.6) ===
 -- One entry per configuration change, appended in the same transaction as the change: users, groups,
@@ -1031,31 +1092,31 @@ CREATE TABLE operations_setting (
     value TEXT NOT NULL
 );
 
--- The draft changelog: who changed what in a draft, and when (docs/ntrloc-system-model-notes.md §13.6).
--- The same shape as config_change_log, scoped to its draft, in a table of its own so draft activity never
+-- The changeset changelog: who changed what in a changeset, and when (docs/ntrloc-system-model-notes.md §13.6).
+-- The same shape as config_change_log, scoped to its changeset, in a table of its own so changeset activity never
 -- adds rows or contention to live's log.
-CREATE TABLE draft_change_log (
-    seq         BIGSERIAL PRIMARY KEY,
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-    actor_id    UUID,
-    actor_name  TEXT,
-    source      TEXT,
-    kind        TEXT NOT NULL,
-    element_key TEXT NOT NULL,
-    refs        UUID[] NOT NULL,
-    before      JSONB,
-    after       JSONB
+CREATE TABLE changeset_change_log (
+    seq          BIGSERIAL PRIMARY KEY,
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor_id     UUID,
+    actor_name   TEXT,
+    source       TEXT,
+    kind         TEXT NOT NULL,
+    element_key  TEXT NOT NULL,
+    refs         UUID[] NOT NULL,
+    before       JSONB,
+    after        JSONB
 );
-CREATE INDEX draft_change_log_draft_idx ON draft_change_log (draft_id, seq);
+CREATE INDEX changeset_change_log_changeset_idx ON changeset_change_log (changeset_id, seq);
 
--- Live changes a draft has acknowledged (docs/ntrloc-system-model-notes.md §13.6): per element, the latest
+-- Live changes a changeset has acknowledged (docs/ntrloc-system-model-notes.md §13.6): per element, the latest
 -- entry acknowledged. A later entry for the same element opens it again.
-CREATE TABLE draft_notice_ack (
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    element_key TEXT NOT NULL,
-    seq         BIGINT NOT NULL,
-    acked_by    UUID REFERENCES security_user(id) ON DELETE SET NULL,
-    acked_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (draft_id, element_key)
+CREATE TABLE changeset_notice_ack (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    element_key  TEXT NOT NULL,
+    seq          BIGINT NOT NULL,
+    acked_by     UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    acked_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (changeset_id, element_key)
 );

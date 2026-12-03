@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { SearchModel } from './SearchModel'
 
 // Owns this pane's SearchModel instance -- search execution, delegate access, and response shaping
@@ -13,8 +13,8 @@ import { SearchModel } from './SearchModel'
 // because of the useSyncExternalStore calls below already hands pageable's consumers fresh values
 // on every render, so Pager gets reactivity for free just by being a child in that render tree.
 export function useSearchPaneViewModel() {
-  const { draft } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { sandbox } = useWorkspace()
+  const draftId = sandbox?.id ?? null
   const [model] = useState(() => new SearchModel(draftId))
   useEffect(() => model.setDraftId(draftId), [model, draftId])
   const searchStatus = useSyncExternalStore(model.subscribe, model.getStatus)

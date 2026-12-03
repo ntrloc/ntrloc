@@ -1,17 +1,17 @@
 import { useState } from 'react'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { addUserToGroup, removeUserFromGroup } from '../AccessDelegate'
 import { groupHierarchy } from '../permissions/grantModel'
 
 const EVERYONE = 'everyone'
 
 // The Group membership tab: the whole group hierarchy, ticked where the user was added directly.
-// CheckboxTree's selectUpward shows the groups above those as implied. In a draft, the draft's groups
+// CheckboxTree's selectUpward shows the groups above those as implied. In a changeset, the draft's groups
 // and memberships.
 export function useUserGroupsViewModel({ detail, allGroups, reload }) {
   const { user, groups } = detail
-  const { draft, reloadChanges } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { changeset, reloadChanges } = useWorkspace()
+  const draftId = changeset?.id ?? null
   const [error, setError] = useState(null)
 
   const directGroupIds = groups.map((g) => g.id)

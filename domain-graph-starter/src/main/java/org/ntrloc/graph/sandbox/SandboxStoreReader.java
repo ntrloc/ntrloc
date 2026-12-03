@@ -1,0 +1,20 @@
+package org.ntrloc.graph.sandbox;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Reading the sandbox registry (tables sandbox, sandbox_participant). */
+public interface SandboxStoreReader {
+
+    Optional<SandboxRecord> find(UUID id);
+
+    List<SandboxRecord> listOpen();
+
+    /** The open sandboxes the user is invited to. */
+    List<SandboxRecord> listOpenFor(UUID userId);
+
+    List<SandboxParticipantRecord> participants(UUID sandboxId);
+
+    boolean isParticipant(UUID sandboxId, UUID userId);
+}

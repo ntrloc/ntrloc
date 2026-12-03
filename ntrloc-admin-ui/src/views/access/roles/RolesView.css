@@ -319,3 +319,14 @@ roles-detail > .roles-error:last-of-type {
   flex: none;
   margin: 12px 12px 4px;
 }
+
+.roles-reconcile-choices {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.roles-changed-meanwhile {
+  margin: 0;
+  list-style: none;
+}

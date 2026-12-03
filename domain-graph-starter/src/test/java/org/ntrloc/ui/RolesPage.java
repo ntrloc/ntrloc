@@ -337,6 +337,22 @@ class RolesPage {
 
     // --- Editing ---
 
+    /** The notice shown while editing a role that has since changed in the changeset; "" when there's none. */
+    String changedMeanwhile() {
+        return driver.findElements(By.cssSelector(".roles-changed-meanwhile")).stream().findFirst().map(WebElement::getText).orElse("");
+    }
+
+    RolesPage takeTheirChanges() {
+        detail().findElement(By.xpath(".//button[normalize-space()='Take their changes']")).click();
+        return this;
+    }
+
+    /** Presses Edit without waiting for editing to start (live asks for a changeset first). */
+    RolesPage pressEdit() {
+        detail().findElement(By.xpath(".//button[normalize-space()='Edit']")).click();
+        return this;
+    }
+
     RolesPage edit() {
         return headerButton("Edit");
     }

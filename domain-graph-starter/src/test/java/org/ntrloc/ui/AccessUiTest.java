@@ -15,7 +15,8 @@ import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.draft.DraftService;
+import org.ntrloc.graph.changeset.ChangesetApplyService;
+import org.ntrloc.graph.changeset.ChangesetService;
 import org.ntrloc.graph.principal.InternalPrincipalResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.ntrloc.ui.AccessPage.HeldRole;
@@ -50,7 +51,10 @@ class AccessUiTest extends AbstractUiIntegrationTest {
     private GrantStoreReader grants;
 
     @Autowired
-    private DraftService draftService;
+    private ChangesetService changesetService;
+
+    @Autowired
+    private ChangesetApplyService changesetApplyService;
 
     @Autowired
     private InternalPrincipalResolver principals;
@@ -69,7 +73,7 @@ class AccessUiTest extends AbstractUiIntegrationTest {
     @AfterEach
     void discardOpenDrafts() {
         var adminPrincipal = principals.byId(admin().id()).orElseThrow();
-        draftService.openDrafts(adminPrincipal).forEach(d -> draftService.discard(d.id(), adminPrincipal));
+        changesetService.openChangesets(adminPrincipal).forEach(c -> changesetApplyService.discard(c.id(), adminPrincipal));
     }
 
     private void createFixtureOnce() {
@@ -232,7 +236,7 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access.section("Groups").select("everyone");
         assertThat(access.hasButton("Delete")).isFalse();
 
-        DraftSwitchPage.of(driver).startDraft("Deleting " + tag);
+        WorkspaceSwitchPage.of(driver).startChangeset("Deleting " + tag);
         access.section("Groups").select("everyone");
         assertThat(access.hasButton("Delete")).isFalse();
         access.select("Kept " + tag);
@@ -279,7 +283,7 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         var user = newUser("Drafted");
         UUID group = newGroup("Drafted group");
         reload();
-        DraftSwitchPage.of(driver).startDraft("Access draft " + tag);
+        WorkspaceSwitchPage.of(driver).startChangeset("Access draft " + tag);
 
         access.select(user.displayName());
         assertThat(access.draftNote()).contains("read-only here");

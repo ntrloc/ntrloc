@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
 import { uploadBinary } from '../searchpane/SearchDelegate'
@@ -16,8 +16,8 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   const status = useSyncExternalStore(model.subscribe, model.getStatus)
   const item = useSyncExternalStore(model.subscribe, model.getItem)
   const { getEditablePropertyGroups } = useUserSchemaModel()
-  const { draft } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { sandbox } = useWorkspace()
+  const draftId = sandbox?.id ?? null
 
   useEffect(() => {
     void model.load(itemTypeName, itemId, draftId)

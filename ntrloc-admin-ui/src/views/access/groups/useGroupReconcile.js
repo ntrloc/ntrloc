@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { reconcileGroupChange, reconcileMembershipChange } from '../../../global/delegate/DraftDelegate'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { reconcileGroupChange, reconcileMembershipChange } from '../../../global/delegate/WorkspaceDelegate'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 
 // Settling group and membership items from wherever they're shown; every view showing the draft's groups
-// then reads them again (draftEdited).
+// then reads them again (changesetEdited).
 export function useGroupReconcile() {
-  const { draft, draftEdited } = useDraftMode()
+  const { changeset, changesetEdited } = useWorkspace()
   const [working, setWorking] = useState(false)
   const [error, setError] = useState(null)
 
@@ -14,7 +14,7 @@ export function useGroupReconcile() {
     setError(null)
     try {
       await action()
-      draftEdited()
+      changesetEdited()
     } catch (e) {
       setError(e.message)
     }
@@ -24,7 +24,7 @@ export function useGroupReconcile() {
   return {
     working,
     error,
-    chooseForGroup: (groupId, reason, resolution) => run(() => reconcileGroupChange(draft.id, groupId, reason.field, resolution)),
-    chooseForMembership: (change, resolution) => run(() => reconcileMembershipChange(draft.id, change.groupId, change.userId, resolution)),
+    chooseForGroup: (groupId, reason, resolution) => run(() => reconcileGroupChange(changeset.id, groupId, reason.field, resolution)),
+    chooseForMembership: (change, resolution) => run(() => reconcileMembershipChange(changeset.id, change.groupId, change.userId, resolution)),
   }
 }

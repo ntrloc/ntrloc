@@ -1,0 +1,18 @@
+package org.ntrloc.graph.sandbox;
+
+import org.springframework.lang.Nullable;
+
+import java.util.UUID;
+
+/** Writing the sandbox registry: only SandboxService. */
+public interface SandboxStoreWriter extends SandboxStoreReader {
+
+    SandboxRecord create(String name, @Nullable UUID changesetId, UUID createdBy);
+
+    void addParticipant(UUID sandboxId, UUID userId);
+
+    void removeParticipant(UUID sandboxId, UUID userId);
+
+    /** Empty when the sandbox wasn't open. */
+    java.util.Optional<SandboxRecord> close(UUID sandboxId, UUID closedBy);
+}

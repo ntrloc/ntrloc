@@ -1,17 +1,17 @@
 import { useState } from 'react'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { addUserToGroup, removeUserFromGroup, renameGroup, setGroupParent } from '../AccessDelegate'
 import { groupHierarchy } from '../permissions/grantModel'
 
 const EVERYONE = 'everyone'
 
 // The group Info / Members tab's state and edits: its name and parent (edited together, with Save),
-// and its members. In a draft, the edits are the draft's.
+// and its members. In a changeset, the edits are the draft's.
 export function useGroupOverviewViewModel({ detail, allGroups, users, reload, onGroupsChanged }) {
   const { group, members } = detail
   const isEveryone = group.name === EVERYONE
-  const { draft, reloadChanges } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { changeset, reloadChanges } = useWorkspace()
+  const draftId = changeset?.id ?? null
   const parentId = group.parentIds[0] ?? null
 
   const [form, setForm] = useState(null)

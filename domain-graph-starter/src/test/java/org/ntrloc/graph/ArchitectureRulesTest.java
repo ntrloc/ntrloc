@@ -16,10 +16,17 @@ import org.ntrloc.graph.db.EntityWriteService;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinatorImpl;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.draft.DraftAccessService;
-import org.ntrloc.graph.draft.DraftService;
-import org.ntrloc.graph.draft.DraftStore;
-import org.ntrloc.graph.draft.DraftTopics;
+import org.ntrloc.graph.changeset.ChangesetAccessService;
+import org.ntrloc.graph.changeset.ChangesetGroupStore;
+import org.ntrloc.graph.changeset.ChangesetNoticeStore;
+import org.ntrloc.graph.changeset.ChangesetService;
+import org.ntrloc.graph.changeset.ChangesetStore;
+import org.ntrloc.graph.changeset.ChangesetStoreWriter;
+import org.ntrloc.graph.changeset.ChangesetTopics;
+import org.ntrloc.graph.changeset.ChangesetUserService;
+import org.ntrloc.graph.sandbox.SandboxService;
+import org.ntrloc.graph.sandbox.SandboxStore;
+import org.ntrloc.graph.sandbox.SandboxStoreWriter;
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
@@ -118,42 +125,48 @@ class ArchitectureRulesTest {
             .should().dependOnClassesThat(serviceLayer())
             .because("stores never depend on services");
 
-    // ---- Drafts (docs/ntrloc-system-model-notes.md §8.6, §9.3; docs/ntrloc-drafts-plan.md step 0.2) ----
+    // ---- Changesets and sandboxes (docs/ntrloc-changesets-plan.md step 0.1; system model notes §9.3, §13.1) ----
 
-    // §9.3: the live path has no draft code in it. Draft classes are named Draft*; only other draft
-    // classes, and the draft machinery's own package (registry, routing, apply), may refer to them.
-    private static final String DRAFT_PACKAGE = "org.ntrloc.graph.draft..";
+    private static final String CHANGESET_PACKAGE = "org.ntrloc.graph.changeset..";
+    private static final String SANDBOX_PACKAGE = "org.ntrloc.graph.sandbox..";
 
+    // §9.3: the live path has no changeset or sandbox code in it. Live never consults, waits on or pushes to them.
     @ArchTest
-    static final ArchRule theLivePathNeverRefersToDraftClasses = noClasses()
-            .that().haveSimpleNameNotStartingWith("Draft")
-            .and().resideOutsideOfPackage("org.ntrloc.graph.draft..")
-            .should().dependOnClassesThat().haveSimpleNameStartingWith("Draft")
-            .because("draft code is kept off the live path: live and draft services differ only in their stores");
+    static final ArchRule theLivePathNeverRefersToChangesetsOrSandboxes = noClasses()
+            .that().resideOutsideOfPackages(CHANGESET_PACKAGE, SANDBOX_PACKAGE)
+            .should().dependOnClassesThat().resideInAnyPackage(CHANGESET_PACKAGE, SANDBOX_PACKAGE)
+            .because("live is never touched by changesets or sandboxes; they compare themselves with live");
 
-    // Notes §13.1: draft work never touches live. A draft learns what live did only by comparing itself with
-    // live, never by listening, so draft code can't hold up or break live's events. Its cluster topics come
-    // only through DraftTopics, which names them all under "draft.".
+    // A sandbox shows a changeset; a changeset knows nothing of the sandboxes it's shown in.
     @ArchTest
-    static final ArchRule draftCodeReachesTheClusterOnlyThroughDraftTopics = noClasses()
-            .that().resideInAPackage(DRAFT_PACKAGE)
-            .and().doNotBelongToAnyOf(DraftTopics.class)
+    static final ArchRule changesetsDontKnowSandboxes = noClasses()
+            .that().resideInAPackage(CHANGESET_PACKAGE)
+            .should().dependOnClassesThat().resideInAPackage(SANDBOX_PACKAGE)
+            .because("a changeset is inert until applied, whether or not a sandbox shows it");
+
+    // Notes §13.1: a changeset learns what live did only by comparing itself with live, never by listening, so
+    // it can't hold up or break live's events. Its cluster topics come only through ChangesetTopics, which names
+    // them all under "changeset."; sandboxes use none.
+    @ArchTest
+    static final ArchRule changesetCodeReachesTheClusterOnlyThroughChangesetTopics = noClasses()
+            .that().resideInAnyPackage(CHANGESET_PACKAGE, SANDBOX_PACKAGE)
+            .and().doNotBelongToAnyOf(ChangesetTopics.class)
             .should().dependOnClassesThat().belongToAnyOf(ClusterService.class)
             .orShould().dependOnClassesThat().resideInAPackage("com.hazelcast..")
-            .because("draft code may use only its own cluster topics, never live's (notes §13.1)");
+            .because("changesets and sandboxes may use only their own cluster topics, never live's (notes §13.1)");
 
     @ArchTest
-    static final ArchRule draftCodeNeverListensToEvents = noMethods()
-            .that().areDeclaredInClassesThat().resideInAPackage(DRAFT_PACKAGE)
+    static final ArchRule changesetsAndSandboxesNeverListenToEvents = noMethods()
+            .that().areDeclaredInClassesThat().resideInAnyPackage(CHANGESET_PACKAGE, SANDBOX_PACKAGE)
             .should().beMetaAnnotatedWith(EventListener.class)
-            .because("a draft compares itself with live; it never listens for live's events (notes §13.1)");
+            .because("a changeset compares itself with live; it never listens for live's events (notes §13.1)");
 
     @ArchTest
-    static final ArchRule draftClassesAreNotEventListeners = noClasses()
-            .that().resideInAPackage(DRAFT_PACKAGE)
+    static final ArchRule changesetAndSandboxClassesAreNotEventListeners = noClasses()
+            .that().resideInAnyPackage(CHANGESET_PACKAGE, SANDBOX_PACKAGE)
             .should().beAssignableTo(ApplicationListener.class)
             .orShould().beAssignableTo(FlowableEventListener.class)
-            .because("a draft compares itself with live; it never listens for live's events (notes §13.1)");
+            .because("a changeset compares itself with live; it never listens for live's events (notes §13.1)");
 
     // Notes §13.6: a change to users or groups and its changelog entry commit together, so every one goes
     // through UserService, whose methods are transactional (UserStore writes the entry).
@@ -177,9 +190,11 @@ class ArchitectureRulesTest {
             new SingleWriter(GrantStoreWriter.class, AccessService.class),
             new SingleWriter(CategoryStoreWriter.class, AccessService.class),
             new SingleWriter(RoleStoreWriter.class, RoleService.class),
-            new SingleWriter(DraftStore.class, DraftService.class),
-            new SingleWriter(org.ntrloc.graph.draft.DraftNoticeStore.class, DraftAccessService.class),
-            new SingleWriter(org.ntrloc.graph.draft.DraftGroupStore.class, org.ntrloc.graph.draft.DraftUserService.class));
+            new SingleWriter(ChangesetStoreWriter.class, ChangesetService.class),
+            new SingleWriter(ChangesetNoticeStore.class, ChangesetAccessService.class),
+            new SingleWriter(ChangesetGroupStore.class, ChangesetUserService.class),
+            new SingleWriter(SandboxStoreWriter.class, SandboxService.class),
+            new SingleWriter(org.ntrloc.graph.changeset.ChangesetRoleStoreWriter.class, org.ntrloc.graph.changeset.ChangesetRoleService.class));
 
     // §8.6: each store has exactly one service that writes it (a service may own several stores).
     @ArchTest
@@ -196,8 +211,8 @@ class ArchitectureRulesTest {
     }
 
     // Stores covered by the transaction rule below. Listed as each partition is restructured.
-    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, DraftStore.class, org.ntrloc.graph.draft.DraftNoticeStore.class,
-            org.ntrloc.graph.draft.DraftGroupStore.class);
+    private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, ChangesetStore.class, ChangesetNoticeStore.class,
+            ChangesetGroupStore.class, SandboxStore.class, org.ntrloc.graph.changeset.ChangesetRoleStore.class);
 
     // §8.6: stores own their storage, not transactions. The logical layer decides where a transaction
     // starts and ends; a store method needing atomicity requires one (Propagation.MANDATORY) without

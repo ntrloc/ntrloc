@@ -8426,3 +8426,44 @@ user may search on and see.
   leaves another item short of a required link names it, with "link it another" or "delete it too" where the
   user may (DELETE is a new way); a blocker the user can't see is stated, not guided. Edits a role doesn't allow
   are guided per role like creates (UNCHANGED is a new predicate: leave it as it was).
+
+## 51. Versions within a changeset (user, 2026-12-03)
+
+Raised while building roles in changesets: the first cut gave the whole changeset one revision, checked on every
+write (first as a header, then moved into the path at the user's request). The user's view, for everything that can
+take part in a changeset, not just roles:
+
+1. **Changes are tracked per element**, so Alice changing one role and Bob adding another don't interfere or block
+   each other.
+2. **Others working in the changeset see a change as soon as it's saved.** If Alice and Bob edit the same role and
+   Alice saves first, Bob sees it at once and reconciles as needed.
+3. **Changesets need a version of their own,** for lineage: "changeset A is live", "changeset R is in flight and was
+   derived from A".
+4. **An element's version travels with its data.** Reading role R in a changeset says it's version V; saving sends V
+   back in the data saved. So the version isn't in the URL (nor a header): it's part of the payload.
+
+**Settled (user, 2026-12-03):**
+
+- **A role is one element, assignments included.** Splitting them lets a conflict pass unnoticed: Alice assigns
+  the role to a user while Bob adds a property, and the user gets a property neither of them meant them to have,
+  with nobody told. One version covers the role's definition and who holds it.
+- **Versions are opaque tokens**, issued by the server with the element's data and sent back with it on save.
+- **Changes to a changeset's elements must be synchronized (a mutex),** and across the cluster: Alice and Bob
+  may be on different ntrloc nodes.
+
+**How synchronization works (proposed):** the database every node shares is the mutex. A change to a changeset
+takes a row lock on the changeset for the length of its transaction (today's `holdForChange`, an `UPDATE` of the
+changeset row), so changes to one changeset are applied one at a time whichever node they arrive at; a lock held
+only while one change commits, not while someone edits. Inside it, the element's version is compared with the token
+sent, then the change is written. Whether changes conflict is the element's version's job; the lock only makes
+"compare, then write" one step. Caches of a changeset's view on other nodes are cleared through its cluster topic, as
+the group view's already are, and the same topic carries the "element changed" notices to browsers.
+
+**Built (2026-12-03):** roles in changesets carry an opaque version (`c<n>` once the changeset has changed the role,
+otherwise `l<seq>` from live's changelog), read with the role and sent back when it's saved whole, assignments
+included; a save against a version the role has moved on from is 409. `changeset_element` holds each element's version
+(migration V1_0_0_4); `holdForChange(scope, element, version)` takes the changeset's row lock, compares, writes, and
+after commit sends `changesetChanged` to admins, whose tabs in that changeset read it again; the Roles editor shows a
+role changed meanwhile, with "Take their changes" / "Keep mine". Groups and notices name an element too ("groups",
+"notices") but don't check versions yet. The changeset-wide revision still moves on every change; apply and discard
+don't check it yet (open: "apply what I reviewed").

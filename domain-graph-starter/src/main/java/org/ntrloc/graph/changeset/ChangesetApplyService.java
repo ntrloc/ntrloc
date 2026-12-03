@@ -1,0 +1,74 @@
+package org.ntrloc.graph.changeset;
+
+import org.ntrloc.graph.changeset.ChangesetRecord.Status;
+import org.ntrloc.graph.changeset.ChangesetService.ChangesetConflictException;
+import org.ntrloc.graph.changeset.ChangesetService.ChangesetNotFoundException;
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+// Applying a changeset to live, or discarding it: all or nothing (docs/ntrloc-system-model-notes.md §7.2.1).
+// Applying writes what it holds to live through the services that own it (groups, memberships); the changeset
+// keeps its changes as the record.
+@Service
+public class ChangesetApplyService {
+
+    public record AppliedChangeset(ChangesetRecord changeset, List<ChangesetUserService.AppliedGroupChange> groups,
+                                   List<ChangesetUserService.AppliedMembership> memberships, List<ChangesetRoleService.Applied> roles) {}
+
+    private final ChangesetService changesets;
+    private final ChangesetUserService changesetUserService;
+    private final ChangesetRoleService changesetRoleService;
+
+    public ChangesetApplyService(ChangesetService changesets, ChangesetUserService changesetUserService, ChangesetRoleService changesetRoleService) {
+        this.changesets = changesets;
+        this.changesetUserService = changesetUserService;
+        this.changesetRoleService = changesetRoleService;
+    }
+
+    @Transactional
+    public ChangesetRecord discard(UUID changesetId, NtrlocPrincipal admin) {
+        ChangesetService.requireAdmin(admin);
+        var closed = changesets.close(changesetId, Status.DISCARDED, admin);
+        changesetUserService.changesetClosed(changesetId);
+        return closed;
+    }
+
+    @Transactional
+    public AppliedChangeset apply(UUID changesetId, NtrlocPrincipal admin) {
+        ChangesetService.requireAdmin(admin);
+        var changeset = changesets.lockOpen(changesetId).orElseThrow(ChangesetNotFoundException::new);
+        // Checked here, inside apply's transaction, where it's current (docs/ntrloc-system-model-notes.md §13.4).
+        int items = changesetUserService.unreconciled(changesetId, changeset.changelogPosition()) + changesetRoleService.unreconciled(changesetId);
+        if (items > 0) throw new ChangesetConflictException(unreconciledMessage(items));
+        List<ChangesetUserService.AppliedGroupChange> groups = new ArrayList<>();
+        List<ChangesetUserService.AppliedMembership> memberships = new ArrayList<>();
+        List<ChangesetRoleService.Applied> roles = new ArrayList<>();
+        try {
+            // Live's changelog entries for these writes say they came from the changeset. Groups first, so
+            // memberships and role assignments find the groups the changeset makes; group deletions last.
+            ChangeEntries.withSource("changeset '" + changeset.name() + "'", () -> {
+                groups.addAll(changesetUserService.applyGroupChanges(changesetId));
+                memberships.addAll(changesetUserService.applyMemberships(changesetId));
+                roles.addAll(changesetRoleService.apply(changesetId));
+                groups.addAll(changesetUserService.applyDeletes(changesetId));
+            });
+        } catch (DataIntegrityViolationException e) {
+            throw new ChangesetConflictException("Live changed while the changeset was being applied: try again");
+        }
+        var closed = changesets.close(changesetId, Status.APPLIED, admin);
+        changesetUserService.changesetClosed(changesetId);
+        return new AppliedChangeset(closed, groups, memberships, roles);
+    }
+
+    // E.g. "3 changes need reconciling with live before the changeset can be applied".
+    private static String unreconciledMessage(int groupItems) {
+        return (groupItems == 1 ? "1 change needs" : groupItems + " changes need") + " reconciling with live before the changeset can be applied";
+    }
+}

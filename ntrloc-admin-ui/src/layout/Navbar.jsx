@@ -1,15 +1,15 @@
-import { useDraftMode } from '../global/viewmodel/useDraftMode'
-import DraftModeSwitch from './DraftModeSwitch'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
+import WorkspaceSwitch from './WorkspaceSwitch'
 import UserMenu from './UserMenu'
 import './Navbar.css'
 
 function Navbar() {
-  const { inDraft } = useDraftMode()
+  const { inChangeset, inSandbox } = useWorkspace()
   return (
-    <layout-navbar role="banner" data-draft={inDraft || undefined}>
+    <layout-navbar role="banner" data-draft={inChangeset || inSandbox || undefined}>
       <span className="navbar-brand">ntrloc Admin</span>
       <navbar-actions>
-        <DraftModeSwitch />
+        <WorkspaceSwitch />
         <UserMenu />
       </navbar-actions>
     </layout-navbar>

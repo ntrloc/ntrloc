@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { indexGroupChanges } from '../groups/groupChangesModel'
 import { indexNotices, strongestMark } from './grantModel'
 
@@ -7,7 +7,7 @@ import { indexNotices, strongestMark } from './grantModel'
 // marks: each place gets the strongest mark that applies (strongestMark). None while live. (Grants come
 // from roles and aren't drafted, docs/ntrloc-roles-plan.md A.4.)
 export function useGrantChanges() {
-  const { groupChanges, membershipChanges, notices } = useDraftMode()
+  const { groupChanges, membershipChanges, notices } = useWorkspace()
   return useMemo(() => {
     const groups = indexGroupChanges(groupChanges, membershipChanges)
     const live = indexNotices(notices)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import TabView from '../../controls/tabview/TabView'
-import { useDraftMode } from '../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { useAccessViewModel } from './AccessViewModel'
 import AccessList from './AccessList'
 import GroupDetailView from './groups/GroupDetailView'
@@ -37,7 +37,7 @@ function AccessView() {
     focusTab,
   } = useAccessViewModel()
   const changes = useGrantChanges()
-  const { inDraft } = useDraftMode()
+  const { inChangeset } = useWorkspace()
   // A role a user's or group's Roles tab opened: { itemTypeId, kind, roleId }, shown in the Roles tab.
   const [roleFocus, setRoleFocus] = useState(null)
   const openRole = (focus) => {
@@ -111,7 +111,7 @@ function AccessView() {
                 onGroupsChanged={reloadGroups}
                 onDeleted={() => {
                   // In a draft it stays selected, struck through, with Restore.
-                  if (!inDraft) selectGroup(null)
+                  if (!inChangeset) selectGroup(null)
                   void reloadGroups()
                 }}
                 initialTab={focusTab}

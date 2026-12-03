@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import CollapsiblePanel from '../controls/collapsible-panel/CollapsiblePanel'
 import ModifiedDot from '../controls/modified-dot/ModifiedDot'
-import { useDraftMode } from '../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import { useSidebarViewModel } from './SidebarViewModel'
 import './Sidebar.css'
 
@@ -16,7 +16,7 @@ function Sidebar({ extensions = [] }) {
   const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive } =
     useSidebarViewModel()
   // Phase 1 drafts grants only, and they're all under Access.
-  const { changesMark } = useDraftMode()
+  const { changesMark } = useWorkspace()
 
   return (
     <CollapsiblePanel

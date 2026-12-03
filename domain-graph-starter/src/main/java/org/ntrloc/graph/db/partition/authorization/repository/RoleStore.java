@@ -135,11 +135,12 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Role createRole(Role role) {
+        // A role a changeset made keeps the id it had there.
         UUID id = jdbcClient.sql("""
-                INSERT INTO authorization_role (item_type_id, name, description, kind, can_delete)
-                VALUES (:itemTypeId, :name, :description, :kind, :canDelete) RETURNING id
+                INSERT INTO authorization_role (id, item_type_id, name, description, kind, can_delete)
+                VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :itemTypeId, :name, :description, :kind, :canDelete) RETURNING id
                 """)
-                .param("itemTypeId", role.itemTypeId()).param("name", role.name())
+                .param("id", role.id()).param("itemTypeId", role.itemTypeId()).param("name", role.name())
                 .param(PARAM_DESCRIPTION, role.description()).param("kind", role.kind().name())
                 .param("canDelete", role.canDelete())
                 .query(UUID.class).single();

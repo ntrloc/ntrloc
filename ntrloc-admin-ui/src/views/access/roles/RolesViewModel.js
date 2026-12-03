@@ -2,12 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSchemaSnapshot, useSchemaStatus } from '../../../global/model/SchemaCache'
 import { useCategoryModel, useCategoryStatus } from '../../../global/model/CategoryModel'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
+import { useShowing } from '../../../global/viewmodel/useShowing'
 import { fetchGroups, fetchUsers } from '../AccessDelegate'
-import { assignRole, createRole, deleteRole, fetchRoles, unassignRole, updateRole } from './RolesDelegate'
+import { createRole, deleteRole, fetchRoles, saveRole as saveRoleWhole } from './RolesDelegate'
+import { reconcileRoleChange } from '../../../global/delegate/WorkspaceDelegate'
 
-// The Roles tab's data: the roles (GET /api/admin/roles, ids only) resolved against the schema, the
-// categories, and the users and groups, into what the screens read -- item types with their properties,
-// property groups and link lists; assignees by id; and each role with what it includes, keyed by those ids.
+// The Roles tab's data: the roles -- live's, or in a sandbox, its changeset's (whose changes are its own) -- resolved
+// against the schema, the categories, and the users and groups, into what the screens read: item types with their
+// properties, property groups and link lists; assignees by id; and each role with what it includes, keyed by those
+// ids, and how the changeset changes it (`changed`). Roles change only in a changeset (docs/ntrloc-changesets-plan.md
+// Phase 1): with none, the screen reads live and asks for one before any change.
 
 // A property group's tree, each node { id, name, description, group: true, children }; properties are
 // leaves { id, name, description, required }.
@@ -189,6 +194,8 @@ function shapeRole(role, type) {
     kind: role.kind,
     name: role.name,
     description: role.description,
+    // Its version in the changeset (null in live): what a save of it is made against.
+    version: role.version ?? null,
     assignees: role.assignments.map((a) => a.principalId),
     categories: role.categoryIds,
     properties: role.properties.map((p) => ({
@@ -218,24 +225,36 @@ export function useRolesViewModel() {
   const schemaStatus = useSchemaStatus()
   const categoryStatus = useCategoryStatus()
   const { getAllCategories } = useCategoryModel()
-  const [loaded, setLoaded] = useState(null) // { roles, users, groups }
+  const { changeset, changesetRevision, reloadChanges, roleChanges, roleAssignmentChanges } = useWorkspace()
+  const changesetId = changeset?.id ?? null
+  const [loaded, setLoaded] = useState(null) // { changesetId, roles, users, groups }
   const [error, setError] = useState(null)
+  // The changeset (or live, null) the screen is showing now. An answer for another -- one just applied or discarded,
+  // whose roles are gone, read because live announced the apply before the tab left the sandbox -- is dropped, so it
+  // can't leave an error over the screen that's now right.
+  const showing = useShowing(changesetId)
 
   const reload = useCallback(
     () =>
-      Promise.all([fetchRoles(), fetchUsers(), fetchGroups(null)])
-        .then(([roles, users, groups]) => setLoaded({ roles, users, groups }))
-        .catch(setError),
-    [],
+      Promise.all([fetchRoles(changesetId), fetchUsers(), fetchGroups(changesetId)])
+        .then(([roles, users, groups]) => {
+          if (showing.current !== changesetId) return
+          setLoaded({ changesetId, roles, users, groups })
+          setError(null)
+        })
+        .catch((e) => {
+          if (showing.current === changesetId) setError(e)
+        }),
+    [changesetId, showing],
   )
   useEffect(() => {
     void reload()
-  }, [reload])
+  }, [reload, changesetRevision])
   useAccessChanged(() => void reload())
 
   // Shaped on every render: it's small, and the categories it reads have no snapshot of their own to key on.
   let shaped = null
-  if (schema && loaded && categoryStatus === 'ready') {
+  if (schema && loaded?.changesetId === changesetId && categoryStatus === 'ready') {
     const itemTypes = schema.items
       .filter((i) => !i.abstractType)
       .map((i) => shapeItemType(i, schema, getAllCategories()))
@@ -244,27 +263,37 @@ export function useRolesViewModel() {
       ...loaded.groups.map((g) => [g.id, { kind: 'group', name: g.name }]),
       ...loaded.users.map((u) => [u.id, { kind: 'user', name: u.displayName }]),
     ])
+    const changed = new Map(roleChanges.map((c) => [c.roleId, c]))
+    const assignmentsChanged = new Set(roleAssignmentChanges.map((c) => c.roleId))
     const roles = loaded.roles
-      .map((r) =>
-        shapeRole(
+      .map((r) => ({
+        ...shapeRole(
           r,
           itemTypes.find((t) => t.id === r.itemTypeId),
         ),
-      )
+        changed: changed.has(r.id) || assignmentsChanged.has(r.id),
+        // What needs settling against live: { reason, principalType, principalId } (no principal: the role itself).
+        reconcile: [
+          ...(changed.get(r.id)?.reconcile ?? []).map((reason) => ({ reason })),
+          ...roleAssignmentChanges
+            .filter((c) => c.roleId === r.id)
+            .flatMap((c) => c.reconcile.map((reason) => ({ reason, principalType: c.principalType, principalId: c.principalId }))),
+        ],
+      }))
       .sort((a, b) => a.name.localeCompare(b.name))
-    shaped = { itemTypes, principals, roles, users: loaded.users, groups: loaded.groups }
+    shaped = { itemTypes, principals, roles, users: loaded.users, groups: loaded.groups, changesetId }
   }
 
   let status = shaped ? 'ready' : 'loading'
   if (error || schemaStatus === 'error' || categoryStatus === 'error') status = 'error'
-  // Saves an edit to a role (RoleDetail's draft), or creates a new one (a role with no id yet): its definition
+  // Saves an edit to a role (RoleDetail's changeset), or creates a new one (a role with no id yet): its definition
   // first, sent whole as the server has it with the draft's name, description, categories and properties, then
   // who it's assigned to -- assigning those added, unassigning those removed. A refused definition stops there,
   // changing nothing; once it's saved, reloads either way, so a partial save still shows what landed. Returns
   // the role's id.
   async function saveRole(
     role,
-    { name, description, categories, properties, available, selected, links, canDelete, assignees },
+    { name, description, categories, properties, available, selected, links, canDelete, assignees, version },
   ) {
     const same = (set, ids) => set.size === ids.length && ids.every((id) => set.has(id))
     // Values by property id (available or selected); none and an empty list alike.
@@ -303,11 +332,16 @@ export function useRolesViewModel() {
         )
       })
     const type = shaped.itemTypes.find((t) => t.id === role.itemType)
-    let roleId = role.id
-    if (!roleId) {
-      const empty = { properties: [], links: [], transitionIds: [], stateMachineStartIds: [] }
-      roleId = (
-        await createRole({
+    const principalType = (id) => (shaped.principals[id]?.kind === 'group' ? 'USER_GROUP' : 'USER')
+    const assignments = [...assignees].map((id) => ({ principalType: principalType(id), principalId: id }))
+    const before = new Set(role.assignees)
+    const assigneesChanged = before.size !== assignees.size || [...assignees].some((id) => !before.has(id))
+    try {
+      // A role is saved whole, who holds it included, with the version it was read at (`version`, from when editing
+      // started): one change, refused if someone else has changed the role in the changeset since.
+      if (!role.id) {
+        const empty = { properties: [], links: [], transitionIds: [], stateMachineStartIds: [] }
+        const created = await createRole(changesetId, {
           ...empty,
           itemTypeId: role.itemType,
           kind: role.kind,
@@ -317,44 +351,51 @@ export function useRolesViewModel() {
           properties: propertyBodies([], properties, type.properties, available, selected),
           links: linkBodies([], links, type),
           canDelete,
+          assignments,
         })
-      ).id
-    } else if (definitionChanged) {
-      // eslint-disable-next-line no-unused-vars
-      const { id, assignments, ...definition } = loaded.roles.find((r) => r.id === role.id)
-      await updateRole(role.id, {
-        ...definition,
-        name,
-        description: description || null,
-        categoryIds: [...categories],
-        properties: propertyBodies(definition.properties, properties, type.properties, available, selected),
-        links: linkBodies(definition.links, links, type),
-        canDelete,
-      })
-    }
-    const before = new Set(role.assignees)
-    const principal = (id) => ({ kind: shaped.principals[id]?.kind ?? 'user', id })
-    const added = [...assignees].filter((id) => !before.has(id))
-    const removed = [...before].filter((id) => !assignees.has(id))
-    try {
-      await Promise.all([
-        ...added.map((id) => assignRole(roleId, principal(id))),
-        ...removed.map((id) => unassignRole(roleId, principal(id))),
-      ])
-    } catch (e) {
-      e.roleId = roleId // saved, though not all its assignments: the caller can still show it
-      throw e
+        return created.id
+      }
+      if (definitionChanged || assigneesChanged) {
+        // eslint-disable-next-line no-unused-vars
+        const { id, assignments: saved, version: read, ...definition } = loaded.roles.find((r) => r.id === role.id)
+        await saveRoleWhole(changesetId, role.id, {
+          ...definition,
+          name,
+          description: description || null,
+          categoryIds: [...categories],
+          properties: propertyBodies(definition.properties, properties, type.properties, available, selected),
+          links: linkBodies(definition.links, links, type),
+          canDelete,
+          assignments,
+          version,
+        })
+      }
+      return role.id
     } finally {
       await reload()
+      reloadChanges()
     }
-    return roleId
   }
 
-  // Deletes a role, then reloads.
-  async function removeRole(role) {
-    await deleteRole(role.id)
+  // Settles one of a role's reconcile items (see `reconcile` above) with a resolution: KEEP, USE_LIVE or ABANDON.
+  async function settleRole(role, item, resolution) {
+    await reconcileRoleChange(changesetId, {
+      roleId: role.id,
+      principalType: item.principalType,
+      principalId: item.principalId,
+      resolution,
+      version: role.version,
+    })
     await reload()
+    reloadChanges()
   }
 
-  return { status, ...shaped, reload, saveRole, removeRole }
+  // Deletes a role in the changeset, then reloads.
+  async function removeRole(role) {
+    await deleteRole(changesetId, role.id, role.version)
+    await reload()
+    reloadChanges()
+  }
+
+  return { status, ...shaped, reload, saveRole, removeRole, settleRole }
 }

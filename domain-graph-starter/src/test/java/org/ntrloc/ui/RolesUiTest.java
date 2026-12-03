@@ -70,6 +70,18 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     private RoleService roleService;
 
     @Autowired
+    private org.ntrloc.graph.changeset.ChangesetService changesetService;
+
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetApplyService changesetApplyService;
+
+    @Autowired
+    private org.ntrloc.graph.changeset.ChangesetRoleService changesetRoleService;
+
+    @Autowired
+    private org.ntrloc.graph.principal.InternalPrincipalResolver principals;
+
+    @Autowired
     private UserStore userStore;
 
     @Autowired
@@ -142,11 +154,30 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 new SetPropertyControlledListMutation(sideId, new NewControlledListReference("sides"))));
     }
 
-    // Opened after the test's roles exist: the tab loads them once.
+    // Roles change only through a changeset (docs/ntrloc-changesets-plan.md step 1.3): each test works in a sandbox
+    // with its own, and reads what it saved there; none is left open after.
+    @org.junit.jupiter.api.AfterEach
+    void discardOpenChangesets() {
+        var admin = principals.byId(admin().id()).orElseThrow();
+        changesetService.openChangesets(admin).forEach(c -> changesetApplyService.discard(c.id(), admin));
+    }
+
+    // Opened after the test's roles exist: the tab loads them once. In a changeset, where its changes go.
     private RolesPage openRoles() {
         openAdminUiAs(admin(), "/access");
+        WorkspaceSwitchPage.of(driver).startChangeset("Roles " + tag);
         roles = RolesPage.open(driver);
         return roles.itemType(BOOK);
+    }
+
+    // The roles as the open changeset has them: where the screen saves.
+    private org.ntrloc.graph.changeset.ChangesetRoles saved() {
+        var admin = principals.byId(admin().id()).orElseThrow();
+        return changesetRoleService.roles(changesetService.openChangesets(admin).getFirst().id());
+    }
+
+    private java.util.Optional<Role> savedRole(UUID roleId) {
+        return saved().find(roleId);
     }
 
     private UUID newGroup(String name) {
@@ -171,7 +202,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     }
 
     private Set<UUID> assignees(Role role) {
-        return Set.copyOf(roleService.getAssignments(role.id()).stream().map(Role.Assignment::principalId).toList());
+        return Set.copyOf(saved().assignmentsOf(role.id()).stream().map(Role.Assignment::principalId).toList());
     }
 
     @Test
@@ -310,7 +341,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 .type("Name", "After " + tag).type("Description", "Renamed in the UI").save();
 
         assertThat(roles.roles()).contains("After " + tag).doesNotContain(role.name());
-        Role saved = roleService.getRole(role.id()).orElseThrow();
+        Role saved = savedRole(role.id()).orElseThrow();
         assertThat(saved.name()).isEqualTo("After " + tag);
         assertThat(saved.description()).isEqualTo("Renamed in the UI");
         assertThat(saved.canDelete()).isTrue();
@@ -332,7 +363,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         roles.type("Name", taken.name()).saveRefused();
         assertThat(roles.errors()).containsExactly("this item type already has a role with that name");
         assertThat(roles.editing()).isTrue();
-        assertThat(roleService.getRole(role.id()).orElseThrow().name()).isEqualTo(role.name());
+        assertThat(savedRole(role.id()).orElseThrow().name()).isEqualTo(role.name());
     }
 
     @Test
@@ -347,9 +378,9 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.categories()).containsExactly("Drafted", "Tracked (" + TRACKED + ")");
         roles.save();
 
-        roles.await().until(d -> roleService.getRole(role.id()).orElseThrow().categoryIds().equals(Set.of(drafted, tracked)));
+        roles.await().until(d -> savedRole(role.id()).orElseThrow().categoryIds().equals(Set.of(drafted, tracked)));
         assertThat(roles.categories()).containsExactly("Drafted", "Tracked (" + TRACKED + ")");
-        assertThat(roleService.getRole(role.id()).orElseThrow().properties()).hasSize(1);
+        assertThat(savedRole(role.id()).orElseThrow().properties()).hasSize(1);
         assertThat(assignees(role)).containsExactly(group);
     }
 
@@ -385,7 +416,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         roles.toggleProperty("title").save();
 
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", true), Map.entry("code", true));
-        assertThat(roleService.getRole(role.id()).orElseThrow().properties())
+        assertThat(savedRole(role.id()).orElseThrow().properties())
                 .extracting(RoleProperty::propertyId).containsExactly(titleId);
     }
 
@@ -402,12 +433,12 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         roles.toggleProperty("title").toggleProperty("code").save();
 
         assertThat(roles.propertyGrants()).containsExactly(Map.entry("title", false), Map.entry("code", true));
-        assertThat(roleService.getRole(role.id()).orElseThrow().properties())
+        assertThat(savedRole(role.id()).orElseThrow().properties())
                 .extracting(RoleProperty::propertyId).containsExactly(codeId);
     }
 
     private RoleLink linkOf(Role role) {
-        return roleService.getRole(role.id()).orElseThrow().links().stream().filter(l -> l.perspectiveId().equals(bookCoverLink))
+        return savedRole(role.id()).orElseThrow().links().stream().filter(l -> l.perspectiveId().equals(bookCoverLink))
                 .findFirst().orElse(null);
     }
 
@@ -431,7 +462,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         RoleLink roleLink = linkOf(role);
         assertThat(roleLink.canAdd()).isTrue();
         assertThat(roleLink.canRemove()).isFalse();
-        assertThat(roleService.getRole(role.id()).orElseThrow().canDelete()).isTrue();
+        assertThat(savedRole(role.id()).orElseThrow().canDelete()).isTrue();
         assertThat(roles.canDelete()).isTrue();
     }
 
@@ -477,7 +508,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 .toggleLink("cover", "Edit").toggleLinkProperty("cover", "side", "Edit")
                 .save();
 
-        RoleLink roleLink = roleService.getRole(role.id()).orElseThrow().links().getFirst();
+        RoleLink roleLink = savedRole(role.id()).orElseThrow().links().getFirst();
         assertThat(roleLink.farCategoryIds()).containsExactly(approvedCover);
         assertThat(roleLink.addProperties()).extracting(RoleProperty::allowedValues).containsExactly(Set.of("FRONT"));
         assertThat(roleLink.properties()).extracting(RoleProperty::allowedValues).containsExactly(Set.of());
@@ -486,9 +517,11 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.linkAvailable("cover", "side", "Edit")).isEqualTo("Any");
     }
 
+    // The pre-fill as JSON with no spacing, however it was stored.
     private String prefill(Role role, UUID propertyId) {
-        return roleService.getRole(role.id()).orElseThrow().properties().stream()
+        String json = savedRole(role.id()).orElseThrow().properties().stream()
                 .filter(c -> propertyId.equals(c.propertyId())).findFirst().orElseThrow().prefillJson();
+        return json == null ? null : tools.jackson.databind.json.JsonMapper.builder().build().readTree(json).toString();
     }
 
     // Selected pre-fills a creator's controlled-list property: one value or none for a single-value property,
@@ -503,7 +536,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         roles.edit().chooseSelected("format", "Digital").toggleSelected("topics", "Travel", "Science").save();
 
         assertThat(prefill(role, formatId)).isEqualTo("\"DIGITAL\"");
-        assertThat(prefill(role, topicsId)).isEqualTo("[\"Science\", \"Travel\"]");
+        assertThat(prefill(role, topicsId)).isEqualTo("[\"Science\",\"Travel\"]");
         assertThat(roles.selected("format")).isEqualTo("Digital");
         assertThat(roles.selected("topics")).isEqualTo("Science, Travel");
 
@@ -520,7 +553,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.linkColumns("cover")).containsExactly("Name", "Description", "Available", "Selected", "Add");
         roles.edit().toggleLinkProperty("cover", "side", "Add").chooseLinkSelected("cover", "side", "Back").save();
 
-        assertThat(roleService.getRole(role.id()).orElseThrow().links().getFirst().properties())
+        assertThat(savedRole(role.id()).orElseThrow().links().getFirst().properties())
                 .extracting(RoleProperty::prefillJson).containsExactly("\"BACK\"");
         assertThat(roles.linkAvailable("cover", "side", "Selected")).isEqualTo("Back");
     }
@@ -539,7 +572,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     }
 
     private Role roleNamed(String name) {
-        return roleService.getRolesForItemType(bookTypeId).stream().filter(r -> r.name().equals(name)).findFirst().orElse(null);
+        return saved().forItemType(bookTypeId).stream().filter(r -> r.name().equals(name)).findFirst().orElse(null);
     }
 
     // A new role starts empty and in edit mode, waits for what it needs (a viewer: a name and a category), and
@@ -576,6 +609,66 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.selectedRole()).isEqualTo(existing.name());
     }
 
+    // Live is read-only: starting an edit asks for a changeset first (with none open, a new one), then shows the roles
+    // as it has them, to make the change there. No sandbox is involved.
+    @Test
+    void editingWhileLive_asksForAChangeset_thenEditsInIt() {
+        Role role = role("Live", Kind.EDITOR, false, Set.of(published), List.of(), List.of());
+        openAdminUiAs(admin(), "/access");
+        roles = RolesPage.open(driver).itemType(BOOK).kind("Editors").role(role.name());
+        var switcher = WorkspaceSwitchPage.of(driver);
+
+        roles.pressEdit();
+        assertThat(switcher.dialogTitle()).isEqualTo("New changeset");
+        switcher.createInDialog("Live edit " + tag);
+
+        assertThat(switcher.changeset()).isEqualTo("CHANGESET Live edit " + tag);
+        assertThat(switcher.sandbox()).isEqualTo("No sandbox");
+        // The screen reads the changeset's roles: once they're there, edit.
+        roles = RolesPage.open(driver).itemType(BOOK).kind("Editors").role(role.name()).edit();
+        assertThat(roles.editing()).isTrue();
+    }
+
+    // Someone else saving the role while it's being edited shows at once (pushed), and the edit can take their
+    // changes rather than overwrite them (notes §51).
+    @Test
+    void aRoleSavedBySomeoneElse_whileItsBeingEdited_isFlaggedAtOnce() {
+        Role role = role("Shared", Kind.EDITOR, false, Set.of(published), List.of(), List.of());
+        openRoles().kind("Editors").role(role.name()).edit();
+
+        var admin = principals.byId(admin().id()).orElseThrow();
+        var changeset = changesetService.openChangesets(admin).getFirst();
+        var scope = new org.ntrloc.graph.changeset.ChangesetScope(changeset, admin);
+        var read = changesetRoleService.role(changeset.id(), role.id()).orElseThrow();
+        changesetRoleService.save(scope, new Role(role.id(), role.itemTypeId(), role.name() + " (theirs)", role.description(), role.kind(),
+                role.canDelete(), role.categoryIds(), role.properties(), role.links(), role.transitionIds(), role.stateMachineStartIds()),
+                read.assignments(), read.version());
+
+        roles.await().until(d -> roles.changedMeanwhile().contains("changed in the changeset since you started editing"));
+        roles.takeTheirChanges();
+        roles.await().until(d -> roles.changedMeanwhile().isEmpty());
+        roles.save();
+        assertThat(savedRole(role.id()).orElseThrow().name()).isEqualTo(role.name() + " (theirs)");
+    }
+
+    // Applying from the Roles screen goes back to live, which then shows the applied change (and no error from the
+    // changeset just closed).
+    @Test
+    void applyingFromTheRolesScreen_showsLiveWithTheChange() {
+        Role role = role("To apply", Kind.EDITOR, false, Set.of(published), List.of(), List.of());
+        openRoles().kind("Editors").role(role.name()).edit().type("Name", role.name() + " applied").save();
+
+        var switcher = WorkspaceSwitchPage.of(driver);
+        switcher.apply();
+        switcher.done();
+
+        assertThat(switcher.changeset()).isEqualTo("Live");
+        roles = RolesPage.open(driver).itemType(BOOK).kind("Editors");
+        roles.await().until(d -> roles.roles().contains(role.name() + " applied"));
+        assertThat(driver.findElements(org.openqa.selenium.By.cssSelector(".access-view-error"))).isEmpty();
+        assertThat(roleService.getRole(role.id()).orElseThrow().name()).isEqualTo(role.name() + " applied");
+    }
+
     // Deleting asks first, saying who loses the role; cancelling keeps it.
     @Test
     void aRole_isDeletedOnceConfirmed() {
@@ -584,11 +677,11 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         openRoles().kind("Editors").role(role.name()).delete();
         assertThat(roles.deleteMessage()).startsWith("Doomed " + tag + " will lose what it grants");
         roles.cancelDelete();
-        assertThat(roleService.getRole(role.id())).isPresent();
+        assertThat(savedRole(role.id())).isPresent();
 
         roles.delete().confirmDelete();
         roles.await().until(d -> !roles.roles().contains(role.name()));
-        assertThat(roleService.getRole(role.id())).isEmpty();
+        assertThat(savedRole(role.id())).isEmpty();
     }
 
     private RolesPage openMagazineRoles(String kind, Role role) {
@@ -597,7 +690,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     }
 
     private Set<String> allowedValues(Role role, UUID propertyId) {
-        return roleService.getRole(role.id()).orElseThrow().properties().stream()
+        return savedRole(role.id()).orElseThrow().properties().stream()
                 .filter(c -> propertyId.equals(c.propertyId())).findFirst().orElseThrow().allowedValues();
     }
 

@@ -9,7 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.draft.DraftService;
+import org.ntrloc.graph.changeset.ChangesetApplyService;
+import org.ntrloc.graph.changeset.ChangesetService;
 import org.ntrloc.graph.principal.InternalPrincipalResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -27,14 +28,17 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
     private UserGroupStore userGroupStore;
 
     @Autowired
-    private DraftService draftService;
+    private ChangesetService changesetService;
+
+    @Autowired
+    private ChangesetApplyService changesetApplyService;
 
     @Autowired
     private InternalPrincipalResolver principals;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 8);
 
-    private DraftSwitchPage drafts;
+    private WorkspaceSwitchPage drafts;
     private AccessPage access;
     private UUID root;
 
@@ -46,14 +50,14 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
     @AfterEach
     void discardOpenDrafts() {
         var adminPrincipal = principals.byId(admin().id()).orElseThrow();
-        draftService.openDrafts(adminPrincipal).forEach(d -> draftService.discard(d.id(), adminPrincipal));
+        changesetService.openChangesets(adminPrincipal).forEach(c -> changesetApplyService.discard(c.id(), adminPrincipal));
     }
 
-    // Opens Access once the groups the test needs exist, and starts a draft.
+    // Opens Access once the groups the test needs exist, and starts a changeset.
     private void openDraft(String name) {
         openAdminUiAs(admin(), "/access");
-        drafts = DraftSwitchPage.of(driver);
-        drafts.startDraft(name + " " + tag);
+        drafts = WorkspaceSwitchPage.of(driver);
+        drafts.startChangeset(name + " " + tag);
         access = AccessPage.of(driver).section("Groups");
     }
 
@@ -98,9 +102,9 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         bothMoveA();
 
         assertThat(access.reconcileItems()).singleElement().asString()
-                .contains("Moved in both: draft under " + named("P2") + " · live under " + named("P3") + " (" + named("P1") + " when the draft started).")
+                .contains("Moved in both: changeset under " + named("P2") + " · live under " + named("P3") + " (" + named("P1") + " when the changeset started).")
                 .contains(named("A") + " was moved from " + named("P1") + " to " + named("P3"))
-                .contains("Keep draft change").contains("Preserve live change");
+                .contains("Keep changeset change").contains("Preserve live change");
         assertThat(access.needingReconciling()).contains("Access", "Groups", named("A"), "Info / Members");
         assertThat(drafts.noticeBar()).contains("1 change needs reconciling");
 
@@ -113,7 +117,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
     void keepingTheDraftsMove_appliesIt_fromWhereLiveHasTheGroup() {
         var m = bothMoveA();
 
-        access.settle("Keep draft change");
+        access.settle("Keep changeset change");
 
         access.await().until(d -> access.reconcileItems().isEmpty());
         assertThat(access.needingReconciling()).isEmpty();
@@ -157,9 +161,9 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         assertThat(drafts.reviewHeadings()).first().isEqualTo("Needs reconciling (1)");
         assertThat(drafts.reviewRows()).first().asString()
                 .contains("Group " + named("A"))
-                .contains("Moved in both: draft under " + named("P2") + " · live under " + named("P3"));
+                .contains("Moved in both: changeset under " + named("P2") + " · live under " + named("P3"));
 
-        drafts.resolveFirst("Keep draft change");
+        drafts.resolveFirst("Keep changeset change");
 
         await().until(d -> drafts.reviewHeadings().getFirst().equals("Needs reconciling (0)"));
         assertThat(drafts.dialogText()).contains("Nothing needs reconciling.");
@@ -180,7 +184,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
 
         access.await().until(d -> access.struckThrough(named("Doomed")));
         assertThat(access.heading()).isEqualTo(named("Doomed"));
-        assertThat(access.draftNote()).contains("Deleted in this draft");
+        assertThat(access.draftNote()).contains("Deleted in this changeset");
         assertThat(userGroupStore.findUserGroupById(doomed)).isPresent();
 
         access.click("Restore");
@@ -199,7 +203,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
 
         access.await().until(d -> !access.reconcileItems().isEmpty());
         assertThat(access.reconcileItems()).singleElement().asString()
-                .contains("The draft deletes this group, but live has added a subgroup under it: " + named("Added in live") + ".");
+                .contains("The changeset deletes this group, but live has added a subgroup under it: " + named("Added in live") + ".");
         assertThat(access.listed()).contains(named("Added in live"));
 
         access.settle("Delete its new subgroups too");

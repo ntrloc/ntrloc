@@ -1,0 +1,25 @@
+package org.ntrloc.graph.sandbox;
+
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.springframework.lang.Nullable;
+
+import java.util.UUID;
+
+/**
+ * Where a sandbox request operates: an open sandbox, and the user, who may work in it. A controller under
+ * /api/sandbox/{sandboxId}/... takes this as a parameter; SandboxScopeResolver makes one only after checking the
+ * user may enter the sandbox (an admin, or a participant), so holding one is proof of access
+ * (docs/ntrloc-system-model-notes.md §9.1).
+ */
+public record SandboxScope(SandboxRecord sandbox, NtrlocPrincipal user) {
+
+    public UUID sandboxId() {
+        return sandbox.id();
+    }
+
+    /** The changeset applied in the sandbox; null: none. */
+    @Nullable
+    public UUID changesetId() {
+        return sandbox.changesetId();
+    }
+}
