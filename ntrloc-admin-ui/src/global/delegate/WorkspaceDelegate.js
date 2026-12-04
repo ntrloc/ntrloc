@@ -16,7 +16,17 @@ export async function fetchSandboxes() {
   return (await res.json()).map((s) => ({ id: s.id, name: s.name, changesetId: s.changesetId ?? null }))
 }
 
-// The open (unapplied) changesets: [{ id, name, ... }]; none for a non-admin.
+// How far a sandbox has got working out its own categories (docs/ntrloc-changesets-plan.md step 5.7):
+// { evaluating, itemsLeft, types: [{ itemTypeId, itemTypeName, starting, itemsLeft, itemsDiffering }] }, one type per
+// pipeline its changeset changes.
+export async function fetchSandboxCategoryStatus(sandboxId) {
+  const res = await fetch(sandboxAddress(sandboxId, 'categories', 'status'), { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to fetch the sandbox's categories (${res.status})`))
+  return res.json()
+}
+
+// The open (unapplied) changesets: [{ id, name, sandbox: { id, name } | null, ... }], sandbox being the one it's
+// attached to; none for a non-admin.
 export async function fetchChangesets() {
   const res = await fetch('/api/changesets', { credentials: 'same-origin' })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to fetch changesets (${res.status})`))
@@ -39,13 +49,31 @@ export async function createChangeset(name) {
   return post('/api/changesets', { name }, 'create the changeset')
 }
 
+// Clones a changeset (admins only), from where it's worked on: the copy, detached in live: { id, name, ... }.
+export async function cloneChangeset(changesetId, name) {
+  return post(changesetAddress(changesetId, 'clone'), { name }, 'clone the changeset')
+}
+
 // Starts a sandbox (admins only), showing the changeset (its id) or, with none, live as it is: { id, name, changesetId }.
 export async function createSandbox(name, changesetId) {
   const s = await post('/api/sandbox', { name, changesetId: changesetId ?? null }, 'create the sandbox')
   return { id: s.id, name: s.name, changesetId: s.changesetId ?? null }
 }
 
-// Closes a sandbox (admins only); a changeset it showed stays open.
+// Attaches a changeset to a sandbox that has none (admins only): { id, name, changesetId }.
+export async function attachChangeset(sandboxId, changesetId) {
+  const res = await fetch(sandboxAddress(sandboxId, 'changeset'), {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ changesetId }),
+  })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to attach the changeset (${res.status})`))
+  const s = await res.json()
+  return { id: s.id, name: s.name, changesetId: s.changesetId ?? null }
+}
+
+// Closes a sandbox (admins only); its changeset is detached, open in live.
 export async function closeSandbox(sandboxId) {
   return post(sandboxAddress(sandboxId, 'close'), {}, 'close the sandbox')
 }

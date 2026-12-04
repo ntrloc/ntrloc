@@ -38,18 +38,33 @@ public class ChangesetApplyService {
         this.changesetRoleService = changesetRoleService;
     }
 
+    /**
+     * Discards the changeset, from where it may be worked on: its sandbox while attached (which then shows live as it
+     * is), live while detached.
+     */
     @Transactional
-    public ChangesetRecord discard(UUID changesetId, NtrlocPrincipal admin) {
+    public ChangesetRecord discard(ChangesetScope scope) {
+        NtrlocPrincipal admin = scope.user();
+        UUID changesetId = scope.changesetId();
         ChangesetService.requireAdmin(admin);
+        var changeset = changesets.lockOpen(changesetId).orElseThrow(ChangesetNotFoundException::new);
+        changesets.requireWorkableFrom(changeset, scope.sandboxId());
         var closed = changesets.close(changesetId, Status.DISCARDED, admin);
         changesetUserService.changesetClosed(changesetId);
         return closed;
     }
 
+    /** Applies the changeset to live: from live, once it's detached (docs/ntrloc-changesets-plan.md Phase 5). */
     @Transactional
-    public AppliedChangeset apply(UUID changesetId, NtrlocPrincipal admin) {
+    public AppliedChangeset apply(ChangesetScope scope) {
+        NtrlocPrincipal admin = scope.user();
+        UUID changesetId = scope.changesetId();
         ChangesetService.requireAdmin(admin);
         var changeset = changesets.lockOpen(changesetId).orElseThrow(ChangesetNotFoundException::new);
+        changesets.attachmentOf(changesetId).ifPresent(a -> {
+            throw new ChangesetService.ChangesetAttachedException("\"" + changeset.name() + "\" is attached to sandbox \"" + a.sandboxName()
+                    + "\": close the sandbox, then apply it from live");
+        });
         // Checked here, inside apply's transaction, where it's current (docs/ntrloc-system-model-notes.md §13.4).
         int items = changesetUserService.unreconciled(changesetId, changeset.changelogPosition()) + changesetRoleService.unreconciled(changesetId)
                 + changesetCategoryService.unreconciled(changesetId) + changesetPipelineService.unreconciled(changesetId);
@@ -68,7 +83,7 @@ public class ChangesetApplyService {
                 memberships.addAll(changesetUserService.applyMemberships(changesetId));
                 categories.addAll(changesetCategoryService.apply(changesetId));
                 roles.addAll(changesetRoleService.apply(changesetId));
-                pipelines.addAll(changesetPipelineService.apply(changesetId));
+                pipelines.addAll(changesetPipelineService.apply(changesetId, admin.id()));
                 categories.addAll(changesetCategoryService.applyDeletes(changesetId));
                 groups.addAll(changesetUserService.applyDeletes(changesetId));
             });

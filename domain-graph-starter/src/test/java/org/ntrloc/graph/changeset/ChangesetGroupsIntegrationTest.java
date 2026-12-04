@@ -461,15 +461,15 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         UUID readers = liveGroup(unique("readers"), root);
         roles.typeVisibleTo(fixture.productTypeId(), "USER_GROUP", readers);
         var user = freshUser();
+        addMember(readers, user.id()).expectStatus().isOk();
         String sandboxId = (String) asAdmin(webTestClient.post().uri("/api/sandbox").bodyValue(Map.of("name", "Groups sandbox", "changesetId", changesetId)))
                 .exchange().expectStatus().isCreated().expectBody(Map.class).returnResult().getResponseBody().get("id");
         asAdmin(webTestClient.post().uri("/api/sandbox/" + sandboxId + "/participants").bodyValue(Map.of("userId", user.id())))
                 .exchange().expectStatus().isNoContent();
 
-        addMember(readers, user.id()).expectStatus().isOk();
-
         assertThat(schemaItemTypes("/api/sandbox/" + sandboxId, user.email())).contains(PRODUCT);
         assertThat(schemaItemTypes("/api", user.email())).doesNotContain(PRODUCT);
+        asAdmin(webTestClient.post().uri("/api/sandbox/" + sandboxId + "/close")).exchange().expectStatus().isOk();
     }
 
     @SuppressWarnings("unchecked")

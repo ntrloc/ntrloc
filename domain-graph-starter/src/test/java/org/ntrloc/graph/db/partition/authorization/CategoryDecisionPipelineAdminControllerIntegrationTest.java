@@ -30,7 +30,6 @@ class CategoryDecisionPipelineAdminControllerIntegrationTest extends AbstractInt
         PipelineView byType = get("/api/admin/category-decision-pipelines/by-item-type/" + fixture.productTypeId());
 
         assertThat(byType.itemTypeId()).isEqualTo(fixture.productTypeId());
-        assertThat(byType.enabled()).isTrue();
         assertThat(byType.pipeline().carrierBlocks()).isEmpty();
         assertThat(get("/api/admin/category-decision-pipelines/" + byType.id())).isEqualTo(byType);
     }
@@ -39,7 +38,7 @@ class CategoryDecisionPipelineAdminControllerIntegrationTest extends AbstractInt
     void livePipelines_cantBeChangedHere() {
         PipelineView live = get("/api/admin/category-decision-pipelines/by-item-type/" + fixture.productTypeId());
 
-        send(HttpMethod.PUT, "/api/admin/category-decision-pipelines/" + live.id(), Map.of("pipeline", live.pipeline(), "enabled", false))
+        send(HttpMethod.PUT, "/api/admin/category-decision-pipelines/" + live.id(), Map.of("pipeline", live.pipeline()))
                 .expectStatus().isEqualTo(405);
         send(HttpMethod.DELETE, "/api/admin/category-decision-pipelines/" + live.id(), null).expectStatus().isEqualTo(405);
         send(HttpMethod.POST, "/api/admin/category-decision-pipelines", Map.of("itemTypeId", fixture.productTypeId(), "pipeline", live.pipeline()))

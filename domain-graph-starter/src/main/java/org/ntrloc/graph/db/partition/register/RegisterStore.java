@@ -89,13 +89,13 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     @Override
     public RegisterRows query(ExplicitProjection projection) {
         List<UUID> itemTypeIds = List.copyOf(projection.itemTypeIds());
-        SqlFragment where = whereClause(projection.filter(), projection.access());
+        Where where = new Where(filterClause(projection.filter()), t -> accessClause(projection.access(), t, projection.categories()));
         SqlFragment allTermsFilters = termsFiltersClause(projection.termsFilters());
 
         Counts counts = null;
         if (projection.count()) {
-            long total = count(rows(itemTypeIds, where));
-            long faceted = projection.termsFilters().isEmpty() ? total : count(rows(itemTypeIds, combine(where, allTermsFilters)));
+            long total = count(rows(itemTypeIds, where, SqlFragment.empty()));
+            long faceted = projection.termsFilters().isEmpty() ? total : count(rows(itemTypeIds, where, allTermsFilters));
             counts = new Counts(total, faceted);
         }
 
@@ -104,26 +104,27 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         Map<String, List<ValueCount>> termsFacetCounts = new LinkedHashMap<>();
         for (TermsFacet facet : projection.termsFacets()) {
             List<TermsFilter> others = projection.termsFilters().stream().filter(f -> !f.propertyId().equals(facet.propertyId())).toList();
-            termsFacetCounts.put(facet.key(), termsFacet(rows(itemTypeIds, combine(where, termsFiltersClause(others))), facet.propertyId()));
+            termsFacetCounts.put(facet.key(), termsFacet(rows(itemTypeIds, where, termsFiltersClause(others)), facet.propertyId()));
         }
         Map<String, List<ValueCount>> stateMachineFacetCounts = new LinkedHashMap<>();
         for (StateMachineFacet facet : projection.stateMachineFacets()) {
-            stateMachineFacetCounts.put(facet.key(), stateMachineFacet(rows(itemTypeIds, where), facet.stateMachineId()));
+            stateMachineFacetCounts.put(facet.key(), stateMachineFacet(rows(itemTypeIds, where, SqlFragment.empty()), facet.stateMachineId()));
         }
 
         List<ItemRow> items = counts != null && counts.faceted() == 0 ? List.of()
-                : selectItems(rows(itemTypeIds, combine(where, allTermsFilters)), projection.sort(), projection.page());
-        return new RegisterRows(withDetails(items, projection.links(), projection.linkAccess()), counts, termsFacetCounts, stateMachineFacetCounts);
+                : selectItems(rows(itemTypeIds, where, allTermsFilters), projection.sort(), projection.page());
+        return new RegisterRows(withDetails(items, projection.links(), projection.linkAccess(), projection.categories()), counts, termsFacetCounts,
+                stateMachineFacetCounts);
     }
 
     // Adds each row's categories, binary ids and selected links: one batched query apiece per level of
     // rows, never one per row.
-    private List<ItemRow> withDetails(List<ItemRow> rows, LinkSelection links, LinkAccess linkAccess) {
+    private List<ItemRow> withDetails(List<ItemRow> rows, LinkSelection links, LinkAccess linkAccess, CategorySource categories) {
         if (rows.isEmpty()) return rows;
         List<UUID> ids = rows.stream().map(ItemRow::registerItemId).distinct().toList();
-        Map<UUID, Set<UUID>> categoryIds = categoryIds(ids);
+        Map<UUID, Set<UUID>> categoryIds = categoryIds(ids, categories);
         Map<UUID, Map<UUID, UUID>> binaryIds = binaryIds(ids);
-        Map<UUID, Map<UUID, List<LinkRow>>> linksBySource = links.isNone() ? Map.of() : links(ids, links, linkAccess);
+        Map<UUID, Map<UUID, List<LinkRow>>> linksBySource = links.isNone() ? Map.of() : links(ids, links, linkAccess, categories);
         return rows.stream()
                 .map(r -> new ItemRow(r.registerItemId(), r.itemId(), r.itemTypeId(), r.properties(), r.currentStateIds(), r.audit(),
                         categoryIds.getOrDefault(r.registerItemId(), Set.of()),
@@ -145,6 +146,18 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .list());
     }
 
+    @Override
+    public Set<UUID> getCategoryIdsForItem(UUID itemId, CategorySource categories) {
+        if (!(categories instanceof CategorySource.Sandbox sandbox) || findItemTypeId(itemId).filter(sandbox::holds).isEmpty()) {
+            return getCategoryIdsForItem(itemId);
+        }
+        return Set.copyOf(jdbcClient.sql("SELECT category_id FROM sandbox_item_category WHERE sandbox_id = :sandboxId AND item_id = :itemId")
+                .param("sandboxId", sandbox.sandboxId())
+                .param("itemId", itemId)
+                .query(UUID.class)
+                .list());
+    }
+
     /** Category ids per item for a whole page at once -- one query, not one per item. */
     @Override
     public Map<UUID, Set<UUID>> getCategoryIdsForItems(Set<UUID> itemIds) {
@@ -162,9 +175,26 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
     }
 
-    private Map<UUID, Set<UUID>> categoryIds(List<UUID> registerItemIds) {
-        return jdbcClient.sql("SELECT register_item_id, category_id FROM register_item_category WHERE register_item_id IN (:ids)")
+    private Map<UUID, Set<UUID>> categoryIds(List<UUID> registerItemIds, CategorySource categories) {
+        if (!(categories instanceof CategorySource.Sandbox sandbox) || !sandbox.holdsAny()) {
+            return jdbcClient.sql("SELECT register_item_id, category_id FROM register_item_category WHERE register_item_id IN (:ids)")
+                    .param("ids", registerItemIds)
+                    .query((rs, _) -> Map.entry(rs.getObject("register_item_id", UUID.class), rs.getObject("category_id", UUID.class)))
+                    .list().stream()
+                    .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
+        }
+        return jdbcClient.sql("""
+                SELECT ri.id AS register_item_id, c.category_id FROM register_item ri
+                JOIN register_item_category c ON c.register_item_id = ri.id
+                WHERE ri.id IN (:ids) AND ri.item_type_id NOT IN (:heldItemTypeIds)
+                UNION ALL
+                SELECT ri.id AS register_item_id, s.category_id FROM register_item ri
+                JOIN sandbox_item_category s ON s.sandbox_id = :categorySandboxId AND s.item_id = ri.item_id
+                WHERE ri.id IN (:ids) AND ri.item_type_id IN (:heldItemTypeIds)
+                """)
                 .param("ids", registerItemIds)
+                .param("heldItemTypeIds", sandbox.heldItemTypeIds())
+                .param("categorySandboxId", sandbox.sandboxId())
                 .query((rs, _) -> Map.entry(rs.getObject("register_item_id", UUID.class), rs.getObject("category_id", UUID.class)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
@@ -186,8 +216,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     // The visible links from these source items through the selected perspectives, with each target's
     // own row and, through each perspective the selection nests under, the target's own links.
-    private Map<UUID, Map<UUID, List<LinkRow>>> links(List<UUID> sourceIds, LinkSelection selection, LinkAccess access) {
-        SqlFragment visibility = linkVisibility(access);
+    private Map<UUID, Map<UUID, List<LinkRow>>> links(List<UUID> sourceIds, LinkSelection selection, LinkAccess access, CategorySource categories) {
+        SqlFragment visibility = linkVisibility(access, categories);
         Map<String, Object> params = new HashMap<>(visibility.params());
         params.put("sourceIds", sourceIds);
         String perspectiveFilter = "";
@@ -231,7 +261,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         Map<UUID, PropertiesAndStates> targetRows = targetPropertiesAndStates(headers);
         Map<UUID, Map<UUID, Object>> linkProperties = linkProperties(headers);
         List<UUID> targetIds = headers.stream().map(LinkHeader::targetRegisterItemId).distinct().toList();
-        Map<UUID, Set<UUID>> targetCategoryIds = categoryIds(targetIds);
+        Map<UUID, Set<UUID>> targetCategoryIds = categoryIds(targetIds, categories);
         Map<UUID, Map<UUID, UUID>> targetBinaryIds = binaryIds(targetIds);
 
         Map<UUID, Map<UUID, Map<UUID, List<LinkRow>>>> nestedByPerspective = new HashMap<>();
@@ -239,7 +269,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
             LinkSelection nested = selection.nested().get(perspectiveId);
             if (nested != null && !nested.isNone()) {
                 nestedByPerspective.put(perspectiveId, links(
-                        perspectiveHeaders.stream().map(LinkHeader::targetRegisterItemId).distinct().toList(), nested, access));
+                        perspectiveHeaders.stream().map(LinkHeader::targetRegisterItemId).distinct().toList(), nested, access, categories));
             }
         });
 
@@ -288,8 +318,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     // LinkAccess as "AND ..." clauses over the link query's aliases: ri_mine (source item), rilp_mine
-    // (the perspective followed) and ri_other (target item).
-    private SqlFragment linkVisibility(LinkAccess access) {
+    // (the perspective followed) and ri_other (target item). An item of a type the sandbox holds is judged by the
+    // sandbox's categories.
+    private SqlFragment linkVisibility(LinkAccess access, CategorySource categories) {
         return switch (access) {
             case LinkAccess.Unrestricted _ -> SqlFragment.empty();
             case LinkAccess.Granted g -> {
@@ -302,19 +333,39 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                     params.put("linkReadCategory_" + i, categoryId);
                     params.put("linkReadPerspective_" + i, perspectiveId);
                 }));
-                clauses.add(pairs.isEmpty() ? "AND FALSE"
-                        : "AND EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = ri_mine.id"
-                                + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + String.join(", ", pairs) + "))");
+                String pairList = String.join(", ", pairs);
+                String liveSource = "EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = ri_mine.id"
+                        + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + pairList + "))";
+                if (pairs.isEmpty()) {
+                    clauses.add("AND FALSE");
+                } else if (categories instanceof CategorySource.Sandbox sandbox && sandbox.holdsAny()) {
+                    clauses.add("AND ((ri_mine.item_type_id NOT IN (:heldItemTypeIds) AND " + liveSource + ")"
+                            + " OR (ri_mine.item_type_id IN (:heldItemTypeIds) AND EXISTS (SELECT 1 FROM sandbox_item_category source_category"
+                            + " WHERE source_category.sandbox_id = :categorySandboxId AND source_category.item_id = ri_mine.item_id"
+                            + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + pairList + "))))");
+                    params.put("heldItemTypeIds", sandbox.heldItemTypeIds());
+                    params.put("categorySandboxId", sandbox.sandboxId());
+                } else {
+                    clauses.add("AND " + liveSource);
+                }
                 if (g.readableTargetItemTypeIds().isEmpty()) {
                     clauses.add("AND FALSE");
                 } else {
                     clauses.add("AND ri_other.item_type_id IN (:readableTargetItemTypeIds)");
                     params.put("readableTargetItemTypeIds", g.readableTargetItemTypeIds());
                 }
+                String liveTarget = "ri_other.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))";
                 if (g.targetItemReadCategoryIds().isEmpty()) {
                     clauses.add("AND FALSE");
+                } else if (categories instanceof CategorySource.Sandbox sandbox && sandbox.holdsAny()) {
+                    clauses.add("AND ((ri_other.item_type_id NOT IN (:heldItemTypeIds) AND " + liveTarget + ")"
+                            + " OR (ri_other.item_type_id IN (:heldItemTypeIds) AND ri_other.item_id IN (SELECT item_id FROM sandbox_item_category"
+                            + " WHERE sandbox_id = :categorySandboxId AND category_id IN (:targetItemReadCategoryIds))))");
+                    params.put("targetItemReadCategoryIds", g.targetItemReadCategoryIds());
+                    params.put("heldItemTypeIds", sandbox.heldItemTypeIds());
+                    params.put("categorySandboxId", sandbox.sandboxId());
                 } else {
-                    clauses.add("AND ri_other.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))");
+                    clauses.add("AND " + liveTarget);
                     params.put("targetItemReadCategoryIds", g.targetItemReadCategoryIds());
                 }
                 yield new SqlFragment(String.join(" ", clauses), params);
@@ -322,13 +373,21 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         };
     }
 
-    // The committed rows of the given item types that pass rowFilter (written over ri and rt), as the
-    // text after FROM plus the aliases to read them through. One type reads its table directly; several
-    // are a UNION ALL of one branch per type (each its own table), read through "combined".
+    // The committed rows of the given item types that pass the filter, the type's access and `extra` (all written over
+    // ri and rt), as the text after FROM plus the aliases to read them through. One type reads its table directly;
+    // several are a UNION ALL of one branch per type (each its own table, and its own access), read through "combined".
     private record Rows(SqlFragment from, RowSource alias) {}
 
-    private Rows rows(List<UUID> itemTypeIds, SqlFragment rowFilter) {
+    // A query's filter, and its access per item type (which table a type's categories are read from).
+    private record Where(SqlFragment filter, java.util.function.Function<UUID, SqlFragment> access) {
+        SqlFragment rowFilter(UUID itemTypeId, SqlFragment extra) {
+            return combine(filter, access.apply(itemTypeId), extra);
+        }
+    }
+
+    private Rows rows(List<UUID> itemTypeIds, Where where, SqlFragment extra) {
         if (itemTypeIds.size() == 1) {
+            SqlFragment rowFilter = where.rowFilter(itemTypeIds.getFirst(), extra);
             Map<String, Object> params = new HashMap<>(rowFilter.params());
             params.put("itemTypeId", itemTypeIds.getFirst());
             return new Rows(new SqlFragment("""
@@ -340,8 +399,10 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                     """.formatted(tableNameFor(itemTypeIds.getFirst()), rowFilter.sql()), params), RowSource.ITEM_ROW);
         }
         List<String> branches = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>(rowFilter.params());
+        Map<String, Object> params = new HashMap<>();
         for (int i = 0; i < itemTypeIds.size(); i++) {
+            SqlFragment rowFilter = where.rowFilter(itemTypeIds.get(i), extra);
+            params.putAll(rowFilter.params());
             String typeParam = "branchType_" + i;
             params.put(typeParam, itemTypeIds.get(i));
             branches.add("""
@@ -450,25 +511,28 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return new SqlFragment(String.join(" ", sql), params);
     }
 
-    // The filter and access as "AND ..." clauses (or nothing), over the aliases ri (register_item) and
-    // rt (the item type's properties table).
-    private SqlFragment whereClause(Condition filter, Access access) {
-        List<String> clauses = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>();
-        if (filter != Condition.All.INSTANCE) {
-            SqlFragment condition = compile(filter, new AtomicInteger());
-            clauses.add("AND " + condition.sql());
-            params.putAll(condition.params());
-        }
-        switch (access) {
-            case Access.Unrestricted _ -> { /* no clause */ }
-            case Access.AnyCategory a when a.categoryIds().isEmpty() -> clauses.add("AND FALSE");
-            case Access.AnyCategory a -> {
-                clauses.add("AND ri.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:accessCategoryIds))");
-                params.put("accessCategoryIds", a.categoryIds());
-            }
-        }
-        return new SqlFragment(String.join(" ", clauses), params);
+    // The filter as an "AND ..." clause (or nothing), over the aliases ri (register_item) and rt (the item type's
+    // properties table).
+    private SqlFragment filterClause(Condition filter) {
+        if (filter == Condition.All.INSTANCE) return SqlFragment.empty();
+        SqlFragment condition = compile(filter, new AtomicInteger());
+        return new SqlFragment("AND " + condition.sql(), condition.params());
+    }
+
+    // Access to the type's rows as an "AND ..." clause (or nothing), over ri: by live's categories, or by the
+    // sandbox's for a type it holds.
+    private static SqlFragment accessClause(Access access, UUID itemTypeId, CategorySource categories) {
+        return switch (access) {
+            case Access.Unrestricted _ -> SqlFragment.empty();
+            case Access.AnyCategory a when a.categoryIds().isEmpty() -> new SqlFragment("AND FALSE", Map.of());
+            case Access.AnyCategory a when categories instanceof CategorySource.Sandbox sandbox && sandbox.holds(itemTypeId) -> new SqlFragment(
+                    "AND ri.item_id IN (SELECT item_id FROM sandbox_item_category"
+                            + " WHERE sandbox_id = :categorySandboxId AND category_id IN (:accessCategoryIds))",
+                    Map.of("categorySandboxId", sandbox.sandboxId(), "accessCategoryIds", a.categoryIds()));
+            case Access.AnyCategory a -> new SqlFragment(
+                    "AND ri.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:accessCategoryIds))",
+                    Map.of("accessCategoryIds", a.categoryIds()));
+        };
     }
 
     // A boolean SQL expression. An empty And is true and an empty Or is false, as in logic.

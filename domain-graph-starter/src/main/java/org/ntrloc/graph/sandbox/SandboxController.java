@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +35,8 @@ public class SandboxController {
 
     public record AddParticipantRequest(UUID userId) {}
 
+    public record AttachRequest(UUID changesetId) {}
+
     private final SandboxService sandboxService;
     private final UserStore userStore;
     private final ExternalPrincipalResolver principalResolver;
@@ -58,6 +61,13 @@ public class SandboxController {
     @GetMapping("/{sandboxId}")
     SandboxView get(SandboxScope scope) {
         return view(scope.sandbox());
+    }
+
+    // Attaches a changeset to a sandbox with none (docs/ntrloc-changesets-plan.md Phase 5).
+    @PutMapping("/{sandboxId}/changeset")
+    SandboxView attach(@PathVariable UUID sandboxId, @RequestBody AttachRequest body, Authentication authentication) {
+        if (body.changesetId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "changesetId is required");
+        return view(sandboxService.attach(sandboxId, body.changesetId(), principalResolver.resolve(authentication)));
     }
 
     @PostMapping("/{sandboxId}/close")

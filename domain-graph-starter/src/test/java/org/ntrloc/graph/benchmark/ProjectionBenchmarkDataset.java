@@ -188,7 +188,6 @@ final class ProjectionBenchmarkDataset {
         String uri = "/api/changesets/" + changesetId + "/pipelines/by-item-type/" + itemTypeId;
         Map<String, Object> update = new HashMap<>();
         update.put("pipeline", pipeline);
-        update.put("enabled", true);
         update.put("layout", null);
         update.put("version", http.get(adminToken, uri).get("version").asString());
         http.put(adminToken, uri, update);

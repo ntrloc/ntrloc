@@ -72,7 +72,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
     @AfterEach
     void discardOpenDrafts() {
         var adminPrincipal = principals.byId(admin().id()).orElseThrow();
-        changesetService.openChangesets(adminPrincipal).forEach(c -> changesetApplyService.discard(c.id(), adminPrincipal));
+        discardOpenChangesets(changesetService, changesetApplyService, adminPrincipal);
         sandboxService.openSandboxes(adminPrincipal).forEach(sb -> sandboxService.close(sb.id(), adminPrincipal));
     }
 
@@ -108,7 +108,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         assertThat(drafts.headerMarked()).isTrue();
         assertThat(drafts.sandbox()).isEqualTo("No sandbox");
         assertThat(drafts.changesetChoices()).containsExactly("Live", "Switch " + tag);
-        assertThat(drafts.changesetActions()).containsExactly("Apply changeset…", "Discard changeset…", "New changeset");
+        assertThat(drafts.changesetActions()).containsExactly("Apply changeset…", "Clone changeset…", "Discard changeset…", "New changeset");
 
         drafts.chooseChangeset("Live");
         assertThat(drafts.changeset()).isEqualTo("Live");
@@ -124,7 +124,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
     void aSandbox_isStartedAndClosedOnItsOwn() {
         drafts.startSandbox("Alone " + tag, false);
 
-        assertThat(drafts.changeset()).isEqualTo("Live");
+        assertThat(drafts.changeset()).isEqualTo("No changeset");
         assertThat(drafts.headerMarked()).isTrue();
         assertThat(drafts.sandboxChoices()).containsExactly("No sandbox", "Alone " + tag);
         assertThat(drafts.sandboxActions()).containsExactly("Participants…", "Close sandbox", "New sandbox");
@@ -135,20 +135,85 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         assertThat(drafts.headerMarked()).isFalse();
     }
 
-    // Started while working in a changeset, a sandbox can show it; it then closes when the changeset does.
+    // A changeset attached to a sandbox is the sandbox's (docs/ntrloc-changesets-plan.md step 5.2): worked on there,
+    // the only one there, applied only once the sandbox closes and it's back in live.
     @Test
-    void aSandboxShowingAChangeset_closesWithIt() {
-        drafts.startChangeset("Shown " + tag);
-        drafts.startSandbox("Showing " + tag, true);
+    void aChangesetAttachedToASandbox_isWorkedOnThere_andBackInLiveWhenTheSandboxCloses() {
+        drafts.startChangeset("Attached " + tag);
+        drafts.startSandbox("Owner " + tag, true);
         var admin = principals.byId(admin().id()).orElseThrow();
         assertThat(sandboxService.openSandboxes(admin)).singleElement()
                 .satisfies(sb -> assertThat(sb.changesetId()).isEqualTo(changesetService.openChangesets(admin).getFirst().id()));
 
+        assertThat(drafts.changeset()).isEqualTo("CHANGESET Attached " + tag);
+        assertThat(drafts.changesetChoices()).containsExactly("Attached " + tag);
+        assertThat(drafts.changesetActions()).containsExactly("Clone changeset…", "Discard changeset…");
+
+        drafts.closeSandbox();
+
+        assertThat(drafts.changeset()).isEqualTo("CHANGESET Attached " + tag);
+        assertThat(drafts.changesetChoices()).containsExactly("Live", "Attached " + tag);
+        assertThat(drafts.changesetActions()).containsExactly("Apply changeset…", "Clone changeset…", "Discard changeset…", "New changeset");
+        assertThat(changesetService.openChangesets(admin)).hasSize(1);
+    }
+
+    // From live, an attached changeset is worked on by going into its sandbox.
+    @Test
+    void inLive_choosingAnAttachedChangeset_entersItsSandbox() {
+        drafts.startChangeset("Elsewhere " + tag);
+        drafts.startSandbox("Holder " + tag, true);
+        drafts.chooseSandbox("No sandbox");
+        assertThat(drafts.changeset()).isEqualTo("Live");
+
+        assertThat(drafts.changesetChoices()).containsExactly("Live", "Elsewhere " + tag + " (in sandbox “Holder " + tag + "”)");
+        drafts.chooseChangeset("Elsewhere " + tag + " (in sandbox “Holder " + tag + "”)", "Elsewhere " + tag);
+
+        assertThat(drafts.sandbox()).isEqualTo("SANDBOX Holder " + tag);
+        assertThat(drafts.changeset()).isEqualTo("CHANGESET Elsewhere " + tag);
+    }
+
+    // In a sandbox started with none, the changeset started there is attached to it.
+    @Test
+    void inASandboxWithNoChangeset_theOneStartedThere_isAttachedToIt() {
+        drafts.startSandbox("Empty " + tag, false);
+        assertThat(drafts.changesetChoices()).containsExactly("No changeset");
+
+        drafts.startChangeset("Born here " + tag);
+
+        var admin = principals.byId(admin().id()).orElseThrow();
+        assertThat(sandboxService.openSandboxes(admin)).singleElement()
+                .satisfies(sb -> assertThat(sb.changesetId()).isEqualTo(changesetService.openChangesets(admin).getFirst().id()));
+        assertThat(drafts.changesetChoices()).containsExactly("Born here " + tag);
+    }
+
+    // While a sandbox's changeset conflicts with live, the bar under the header says so on every screen, and what the
+    // sandbox shows meanwhile (docs/ntrloc-changesets-plan.md step 5.5).
+    @Test
+    void aSandboxsChangesetInConflict_isShownUnderTheHeader() {
+        UUID group = userGroupStore.createUserGroup("Conflicted " + tag).id();
+        UUID target = userGroupStore.createUserGroup("Elsewhere " + tag).id();
+        reload();
+        drafts.startChangeset("Conflict " + tag);
+        drafts.startSandbox("Testing " + tag, true);
+        rename("Conflicted " + tag, "Renamed " + tag);
+
+        userService.setParent(group, target);
+
+        await().until(d -> drafts.noticeBar().contains("This sandbox's changeset conflicts with live: 1 change needs reconciling."
+                + " Until then, the sandbox shows the changeset's side."));
+    }
+
+    // Discarded in its sandbox, a changeset leaves the sandbox showing live as it is.
+    @Test
+    void discardingInASandbox_leavesTheSandbox_withNoChangeset() {
+        drafts.startChangeset("Thrown " + tag);
+        drafts.startSandbox("Stays " + tag, true);
+
         drafts.discard();
 
-        assertThat(drafts.changeset()).isEqualTo("Live");
-        assertThat(drafts.sandbox()).isEqualTo("No sandbox");
-        assertThat(sandboxService.openSandboxes(admin)).isEmpty();
+        assertThat(drafts.sandbox()).isEqualTo("SANDBOX Stays " + tag);
+        assertThat(drafts.changeset()).isEqualTo("No changeset");
+        assertThat(changesetService.openChangesets(principals.byId(admin().id()).orElseThrow())).isEmpty();
     }
 
     @Test

@@ -38,9 +38,8 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     private static final String COL_ITEM_TYPE_ID = "item_type_id";
     private static final String COL_PIPELINE = "pipeline";
     private static final String COL_LAYOUT = "layout";
-    private static final String COL_ENABLED = "enabled";
     private static final String SELECT_ROW = """
-            SELECT id, item_type_id, enabled, pipeline::text AS pipeline, layout::text AS layout
+            SELECT id, item_type_id, pipeline::text AS pipeline, layout::text AS layout
             FROM category_decision_pipeline
             """;
 
@@ -61,7 +60,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
         return jdbcClient.sql("""
                 SELECT p.pipeline::text AS pipeline
                 FROM category_decision_pipeline p
-                WHERE p.item_type_id = :itemTypeId AND p.enabled = true
+                WHERE p.item_type_id = :itemTypeId
                   AND EXISTS (
                       SELECT 1 FROM category_decision_pipeline_watch w
                       WHERE w.pipeline_id = p.id AND w.fact_id IN (:factIds)
@@ -75,7 +74,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
 
     @Override
     public List<Pipeline> pipelinesFor(UUID itemTypeId) {
-        return jdbcClient.sql("SELECT pipeline::text AS pipeline FROM category_decision_pipeline WHERE item_type_id = :itemTypeId AND enabled = true")
+        return jdbcClient.sql("SELECT pipeline::text AS pipeline FROM category_decision_pipeline WHERE item_type_id = :itemTypeId")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
                 .query((rs, _) -> readPipeline(rs.getString(COL_PIPELINE)))
                 .list();
@@ -84,33 +83,32 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     @Override
     public PipelineRow createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {
         UUID id = jdbcClient.sql("""
-                INSERT INTO category_decision_pipeline (item_type_id, enabled, pipeline, layout)
-                VALUES (:itemTypeId, true, :pipeline::jsonb, :layout::jsonb) RETURNING id
+                INSERT INTO category_decision_pipeline (item_type_id, pipeline, layout)
+                VALUES (:itemTypeId, :pipeline::jsonb, :layout::jsonb) RETURNING id
                 """)
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
                 .param(COL_PIPELINE, writePipeline(pipeline))
                 .param(COL_LAYOUT, writeLayout(layout))
                 .query(UUID.class).single();
         writeWatches(id, pipeline);
-        return new PipelineRow(id, itemTypeId, true, pipeline, layout);
+        return new PipelineRow(id, itemTypeId, pipeline, layout);
     }
 
     // Empty when there's no such pipeline -- e.g. someone else deleted it meanwhile.
     @Override
-    public Optional<PipelineRow> updatePipeline(UUID id, Pipeline pipeline, boolean enabled, PipelineLayout layout) {
+    public Optional<PipelineRow> updatePipeline(UUID id, Pipeline pipeline, PipelineLayout layout) {
         Optional<UUID> itemTypeId = jdbcClient.sql("""
-                UPDATE category_decision_pipeline SET pipeline = :pipeline::jsonb, enabled = :enabled, layout = :layout::jsonb
+                UPDATE category_decision_pipeline SET pipeline = :pipeline::jsonb, layout = :layout::jsonb
                 WHERE id = :id
                 RETURNING item_type_id
                 """)
                 .param(COL_PIPELINE, writePipeline(pipeline))
-                .param(COL_ENABLED, enabled)
                 .param(COL_LAYOUT, writeLayout(layout))
                 .param("id", id)
                 .query(UUID.class)
                 .optional();
         itemTypeId.ifPresent(_ -> writeWatches(id, pipeline));
-        return itemTypeId.map(itemType -> new PipelineRow(id, itemType, enabled, pipeline, layout));
+        return itemTypeId.map(itemType -> new PipelineRow(id, itemType, pipeline, layout));
     }
 
     // Re-derived wholesale from the pipeline's own graph, not diffed against what's already stored
@@ -139,7 +137,6 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .query((rs, _) -> new PipelineRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
-                        rs.getBoolean(COL_ENABLED),
                         readPipeline(rs.getString(COL_PIPELINE)),
                         readLayout(rs.getString(COL_LAYOUT))))
                 .list();
@@ -152,7 +149,6 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .query((rs, _) -> new PipelineRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
-                        rs.getBoolean(COL_ENABLED),
                         readPipeline(rs.getString(COL_PIPELINE)),
                         readLayout(rs.getString(COL_LAYOUT))))
                 .optional();
@@ -167,7 +163,6 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .query((rs, _) -> new PipelineRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
-                        rs.getBoolean(COL_ENABLED),
                         readPipeline(rs.getString(COL_PIPELINE)),
                         readLayout(rs.getString(COL_LAYOUT))))
                 .optional();

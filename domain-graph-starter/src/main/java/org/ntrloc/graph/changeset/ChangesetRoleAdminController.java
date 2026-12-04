@@ -1,16 +1,12 @@
 package org.ntrloc.graph.changeset;
 
-import org.ntrloc.graph.db.partition.authorization.RoleAdminController.ProblemsView;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.RoleBody;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.RoleView;
 import org.ntrloc.graph.db.partition.authorization.RoleApi;
-import org.ntrloc.graph.db.partition.authorization.RoleValidator.InvalidRoleException;
 import org.ntrloc.graph.db.partition.authorization.RoleWarnings;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,7 +28,7 @@ import java.util.UUID;
 // that version back in the data; if the role has changed in the changeset since, the change is refused (409) and the
 // caller reads it again. Changes to different roles never clash.
 @RestController
-@RequestMapping("/api/changesets/{changesetId}/roles")
+@RequestMapping({"/api/changesets/{changesetId}/roles", "/api/sandbox/{sandboxId}/changeset/roles"})
 public class ChangesetRoleAdminController {
 
     /** Deleting a role names the version it was read at. */
@@ -96,11 +92,6 @@ public class ChangesetRoleAdminController {
     @GetMapping("/unseen")
     List<RoleWarnings.Unseen> unseen(ChangesetScope scope, @RequestParam UUID itemTypeId) {
         return roleWarnings.unseen(itemTypeId, categories.roleSet(scope.changesetId()));
-    }
-
-    @ExceptionHandler(InvalidRoleException.class)
-    ResponseEntity<ProblemsView> invalidRole(InvalidRoleException e) {
-        return ResponseEntity.badRequest().body(new ProblemsView(e.problems()));
     }
 
     private static RoleView view(ChangesetRoleService.VersionedRole r) {

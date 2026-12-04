@@ -50,7 +50,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
     @AfterEach
     void discardOpenDrafts() {
         var adminPrincipal = principals.byId(admin().id()).orElseThrow();
-        changesetService.openChangesets(adminPrincipal).forEach(c -> changesetApplyService.discard(c.id(), adminPrincipal));
+        discardOpenChangesets(changesetService, changesetApplyService, adminPrincipal);
     }
 
     // Opens Access once the groups the test needs exist, and starts a changeset.

@@ -15,7 +15,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The changeset registry's API. For now one changeset may be open at a time, so each test starts and ends with none open.
+// The changeset registry's API. Each test starts and ends with none open.
 class ChangesetControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -64,10 +64,12 @@ class ChangesetControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void onlyOneChangesetMayBeOpen() {
+    void severalChangesetsMayBeOpen() {
         start("First");
 
-        post("/api/changesets", ADMIN, Map.of("name", "Second")).expectStatus().isEqualTo(409);
+        post("/api/changesets", ADMIN, Map.of("name", "Second")).expectStatus().isCreated();
+
+        assertThat(listAs(ADMIN)).extracting(c -> c.get("name")).containsExactlyInAnyOrder("First", "Second");
     }
 
     @Test
@@ -83,12 +85,13 @@ class ChangesetControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(listAs("alice@example.com")).isEmpty();
     }
 
+    // Starting one is refused outright; for an existing one a non-admin gets the 404 of one that doesn't exist.
     @Test
     void nonAdmins_cantStartOrDiscard() {
         var changeset = start("Permissions test");
 
         post("/api/changesets", "alice@example.com", Map.of("name", "Mine")).expectStatus().isForbidden();
-        post("/api/changesets/" + changeset.get("id") + "/discard", "alice@example.com", Map.of()).expectStatus().isForbidden();
+        post("/api/changesets/" + changeset.get("id") + "/discard", "alice@example.com", Map.of()).expectStatus().isNotFound();
     }
 
     @Test

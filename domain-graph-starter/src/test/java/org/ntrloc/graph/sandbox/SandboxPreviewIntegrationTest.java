@@ -24,10 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Reading live's items and schema inside a changeset, with the user's groups as the changeset has them: joining a
-// group in the changeset gives the user what that group's roles give, in the changeset only (grants themselves
-// aren't changeseted, docs/ntrloc-roles-plan.md A.4). Each test has a fresh user and group, so nothing granted
-// reaches another test.
+// Reading live's items and schema inside a sandbox, with access as its changeset has it: the user's groups, and the
+// roles (docs/ntrloc-changesets-plan.md step 5.3). Joining a group in the changeset gives the user what that group's
+// roles give, and a role made there gives what it says, in the sandbox only. Each test has a fresh user and group,
+// so nothing granted reaches another test.
 class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -92,6 +92,13 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     @SuppressWarnings("unchecked")
     void discardOpenChangesets() {
+        List<Map<String, Object>> sandboxes = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri("/api/sandbox")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk()
+                .expectBodyList(Map.class).returnResult().getResponseBody();
+        for (var open : sandboxes) {
+            webTestClient.post().uri("/api/sandbox/" + open.get("id") + "/close").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                    .exchange().expectStatus().isOk();
+        }
         List<Map<String, Object>> open = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri("/api/changesets")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk()
                 .expectBodyList(Map.class).returnResult().getResponseBody();
@@ -114,8 +121,9 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         return "/api";
     }
 
+    // The changeset is attached to the sandbox, so it's changed there.
     private String changeset() {
-        return "/api/changesets/" + changesetId;
+        return "/api/sandbox/" + sandboxId + "/changeset";
     }
 
     private String sandbox() {
@@ -143,6 +151,29 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     // Item read through the category (and so the type), for the user -- in the changeset only.
     private void changesetTheUserReadingMarkedProducts() {
         joinInChangeset(group -> roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(group));
+    }
+
+    // A request from the admin, acting for the test's user.
+    private <S extends WebTestClient.RequestHeadersSpec<?>> S actingFor(S request) {
+        request.header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).header("On-Behalf-Of", user.id().toString());
+        return request;
+    }
+
+    // A role on Product made in the changeset, held by the user: its kind and what it covers, as the role API takes them.
+    private void roleInChangeset(Map<String, Object> covers) {
+        Map<String, Object> body = new java.util.HashMap<>(covers);
+        body.put("itemTypeId", fixture.productTypeId());
+        body.put("name", "changeset-preview-" + UUID.randomUUID());
+        body.put("assignments", List.of(Map.of("principalType", "USER", "principalId", user.id())));
+        webTestClient.post().uri(changeset() + "/roles").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).bodyValue(body).exchange()
+                .expectStatus().isCreated();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> schemaItemType(String base, String name) {
+        Map<String, Object> schema = webTestClient.get().uri(base + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+                .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
+        return ((List<Map<String, Object>>) schema.get("items")).stream().filter(i -> name.equals(i.get("name"))).findFirst().orElseThrow();
     }
 
     @SuppressWarnings("unchecked")
@@ -193,6 +224,61 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
 
         products(live()).expectStatus().isNotFound();
         item(live(), markedItem).expectStatus().isNotFound();
+    }
+
+    @Test
+    void aViewerRoleMadeInTheChangeset_showsTheUserTheMarkedItem_inTheSandboxOnly() {
+        roleInChangeset(Map.of("kind", "VIEWER", "categoryIds", List.of(category)));
+
+        assertThat(productIds(sandbox())).contains(markedItem.toString()).doesNotContain(unmarkedItem.toString());
+        products(live()).expectStatus().isNotFound();
+    }
+
+    // What a user may set when creating comes from their creator roles: the changeset's, in its sandbox.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aCreatorRoleMadeInTheChangeset_letsTheUserCreate_withItsPrefill_inTheSandboxOnly() {
+        roleInChangeset(Map.of("kind", "CREATOR", "properties", List.of(Map.of("propertyId", fixture.namePropertyId(), "prefill", "Gadget"))));
+
+        Map<String, Object> product = schemaItemType(sandbox(), PRODUCT);
+        assertThat(product).containsEntry("creatable", true);
+        Map<String, Object> name = ((List<Map<String, Object>>) product.get("properties")).stream()
+                .filter(p -> "name".equals(p.get("name"))).findFirst().orElseThrow();
+        assertThat((Map<String, Object>) name.get("create")).containsEntry("prefill", "Gadget");
+        assertThat(schemaItemTypes(live())).doesNotContain(PRODUCT);
+    }
+
+    // An admin acting for the user (On-Behalf-Of, step 5.4) sees the sandbox as the changeset gives it to them.
+    @Test
+    @SuppressWarnings("unchecked")
+    void anAdminActingForTheUser_seesWhatTheChangesetGivesThem_inTheSandboxOnly() {
+        roleInChangeset(Map.of("kind", "VIEWER", "categoryIds", List.of(category)));
+
+        Map<String, Object> result = actingFor(webTestClient.post().uri(sandbox() + "/projection/collection"))
+                .bodyValue(Map.of("itemTypeName", PRODUCT, "limit", 500)).exchange().expectStatus().isOk()
+                .expectBody(Map.class).returnResult().getResponseBody();
+        assertThat(((List<Map<String, Object>>) result.get("items")).stream().map(i -> i.get("itemId")))
+                .contains(markedItem.toString()).doesNotContain(unmarkedItem.toString());
+        actingFor(webTestClient.post().uri(sandbox() + "/projection/item")).bodyValue(Map.of("itemTypeName", PRODUCT, "itemId", unmarkedItem))
+                .exchange().expectStatus().isNotFound();
+        Map<String, Object> schema = actingFor(webTestClient.get().uri(sandbox() + "/schema")).exchange().expectStatus().isOk()
+                .expectBody(Map.class).returnResult().getResponseBody();
+        assertThat(((List<Map<String, Object>>) schema.get("items")).stream().map(i -> i.get("name"))).contains(PRODUCT);
+
+        actingFor(webTestClient.post().uri(live() + "/projection/collection")).bodyValue(Map.of("itemTypeName", PRODUCT, "limit", 500))
+                .exchange().expectStatus().isNotFound();
+    }
+
+    // Only an admin may act for someone else, in a sandbox as in live.
+    @Test
+    void aParticipantWhoIsntAnAdmin_cantActForSomeoneElse() {
+        var other = userStore.createUser("Other", "changeset-preview-" + UUID.randomUUID() + "@example.com", false);
+
+        webTestClient.get().uri(sandbox() + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+                .header("On-Behalf-Of", other.id().toString()).exchange().expectStatus().isForbidden();
+        webTestClient.post().uri(sandbox() + "/projection/collection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+                .header("On-Behalf-Of", other.id().toString()).bodyValue(Map.of("itemTypeName", PRODUCT, "limit", 500)).exchange()
+                .expectStatus().isForbidden();
     }
 
     @Test

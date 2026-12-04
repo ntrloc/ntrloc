@@ -85,8 +85,14 @@ public class UserSchemaService {
      */
     @PreAuthorize("#grants != null")
     public UserSchemaView getSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds) {
+        return getSchema(grants, userId, groupIds, roleReader::getHeldRoles);
+    }
+
+    /** As above, with the creator roles held as `heldRoles` has them (a changeset's, in a sandbox). */
+    @PreAuthorize("#grants != null")
+    public UserSchemaView getSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds, HeldRoles heldRoles) {
         AdminSchemaView admin = schemaService.getAdminSchema();
-        Build build = new Build(admin, grants, userId, groupIds);
+        Build build = new Build(admin, grants, userId, groupIds, heldRoles);
         List<UserItemTypeView> items = admin.items().stream()
                 .filter(type -> grants.mayReadItemType(type.id()))
                 .map(build::itemType)
@@ -101,6 +107,7 @@ public class UserSchemaService {
         private final UserGrantsView grants;
         private final UUID userId;
         private final Set<UUID> groupIds;
+        private final HeldRoles heldRoles;
         private final Set<UUID> readableProperties;
         private final Set<UUID> readableLinkProperties;
         private final Set<UUID> readablePerspectives;
@@ -108,7 +115,8 @@ public class UserSchemaService {
         private final Map<String, AdminItemDefinitionView> typesByName = new HashMap<>();
         private final Map<UUID, List<AllowedValue>> listValues = new HashMap<>();
 
-        Build(AdminSchemaView admin, UserGrantsView grants, UUID userId, Set<UUID> groupIds) {
+        Build(AdminSchemaView admin, UserGrantsView grants, UUID userId, Set<UUID> groupIds, HeldRoles heldRoles) {
+            this.heldRoles = heldRoles;
             this.admin = admin;
             this.grants = grants;
             this.userId = userId;
@@ -145,7 +153,7 @@ public class UserSchemaService {
         }
 
         private List<Role> creatorRoles(UUID itemTypeId) {
-            return roleReader.getHeldRoles(userId, groupIds, itemTypeId, Kind.CREATOR);
+            return heldRoles.held(userId, groupIds, itemTypeId, Kind.CREATOR);
         }
 
         // A link end, if the user can see it and something at its far end: through a role that includes

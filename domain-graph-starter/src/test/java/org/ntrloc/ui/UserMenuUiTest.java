@@ -6,9 +6,16 @@ import static org.ntrloc.ui.UiTestData.property;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.ntrloc.graph.changeset.ChangesetApplyService;
+import org.ntrloc.graph.changeset.ChangesetRoleService;
+import org.ntrloc.graph.changeset.ChangesetService;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.principal.InternalPrincipalResolver;
+import org.ntrloc.graph.sandbox.SandboxService;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.openqa.selenium.By;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -16,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The user menu, as an admin: who's signed in, impersonating a user who isn't an admin (Search then
- * offers what that user sees), switching to another, stopping, and logging out.
+ * offers what that user sees, in live or in a sandbox), switching to another, stopping, and logging out.
  */
 class UserMenuUiTest extends AbstractUiIntegrationTest {
 
@@ -25,7 +32,22 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    private static boolean gadgetTypeCreated;
+    @Autowired
+    private ChangesetService changesetService;
+
+    @Autowired
+    private ChangesetRoleService changesetRoleService;
+
+    @Autowired
+    private ChangesetApplyService changesetApplyService;
+
+    @Autowired
+    private SandboxService sandboxService;
+
+    @Autowired
+    private InternalPrincipalResolver principals;
+
+    private static UUID gadgetTypeId;
 
     private final String tag = UUID.randomUUID().toString().substring(0, 8);
 
@@ -34,9 +56,8 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
 
     @BeforeEach
     void createUsersAndAType() {
-        if (!gadgetTypeCreated) {
-            testData.createItemType(GADGET_TYPE, "name", List.of(property("name", PropertyType.STRING)), List.of());
-            gadgetTypeCreated = true;
+        if (gadgetTypeId == null) {
+            gadgetTypeId = testData.createItemType(GADGET_TYPE, "name", List.of(property("name", PropertyType.STRING)), List.of()).id();
         }
         pat = userStore.createUser("Pat " + tag, "pat-" + tag + "@example.com", false);
         sam = userStore.createUser("Sam " + tag, "sam-" + tag + "@example.com", false);
@@ -80,6 +101,39 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
         menu.stopImpersonating("UI Test Admin");
         assertThat(menu.impersonating()).isFalse();
         assertThat(searchableTypes()).contains(GADGET_TYPE);
+    }
+
+    @AfterEach
+    void closeSandboxesAndDiscardChangesets() {
+        var admin = principals.byId(admin().id()).orElseThrow();
+        sandboxService.openSandboxes(admin).forEach(sb -> sandboxService.close(sb.id(), admin));
+        discardOpenChangesets(changesetService, changesetApplyService, admin);
+    }
+
+    // In a sandbox, impersonating shows what its changeset gives the user (docs/ntrloc-changesets-plan.md step 5.4):
+    // here a creator role on the type, made in the changeset only.
+    @Test
+    void impersonatingInASandbox_searchOffersWhatItsChangesetGivesThem() {
+        var admin = principals.byId(admin().id()).orElseThrow();
+        var changeset = changesetService.start("Pat creates " + tag, admin);
+        changesetRoleService.create(scopeOf(changesetService, changeset, admin),
+                new Role(null, gadgetTypeId, "Gadget creators " + tag, null, Role.Kind.CREATOR, false, java.util.Set.of(), List.of(), List.of(),
+                        java.util.Set.of(), java.util.Set.of()),
+                List.of(new Role.Assignment(null, "USER", pat.id())));
+        sandboxService.start("Trying Pat " + tag, changeset.id(), admin);
+        openAdminUiAs(admin(), "/search");
+        UserMenuPage menu = UserMenuPage.of(driver);
+        menu.impersonate("Pat " + tag);
+        assertThat(searchableTypes()).doesNotContain(GADGET_TYPE);
+
+        SearchPanePage pane = SearchPanePage.openNew(driver);
+
+        // The schema is read again on entering and leaving the sandbox.
+        WorkspaceSwitchPage.of(driver).chooseSandbox("Trying Pat " + tag);
+        await().until(d -> pane.itemTypes().contains(GADGET_TYPE));
+        WorkspaceSwitchPage.of(driver).chooseSandbox("No sandbox");
+        await().until(d -> !pane.itemTypes().contains(GADGET_TYPE));
+        menu.stopImpersonating("UI Test Admin");
     }
 
     @Test

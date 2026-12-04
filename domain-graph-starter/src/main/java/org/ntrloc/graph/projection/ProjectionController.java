@@ -1,5 +1,7 @@
 package org.ntrloc.graph.projection;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.ntrloc.graph.db.EntityReadService;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
@@ -39,7 +41,7 @@ public class ProjectionController {
         String binaryBaseUrl = baseUrl(request);
         return entityReadService.project(spec, binaryBaseUrl, principal)
                 .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item"));
     }
 
     /** Binary property URLs in a projection are absolute, built from this. */

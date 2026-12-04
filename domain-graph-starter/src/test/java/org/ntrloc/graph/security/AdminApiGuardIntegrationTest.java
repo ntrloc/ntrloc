@@ -43,6 +43,15 @@ class AdminApiGuardIntegrationTest extends AbstractIntegrationTest {
                 "/api/admin/items/" + ANY_ID + "/properties/" + ANY_ID + "/history")).isEqualTo(403);
     }
 
+    // Their results carry the directory's or identity provider's own error text, which only admins may see
+    // (docs/ntrloc-error-pages-and-tracing.md).
+    @Test
+    void aNonAdmin_isRefusedTheSignInProvidersConnectionTests() {
+        assertThat(status("alice@example.com", HttpMethod.POST, "/api/admin/security/ldap/test")).isEqualTo(403);
+        assertThat(status("alice@example.com", HttpMethod.POST, "/api/admin/security/oidc/test")).isEqualTo(403);
+        assertThat(status("alice@example.com", HttpMethod.POST, "/api/admin/security/saml/test")).isEqualTo(403);
+    }
+
     @Test
     void anAdmin_isLetThrough() {
         assertThat(status("root@example.com", HttpMethod.GET, "/api/admin/schema")).isEqualTo(200);

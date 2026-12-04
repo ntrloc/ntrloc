@@ -43,7 +43,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Category decision pipelines in changesets (docs/ntrloc-changesets-plan.md Phase 3): an item type's pipeline saved
-// whole in a changeset -- graph, layout, enabled -- leaving live alone until it's applied, with the version it was read
+// whole in a changeset -- graph and layout -- leaving live alone until it's applied, with the version it was read
 // at; the same rules as ever on save, against the changeset's categories; reconciled with live when live changes
 // underneath; and, before applying, how many items the changeset's pipeline would categorize differently.
 class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
@@ -104,27 +104,24 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         Pipeline pipeline = colorIs("red", red);
         PipelineLayout layout = new PipelineLayout(Map.of(pipeline.start().id().toString(), new Point(10, 20)), Map.of());
 
-        PipelineView saved = save(pipeline, false, layout).expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
+        PipelineView saved = save(pipeline, layout).expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
 
         assertThat(saved.pipeline()).isEqualTo(pipeline);
         assertThat(saved.layout()).isEqualTo(layout);
-        assertThat(saved.enabled()).isFalse();
         assertThat(read()).isEqualTo(saved);
         var live = livePipelines.findByItemTypeId(fixture.productTypeId()).orElseThrow();
         assertThat(live.pipeline().carrierBlocks()).isEmpty();
-        assertThat(live.enabled()).isTrue();
     }
 
     @Test
     void applying_putsThePipelineInLive() {
         Pipeline pipeline = colorIs("red", red);
-        save(pipeline, false, null).expectStatus().isOk();
+        save(pipeline, null).expectStatus().isOk();
 
         send(HttpMethod.POST, "/api/changesets/" + changesetId + "/apply", Map.of()).expectStatus().isOk();
 
         var live = livePipelines.findByItemTypeId(fixture.productTypeId()).orElseThrow();
         assertThat(live.pipeline()).isEqualTo(pipeline);
-        assertThat(live.enabled()).isFalse();
     }
 
     // As the editor saves a block it's added: by a refId, everywhere it's mentioned.
@@ -140,7 +137,7 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
                 Map.of("outputPinId", add, "inputPinIds", List.of("new-block-1")),
                 Map.of("outputPinId", "new-block-1", "inputPinIds", List.of(end))));
 
-        PipelineView saved = send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", json, "enabled", true, "version", read().version(),
+        PipelineView saved = send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", json, "version", read().version(),
                 "layout", Map.of("positions", Map.of("new-block-1", Map.of("x", 40, "y", 80)), "edgeBends", Map.of())))
                 .expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
 
@@ -164,35 +161,35 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(isRed, isBlue), List.of(select), start, end, List.of(
                 new Route(start.id(), List.of(select.id())), new Route(select.id(), List.of(end.id())), new Route(redRow.id(), List.of(end.id()))));
 
-        save(pipeline, true, null).expectStatus().isBadRequest()
+        save(pipeline, null).expectStatus().isBadRequest()
                 .expectBody(String.class).value(body -> assertThat(body).contains("row 2 of Select " + select.id()));
     }
 
     @Test
     void aPipeline_mayNameACategoryTheChangesetMakes_butNotOneItDoesntHave() {
-        save(colorIs("red", UUID.randomUUID()), true, null).expectStatus().isBadRequest();
+        save(colorIs("red", UUID.randomUUID()), null).expectStatus().isBadRequest();
 
         UUID made = UUID.fromString((String) send(HttpMethod.POST, "/api/changesets/" + changesetId + "/categories",
                 Map.of("name", "Made " + UUID.randomUUID(), "scopeKind", "ITEM_TYPE", "scopeId", fixture.productTypeId()))
                 .expectStatus().isCreated().expectBody(Map.class).returnResult().getResponseBody().get("id"));
-        save(colorIs("red", made), true, null).expectStatus().isOk();
+        save(colorIs("red", made), null).expectStatus().isOk();
     }
 
     @Test
     void twoSavesFromTheSameVersion_clash() {
         String version = read().version();
-        send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", colorIs("red", red), "enabled", true, "version", version)).expectStatus().isOk();
-        send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", colorIs("blue", red), "enabled", true, "version", version)).expectStatus().isEqualTo(409);
+        send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", colorIs("red", red), "version", version)).expectStatus().isOk();
+        send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", colorIs("blue", red), "version", version)).expectStatus().isEqualTo(409);
     }
 
     // --- Against live ---
 
     @Test
     void liveChangingAPipelineTheChangesetChanged_isAConflict_settledByTakingLives() {
-        save(colorIs("red", red), true, null).expectStatus().isOk();
+        save(colorIs("red", red), null).expectStatus().isOk();
         Pipeline lives = colorIs("blue", red);
 
-        pipelineService.save(fixture.productTypeId(), lives, true, new PipelineLayout(Map.of(), Map.of()));
+        pipelineService.save(fixture.productTypeId(), lives, new PipelineLayout(Map.of(), Map.of()), userStore.findUserByEmail(ADMIN).orElseThrow().id());
 
         Map<String, Object> change = pipelineChange();
         assertThat(reasonKinds(change)).containsExactly("CONFLICT");
@@ -203,14 +200,14 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
 
     // --- Impact ---
 
-    // Items don't move on apply; the impact says how many the changeset's pipeline would categorize differently.
+    // Before applying, the impact says how many items the changeset's pipeline would categorize differently.
     @Test
     @SuppressWarnings("unchecked")
     void theImpact_countsTheItemsThePipelineWouldCategorizeDifferently() {
         createProduct("red");
         createProduct("red");
         createProduct("blue");
-        save(colorIs("red", red), true, null).expectStatus().isOk();
+        save(colorIs("red", red), null).expectStatus().isOk();
 
         Map<String, Object> impact = send(HttpMethod.GET, "/api/changesets/" + changesetId + "/impact", null).expectStatus().isOk()
                 .expectBody(Map.class).returnResult().getResponseBody();
@@ -238,10 +235,9 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
     }
 
     // Saves the pipeline whole, with the version it was read at.
-    private WebTestClient.ResponseSpec save(Pipeline pipeline, boolean enabled, PipelineLayout layout) {
+    private WebTestClient.ResponseSpec save(Pipeline pipeline, PipelineLayout layout) {
         Map<String, Object> body = new HashMap<>();
         body.put("pipeline", pipeline);
-        body.put("enabled", enabled);
         body.put("layout", layout);
         body.put("version", read().version());
         return send(HttpMethod.PUT, pipelineUri(), body);

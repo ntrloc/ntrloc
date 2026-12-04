@@ -32,15 +32,12 @@ public class MutationController {
 
     @PostMapping
     ResponseEntity<?> mutate(@RequestBody MutationRequest request, Authentication authentication, @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
-        try {
-            // Never returns null (throws 401 instead), which entityWriteService.mutate() demands via
-            // @PreAuthorize (see docs/ntrloc-principal-enforcement-plan.md, Part C).
-            // An admin's On-Behalf-Of request runs as that user, recorded as impersonated by the admin.
-            NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
-            return ResponseEntity.ok(entityWriteService.mutate(request, principal));
-        } catch (MutationValidationException e) {
-            return ResponseEntity.badRequest().body(new MutationErrorResponse(e.errors()));
-        }
+        // Never returns null (throws 401 instead), which entityWriteService.mutate() demands via
+        // @PreAuthorize (see docs/ntrloc-principal-enforcement-plan.md, Part C).
+        // An admin's On-Behalf-Of request runs as that user, recorded as impersonated by the admin. A rejection
+        // (MutationValidationException) is answered by ApiExceptionHandler, with its errors.
+        NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
+        return ResponseEntity.ok(entityWriteService.mutate(request, principal));
     }
 
     // The same request, checked and not executed: whether it's ready, and what it still needs

@@ -17,7 +17,7 @@ public interface PipelineSource {
 
     List<Pipeline> pipelinesWatching(UUID itemTypeId, Set<UUID> changedFactIds);
 
-    // Every enabled pipeline bound to the item type, whatever it watches: for recalculating an existing
+    // Every pipeline bound to the item type, whatever it watches: for recalculating an existing
     // item's categories on request.
     List<Pipeline> pipelinesFor(UUID itemTypeId);
 }

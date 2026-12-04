@@ -72,6 +72,19 @@ public class SandboxStore implements SandboxStoreWriter {
     }
 
     @Override
+    public Optional<SandboxRecord> findOpenShowing(UUID changesetId) {
+        return jdbcClient.sql(SELECT + "WHERE s.changeset_id = :changesetId AND s.status = 'OPEN'").param("changesetId", changesetId)
+                .query((rs, _) -> row(rs)).optional();
+    }
+
+    @Override
+    public Optional<SandboxRecord> attach(UUID sandboxId, UUID changesetId) {
+        return jdbcClient.sql("UPDATE sandbox SET changeset_id = :changesetId WHERE id = :sandboxId AND status = 'OPEN' RETURNING "
+                        + COLUMNS.replace("s.", ""))
+                .param(PARAM_SANDBOX_ID, sandboxId).param("changesetId", changesetId).query((rs, _) -> row(rs)).optional();
+    }
+
+    @Override
     public void addParticipant(UUID sandboxId, UUID userId) {
         jdbcClient.sql("INSERT INTO sandbox_participant (sandbox_id, user_id) VALUES (:sandboxId, :userId) ON CONFLICT DO NOTHING")
                 .param(PARAM_SANDBOX_ID, sandboxId).param(PARAM_USER_ID, userId).update();

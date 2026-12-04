@@ -383,4 +383,26 @@ public class ChangesetRoleService {
     private static String key(UUID roleId) {
         return ROLE_KEY_PREFIX + roleId;
     }
+
+    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+
+    /** The roles the changeset creates. */
+    Set<UUID> createdRoleIds(UUID changesetId) {
+        Set<UUID> ids = new HashSet<>();
+        store.roleOverrides(changesetId).stream().filter(RoleOverride::created).forEach(o -> ids.add(o.roleId()));
+        return ids;
+    }
+
+    /** Copies the changeset's role overrides and assignments into its clone, created roles under their new ids. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
+        for (RoleOverride o : store.roleOverrides(original)) {
+            store.putRole(clone, new RoleOverride(ids.id(o.roleId()), o.itemTypeId(), o.created(), o.deleted(), ids.value(o.role(), Role.class),
+                    o.basePosition()));
+        }
+        for (AssignmentOverride o : store.assignmentOverrides(original)) {
+            store.putAssignment(clone, new AssignmentOverride(ids.id(o.roleId()), o.principalType(), ids.id(o.principalId()), o.assigned(),
+                    o.baseAssigned()));
+        }
+    }
 }

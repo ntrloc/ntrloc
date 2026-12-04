@@ -150,6 +150,21 @@ public class PipelineCategoryDecisionService {
         return Optional.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), toAdd, toRemove));
     }
 
+    /**
+     * The item's categories were `pipeline` its type's, applied and recalculated: live's, less what a pipeline gave
+     * it, plus what `pipeline` decides from the item as it is now. Empty when the item is gone. Writes nothing (a
+     * sandbox's categories, docs/ntrloc-changesets-plan.md step 5.7).
+     */
+    public Optional<Set<UUID>> categoriesUnder(UUID itemId, Pipeline pipeline) {
+        UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);
+        if (itemTypeId == null) return Optional.empty();
+        Set<UUID> categories = new HashSet<>(registerStore.getCategoryIdsForItem(itemId));
+        categories.removeAll(replayCurrentPipelineAttribution(itemId).keySet());
+        categories.addAll(PipelineEvaluator.evaluate(pipeline, registerStore.resolveMergedPropertiesById(itemId, itemTypeId, Map.of()), itemId,
+                registerStore));
+        return Optional.of(categories);
+    }
+
     private void collectPipelineDecisions(List<Pipeline> pipelines, Map<UUID, Object> merged, UUID itemId,
                                            Map<UUID, UUID> currentPipelineAttribution,
                                            Set<CategoryAttribution> toAdd, Set<CategoryAttribution> toRemove) {

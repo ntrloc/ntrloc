@@ -527,4 +527,19 @@ public class ChangesetUserService {
     public void changesetClosed(UUID changesetId) {
         store.forget(changesetId);
     }
+
+    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+
+    /** The groups the changeset creates. */
+    java.util.Set<UUID> createdGroupIds(UUID changesetId) {
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        store.groupChanges(changesetId).stream().filter(ChangesetGroupChange::created).forEach(g -> ids.add(g.groupId()));
+        return ids;
+    }
+
+    /** Copies the changeset's group and membership changes, and its group bases, into its clone. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
+        store.copy(original, clone, ids.json());
+    }
 }

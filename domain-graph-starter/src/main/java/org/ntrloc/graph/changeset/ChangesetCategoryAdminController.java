@@ -20,7 +20,7 @@ import java.util.UUID;
 // version, and saved or deleted sending that version back in the data (§51); if it has changed in the changeset since,
 // the change is refused (409).
 @RestController
-@RequestMapping("/api/changesets/{changesetId}/categories")
+@RequestMapping({"/api/changesets/{changesetId}/categories", "/api/sandbox/{sandboxId}/changeset/categories"})
 public class ChangesetCategoryAdminController {
 
     public record CategoryView(UUID id, String name, String description, String scopeKind, UUID scopeId, String version) {}

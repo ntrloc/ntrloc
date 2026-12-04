@@ -8,9 +8,6 @@ import java.util.UUID;
 /** Writing the changeset registry: only ChangesetService. */
 public interface ChangesetStoreWriter extends ChangesetStoreReader {
 
-    /** Serialises changeset creation until the caller's transaction ends, so "how many are open" can't race. */
-    void lockForCreate();
-
     ChangesetRecord create(String name, UUID createdBy, long changelogPosition);
 
     /** Locks an open changeset until the caller's transaction ends. Empty when it isn't open. */
@@ -27,4 +24,7 @@ public interface ChangesetStoreWriter extends ChangesetStoreReader {
 
     /** Moves an element's version on (from 1 for its first change); the new version. */
     long bumpElementVersion(UUID changesetId, String elementKey);
+
+    /** Gives a (new) changeset an element's version, as a clone takes its original's. */
+    void putElementVersion(UUID changesetId, String elementKey, long version);
 }

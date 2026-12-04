@@ -334,7 +334,6 @@ CREATE TABLE authorization_category (
 CREATE TABLE category_decision_pipeline (
     id            UUID PRIMARY KEY DEFAULT uuidv7(),
     item_type_id  UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
-    enabled       BOOLEAN NOT NULL DEFAULT TRUE,
     pipeline      JSONB NOT NULL,
     -- The pipeline's own diagram (org.ntrloc.graph.access.PipelineLayout) -- see that class's own
     -- comment for why this is a separate column, not folded into `pipeline` itself. Never read by
@@ -622,6 +621,9 @@ CREATE TABLE register_binary_property (
 );
 CREATE INDEX register_binary_property_item_idx ON register_binary_property (register_item_id);
 
+-- A pass walks its type's items in item id order.
+CREATE INDEX register_item_type_item_idx ON register_item (item_type_id, item_id) WHERE state = 'COMMITTED';
+
 -- === binary_content (BinaryInitializer) ===
 
 -- Uniqueness is a compound (sha256, md5, length) key, not sha256 alone: the storage layer
@@ -713,6 +715,8 @@ CREATE TABLE ledger_entry (
 );
 CREATE INDEX ledger_entry_target_idx ON ledger_entry (target_type, target_id, sequence_number);
 CREATE INDEX ledger_entry_transaction_idx ON ledger_entry (transaction_id);
+-- Sandboxes read live's ledger from where they got to. Without this, each read scans the whole ledger.
+CREATE INDEX ledger_entry_sequence_idx ON ledger_entry (sequence_number);
 
 -- === process_* (ProcessPersistenceInitializer) ===
 -- ntrloc's own custom Flowable persistence layer (shadow tables for the BPMN engine), not
@@ -1065,12 +1069,11 @@ CREATE TABLE changeset_category (
 );
 
 -- A changeset's pipeline overrides: one row per item type whose pipeline it changes, holding the pipeline whole (its
--- graph, layout and whether it's enabled). Every item type has a pipeline, so a changeset changes one, never makes or
+-- graph and layout). Every item type has a pipeline, so a changeset changes one, never makes or
 -- deletes one. base_position as for categories.
 CREATE TABLE changeset_pipeline (
     changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
     item_type_id  UUID NOT NULL,
-    enabled       BOOLEAN NOT NULL,
     pipeline      JSONB NOT NULL,
     layout        JSONB NOT NULL,
     base_position BIGINT NOT NULL,
@@ -1105,6 +1108,72 @@ CREATE TABLE sandbox_participant (
 );
 
 CREATE INDEX sandbox_participant_user_idx ON sandbox_participant (user_id);
+
+-- A changeset is attached to at most one open sandbox, which owns it (docs/ntrloc-changesets-plan.md Phase 5).
+CREATE UNIQUE INDEX sandbox_attached_changeset_idx ON sandbox (changeset_id) WHERE status = 'OPEN';
+
+-- Item categories in a sandbox (docs/ntrloc-changesets-plan.md step 5.7). Live's register is never written: for each
+-- item type whose pipeline the sandbox's changeset changes, the sandbox holds every item's categories itself, and reads
+-- of that type use them in place of register_item_category. Other types read live's.
+
+-- Per open sandbox with a changeset: how far it has read live's ledger (ledger_entry.sequence_number), and when a
+-- worker last looked at it (workers take the one looked at longest ago).
+CREATE TABLE sandbox_category_sync (
+    sandbox_id      UUID PRIMARY KEY REFERENCES sandbox(id) ON DELETE CASCADE,
+    ledger_position BIGINT NOT NULL,
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at   TIMESTAMPTZ,
+    checked_at      TIMESTAMPTZ
+);
+
+-- A type the sandbox holds categories for, and the pipeline it holds them under. The row and the copy of live's
+-- categories it starts from are written together, so a type is read from the sandbox only once it's complete. A pass
+-- corrects the copy under the pipeline: after_item_id is its cursor (NULL: from the first item), pass_done when it's
+-- through. A new pipeline restarts the pass.
+CREATE TABLE sandbox_category_type (
+    sandbox_id    UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id  UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
+    pipeline      JSONB NOT NULL,
+    after_item_id UUID,
+    pass_done     BOOLEAN NOT NULL DEFAULT FALSE,
+    items_total   BIGINT NOT NULL,
+    items_done    BIGINT NOT NULL DEFAULT 0,
+    items_changed BIGINT NOT NULL DEFAULT 0,
+    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at TIMESTAMPTZ,
+    PRIMARY KEY (sandbox_id, item_type_id)
+);
+
+-- The items' categories of the types a sandbox holds. By item_id, which stays put when live rewrites an item's
+-- register row. No foreign key to categories: the changeset may create them.
+CREATE TABLE sandbox_item_category (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id UUID NOT NULL,
+    item_id      UUID NOT NULL,
+    category_id  UUID NOT NULL,
+    PRIMARY KEY (sandbox_id, item_id, category_id)
+);
+CREATE INDEX sandbox_item_category_category_idx ON sandbox_item_category (sandbox_id, category_id, item_id);
+CREATE INDEX sandbox_item_category_type_idx ON sandbox_item_category (sandbox_id, item_type_id);
+
+-- Items live changed since, to work out again: one entry per sandbox and item, however often it changed.
+CREATE TABLE sandbox_category_queue (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_id      UUID NOT NULL,
+    item_type_id UUID NOT NULL,
+    queued_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, item_id)
+);
+
+-- Items a sandbox couldn't work out, skipped so the rest go on; cleared when its type's pipeline changes again.
+CREATE TABLE sandbox_category_failure (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id UUID NOT NULL,
+    item_id      UUID NOT NULL,
+    reason       TEXT NOT NULL,
+    failed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, item_id)
+);
 
 -- === config_change_log: the live changelog (docs/ntrloc-system-model-notes.md §13.6) ===
 -- One entry per configuration change, appended in the same transaction as the change: users, groups,
@@ -1162,4 +1231,32 @@ CREATE TABLE changeset_notice_ack (
     acked_by     UUID REFERENCES security_user(id) ON DELETE SET NULL,
     acked_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (changeset_id, element_key)
+);
+
+-- === category_recalculation* (background work) ===
+
+-- Recalculating a type's existing items in live after its pipeline changes (docs/ntrloc-changesets-plan.md step 5.6):
+-- one durable cursor per type, worked in short batches by any node. after_item_id: the last item done (NULL: none
+-- yet). requested_by: the admin whose change started it, whom its ledger entries are attributed to. stopped_reason:
+-- set when the pass can't go on (the pass stays listed, untouched, until the pipeline changes again). A finished
+-- pass is deleted.
+CREATE TABLE category_recalculation (
+    item_type_id   UUID PRIMARY KEY REFERENCES schema_item(id) ON DELETE CASCADE,
+    after_item_id  UUID,
+    items_total    BIGINT NOT NULL,
+    items_done     BIGINT NOT NULL DEFAULT 0,
+    items_changed  BIGINT NOT NULL DEFAULT 0,
+    requested_by   UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ,
+    stopped_reason TEXT
+);
+
+-- Items a pass couldn't recalculate, skipped so the pass goes on; cleared when the type's pipeline changes again.
+CREATE TABLE category_recalculation_failure (
+    item_type_id UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
+    item_id      UUID NOT NULL,
+    reason       TEXT NOT NULL,
+    failed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (item_type_id, item_id)
 );

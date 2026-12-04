@@ -24,10 +24,12 @@ import java.util.UUID;
  * @param links              which links to return with each row, nested as deep as requested
  * @param linkAccess         which of those links the caller may see
  * @param count              whether to count the filtered rows; when it does and none match, no rows are read
+ * @param categories         where items' categories come from, for access and for each row's categories
  */
 public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
                                  List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
-                                 Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count) {
+                                 Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
+                                 CategorySource categories) {
 
     public ExplicitProjection {
         itemTypeIds = Set.copyOf(itemTypeIds);
@@ -37,10 +39,19 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         stateMachineFacets = List.copyOf(stateMachineFacets);
     }
 
+    /** Reading live's categories. */
+    public ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
+                              List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
+                              Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count) {
+        this(itemTypeIds, filter, access, termsFilters, termsFacets, stateMachineFacets, sort, page, links, linkAccess, count,
+                CategorySource.Live.INSTANCE);
+    }
+
     /** One item, by its business id, with no access condition on the item itself (the caller has already checked it). */
-    public static ExplicitProjection singleItem(UUID itemTypeId, UUID itemId, LinkSelection links, LinkAccess linkAccess) {
+    public static ExplicitProjection singleItem(UUID itemTypeId, UUID itemId, LinkSelection links, LinkAccess linkAccess,
+                                                CategorySource categories) {
         return new ExplicitProjection(Set.of(itemTypeId), new Condition.ItemIdIs(itemId), Access.Unrestricted.INSTANCE,
-                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false);
+                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false, categories);
     }
 
     /**

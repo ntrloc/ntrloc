@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // Category decision pipelines in a changeset (docs/ntrloc-changesets-plan.md Phase 3): one per item type, each saved
-// whole -- graph, layout, enabled -- as an override with its live base, against its version (§51); what the changeset
+// whole -- graph and layout -- as an override with its live base, against its version (§51); what the changeset
 // changes and what needs reconciling with live; and applying it, through PipelineService. Every item type has a
 // pipeline, so a changeset changes one, never makes or deletes one. The only writer of ChangesetPipelineStore.
 @Service
@@ -87,15 +87,15 @@ public class ChangesetPipelineService {
      * output leading nowhere or a category the changeset doesn't have. Empty when the type has no pipeline.
      */
     @Transactional
-    public Optional<VersionedPipeline> save(ChangesetScope scope, UUID itemTypeId, Pipeline pipeline, boolean enabled, PipelineLayout layout,
+    public Optional<VersionedPipeline> save(ChangesetScope scope, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout,
                                             String version) {
         if (pipelines(scope.changesetId()).find(itemTypeId).isEmpty()) return Optional.empty();
         PipelineService.requireOutputsLead(pipeline);
         PipelineService.requireKnownCategories(pipeline, categories(scope.changesetId()).ids());
         String newVersion = changesets.holdForChange(scope, PipelineService.key(itemTypeId), version);
         long base = override(scope.changesetId(), itemTypeId).map(PipelineOverride::basePosition).orElseGet(changeLog::latestPosition);
-        store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, enabled, pipeline, layout, base));
-        changesetLog.append(scope.changesetId(), "pipeline.updated", PipelineService.key(itemTypeId), List.of(itemTypeId), null, Map.of("enabled", enabled));
+        store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, pipeline, layout, base));
+        changesetLog.append(scope.changesetId(), "pipeline.updated", PipelineService.key(itemTypeId), List.of(itemTypeId), null, Map.of());
         return pipeline(scope.changesetId(), itemTypeId).map(p -> new VersionedPipeline(p.pipeline(), newVersion));
     }
 
@@ -121,7 +121,7 @@ public class ChangesetPipelineService {
         PipelineOverride o = override(scope.changesetId(), itemTypeId).orElseThrow(ChangesetNotFoundException::new);
         if (resolution == OverrideResolution.KEEP) {
             if (livePipelines.findByItemTypeId(itemTypeId).isEmpty()) throw new IllegalArgumentException("the item type is gone: abandon the change");
-            store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, o.enabled(), o.pipeline(), o.layout(), changeLog.latestPosition()));
+            store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, o.pipeline(), o.layout(), changeLog.latestPosition()));
         } else {
             store.removePipeline(scope.changesetId(), itemTypeId);
         }
@@ -132,12 +132,12 @@ public class ChangesetPipelineService {
 
     // --- Applying ---
 
-    /** Writes the changeset's pipelines to live through PipelineService (part of ChangesetApplyService.apply's transaction). */
+    /** Writes the changeset's pipelines to live through PipelineService, by `admin` (part of ChangesetApplyService.apply's transaction). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Applied> apply(UUID changesetId) {
+    public List<Applied> apply(UUID changesetId, UUID admin) {
         List<Applied> applied = new ArrayList<>();
         for (PipelineOverride o : store.pipelineOverrides(changesetId)) {
-            boolean saved = pipelineService.save(o.itemTypeId(), o.pipeline(), o.enabled(), o.layout()).isPresent();
+            boolean saved = pipelineService.save(o.itemTypeId(), o.pipeline(), o.layout(), admin).isPresent();
             applied.add(new Applied(o.itemTypeId(), saved ? "APPLIED" : "DROPPED"));
         }
         return applied;
@@ -169,5 +169,15 @@ public class ChangesetPipelineService {
 
     private Optional<PipelineOverride> override(UUID changesetId, UUID itemTypeId) {
         return store.pipelineOverrides(changesetId).stream().filter(o -> o.itemTypeId().equals(itemTypeId)).findFirst();
+    }
+
+    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+
+    /** Copies the changeset's pipeline overrides into its clone, naming created categories by their new ids. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
+        for (PipelineOverride o : store.pipelineOverrides(original)) {
+            store.putPipeline(clone, new PipelineOverride(o.itemTypeId(), ids.value(o.pipeline(), Pipeline.class), o.layout(), o.basePosition()));
+        }
     }
 }

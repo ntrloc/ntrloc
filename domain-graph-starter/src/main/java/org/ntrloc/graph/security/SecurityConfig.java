@@ -108,7 +108,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         // An error response from any filter below (e.g. patFilter()'s
-                        // sendError(401) on an invalid bearer token) triggers Boot's own /error
+                        // sendError(401) on an invalid bearer token) triggers the /error
                         // forward, which is a second, internal dispatch back through this same
                         // chain -- without this, that forward has no Authentication either, gets
                         // denied too, and the AuthenticationEntryPoint below (a redirect to
@@ -270,7 +270,8 @@ public class SecurityConfig {
                         // OncePerRequestFilter skips -- the context has to be restorable there.
                         patSecurityContextRepository.saveContext(context, request, response);
                     } else {
-                        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired personal access token");
+                        request.setAttribute(org.ntrloc.graph.errors.ErrorResponses.REASON, "Invalid or expired personal access token");
+                        response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
                         return;
                     }
                 }

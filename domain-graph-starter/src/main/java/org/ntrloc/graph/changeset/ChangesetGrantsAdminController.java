@@ -14,7 +14,7 @@ import java.util.List;
 // /api/changesets/{changesetId}/admin/grants, read-only. Grants are compiled from roles and aren't changeseted
 // (docs/ntrloc-roles-plan.md A.4), so a changeset shows live's.
 @RestController
-@RequestMapping("/api/changesets/{changesetId}/admin/grants")
+@RequestMapping({"/api/changesets/{changesetId}/admin/grants", "/api/sandbox/{sandboxId}/changeset/admin/grants"})
 public class ChangesetGrantsAdminController {
 
     private final GrantsApi grantsApi;
@@ -28,7 +28,7 @@ public class ChangesetGrantsAdminController {
     @GetMapping
     List<PrincipalPermissions> getPermissions(ChangesetScope scope, @RequestParam("principal") List<String> principals) {
         GrantsApi.requireAdmin(scope.user());
-        return grantsApi.permissions(changesetAccessService.getGrantsView(), principals,
+        return grantsApi.permissions(changesetAccessService.getGrantsView(scope.changesetId()), principals,
                 principal -> changesetAccessService.exists(scope.changesetId(), principal, grantsApi));
     }
 

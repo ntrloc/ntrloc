@@ -44,6 +44,13 @@ public class ChangesetService {
     }
 
     /** Only admins manage changesets. */
+    /** A change to an attached changeset made from outside its sandbox, or anything only live may do. */
+    public static class ChangesetAttachedException extends ChangesetConflictException {
+        public ChangesetAttachedException(String message) {
+            super(message);
+        }
+    }
+
     public static class ChangesetAccessDeniedException extends RuntimeException {
         ChangesetAccessDeniedException() {
             super("Only admins can manage changesets");
@@ -60,9 +67,11 @@ public class ChangesetService {
     private final ChangeLog changeLog;
     private final ChangesetChangeLog changesetLog;
     private final org.ntrloc.graph.events.ClusterEventBroadcaster events;
+    private final ChangesetAttachments attachments;
 
     public ChangesetService(ChangesetStoreWriter store, ChangeLog changeLog, ChangesetChangeLog changesetLog,
-                            org.ntrloc.graph.events.ClusterEventBroadcaster events) {
+                            org.ntrloc.graph.events.ClusterEventBroadcaster events, ChangesetAttachments attachments) {
+        this.attachments = attachments;
         this.store = store;
         this.changeLog = changeLog;
         this.changesetLog = changesetLog;
@@ -80,18 +89,67 @@ public class ChangesetService {
         return store.find(changesetId).filter(c -> c.status() == Status.OPEN).orElseThrow(ChangesetNotFoundException::new);
     }
 
+    /** The sandbox the changeset is attached to, if any (docs/ntrloc-changesets-plan.md Phase 5). */
+    public Optional<ChangesetAttachments.Attachment> attachmentOf(UUID changesetId) {
+        return attachments.attachmentOf(changesetId);
+    }
+
+    /** The changeset attached to an open sandbox, if any. */
+    public Optional<UUID> changesetIn(UUID sandboxId) {
+        return attachments.changesetIn(sandboxId);
+    }
+
+    /**
+     * Refuses to work on the changeset from where it isn't: an attached changeset only through its sandbox
+     * (sandboxId), a detached one only from live (null).
+     */
+    public void requireWorkableFrom(ChangesetRecord changeset, @org.springframework.lang.Nullable UUID sandboxId) {
+        var attachment = attachments.attachmentOf(changeset.id());
+        if (attachment.isPresent() && !attachment.get().sandboxId().equals(sandboxId)) {
+            throw new ChangesetAttachedException("\"" + changeset.name() + "\" is attached to sandbox \"" + attachment.get().sandboxName()
+                    + "\": change it there");
+        }
+        if (attachment.isEmpty() && sandboxId != null) throw new ChangesetNotFoundException();
+    }
+
+    /**
+     * Locks an open, detached changeset for attaching to a sandbox, until the caller's transaction ends; changes to it
+     * wait meanwhile, so none lands from live once it's attached. Refused when it's attached already.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ChangesetRecord lockForAttaching(UUID changesetId, NtrlocPrincipal admin) {
+        requireAdmin(admin);
+        var changeset = store.lockOpen(changesetId).orElseThrow(ChangesetNotFoundException::new);
+        attachments.attachmentOf(changesetId).ifPresent(a -> {
+            throw new ChangesetAttachedException("\"" + changeset.name() + "\" is attached to sandbox \"" + a.sandboxName() + "\" already");
+        });
+        return changeset;
+    }
+
     @Transactional
     public ChangesetRecord start(String name, NtrlocPrincipal admin) {
         requireAdmin(admin);
         if (name == null || name.isBlank()) throw new IllegalArgumentException("A changeset needs a name");
-        store.lockForCreate();
-        store.listOpen().stream().findFirst().ifPresent(open -> {
-            throw new ChangesetConflictException("\"" + open.name() + "\" is still open: apply or discard it first");
-        });
         var changeset = store.create(name.trim(), admin.id(), changeLog.latestPosition());
         changesetLog.append(changeset.id(), "changeset.started", CHANGESET_KEY_PREFIX + changeset.id(), List.of(changeset.id()), null,
                 Map.of("name", changeset.name()));
         return changeset;
+    }
+
+    /**
+     * Starts a clone of an open changeset (docs/ntrloc-changesets-plan.md step 5.8), detached in live: based where the
+     * original is, with its element versions (keys naming created elements under their new ids). The caller copies
+     * what the original holds, in the same transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    ChangesetRecord startClone(ChangesetRecord original, String name, NtrlocPrincipal admin, ChangesetIdMap ids) {
+        requireAdmin(admin);
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("A changeset needs a name");
+        var clone = store.create(name.trim(), admin.id(), original.changelogPosition());
+        store.elementVersions(original.id()).forEach((key, version) -> store.putElementVersion(clone.id(), ids.text(key), version));
+        changesetLog.append(clone.id(), "changeset.cloned", CHANGESET_KEY_PREFIX + clone.id(), List.of(clone.id(), original.id()), null,
+                Map.of("name", clone.name(), "from", original.name()));
+        return clone;
     }
 
     /**
@@ -115,6 +173,8 @@ public class ChangesetService {
     @Transactional(propagation = Propagation.MANDATORY)
     public String holdForChange(ChangesetScope scope, String elementKey, @org.springframework.lang.Nullable String expectedVersion) {
         if (store.bumpRevision(scope.changesetId()).isEmpty()) throw new ChangesetNotFoundException();
+        // Under the changeset's lock, which attaching takes too: so where it may be changed from is current.
+        requireWorkableFrom(scope.changeset(), scope.sandboxId());
         if (expectedVersion != null && !expectedVersion.equals(versionOf(scope.changesetId(), elementKey))) {
             throw new ElementChangedException("It has changed in the changeset since you read it: read it again and retry");
         }

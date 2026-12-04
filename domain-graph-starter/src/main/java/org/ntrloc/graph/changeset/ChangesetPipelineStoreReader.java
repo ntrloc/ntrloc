@@ -10,7 +10,7 @@ import java.util.UUID;
 public interface ChangesetPipelineStoreReader {
 
     /** An item type's pipeline as the changeset has it, whole. basePosition as for categories. */
-    record PipelineOverride(UUID itemTypeId, boolean enabled, Pipeline pipeline, PipelineLayout layout, long basePosition) {}
+    record PipelineOverride(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, long basePosition) {}
 
     List<PipelineOverride> pipelineOverrides(UUID changesetId);
 }

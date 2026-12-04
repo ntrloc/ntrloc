@@ -2,6 +2,7 @@ package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.changeset.ChangesetService.ChangesetNotFoundException;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -15,8 +16,10 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.Map;
 import java.util.UUID;
 
-// Resolves a ChangesetScope parameter from the request's {changesetId}: the changeset must be open and the user an
-// admin. Anyone else gets a 404, the same as for a changeset that doesn't exist.
+// Resolves a ChangesetScope parameter from the request's {changesetId}, or from {sandboxId} for the changeset attached
+// to that sandbox: the changeset must be open and the user an admin. Anyone else gets a 404, the same as for a
+// changeset that doesn't exist. A change to an attached changeset addressed from live is refused (409): it's made in
+// its sandbox (docs/ntrloc-changesets-plan.md Phase 5).
 @Component
 public class ChangesetScopeResolver implements HandlerMethodArgumentResolver {
 
@@ -40,16 +43,29 @@ public class ChangesetScopeResolver implements HandlerMethodArgumentResolver {
         var pathVariables = (Map<String, String>) webRequest.getAttribute(
                 HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
         String changesetId = pathVariables == null ? null : pathVariables.get("changesetId");
-        if (changesetId == null) {
-            throw new IllegalStateException(parameter.getMethod() + " takes a ChangesetScope but its path has no {changesetId}");
+        String sandboxId = pathVariables == null ? null : pathVariables.get("sandboxId");
+        if (changesetId == null && sandboxId == null) {
+            throw new IllegalStateException(parameter.getMethod() + " takes a ChangesetScope but its path has no {changesetId} or {sandboxId}");
         }
-        UUID id;
+        var user = principalResolver.resolve(SecurityContextHolder.getContext().getAuthentication());
+        if (sandboxId != null) {
+            UUID sandbox = id(sandboxId);
+            if (!user.isAdmin()) throw new ChangesetNotFoundException();
+            UUID attached = changesetService.changesetIn(sandbox).orElseThrow(ChangesetNotFoundException::new);
+            return new ChangesetScope(changesetService.openChangeset(attached, user), user, sandbox);
+        }
+        var scope = new ChangesetScope(changesetService.openChangeset(id(changesetId), user), user, null);
+        if (!"GET".equals(((HttpServletRequest) webRequest.getNativeRequest()).getMethod())) {
+            changesetService.requireWorkableFrom(scope.changeset(), null);
+        }
+        return scope;
+    }
+
+    private static UUID id(String value) {
         try {
-            id = UUID.fromString(changesetId);
+            return UUID.fromString(value);
         } catch (IllegalArgumentException e) {
             throw new ChangesetNotFoundException();
         }
-        var user = principalResolver.resolve(SecurityContextHolder.getContext().getAuthentication());
-        return new ChangesetScope(changesetService.openChangeset(id, user), user);
     }
 }

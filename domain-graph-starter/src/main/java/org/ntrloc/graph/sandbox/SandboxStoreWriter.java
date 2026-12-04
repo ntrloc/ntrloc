@@ -9,6 +9,9 @@ public interface SandboxStoreWriter extends SandboxStoreReader {
 
     SandboxRecord create(String name, @Nullable UUID changesetId, UUID createdBy);
 
+    /** Attaches a changeset to an open sandbox; empty when the sandbox wasn't open. */
+    java.util.Optional<SandboxRecord> attach(UUID sandboxId, UUID changesetId);
+
     void addParticipant(UUID sandboxId, UUID userId);
 
     void removeParticipant(UUID sandboxId, UUID userId);

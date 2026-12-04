@@ -18,19 +18,10 @@ public class ChangesetStore implements ChangesetStoreWriter {
     private static final String COLUMNS = "id, name, status, created_by, created_at, closed_by, closed_at, changelog_position, revision";
     private static final String SELECT = "SELECT " + COLUMNS + " FROM changeset ";
 
-    // Any key works, as long as only changeset creation takes it.
-    private static final long CREATE_LOCK_KEY = 0x6472616674L;
-
     private final JdbcClient jdbcClient;
 
     public ChangesetStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void lockForCreate() {
-        jdbcClient.sql("SELECT pg_advisory_xact_lock(:key)").param("key", CREATE_LOCK_KEY).query((rs, _) -> 0).single();
     }
 
     @Override
@@ -87,6 +78,21 @@ public class ChangesetStore implements ChangesetStoreWriter {
                 ON CONFLICT (changeset_id, element_key) DO UPDATE SET version = changeset_element.version + 1 RETURNING version
                 """)
                 .param("changesetId", changesetId).param("key", elementKey).query(Long.class).single();
+    }
+
+    @Override
+    public java.util.Map<String, Long> elementVersions(UUID changesetId) {
+        java.util.Map<String, Long> versions = new java.util.LinkedHashMap<>();
+        jdbcClient.sql("SELECT element_key, version FROM changeset_element WHERE changeset_id = :changesetId ORDER BY element_key")
+                .param("changesetId", changesetId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> versions.put(rs.getString("element_key"), rs.getLong("version")));
+        return versions;
+    }
+
+    @Override
+    public void putElementVersion(UUID changesetId, String elementKey, long version) {
+        jdbcClient.sql("INSERT INTO changeset_element (changeset_id, element_key, version) VALUES (:changesetId, :key, :version)")
+                .param("changesetId", changesetId).param("key", elementKey).param("version", version).update();
     }
 
     private static ChangesetRecord row(java.sql.ResultSet rs) throws java.sql.SQLException {

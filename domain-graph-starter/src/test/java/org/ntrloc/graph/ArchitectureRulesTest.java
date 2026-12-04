@@ -198,7 +198,8 @@ class ArchitectureRulesTest {
             new SingleWriter(org.ntrloc.graph.changeset.ChangesetCategoryStoreWriter.class, org.ntrloc.graph.changeset.ChangesetCategoryService.class),
             new SingleWriter(org.ntrloc.graph.changeset.ChangesetPipelineStoreWriter.class, org.ntrloc.graph.changeset.ChangesetPipelineService.class),
             new SingleWriter(org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter.class,
-                    org.ntrloc.graph.db.partition.authorization.PipelineService.class));
+                    org.ntrloc.graph.db.partition.authorization.PipelineService.class),
+            new SingleWriter(org.ntrloc.graph.sandbox.SandboxCategoryStore.class, org.ntrloc.graph.sandbox.SandboxCategories.class));
 
     // §8.6: each store has exactly one service that writes it (a service may own several stores).
     @ArchTest
@@ -216,7 +217,8 @@ class ArchitectureRulesTest {
 
     // Stores covered by the transaction rule below. Listed as each partition is restructured.
     private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, ChangesetStore.class, ChangesetNoticeStore.class,
-            ChangesetGroupStore.class, SandboxStore.class, org.ntrloc.graph.changeset.ChangesetRoleStore.class);
+            ChangesetGroupStore.class, SandboxStore.class, org.ntrloc.graph.changeset.ChangesetRoleStore.class,
+            org.ntrloc.graph.sandbox.SandboxCategoryStore.class);
 
     // §8.6: stores own their storage, not transactions. The logical layer decides where a transaction
     // starts and ends; a store method needing atomicity requires one (Propagation.MANDATORY) without

@@ -90,11 +90,10 @@ public class ChangesetCategoryService {
     /** What role warnings and impact judge by, as the changeset has it: its roles, assignments, categories and pipelines. */
     public org.ntrloc.graph.db.partition.authorization.RoleWarnings.RoleSet roleSet(UUID changesetId) {
         ChangesetRoles view = roles.roles(changesetId);
-        Map<UUID, List<org.ntrloc.graph.access.Pipeline>> enabled = new HashMap<>();
-        pipelines.pipelines(changesetId).byItemType().values().stream().filter(ChangesetPipelines.Entry::enabled)
-                .forEach(p -> enabled.put(p.itemTypeId(), List.of(p.pipeline())));
+        Map<UUID, List<org.ntrloc.graph.access.Pipeline>> byType = new HashMap<>();
+        pipelines.pipelines(changesetId).byItemType().values().forEach(p -> byType.put(p.itemTypeId(), List.of(p.pipeline())));
         return new org.ntrloc.graph.db.partition.authorization.RoleWarnings.RoleSet(view.roles(), view.assignments(),
-                categories(changesetId).categories(), enabled);
+                categories(changesetId).categories(), byType);
     }
 
     // --- Changing ---
@@ -274,5 +273,23 @@ public class ChangesetCategoryService {
 
     private Optional<CategoryOverride> override(UUID changesetId, UUID categoryId) {
         return store.categoryOverrides(changesetId).stream().filter(o -> o.categoryId().equals(categoryId)).findFirst();
+    }
+
+    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+
+    /** The categories the changeset creates. */
+    java.util.Set<UUID> createdCategoryIds(UUID changesetId) {
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        store.categoryOverrides(changesetId).stream().filter(CategoryOverride::created).forEach(o -> ids.add(o.categoryId()));
+        return ids;
+    }
+
+    /** Copies the changeset's category overrides into its clone, created categories under their new ids. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
+        for (CategoryOverride o : store.categoryOverrides(original)) {
+            store.putCategory(clone, new CategoryOverride(ids.id(o.categoryId()), o.created(), o.deleted(), ids.value(o.category(), CategoryRow.class),
+                    o.basePosition()));
+        }
     }
 }

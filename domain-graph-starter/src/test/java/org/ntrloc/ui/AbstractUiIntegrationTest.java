@@ -136,4 +136,18 @@ public abstract class AbstractUiIntegrationTest extends AbstractIntegrationTest 
     protected void writeCoverage(String name) {
         browser.writeCoverage(name);
     }
+
+    /** Discards every open changeset, each from where it's worked on: its sandbox while attached, live otherwise. */
+    protected static void discardOpenChangesets(org.ntrloc.graph.changeset.ChangesetService changesets,
+                                                org.ntrloc.graph.changeset.ChangesetApplyService apply, org.ntrloc.graph.principal.NtrlocPrincipal admin) {
+        changesets.openChangesets(admin).forEach(c -> apply.discard(scopeOf(changesets, c, admin)));
+    }
+
+    /** The scope a changeset is worked on in: through its sandbox while attached, from live otherwise. */
+    protected static org.ntrloc.graph.changeset.ChangesetScope scopeOf(org.ntrloc.graph.changeset.ChangesetService changesets,
+                                                                       org.ntrloc.graph.changeset.ChangesetRecord changeset,
+                                                                       org.ntrloc.graph.principal.NtrlocPrincipal admin) {
+        return new org.ntrloc.graph.changeset.ChangesetScope(changeset, admin,
+                changesets.attachmentOf(changeset.id()).map(org.ntrloc.graph.changeset.ChangesetAttachments.Attachment::sandboxId).orElse(null));
+    }
 }

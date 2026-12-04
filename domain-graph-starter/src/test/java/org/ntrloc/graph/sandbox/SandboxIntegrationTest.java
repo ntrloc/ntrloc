@@ -47,6 +47,7 @@ class SandboxIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     @SuppressWarnings("unchecked")
     void discardOpenChangesets() {
+        for (var sandbox : listAs(ADMIN)) post("/api/sandbox/" + sandbox.get("id") + "/close", ADMIN, Map.of()).expectStatus().isOk();
         List<Map<String, Object>> open = (List<Map<String, Object>>) (List<?>) get("/api/changesets", ADMIN).expectStatus().isOk()
                 .expectBodyList(Map.class).returnResult().getResponseBody();
         for (var changeset : open) {
@@ -105,17 +106,8 @@ class SandboxIntegrationTest extends AbstractIntegrationTest {
         post("/api/sandbox/" + sandboxId + "/participants", INVITED, Map.of("userId", idOf(UNINVITED))).expectStatus().isForbidden();
     }
 
-    // For now a sandbox with a changeset lasts as long as the changeset is open.
-    @Test
-    void aSandbox_endsWithItsChangeset() {
-        post("/api/changesets/" + changesetId + "/discard", ADMIN, Map.of()).expectStatus().isOk();
-
-        get("/api/sandbox/" + sandboxId, ADMIN).expectStatus().isNotFound();
-        assertThat(listAs(ADMIN)).isEmpty();
-    }
-
-    // A sandbox needn't show a changeset; one that doesn't is open until it's closed, and closing one that does leaves
-    // its changeset open.
+    // A sandbox needn't show a changeset; either way it's open until it's closed, and closing one that does leaves its
+    // changeset open (detached, AttachedChangesetIntegrationTest).
     @Test
     @SuppressWarnings("unchecked")
     void aSandboxWithNoChangeset_showsLive_andIsClosedOnItsOwn() {

@@ -198,6 +198,31 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         assertThat(item.categories()).isEqualTo(categoryName);
     }
 
+    // Items can't be written in a sandbox yet: anything saved there would reach live.
+    @Test
+    void inASandbox_theItemIsShownButNotChanged() {
+        String name = createGadget().name();
+        ItemPanePage inLive = openItem(name);
+        assertThat(inLive.canEdit()).isTrue();
+        assertThat(inLive.canDelete()).isTrue();
+        assertThat(inLive.readOnlyNote()).isEmpty();
+        assertThat(inLive.openTab("Categories").canRecalculateCategories()).isTrue();
+        inLive.close();
+
+        WorkspaceSwitchPage workspace = WorkspaceSwitchPage.of(driver).startSandbox("Read only " + name, false);
+        try {
+            ItemPanePage inSandbox = openItem(name);
+
+            assertThat(inSandbox.value(null, "name")).isEqualTo(name);
+            assertThat(inSandbox.canEdit()).isFalse();
+            assertThat(inSandbox.canDelete()).isFalse();
+            assertThat(inSandbox.readOnlyNote()).isEqualTo("Items can't be changed in a sandbox.");
+            assertThat(inSandbox.openTab("Categories").canRecalculateCategories()).isFalse();
+        } finally {
+            workspace.closeSandbox();
+        }
+    }
+
     @Test
     void deletingFromThePaneRemovesTheItemAndClosesThePane() {
         String name = createGadget().name();

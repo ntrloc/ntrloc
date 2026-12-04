@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.springframework.web.server.ResponseStatusException;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
@@ -58,7 +59,7 @@ public class SchemaAdminController {
         return controlledListService.getListById(listId)
                 .map(list -> ResponseEntity.ok(new ControlledListResponse(list.id(), list.name(), list.valueType(),
                         controlledListService.getValues(list.id(), list.valueType()))))
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such controlled list"));
     }
 
     @GetMapping("/properties/{propertyId}/controlled-list")
@@ -68,7 +69,7 @@ public class SchemaAdminController {
                     var values = controlledListService.getValues(list.id(), list.valueType());
                     return ResponseEntity.ok(new ControlledListResponse(list.id(), list.name(), list.valueType(), values));
                 })
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such controlled list"));
     }
 
     @PostMapping("/mutations")

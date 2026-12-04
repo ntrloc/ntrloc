@@ -70,11 +70,11 @@ export function usePipelineForItemType(itemTypeId) {
     if (!cache.has(key)) load(changesetId, itemTypeId)
   }, [key, changesetId, itemTypeId])
 
-  // The editor's save, in the changeset: the pipeline as edited and its layout, `enabled` carried through, with the
-  // version it was read at. Updates the cache from the response.
+  // The editor's save, in the changeset: the pipeline as edited and its layout, with the version it was read at.
+  // Updates the cache from the response.
   async function savePipeline({ pipeline, layout }) {
     const current = cache.get(key)?.pipeline
-    const saved = await savePipelineRequest(changesetId, itemTypeId, { pipeline, enabled: current.enabled, layout, version: current.version })
+    const saved = await savePipelineRequest(changesetId, itemTypeId, { pipeline, layout, version: current.version })
     cache = new Map(cache).set(key, { status: 'ready', pipeline: saved })
     notify()
     return saved

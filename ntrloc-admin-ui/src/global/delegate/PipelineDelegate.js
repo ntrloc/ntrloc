@@ -13,7 +13,7 @@ const pipelineAddress = (changesetId, itemTypeId) =>
     ? changesetAddress(changesetId, 'pipelines', 'by-item-type', idSegment(itemTypeId))
     : `/api/admin/category-decision-pipelines/by-item-type/${idSegment(itemTypeId)}`
 
-// { id, itemTypeId, enabled, pipeline, layout, version? }, or null when the type has none.
+// { id, itemTypeId, pipeline, layout, version? }, or null when the type has none.
 export async function fetchPipelineForItemType(changesetId, itemTypeId) {
   const res = await fetch(pipelineAddress(changesetId, itemTypeId), { credentials: 'same-origin' })
   if (res.status === 404) return null
@@ -22,12 +22,12 @@ export async function fetchPipelineForItemType(changesetId, itemTypeId) {
 }
 
 // Saves the pipeline whole in the changeset; refused (409) if it has changed there since `version`.
-export async function savePipeline(changesetId, itemTypeId, { pipeline, enabled, layout, version }) {
+export async function savePipeline(changesetId, itemTypeId, { pipeline, layout, version }) {
   const res = await fetch(pipelineAddress(changesetId, itemTypeId), {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pipeline, enabled, layout, version }),
+    body: JSON.stringify({ pipeline, layout, version }),
   })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to save pipeline (${res.status})`))
   return res.json()

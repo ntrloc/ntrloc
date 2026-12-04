@@ -5,6 +5,7 @@ import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineLayout;
 import org.ntrloc.graph.access.Route;
 import org.ntrloc.graph.access.Start;
+import org.ntrloc.graph.background.CategoryRecalculations;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
@@ -20,17 +21,20 @@ import java.util.UUID;
 /**
  * Category decision pipelines in live, one per item type: the only writer of CategoryDecisionPipelineStore. A pipeline
  * changes in live only by applying a changeset (docs/ntrloc-changesets-plan.md Phase 3); each change is one changelog
- * entry (pipeline:<item type>), which open changesets reconcile against. Its rules are shared with changesets.
+ * entry (pipeline:<item type>), which open changesets reconcile against. Its rules are shared with changesets. A change
+ * to what the pipeline decides starts recalculating the type's existing items (docs/ntrloc-changesets-plan.md step 5.6).
  */
 @Service
 public class PipelineService {
 
     private final CategoryDecisionPipelineStoreWriter store;
     private final ChangeLog changeLog;
+    private final CategoryRecalculations recalculations;
 
-    public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog) {
+    public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog, CategoryRecalculations recalculations) {
         this.store = store;
         this.changeLog = changeLog;
+        this.recalculations = recalculations;
     }
 
     public static String key(UUID itemTypeId) {
@@ -48,15 +52,20 @@ public class PipelineService {
         return created;
     }
 
-    /** Saves the item type's pipeline whole. Empty when the type has none (it's gone). */
+    /**
+     * Saves the item type's pipeline whole, by `requestedBy`. Empty when the type has none (it's gone). When it then
+     * decides differently, the type's existing items are recalculated.
+     */
     @Transactional
-    public Optional<PipelineRow> save(UUID itemTypeId, Pipeline pipeline, boolean enabled, PipelineLayout layout) {
+    public Optional<PipelineRow> save(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, UUID requestedBy) {
         requireOutputsLead(pipeline);
         Optional<PipelineRow> live = store.findByItemTypeId(itemTypeId);
         if (live.isEmpty()) return Optional.empty();
-        Optional<PipelineRow> saved = store.updatePipeline(live.get().id(), pipeline, enabled, layout);
-        saved.ifPresent(_ -> changeLog.append("pipeline.updated", key(itemTypeId), List.of(itemTypeId), Map.of("enabled", live.get().enabled()),
-                Map.of("enabled", enabled)));
+        Optional<PipelineRow> saved = store.updatePipeline(live.get().id(), pipeline, layout);
+        saved.ifPresent(_ -> {
+            changeLog.append("pipeline.updated", key(itemTypeId), List.of(itemTypeId), Map.of(), Map.of());
+            if (!live.get().pipeline().equals(pipeline)) recalculations.start(itemTypeId, requestedBy);
+        });
         return saved;
     }
 

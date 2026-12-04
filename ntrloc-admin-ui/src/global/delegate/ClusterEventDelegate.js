@@ -10,7 +10,8 @@ import { logInfo } from '../log'
 
 // accessChanged: users, groups, memberships or grants changed in live (sent to admins only).
 // changesetChanged: a change to a changeset committed, { changesetId, element, by } (admins only).
-const EVENT_TYPES = ['schemaChanged', 'accessChanged', 'changesetChanged']
+// backgroundWorkChanged: background work started or moved on (admins only).
+const EVENT_TYPES = ['schemaChanged', 'accessChanged', 'changesetChanged', 'backgroundWorkChanged']
 
 let eventSource = null
 const listenersByType = new Map()
@@ -64,4 +65,9 @@ export function onAccessChanged(listener) {
 // stream (re)connects, since changes made meanwhile weren't sent.
 export function onChangesetChanged(listener) {
   return on('changesetChanged', (data) => listener(data ? JSON.parse(data) : null))
+}
+
+// Also called when the stream (re)connects, since changes made meanwhile weren't sent.
+export function onBackgroundWorkChanged(listener) {
+  return on('backgroundWorkChanged', listener)
 }

@@ -1,6 +1,30 @@
 package org.ntrloc.graph.cluster;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
+import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.ntrloc.graph.access.AddCategories;
+import org.ntrloc.graph.access.End;
+import org.ntrloc.graph.access.Gate;
+import org.ntrloc.graph.access.Pipeline;
+import org.ntrloc.graph.access.PipelineLayout;
+import org.ntrloc.graph.access.Route;
+import org.ntrloc.graph.access.Start;
+import org.ntrloc.graph.background.BackgroundWorker;
+import org.ntrloc.graph.background.CategoryRecalculationStore;
+import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.PipelineService;
+import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.Set;
 import com.hazelcast.core.HazelcastInstance;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -395,6 +419,105 @@ class ClusterIntegrationTest {
             }
         }
 
+        // A third node works a category recalculation alone (the others' workers stopped) and dies midway: once items
+        // past its saved cursor have committed, the database ends its connections at once, as a killed pod's are, and
+        // its batch rolls back. The others go on from the saved cursor, and every item ends as an uninterrupted pass
+        // leaves it: categorized once (docs/ntrloc-changesets-plan.md step 5.6).
+        @Test
+        @DisplayName("a category recalculation a crashed node was working is finished by the others")
+        void aRecalculationSurvivesANodeCrash() throws Exception {
+            String itemType = "RecalcTest-" + UUID.randomUUID();
+            createItemType(a, itemType);
+            UUID itemTypeId = itemTypeId(itemType);
+            UUID category = nodeA.getBean(AccessService.class).createCategory("Recalc " + UUID.randomUUID(), null, "ITEM_TYPE", itemTypeId).id();
+            UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
+            List<UUID> items = createItems(itemTypeId, 600, root);
+            List<BackgroundWorker> others = List.of(nodeA.getBean(BackgroundWorker.class), nodeB.getBean(BackgroundWorker.class));
+            others.forEach(BackgroundWorker::stop);
+            int hazelcastPortC = freePort();
+            ConfigurableApplicationContext nodeC = startNode(hazelcastPortC, members + ",127.0.0.1:" + hazelcastPortC, false,
+                    "--ntrloc.background.batch-size=50", "--ntrloc.background.poll=PT0.2S",
+                    "--spring.datasource.hikari.data-source-properties.ApplicationName=" + CRASHING_NODE);
+            CategoryRecalculationStore passes = nodeA.getBean(CategoryRecalculationStore.class);
+            try {
+                assertThat(nodeA.getBean(PipelineService.class).save(itemTypeId, addsAlways(category),
+                        new PipelineLayout(Map.of(), Map.of()), root)).isPresent();
+                await().atMost(PROPAGATION).until(() -> passOf(passes, itemTypeId).map(p -> p.itemsDone() >= 50).orElse(false));
+                await().atMost(PROPAGATION).pollInterval(Duration.ofMillis(5))
+                        .until(() -> isMidBatch(itemTypeId) && categorized(itemTypeId, category) > passOf(passes, itemTypeId).orElseThrow().itemsDone());
+
+                cutConnections(CRASHING_NODE);
+                nodeC.getBean(ClusterService.class).getHazelcastInstance().getLifecycleService().terminate();
+                nodeC.getBean(javax.sql.DataSource.class).unwrap(HikariDataSource.class).close();
+
+                CategoryRecalculationStore.Pass left = passOf(passes, itemTypeId).orElseThrow();
+                assertThat(left.itemsLeft()).as("items the crashed node left").isPositive();
+                assertThat(categorized(itemTypeId, category)).as("items done past the saved cursor: the crash came mid-batch")
+                        .isGreaterThan(left.itemsDone());
+            } finally {
+                nodeC.close();
+                others.forEach(BackgroundWorker::start);
+            }
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> passOf(passes, itemTypeId).isEmpty());
+            RegisterStoreReader register = nodeA.getBean(RegisterStoreReader.class);
+            LedgerStoreReader ledger = nodeA.getBean(LedgerStoreReader.class);
+            assertThat(items).allSatisfy(item -> {
+                assertThat(register.getCategoryIdsForItem(item)).containsExactly(category);
+                assertThat(ledger.readItemStream(item)).as("the item's entries: created, then categorized once").hasSize(2);
+            });
+            assertThat(passes.failures()).isEmpty();
+        }
+
+        // The database ends every connection of the named node, as when its pod is killed.
+        private void cutConnections(String node) {
+            nodeA.getBean(JdbcClient.class).sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = :node")
+                    .param("node", node).query((rs, _) -> rs.getBoolean(1)).list();
+        }
+
+        // A batch holds its pass's row lock until it commits.
+        private boolean isMidBatch(UUID itemTypeId) {
+            try {
+                new TransactionTemplate(nodeA.getBean(PlatformTransactionManager.class)).executeWithoutResult(_ ->
+                        nodeA.getBean(JdbcClient.class).sql("SELECT 1 FROM category_recalculation WHERE item_type_id = :type FOR UPDATE NOWAIT")
+                                .param("type", itemTypeId).query(Integer.class).list());
+                return false;
+            } catch (UncategorizedSQLException e) {
+                if ("55P03".equals(e.getSQLException().getSQLState())) return true; // lock_not_available
+                throw e;
+            }
+        }
+
+        private long categorized(UUID itemTypeId, UUID category) {
+            return nodeA.getBean(JdbcClient.class).sql("""
+                    SELECT COUNT(*) FROM register_item_category c JOIN register_item ri ON ri.id = c.register_item_id
+                    WHERE ri.item_type_id = :type AND c.category_id = :category
+                    """).param("type", itemTypeId).param("category", category).query(Long.class).single();
+        }
+
+        private static Optional<CategoryRecalculationStore.Pass> passOf(CategoryRecalculationStore passes, UUID itemTypeId) {
+            return passes.passes().stream().filter(p -> p.itemTypeId().equals(itemTypeId)).findFirst();
+        }
+
+        private List<UUID> createItems(UUID itemTypeId, int count, UUID by) {
+            List<LedgerEntry> creates = IntStream.range(0, count)
+                    .<LedgerEntry>mapToObj(_ -> new ItemCreateEntry(UUID.randomUUID(), itemTypeId, Map.of(), Map.of(), Set.of())).toList();
+            LedgerRegisterCoordinator coordinator = nodeA.getBean(LedgerRegisterCoordinator.class);
+            UUID txn = UUID.randomUUID();
+            coordinator.prepare(creates, txn, by, OffsetDateTime.now());
+            coordinator.commit(txn, UUID.randomUUID());
+            return creates.stream().map(e -> ((ItemCreateEntry) e).itemId()).toList();
+        }
+
+        // Start -> Add(category) -> End: every item gets it.
+        private static Pipeline addsAlways(UUID category) {
+            AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(category));
+            Start start = new Start(UUID.randomUUID());
+            End end = new End(UUID.randomUUID());
+            return new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end,
+                    List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
+        }
+
         // The cookie carries the session ID base64-encoded; Hazelcast keys the session by the ID.
         private boolean heldBy(HazelcastInstance node, String sessionCookie) {
             String sessionId = new String(Base64.getDecoder().decode(sessionCookie), StandardCharsets.UTF_8);
@@ -402,8 +525,10 @@ class ClusterIntegrationTest {
         }
     }
 
-    private static ConfigurableApplicationContext startNode(int hazelcastPort, String members, boolean seed) {
-        return new SpringApplicationBuilder(TestApplication.class).run(
+    private static final String CRASHING_NODE = "ntrloc-crashing-node";
+
+    private static ConfigurableApplicationContext startNode(int hazelcastPort, String members, boolean seed, String... more) {
+        return new SpringApplicationBuilder(TestApplication.class).run(Stream.concat(Stream.of(
                 "--server.port=0",
                 "--spring.datasource.url=" + DATABASE,
                 "--spring.datasource.username=" + TestDatabases.username(),
@@ -413,7 +538,7 @@ class ClusterIntegrationTest {
                 "--cluster.strategy=tcp-ip",
                 "--cluster.port=" + hazelcastPort,
                 "--cluster.tcp-ip.members=" + members,
-                "--cluster.tcp-ip.interface=127.0.0.1");
+                "--cluster.tcp-ip.interface=127.0.0.1"), Stream.of(more)).toArray(String[]::new));
     }
 
     private static int freePort() throws IOException {

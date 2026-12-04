@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchMe } from '../delegate/AccountDelegate'
 import {
   acknowledgeLiveChange,
+  attachChangeset,
+  closeSandbox,
   createChangeset,
+  cloneChangeset,
   createSandbox,
   fetchChangesetChanges,
   fetchChangesets,
   fetchSandboxes,
 } from '../delegate/WorkspaceDelegate'
+import { rememberAttachment, rememberAttachments } from '../delegate/draftAddress'
+import { setUserSchemaSandbox } from '../model/UserSchemaCache'
 import { WorkspaceContext } from './useWorkspace'
 import { useAccessChanged } from './useAccessChanged'
 import { onChangesetChanged } from '../delegate/ClusterEventDelegate'
@@ -18,9 +23,11 @@ import { onChangesetChanged } from '../delegate/ClusterEventDelegate'
 // environment overlaying live, optionally showing a changeset, where invited users work. The choice belongs to the
 // tab, not the user or the server, and is held in memory only, so a reload returns the tab to live.
 //
-// Views take what they need from here: Access reads and changes through the changeset (/api/changesets/{id}/...);
-// Search and items read through the sandbox (/api/sandbox/{id}/...). Entering a sandbox that shows a changeset also
-// works in that changeset.
+// Views take what they need from here: Access reads and changes through the changeset; Search and items read through
+// the sandbox (/api/sandbox/{id}/...). A sandbox owns the changeset attached to it (docs/ntrloc-changesets-plan.md
+// Phase 5): the tab works in it there and nowhere else, so entering the sandbox works in its changeset, choosing it
+// from live enters its sandbox, and in a sandbox with none, the changeset chosen or started is attached to it. Closing
+// the sandbox detaches it: the tab is back in live, still working in it.
 //
 // What the changeset changes (for an admin) is kept here too, for the marks that lead to each change; a view that
 // changes something in it calls reloadChanges, or changesetEdited if other views showing it should read it again
@@ -73,12 +80,21 @@ export function WorkspaceProvider({ children }) {
   const changesRequest = useRef(0)
 
   // Takes the open changesets and sandboxes. A choice no longer among them (applied, discarded, closed, or the
-  // invitation withdrawn) goes back to live.
+  // invitation withdrawn) goes back to live; a sandbox is taken as listed (its changeset may have gone); and the tab
+  // works in a changeset only where it may be changed: its sandbox while attached, live while detached.
   const applyLists = useCallback((openChangesets, openSandboxes) => {
+    rememberAttachments(openChangesets)
     setChangesets(openChangesets)
     setSandboxes(openSandboxes)
-    setChangeset((current) => (current && openChangesets.some((c) => c.id === current.id) ? current : null))
-    setSandbox((current) => (current && openSandboxes.some((s) => s.id === current.id) ? current : null))
+    setSandbox((current) => {
+      const listed = current && openSandboxes.find((s) => s.id === current.id)
+      const next = listed ? { id: listed.id, name: listed.name, changesetId: listed.changesetId } : null
+      setChangeset((working) => {
+        const open = working && openChangesets.find((c) => c.id === working.id)
+        return open && (open.sandbox?.id ?? null) === (next?.id ?? null) ? working : null
+      })
+      return next
+    })
   }, [])
 
   const loadAll = useCallback(async () => {
@@ -102,6 +118,9 @@ export function WorkspaceProvider({ children }) {
       .then(([openChangesets, openSandboxes]) => applyLists(openChangesets, openSandboxes))
       .catch((e) => setError(e.message))
   }, [applyLists])
+
+  // What users see is read through the sandbox, as its changeset has it.
+  useEffect(() => setUserSchemaSandbox(sandbox?.id ?? null, sandbox?.changesetId ?? null), [sandbox?.id, sandbox?.changesetId])
 
   const changesetId = changeset?.id ?? null
   const reloadChanges = useCallback(() => {
@@ -156,35 +175,95 @@ export function WorkspaceProvider({ children }) {
     [changesetId, reloadChanges],
   )
 
-  // Works in a changeset (or, with null, live).
-  const selectChangeset = useCallback((next) => {
-    setChangeset(next ? { id: next.id, name: next.name } : null)
-  }, [])
-
-  // Enters a sandbox (or, with null, leaves it for live); one showing a changeset works in that changeset too.
+  // Enters a sandbox, working in its changeset if it has one (or, with null, leaves it for live, working in none).
   const enterSandbox = useCallback(
     (next) => {
       setSandbox(next ? { id: next.id, name: next.name, changesetId: next.changesetId ?? null } : null)
-      if (next?.changesetId) {
-        const shown = changesets.find((c) => c.id === next.changesetId)
-        setChangeset({ id: next.changesetId, name: shown?.name ?? next.name })
-      }
+      const attached = next?.changesetId && changesets.find((c) => c.id === next.changesetId)
+      setChangeset(next?.changesetId ? { id: next.changesetId, name: attached?.name ?? next.name } : null)
     },
     [changesets],
   )
 
-  // Starts a changeset and works in it. Throws if it can't be created, for the caller to show.
-  const startChangeset = useCallback(async (name) => {
-    const created = await createChangeset(name)
-    setChangesets((open) => (open.some((c) => c.id === created.id) ? open : [...open, created]))
-    setChangeset({ id: created.id, name: created.name })
-  }, [])
+  // Attaches a detached changeset to the sandbox the tab is in, which has none, and works in it there.
+  const attachHere = useCallback(
+    async (target) => {
+      const updated = await attachChangeset(sandbox.id, target.id)
+      rememberAttachment(target.id, sandbox.id)
+      setSandbox({ id: updated.id, name: updated.name, changesetId: target.id })
+      setChangeset({ id: target.id, name: target.name })
+      setChangesets((open) => open.map((c) => (c.id === target.id ? { ...c, sandbox: { id: sandbox.id, name: sandbox.name } } : c)))
+    },
+    [sandbox],
+  )
 
-  // Starts a sandbox, showing a changeset (its id) or live as it is, and enters it. Throws if it can't be created.
+  // Works in a changeset: one attached to a sandbox there (entering it); a detached one in live, or attached to the
+  // sandbox the tab is in when it has none. With null, works in none -- not while in a sandbox that has one. Throws
+  // if it can't be attached, for the caller to show.
+  const selectChangeset = useCallback(
+    async (next) => {
+      if (!next) {
+        if (!sandbox?.changesetId) setChangeset(null)
+      } else if (next.sandbox) {
+        enterSandbox(sandboxes.find((s) => s.id === next.sandbox.id) ?? { id: next.sandbox.id, name: next.sandbox.name, changesetId: next.id })
+      } else if (sandbox) {
+        if (!sandbox.changesetId) await attachHere(next)
+      } else {
+        setChangeset({ id: next.id, name: next.name })
+      }
+    },
+    [sandbox, sandboxes, enterSandbox, attachHere],
+  )
+
+  // Starts a changeset and works in it: in live, or attached to the sandbox the tab is in. Throws if it can't be
+  // created or attached, for the caller to show.
+  const startChangeset = useCallback(
+    async (name) => {
+      const created = { ...(await createChangeset(name)), sandbox: null }
+      setChangesets((open) => (open.some((c) => c.id === created.id) ? open : [...open, created]))
+      if (sandbox) await attachHere(created)
+      else setChangeset({ id: created.id, name: created.name })
+    },
+    [sandbox, attachHere],
+  )
+
+  // Clones the tab's changeset (docs/ntrloc-changesets-plan.md step 5.8). The copy is detached in live: from live, the
+  // tab goes on in the copy; in a sandbox, it stays there with the sandbox's changeset.
+  const cloneCurrentChangeset = useCallback(
+    async (name) => {
+      const created = { ...(await cloneChangeset(changeset.id, name)), sandbox: null }
+      setChangesets((open) => (open.some((c) => c.id === created.id) ? open : [...open, created]))
+      if (!sandbox) setChangeset({ id: created.id, name: created.name })
+    },
+    [changeset, sandbox],
+  )
+
+  // Closes the sandbox the tab is in. Its changeset, detached, is open in live, and the tab goes on working in it
+  // there.
+  const closeCurrentSandbox = useCallback(async () => {
+    await closeSandbox(sandbox.id)
+    if (sandbox.changesetId) rememberAttachment(sandbox.changesetId, null)
+    setSandbox(null)
+    await loadAll()
+  }, [sandbox, loadAll])
+
+  // The tab's changeset was applied or discarded: it works in none, in live or in its sandbox (which shows live as
+  // it is now).
+  const changesetClosed = useCallback(() => {
+    setChangeset(null)
+    setSandbox((current) => (current ? { ...current, changesetId: null } : null))
+    void loadAll()
+  }, [loadAll])
+
+  // Starts a sandbox with a changeset (its id) attached, or none, and enters it. Throws if it can't be created.
   const startSandbox = useCallback(
     async (name, showingChangesetId) => {
       const created = await createSandbox(name, showingChangesetId)
       setSandboxes((open) => (open.some((s) => s.id === created.id) ? open : [...open, created]))
+      if (created.changesetId) {
+        rememberAttachment(created.changesetId, created.id)
+        setChangesets((open) => open.map((c) => (c.id === created.changesetId ? { ...c, sandbox: { id: created.id, name: created.name } } : c)))
+      }
       enterSandbox(created)
     },
     [enterSandbox],
@@ -196,6 +275,8 @@ export function WorkspaceProvider({ children }) {
       sandbox,
       inChangeset: changeset !== null,
       inSandbox: sandbox !== null,
+      // In a sandbox with a changeset, which is the only one the tab can work in there.
+      changesetLocked: Boolean(sandbox?.changesetId),
       changesets,
       sandboxes,
       // Hidden until the user is known, so a non-admin never sees it flash up. A non-admin sees only the sandbox
@@ -207,8 +288,11 @@ export function WorkspaceProvider({ children }) {
       loadAll,
       selectChangeset,
       startChangeset,
+      cloneCurrentChangeset,
       enterSandbox,
       startSandbox,
+      closeCurrentSandbox,
+      changesetClosed,
       groupChanges,
       membershipChanges,
       roleChanges,
@@ -224,8 +308,8 @@ export function WorkspaceProvider({ children }) {
       changesetEdited,
       changesetRevision,
     }),
-    [changeset, sandbox, changesets, sandboxes, isAdmin, loading, error, loadAll, selectChangeset, startChangeset, enterSandbox,
-      startSandbox, groupChanges, membershipChanges, roleChanges, roleAssignmentChanges, categoryChanges, pipelineChanges, notices, needsReconciling, changesMark,
+    [changeset, sandbox, changesets, sandboxes, isAdmin, loading, error, loadAll, selectChangeset, startChangeset, cloneCurrentChangeset, enterSandbox,
+      startSandbox, closeCurrentSandbox, changesetClosed, groupChanges, membershipChanges, roleChanges, roleAssignmentChanges, categoryChanges, pipelineChanges, notices, needsReconciling, changesMark,
       schemaMark,
       reloadChanges, changesetEdited, changesetRevision, acknowledgeNotice],
   )

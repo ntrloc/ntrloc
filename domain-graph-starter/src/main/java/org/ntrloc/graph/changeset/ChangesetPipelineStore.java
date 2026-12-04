@@ -27,11 +27,11 @@ public class ChangesetPipelineStore implements ChangesetPipelineStoreWriter {
     @Override
     public List<PipelineOverride> pipelineOverrides(UUID changesetId) {
         return jdbcClient.sql("""
-                SELECT item_type_id, enabled, pipeline::text AS pipeline, layout::text AS layout, base_position
+                SELECT item_type_id, pipeline::text AS pipeline, layout::text AS layout, base_position
                 FROM changeset_pipeline WHERE changeset_id = :changesetId ORDER BY item_type_id
                 """)
                 .param(PARAM_CHANGESET_ID, changesetId)
-                .query((rs, _) -> new PipelineOverride(rs.getObject("item_type_id", UUID.class), rs.getBoolean("enabled"),
+                .query((rs, _) -> new PipelineOverride(rs.getObject("item_type_id", UUID.class),
                         objectMapper.readValue(rs.getString("pipeline"), Pipeline.class),
                         objectMapper.readValue(rs.getString("layout"), PipelineLayout.class), rs.getLong("base_position")))
                 .list();
@@ -40,12 +40,11 @@ public class ChangesetPipelineStore implements ChangesetPipelineStoreWriter {
     @Override
     public void putPipeline(UUID changesetId, PipelineOverride o) {
         jdbcClient.sql("""
-                INSERT INTO changeset_pipeline (changeset_id, item_type_id, enabled, pipeline, layout, base_position)
-                VALUES (:changesetId, :itemTypeId, :enabled, CAST(:pipeline AS jsonb), CAST(:layout AS jsonb), :base)
-                ON CONFLICT (changeset_id, item_type_id) DO UPDATE SET enabled = EXCLUDED.enabled, pipeline = EXCLUDED.pipeline,
-                    layout = EXCLUDED.layout, base_position = EXCLUDED.base_position
+                INSERT INTO changeset_pipeline (changeset_id, item_type_id, pipeline, layout, base_position)
+                VALUES (:changesetId, :itemTypeId, CAST(:pipeline AS jsonb), CAST(:layout AS jsonb), :base)
+                ON CONFLICT (changeset_id, item_type_id) DO UPDATE SET pipeline = EXCLUDED.pipeline, layout = EXCLUDED.layout, base_position = EXCLUDED.base_position
                 """)
-                .param(PARAM_CHANGESET_ID, changesetId).param("itemTypeId", o.itemTypeId()).param("enabled", o.enabled())
+                .param(PARAM_CHANGESET_ID, changesetId).param("itemTypeId", o.itemTypeId())
                 .param("pipeline", objectMapper.writeValueAsString(o.pipeline())).param("layout", objectMapper.writeValueAsString(o.layout()))
                 .param("base", o.basePosition())
                 .update();

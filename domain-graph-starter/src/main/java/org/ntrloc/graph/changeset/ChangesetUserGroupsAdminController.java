@@ -27,7 +27,7 @@ import java.util.UUID;
 // it, adding or removing a member -- sends that version back in the data; if the group has changed in the changeset
 // since, the change is refused (409). Changes to different groups never clash.
 @RestController
-@RequestMapping("/api/changesets/{changesetId}/admin")
+@RequestMapping({"/api/changesets/{changesetId}/admin", "/api/sandbox/{sandboxId}/changeset/admin"})
 public class ChangesetUserGroupsAdminController {
 
     /** A group as the changeset has it, with its version. */

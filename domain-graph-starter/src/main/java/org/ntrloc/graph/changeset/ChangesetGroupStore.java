@@ -253,4 +253,29 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         views.remove(changesetId);
         groupsChangedTopic.publish(changesetId.toString());
     }
+
+    /**
+     * Copies a changeset's group changes, membership changes and group bases into another (a clone), with each id
+     * found in `ids` (a JSON object of old id to new) replaced.
+     */
+    public void copy(UUID from, UUID to, String ids) {
+        jdbcClient.sql("""
+                INSERT INTO changeset_group_change (changeset_id, group_id, created, deleted, name, base_name, parent_id, base_parent_id,
+                                                    deleted_touches)
+                SELECT :to, COALESCE((CAST(:ids AS jsonb) ->> group_id::text)::uuid, group_id), created, deleted, name, base_name,
+                       COALESCE((CAST(:ids AS jsonb) ->> parent_id::text)::uuid, parent_id), base_parent_id, deleted_touches
+                FROM changeset_group_change WHERE changeset_id = :from
+                """).param("from", from).param("to", to).param("ids", ids).update();
+        jdbcClient.sql("""
+                INSERT INTO changeset_membership_change (changeset_id, user_id, group_id, member, base_member)
+                SELECT :to, user_id, COALESCE((CAST(:ids AS jsonb) ->> group_id::text)::uuid, group_id), member, base_member
+                FROM changeset_membership_change WHERE changeset_id = :from
+                """).param("from", from).param("to", to).param("ids", ids).update();
+        jdbcClient.sql("""
+                INSERT INTO changeset_group_base (changeset_id, group_id, base_position)
+                SELECT :to, COALESCE((CAST(:ids AS jsonb) ->> group_id::text)::uuid, group_id), base_position
+                FROM changeset_group_base WHERE changeset_id = :from
+                """).param("from", from).param("to", to).param("ids", ids).update();
+        changed(to);
+    }
 }

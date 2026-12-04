@@ -49,6 +49,9 @@ public interface RegisterStoreReader extends FactResolver {
     /** Every category id assigned to this item. Reads register_item_category. */
     Set<UUID> getCategoryIdsForItem(UUID itemId);
 
+    /** Every category id the item has, read from where `categories` says. */
+    Set<UUID> getCategoryIdsForItem(UUID itemId, CategorySource categories);
+
     /** Category ids per item for a whole page at once -- one query, not one per item. */
     Map<UUID, Set<UUID>> getCategoryIdsForItems(Set<UUID> itemIds);
 

@@ -23,7 +23,7 @@ import java.util.UUID;
 @RequestMapping("/api/admin/category-decision-pipelines")
 public class CategoryDecisionPipelineAdminController {
 
-    public record PipelineView(UUID id, UUID itemTypeId, boolean enabled, Pipeline pipeline, PipelineLayout layout) {}
+    public record PipelineView(UUID id, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {}
 
     private final CategoryDecisionPipelineStoreReader store;
     private final ExternalPrincipalResolver principalResolver;
@@ -56,7 +56,7 @@ public class CategoryDecisionPipelineAdminController {
     }
 
     private PipelineView toView(PipelineRow row) {
-        return new PipelineView(row.id(), row.itemTypeId(), row.enabled(), row.pipeline(), row.layout());
+        return new PipelineView(row.id(), row.itemTypeId(), row.pipeline(), row.layout());
     }
 
     private void requireAdmin(Authentication authentication) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Button from '../../controls/button/Button'
 import Dialog from '../../controls/dialog/Dialog'
 import OptionList from '../../controls/option-list/OptionList'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { fetchCollectionProjection } from '../search/searchpane/SearchDelegate'
 import './NewItemDialog.css'
 
@@ -11,12 +12,13 @@ function ChooseExistingDialog({ itemType, categories, onChoose, onCancel }) {
   const [items, setItems] = useState(null)
   const [chosen, setChosen] = useState(null)
   const [error, setError] = useState(null)
+  const sandboxId = useWorkspace().sandbox?.id ?? null
 
   useEffect(() => {
-    fetchCollectionProjection(null, { itemTypeName: itemType, offset: 0, limit: 200, properties: [], categories })
+    fetchCollectionProjection(sandboxId, { itemTypeName: itemType, offset: 0, limit: 200, properties: [], categories })
       .then((result) => setItems(result.items))
       .catch((e) => setError(e.message))
-  }, [itemType, categories])
+  }, [sandboxId, itemType, categories])
 
   const options = (items ?? []).map((item) => ({ value: item.itemId, label: item.displayLabel }))
   let body = <p className="new-item-prompt">Looking…</p>

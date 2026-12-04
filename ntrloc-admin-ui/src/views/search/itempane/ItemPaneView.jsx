@@ -167,7 +167,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
     ...(stateEntries.length > 0
       ? [{ key: 'states', label: 'States', view: <ItemPaneStates stateEntries={stateEntries} /> }]
       : []),
-    { key: 'categories', label: 'Categories', view: <ItemPaneCategories item={item} onRecalculated={onSaved} /> },
+    { key: 'categories', label: 'Categories', view: <ItemPaneCategories item={item} writable={writable} onRecalculated={onSaved} /> },
   ]
 
   return (
@@ -177,6 +177,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           not edit -- doesn't pull the remaining button to the wrong side. */}
       <item-pane-actions>
         <div className="item-pane-actions-left">
+          {!writable && <span className="item-pane-read-only">Items can't be changed in a sandbox.</span>}
           {writable && !editing && item.permissions?.edit && (
             <button type="button" className="item-pane-action-btn" title="Edit" onClick={handleEditClick}>
               <span aria-hidden="true">✎</span> Edit
@@ -323,8 +324,8 @@ function ItemPaneStates({ stateEntries }) {
 
 // The item's categories; for an admin, a way to have its type's pipelines decide them again -- for an item
 // last changed before a pipeline existed or changed, which a pipeline otherwise leaves as it was.
-// onRecalculated() reloads the item once anything changed.
-function ItemPaneCategories({ item, onRecalculated }) {
+// onRecalculated() reloads the item once anything changed. Not in a sandbox (!writable): it would write live's.
+function ItemPaneCategories({ item, writable, onRecalculated }) {
   const { categories } = item
   const [isAdmin, setIsAdmin] = useState(false)
   const [note, setNote] = useState(null)
@@ -359,7 +360,7 @@ function ItemPaneCategories({ item, onRecalculated }) {
           categories.join(', ')
         )}
       </div>
-      {isAdmin && (
+      {isAdmin && writable && (
         <div className="item-pane-categories-recalculate">
           <button type="button" className="item-pane-action-btn" onClick={() => void recalculate()} disabled={busy}>
             {busy ? 'Recalculating…' : 'Recalculate categories'}

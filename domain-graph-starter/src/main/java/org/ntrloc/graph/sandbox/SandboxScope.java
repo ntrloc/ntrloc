@@ -17,6 +17,14 @@ public record SandboxScope(SandboxRecord sandbox, NtrlocPrincipal user) {
         return sandbox.id();
     }
 
+    /**
+     * The same sandbox, for a user an admin acts for (On-Behalf-Of): what the sandbox shows them. Entering the
+     * sandbox was checked for the admin.
+     */
+    public SandboxScope actingFor(NtrlocPrincipal actedFor) {
+        return new SandboxScope(sandbox, actedFor);
+    }
+
     /** The changeset applied in the sandbox; null: none. */
     @Nullable
     public UUID changesetId() {

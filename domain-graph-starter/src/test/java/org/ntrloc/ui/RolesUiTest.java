@@ -159,7 +159,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     @org.junit.jupiter.api.AfterEach
     void discardOpenChangesets() {
         var admin = principals.byId(admin().id()).orElseThrow();
-        changesetService.openChangesets(admin).forEach(c -> changesetApplyService.discard(c.id(), admin));
+        discardOpenChangesets(changesetService, changesetApplyService, admin);
     }
 
     // Opened after the test's roles exist: the tab loads them once. In a changeset, where its changes go.
@@ -638,7 +638,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
 
         var admin = principals.byId(admin().id()).orElseThrow();
         var changeset = changesetService.openChangesets(admin).getFirst();
-        var scope = new org.ntrloc.graph.changeset.ChangesetScope(changeset, admin);
+        var scope = scopeOf(changesetService, changeset, admin);
         var read = changesetRoleService.role(changeset.id(), role.id()).orElseThrow();
         changesetRoleService.save(scope, new Role(role.id(), role.itemTypeId(), role.name() + " (theirs)", role.description(), role.kind(),
                 role.canDelete(), role.categoryIds(), role.properties(), role.links(), role.transitionIds(), role.stateMachineStartIds()),

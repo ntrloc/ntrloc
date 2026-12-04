@@ -81,7 +81,7 @@ public class RoleWarnings {
 
     /**
      * What to judge by: live's, or a changeset's. The roles and who holds them; the categories there are; and, by item
-     * type, the pipelines that decide an item's categories (the enabled ones).
+     * type, the pipelines that decide an item's categories.
      */
     public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRow> categories,
                           Map<UUID, List<org.ntrloc.graph.access.Pipeline>> pipelines) {
@@ -199,7 +199,7 @@ public class RoleWarnings {
     /** Live's roles, assignments, categories and pipelines. */
     public RoleSet live() {
         Map<UUID, List<org.ntrloc.graph.access.Pipeline>> pipelines = new HashMap<>();
-        pipelineReader.getAllPipelines().stream().filter(p -> p.enabled())
+        pipelineReader.getAllPipelines()
                 .forEach(p -> pipelines.computeIfAbsent(p.itemTypeId(), k -> new ArrayList<>()).add(p.pipeline()));
         return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments(), categoryReader.getAllCategories(), pipelines);
     }

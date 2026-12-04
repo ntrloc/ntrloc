@@ -107,7 +107,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     @org.junit.jupiter.api.AfterEach
     void discardOpenChangesets() {
         var admin = principals.byId(admin().id()).orElseThrow();
-        changesetService.openChangesets(admin).forEach(c -> changesetApplyService.discard(c.id(), admin));
+        discardOpenChangesets(changesetService, changesetApplyService, admin);
     }
 
     // Live is read-only: changing a category or the pipeline there asks for a changeset first.
@@ -578,7 +578,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     // Every item type is created with a pass-through pipeline, and may only have one.
     private void replacePipeline(UUID itemTypeId, Pipeline pipeline) {
         UUID id = pipelineStore.findByItemTypeId(itemTypeId).orElseThrow().id();
-        pipelineStore.updatePipeline(id, pipeline, true, new PipelineLayout(Map.of(), Map.of()));
+        pipelineStore.updatePipeline(id, pipeline, new PipelineLayout(Map.of(), Map.of()));
     }
 
     // The shared context lives for the whole test run, so the fixture is created once, by whichever

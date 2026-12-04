@@ -105,8 +105,13 @@ class WorkspaceSwitchPage {
     }
 
     WorkspaceSwitchPage chooseChangeset(String name) {
-        openChangesetMenu().findElement(By.xpath(".//ul[@role='listbox']//button[normalize-space()='" + name + "']")).click();
-        await().until(d -> changeset().endsWith(name));
+        return chooseChangeset(name, name);
+    }
+
+    /** Chooses a changeset by its label in the menu, and waits until the switch shows {@code working}. */
+    WorkspaceSwitchPage chooseChangeset(String choice, String working) {
+        openChangesetMenu().findElement(By.xpath(".//ul[@role='listbox']//button[normalize-space()='" + choice + "']")).click();
+        await().until(d -> changeset().endsWith(working));
         return this;
     }
 
@@ -123,7 +128,7 @@ class WorkspaceSwitchPage {
     }
 
     /**
-     * Starts a sandbox and waits for the tab to enter it. In a changeset the dialog offers to show it, on at first;
+     * Starts a sandbox and waits for the tab to enter it. In a changeset the dialog offers to attach it, on at first;
      * {@code showChangeset} false turns that off.
      */
     WorkspaceSwitchPage startSandbox(String name, boolean showChangeset) {

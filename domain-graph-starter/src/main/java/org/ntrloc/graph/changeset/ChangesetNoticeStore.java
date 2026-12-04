@@ -44,4 +44,12 @@ public class ChangesetNoticeStore {
                     acked_by = EXCLUDED.acked_by, acked_at = now()
                 """).param(PARAM_CHANGESET_ID, changesetId).param("elementKey", elementKey).param("seq", seq).param("by", by).update();
     }
+
+    /** Copies a changeset's acknowledgements into another (a clone). */
+    public void copy(UUID from, UUID to) {
+        jdbcClient.sql("""
+                INSERT INTO changeset_notice_ack (changeset_id, element_key, seq, acked_by, acked_at)
+                SELECT :to, element_key, seq, acked_by, acked_at FROM changeset_notice_ack WHERE changeset_id = :from
+                """).param("from", from).param("to", to).update();
+    }
 }

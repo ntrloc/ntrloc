@@ -6,8 +6,8 @@ import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './CloseDraftDialog.css'
 
 // What applying would do (docs/ntrloc-changesets-plan.md Phases 2 and 3): who gains and loses what, the configuration
-// warnings it adds or clears, and how many items a changed pipeline would categorize differently (they don't move on
-// apply: only when next changed or recalculated). Read when the Apply dialog opens.
+// warnings it adds or clears, and how many items a changed pipeline would categorize differently (they move in the
+// background once it's applied, step 5.6). Read when the Apply dialog opens.
 
 // "Cover: 2 would gain 'Approved', 1 would lose 'Draft'" (of the first N, for a type with more).
 function itemLine({ itemType, examined, total, moves }) {
@@ -85,7 +85,7 @@ function ImpactSummary({ changesetId }) {
       {items.length > 0 && (
         <>
           <h4 className="close-draft-heading">Items its pipelines would categorize differently</h4>
-          <p className="close-draft-text">Items keep their categories when it's applied, until they're next changed or recalculated.</p>
+          <p className="close-draft-text">Once it's applied, existing items are recalculated in the background; Operations shows the progress.</p>
           <ul className="close-draft-facts close-draft-items">
             {items.map((i) => (
               <li key={i.itemTypeId}>{itemLine(i)}</li>
@@ -120,22 +120,14 @@ function outcomeLines(applied) {
   )
 }
 
-function showingWords(count) {
-  if (count === 0) return ''
-  return count === 1 ? ', with the sandbox showing it' : `, with the ${count} sandboxes showing it`
-}
-
-// Applies or discards this tab's changeset, after asking. Applying shows first what it would change, then what
-// happened to its changes; either way the tab goes back to live (and leaves a sandbox showing it, which closes with
-// it). A changeset with changes live has moved underneath can't be applied until they're reconciled (the server
-// checks too).
+// Applies or discards this tab's changeset, after asking. Applying (from live: a changeset attached to a sandbox is
+// applied once the sandbox is closed) shows first what it would change, then what happened to its changes. Discarding
+// in a sandbox leaves the sandbox showing live as it is. Either way the tab works in no changeset after. A changeset
+// with changes live has moved underneath can't be applied until they're reconciled (the server checks too).
 function CloseDraftDialog({ action, onClose, onReconcile }) {
-  const { changeset, sandbox, sandboxes, selectChangeset, enterSandbox, loadAll, needsReconciling } = useWorkspace()
+  const { changeset, sandbox, changesetClosed, needsReconciling } = useWorkspace()
   // Kept from when the dialog opened: closing the changeset leaves it, and changeset becomes null.
   const [{ id: changesetId, name }] = useState(() => changeset)
-  // Sandboxes showing it close with it.
-  const showing = sandboxes.filter((s) => s.changesetId === changesetId).length
-  const withSandboxes = showingWords(showing)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState(null)
   const [applied, setApplied] = useState(null)
@@ -148,9 +140,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
     try {
       if (applying) setApplied(await applyChangeset(changesetId))
       else await discardChangeset(changesetId)
-      selectChangeset(null)
-      if (sandbox?.changesetId === changesetId) enterSandbox(null)
-      void loadAll()
+      changesetClosed()
       if (!applying) onClose()
     } catch (e) {
       setError(e.message)
@@ -170,7 +160,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
           </Button>
         }
       >
-        <p className="close-draft-text">“{name}” is applied and closed, and its sandbox with it. You're back in live.</p>
+        <p className="close-draft-text">“{name}” is applied and closed. You're back in live.</p>
         {lines.length === 0 ? (
           <p className="close-draft-text">It didn't change anything.</p>
         ) : (
@@ -206,8 +196,8 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
     >
       <p className="close-draft-text">
         {applying
-          ? `Apply “${name}”? Its changes go into live for everyone, and it closes${withSandboxes}.`
-          : `Discard “${name}”? Its changes are thrown away, and it closes${withSandboxes}. Live is unchanged.`}
+          ? `Apply “${name}”? Its changes go into live for everyone, and it closes.`
+          : `Discard “${name}”? Its changes are thrown away, and it closes. Live is unchanged.${sandbox ? ' The sandbox stays, showing live as it is.' : ''}`}
       </p>
       {applying && <ImpactSummary changesetId={changesetId} />}
       {blocked && (

@@ -65,9 +65,10 @@ class ChangesetApplyIntegrationTest extends AbstractIntegrationTest {
         post("apply", ADMIN).expectStatus().isNotFound();
     }
 
+    // A non-admin gets the 404 of a changeset that doesn't exist.
     @Test
     void onlyAnAdminCanApply() {
-        post("apply", INVITED).expectStatus().isForbidden();
+        post("apply", INVITED).expectStatus().isNotFound();
         post("apply", ADMIN).expectStatus().isOk();
     }
 

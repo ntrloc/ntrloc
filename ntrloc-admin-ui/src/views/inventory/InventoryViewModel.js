@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { buildDraft, buildPropertyDiff, mergeEditableGroups, uploadFiles, withoutFiles } from '../search/itempane/ItemPaneViewModel'
 import { fetchItemProjection, sendMutation, validateMutation } from '../search/searchpane/SearchDelegate'
 
@@ -26,6 +27,7 @@ import { fetchItemProjection, sendMutation, validateMutation } from '../search/s
 // whenever they change: { ready, requirements, problems }, or null with nothing to save.
 export function useInventoryViewModel() {
   const { getCreatePropertyGroups, getLinkPropertyGroups, getLinkEnds } = useUserSchemaModel()
+  const sandboxId = useWorkspace().sandbox?.id ?? null
   const [nodes, setNodes] = useState([])
   const [links, setLinks] = useState([])
   const [selection, setSelection] = useState(null)
@@ -96,7 +98,7 @@ export function useInventoryViewModel() {
   // Brings in the items `node` links to through `perspective` (UserSchemaModel.getLinkEnds), placing any
   // not on the canvas yet in a column to its right, and draws the links. Returns how many it found.
   async function expand(node, perspective) {
-    const item = await fetchItemProjection(null, {
+    const item = await fetchItemProjection(sandboxId, {
       itemTypeName: node.itemType,
       itemId: node.itemId,
       links: { [perspective.name]: { links: null } },

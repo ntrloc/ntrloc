@@ -150,6 +150,12 @@ item-pane-actions {
   margin-top: 12px;
 }
 
+.item-pane-read-only {
+  color: var(--text);
+  font-size: 12px;
+  font-style: italic;
+}
+
 .item-pane-delete-blocked {
   flex: none;
   margin: 0;

@@ -259,25 +259,26 @@ class ProcessAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startProcessInstance_forAnUnknownDefinitionId_returnsBadRequestWithAMessage() {
+    void startProcessInstance_forAnUnknownDefinitionId_isNotFound() {
         webTestClient.post().uri(uriBuilder -> uriBuilder.path("/api/admin/process/definitions/start")
                         .queryParam("id", "no-such-definition:1:" + UUID.randomUUID()).build())
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .exchange()
-                .expectStatus().isBadRequest()
+                .expectStatus().isNotFound()
                 .expectBody()
-                .jsonPath("$.message").exists();
+                .jsonPath("$.message").isEqualTo("No such process.");
     }
 
+    // The parser's own message names its internals: the client gets the app's words, the log gets the parser's.
     @Test
-    void deployingInvalidXmlReturnsBadRequestNotAServerError() {
+    void deployingInvalidXml_isRefused_inTheAppsOwnWords() {
         webTestClient.post().uri("/api/admin/process/definitions/{key}/versions", TEST_KEY)
                 .contentType(MediaType.APPLICATION_XML)
                 .bodyValue("not valid bpmn xml at all")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.message").exists();
+                .jsonPath("$.message").isEqualTo("The process couldn't be deployed. Check that it's valid BPMN.");
     }
 
     private ProcessDefinitionView deploy(String key, String name, String flowSuffix) {

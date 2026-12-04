@@ -17,4 +17,7 @@ public interface SandboxStoreReader {
     List<SandboxParticipantRecord> participants(UUID sandboxId);
 
     boolean isParticipant(UUID sandboxId, UUID userId);
+
+    /** The open sandbox showing this changeset, if any: at most one (docs/ntrloc-changesets-plan.md Phase 5). */
+    Optional<SandboxRecord> findOpenShowing(UUID changesetId);
 }
