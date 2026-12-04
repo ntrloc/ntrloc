@@ -40,6 +40,13 @@ public class ChangeLog extends ChangeEntries {
         announceAfterCommit();
     }
 
+    /** A schema change, part of the schema revision `schemaRevision` (docs/ntrloc-schema-evolution-plan.md step 1.2). */
+    public void appendSchemaChange(long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
+                                   Map<String, ?> after) {
+        append(null, schemaRevision, kind, elementKey, refs, before, after);
+        announceAfterCommit();
+    }
+
     private void announceAfterCommit() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             announce();

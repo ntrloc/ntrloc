@@ -184,7 +184,7 @@ public class ControlledListStore {
                 .param("id", propertyId).update();
     }
 
-    private static String tableNameFor(UUID listId) {
+    static String tableNameFor(UUID listId) {
         return "schema_controlled_list_" + listId.toString().replace("-", "_");
     }
 }

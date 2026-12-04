@@ -97,7 +97,7 @@ public class UserSchemaService {
                 .filter(type -> grants.mayReadItemType(type.id()))
                 .map(build::itemType)
                 .toList();
-        return new UserSchemaView(items);
+        return new UserSchemaView(items, admin.schemaRevision());
     }
 
     // One user's build: what they can read, by id, worked out once; then each type in turn.

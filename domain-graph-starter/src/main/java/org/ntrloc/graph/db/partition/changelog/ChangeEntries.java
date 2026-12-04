@@ -74,13 +74,22 @@ public abstract class ChangeEntries {
     }
 
     protected void append(UUID scope, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before, Map<String, ?> after) {
+        append(scope, null, kind, elementKey, refs, before, after);
+    }
+
+    // schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else).
+    protected void append(UUID scope, Long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
+                          Map<String, ?> after) {
         NtrlocPrincipal actor = currentActor();
         String source = SOURCE.get();
         String scoped = scopeColumn == null ? "" : scopeColumn + ", ";
-        jdbcClient.sql("INSERT INTO " + table + " (" + scoped + "actor_id, actor_name, source, kind, element_key, refs, before, after)"
-                        + " VALUES (" + (scopeColumn == null ? "" : ":scope, ") + ":actorId, :actorName, :source, :kind, :elementKey,"
-                        + " CAST(:refs AS uuid[]), CAST(:before AS jsonb), CAST(:after AS jsonb))")
+        String revisionColumn = schemaRevision == null ? "" : ", schema_revision";
+        String revisionValue = schemaRevision == null ? "" : ", :schemaRevision";
+        jdbcClient.sql("INSERT INTO " + table + " (" + scoped + "actor_id, actor_name, source, kind, element_key, refs, before, after"
+                        + revisionColumn + ") VALUES (" + (scopeColumn == null ? "" : ":scope, ") + ":actorId, :actorName, :source, :kind, :elementKey,"
+                        + " CAST(:refs AS uuid[]), CAST(:before AS jsonb), CAST(:after AS jsonb)" + revisionValue + ")")
                 .param("scope", scope)
+                .param("schemaRevision", schemaRevision)
                 .param("actorId", actor == null ? null : actor.id())
                 .param("actorName", actor == null ? null : actor.displayName())
                 .param("source", actor == null && source == null ? "system" : source)

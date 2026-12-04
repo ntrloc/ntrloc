@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.ntrloc.graph.db.partition.schema.repository.SchemaRevisionStore;
 import org.ntrloc.graph.db.partition.schema.SchemaContentResolver.Contents;
 import org.ntrloc.graph.db.partition.schema.SchemaContentResolver.OwnerContents;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
@@ -48,11 +49,14 @@ class SchemaAdminViewBuilder {
     private final SchemaStore store;
     private final ControlledListStore controlledListStore;
     private final SchemaContentResolver contentResolver;
+    private final SchemaRevisionStore revisions;
 
-    SchemaAdminViewBuilder(SchemaStore store, ControlledListStore controlledListStore, SchemaContentResolver contentResolver) {
+    SchemaAdminViewBuilder(SchemaStore store, ControlledListStore controlledListStore, SchemaContentResolver contentResolver,
+                           SchemaRevisionStore revisions) {
         this.store = store;
         this.controlledListStore = controlledListStore;
         this.contentResolver = contentResolver;
+        this.revisions = revisions;
     }
 
     AdminSchemaView buildAdminSchema() {
@@ -120,7 +124,7 @@ class SchemaAdminViewBuilder {
 
         var controlledLists = buildControlledListViews(ownerContents, entityNameMap);
 
-        return new AdminSchemaView(itemViews, traitViews, linkViews, propertyTypes, controlledLists);
+        return new AdminSchemaView(itemViews, traitViews, linkViews, propertyTypes, controlledLists, revisions.current());
     }
 
     // controlledListStore.getAllLists() + a valueCount per list + the reverse "which properties

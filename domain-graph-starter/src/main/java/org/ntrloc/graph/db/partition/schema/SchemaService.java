@@ -72,6 +72,7 @@ public class SchemaService {
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher events;
+    private final SchemaHistory history;
 
     // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
     // message-listener thread (a remote node's change arriving) as well as on whatever thread
@@ -86,7 +87,7 @@ public class SchemaService {
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
                           AccessService accessService, ClusterService clusterService,
                           ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, SchemaHistory history) {
         this.controlledListService = controlledListService;
         this.adminViewBuilder = adminViewBuilder;
         this.itemMutationApplier = itemMutationApplier;
@@ -100,6 +101,7 @@ public class SchemaService {
         this.clusterEventBroadcaster = clusterEventBroadcaster;
         this.transactionTemplate = transactionTemplate;
         this.events = events;
+        this.history = history;
         rebuildCache();
 
         this.schemaChangedTopic = clusterService.getTopic(SCHEMA_CHANGED_TOPIC);
@@ -126,10 +128,12 @@ public class SchemaService {
     //
     // The batch is all-or-nothing: one transaction covers every mutation, including the register
     // tables, grants and pipelines the SchemaChangeEvent listeners create along the way, and a
-    // SchemaApplyingEvent listener (roles that would no longer be valid) may still refuse it. The
-    // cache is rebuilt (and other nodes told) only after that transaction commits.
+    // SchemaApplyingEvent listener (roles that would no longer be valid) may still refuse it. What
+    // it changed goes into the live changelog in the same transaction (SchemaHistory). The cache is
+    // rebuilt (and other nodes told) only after that transaction commits.
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
+            var before = history.before();
             Map<String, UUID> refIdToListId = new HashMap<>();
             Map<String, UUID> refIdToEntityId = new HashMap<>();
             List<ControlledListMutationResult> applied = new ArrayList<>();
@@ -137,6 +141,7 @@ public class SchemaService {
                 applyMutation(mutation, refIdToListId, refIdToEntityId, applied);
             }
             events.publishEvent(new SchemaApplyingEvent(adminViewBuilder.buildAdminSchema()));
+            history.record(before);
             return applied;
         });
         refreshCache();

@@ -1,0 +1,94 @@
+package org.ntrloc.graph.db.partition.schema.repository;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The schema as it's stored, one element per row of the schema's own tables (docs/ntrloc-schema-evolution-plan.md
+ * step 1.1): what SchemaHistory compares before and after a batch of schema changes. Each element is keyed
+ * `<kind>:<id>` (a trait implementation `<kind>:<item type>:<trait>`), with its columns as they are; a controlled
+ * list carries its values too, in their order.
+ */
+@Component
+public class SchemaElements {
+
+    /** One element: its key and kind, every id it names, and its fields. */
+    public record Element(String key, String kind, List<UUID> refs, Map<String, Object> fields) {}
+
+    private record Table(String name, String kind, String... keyColumns) {}
+
+    private static final List<Table> TABLES = List.of(
+            new Table("schema_item", "item-type", "id"),
+            new Table("schema_trait", "trait", "id"),
+            new Table("schema_item_trait", "trait-implementation", "item_id", "trait_id"),
+            new Table("schema_link", "link", "id"),
+            new Table("schema_entity_link_perspective", "perspective", "id"),
+            new Table("schema_property_group", "property-group", "id"),
+            new Table("schema_property", "property", "id"),
+            new Table("schema_controlled_list", "controlled-list", "id"),
+            new Table("schema_state_machine", "state-machine", "id"),
+            new Table("schema_state", "state", "id"),
+            new Table("schema_state_transition", "transition", "id"));
+
+    private final JdbcClient jdbcClient;
+    private final ObjectMapper objectMapper;
+
+    public SchemaElements(JdbcClient jdbcClient, ObjectMapper objectMapper) {
+        this.jdbcClient = jdbcClient;
+        this.objectMapper = objectMapper;
+    }
+
+    /** Every element, by key. */
+    public Map<String, Element> snapshot() {
+        Map<String, Element> elements = new LinkedHashMap<>();
+        for (Table table : TABLES) {
+            for (Map<String, Object> row : rows(table.name())) {
+                if (table.name().equals("schema_controlled_list")) row.put("values", listValues(UUID.fromString((String) row.get("id"))));
+                StringBuilder key = new StringBuilder(table.kind());
+                for (String column : table.keyColumns()) key.append(':').append(row.get(column));
+                elements.put(key.toString(), new Element(key.toString(), table.kind(), refs(row), row));
+            }
+        }
+        return elements;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> rows(String table) {
+        return jdbcClient.sql("SELECT row_to_json(t)::text AS row FROM " + table + " t ORDER BY 1")
+                .query((rs, _) -> (Map<String, Object>) objectMapper.readValue(rs.getString("row"), LinkedHashMap.class))
+                .list();
+    }
+
+    private List<Map<String, Object>> listValues(UUID listId) {
+        return jdbcClient.sql("SELECT value::text AS value, label FROM " + ControlledListStore.tableNameFor(listId) + " ORDER BY sort_order, value")
+                .query((rs, _) -> {
+                    Map<String, Object> value = new LinkedHashMap<>();
+                    value.put("value", rs.getString("value"));
+                    value.put("label", rs.getString("label"));
+                    return value;
+                })
+                .list();
+    }
+
+    // Every id the row names: its own, and its owner's and parent's.
+    private static List<UUID> refs(Map<String, Object> row) {
+        List<UUID> refs = new ArrayList<>();
+        row.forEach((column, value) -> {
+            if ((column.equals("id") || column.endsWith("_id")) && value instanceof String s) {
+                try {
+                    refs.add(UUID.fromString(s));
+                } catch (IllegalArgumentException notAnId) {
+                    // e.g. entry_process_id, a process key rather than an id
+                }
+            }
+        });
+        return refs;
+    }
+}

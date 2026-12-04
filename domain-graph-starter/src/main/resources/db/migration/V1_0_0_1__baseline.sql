@@ -174,6 +174,15 @@ CREATE TABLE schema_entity_link_perspective (
     maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality)
 );
 
+-- The schema revision (docs/ntrloc-schema-evolution-plan.md step 1.2): one per applied batch of schema changes, UTC
+-- milliseconds, strictly increasing (the later of now and the last one plus a millisecond, under a lock). Every
+-- request is interpreted in one. The schema starts at one.
+CREATE TABLE schema_revision (
+    revision BIGINT PRIMARY KEY,
+    made_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO schema_revision (revision) VALUES ((extract(epoch FROM clock_timestamp()) * 1000)::bigint);
+
 -- === security_* (SecurityInitializer) ===
 
 -- is_admin lives here (not on security_local_credentials) because it's an identity attribute
@@ -1192,7 +1201,9 @@ CREATE TABLE config_change_log (
     element_key TEXT NOT NULL,
     refs        UUID[] NOT NULL,
     before      JSONB,
-    after       JSONB
+    after       JSONB,
+    -- The schema revision a schema change belongs to; NULL for every other kind of change.
+    schema_revision BIGINT REFERENCES schema_revision (revision)
 );
 CREATE INDEX config_change_log_element_idx ON config_change_log (element_key, seq);
 CREATE INDEX config_change_log_refs_idx ON config_change_log USING GIN (refs);
