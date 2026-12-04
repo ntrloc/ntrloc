@@ -40,6 +40,8 @@ import java.util.Map;
 @RequestMapping("/api/admin/process")
 public class ProcessAdminController {
 
+    private static final String NO_SUCH_PROCESS = "No such process.";
+
     public record ProcessDefinitionView(String id, String key, String name, int version, String deploymentId) {}
 
     public record ProcessInstanceView(String id, boolean ended) {}
@@ -133,7 +135,7 @@ public class ProcessAdminController {
                     .singleResult();
             return ResponseEntity.ok(toView(definition));
         } catch (FlowableException | org.flowable.bpmn.exceptions.XMLException e) {
-            throw FlowableRefusals.refusal(e, "No such process.", "The process couldn't be deployed. Check that it's valid BPMN.");
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be deployed. Check that it's valid BPMN.");
         }
     }
 
@@ -161,7 +163,7 @@ public class ProcessAdminController {
                     .singleResult();
             return ResponseEntity.ok(toView(definition));
         } catch (FlowableException | org.flowable.bpmn.exceptions.XMLException e) {
-            throw FlowableRefusals.refusal(e, "No such process.", "The process couldn't be deployed. Check that it's valid BPMN.");
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be deployed. Check that it's valid BPMN.");
         }
     }
 
@@ -211,7 +213,7 @@ public class ProcessAdminController {
             missing = missingRequiredVariables(id, variables);
         } catch (FlowableException e) {
             // An unknown definition id fails here (repositoryService.getBpmnModel()), before the run below.
-            throw FlowableRefusals.refusal(e, "No such process.", "The process couldn't be run.");
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be run.");
         }
         if (!missing.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing required variable(s): " + String.join(", ", missing));
@@ -229,7 +231,7 @@ public class ProcessAdminController {
             ProcessInstance instance = runtimeService.startProcessInstanceById(id, variables);
             return ResponseEntity.ok(new ProcessInstanceView(instance.getId(), instance.isEnded()));
         } catch (FlowableException e) {
-            throw FlowableRefusals.refusal(e, "No such process.", "The process couldn't be run.");
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be run.");
         }
     }
 

@@ -55,6 +55,11 @@ import java.util.function.Function;
 @Component
 public class MutationGuide {
 
+    private static final String THROUGH_QUOTE = " through '";
+    private static final String READABLE = "READABLE";
+    private static final String ONE_OF = "ONE_OF";
+    private static final String VALUES = "values";
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String NEW_ITEM = "$new";
     private static final String TYPE = "type";
@@ -164,7 +169,7 @@ public class MutationGuide {
             if (end != null) farTypes(end).forEach(t -> ways.add(Way.existing(t.name(), null)));
             if (state.grants.mayDeleteItem(s::categoryIds)) ways.add(Way.delete(type.name()));
             found.add(new Requirement(Subject.link(s.itemId().toString(), type.name(), list), predicate, s.count(),
-                    List.of("a " + type.name() + " needs " + range(s.min(), max) + " through '" + list + "'"), ways));
+                    List.of("a " + type.name() + " needs " + range(s.min(), max) + THROUGH_QUOTE + list + "'"), ways));
         }
 
         // --- What the user won't see once it's saved (docs/ntrloc-roles-plan.md E.1, E.2) ---
@@ -174,34 +179,38 @@ public class MutationGuide {
         List<Requirement> warnings(List<Map.Entry<UUID, NewItemInfo>> items, List<Requirement> pending) {
             if (principal.isAdmin()) return List.of();
             List<Requirement> warnings = new ArrayList<>();
-            for (var entry : items) {
-                UUID itemId = entry.getKey();
-                AdminItemDefinitionView type = typeById(entry.getValue().itemTypeId());
-                Set<UUID> categories = state.decidedCategories.getOrDefault(itemId, Set.of());
-                if (type == null || readable(categories)) continue;
-                String ref = reference(itemId);
-                List<Way> ways = waysToSee(type, state.newItemProperties.getOrDefault(itemId, Map.of()), ref);
-                boolean undecided = pending.stream().anyMatch(r -> ref.equals(r.subject().item()) && r.subject().property() != null);
-                if (!ways.isEmpty() && undecided) continue;
-                List<String> because = new ArrayList<>();
-                because.add(categories.isEmpty() ? "it would be in no category, and you see a " + type.name() + " only through its categories"
-                        : "it would be in " + quoted(categories) + ", which none of your roles let you see");
-                because.addAll(linksWith(itemId, type));
-                warnings.add(new Requirement(Subject.item(ref, type.name()), predicate("READABLE"), null, because, ways));
-            }
-            state.recategorized.forEach((itemId, change) -> {
-                AdminItemDefinitionView type = typeById(change.itemTypeId());
-                if (type == null || !readable(change.before()) || readable(change.after())) return;
-                Set<UUID> left = new java.util.LinkedHashSet<>(change.before());
-                left.removeAll(change.after());
-                Set<UUID> joined = new java.util.LinkedHashSet<>(change.after());
-                joined.removeAll(change.before());
-                String because = "it would leave " + quoted(left) + (joined.isEmpty() ? ", the category you see it through"
-                        : " for " + quoted(joined) + ", which none of your roles let you see");
-                warnings.add(new Requirement(Subject.item(itemId.toString(), type.name()), predicate("READABLE"), null,
-                        List.of(because), List.of()));
-            });
+            for (var entry : items) newItemWarning(entry.getKey(), entry.getValue(), pending).ifPresent(warnings::add);
+            state.recategorized.forEach((itemId, change) -> recategorizedWarning(itemId, change).ifPresent(warnings::add));
             return warnings;
+        }
+
+        // None while the user can still choose values that bring it into sight.
+        private java.util.Optional<Requirement> newItemWarning(UUID itemId, NewItemInfo info, List<Requirement> pending) {
+            AdminItemDefinitionView type = typeById(info.itemTypeId());
+            Set<UUID> categories = state.decidedCategories.getOrDefault(itemId, Set.of());
+            if (type == null || readable(categories)) return java.util.Optional.empty();
+            String ref = reference(itemId);
+            List<Way> ways = waysToSee(type, state.newItemProperties.getOrDefault(itemId, Map.of()), ref);
+            boolean undecided = pending.stream().anyMatch(r -> ref.equals(r.subject().item()) && r.subject().property() != null);
+            if (!ways.isEmpty() && undecided) return java.util.Optional.empty();
+            List<String> because = new ArrayList<>();
+            because.add(categories.isEmpty() ? "it would be in no category, and you see a " + type.name() + " only through its categories"
+                    : "it would be in " + quoted(categories) + ", which none of your roles let you see");
+            because.addAll(linksWith(itemId, type));
+            return java.util.Optional.of(new Requirement(Subject.item(ref, type.name()), predicate(READABLE), null, because, ways));
+        }
+
+        private java.util.Optional<Requirement> recategorizedWarning(UUID itemId, MutationRequestProcessor.Recategorized change) {
+            AdminItemDefinitionView type = typeById(change.itemTypeId());
+            if (type == null || !readable(change.before()) || readable(change.after())) return java.util.Optional.empty();
+            Set<UUID> left = new java.util.LinkedHashSet<>(change.before());
+            left.removeAll(change.after());
+            Set<UUID> joined = new java.util.LinkedHashSet<>(change.after());
+            joined.removeAll(change.before());
+            String because = "it would leave " + quoted(left) + (joined.isEmpty() ? ", the category you see it through"
+                    : " for " + quoted(joined) + ", which none of your roles let you see");
+            return java.util.Optional.of(new Requirement(Subject.item(itemId.toString(), type.name()), predicate(READABLE), null,
+                    List.of(because), List.of()));
         }
 
         private boolean readable(Set<UUID> categories) {
@@ -247,8 +256,8 @@ public class MutationGuide {
             if (property.cardinality() != PropertyCardinality.SINGLE) return predicate("PRESENT");
             List<Object> values = candidates(property).stream().filter(v -> settable(type, property.id(), v)).toList();
             if (values.isEmpty()) return predicate("PRESENT");
-            Map<String, Object> oneOf = predicate("ONE_OF");
-            oneOf.put("values", values);
+            Map<String, Object> oneOf = predicate(ONE_OF);
+            oneOf.put(VALUES, values);
             return oneOf;
         }
 
@@ -270,7 +279,7 @@ public class MutationGuide {
                 if (max != null) predicate.put("max", max);
                 List<Way> ways = count < min ? waysToLink(info.itemTypeId(), end) : List.of(Way.unlink());
                 found.add(new Requirement(Subject.link(ref, type.name(), name), predicate, count,
-                        List.of("a " + type.name() + " needs " + range(min, max) + " through '" + name + "'"), ways));
+                        List.of("a " + type.name() + " needs " + range(min, max) + THROUGH_QUOTE + name + "'"), ways));
                 cover(info.path() + ".links." + name, null);
             }));
         }
@@ -343,15 +352,15 @@ public class MutationGuide {
                         predicate(creating ? "ABSENT" : "UNCHANGED"), p.perspectiveId() == null ? values.get(p.propertyId()) : null,
                         List.of(because + (creating ? " doesn't set it when creating" : " doesn't edit it")), List.of()));
                 case CreateProblem.NotAllowed p -> {
-                    Map<String, Object> oneOf = predicate("ONE_OF");
-                    oneOf.put("values", new TreeSet<>(p.allowedValues()));
+                    Map<String, Object> oneOf = predicate(ONE_OF);
+                    oneOf.put(VALUES, new TreeSet<>(p.allowedValues()));
                     yield List.of(new Requirement(propertySubject(ref, type, p.propertyId(), p.perspectiveId()), oneOf,
                             p.perspectiveId() == null ? values.get(p.propertyId()) : null, List.of(because + " allows only these"), List.of()));
                 }
                 case CreateProblem.LinkNotPermitted p -> List.of(new Requirement(Subject.link(ref, type.name(), listName(type, p.perspectiveId())),
                         predicate("NOT_LINKED"), null, List.of(because + " doesn't create links through it"), List.of(Way.unlink())));
                 case CreateProblem.FarItemUnreadable p -> List.of(new Requirement(Subject.link(ref, type.name(), listName(type, p.perspectiveId())),
-                        predicate("READABLE"), null, List.of("you can't see the item it links to"), List.of(Way.unlink())));
+                        predicate(READABLE), null, List.of("you can't see the item it links to"), List.of(Way.unlink())));
                 case CreateProblem.FarItemNotInCategories p -> farCategory(p, type, ref, because);
             };
         }
@@ -360,7 +369,7 @@ public class MutationGuide {
         // there, on its own properties; otherwise it's a matter of linking another item that is.
         private List<Requirement> farCategory(CreateProblem.FarItemNotInCategories p, AdminItemDefinitionView type, String ref, String because) {
             String list = listName(type, p.perspectiveId());
-            String why = because + " links a " + type.name() + " through '" + list + "' only to items in " + quoted(p.farCategoryIds());
+            String why = because + " links a " + type.name() + THROUGH_QUOTE + list + "' only to items in " + quoted(p.farCategoryIds());
             UUID farId = p.farItemId();
             AdminItemDefinitionView farType = typeById(p.farItemIsNew() ? state.newItems.get(farId).itemTypeId() : null);
             Set<UUID> current = state.farItems.categoryIds(farId);
@@ -421,8 +430,8 @@ public class MutationGuide {
                     .filter(p -> p.id().equals(propertyId)).findFirst().orElse(null);
             List<Object> listed = candidates(property);
             values.sort(Comparator.comparingInt(v -> listed.contains(v) ? listed.indexOf(v) : Integer.MAX_VALUE));
-            Map<String, Object> predicate = predicate("ONE_OF");
-            predicate.put("values", values);
+            Map<String, Object> predicate = predicate(ONE_OF);
+            predicate.put(VALUES, values);
             Object current = ref.equals(NEW_ITEM) ? null : state.newItemProperties.getOrDefault(itemIdOf(ref), Map.of()).get(propertyId);
             return new Requirement(Subject.property(ref, type.name(), name), predicate, current, because, List.of());
         }

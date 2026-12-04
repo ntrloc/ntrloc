@@ -310,14 +310,17 @@ public class RoleWarnings {
             Set<UUID> categories = new LinkedHashSet<>();
             Set<UUID> types = new LinkedHashSet<>();
             for (Role role : roles) {
-                if (role.kind() == Kind.CREATOR) continue;
-                boolean held = assignmentsByRole.getOrDefault(role.id(), List.of()).stream().anyMatch(a ->
-                        "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId()));
-                if (!held) continue;
-                categories.addAll(role.categoryIds());
-                types.add(role.itemTypeId());
+                if (role.kind() != Kind.CREATOR && heldBy(role, userId, groupIds)) {
+                    categories.addAll(role.categoryIds());
+                    types.add(role.itemTypeId());
+                }
             }
             return new Sight(Collections.unmodifiableSet(categories), Collections.unmodifiableSet(types));
+        }
+
+        private boolean heldBy(Role role, UUID userId, Set<UUID> groupIds) {
+            return assignmentsByRole.getOrDefault(role.id(), List.of()).stream().anyMatch(a ->
+                    "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId()));
         }
     }
 

@@ -13,6 +13,9 @@ import java.util.UUID;
 @Repository
 public class CategoryRecalculationStore {
 
+    private static final String COL_ITEM_TYPE_ID = "item_type_id";
+    private static final String REASON = "reason";
+
     /** A pass as a worker sees it. */
     public record Cursor(UUID itemTypeId, @Nullable UUID afterItemId, @Nullable UUID requestedBy) {}
 
@@ -46,7 +49,7 @@ public class CategoryRecalculationStore {
                 SELECT item_type_id, after_item_id, requested_by FROM category_recalculation
                 WHERE stopped_reason IS NULL ORDER BY started_at, item_type_id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """)
-                .query((rs, _) -> new Cursor(rs.getObject("item_type_id", UUID.class), rs.getObject("after_item_id", UUID.class),
+                .query((rs, _) -> new Cursor(rs.getObject(COL_ITEM_TYPE_ID, UUID.class), rs.getObject("after_item_id", UUID.class),
                         rs.getObject("requested_by", UUID.class)))
                 .optional();
     }
@@ -74,14 +77,14 @@ public class CategoryRecalculationStore {
 
     public void stop(UUID itemTypeId, String reason) {
         jdbcClient.sql("UPDATE category_recalculation SET stopped_reason = :reason WHERE item_type_id = :type")
-                .param("type", itemTypeId).param("reason", reason).update();
+                .param("type", itemTypeId).param(REASON, reason).update();
     }
 
     public void recordFailure(UUID itemTypeId, UUID itemId, String reason) {
         jdbcClient.sql("""
                 INSERT INTO category_recalculation_failure (item_type_id, item_id, reason) VALUES (:type, :item, :reason)
                 ON CONFLICT (item_type_id, item_id) DO UPDATE SET reason = EXCLUDED.reason, failed_at = now()
-                """).param("type", itemTypeId).param("item", itemId).param("reason", reason).update();
+                """).param("type", itemTypeId).param("item", itemId).param(REASON, reason).update();
     }
 
     public List<Pass> passes() {
@@ -96,7 +99,7 @@ public class CategoryRecalculationStore {
                 LEFT JOIN security_user u ON u.id = r.requested_by
                 ORDER BY r.started_at, t.name
                 """)
-                .query((rs, _) -> new Pass(rs.getObject("item_type_id", UUID.class), rs.getString("item_type_name"), rs.getLong("items_total"),
+                .query((rs, _) -> new Pass(rs.getObject(COL_ITEM_TYPE_ID, UUID.class), rs.getString("item_type_name"), rs.getLong("items_total"),
                         rs.getLong("items_done"), rs.getLong("items_left"), rs.getLong("items_changed"), rs.getString("display_name"),
                         rs.getObject("started_at", OffsetDateTime.class), rs.getObject("progressed_at", OffsetDateTime.class),
                         rs.getString("stopped_reason"), rs.getLong("failures")))
@@ -109,8 +112,8 @@ public class CategoryRecalculationStore {
                 FROM category_recalculation_failure f JOIN schema_item t ON t.id = f.item_type_id
                 ORDER BY f.failed_at DESC LIMIT 100
                 """)
-                .query((rs, _) -> new Failure(rs.getObject("item_type_id", UUID.class), rs.getString("item_type_name"),
-                        rs.getObject("item_id", UUID.class), rs.getString("reason"), rs.getObject("failed_at", OffsetDateTime.class)))
+                .query((rs, _) -> new Failure(rs.getObject(COL_ITEM_TYPE_ID, UUID.class), rs.getString("item_type_name"),
+                        rs.getObject("item_id", UUID.class), rs.getString(REASON), rs.getObject("failed_at", OffsetDateTime.class)))
                 .list();
     }
 }

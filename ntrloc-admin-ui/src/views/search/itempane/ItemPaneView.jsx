@@ -12,6 +12,14 @@ import { controlledListDisplayValue } from '../../../global/model/ControlledList
 import { useItemPaneViewModel, buildDraft, buildPropertyDiff, uploadFiles, withoutFiles } from './ItemPaneViewModel'
 import './ItemPaneView.css'
 
+// What deleting asks, naming the items that can't be without this one and go with it.
+function deleteQuestion(label, alsoDelete) {
+  if (alsoDelete.length === 0) return `Delete "${label}"? This can't be undone.`
+  const names = alsoDelete.map((d) => '"' + d.label + '"').join(', ')
+  const pronoun = alsoDelete.length === 1 ? 'it' : 'they'
+  return `Delete "${label}"? ${names} can't be without it, so ${pronoun} will be deleted too. This can't be undone.`
+}
+
 function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized, onToggleMaximize }) {
   const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
   // "Photo: IMG_0988.JPG" -- the item type used to be shown as its own line in the content area;
@@ -244,13 +252,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
       <ModalPopupView
         open={confirmingDelete}
-        message={
-          deletion.alsoDelete.length > 0
-            ? `Delete "${item.displayLabel}"? ${deletion.alsoDelete.map((d) => `"${d.label}"`).join(', ')} can't be without it, so ${
-                deletion.alsoDelete.length === 1 ? 'it' : 'they'
-              } will be deleted too. This can't be undone.`
-            : `Delete "${item.displayLabel}"? This can't be undone.`
-        }
+        message={deleteQuestion(item.displayLabel, deletion.alsoDelete)}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmingDelete(false)}
       />
@@ -391,8 +393,9 @@ function deletionPlan(result, item) {
   const stuck = requirements.find((r) => !(r.ways ?? []).some((w) => w.kind === 'DELETE'))
   if (stuck) {
     const other = (stuck.ways ?? []).find((w) => w.kind === 'EXISTING')
+    const instead = other ? `; link it to another ${other.itemType} first` : ''
     return {
-      blocked: `"${label(stuck)}" needs it through '${stuck.subject.link}'${other ? `; link it to another ${other.itemType} first` : ''}`,
+      blocked: `"${label(stuck)}" needs it through '${stuck.subject.link}'${instead}`,
       alsoDelete: [],
     }
   }

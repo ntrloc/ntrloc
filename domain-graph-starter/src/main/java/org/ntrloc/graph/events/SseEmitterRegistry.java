@@ -87,8 +87,9 @@ public class SseEmitterRegistry<T> {
     // admin UI open waits out the full graceful-shutdown timeout (30s) for them. A client's
     // EventSource sees the stream end and reconnects on its own.
     public void completeAll() {
-        for (Registration<T> registration : registrations) {
-            registrations.remove(registration);
+        List<Registration<T>> ending = List.copyOf(registrations);
+        registrations.removeAll(ending);
+        for (Registration<T> registration : ending) {
             try {
                 registration.emitter().complete();
             } catch (RuntimeException e) {

@@ -762,7 +762,7 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
         <roles-section>
           <p className="roles-warnings roles-changed-meanwhile">
             This role has changed in the changeset since you started editing it (someone else saved it, or another tab
-            did). Saving now would be refused.
+            did). Saving now would be refused.{' '}
             <span className="roles-reconcile-choices">
               <Button variant="ghost-secondary" onClick={() => setDraft(draftOf(role))}>
                 Take their changes

@@ -21,6 +21,10 @@ import java.util.UUID;
 @Repository
 public class SandboxCategoryStore {
 
+    private static final String COL_ITEM_TYPE_ID = "item_type_id";
+    private static final String PIPELINE = "pipeline";
+    private static final String LIMIT = "limit";
+
     /** A sandbox a worker holds, and where it has read live's ledger to. */
     public record Sync(UUID sandboxId, long ledgerPosition) {}
 
@@ -95,7 +99,7 @@ public class SandboxCategoryStore {
                 WHERE sandbox_id = :sandbox ORDER BY started_at, item_type_id
                 """)
                 .param(SANDBOX, sandboxId)
-                .query((rs, _) -> new HeldType(rs.getObject("item_type_id", UUID.class), objectMapper.readValue(rs.getString("pipeline"), Pipeline.class),
+                .query((rs, _) -> new HeldType(rs.getObject(COL_ITEM_TYPE_ID, UUID.class), objectMapper.readValue(rs.getString(PIPELINE), Pipeline.class),
                         rs.getObject("after_item_id", UUID.class), rs.getBoolean("pass_done")))
                 .list();
     }
@@ -111,7 +115,7 @@ public class SandboxCategoryStore {
                 INSERT INTO sandbox_category_type (sandbox_id, item_type_id, pipeline, items_total)
                 VALUES (:sandbox, :type, CAST(:pipeline AS jsonb),
                         (SELECT COUNT(*) FROM register_item WHERE item_type_id = :type AND state = 'COMMITTED'))
-                """).param(SANDBOX, sandboxId).param(TYPE, itemTypeId).param("pipeline", objectMapper.writeValueAsString(pipeline)).update();
+                """).param(SANDBOX, sandboxId).param(TYPE, itemTypeId).param(PIPELINE, objectMapper.writeValueAsString(pipeline)).update();
         jdbcClient.sql("""
                 INSERT INTO sandbox_item_category (sandbox_id, item_type_id, item_id, category_id)
                 SELECT :sandbox, ri.item_type_id, ri.item_id, c.category_id
@@ -130,7 +134,7 @@ public class SandboxCategoryStore {
                     items_total = (SELECT COUNT(*) FROM register_item WHERE item_type_id = :type AND state = 'COMMITTED'),
                     items_done = 0, items_changed = 0, started_at = now(), progressed_at = NULL
                 WHERE sandbox_id = :sandbox AND item_type_id = :type
-                """).param(SANDBOX, sandboxId).param(TYPE, itemTypeId).param("pipeline", objectMapper.writeValueAsString(pipeline)).update();
+                """).param(SANDBOX, sandboxId).param(TYPE, itemTypeId).param(PIPELINE, objectMapper.writeValueAsString(pipeline)).update();
     }
 
     /** The type is no longer the changeset's own: it reads live's categories again. */
@@ -156,7 +160,7 @@ public class SandboxCategoryStore {
                 FROM ledger_entry WHERE sequence_number > :position AND target_type = 'ITEM'
                 ORDER BY sequence_number LIMIT :limit
                 """)
-                .param("position", position).param("limit", limit)
+                .param("position", position).param(LIMIT, limit)
                 .param("settle", settle.toMillis() / 1000.0).param("abandon", abandonAfter.toMillis() / 1000.0)
                 .query((rs, _) -> new LedgerMark(rs.getLong("sequence_number"), rs.getObject("target_id", UUID.class), rs.getBoolean("committed"),
                         rs.getBoolean("settled"), rs.getBoolean("abandoned")))
@@ -185,8 +189,8 @@ public class SandboxCategoryStore {
 
     public List<Queued> queued(UUID sandboxId, int limit) {
         return jdbcClient.sql("SELECT item_id, item_type_id FROM sandbox_category_queue WHERE sandbox_id = :sandbox ORDER BY queued_at, item_id LIMIT :limit")
-                .param(SANDBOX, sandboxId).param("limit", limit)
-                .query((rs, _) -> new Queued(rs.getObject("item_id", UUID.class), rs.getObject("item_type_id", UUID.class)))
+                .param(SANDBOX, sandboxId).param(LIMIT, limit)
+                .query((rs, _) -> new Queued(rs.getObject("item_id", UUID.class), rs.getObject(COL_ITEM_TYPE_ID, UUID.class)))
                 .list();
     }
 
@@ -203,7 +207,7 @@ public class SandboxCategoryStore {
                 SELECT item_id FROM register_item
                 WHERE item_type_id = :type AND state = 'COMMITTED' AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
                 ORDER BY item_id LIMIT :limit
-                """).param(TYPE, itemTypeId).param("after", afterItemId).param("limit", limit).query(UUID.class).list();
+                """).param(TYPE, itemTypeId).param("after", afterItemId).param(LIMIT, limit).query(UUID.class).list();
     }
 
     public void advancePass(UUID sandboxId, UUID itemTypeId, UUID afterItemId, int done, int changed, boolean finished) {
@@ -280,7 +284,7 @@ public class SandboxCategoryStore {
                 WHERE t.sandbox_id = :sandbox ORDER BY st.name
                 """)
                 .param(SANDBOX, sandboxId)
-                .query((rs, _) -> new TypeWork(rs.getObject("item_type_id", UUID.class), rs.getString("name"), false, rs.getLong("items_done"),
+                .query((rs, _) -> new TypeWork(rs.getObject(COL_ITEM_TYPE_ID, UUID.class), rs.getString("name"), false, rs.getLong("items_done"),
                         rs.getLong("items_left")))
                 .list();
     }

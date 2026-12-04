@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
+    private static final String COL_GROUP_ID = "group_id";
+
     private static final String GROUPS_CHANGED_TOPIC = "groupsChanged";
     private static final String PARAM_CHANGESET_ID = "changesetId";
     private static final String PARAM_GROUP_ID = "groupId";
@@ -64,7 +66,7 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
                 FROM changeset_group_change WHERE changeset_id = :changesetId
                 """)
                 .param(PARAM_CHANGESET_ID, changesetId)
-                .query((rs, _) -> new ChangesetGroupChange(rs.getObject("group_id", UUID.class), rs.getBoolean("created"), rs.getBoolean("deleted"),
+                .query((rs, _) -> new ChangesetGroupChange(rs.getObject(COL_GROUP_ID, UUID.class), rs.getBoolean("created"), rs.getBoolean("deleted"),
                         rs.getString("name"), rs.getString("base_name"), rs.getObject("parent_id", UUID.class), rs.getObject("base_parent_id", UUID.class),
                         rs.getObject("deleted_touches", Integer.class)))
                 .list();
@@ -74,7 +76,7 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
     public List<ChangesetMembershipChange> membershipChanges(UUID changesetId) {
         return jdbcClient.sql("SELECT user_id, group_id, member, base_member FROM changeset_membership_change WHERE changeset_id = :changesetId")
                 .param(PARAM_CHANGESET_ID, changesetId)
-                .query((rs, _) -> new ChangesetMembershipChange(rs.getObject("user_id", UUID.class), rs.getObject("group_id", UUID.class),
+                .query((rs, _) -> new ChangesetMembershipChange(rs.getObject("user_id", UUID.class), rs.getObject(COL_GROUP_ID, UUID.class),
                         rs.getBoolean("member"), rs.getBoolean("base_member")))
                 .list();
     }
@@ -96,7 +98,7 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         Map<UUID, Long> bases = new java.util.HashMap<>();
         jdbcClient.sql("SELECT group_id, base_position FROM changeset_group_base WHERE changeset_id = :changesetId")
                 .param(PARAM_CHANGESET_ID, changesetId)
-                .query((rs, _) -> bases.put(rs.getObject("group_id", UUID.class), rs.getLong("base_position"))).list();
+                .query((rs, _) -> bases.put(rs.getObject(COL_GROUP_ID, UUID.class), rs.getLong("base_position"))).list();
         return bases;
     }
 

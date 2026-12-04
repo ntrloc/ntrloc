@@ -95,7 +95,7 @@ public class ChangesetPipelineService {
         String newVersion = changesets.holdForChange(scope, PipelineService.key(itemTypeId), version);
         long base = override(scope.changesetId(), itemTypeId).map(PipelineOverride::basePosition).orElseGet(changeLog::latestPosition);
         store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, pipeline, layout, base));
-        changesetLog.append(scope.changesetId(), "pipeline.updated", PipelineService.key(itemTypeId), List.of(itemTypeId), null, Map.of());
+        changesetLog.append(scope.changesetId(), PIPELINE_EDIT, PipelineService.key(itemTypeId), List.of(itemTypeId), null, Map.of());
         return pipeline(scope.changesetId(), itemTypeId).map(p -> new VersionedPipeline(p.pipeline(), newVersion));
     }
 

@@ -158,23 +158,26 @@ function draftValue(leaf) {
 export function buildPropertyDiff(editableGroups, draft) {
   const diff = {}
   for (const group of editableGroups) {
-    for (const leaf of group.leaves) {
-      if (!leaf.editable) continue
-      const key = leafKey(group.path, leaf.name)
-      // A chosen file goes in as the File itself: uploaded on save, for the id it gets (see uploadFiles).
-      if (leaf.type === 'BINARY') {
-        if (draft[key] instanceof File) setNestedValue(diff, group.path, leaf.name, draft[key])
-        continue
-      }
-      const nextValue = toWireValue(leaf, draft[key])
-      // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
-      // comparing, or every labeled controlled-list field would always look "changed" against
-      // nextValue's bare wire shape even when the draft was never touched.
-      if (!valuesDiffer(controlledListRawValue(leaf.value), nextValue)) continue
-      setNestedValue(diff, group.path, leaf.name, nextValue)
+    for (const leaf of group.leaves.filter((l) => l.editable)) {
+      const value = changedValue(leaf, draft[leafKey(group.path, leaf.name)])
+      if (value !== NO_CHANGE) setNestedValue(diff, group.path, leaf.name, value)
     }
   }
   return diff
+}
+
+// null is a value (it clears the property), so "nothing to send" is its own marker.
+const NO_CHANGE = Symbol('no change')
+
+// What the leaf's draft value sends, or NO_CHANGE.
+function changedValue(leaf, draftValue) {
+  // A chosen file goes in as the File itself: uploaded on save, for the id it gets (see uploadFiles).
+  if (leaf.type === 'BINARY') return draftValue instanceof File ? draftValue : NO_CHANGE
+  const nextValue = toWireValue(leaf, draftValue)
+  // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
+  // comparing, or every labeled controlled-list field would always look "changed" against
+  // nextValue's bare wire shape even when the draft was never touched.
+  return valuesDiffer(controlledListRawValue(leaf.value), nextValue) ? nextValue : NO_CHANGE
 }
 
 function toWireValue(leaf, rawDraft) {
@@ -238,15 +241,16 @@ function setNestedValue(target, path, name, value) {
   node[name] = value
 }
 
-// The diff with each chosen File replaced by the id it's stored under (uploaded now, one by one).
+// The diff with each chosen File replaced by the id it's stored under (uploaded now, side by side).
 export async function uploadFiles(diff) {
-  const result = {}
-  for (const [key, value] of Object.entries(diff)) {
-    if (value instanceof File) result[key] = await uploadBinary(value)
-    else if (value && typeof value === 'object' && !Array.isArray(value)) result[key] = await uploadFiles(value)
-    else result[key] = value
-  }
-  return result
+  const entries = await Promise.all(Object.entries(diff).map(async ([key, value]) => [key, await uploaded(value)]))
+  return Object.fromEntries(entries)
+}
+
+async function uploaded(value) {
+  if (value instanceof File) return uploadBinary(value)
+  if (value && typeof value === 'object' && !Array.isArray(value)) return uploadFiles(value)
+  return value
 }
 
 // A JSON.stringify replacer leaving chosen Files out: they have no id until they're uploaded.

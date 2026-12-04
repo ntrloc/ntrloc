@@ -13,6 +13,12 @@ function percentDone(pass) {
   return all === 0 ? 100 : Math.round((pass.itemsDone / all) * 100)
 }
 
+// One type a sandbox is working out: starting, or how many of its items are left.
+function typeProgress(type) {
+  const progress = type.starting ? 'starting' : type.itemsLeft.toLocaleString()
+  return `${type.itemTypeName}: ${progress}`
+}
+
 function passState(pass) {
   if (pass.stoppedReason) return { text: `Stopped: ${pass.stoppedReason}`, tone: 'error' }
   if (pass.stalled) return { text: `No progress since ${time(pass.progressedAt ?? pass.startedAt)}`, tone: 'warning' }
@@ -77,7 +83,7 @@ function BackgroundWorkCard() {
               </background-work-title>
               <background-work-detail data-testid="background-work-sandbox-progress">
                 {count(sandbox.itemsLeft, 'item', 'items')} left
-                {sandbox.types.length > 0 && ` (${sandbox.types.map((t) => (t.starting ? `${t.itemTypeName}: starting` : `${t.itemTypeName}: ${t.itemsLeft.toLocaleString()}`)).join(', ')})`}
+                {sandbox.types.length > 0 && ` (${sandbox.types.map(typeProgress).join(', ')})`}
                 {sandbox.itemsQueued > 0 && `; ${count(sandbox.itemsQueued, 'live edit', 'live edits')} to take in`}
                 {sandbox.failures > 0 && `; ${count(sandbox.failures, 'item', 'items')} couldn't be done`}
               </background-work-detail>

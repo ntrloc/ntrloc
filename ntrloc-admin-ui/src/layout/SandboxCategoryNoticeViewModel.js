@@ -21,7 +21,7 @@ export function useSandboxCategoryNoticeViewModel() {
       fetchSandboxCategoryStatus(sandboxId)
         .then((status) => current && setLoaded({ key: forKey, status }))
         .catch(() => current && setLoaded({ key: forKey, status: null }))
-    load()
+    void load()
     const stopWork = onBackgroundWorkChanged(load)
     const stopChangeset = onChangesetChanged(load)
     return () => {

@@ -247,7 +247,11 @@ export function useInventoryViewModel() {
     setSaving(true)
     setErrors(null)
     try {
-      for (const item of request.items) item.properties = await uploadFiles(item.properties ?? {})
+      await Promise.all(
+        request.items.map(async (item) => {
+          item.properties = await uploadFiles(item.properties ?? {})
+        }),
+      )
       const result = await sendMutation(request)
       if (!result.ok) {
         setErrors(result.errors.map((e) => ({ ...e, subject: subjectOf(e.path, newNodes, sentLinks, byId) })))

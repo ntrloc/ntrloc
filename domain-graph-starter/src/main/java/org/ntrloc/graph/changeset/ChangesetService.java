@@ -43,7 +43,6 @@ public class ChangesetService {
         }
     }
 
-    /** Only admins manage changesets. */
     /** A change to an attached changeset made from outside its sandbox, or anything only live may do. */
     public static class ChangesetAttachedException extends ChangesetConflictException {
         public ChangesetAttachedException(String message) {
@@ -51,6 +50,7 @@ public class ChangesetService {
         }
     }
 
+    /** Only admins manage changesets. */
     public static class ChangesetAccessDeniedException extends RuntimeException {
         ChangesetAccessDeniedException() {
             super("Only admins can manage changesets");

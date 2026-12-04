@@ -133,6 +133,10 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
   const [applied, setApplied] = useState(null)
   const applying = action === 'apply'
   const blocked = applying && needsReconciling > 0
+  const sandboxNote = sandbox ? ' The sandbox stays, showing live as it is.' : ''
+  const question = applying
+    ? `Apply “${name}”? Its changes go into live for everyone, and it closes.`
+    : `Discard “${name}”? Its changes are thrown away, and it closes. Live is unchanged.${sandboxNote}`
 
   async function confirm() {
     setWorking(true)
@@ -194,11 +198,7 @@ function CloseDraftDialog({ action, onClose, onReconcile }) {
         </>
       }
     >
-      <p className="close-draft-text">
-        {applying
-          ? `Apply “${name}”? Its changes go into live for everyone, and it closes.`
-          : `Discard “${name}”? Its changes are thrown away, and it closes. Live is unchanged.${sandbox ? ' The sandbox stays, showing live as it is.' : ''}`}
-      </p>
+      <p className="close-draft-text">{question}</p>
       {applying && <ImpactSummary changesetId={changesetId} />}
       {blocked && (
         <p className="close-draft-text close-draft-error">

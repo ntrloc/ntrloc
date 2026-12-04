@@ -27,6 +27,9 @@ import java.util.stream.Collectors;
 @Component
 public class AccessFacts {
 
+    private static final String ITEMS_IN = " items in ";
+    private static final String QUOTE_LINKS = "' links";
+
     /** What a fact is about. */
     public enum What {
         /** Sees items of the type in the category. */
@@ -75,30 +78,34 @@ public class AccessFacts {
         Set<Fact> facts = new LinkedHashSet<>();
         for (Role role : roles) {
             AdminItemDefinitionView type = types.get(role.itemTypeId());
-            if (type == null) continue;
-            UUID t = type.id();
-            if (role.kind() == Kind.CREATOR) {
-                facts.add(new Fact(What.CREATES, t, null, null, null));
-                continue;
-            }
-            boolean editor = role.kind() == Kind.EDITOR;
-            for (UUID category : role.categoryIds()) {
-                facts.add(new Fact(What.SEES, t, category, null, null));
-                if (editor) facts.add(new Fact(What.EDITS, t, category, null, null));
-                if (editor && role.canDelete()) facts.add(new Fact(What.DELETES, t, category, null, null));
-            }
-            if (role.categoryIds().isEmpty()) continue;
-            for (UUID property : RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups())) {
-                facts.add(new Fact(What.READS_PROPERTY, t, null, property, null));
-                if (editor) facts.add(new Fact(What.WRITES_PROPERTY, t, null, property, null));
-            }
-            for (Role.RoleLink link : role.links()) {
-                facts.add(new Fact(What.SEES_LINKS, t, null, null, link.perspectiveId()));
-                if (editor && link.canAdd()) facts.add(new Fact(What.ADDS_LINKS, t, null, null, link.perspectiveId()));
-                if (editor && link.canRemove()) facts.add(new Fact(What.REMOVES_LINKS, t, null, null, link.perspectiveId()));
-            }
+            if (type != null) addFacts(role, type, facts);
         }
         return facts;
+    }
+
+    // One role's facts. A creator role only creates; a viewer or editor role covers nothing without a category.
+    private static void addFacts(Role role, AdminItemDefinitionView type, Set<Fact> facts) {
+        UUID t = type.id();
+        if (role.kind() == Kind.CREATOR) {
+            facts.add(new Fact(What.CREATES, t, null, null, null));
+            return;
+        }
+        boolean editor = role.kind() == Kind.EDITOR;
+        for (UUID category : role.categoryIds()) {
+            facts.add(new Fact(What.SEES, t, category, null, null));
+            if (editor) facts.add(new Fact(What.EDITS, t, category, null, null));
+            if (editor && role.canDelete()) facts.add(new Fact(What.DELETES, t, category, null, null));
+        }
+        if (role.categoryIds().isEmpty()) return;
+        for (UUID property : RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups())) {
+            facts.add(new Fact(What.READS_PROPERTY, t, null, property, null));
+            if (editor) facts.add(new Fact(What.WRITES_PROPERTY, t, null, property, null));
+        }
+        for (Role.RoleLink link : role.links()) {
+            facts.add(new Fact(What.SEES_LINKS, t, null, null, link.perspectiveId()));
+            if (editor && link.canAdd()) facts.add(new Fact(What.ADDS_LINKS, t, null, null, link.perspectiveId()));
+            if (editor && link.canRemove()) facts.add(new Fact(What.REMOVES_LINKS, t, null, null, link.perspectiveId()));
+        }
     }
 
     /** Facts in words, in a stable order: "sees Product items in 'Trade Product'". */
@@ -120,15 +127,15 @@ public class AccessFacts {
     private static String words(Fact f, @Nullable AdminItemDefinitionView type, String typeName, Map<UUID, String> categoryNames) {
         String category = f.categoryId() == null ? "" : "'" + categoryNames.getOrDefault(f.categoryId(), "?") + "'";
         return switch (f.kind()) {
-            case SEES -> "sees " + typeName + " items in " + category;
-            case EDITS -> "edits " + typeName + " items in " + category;
-            case DELETES -> "deletes " + typeName + " items in " + category;
+            case SEES -> "sees " + typeName + ITEMS_IN + category;
+            case EDITS -> "edits " + typeName + ITEMS_IN + category;
+            case DELETES -> "deletes " + typeName + ITEMS_IN + category;
             case CREATES -> "creates " + typeName + " items";
             case READS_PROPERTY -> "sees a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
             case WRITES_PROPERTY -> "edits a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
-            case SEES_LINKS -> "sees a " + typeName + "'s '" + listName(type, f.perspectiveId()) + "' links";
-            case ADDS_LINKS -> "adds a " + typeName + "'s '" + listName(type, f.perspectiveId()) + "' links";
-            case REMOVES_LINKS -> "removes a " + typeName + "'s '" + listName(type, f.perspectiveId()) + "' links";
+            case SEES_LINKS -> "sees a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case ADDS_LINKS -> "adds a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case REMOVES_LINKS -> "removes a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
         };
     }
 

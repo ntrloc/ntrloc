@@ -27,6 +27,11 @@ import java.util.UUID;
 @Service
 public class ChangesetCategoryService {
 
+    private static final String CREATED = "CREATED";
+    private static final String UPDATED = "UPDATED";
+    private static final String DELETED = "DELETED";
+    private static final String APPLIED = "APPLIED";
+
     private static final Set<String> SCOPE_KINDS = Set.of("ITEM_TYPE", "TRAIT", "LINK_PERSPECTIVE");
     private static final Set<String> CATEGORY_EDITS = Set.of("category.updated", "category.deleted");
 
@@ -160,8 +165,8 @@ public class ChangesetCategoryService {
         for (CategoryOverride o : store.categoryOverrides(changesetId)) {
             Optional<CategoryRow> live = liveCategories.getAllCategories().stream().filter(c -> c.id().equals(o.categoryId())).findFirst();
             String name = o.category() != null ? o.category().name() : live.map(CategoryRow::name).orElse("?");
-            String change = o.created() ? "CREATED" : o.deleted() ? "DELETED" : "UPDATED";
-            changes.add(new CategoryChange(o.categoryId(), name, change, reasons(changesetId, o, live, view), changesets.versionOf(changesetId, key(o.categoryId()))));
+            changes.add(new CategoryChange(o.categoryId(), name, changeOf(o), reasons(changesetId, o, live, view),
+                    changesets.versionOf(changesetId, key(o.categoryId()))));
         }
         return changes;
     }
@@ -196,14 +201,14 @@ public class ChangesetCategoryService {
         for (CategoryOverride o : overrides) {
             if (!o.created() && !o.deleted()) {
                 boolean did = accessService.updateCategory(o.categoryId(), o.category().name(), o.category().description()).isPresent();
-                applied.add(new Applied(o.categoryId(), o.category().name(), "UPDATED", did ? "APPLIED" : "DROPPED"));
+                applied.add(new Applied(o.categoryId(), o.category().name(), UPDATED, did ? APPLIED : "DROPPED"));
             }
         }
         for (CategoryOverride o : overrides) {
             if (o.created()) {
                 CategoryRow c = o.category();
                 accessService.createCategory(c.id(), c.name(), c.description(), c.scopeKind(), c.scopeId());
-                applied.add(new Applied(o.categoryId(), c.name(), "CREATED", "APPLIED"));
+                applied.add(new Applied(o.categoryId(), c.name(), CREATED, APPLIED));
             }
         }
         return applied;
@@ -213,20 +218,24 @@ public class ChangesetCategoryService {
     @Transactional(propagation = Propagation.MANDATORY)
     public List<Applied> applyDeletes(UUID changesetId) {
         List<Applied> applied = new ArrayList<>();
-        for (CategoryOverride o : store.categoryOverrides(changesetId)) {
-            if (!o.deleted()) continue;
+        for (CategoryOverride o : store.categoryOverrides(changesetId).stream().filter(CategoryOverride::deleted).toList()) {
             String name = liveCategories.getCategoryNames(Set.of(o.categoryId())).get(o.categoryId());
             if (name == null) {
-                applied.add(new Applied(o.categoryId(), "?", "DELETED", "ALREADY_LIVE"));
-                continue;
+                applied.add(new Applied(o.categoryId(), "?", DELETED, "ALREADY_LIVE"));
+            } else {
+                accessService.deleteCategory(o.categoryId());
+                applied.add(new Applied(o.categoryId(), name, DELETED, APPLIED));
             }
-            accessService.deleteCategory(o.categoryId());
-            applied.add(new Applied(o.categoryId(), name, "DELETED", "APPLIED"));
         }
         return applied;
     }
 
     // --- Helpers ---
+
+    private static String changeOf(CategoryOverride o) {
+        if (o.created()) return CREATED;
+        return o.deleted() ? DELETED : UPDATED;
+    }
 
     private List<OverrideReason> reasons(UUID changesetId, CategoryOverride o, Optional<CategoryRow> live, ChangesetCategories view) {
         List<OverrideReason> reasons = new ArrayList<>();

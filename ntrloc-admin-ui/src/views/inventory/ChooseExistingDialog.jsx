@@ -32,9 +32,10 @@ function ChooseExistingDialog({ itemType, categories, onChoose, onCancel }) {
       </div>
     )
 
+  const inCategories = categories ? ` in ${categories.join(' or ')}` : ''
   return (
     <Dialog
-      title={`Choose a ${itemType}${categories ? ` in ${categories.join(' or ')}` : ''}`}
+      title={`Choose a ${itemType}${inCategories}`}
       onCancel={onCancel}
       actions={
         <>

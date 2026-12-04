@@ -32,6 +32,13 @@ import java.util.UUID;
 @Service
 public class ChangesetRoleService {
 
+    private static final String DELETED = "DELETED";
+    private static final String UPDATED = "UPDATED";
+    private static final String CREATED = "CREATED";
+    private static final String APPLIED = "APPLIED";
+    private static final String DROPPED = "DROPPED";
+    private static final String ALREADY_LIVE = "ALREADY_LIVE";
+
     private static final String ROLE_KEY_PREFIX = "role:";
     private static final Set<String> ROLE_EDITS = Set.of("role.updated", "role.deleted");
 
@@ -101,9 +108,9 @@ public class ChangesetRoleService {
         Map<UUID, String> changed = new HashMap<>();
         for (RoleOverride o : overrides) {
             if (o.deleted()) {
-                if (roles.remove(o.roleId()) != null) changed.put(o.roleId(), "DELETED");
+                if (roles.remove(o.roleId()) != null) changed.put(o.roleId(), DELETED);
             } else {
-                changed.put(o.roleId(), o.created() ? "CREATED" : "UPDATED");
+                changed.put(o.roleId(), o.created() ? CREATED : UPDATED);
                 roles.put(o.roleId(), o.role());
             }
         }
@@ -233,23 +240,30 @@ public class ChangesetRoleService {
         for (RoleOverride o : store.roleOverrides(changesetId)) {
             Optional<Role> live = liveRoles.findRole(o.roleId());
             String name = o.role() != null ? o.role().name() : live.map(Role::name).orElse("?");
-            String change = o.created() ? "CREATED" : o.deleted() ? "DELETED" : "UPDATED";
-            roleChanges.add(new RoleChange(o.roleId(), o.itemTypeId(), name, change, reasons(changesetId, o, live, roles), changesets.versionOf(changesetId, key(o.roleId()))));
+            roleChanges.add(new RoleChange(o.roleId(), o.itemTypeId(), name, changeOf(o), reasons(changesetId, o, live, roles),
+                    changesets.versionOf(changesetId, key(o.roleId()))));
         }
-        List<AssignmentChange> assignmentChanges = new ArrayList<>();
-        for (AssignmentOverride a : store.assignmentOverrides(changesetId)) {
-            String roleName = roles.find(a.roleId()).map(Role::name).orElseGet(() -> liveRoles.findRole(a.roleId()).map(Role::name).orElse("?"));
-            List<OverrideReason> reasons = new ArrayList<>();
-            if (roles.find(a.roleId()).isEmpty()) {
-                reasons.add(OverrideReason.of(ReasonKind.ROLE_GONE, "The role is gone.", OverrideResolution.ABANDON));
-            } else if (a.assigned() && !principalExists(changesetId, a.principalType(), a.principalId())) {
-                reasons.add(new OverrideReason(ReasonKind.PRINCIPAL_GONE.name(), "The " + ("USER".equals(a.principalType()) ? "user" : "group") + " is gone.",
-                        List.of(OverrideResolution.ABANDON)));
-            }
-            assignmentChanges.add(new AssignmentChange(a.roleId(), roleName, a.principalType(), a.principalId(), a.assigned(), reasons,
-                    changesets.versionOf(changesetId, key(a.roleId()))));
-        }
+        List<AssignmentChange> assignmentChanges = store.assignmentOverrides(changesetId).stream()
+                .map(a -> assignmentChange(changesetId, roles, a)).toList();
         return new RoleChanges(roleChanges, assignmentChanges);
+    }
+
+    private static String changeOf(RoleOverride o) {
+        if (o.created()) return CREATED;
+        return o.deleted() ? DELETED : UPDATED;
+    }
+
+    private AssignmentChange assignmentChange(UUID changesetId, ChangesetRoles roles, AssignmentOverride a) {
+        String roleName = roles.find(a.roleId()).map(Role::name).orElseGet(() -> liveRoles.findRole(a.roleId()).map(Role::name).orElse("?"));
+        List<OverrideReason> reasons = new ArrayList<>();
+        if (roles.find(a.roleId()).isEmpty()) {
+            reasons.add(OverrideReason.of(ReasonKind.ROLE_GONE, "The role is gone.", OverrideResolution.ABANDON));
+        } else if (a.assigned() && !principalExists(changesetId, a.principalType(), a.principalId())) {
+            reasons.add(new OverrideReason(ReasonKind.PRINCIPAL_GONE.name(), "The " + ("USER".equals(a.principalType()) ? "user" : "group") + " is gone.",
+                    List.of(OverrideResolution.ABANDON)));
+        }
+        return new AssignmentChange(a.roleId(), roleName, a.principalType(), a.principalId(), a.assigned(), reasons,
+                changesets.versionOf(changesetId, key(a.roleId())));
     }
 
     /** How many reasons there are to settle before the changeset can be applied. */
@@ -294,38 +308,36 @@ public class ChangesetRoleService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<Applied> apply(UUID changesetId) {
-        List<Applied> applied = new ArrayList<>();
         List<RoleOverride> overrides = store.roleOverrides(changesetId);
-        for (RoleOverride o : overrides) {
-            if (o.created()) {
-                roleService.createRole(o.role());
-                applied.add(new Applied(o.roleId(), o.role().name(), "CREATED", "APPLIED"));
-            }
-        }
-        for (RoleOverride o : overrides) {
-            if (!o.created() && !o.deleted()) {
-                String outcome = roleService.updateRole(o.role()).isPresent() ? "APPLIED" : "DROPPED";
-                applied.add(new Applied(o.roleId(), o.role().name(), "UPDATED", outcome));
-            }
-        }
-        for (AssignmentOverride a : store.assignmentOverrides(changesetId)) {
-            String name = liveRoles.findRole(a.roleId()).map(Role::name).orElse(null);
-            String change = a.assigned() ? "ASSIGNED" : "UNASSIGNED";
-            if (name == null) {
-                applied.add(new Applied(a.roleId(), "?", change, "DROPPED"));
-                continue;
-            }
-            boolean did = a.assigned() ? roleService.assign(a.roleId(), a.principalType(), a.principalId())
-                    : roleService.unassign(a.roleId(), a.principalType(), a.principalId());
-            applied.add(new Applied(a.roleId(), name, change, did ? "APPLIED" : "ALREADY_LIVE"));
-        }
-        for (RoleOverride o : overrides) {
-            if (o.deleted()) {
-                String name = liveRoles.findRole(o.roleId()).map(Role::name).orElse("?");
-                applied.add(new Applied(o.roleId(), name, "DELETED", roleService.deleteRole(o.roleId()) ? "APPLIED" : "ALREADY_LIVE"));
-            }
-        }
+        List<Applied> applied = new ArrayList<>();
+        overrides.stream().filter(RoleOverride::created).forEach(o -> applied.add(applyCreate(o)));
+        overrides.stream().filter(o -> !o.created() && !o.deleted()).forEach(o -> applied.add(applyUpdate(o)));
+        store.assignmentOverrides(changesetId).forEach(a -> applied.add(applyAssignment(a)));
+        overrides.stream().filter(RoleOverride::deleted).forEach(o -> applied.add(applyDelete(o)));
         return applied;
+    }
+
+    private Applied applyCreate(RoleOverride o) {
+        roleService.createRole(o.role());
+        return new Applied(o.roleId(), o.role().name(), CREATED, APPLIED);
+    }
+
+    private Applied applyUpdate(RoleOverride o) {
+        return new Applied(o.roleId(), o.role().name(), UPDATED, roleService.updateRole(o.role()).isPresent() ? APPLIED : DROPPED);
+    }
+
+    private Applied applyAssignment(AssignmentOverride a) {
+        String change = a.assigned() ? "ASSIGNED" : "UNASSIGNED";
+        String name = liveRoles.findRole(a.roleId()).map(Role::name).orElse(null);
+        if (name == null) return new Applied(a.roleId(), "?", change, DROPPED);
+        boolean did = a.assigned() ? roleService.assign(a.roleId(), a.principalType(), a.principalId())
+                : roleService.unassign(a.roleId(), a.principalType(), a.principalId());
+        return new Applied(a.roleId(), name, change, did ? APPLIED : ALREADY_LIVE);
+    }
+
+    private Applied applyDelete(RoleOverride o) {
+        String name = liveRoles.findRole(o.roleId()).map(Role::name).orElse("?");
+        return new Applied(o.roleId(), name, DELETED, roleService.deleteRole(o.roleId()) ? APPLIED : ALREADY_LIVE);
     }
 
     // --- Helpers ---
@@ -338,7 +350,7 @@ public class ChangesetRoleService {
                 return reasons;
             }
             List<String> since = changeLog.entriesFor(key(o.roleId()), o.basePosition()).stream()
-                    .map(e -> e.kind()).filter(ROLE_EDITS::contains).toList();
+                    .map(org.ntrloc.graph.db.partition.changelog.ChangeEntries.Entry::kind).filter(ROLE_EDITS::contains).toList();
             if (!since.isEmpty()) {
                 reasons.add(new OverrideReason(ReasonKind.CONFLICT.name(), "Live has changed this role since the changeset's change was made.",
                         List.of(OverrideResolution.KEEP, OverrideResolution.USE_LIVE)));

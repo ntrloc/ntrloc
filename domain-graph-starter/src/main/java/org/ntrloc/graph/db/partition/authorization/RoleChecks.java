@@ -42,6 +42,8 @@ import java.util.function.Predicate;
 @Component
 public class RoleChecks {
 
+    private static final String PROPERTY_QUOTE = "property '";
+
     /** A link the new item is created with: on its own side's perspective, to another item (on its side's perspective). */
     public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, UUID farPerspectiveId,
                                Map<UUID, Object> properties) {}
@@ -322,8 +324,8 @@ public class RoleChecks {
 
         String describe(CreateProblem problem) {
             return switch (problem) {
-                case CreateProblem.NotSettable p -> prefix(p.perspectiveId()) + "property '" + properties.get(p.propertyId()) + "' can't be set when creating";
-                case CreateProblem.NotAllowed p -> prefix(p.perspectiveId()) + "property '" + properties.get(p.propertyId()) + "' must be one of "
+                case CreateProblem.NotSettable p -> prefix(p.perspectiveId()) + PROPERTY_QUOTE + properties.get(p.propertyId()) + "' can't be set when creating";
+                case CreateProblem.NotAllowed p -> prefix(p.perspectiveId()) + PROPERTY_QUOTE + properties.get(p.propertyId()) + "' must be one of "
                         + new java.util.TreeSet<>(p.allowedValues());
                 case CreateProblem.LinkNotPermitted p -> "links through '" + list(p.perspectiveId()) + "' aren't permitted when creating";
                 case CreateProblem.FarItemUnreadable p -> "you can't see the item linked through '" + list(p.perspectiveId()) + "'";
@@ -348,9 +350,9 @@ public class RoleChecks {
         propertyProblems(roleProperties, values, properties, includedLeaves, creating, null, problems);
         for (CreateProblem problem : problems) {
             switch (problem) {
-                case CreateProblem.NotSettable p -> reasons.add(prefix + "property '" + properties.get(p.propertyId()).name()
+                case CreateProblem.NotSettable p -> reasons.add(prefix + PROPERTY_QUOTE + properties.get(p.propertyId()).name()
                         + (creating ? "' can't be set when creating" : "' can't be changed"));
-                case CreateProblem.NotAllowed p -> reasons.add(prefix + "property '" + properties.get(p.propertyId()).name()
+                case CreateProblem.NotAllowed p -> reasons.add(prefix + PROPERTY_QUOTE + properties.get(p.propertyId()).name()
                         + "' must be one of " + new java.util.TreeSet<>(p.allowedValues()));
                 default -> throw new IllegalStateException("not a property problem: " + problem);
             }

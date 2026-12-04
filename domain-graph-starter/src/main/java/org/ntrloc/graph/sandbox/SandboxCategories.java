@@ -206,8 +206,7 @@ public class SandboxCategories implements BackgroundTask, SandboxWorkReport {
         long position = sync.ledgerPosition();
         Set<UUID> changed = new HashSet<>();
         for (SandboxCategoryStore.LedgerMark mark : store.ledgerAfter(position, LEDGER_BATCH, ledgerSettle, ledgerAbandon)) {
-            if (!mark.settled()) break;
-            if (!mark.committed() && !mark.abandoned()) break;
+            if (!mark.settled() || (!mark.committed() && !mark.abandoned())) break;
             if (mark.committed()) changed.add(mark.itemId());
             position = mark.sequenceNumber();
         }

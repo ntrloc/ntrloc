@@ -96,6 +96,18 @@ function ChangesetOptions({ close, onNew, onClone, onClose, onReview }) {
   )
 }
 
+// What the changeset switch shows: the changeset (with a mark if it needs attention), or where the tab is without one.
+function changesetSummary(changeset, sandbox, changesMark) {
+  if (!changeset) return sandbox ? 'No changeset' : 'Live'
+  return (
+    <span className="draft-mode-summary">
+      <span className="changeset-badge">Changeset</span>
+      {changeset.name}
+      {(changesMark === 'reconcile' || changesMark === 'notice') && <ModifiedDot kind={changesMark} />}
+    </span>
+  )
+}
+
 // Which changeset this tab's changes go into (admins only), and its menu.
 function ChangesetSwitch() {
   const { changeset, changesets, sandbox, changesMark } = useWorkspace()
@@ -104,23 +116,13 @@ function ChangesetSwitch() {
   // 'apply' | 'discard' while asking
   const [closing, setClosing] = useState(null)
   const [reviewing, setReviewing] = useState(false)
-  const summary = changeset ? (
-    <span className="draft-mode-summary">
-      <span className="changeset-badge">Changeset</span>
-      {changeset.name}
-      {(changesMark === 'reconcile' || changesMark === 'notice') && <ModifiedDot kind={changesMark} />}
-    </span>
-  ) : sandbox ? (
-    'No changeset'
-  ) : (
-    'Live'
-  )
+  const summary = changesetSummary(changeset, sandbox, changesMark)
   return (
     <changeset-switch data-active={changeset ? true : undefined}>
       {!changeset && changesets.length > 0 && (
-        <span className="changeset-count" role="status">
+        <output className="changeset-count">
           {changesets.length === 1 ? '1 unapplied changeset' : `${changesets.length} unapplied changesets`}
-        </span>
+        </output>
       )}
       <PopoverButton summary={summary}>
         {({ close }) => (

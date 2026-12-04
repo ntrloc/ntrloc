@@ -97,15 +97,7 @@ public class GroupReconciler {
         List<Found> found = new ArrayList<>();
         // The live groups the changeset still changes something about: one live has since caught up with entirely
         // (renamed or moved it the same way, made the same member changes) is no longer in question.
-        java.util.Set<UUID> touched = new java.util.LinkedHashSet<>();
-        for (var c : changes) {
-            if (c.created()) checkCreated(c, changeset, names, found);
-            else {
-                if (stillDiffers(c, live.get(c.groupId()))) touched.add(c.groupId());
-                if (c.deleted()) checkDeleted(c, changeset, live, found);
-                else checkChanged(c, changeset, live.get(c.groupId()), names, found);
-            }
-        }
+        java.util.Set<UUID> touched = checkChanges(changes, changeset, live, names, found);
         java.util.Set<List<UUID>> liveMembers = liveGroups.listMemberships().stream().map(m -> List.of(m.userId(), m.groupId()))
                 .collect(Collectors.toSet());
         memberships.stream().filter(m -> !changeset.creates(m.groupId()))
@@ -119,6 +111,22 @@ public class GroupReconciler {
         }
         checkMemberships(memberships, changeset, live, found);
         return found;
+    }
+
+    // Checks each group change; returns the live groups the changeset still changes.
+    private java.util.Set<UUID> checkChanges(List<ChangesetGroupChange> changes, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, Names names,
+                                             List<Found> found) {
+        java.util.Set<UUID> touched = new java.util.LinkedHashSet<>();
+        for (var c : changes) {
+            if (c.created()) {
+                checkCreated(c, changeset, names, found);
+                continue;
+            }
+            if (stillDiffers(c, live.get(c.groupId()))) touched.add(c.groupId());
+            if (c.deleted()) checkDeleted(c, changeset, live, found);
+            else checkChanged(c, changeset, live.get(c.groupId()), names, found);
+        }
+        return touched;
     }
 
     private static boolean stillDiffers(ChangesetGroupChange c, UserGroupRow live) {

@@ -15,6 +15,8 @@ import java.util.UUID;
 @Component
 public class SandboxStore implements SandboxStoreWriter {
 
+    private static final String PARAM_CHANGESET_ID = "changesetId";
+
     private static final String COLUMNS = "s.id, s.name, s.changeset_id, s.status, s.created_by, s.created_at, s.closed_by, s.closed_at";
     private static final String SELECT = "SELECT " + COLUMNS + " FROM sandbox s ";
     private static final String PARAM_SANDBOX_ID = "sandboxId";
@@ -30,7 +32,7 @@ public class SandboxStore implements SandboxStoreWriter {
     public SandboxRecord create(String name, @Nullable UUID changesetId, UUID createdBy) {
         return jdbcClient.sql("INSERT INTO sandbox (name, changeset_id, created_by) VALUES (:name, :changesetId, :createdBy) RETURNING "
                         + COLUMNS.replace("s.", ""))
-                .param("name", name).param("changesetId", changesetId).param("createdBy", createdBy)
+                .param("name", name).param(PARAM_CHANGESET_ID, changesetId).param("createdBy", createdBy)
                 .query((rs, _) -> row(rs)).single();
     }
 
@@ -73,7 +75,7 @@ public class SandboxStore implements SandboxStoreWriter {
 
     @Override
     public Optional<SandboxRecord> findOpenShowing(UUID changesetId) {
-        return jdbcClient.sql(SELECT + "WHERE s.changeset_id = :changesetId AND s.status = 'OPEN'").param("changesetId", changesetId)
+        return jdbcClient.sql(SELECT + "WHERE s.changeset_id = :changesetId AND s.status = 'OPEN'").param(PARAM_CHANGESET_ID, changesetId)
                 .query((rs, _) -> row(rs)).optional();
     }
 
@@ -81,7 +83,7 @@ public class SandboxStore implements SandboxStoreWriter {
     public Optional<SandboxRecord> attach(UUID sandboxId, UUID changesetId) {
         return jdbcClient.sql("UPDATE sandbox SET changeset_id = :changesetId WHERE id = :sandboxId AND status = 'OPEN' RETURNING "
                         + COLUMNS.replace("s.", ""))
-                .param(PARAM_SANDBOX_ID, sandboxId).param("changesetId", changesetId).query((rs, _) -> row(rs)).optional();
+                .param(PARAM_SANDBOX_ID, sandboxId).param(PARAM_CHANGESET_ID, changesetId).query((rs, _) -> row(rs)).optional();
     }
 
     @Override

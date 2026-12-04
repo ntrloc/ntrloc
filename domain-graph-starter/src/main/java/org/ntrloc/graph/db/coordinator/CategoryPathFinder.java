@@ -94,16 +94,22 @@ public class CategoryPathFinder {
         for (Pipeline pipeline : pipelines) {
             Map<UUID, Resolved> conditions = conditions(pipeline.topLevelSignals());
             for (Adder adder : adders(pipeline, wanted)) {
-                for (List<UUID> pins : alternatives(adder.gate())) {
-                    List<Step> steps = steps(pins, conditions, properties, candidates, settable);
-                    if (steps == null || steps.isEmpty()) continue;
-                    Map<UUID, Object> with = new HashMap<>(properties);
-                    steps.forEach(s -> with.put(s.propertyId(), s.value()));
-                    if (categories(pipelines, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
-                }
+                addPaths(adder, conditions, pipelines, properties, candidates, settable, paths);
             }
         }
         return List.copyOf(paths.values());
+    }
+
+    // Each way of opening the adder's gate that, applied to the item, really gives it the category.
+    private void addPaths(Adder adder, Map<UUID, Resolved> conditions, List<Pipeline> pipelines, Map<UUID, Object> properties,
+                          Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable, Map<List<Step>, Path> paths) {
+        for (List<UUID> pins : alternatives(adder.gate())) {
+            List<Step> steps = steps(pins, conditions, properties, candidates, settable);
+            if (steps == null || steps.isEmpty()) continue;
+            Map<UUID, Object> with = new HashMap<>(properties);
+            steps.forEach(s -> with.put(s.propertyId(), s.value()));
+            if (categories(pipelines, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
+        }
     }
 
     /** Every category some block of the type's pipelines can give an item, whatever it takes. */
@@ -176,14 +182,18 @@ public class CategoryPathFinder {
     // condition's, else the group's, else Self.
     private static Resolved resolve(Condition condition, Context groupSubject) {
         Predicate predicate = condition.predicate();
-        Context subject = predicate.subject() != null ? predicate.subject()
-                : condition.subject() != null ? condition.subject()
-                : groupSubject != null ? groupSubject : new Self();
+        Context subject = subjectOf(predicate, condition, groupSubject);
         boolean single = !(predicate instanceof TotalityPredicate || predicate instanceof CountedPredicate);
         if (single && subject instanceof StepToProperty step && !step.each() && (step.next() == null || step.next() instanceof Self)) {
             return new Resolved(step.propertyId(), predicate);
         }
         return new Resolved(null, predicate);
+    }
+
+    private static Context subjectOf(Predicate predicate, Condition condition, Context groupSubject) {
+        if (predicate.subject() != null) return predicate.subject();
+        if (condition.subject() != null) return condition.subject();
+        return groupSubject != null ? groupSubject : new Self();
     }
 
     // A value for each condition not already met, or null when some condition can't be met (or isn't supported).

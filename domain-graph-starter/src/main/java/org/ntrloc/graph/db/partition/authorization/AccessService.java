@@ -30,6 +30,8 @@ import java.util.UUID;
 @Service
 public class AccessService {
 
+    private static final String CATEGORY_KEY_PREFIX = "category:";
+
     private final GrantStoreReader grantReader;
     private final GrantStoreWriter grantWriter;
     private final CategoryStoreReader categoryReader;
@@ -74,7 +76,7 @@ public class AccessService {
     @Transactional
     public CategoryRow createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
         CategoryRow created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
-        changeLog.append("category.created", "category:" + created.id(), List.of(created.id(), scopeId), null, Map.of("name", name));
+        changeLog.append("category.created", CATEGORY_KEY_PREFIX + created.id(), List.of(created.id(), scopeId), null, Map.of("name", name));
         return created;
     }
 
@@ -82,7 +84,7 @@ public class AccessService {
     public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
         String before = categoryReader.getCategoryNames(Set.of(id)).get(id);
         Optional<CategoryRow> updated = categoryWriter.updateCategory(id, name, description);
-        updated.ifPresent(c -> changeLog.append("category.updated", "category:" + id, List.of(id, c.scopeId()),
+        updated.ifPresent(c -> changeLog.append("category.updated", CATEGORY_KEY_PREFIX + id, List.of(id, c.scopeId()),
                 before == null ? null : Map.of("name", before), Map.of("name", name)));
         return updated;
     }
@@ -121,7 +123,7 @@ public class AccessService {
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("name", name);
         categoryWriter.deleteCategory(id);
-        changeLog.append("category.deleted", "category:" + id, List.of(id), before, null);
+        changeLog.append("category.deleted", CATEGORY_KEY_PREFIX + id, List.of(id), before, null);
     }
 
     /**

@@ -577,30 +577,37 @@ public class MutationRequestProcessor {
     // new item's own perspective that nothing touched at all (zero link creates for it, so it never
     // becomes a perspectiveDelta key), which would otherwise slip past the first pass entirely.
     private void checkLinkPerspectiveCardinality(RequestState state) {
-        Map<LinkPerspectiveKey, Integer> perspectiveDelta = state.perspectiveDelta;
+        checkTouchedPerspectives(state);
+        checkNewItemsUntouchedPerspectives(state);
+    }
+
+    private void checkTouchedPerspectives(RequestState state) {
         Map<UUID, NewItemInfo> newItems = state.newItems;
-        List<ValidationError> errors = state.errors;
         // A net-zero delta (e.g. one add and one remove against the same perspective in the same
         // request) is skipped outright: nothing is actually changing for that pair, so this must
         // stay silent even if its existing count already violates a bound tightened after the fact
         // -- same forward-only philosophy as the required-property checks (a schema/data change only
         // ever blocks a write that moves the needle, never retroactively flags one that doesn't).
-        perspectiveDelta.forEach((key, change) -> {
+        state.perspectiveDelta.forEach((key, change) -> {
             // An item deleted in this request has no links left to count.
             if (change == 0 || state.deletedItems.contains(key.itemId())) return;
             PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
             NewItemInfo newItem = newItems.get(key.itemId());
             int existing = newItem != null ? 0 : registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
             String path = newItem != null ? newItem.path() + ".links." + perspective.name() : state.lastLinkMutationPath.get(key);
-            ValidationError belowMinimum = reportCardinalityViolation(perspective, existing + change, path, errors);
+            ValidationError belowMinimum = reportCardinalityViolation(perspective, existing + change, path, state.errors);
             if (belowMinimum != null && newItem == null) {
                 registerStore.findItemTypeId(key.itemId()).ifPresent(typeId -> state.shortfalls.add(new Shortfall(key.itemId(), typeId,
                         registerStore.getCategoryIdsForItem(key.itemId()), key.perspectiveId(), existing + change,
                         perspective.view().minCardinality(), belowMinimum)));
             }
         });
+    }
 
-        newItems.forEach((itemId, info) -> {
+    private void checkNewItemsUntouchedPerspectives(RequestState state) {
+        Map<LinkPerspectiveKey, Integer> perspectiveDelta = state.perspectiveDelta;
+        List<ValidationError> errors = state.errors;
+        state.newItems.forEach((itemId, info) -> {
             for (PerspectiveLookup perspective : perspectivesFor(info.itemTypeId())) {
                 boolean required = perspective.view().minCardinality() > 0;
                 if (required && !perspectiveDelta.containsKey(new LinkPerspectiveKey(itemId, perspective.view().id()))) {
