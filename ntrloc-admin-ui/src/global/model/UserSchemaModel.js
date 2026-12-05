@@ -29,10 +29,10 @@ function leaf(p, values = p.values) {
     name: p.name,
     type: p.type,
     cardinality: p.cardinality,
-    usage: p.required ? 'REQUIRED' : 'OPTIONAL',
+    usage: p.deprecated ? 'DEPRECATED' : p.required ? 'REQUIRED' : 'OPTIONAL',
     values: values ?? undefined,
-    // A BINARY value is set by choosing a file, uploaded when the item is saved.
-    editable: true,
+    // A BINARY value is set by choosing a file, uploaded when the item is saved. A deprecated value is frozen.
+    editable: !p.deprecated,
   }
 }
 

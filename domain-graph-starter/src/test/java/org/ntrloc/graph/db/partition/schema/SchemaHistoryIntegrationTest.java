@@ -54,7 +54,8 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
                 org.assertj.core.groups.Tuple.tuple("item-type.created", "item-type:" + type.id()),
                 org.assertj.core.groups.Tuple.tuple("property.created", "property:" + propertyId(type, "title")),
                 org.assertj.core.groups.Tuple.tuple("property.created", "property:" + propertyId(type, "pages")),
-                org.assertj.core.groups.Tuple.tuple("pipeline.created", "pipeline:" + type.id()));
+                org.assertj.core.groups.Tuple.tuple("pipeline.created", "pipeline:" + type.id()),
+                org.assertj.core.groups.Tuple.tuple("structure.revised", "structure:" + type.id()));
         Entry pages = entries.stream().filter(e -> e.elementKey().equals("property:" + propertyId(type, "pages"))).findFirst().orElseThrow();
         assertThat(pages.before()).isNull();
         assertThat(pages.after()).containsEntry("name", "pages").containsEntry("usage", "REQUIRED").containsEntry("parent_item_id", type.id().toString());
@@ -62,7 +63,7 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void changingAProperty_recordsOnlyThatProperty_beforeAndAfter() {
+    void changingAProperty_recordsThatProperty_beforeAndAfter() {
         String name = "History " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
@@ -72,7 +73,8 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
 
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(title, "title", "d", PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false)));
 
-        assertThat(changeLog.entriesAfter(since)).singleElement().satisfies(e -> {
+        // Optional to required also makes the type's next structural revision (StructuralRevisionIntegrationTest).
+        assertThat(changeLog.entriesAfter(since)).filteredOn(e -> e.elementKey().startsWith("property:")).singleElement().satisfies(e -> {
             assertThat(e.kind()).isEqualTo("property.updated");
             assertThat(e.elementKey()).isEqualTo("property:" + title);
             assertThat(e.before()).containsEntry("usage", "OPTIONAL");

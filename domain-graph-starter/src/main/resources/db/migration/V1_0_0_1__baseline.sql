@@ -171,7 +171,11 @@ CREATE TABLE schema_entity_link_perspective (
     name                TEXT NOT NULL,
     description         TEXT,
     minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
-    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality)
+    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality),
+    -- Going-forward limits (docs/ntrloc-schema-evolution-plan.md decision 20): the minimum binds new items only, the
+    -- maximum only stops links being added. Each opens a transition.
+    minimum_on_create     BOOLEAN NOT NULL DEFAULT false,
+    maximum_going_forward BOOLEAN NOT NULL DEFAULT false
 );
 
 -- The schema revision (docs/ntrloc-schema-evolution-plan.md step 1.2): one per applied batch of schema changes, UTC
@@ -182,6 +186,100 @@ CREATE TABLE schema_revision (
     made_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO schema_revision (revision) VALUES ((extract(epoch FROM clock_timestamp()) * 1000)::bigint);
+
+-- Structural revisions (docs/ntrloc-schema-evolution-plan.md step 2.1): for each item type, trait and link type (step
+-- 4.1), revisions 1, 2, 3, ..., each a complete copy of its property definitions (inherited ones included) as items
+-- and links are judged by them. A
+-- new revision is made only by a change that could leave existing items not conforming; any other change updates the
+-- latest revision's copy in place. schema_revision: the schema revision that made it (or last updated its copy).
+CREATE TABLE schema_structural_revision (
+    item_type_id    UUID REFERENCES schema_item (id) ON DELETE CASCADE,
+    trait_id        UUID REFERENCES schema_trait (id) ON DELETE CASCADE,
+    link_type_id    UUID REFERENCES schema_link (id) ON DELETE CASCADE,
+    revision        INT NOT NULL,
+    schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
+    properties      JSONB NOT NULL,
+    CHECK (num_nonnulls(item_type_id, trait_id, link_type_id) = 1),
+    UNIQUE (item_type_id, revision),
+    UNIQUE (trait_id, revision),
+    UNIQUE (link_type_id, revision)
+);
+
+-- Cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.3, decision 23): for each perspective, revisions
+-- 1, 2, 3, ..., each its minimum and maximum (NULL: no limit) as an item's link count there is judged by them. A
+-- raised minimum or a lowered maximum makes the next; any other change updates the latest in place. A perspective a
+-- trait or supertype declares has one set, shared by every type that has it.
+CREATE TABLE schema_cardinality_revision (
+    perspective_id  UUID   NOT NULL REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    revision        INT    NOT NULL,
+    schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
+    min_cardinality INT    NOT NULL,
+    max_cardinality INT,
+    min_on_create     BOOLEAN NOT NULL DEFAULT false,
+    max_going_forward BOOLEAN NOT NULL DEFAULT false,
+    PRIMARY KEY (perspective_id, revision)
+);
+
+-- Open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): a property set required on create (heading
+-- for required) or deprecated (heading for removal), or a perspective's minimum on create or maximum going forward
+-- (heading for all items), and since when. Kept with the schema; ends when the setting does.
+CREATE TABLE schema_transition (
+    id             UUID PRIMARY KEY DEFAULT uuidv7(),
+    property_id    UUID REFERENCES schema_property (id) ON DELETE CASCADE,
+    perspective_id UUID REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    kind           TEXT        NOT NULL,
+    opened_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(property_id, perspective_id) = 1),
+    UNIQUE NULLS NOT DISTINCT (property_id, perspective_id, kind)
+);
+
+-- Tombstones (docs/ntrloc-schema-evolution-plan.md decision 17): every removed schema element leaves one, so its id is
+-- never given to another element of its kind (a removed property's values stay in the register, keyed by its id).
+-- Kept by triggers, so elements removed by a cascade leave theirs too. name: the element's last name, if it had one.
+CREATE TABLE schema_tombstone (
+    kind       TEXT        NOT NULL,
+    id         UUID        NOT NULL,
+    name       TEXT,
+    removed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (kind, id)
+);
+
+CREATE FUNCTION schema_tombstone_record() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO schema_tombstone (kind, id, name) VALUES (TG_ARGV[0], OLD.id, to_jsonb(OLD) ->> 'name');
+    RETURN OLD;
+END
+$$;
+
+CREATE FUNCTION schema_tombstone_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM schema_tombstone WHERE kind = TG_ARGV[0] AND id = NEW.id) THEN
+        RAISE EXCEPTION 'A removed % had this id; it can''t be given to another', TG_ARGV[0] USING ERRCODE = 'unique_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER schema_item_tombstone AFTER DELETE ON schema_item FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('item-type');
+CREATE TRIGGER schema_item_not_tombstoned BEFORE INSERT ON schema_item FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('item-type');
+CREATE TRIGGER schema_trait_tombstone AFTER DELETE ON schema_trait FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('trait');
+CREATE TRIGGER schema_trait_not_tombstoned BEFORE INSERT ON schema_trait FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('trait');
+CREATE TRIGGER schema_property_tombstone AFTER DELETE ON schema_property FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('property');
+CREATE TRIGGER schema_property_not_tombstoned BEFORE INSERT ON schema_property FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('property');
+CREATE TRIGGER schema_property_group_tombstone AFTER DELETE ON schema_property_group FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('property-group');
+CREATE TRIGGER schema_property_group_not_tombstoned BEFORE INSERT ON schema_property_group FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('property-group');
+CREATE TRIGGER schema_link_tombstone AFTER DELETE ON schema_link FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('link');
+CREATE TRIGGER schema_link_not_tombstoned BEFORE INSERT ON schema_link FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('link');
+CREATE TRIGGER schema_entity_link_perspective_tombstone AFTER DELETE ON schema_entity_link_perspective FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('perspective');
+CREATE TRIGGER schema_entity_link_perspective_not_tombstoned BEFORE INSERT ON schema_entity_link_perspective FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('perspective');
+CREATE TRIGGER schema_controlled_list_tombstone AFTER DELETE ON schema_controlled_list FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('controlled-list');
+CREATE TRIGGER schema_controlled_list_not_tombstoned BEFORE INSERT ON schema_controlled_list FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('controlled-list');
+CREATE TRIGGER schema_state_machine_tombstone AFTER DELETE ON schema_state_machine FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('state-machine');
+CREATE TRIGGER schema_state_machine_not_tombstoned BEFORE INSERT ON schema_state_machine FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('state-machine');
+CREATE TRIGGER schema_state_tombstone AFTER DELETE ON schema_state FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('state');
+CREATE TRIGGER schema_state_not_tombstoned BEFORE INSERT ON schema_state FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('state');
+CREATE TRIGGER schema_state_transition_tombstone AFTER DELETE ON schema_state_transition FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('transition');
+CREATE TRIGGER schema_state_transition_not_tombstoned BEFORE INSERT ON schema_state_transition FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('transition');
 
 -- === security_* (SecurityInitializer) ===
 
@@ -632,6 +730,31 @@ CREATE INDEX register_binary_property_item_idx ON register_binary_property (regi
 
 -- A pass walks its type's items in item id order.
 CREATE INDEX register_item_type_item_idx ON register_item (item_type_id, item_id) WHERE state = 'COMMITTED';
+
+-- The conformance register (docs/ntrloc-schema-evolution-plan.md decisions 13, 23): each item's current structural
+-- revision, its cardinality revision per perspective (perspective id to revision; a perspective missing hasn't been
+-- judged yet), and the schema revision they were judged against. Written as writes post, and by promotion.
+CREATE TABLE register_item_conformance (
+    item_id             UUID PRIMARY KEY,
+    item_type_id        UUID   NOT NULL,
+    structural_revision INT    NOT NULL,
+    cardinality         JSONB  NOT NULL DEFAULT '{}',
+    judged_at           BIGINT NOT NULL REFERENCES schema_revision (revision)
+);
+
+CREATE INDEX register_item_conformance_type_revision ON register_item_conformance (item_type_id, structural_revision);
+
+-- The link conformance register (docs/ntrloc-schema-evolution-plan.md decision 24): each link's revision -- the newest
+-- revision of its link type its property values meet -- and the schema revision that was judged against. Kept as
+-- items' is: written when a link create or property write posts, and by promotion.
+CREATE TABLE register_link_conformance (
+    link_id      UUID PRIMARY KEY,
+    link_type_id UUID   NOT NULL,
+    revision     INT    NOT NULL,
+    judged_at    BIGINT NOT NULL REFERENCES schema_revision (revision)
+);
+
+CREATE INDEX register_link_conformance_type_revision ON register_link_conformance (link_type_id, revision);
 
 -- === binary_content (BinaryInitializer) ===
 
@@ -1270,4 +1393,55 @@ CREATE TABLE category_recalculation_failure (
     reason       TEXT NOT NULL,
     failed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (item_type_id, item_id)
+);
+
+-- Promotion passes (step 2.4): after an item type's new structural revision, its items behind it are judged again, a
+-- batch at a time from a saved cursor, and moved up in the conformance register when their values now meet a later
+-- revision. Operational state only; a pass is deleted when it finishes.
+CREATE TABLE conformance_promotion (
+    item_type_id   UUID PRIMARY KEY REFERENCES schema_item (id) ON DELETE CASCADE,
+    to_revision    INT         NOT NULL,
+    after_item_id  UUID,
+    items_behind   BIGINT      NOT NULL,
+    items_checked  BIGINT      NOT NULL DEFAULT 0,
+    items_promoted BIGINT      NOT NULL DEFAULT 0,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ
+);
+
+-- Link promotion passes (step 4.2): conformance_promotion's counterpart for links. After a link type's new revision,
+-- its links behind it are judged again a batch at a time from a saved cursor, and moved up when their values now meet
+-- a later revision. Deleted when it finishes.
+CREATE TABLE link_conformance_promotion (
+    link_type_id  UUID PRIMARY KEY REFERENCES schema_link (id) ON DELETE CASCADE,
+    to_revision   INT         NOT NULL,
+    after_link_id UUID,
+    links_behind  BIGINT      NOT NULL,
+    links_checked BIGINT      NOT NULL DEFAULT 0,
+    links_promoted BIGINT     NOT NULL DEFAULT 0,
+    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at TIMESTAMPTZ
+);
+
+-- Cardinality promotion passes (step 4.4): after a perspective's new cardinality revision, the items behind it are
+-- judged again by their link counts a batch at a time from a saved cursor. Deleted when it finishes.
+CREATE TABLE cardinality_promotion (
+    perspective_id UUID PRIMARY KEY REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    to_revision    INT         NOT NULL,
+    after_item_id  UUID,
+    items_behind   BIGINT      NOT NULL,
+    items_checked  BIGINT      NOT NULL DEFAULT 0,
+    items_promoted BIGINT      NOT NULL DEFAULT 0,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ
+);
+
+-- A daily count per open transition and the item type or link type it reaches (steps 3.4, 4.5): items or links still
+-- standing in its way on that UTC day. The trend, and the stalled flag, read these.
+CREATE TABLE transition_sample (
+    transition_id UUID   NOT NULL REFERENCES schema_transition (id) ON DELETE CASCADE,
+    scope_id      UUID   NOT NULL,
+    sampled_on    DATE   NOT NULL,
+    remaining     BIGINT NOT NULL,
+    PRIMARY KEY (transition_id, scope_id, sampled_on)
 );

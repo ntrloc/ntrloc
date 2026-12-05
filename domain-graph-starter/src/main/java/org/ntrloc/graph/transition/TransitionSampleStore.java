@@ -1,0 +1,87 @@
+package org.ntrloc.graph.transition;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/** Daily counts per open transition and the item type or link type it reaches (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5). UTC days. */
+@Repository
+public class TransitionSampleStore {
+
+    public record Key(UUID transitionId, UUID scopeId) {}
+
+    public record Sample(LocalDate day, long remaining) {}
+
+    public record Latest(Key key, long remaining) {}
+
+    private static final String TODAY = "(now() AT TIME ZONE 'UTC')::date";
+    private static final String TRANSITION = "transition";
+    private static final String SCOPE = "scope";
+
+    private final JdbcClient jdbcClient;
+
+    public TransitionSampleStore(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    public LocalDate today() {
+        return jdbcClient.sql("SELECT " + TODAY).query(LocalDate.class).single();
+    }
+
+    public Set<Key> sampledToday() {
+        return new HashSet<>(jdbcClient.sql("SELECT transition_id, scope_id FROM transition_sample WHERE sampled_on = " + TODAY)
+                .query((rs, _) -> key(rs)).list());
+    }
+
+    /** Today's count; a node that got there first keeps its own. */
+    public void record(Key key, long remaining) {
+        jdbcClient.sql("""
+                        INSERT INTO transition_sample (transition_id, scope_id, sampled_on, remaining) VALUES (:transition, :scope, %s, :remaining)
+                        ON CONFLICT DO NOTHING
+                        """.formatted(TODAY))
+                .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param("remaining", remaining).update();
+    }
+
+    /** The samples from `since` on, oldest first. */
+    public List<Sample> since(Key key, LocalDate since) {
+        return jdbcClient.sql("""
+                        SELECT sampled_on, remaining FROM transition_sample
+                        WHERE transition_id = :transition AND scope_id = :scope AND sampled_on >= :since ORDER BY sampled_on
+                        """)
+                .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param("since", since)
+                .query((rs, _) -> sample(rs)).list();
+    }
+
+    /** The newest sample on or before `day`. */
+    public Optional<Sample> onOrBefore(Key key, LocalDate day) {
+        return jdbcClient.sql("""
+                        SELECT sampled_on, remaining FROM transition_sample
+                        WHERE transition_id = :transition AND scope_id = :scope AND sampled_on <= :day ORDER BY sampled_on DESC LIMIT 1
+                        """)
+                .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param("day", day)
+                .query((rs, _) -> sample(rs)).optional();
+    }
+
+    /** Each transition and scope's newest count. */
+    public List<Latest> latest() {
+        return jdbcClient.sql("""
+                        SELECT DISTINCT ON (transition_id, scope_id) transition_id, scope_id, remaining FROM transition_sample
+                        ORDER BY transition_id, scope_id, sampled_on DESC
+                        """)
+                .query((rs, _) -> new Latest(key(rs), rs.getLong("remaining"))).list();
+    }
+
+    private static Key key(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Key(rs.getObject("transition_id", UUID.class), rs.getObject("scope_id", UUID.class));
+    }
+
+    private static Sample sample(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Sample(rs.getObject("sampled_on", LocalDate.class), rs.getLong("remaining"));
+    }
+}

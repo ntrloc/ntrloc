@@ -215,9 +215,9 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     void updatePerspective_persistsChanges() {
         var entity = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         UUID linkId = schemaStore.createLink();
-        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", 0, 1);
+        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", 0, 1, false, false);
 
-        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", 1, 5);
+        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", 1, 5, false, false);
 
         assertThat(updated.name()).isEqualTo("renamed");
         assertThat(updated.description()).isEqualTo("updated");

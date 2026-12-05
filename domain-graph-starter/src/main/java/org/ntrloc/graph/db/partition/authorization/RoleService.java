@@ -164,8 +164,7 @@ public class RoleService {
             validator.check(role, event.schema()).forEach(problem -> problems.add(wording.describe(role, problem)));
         }
         if (!problems.isEmpty()) {
-            throw new IllegalArgumentException("Roles still depend on what this change removes or alters; change them first: "
-                    + String.join("; ", problems));
+            event.refuse("Roles still depend on what this change removes or alters; change them first: " + String.join("; ", problems) + ".");
         }
     }
 

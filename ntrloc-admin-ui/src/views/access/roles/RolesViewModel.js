@@ -22,7 +22,7 @@ function propertyTree(properties = [], groups = []) {
       id: p.id,
       name: p.name,
       description: p.description,
-      required: p.usage === 'REQUIRED',
+      required: p.usage === 'REQUIRED' || p.usage === 'REQUIRED_ON_CREATE',
       listId: p.controlledListId ?? null,
       many: p.cardinality !== 'SINGLE',
     })),

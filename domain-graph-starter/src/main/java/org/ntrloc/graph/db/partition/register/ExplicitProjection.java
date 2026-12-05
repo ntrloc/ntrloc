@@ -57,15 +57,24 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
     /**
      * Which links to follow from a row: through these perspectives (null: every perspective), and from
      * each link's target, the nested selection keyed by the perspective it was reached through (none
-     * when absent).
+     * when absent). standings: also read where each link at this level stands against its link type's
+     * revisions (docs/ntrloc-schema-evolution-plan.md step 4.6), for a single-item projection's own links.
      */
-    public record LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested) {
+    public record LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested, boolean standings) {
         public static final LinkSelection NONE = new LinkSelection(Set.of(), Map.of());
         public static final LinkSelection ALL_DIRECT = new LinkSelection(null, Map.of());
 
         public LinkSelection {
             perspectiveIds = perspectiveIds == null ? null : Set.copyOf(perspectiveIds);
             nested = Map.copyOf(nested);
+        }
+
+        public LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested) {
+            this(perspectiveIds, nested, false);
+        }
+
+        public LinkSelection withStandings() {
+            return new LinkSelection(perspectiveIds, nested, true);
         }
 
         public boolean isNone() {

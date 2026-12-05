@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db.coordinator;
 
+import org.ntrloc.graph.db.partition.ledger.Conformance;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
@@ -10,10 +11,13 @@ import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
 import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.register.ConformanceRegister;
+import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.register.RegisterStoreWriter;
 import org.ntrloc.graph.db.partition.register.StagingContext;
+import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
@@ -21,7 +25,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,6 +44,12 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final PipelineCategoryDecisionService pipelineCategoryDecisionService;
     private final BinaryAttachmentReconciler binaryAttachmentReconciler;
     private final SchemaService schemaService;
+    private final org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions;
+    private final ItemRevisions itemRevisions;
+    private final ConformanceRegister conformanceRegister;
+    private final LinkRevisions linkRevisions;
+    private final LinkConformanceRegister linkConformanceRegister;
+    private final ItemCardinality itemCardinality;
 
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
@@ -44,7 +57,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           NoOpMutationFilter noOpMutationFilter,
                                           PipelineCategoryDecisionService pipelineCategoryDecisionService,
                                           BinaryAttachmentReconciler binaryAttachmentReconciler,
-                                          SchemaService schemaService) {
+                                          SchemaService schemaService,
+                                          org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions,
+                                          ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
+                                          LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
+                                          ItemCardinality itemCardinality) {
         this.ledgerReader = ledgerReader;
         this.ledgerWriter = ledgerWriter;
         this.registerReader = registerReader;
@@ -54,6 +71,52 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.pipelineCategoryDecisionService = pipelineCategoryDecisionService;
         this.binaryAttachmentReconciler = binaryAttachmentReconciler;
         this.schemaService = schemaService;
+        this.structuralRevisions = structuralRevisions;
+        this.itemRevisions = itemRevisions;
+        this.conformanceRegister = conformanceRegister;
+        this.linkRevisions = linkRevisions;
+        this.linkConformanceRegister = linkConformanceRegister;
+        this.itemCardinality = itemCardinality;
+    }
+
+    // Each create and property write carries its conclusion about the item's or link's revision
+    // (docs/ntrloc-schema-evolution-plan.md decisions 12-13, 24): a create at its type's latest; a write at the latest
+    // revision its result fully conforms to.
+    private List<LedgerEntry> withConformance(List<LedgerEntry> entries) {
+        long judgedAt = structuralRevisions.currentSchemaRevision();
+        Map<UUID, Integer> latest = new HashMap<>();
+        return entries.stream().map(entry -> switch (entry) {
+            case ItemCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.itemTypeId(),
+                    type -> structuralRevisions.latest(type).map(l -> l.revision()).orElse(1)), judgedAt));
+            case ItemUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
+                    e.withConformance(itemRevisions.conclude(e.itemId(), e.properties()));
+            case LinkCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.linkTypeId(),
+                    type -> structuralRevisions.latest(type).map(l -> l.revision()).orElse(1)), judgedAt));
+            case LinkUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
+                    e.withConformance(linkRevisions.conclude(e.linkId(), e.properties()));
+            default -> entry;
+        }).toList();
+    }
+
+    // A conclusion judged against an older schema revision than the one already in the conformance register (a
+    // promotion ran meanwhile) is judged again, from the write's own conclusion, against the values as now committed.
+    private void postConformance(UUID itemId, UUID itemTypeId, Conformance concluded) {
+        Conformance posted = conformanceRegister.lock(itemId)
+                .filter(current -> current.judgedAt() > concluded.judgedAt())
+                .map(_ -> new Conformance(itemRevisions.judge(itemId, concluded.revision(), Map.of()).revision(),
+                        structuralRevisions.currentSchemaRevision()))
+                .orElse(concluded);
+        conformanceRegister.put(itemId, itemTypeId, posted);
+    }
+
+    // As postConformance, for a link.
+    private void postLinkConformance(UUID linkId, UUID linkTypeId, Conformance concluded) {
+        Conformance posted = linkConformanceRegister.lock(linkId)
+                .filter(current -> current.judgedAt() > concluded.judgedAt())
+                .map(_ -> new Conformance(linkRevisions.judge(linkId, concluded.revision(), Map.of()).revision(),
+                        structuralRevisions.currentSchemaRevision()))
+                .orElse(concluded);
+        linkConformanceRegister.put(linkId, linkTypeId, posted);
     }
 
     // REQUIRES_NEW on prepare/commit/abort, not the default REQUIRED: each must durably commit (or
@@ -79,6 +142,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // prepare()'s job, not commit()'s. commit() needs no changes to apply what this produces:
         // it already reads categoriesAdded/Removed off whatever entries it's given.
         expanded = pipelineCategoryDecisionService.enrichWithPipelineDecisions(expanded);
+        expanded = withConformance(expanded);
         ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
 
         // Items before links: link endpoint resolution needs same-transaction item staging
@@ -117,12 +181,14 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     public void commit(UUID transactionId, UUID commitId) {
         List<LedgerEntry> entries = ledgerReader.readTransaction(transactionId);
 
+        ItemCardinality.Changed countsChanged = linkCountsChanged(entries);
         commitItems(entries, transactionId, commitId);
         commitLinks(entries, transactionId, commitId);
         // Link deletes before item deletes: a perspective row's FK to register_item has no
         // cascade, so a still-linked item can't be deleted until its links are gone first.
         deleteLinks(entries);
         deleteItems(entries);
+        itemCardinality.post(countsChanged);
         // Categories apply last, once the row they attach to is guaranteed to exist in its final
         // committed form (a fresh create's row, or an update's swapped-in row). Only categoryId
         // crosses into the register -- ruleId/ruleVersion/reason are attribution, a ledger-only
@@ -139,8 +205,14 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private void commitItems(List<LedgerEntry> entries, UUID transactionId, UUID commitId) {
         for (LedgerEntry entry : entries) {
             switch (entry) {
-                case ItemCreateEntry e -> binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
-                case ItemUpdateEntry e when hasRegisterEffect(e) -> binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
+                case ItemCreateEntry e -> {
+                    binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
+                    if (e.conformance() != null) postConformance(e.itemId(), e.itemTypeId(), e.conformance());
+                }
+                case ItemUpdateEntry e when hasRegisterEffect(e) -> {
+                    binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
+                    if (e.conformance() != null) postConformance(e.itemId(), registerReader.findItemTypeId(e.itemId()).orElseThrow(), e.conformance());
+                }
                 default -> { /* handled in another phase */ }
             }
         }
@@ -149,22 +221,60 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private void commitLinks(List<LedgerEntry> entries, UUID transactionId, UUID commitId) {
         for (LedgerEntry entry : entries) {
             switch (entry) {
-                case LinkCreateEntry e -> registerWriter.commitLink(e.linkId(), transactionId, commitId);
-                case LinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.commitLink(e.linkId(), transactionId, commitId);
+                case LinkCreateEntry e -> {
+                    registerWriter.commitLink(e.linkId(), transactionId, commitId);
+                    if (e.conformance() != null) postLinkConformance(e.linkId(), e.linkTypeId(), e.conformance());
+                }
+                case LinkUpdateEntry e when !e.properties().isEmpty() -> {
+                    registerWriter.commitLink(e.linkId(), transactionId, commitId);
+                    if (e.conformance() != null) postLinkConformance(e.linkId(), registerReader.findLinkTypeId(e.linkId()).orElseThrow(), e.conformance());
+                }
                 default -> { /* handled in another phase */ }
             }
         }
     }
 
+    // The perspectives whose link counts the transaction sets, per item that outlives it: both ends of each link created
+    // or deleted (read before the deletes, while the link is there), and a new item's other perspectives, with none.
+    private ItemCardinality.Changed linkCountsChanged(List<LedgerEntry> entries) {
+        Map<UUID, Set<UUID>> changed = new HashMap<>();
+        Map<UUID, Set<UUID>> unlinked = new HashMap<>();
+        Set<UUID> deletedItems = new HashSet<>();
+        for (LedgerEntry entry : entries) {
+            switch (entry) {
+                case ItemCreateEntry e -> unlinked.put(e.itemId(),
+                        new HashSet<>(CardinalityRevisions.perspectivesOf(schemaService.getAdminSchema(), e.itemTypeId())));
+                case LinkCreateEntry e -> {
+                    changed.computeIfAbsent(e.endpointA().itemId(), _ -> new HashSet<>()).add(e.endpointA().perspectiveId());
+                    changed.computeIfAbsent(e.endpointB().itemId(), _ -> new HashSet<>()).add(e.endpointB().perspectiveId());
+                }
+                case LinkDeleteEntry e -> registerReader.findLinkEndpoints(e.linkId()).forEach(end ->
+                        changed.computeIfAbsent(end.itemId(), _ -> new HashSet<>()).add(end.perspectiveId()));
+                case ItemDeleteEntry e -> deletedItems.add(e.itemId());
+                default -> { /* no link count changes */ }
+            }
+        }
+        deletedItems.forEach(changed::remove);
+        deletedItems.forEach(unlinked::remove);
+        unlinked.forEach((item, perspectives) -> perspectives.removeAll(changed.getOrDefault(item, Set.of())));
+        return new ItemCardinality.Changed(changed, unlinked);
+    }
+
     private void deleteLinks(List<LedgerEntry> entries) {
         for (LedgerEntry entry : entries) {
-            if (entry instanceof LinkDeleteEntry e) registerWriter.deleteLink(e.linkId());
+            if (entry instanceof LinkDeleteEntry e) {
+                registerWriter.deleteLink(e.linkId());
+                linkConformanceRegister.delete(e.linkId());
+            }
         }
     }
 
     private void deleteItems(List<LedgerEntry> entries) {
         for (LedgerEntry entry : entries) {
-            if (entry instanceof ItemDeleteEntry e) binaryAttachmentReconciler.reconcile(registerWriter.deleteItem(e.itemId()));
+            if (entry instanceof ItemDeleteEntry e) {
+                binaryAttachmentReconciler.reconcile(registerWriter.deleteItem(e.itemId()));
+                conformanceRegister.delete(e.itemId());
+            }
         }
     }
 

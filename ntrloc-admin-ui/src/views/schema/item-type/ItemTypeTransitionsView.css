@@ -1,0 +1,46 @@
+item-type-transitions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.item-type-transitions-hint {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+item-type-transition {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+item-type-transition-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-type-transition-kind,
+item-type-transition-detail {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.item-type-transition-badge {
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.item-type-transition-ready {
+  background: var(--primary-bg);
+  color: var(--text-h);
+}
+
+.item-type-transition-stalled {
+  background: var(--secondary-bg);
+  color: var(--secondary);
+}

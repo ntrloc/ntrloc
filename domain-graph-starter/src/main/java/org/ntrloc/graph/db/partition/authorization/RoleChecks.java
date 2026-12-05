@@ -7,7 +7,6 @@ import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -365,7 +364,7 @@ public class RoleChecks {
         values.forEach((propertyId, value) -> {
             AdminPropertyDefinitionView property = properties.get(propertyId);
             if (property == null || (creating && value == null)) return; // a create's null sets nothing; an edit's clears
-            boolean implied = creating && property.usage() == PropertyUsage.REQUIRED;
+            boolean implied = creating && property.usage().requiredOnCreate();
             if (!implied && !includedLeaves.contains(propertyId)) {
                 problems.add(new CreateProblem.NotSettable(propertyId, perspectiveId));
             } else if (value != null && !isAllowed(property, value, allowed.get(propertyId))) {

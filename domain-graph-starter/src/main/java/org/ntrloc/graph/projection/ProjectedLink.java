@@ -1,6 +1,7 @@
 package org.ntrloc.graph.projection;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.lang.Nullable;
 
 import java.time.OffsetDateTime;
@@ -21,6 +22,28 @@ import java.util.UUID;
 // are UserInfo, resolved the same way and at the same point (EntityReadService) as ProjectedItem's
 // own fields -- see that record's comment for why createdByUserId/updatedByUserId exist and are
 // @JsonIgnore.
+//
+// conformance: only on a single-item projection's own links, and only when the link is behind its link type's latest
+// revision (docs/ntrloc-schema-evolution-plan.md step 4.6, decision 11); left out of the JSON otherwise. behind is what
+// it's made from, read with the link itself: the standing and the link's raw values by property id (never in the JSON,
+// as createdByUserId isn't; it's resolved into conformance the same way, by EntityReadService).
 public record ProjectedLink(UUID linkId, Map<String, Object> properties, ProjectedItem item, @Nullable ProjectedItemPermissions permissions,
                              OffsetDateTime createdDate, @JsonIgnore UUID createdByUserId, @Nullable UserInfo createdBy,
-                             @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {}
+                             @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance,
+                             @JsonIgnore @Nullable Behind behind) {
+
+    /** A link behind its link type's latest revision: its type, revision, the latest, and its values by property id. */
+    public record Behind(UUID linkTypeId, int revision, int latest, Map<UUID, Object> values) {}
+
+    public ProjectedLink(UUID linkId, Map<String, Object> properties, ProjectedItem item, @Nullable ProjectedItemPermissions permissions,
+                         OffsetDateTime createdDate, UUID createdByUserId, @Nullable UserInfo createdBy,
+                         @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
+        this(linkId, properties, item, permissions, createdDate, createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, null, null);
+    }
+
+    public ProjectedLink withConformance(ProjectedConformance newConformance) {
+        return new ProjectedLink(linkId, properties, item, permissions, createdDate, createdByUserId, createdBy, updatedDate, updatedByUserId,
+                updatedBy, newConformance, behind);
+    }
+}

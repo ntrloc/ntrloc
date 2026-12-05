@@ -13,7 +13,6 @@ import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
@@ -242,7 +241,7 @@ public class MutationGuide {
             Map<UUID, Object> values = state.newItemProperties.getOrDefault(itemId, Map.of());
             for (var leaf : leaves(type.properties(), type.groups(), "").entrySet()) {
                 AdminPropertyDefinitionView property = leaf.getValue();
-                if (property.usage() != PropertyUsage.REQUIRED || values.get(property.id()) != null) continue;
+                if (!property.usage().requiredOnCreate() || values.get(property.id()) != null) continue;
                 Requirement requirement = new Requirement(Subject.property(ref, type.name(), leaf.getKey()), required(type, property), null,
                         List.of("'" + leaf.getKey() + "' is required for a " + type.name()), List.of());
                 found.add(requirement);

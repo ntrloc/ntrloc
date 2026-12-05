@@ -10,11 +10,11 @@ import org.ntrloc.graph.db.partition.schema.AllowedValue;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
@@ -225,7 +225,7 @@ public class UserSchemaService {
                                   List<AdminPropertyGroupView> groups) {
             Map<UUID, AdminPropertyDefinitionView> leaves = RolePropertyLeaves.allLeaves(properties, groups);
             Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>(), new HashSet<>());
-            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.REQUIRED).forEach(p -> creation.settable().add(p.id()));
+            leaves.values().stream().filter(p -> p.usage().requiredOnCreate()).forEach(p -> creation.settable().add(p.id()));
             if (grants.isAdmin()) {
                 creation.settable().addAll(leaves.keySet());
                 creation.unrestricted().addAll(leaves.keySet());
@@ -235,6 +235,8 @@ public class UserSchemaService {
                 creation.settable().addAll(included);
                 addRole(creation, roleProperties, included, leaves);
             }
+            // A deprecated property can't be set, whatever a role includes.
+            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.DEPRECATED).forEach(p -> creation.settable().remove(p.id()));
             leaves.keySet().stream().filter(creation.settable()::contains).filter(id -> !creation.allowed().containsKey(id))
                     .forEach(creation.unrestricted()::add);
             creation.disputed().forEach(creation.prefill()::remove);
@@ -248,7 +250,7 @@ public class UserSchemaService {
             roleProperties.stream().filter(c -> c.propertyId() != null).forEach(c -> byProperty.put(c.propertyId(), c));
             for (var leaf : leaves.entrySet()) {
                 UUID id = leaf.getKey();
-                if (!included.contains(id) && leaf.getValue().usage() != PropertyUsage.REQUIRED) continue;
+                if (!included.contains(id) && !leaf.getValue().usage().requiredOnCreate()) continue;
                 RoleProperty roleProperty = byProperty.get(id);
                 if (roleProperty == null || roleProperty.allowedValues().isEmpty()) creation.unrestricted().add(id);
                 else creation.allowed().computeIfAbsent(id, k -> new HashSet<>()).addAll(roleProperty.allowedValues());
@@ -309,8 +311,8 @@ public class UserSchemaService {
                 }
                 create = new UserCreateView(choices, creation.prefill().get(p.id()));
             }
-            return new UserPropertyView(p.name(), p.description(), p.type(), p.cardinality(), p.usage() == PropertyUsage.REQUIRED,
-                    values, create);
+            return new UserPropertyView(p.name(), p.description(), p.type(), p.cardinality(), p.usage().requiredOnCreate(),
+                    p.usage() == PropertyUsage.DEPRECATED, values, create);
         }
 
         // The type's sortable fields over what's shown: the system ones, and those of a readable property

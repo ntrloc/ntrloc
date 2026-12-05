@@ -31,7 +31,8 @@ public class SchemaStore {
 
     public record TraitRow(UUID id, String name, String description) {}
 
-    public record PerspectiveRow(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality) {}
+    public record PerspectiveRow(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
+                                 boolean minimumOnCreate, boolean maximumGoingForward) {}
 
     // A property's or a group's single parent: an item type, a trait, a link type, or another group.
     public record PropertyOwnerRef(PropertyContainerKind kind, UUID ownerId) {}
@@ -447,13 +448,16 @@ public class SchemaStore {
 
     // --- Perspectives ---
 
-    public PerspectiveRow createPerspective(UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality) {
+    public PerspectiveRow createPerspective(UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
+                                            boolean minimumOnCreate, boolean maximumGoingForward) {
         return jdbcClient.sql("""
-                INSERT INTO schema_entity_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality, maximum_cardinality)
-                VALUES (:entityId, :linkId, :name, :description, :minCardinality, :maxCardinality) RETURNING *
+                INSERT INTO schema_entity_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality, maximum_cardinality,
+                    minimum_on_create, maximum_going_forward)
+                VALUES (:entityId, :linkId, :name, :description, :minCardinality, :maxCardinality, :minimumOnCreate, :maximumGoingForward) RETURNING *
                 """)
                 .param("entityId", entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("minCardinality", minCardinality).param("maxCardinality", maxCardinality)
+                .param("minimumOnCreate", minimumOnCreate).param("maximumGoingForward", maximumGoingForward)
                 .query(this::mapPerspective)
                 .single();
     }
@@ -465,13 +469,16 @@ public class SchemaStore {
                 .single();
     }
 
-    public PerspectiveRow updatePerspective(UUID id, String name, String description, Integer minCardinality, Integer maxCardinality) {
+    public PerspectiveRow updatePerspective(UUID id, String name, String description, Integer minCardinality, Integer maxCardinality,
+                                            boolean minimumOnCreate, boolean maximumGoingForward) {
         return jdbcClient.sql("""
-                UPDATE schema_entity_link_perspective SET name = :name, description = :description, minimum_cardinality = :minCardinality, maximum_cardinality = :maxCardinality
+                UPDATE schema_entity_link_perspective SET name = :name, description = :description, minimum_cardinality = :minCardinality,
+                    maximum_cardinality = :maxCardinality, minimum_on_create = :minimumOnCreate, maximum_going_forward = :maximumGoingForward
                 WHERE id = :id RETURNING *
                 """)
                 .param("id", id).param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("minCardinality", minCardinality).param("maxCardinality", maxCardinality)
+                .param("minimumOnCreate", minimumOnCreate).param("maximumGoingForward", maximumGoingForward)
                 .query(this::mapPerspective)
                 .single();
     }
@@ -681,7 +688,9 @@ public class SchemaStore {
                 rs.getString("name"),
                 rs.getString(PARAM_DESCRIPTION),
                 rs.getInt("minimum_cardinality"),
-                rs.getObject("maximum_cardinality", Integer.class)
+                rs.getObject("maximum_cardinality", Integer.class),
+                rs.getBoolean("minimum_on_create"),
+                rs.getBoolean("maximum_going_forward")
         );
     }
 

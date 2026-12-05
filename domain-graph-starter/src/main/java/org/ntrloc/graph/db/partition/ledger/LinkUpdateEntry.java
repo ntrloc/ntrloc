@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.ledger;
 
+import org.springframework.lang.Nullable;
+
 import java.util.Map;
 import java.util.UUID;
 
@@ -7,5 +9,14 @@ import java.util.UUID;
 // leaves that property unchanged, a null value clears it. No category facet -- categories only ever
 // apply to items, never links (see docs/ntrloc-marker-admin-ui-design-notes.md, "Decision: categories
 // apply to items only").
-public record LinkUpdateEntry(UUID linkId, Map<UUID, Object> properties) implements LedgerEntry {
+// conformance: where the write leaves the link's revision (docs/ntrloc-schema-evolution-plan.md decision 24).
+public record LinkUpdateEntry(UUID linkId, Map<UUID, Object> properties, @Nullable Conformance conformance) implements LedgerEntry {
+
+    public LinkUpdateEntry(UUID linkId, Map<UUID, Object> properties) {
+        this(linkId, properties, null);
+    }
+
+    public LinkUpdateEntry withConformance(Conformance newConformance) {
+        return new LinkUpdateEntry(linkId, properties, newConformance);
+    }
 }

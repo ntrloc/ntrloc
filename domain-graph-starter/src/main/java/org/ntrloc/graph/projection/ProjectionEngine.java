@@ -532,8 +532,9 @@ public class ProjectionEngine {
     // this, exactly like it already does for the type-level requireReadAccess check -- cheaper,
     // since a denied request never pays for fetching the item's own (possibly large) properties.
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl, RenderOptions options) {
+        ExplicitProjection.LinkSelection links = toLinkSelection(options.requestedLinks());
         List<ItemRow> itemRows = registerStore.query(ExplicitProjection.singleItem(itemTypeId, itemId,
-                toLinkSelection(options.requestedLinks()), toLinkAccess(options.permissions()), options.categories())).items();
+                options.linkStandings() ? links.withStandings() : links, toLinkAccess(options.permissions()), options.categories())).items();
         if (itemRows.isEmpty()) {
             return Optional.empty();
         }
@@ -1304,7 +1305,10 @@ public class ProjectionEngine {
                 ctx.includePermissions()
                         ? buildLinkPermissions(permissions, sourceCategoryIds, link.perspectiveId(), rootPropertiesForLinkType(link.linkTypeId()))
                         : null,
-                link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null);
+                link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null,
+                null, link.standing() != null && link.standing().behind()
+                        ? new ProjectedLink.Behind(link.linkTypeId(), link.standing().revision(), link.standing().latest(), link.properties())
+                        : null);
     }
 
     // ownPropertyNames/stateMachines are pre-resolved by the caller rather than looked up here from
@@ -1319,13 +1323,21 @@ public class ProjectionEngine {
     // requested strings -- restrictToRequestedProperties already decided *whether* to include the
     // leaf at all, but not which of its dynamic paths (if any) to narrow the response to.
     // categories: where items' categories are read from, and named.
+    // linkStandings: read where the item's own links stand against their link types' revisions, for a single-item
+    // projection (docs/ntrloc-schema-evolution-plan.md step 4.6); a link behind carries it in ProjectedLink.behind.
     public record RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
                                   boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
-                                  CategorySource categories) {
+                                  CategorySource categories, boolean linkStandings) {
 
         public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
                              boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties) {
-            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, CategorySource.Live.INSTANCE);
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, CategorySource.Live.INSTANCE, false);
+        }
+
+        public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                             boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
+                             CategorySource categories) {
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, categories, false);
         }
     }
 

@@ -8,9 +8,13 @@ function time(iso) {
   return new Date(iso).toLocaleString()
 }
 
+function percent(done, left) {
+  const all = done + left
+  return all === 0 ? 100 : Math.round((done / all) * 100)
+}
+
 function percentDone(pass) {
-  const all = pass.itemsDone + pass.itemsLeft
-  return all === 0 ? 100 : Math.round((pass.itemsDone / all) * 100)
+  return percent(pass.itemsDone, pass.itemsLeft)
 }
 
 // One type a sandbox is working out: starting, or how many of its items are left.
@@ -26,8 +30,9 @@ function passState(pass) {
 }
 
 // What the system is doing on its own (docs/ntrloc-changesets-plan.md steps 5.6 and 5.7): recalculating a type's
-// existing items after its pipeline changed, and sandboxes working out their own categories. Visibility only; nothing
-// here can be paused or cancelled yet.
+// existing items after its pipeline changed, sandboxes working out their own categories, and moving a type's items up
+// to its new revision when they already meet it (docs/ntrloc-schema-evolution-plan.md step 2.4). Visibility only;
+// nothing here can be paused or cancelled yet.
 function BackgroundWorkCard() {
   const vm = useBackgroundWorkCardViewModel()
 
@@ -46,10 +51,15 @@ function BackgroundWorkCard() {
         <h3>Background work</h3>
       </operations-card-header>
       <p className="operations-hint">
-        Work the system does on its own, such as recalculating items&apos; categories after a pipeline change, in live or in a sandbox. It
-        carries on whichever node is running, and this list keeps up as it goes.
+        Work the system does on its own, such as recalculating items&apos; categories after a pipeline change, in live or in a sandbox, or
+        moving items and links up to their type&apos;s new revision. It carries on whichever node is running, and this list keeps up as it goes.
       </p>
-      {vm.recalculations.length === 0 && vm.sandboxes.length === 0 ? (
+      {vm.recalculations.length === 0 &&
+      vm.sandboxes.length === 0 &&
+      vm.promotions.length === 0 &&
+      vm.linkPromotions.length === 0 &&
+      vm.cardinalityPromotions.length === 0 &&
+      vm.transitionCountsDue === 0 ? (
         <p className="background-work-empty">Nothing under way.</p>
       ) : (
         <background-work-list>
@@ -76,6 +86,81 @@ function BackgroundWorkCard() {
               </background-work-row>
             )
           })}
+          {vm.promotions.map((pass) => {
+            const done = percent(pass.itemsChecked, pass.itemsLeft)
+            return (
+              <background-work-row key={`promotion:${pass.itemTypeId}`} data-promotion={pass.itemTypeName}>
+                <background-work-title>
+                  Moving items up to revision {pass.toRevision}: <strong>{pass.itemTypeName}</strong>
+                </background-work-title>
+                <background-work-bar role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${done}%` }} />
+                </background-work-bar>
+                <background-work-detail data-testid="background-work-promotion-progress">
+                  {count(pass.itemsChecked, 'item', 'items')} checked, {count(pass.itemsLeft, 'item', 'items')} left
+                  {pass.itemsPromoted > 0 && `; ${count(pass.itemsPromoted, 'item', 'items')} moved up`}
+                </background-work-detail>
+                <background-work-detail>Started {time(pass.startedAt)}</background-work-detail>
+                {pass.stalled && (
+                  <background-work-detail className="background-work-warning">
+                    No progress since {time(pass.progressedAt ?? pass.startedAt)}
+                  </background-work-detail>
+                )}
+              </background-work-row>
+            )
+          })}
+          {vm.cardinalityPromotions.map((pass) => {
+            const done = percent(pass.itemsChecked, pass.itemsLeft)
+            return (
+              <background-work-row key={`cardinality-promotion:${pass.perspectiveId}`} data-cardinality-promotion={pass.perspectiveName}>
+                <background-work-title>
+                  Moving items up to link count revision {pass.toRevision}: <strong>{pass.perspectiveName}</strong>
+                </background-work-title>
+                <background-work-bar role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${done}%` }} />
+                </background-work-bar>
+                <background-work-detail data-testid="background-work-cardinality-promotion-progress">
+                  {count(pass.itemsChecked, 'item', 'items')} checked, {count(pass.itemsLeft, 'item', 'items')} left
+                  {pass.itemsPromoted > 0 && `; ${count(pass.itemsPromoted, 'item', 'items')} moved up`}
+                </background-work-detail>
+                <background-work-detail>Started {time(pass.startedAt)}</background-work-detail>
+                {pass.stalled && (
+                  <background-work-detail className="background-work-warning">
+                    No progress since {time(pass.progressedAt ?? pass.startedAt)}
+                  </background-work-detail>
+                )}
+              </background-work-row>
+            )
+          })}
+          {vm.linkPromotions.map((pass) => {
+            const done = percent(pass.linksChecked, pass.linksLeft)
+            return (
+              <background-work-row key={`link-promotion:${pass.linkTypeId}`} data-link-promotion={pass.linkTypeName}>
+                <background-work-title>
+                  Moving links up to revision {pass.toRevision}: <strong>{pass.linkTypeName}</strong>
+                </background-work-title>
+                <background-work-bar role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${done}%` }} />
+                </background-work-bar>
+                <background-work-detail data-testid="background-work-link-promotion-progress">
+                  {count(pass.linksChecked, 'link', 'links')} checked, {count(pass.linksLeft, 'link', 'links')} left
+                  {pass.linksPromoted > 0 && `; ${count(pass.linksPromoted, 'link', 'links')} moved up`}
+                </background-work-detail>
+                <background-work-detail>Started {time(pass.startedAt)}</background-work-detail>
+                {pass.stalled && (
+                  <background-work-detail className="background-work-warning">
+                    No progress since {time(pass.progressedAt ?? pass.startedAt)}
+                  </background-work-detail>
+                )}
+              </background-work-row>
+            )
+          })}
+          {vm.transitionCountsDue > 0 && (
+            <background-work-row key="transition-counts" data-transition-counts>
+              <background-work-title>Counting today&apos;s transition progress</background-work-title>
+              <background-work-detail>{count(vm.transitionCountsDue, 'count', 'counts')} left</background-work-detail>
+            </background-work-row>
+          )}
           {vm.sandboxes.map((sandbox) => (
             <background-work-row key={sandbox.sandboxId} data-sandbox={sandbox.sandboxName}>
               <background-work-title>

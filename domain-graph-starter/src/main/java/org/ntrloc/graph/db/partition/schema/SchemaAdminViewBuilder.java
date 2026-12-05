@@ -207,7 +207,7 @@ class SchemaAdminViewBuilder {
         links.forEach((name, list) -> result.put(name, list.stream()
                 .map(p -> p.definedIn() == null
                         ? new AdminItemLinkPerspectiveView(p.id(), p.linkId(), p.targets(), p.description(), p.minCardinality(), p.maxCardinality(), definedIn,
-                                p.symmetric())
+                                p.symmetric(), p.minimumOnCreate(), p.maximumGoingForward())
                         : p)
                 .toList()));
         return result;
@@ -271,7 +271,8 @@ class SchemaAdminViewBuilder {
                             itemEntityIds.contains(inv.entityId()) ? "item" : SchemaContentResolver.ENTITY_KIND_TRAIT))
                     .toList();
             return Map.entry(p.name(), new AdminItemLinkPerspectiveView(
-                    p.id(), p.linkId(), targets, p.description(), p.minCardinality(), p.maxCardinality(), definedIn, symmetric));
+                    p.id(), p.linkId(), targets, p.description(), p.minCardinality(), p.maxCardinality(), definedIn, symmetric,
+                    p.minimumOnCreate(), p.maximumGoingForward()));
         }).collect(Collectors.groupingBy(Map.Entry::getKey, LinkedHashMap::new, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 

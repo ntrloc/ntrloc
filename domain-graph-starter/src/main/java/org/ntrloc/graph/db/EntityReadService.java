@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 // Entity Read (docs/ntrloc-architecture-rationalization.md §5): projections, always as someone, so always
@@ -38,14 +39,16 @@ public class EntityReadService {
     private final SchemaService schemaService;
     private final AccessService accessService;
     private final ProjectedUserInfoEnricher userInfoEnricher;
+    private final ItemConformanceReader conformance;
 
     public EntityReadService(RegisterStoreReader registerStore, ProjectionEngine projectionEngine, SchemaService schemaService,
-                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher) {
+                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemConformanceReader conformance) {
         this.registerStore = registerStore;
         this.projectionEngine = projectionEngine;
         this.schemaService = schemaService;
         this.accessService = accessService;
         this.userInfoEnricher = userInfoEnricher;
+        this.conformance = conformance;
     }
 
     // Polymorphic by default: itemTypeName resolves to itself plus every descendant (see
@@ -79,12 +82,27 @@ public class EntityReadService {
         // fetching the item's own (possibly large) properties than to fetch first and discard; see
         // ProjectionEngine.projectOne's own comment on why this lives here, not in a
         // query-level semi-join.
-        if (!grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(spec.itemId(), categories))) {
+        Supplier<Set<UUID>> categoryIds = memoized(() -> registerStore.getCategoryIdsForItem(spec.itemId(), categories));
+        if (!grants.mayReadItem(categoryIds)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + spec.itemTypeName());
         }
+        // Where the item and its links stand against their revisions: single-item projections only (decision 11).
         return userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
                 new RenderOptions(spec.links(), grants, Boolean.TRUE.equals(spec.includePermissions()),
-                        Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories)));
+                        Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories, true)))
+                .map(item -> conformance.annotate(item, grants, categoryIds));
+    }
+
+    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
+        return new Supplier<>() {
+            private T value;
+
+            @Override
+            public T get() {
+                if (value == null) value = supplier.get();
+                return value;
+            }
+        };
     }
 
     @PreAuthorize("#principal != null")

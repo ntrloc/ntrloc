@@ -1,5 +1,6 @@
 package org.ntrloc.graph.mutation;
 
+import org.ntrloc.graph.db.coordinator.ItemCardinality;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
@@ -73,6 +74,7 @@ public class MutationRequestProcessor {
     private final RoleChecks roleChecks;
     private final PipelineCategoryDecisionService pipelineDecisions;
     private final MutationGuide guide;
+    private final ItemCardinality itemCardinality;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -83,7 +85,8 @@ public class MutationRequestProcessor {
                                      StateTransitionMutationAdvisor stateTransitionAdvisor,
                                      RoleChecks roleChecks,
                                      PipelineCategoryDecisionService pipelineDecisions,
-                                     MutationGuide guide) {
+                                     MutationGuide guide,
+                                     ItemCardinality itemCardinality) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -94,6 +97,7 @@ public class MutationRequestProcessor {
         this.roleChecks = roleChecks;
         this.pipelineDecisions = pipelineDecisions;
         this.guide = guide;
+        this.itemCardinality = itemCardinality;
     }
 
     /**
@@ -355,7 +359,9 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
-        Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        Map<UUID, String> paths = new HashMap<>();
+        Map<UUID, Object> properties = propertyValidator.resolveItemUpdatePropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
+                errors, paths);
         // One editor role over one of the item's categories must include the whole edit, values and all
         // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
         if (!principal.isAdmin()) {
@@ -365,12 +371,7 @@ public class MutationRequestProcessor {
                 errors.add(new ValidationError(path + PROPERTIES_PATH_SUFFIX, "Not permitted to make this edit: " + String.join("; ", outcome.reasons())));
             }
         }
-        // The schema can require a property today that didn't exist, or wasn't REQUIRED, when this
-        // item was created -- see PropertyValidator.checkRequiredPropertiesById's comment. Checked against the
-        // item's own *resulting* state (current register row merged with this diff), not just the
-        // diff in isolation, so a mutation that never mentions the property at all still has to
-        // fail if the item would still be missing it afterward.
-        propertyValidator.checkRequiredItemPropertiesOnUpdate(itemTypeId.get(), m.itemId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
+        propertyValidator.checkItemWrite(m.itemId(), properties, paths, path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemUpdateEntry(m.itemId(), properties, Map.of(), Set.of(), Set.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.UPDATE));
         state.edits.put(m.itemId(), new EditInfo(path, itemTypeId.get(), properties, registerStore.getCategoryIdsForItem(m.itemId())));
@@ -437,12 +438,14 @@ public class MutationRequestProcessor {
             return;
         }
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
-        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        Map<UUID, String> paths = new HashMap<>();
+        Map<UUID, Object> properties = propertyValidator.resolveLinkUpdatePropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
+                errors, paths);
         if (!properties.isEmpty() && endpoints.size() == 2) {
             linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
                     endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties), path, "change this link", errors);
         }
-        propertyValidator.checkRequiredLinkPropertiesOnUpdate(linkTypeId.get(), m.linkId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
+        propertyValidator.checkLinkWrite(m.linkId(), properties, paths, path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
@@ -583,24 +586,29 @@ public class MutationRequestProcessor {
 
     private void checkTouchedPerspectives(RequestState state) {
         Map<UUID, NewItemInfo> newItems = state.newItems;
-        // A net-zero delta (e.g. one add and one remove against the same perspective in the same
-        // request) is skipped outright: nothing is actually changing for that pair, so this must
-        // stay silent even if its existing count already violates a bound tightened after the fact
-        // -- same forward-only philosophy as the required-property checks (a schema/data change only
-        // ever blocks a write that moves the needle, never retroactively flags one that doesn't).
+        // A net-zero delta (one add and one remove on the same perspective) changes no count, so isn't judged. An
+        // existing item's count is judged by its own cardinality revision, with the latest maximum as a ratchet
+        // (ItemCardinality, docs/ntrloc-schema-evolution-plan.md step 4.4).
         state.perspectiveDelta.forEach((key, change) -> {
             // An item deleted in this request has no links left to count.
             if (change == 0 || state.deletedItems.contains(key.itemId())) return;
             PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
             NewItemInfo newItem = newItems.get(key.itemId());
-            int existing = newItem != null ? 0 : registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
-            String path = newItem != null ? newItem.path() + ".links." + perspective.name() : state.lastLinkMutationPath.get(key);
-            ValidationError belowMinimum = reportCardinalityViolation(perspective, existing + change, path, state.errors);
-            if (belowMinimum != null && newItem == null) {
-                registerStore.findItemTypeId(key.itemId()).ifPresent(typeId -> state.shortfalls.add(new Shortfall(key.itemId(), typeId,
-                        registerStore.getCategoryIdsForItem(key.itemId()), key.perspectiveId(), existing + change,
-                        perspective.view().minCardinality(), belowMinimum)));
+            if (newItem != null) {
+                reportCardinalityViolation(perspective, change, newItem.path() + ".links." + perspective.name(), state.errors);
+                return;
             }
+            int existing = registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
+            int count = existing + change;
+            String path = state.lastLinkMutationPath.get(key);
+            itemCardinality.judgeChange(key.itemId(), key.perspectiveId(), existing, count).ifPresent(refusal -> {
+                ValidationError error = cardinalityError(perspective.name(), refusal.belowMinimum(), refusal.limit(), count, path);
+                state.errors.add(error);
+                if (refusal.belowMinimum()) {
+                    registerStore.findItemTypeId(key.itemId()).ifPresent(typeId -> state.shortfalls.add(new Shortfall(key.itemId(), typeId,
+                            registerStore.getCategoryIdsForItem(key.itemId()), key.perspectiveId(), count, refusal.limit(), error)));
+                }
+            });
         });
     }
 
@@ -617,22 +625,19 @@ public class MutationRequestProcessor {
         });
     }
 
-    // minCardinality is NOT NULL at the schema level (0 means "no minimum"), but maxCardinality is
-    // genuinely nullable (no maximum at all).
-    // Returns the error for falling below the minimum, if that's what it found.
-    @org.springframework.lang.Nullable
-    private ValidationError reportCardinalityViolation(PerspectiveLookup perspective, int finalCount, String path, List<ValidationError> errors) {
-        ValidationError belowMinimum = null;
+    // A new item's count, judged by the perspective's latest limits (its current definition): creates target the latest.
+    private void reportCardinalityViolation(PerspectiveLookup perspective, int finalCount, String path, List<ValidationError> errors) {
         if (finalCount < perspective.view().minCardinality()) {
-            belowMinimum = new ValidationError(path, "Perspective '" + perspective.name() + "' requires a minimum of "
-                    + perspective.view().minCardinality() + " link(s), but found " + finalCount);
-            errors.add(belowMinimum);
+            errors.add(cardinalityError(perspective.name(), true, perspective.view().minCardinality(), finalCount, path));
         }
         if (perspective.view().maxCardinality() != null && finalCount > perspective.view().maxCardinality()) {
-            errors.add(new ValidationError(path, "Perspective '" + perspective.name() + "' allows a maximum of "
-                    + perspective.view().maxCardinality() + " link(s), but found " + finalCount));
+            errors.add(cardinalityError(perspective.name(), false, perspective.view().maxCardinality(), finalCount, path));
         }
-        return belowMinimum;
+    }
+
+    private static ValidationError cardinalityError(String perspectiveName, boolean belowMinimum, int limit, int count, String path) {
+        return new ValidationError(path, "Perspective '" + perspectiveName + (belowMinimum ? "' requires a minimum of " : "' allows a maximum of ")
+                + limit + " link(s), but found " + count);
     }
 
     // A perspective's name lives only as its own key in AdminItemDefinitionView.links() (a

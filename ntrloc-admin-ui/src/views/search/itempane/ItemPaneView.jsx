@@ -219,6 +219,8 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
       {deletion.blocked && !editing && <p className="item-pane-delete-blocked">Can&apos;t be deleted: {deletion.blocked}.</p>}
 
+      <ItemPaneConformance conformance={item.conformance} />
+
       {needs.length > 0 && (
         <div className="item-pane-save-warnings">
           {needs.map((r) => (
@@ -273,6 +275,7 @@ function ItemPaneLinks({ linkEntries }) {
           {links.map((link) => (
             <div key={link.linkId} className="item-pane-link-target">
               <div className="item-pane-link-target-label">{link.item.displayLabel}</div>
+              <ItemPaneLinkConformance conformance={link.conformance} />
               {flattenProperties(link.item.properties).map(([path, value]) => (
                 <div key={path} className="item-pane-property">
                   <span className="item-pane-property-name">{path}</span>
@@ -305,6 +308,57 @@ function isPreviewableMimeType(mimeType) {
 
 function ItemPanePreview({ url }) {
   return <img className="item-pane-preview-image" src={url} alt="" />
+}
+
+// Shown only for an item behind its type's latest revision, or behind on how many links it has
+// (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6): what it lacks for the latest. An edit that fills those gaps
+// moves it up. No gaps listed: it already meets the latest and is moved up shortly, or what it lacks is in properties
+// this reader can't see.
+function ItemPaneConformance({ conformance }) {
+  if (!conformance) return null
+  const structureBehind = conformance.revision < conformance.latest
+  const perspectives = conformance.perspectives ?? []
+  if (!structureBehind && perspectives.length === 0) return null
+  return (
+    <div className="item-pane-conformance" data-testid="item-pane-conformance">
+      {structureBehind && (
+        <>
+          <div>
+            At revision {conformance.revision} of its type; the latest is {conformance.latest}.
+          </div>
+          <ConformanceGaps gaps={conformance.gaps} />
+        </>
+      )}
+      {perspectives.map((p) => (
+        <div key={p.perspective} data-perspective={p.perspective}>
+          Its {p.perspective} links are at revision {p.revision} of {p.latest}
+          {p.message ? `: ${p.message}.` : '.'}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ConformanceGaps({ gaps }) {
+  if (gaps.length === 0) return null
+  return (
+    <ul>
+      {gaps.map((gap) => (
+        <li key={`${gap.property}|${gap.message}`}>{gap.message}</li>
+      ))}
+    </ul>
+  )
+}
+
+// A link behind its link type's latest revision (step 4.6) says so under its target, with what it lacks.
+function ItemPaneLinkConformance({ conformance }) {
+  if (!conformance) return null
+  return (
+    <div className="item-pane-link-conformance" data-testid="item-pane-link-conformance">
+      This link is at revision {conformance.revision} of its type; the latest is {conformance.latest}.
+      <ConformanceGaps gaps={conformance.gaps} />
+    </div>
+  )
 }
 
 function ItemPaneStates({ stateEntries }) {

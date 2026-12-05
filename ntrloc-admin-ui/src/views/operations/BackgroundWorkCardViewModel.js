@@ -32,7 +32,10 @@ export function useBackgroundWorkCardViewModel() {
     }
   }, [])
 
-  const underWay = (work?.recalculations ?? []).length + (work?.sandboxes ?? []).length > 0
+  const underWay =
+    (work?.recalculations ?? []).length + (work?.sandboxes ?? []).length + (work?.promotions ?? []).length + (work?.linkPromotions ?? []).length +
+      (work?.cardinalityPromotions ?? []).length >
+    0
   useEffect(() => {
     if (!underWay) return undefined
     const timer = setInterval(() => setNow(Date.now()), 15_000)
@@ -46,5 +49,18 @@ export function useBackgroundWorkCardViewModel() {
     itemsLeft: sandbox.types.reduce((sum, t) => sum + t.itemsLeft, 0) + sandbox.itemsQueued,
     stalled: stalled(sandbox),
   }))
-  return { status, recalculations, sandboxes, failures: work?.failures ?? [] }
+  const promotions = (work?.promotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const linkPromotions = (work?.linkPromotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const cardinalityPromotions = (work?.cardinalityPromotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const transitionCountsDue = work?.transitionCountsDue ?? 0
+  return {
+    status,
+    recalculations,
+    sandboxes,
+    promotions,
+    linkPromotions,
+    cardinalityPromotions,
+    transitionCountsDue,
+    failures: work?.failures ?? [],
+  }
 }

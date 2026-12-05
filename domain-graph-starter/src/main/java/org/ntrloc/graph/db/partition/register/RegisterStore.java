@@ -16,6 +16,7 @@ import org.ntrloc.graph.db.partition.register.RegisterRows.Audit;
 import org.ntrloc.graph.db.partition.register.RegisterRows.Counts;
 import org.ntrloc.graph.db.partition.register.RegisterRows.ItemRow;
 import org.ntrloc.graph.db.partition.register.RegisterRows.LinkRow;
+import org.ntrloc.graph.db.partition.register.RegisterRows.LinkStanding;
 import org.ntrloc.graph.db.partition.register.RegisterRows.ValueCount;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeListener;
@@ -147,6 +148,53 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     @Override
+    public Map<UUID, Map<UUID, Object>> committedValues(UUID itemTypeId, java.util.Collection<UUID> itemIds) {
+        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        if (itemIds.isEmpty()) return values;
+        UUID[] ids = itemIds.toArray(UUID[]::new);
+        jdbcClient.sql("""
+                SELECT ri.item_id, rt.properties::text AS properties FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
+                """.formatted(tableNameFor(itemTypeId)))
+                .param("ids", ids)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject(COL_ITEM_ID, UUID.class),
+                        new HashMap<>(toUuidKeyedMap(parseJson(rs.getString(COL_PROPERTIES), "properties")))));
+        jdbcClient.sql("""
+                SELECT ri.item_id, bp.property_id, bp.binary_id FROM register_binary_property bp
+                JOIN register_item ri ON ri.id = bp.register_item_id WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
+                """)
+                .param("ids", ids)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.computeIfAbsent(rs.getObject(COL_ITEM_ID, UUID.class),
+                        _ -> new HashMap<>()).put(rs.getObject("property_id", UUID.class), rs.getObject("binary_id", UUID.class).toString()));
+        return values;
+    }
+
+    @Override
+    public Map<UUID, Map<UUID, Object>> committedLinkValues(UUID linkTypeId, java.util.Collection<UUID> linkIds) {
+        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        if (linkIds.isEmpty()) return values;
+        jdbcClient.sql("""
+                SELECT rl.link_id, rt.properties::text AS properties FROM register_link rl JOIN %s rt ON rt.register_link_id = rl.id
+                WHERE rl.link_id = ANY(:ids) AND rl.state = 'COMMITTED'
+                """.formatted(linkTableNameFor(linkTypeId)))
+                .param("ids", linkIds.toArray(UUID[]::new))
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject("link_id", UUID.class),
+                        new HashMap<>(toUuidKeyedMap(parseJson(rs.getString(COL_PROPERTIES), "properties")))));
+        return values;
+    }
+
+    @Override
+    public Map<UUID, UUID> binaryPropertyValues(UUID itemId) {
+        return jdbcClient.sql("""
+                SELECT bp.property_id, bp.binary_id FROM register_binary_property bp
+                JOIN register_item ri ON ri.id = bp.register_item_id
+                WHERE ri.item_id = :itemId AND ri.state = 'COMMITTED'
+                """).param(PARAM_ITEM_ID, itemId)
+                .query((rs, _) -> Map.entry(rs.getObject("property_id", UUID.class), rs.getObject("binary_id", UUID.class)))
+                .list().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    @Override
     public Set<UUID> getCategoryIdsForItem(UUID itemId, CategorySource categories) {
         if (!(categories instanceof CategorySource.Sandbox sandbox) || findItemTypeId(itemId).filter(sandbox::holds).isEmpty()) {
             return getCategoryIdsForItem(itemId);
@@ -210,7 +258,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     private record LinkHeader(UUID sourceRegisterItemId, UUID perspectiveId, UUID registerLinkId, UUID linkId, UUID linkTypeId, Audit linkAudit,
-                              UUID targetRegisterItemId, UUID targetItemId, UUID targetItemTypeId, Audit targetAudit) {}
+                              UUID targetRegisterItemId, UUID targetItemId, UUID targetItemTypeId, Audit targetAudit,
+                              @Nullable LinkStanding standing) {}
 
     private record PropertiesAndStates(Map<UUID, Object> properties, Map<UUID, UUID> currentStateIds) {}
 
@@ -225,6 +274,12 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
             perspectiveFilter = "AND rilp_mine.perspective_id IN (:perspectiveIds)";
             params.put("perspectiveIds", selection.perspectiveIds());
         }
+        // Each link's standing, when asked, from the link conformance register and its link type's latest revision.
+        String standingColumns = selection.standings() ? """
+                       , rlc.revision AS link_revision,
+                       (SELECT MAX(sr.revision) FROM schema_structural_revision sr WHERE sr.link_type_id = rl.link_definition_id) AS link_latest
+                """ : "";
+        String standingJoin = selection.standings() ? "LEFT JOIN register_link_conformance rlc ON rlc.link_id = rl.link_id" : "";
         // Every row involved is COMMITTED -- the source, the link and the target -- stated for each
         // rather than left to hold through how commits repoint perspective rows.
         List<LinkHeader> headers = jdbcClient.sql("""
@@ -235,16 +290,18 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                        ri_other.id AS target_register_item_id, ri_other.item_id AS target_item_id, ri_other.item_type_id AS target_item_type_id,
                        ri_other.created_date AS target_created_date, ri_other.created_by AS target_created_by,
                        ri_other.updated_date AS target_updated_date, ri_other.updated_by AS target_updated_by
+                       %s
                 FROM register_item ri_mine
                 JOIN register_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
                 JOIN register_link                  rl         ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
                 JOIN register_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
                 JOIN register_item                  ri_other   ON ri_other.id = rilp_other.register_item_id AND ri_other.state = 'COMMITTED'
+                %s
                 WHERE ri_mine.id IN (:sourceIds)
                   AND ri_mine.state = 'COMMITTED'
                   %s
                   %s
-                """.formatted(perspectiveFilter, visibility.sql()))
+                """.formatted(standingColumns, standingJoin, perspectiveFilter, visibility.sql()))
                 .params(params)
                 .query((rs, _) -> new LinkHeader(
                         rs.getObject("source_register_item_id", UUID.class), rs.getObject("perspective_id", UUID.class),
@@ -254,7 +311,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                         rs.getObject("target_register_item_id", UUID.class), rs.getObject("target_item_id", UUID.class),
                         rs.getObject("target_item_type_id", UUID.class),
                         new Audit(rs.getObject("target_created_date", OffsetDateTime.class), rs.getObject("target_created_by", UUID.class),
-                                rs.getObject("target_updated_date", OffsetDateTime.class), rs.getObject("target_updated_by", UUID.class))))
+                                rs.getObject("target_updated_date", OffsetDateTime.class), rs.getObject("target_updated_by", UUID.class)),
+                        selection.standings() ? standing(rs.getObject("link_revision", Integer.class), rs.getObject("link_latest", Integer.class)) : null))
                 .list();
         if (headers.isEmpty()) return Map.of();
 
@@ -284,9 +342,14 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
             result.computeIfAbsent(h.sourceRegisterItemId(), k -> new LinkedHashMap<>())
                     .computeIfAbsent(h.perspectiveId(), k -> new ArrayList<>())
                     .add(new LinkRow(h.linkId(), h.registerLinkId(), h.linkTypeId(), h.perspectiveId(),
-                            linkProperties.getOrDefault(h.registerLinkId(), Map.of()), h.linkAudit(), targetRow));
+                            linkProperties.getOrDefault(h.registerLinkId(), Map.of()), h.linkAudit(), targetRow, h.standing()));
         }
         return result;
+    }
+
+    @Nullable
+    private static LinkStanding standing(@Nullable Integer revision, @Nullable Integer latest) {
+        return revision == null || latest == null ? null : new LinkStanding(revision, latest);
     }
 
     // Each target's properties and states, one query per target item type (each its own table).
@@ -749,8 +812,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         stateChanges.forEach((stateMachineId, stateId) -> mergedStates.put(stateMachineId.toString(), Map.of(STATE_CURRENT_STATE_ID, stateId.toString())));
         stateMachinesEnded.forEach(stateMachineId -> mergedStates.remove(stateMachineId.toString()));
 
-        UUID registerItemId = insertItemRow(itemId, itemTypeId, mergedProperties, mergedStates, staging.transactionId(),
-                RowAudit.updated(current.createdDate(), current.createdBy(), staging));
+        UUID registerItemId = insertItemRow(itemId, itemTypeId, mergedProperties, mergedStates, staging.transactionId(), RowAudit.updated(current.createdDate(), current.createdBy(), staging));
 
         // Binary properties live in their own table (register_binary_property), never in the jsonb
         // properties blob above -- same "fully re-materialize per version" shape as mergedProperties,
@@ -816,8 +878,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     // The audit columns describe the item, not this row version (see RowAudit). The nullable pair
     // needs explicit ::timestamptz/::uuid casts, or the driver can't type a bound null.
-    private UUID insertItemRow(UUID itemId, UUID itemTypeId, Map<String, Object> properties, Map<String, Object> states, UUID transactionId,
-                                RowAudit audit) {
+    private UUID insertItemRow(UUID itemId, UUID itemTypeId, Map<String, Object> properties, Map<String, Object> states,
+                                UUID transactionId, RowAudit audit) {
         UUID registerItemId = jdbcClient.sql("""
                 INSERT INTO register_item (item_id, item_type_id, state, transaction_id, created_date, created_by, updated_date, updated_by)
                 VALUES (:itemId, :itemTypeId, 'UNCOMMITTED', :transactionId, :createdDate, :createdBy, :updatedDate::timestamptz, :updatedBy::uuid)
@@ -849,6 +911,47 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 SELECT item_id FROM register_item WHERE item_type_id = :itemTypeId AND state = 'COMMITTED' ORDER BY item_id LIMIT :limit
                 """)
                 .param("itemTypeId", itemTypeId).param("limit", limit).query(UUID.class).list();
+    }
+
+    @Override
+    public long countItemsHolding(UUID itemTypeId, UUID propertyId, boolean binary) {
+        String sql = binary ? """
+                SELECT count(DISTINCT rbp.register_item_id) FROM register_binary_property rbp
+                JOIN register_item ri ON ri.id = rbp.register_item_id
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND rbp.property_id = :propertyId
+                """ : """
+                SELECT count(*) FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:propertyId AS text))
+                """.formatted(tableNameFor(itemTypeId));
+        return jdbcClient.sql(sql).param("itemTypeId", itemTypeId).param("propertyId", binary ? propertyId : propertyId.toString())
+                .query(Long.class).single();
+    }
+
+    @Override
+    public long countLinksHolding(UUID linkTypeId, UUID propertyId) {
+        return jdbcClient.sql("""
+                SELECT count(*) FROM register_link rl JOIN %s rt ON rt.register_link_id = rl.id
+                WHERE rl.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:propertyId AS text))
+                """.formatted(linkTableNameFor(linkTypeId))).param("propertyId", propertyId.toString()).query(Long.class).single();
+    }
+
+    @Override
+    public long countLinksOfType(UUID linkTypeId) {
+        return jdbcClient.sql("SELECT count(*) FROM register_link WHERE link_definition_id = :linkTypeId AND state = 'COMMITTED'")
+                .param("linkTypeId", linkTypeId).query(Long.class).single();
+    }
+
+    @Override
+    public long countItemsByLinkCount(UUID itemTypeId, UUID perspectiveId, boolean above, int limit) {
+        return jdbcClient.sql("""
+                SELECT count(*) FROM register_item ri
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND (
+                    SELECT count(*) FROM register_item_link_perspective rilp JOIN register_link rl ON rl.id = rilp.register_link_id
+                    WHERE rilp.register_item_id = ri.id AND rl.state = 'COMMITTED' AND rilp.perspective_id = :perspectiveId
+                ) %s :limit
+                """.formatted(above ? ">" : "<"))
+                .param("itemTypeId", itemTypeId).param(PARAM_PERSPECTIVE_ID, perspectiveId).param("limit", limit)
+                .query(Long.class).single();
     }
 
     @Override
@@ -1077,6 +1180,24 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param(PARAM_PERSPECTIVE_ID, perspectiveId)
                 .query(Integer.class)
                 .single();
+    }
+
+    @Override
+    public Map<UUID, Integer> countLinksForPerspective(Collection<UUID> itemIds, UUID perspectiveId) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (itemIds.isEmpty()) return counts;
+        jdbcClient.sql("""
+                SELECT ri.item_id, count(*) AS links FROM register_item_link_perspective rilp
+                JOIN register_link rl ON rl.id = rilp.register_link_id
+                JOIN register_item ri ON ri.id = rilp.register_item_id
+                WHERE ri.item_id = ANY(:itemIds) AND ri.state = 'COMMITTED'
+                  AND rl.state = 'COMMITTED' AND rilp.perspective_id = :perspectiveId
+                GROUP BY ri.item_id
+                """)
+                .param("itemIds", itemIds.toArray(UUID[]::new))
+                .param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getObject("item_id", UUID.class), rs.getInt("links")));
+        return counts;
     }
 
     // A link's two current endpoints, by (perspectiveId, itemId) -- what a LinkDeleteMutation needs

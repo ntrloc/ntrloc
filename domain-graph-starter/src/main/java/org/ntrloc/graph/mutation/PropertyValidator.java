@@ -1,8 +1,5 @@
 package org.ntrloc.graph.mutation;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -10,9 +7,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.ntrloc.graph.db.coordinator.ItemRevisions;
+import org.ntrloc.graph.db.coordinator.LinkRevisions;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
-import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
+import org.ntrloc.graph.db.partition.schema.PropertyValues;
+import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Kind;
+import org.ntrloc.graph.db.partition.schema.StructuralRevisions.Judgement;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -28,19 +29,21 @@ import org.springframework.stereotype.Component;
 @Component
 class PropertyValidator {
 
-    private static final String PROPERTY_QUOTE_PREFIX = "Property '";
+    private static final String QUOTE = "'";
 
     private final SchemaService schemaService;
-    private final RegisterStoreReader registerStore;
     private final BinaryStore binaryStore;
     private final ControlledListService controlledListService;
+    private final ItemRevisions itemRevisions;
+    private final LinkRevisions linkRevisions;
 
-    PropertyValidator(SchemaService schemaService, RegisterStoreReader registerStore,
-                      BinaryStore binaryStore, ControlledListService controlledListService) {
+    PropertyValidator(SchemaService schemaService, BinaryStore binaryStore, ControlledListService controlledListService, ItemRevisions itemRevisions,
+                      LinkRevisions linkRevisions) {
         this.schemaService = schemaService;
-        this.registerStore = registerStore;
         this.binaryStore = binaryStore;
         this.controlledListService = controlledListService;
+        this.itemRevisions = itemRevisions;
+        this.linkRevisions = linkRevisions;
     }
 
     private PropertyScope itemScope(UUID itemTypeId) {
@@ -52,7 +55,14 @@ class PropertyValidator {
     }
 
     Map<UUID, Object> resolveItemPropertyIds(UUID itemTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        return resolvePropertyIds(propertiesByName, itemScope(itemTypeId), path, errors);
+        return resolvePropertyIds(propertiesByName, itemScope(itemTypeId), path, errors, true, new HashMap<>());
+    }
+
+    // An existing item's values are judged by its structural revision, not by the schema as it is now
+    // (checkItemWrite), so this only resolves names (which carry across revisions) to ids, noting each one's path.
+    Map<UUID, Object> resolveItemUpdatePropertyIds(UUID itemTypeId, Map<String, Object> propertiesByName, String path,
+                                                   List<ValidationError> errors, Map<UUID, String> paths) {
+        return resolvePropertyIds(propertiesByName, itemScope(itemTypeId), path, errors, false, paths);
     }
 
     private PropertyScope linkScope(UUID linkTypeId) {
@@ -64,19 +74,18 @@ class PropertyValidator {
     }
 
     Map<UUID, Object> resolveLinkPropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
-        return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors);
+        return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors, true, new HashMap<>());
     }
 
-    // Link counterparts to checkRequiredItemProperties/checkRequiredItemPropertiesOnUpdate -- same
-    // checks, scoped via linkScope instead of itemScope, and checkRequiredLinkPropertiesOnUpdate merges onto the link's own current register row
-    // (resolveMergedLinkPropertiesById) rather than an item's.
+    // Link counterpart to checkRequiredItemProperties, scoped via linkScope.
     void checkRequiredLinkProperties(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         checkRequiredProperties(linkScope(linkTypeId), propertiesByName, path, errors);
     }
 
-    void checkRequiredLinkPropertiesOnUpdate(UUID linkTypeId, UUID linkId, Map<UUID, Object> propertiesDiff, String path, List<ValidationError> errors) {
-        Map<UUID, Object> merged = registerStore.resolveMergedLinkPropertiesById(linkId, linkTypeId, propertiesDiff);
-        checkRequiredPropertiesById(linkScope(linkTypeId), merged, path, errors);
+    // As resolveItemUpdatePropertyIds: an existing link's values are judged by its own revision (checkLinkWrite).
+    Map<UUID, Object> resolveLinkUpdatePropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path,
+                                                   List<ValidationError> errors, Map<UUID, String> paths) {
+        return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors, false, paths);
     }
 
     // Create only, never called for an update -- an update's own payload is a partial diff (a key
@@ -100,9 +109,14 @@ class PropertyValidator {
     private void checkRequiredProperties(PropertyScope scope, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         Map<String, Object> values = propertiesByName == null ? Map.of() : propertiesByName;
         for (AdminPropertyDefinitionView property : scope.properties().values()) {
-            if (property.usage() != PropertyUsage.REQUIRED) continue;
-            if (!values.containsKey(property.name())) {
-                errors.add(new ValidationError(path + "." + property.name(), PROPERTY_QUOTE_PREFIX + property.name() + "' is required"));
+            if (property.usage() == PropertyUsage.DEPRECATED && values.get(property.name()) != null) {
+                errors.add(new ValidationError(path + "." + property.name(), QUOTE + property.name() + "' is deprecated and can't be set"));
+            }
+            if (!property.usage().requiredOnCreate()) continue;
+            // An explicit null on a REQUIRED property is refused as it's resolved (resolvePropertyIds).
+            boolean missing = property.usage() == PropertyUsage.REQUIRED ? !values.containsKey(property.name()) : values.get(property.name()) == null;
+            if (missing) {
+                errors.add(new ValidationError(path + "." + property.name(), QUOTE + property.name() + "' is required"));
             }
         }
         for (AdminPropertyGroupView group : scope.groups().values()) {
@@ -116,52 +130,46 @@ class PropertyValidator {
         }
     }
 
-    // The schema can change after an item already exists -- a property that was OPTIONAL (or didn't
-    // exist at all) when an item was created can become REQUIRED later, without that item being
-    // retroactively touched or invalidated (same philosophy as isAbstractItemType's own one-way
-    // check: a schema change only ever blocks new writes, never rewrites or deletes existing data).
-    // But the next write to *this* item has to leave it satisfying the schema as it stands today, so
-    // this checks the item's own *resulting* state -- registerStore's own current
-    // register row merged with this update's diff (resolveMergedPropertiesById, the same merge
-    // PipelineCategoryDecisionService.enrichUpdate uses to evaluate pipeline predicates against an
-    // about-to-be-committed item) -- not just the diff in isolation the way
-    // checkRequiredItemProperties checks a create payload. A property this update's own diff never
-    // mentions at all still has to end up with a real value, which is exactly what merging onto the
-    // current row (rather than just checking the diff) catches.
-    void checkRequiredItemPropertiesOnUpdate(UUID itemTypeId, UUID itemId, Map<UUID, Object> propertiesDiff, String path, List<ValidationError> errors) {
-        Map<UUID, Object> merged = registerStore.resolveMergedPropertiesById(itemId, itemTypeId, propertiesDiff);
-        checkRequiredPropertiesById(itemScope(itemTypeId), merged, path, errors);
+    // An existing item's write is judged by its structural revision (docs/ntrloc-schema-evolution-plan.md decision
+    // 12): its values with the diff applied must fully conform to its own revision or a later one; the coordinator
+    // records the move. Refused otherwise, with every problem against its own revision.
+    void checkItemWrite(UUID itemId, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
+        report(itemRevisions.judgeWrite(itemId, propertiesDiff), propertiesDiff, paths, path, errors);
     }
 
-    // Property ids are globally unique regardless of which group (if any) they're nested under --
-    // see resolveGroupValue's own "flat storage" comment -- so unlike checkRequiredProperties (which
-    // has to narrow to each group's own name-scoped sub-map as it recurses), this only ever needs to
-    // narrow the *schema* walk; valuesById itself stays the one flat map throughout.
-    private void checkRequiredPropertiesById(PropertyScope scope, Map<UUID, Object> valuesById, String path, List<ValidationError> errors) {
-        for (AdminPropertyDefinitionView property : scope.properties().values()) {
-            if (property.usage() != PropertyUsage.REQUIRED) continue;
-            if (valuesById.get(property.id()) == null) {
-                errors.add(new ValidationError(path + "." + property.name(), PROPERTY_QUOTE_PREFIX + property.name() + "' must be set"));
-            }
-        }
-        for (AdminPropertyGroupView group : scope.groups().values()) {
-            checkRequiredPropertiesById(PropertyScope.of(group.properties(), group.groups()), valuesById, path + "." + group.name(), errors);
-        }
+    // The same for an existing link, by its own revision (decisions 22, 24): never by the revisions of its ends.
+    void checkLinkWrite(UUID linkId, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
+        report(linkRevisions.judgeWrite(linkId, propertiesDiff), propertiesDiff, paths, path, errors);
     }
 
-    private Map<UUID, Object> resolvePropertyIds(Map<String, Object> propertiesByName, PropertyScope scope, String path, List<ValidationError> errors) {
+    private static void report(Judgement judgement, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
+        judgement.problems().forEach(p -> errors.add(new ValidationError(
+                paths.getOrDefault(p.propertyId(), path) + (p.index() == null ? "" : "[" + p.index() + "]"),
+                p.kind() == Kind.MISSING && propertiesDiff.containsKey(p.propertyId()) ? p.message() + " and can't be set to null" : p.message())));
+    }
+
+
+    // checkValues false: names only, plus a binary id's existence (its own revision judges the rest).
+    private Map<UUID, Object> resolvePropertyIds(Map<String, Object> propertiesByName, PropertyScope scope, String path, List<ValidationError> errors,
+                                                 boolean checkValues, Map<UUID, String> paths) {
         Map<UUID, Object> byId = new HashMap<>();
         if (propertiesByName == null) return byId;
         propertiesByName.forEach((name, value) -> {
             String childPath = path + "." + name;
             AdminPropertyGroupView group = scope.groups().get(name);
             if (group != null) {
-                resolveGroupValue(childPath, group, value, byId, errors);
+                resolveGroupValue(childPath, group, value, byId, errors, checkValues, paths);
                 return;
             }
             AdminPropertyDefinitionView property = scope.properties().get(name);
             if (property == null) {
                 errors.add(new ValidationError(childPath, "Unknown property: " + name));
+                return;
+            }
+            paths.put(property.id(), childPath);
+            if (!checkValues) {
+                if (value != null && property.type() == PropertyType.BINARY) validateBinaryValue(childPath, property, value, errors);
+                byId.put(property.id(), value);
                 return;
             }
             // null is the update-diff "clear this property" sentinel -- never type-checked, but a
@@ -171,7 +179,7 @@ class PropertyValidator {
             // checkRequiredProperties' own comment on why that method only ever covers absence).
             if (value == null) {
                 if (property.usage() == PropertyUsage.REQUIRED) {
-                    errors.add(new ValidationError(childPath, PROPERTY_QUOTE_PREFIX + property.name() + "' is required and cannot be set to null"));
+                    errors.add(new ValidationError(childPath, QUOTE + property.name() + "' is required and can't be set to null"));
                     return;
                 }
                 byId.put(property.id(), null);
@@ -192,13 +200,13 @@ class PropertyValidator {
     // way to write to the group itself, so null (which would mean "clear everything under it") is a
     // validation error; clear the leaves you mean to clear.
     private void resolveGroupValue(String path, AdminPropertyGroupView group, Object value,
-                                   Map<UUID, Object> byId, List<ValidationError> errors) {
+                                   Map<UUID, Object> byId, List<ValidationError> errors, boolean checkValues, Map<UUID, String> paths) {
         if (value == null) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + group.name() + "' is a property group and cannot be set to null; clear its properties individually"));
+            errors.add(new ValidationError(path, QUOTE + group.name() + "' is a property group and cannot be set to null; clear its properties individually"));
             return;
         }
         if (!(value instanceof Map<?, ?> rawMap)) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + group.name() + "' is a property group and expects an object value but got: " + describeValue(value)));
+            errors.add(new ValidationError(path, QUOTE + group.name() + "' is a property group and expects an object value but got: " + describeValue(value)));
             return;
         }
         // JSON object keys are always strings -- Jackson never produces anything else when binding
@@ -206,7 +214,7 @@ class PropertyValidator {
         // ItemCreateMutation/ItemUpdateMutation properties maps already rely on.
         @SuppressWarnings("unchecked")
         Map<String, Object> nested = (Map<String, Object>) rawMap;
-        byId.putAll(resolvePropertyIds(nested, PropertyScope.of(group.properties(), group.groups()), path, errors));
+        byId.putAll(resolvePropertyIds(nested, PropertyScope.of(group.properties(), group.groups()), path, errors, checkValues, paths));
     }
 
     private void validatePropertyValue(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
@@ -219,14 +227,14 @@ class PropertyValidator {
             return;
         }
         if (!(value instanceof List<?> list)) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + property.name() + "' expects a list of values"));
+            errors.add(new ValidationError(path, QUOTE + property.name() + "' expects a list of values"));
             return;
         }
         if (property.cardinality() == PropertyCardinality.SET) {
             Set<Object> seen = new HashSet<>();
             for (Object element : list) {
                 if (!seen.add(element)) {
-                    errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + property.name() + "' contains a duplicate value: " + element));
+                    errors.add(new ValidationError(path, QUOTE + property.name() + "' contains a duplicate value: " + element));
                 }
             }
         }
@@ -240,64 +248,33 @@ class PropertyValidator {
     // not type-checking a value the way validateScalar does for every other property type.
     private void validateBinaryValue(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
         if (!(value instanceof String s)) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + property.name() + "' expects a binary id but got: " + describeValue(value)));
+            errors.add(new ValidationError(path, QUOTE + property.name() + "' expects a binary id but got: " + describeValue(value)));
             return;
         }
         UUID binaryId;
         try {
             binaryId = UUID.fromString(s);
         } catch (IllegalArgumentException _) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + property.name() + "' is not a valid binary id: " + s));
+            errors.add(new ValidationError(path, QUOTE + property.name() + "' is not a valid binary id: " + s));
             return;
         }
         if (binaryStore.getBinaryProperty(binaryId).isEmpty()) {
-            errors.add(new ValidationError(path, PROPERTY_QUOTE_PREFIX + property.name() + "' references a binary that does not exist: " + s));
+            errors.add(new ValidationError(path, QUOTE + property.name() + "' references a binary that does not exist: " + s));
         }
     }
 
     private void validateScalar(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
-        boolean valid = switch (property.type()) {
-            case STRING -> value instanceof String;
-            case INTEGER -> value instanceof Integer || value instanceof Long;
-            case DECIMAL -> value instanceof Double || value instanceof Integer || value instanceof Long;
-            case BOOLEAN -> value instanceof Boolean;
-            case DATE -> value instanceof String s && isValidDate(s);
-            case DATETIME -> value instanceof String s && isValidDateTime(s);
-            case BINARY -> false; // handled by the caller before reaching here
-        };
+        boolean valid = property.type() != PropertyType.BINARY && PropertyValues.matches(property.type(), value);
         if (!valid) {
             errors.add(new ValidationError(path,
-                    PROPERTY_QUOTE_PREFIX + property.name() + "' expects a " + property.type() + " value but got: " + describeValue(value)));
+                    QUOTE + property.name() + "' expects a " + property.type() + " value but got: " + describeValue(value)));
             return;
         }
         // Applies identically whether this call is validating a SINGLE property's own value or one
         // element of a LIST/SET property's value list -- both route through this one method.
         if (property.controlledListId() != null && !controlledListService.containsValue(property.controlledListId(), property.type(), value)) {
             errors.add(new ValidationError(path,
-                    PROPERTY_QUOTE_PREFIX + property.name() + "' value is not in its controlled list: " + describeValue(value)));
-        }
-    }
-
-    private boolean isValidDate(String s) {
-        try {
-            LocalDate.parse(s);
-            return true;
-        } catch (Exception _) {
-            return false;
-        }
-    }
-
-    private boolean isValidDateTime(String s) {
-        try {
-            OffsetDateTime.parse(s);
-            return true;
-        } catch (Exception _) {
-            try {
-                Instant.parse(s);
-                return true;
-            } catch (Exception _) {
-                return false;
-            }
+                    QUOTE + property.name() + "' value is not in its controlled list: " + describeValue(value)));
         }
     }
 

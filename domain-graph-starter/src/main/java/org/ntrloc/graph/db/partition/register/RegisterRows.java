@@ -40,9 +40,19 @@ public record RegisterRows(List<ItemRow> items, @Nullable Counts counts,
                           Map<UUID, Object> properties, Map<UUID, UUID> currentStateIds, Audit audit,
                           Set<UUID> categoryIds, Map<UUID, UUID> binaryIdsByProperty, Map<UUID, List<LinkRow>> linksByPerspective) {}
 
-    /** One committed link, as seen from its source item. */
+    /**
+     * One committed link, as seen from its source item. standing: where it stands against its link type's revisions,
+     * when the selection asked (LinkSelection.standings); null otherwise.
+     */
     public record LinkRow(UUID linkId, UUID registerLinkId, UUID linkTypeId, UUID perspectiveId,
-                          Map<UUID, Object> properties, Audit audit, ItemRow target) {}
+                          Map<UUID, Object> properties, Audit audit, ItemRow target, @Nullable LinkStanding standing) {}
+
+    /** A link's revision of its link type, and the latest. */
+    public record LinkStanding(int revision, int latest) {
+        public boolean behind() {
+            return revision < latest;
+        }
+    }
 
     public record Audit(OffsetDateTime createdDate, UUID createdBy,
                         @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedBy) {}

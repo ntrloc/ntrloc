@@ -341,45 +341,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("items[0].properties.title") && err.message().toLowerCase().contains("null")));
     }
 
-    // The schema can change after an item already exists -- a property that was OPTIONAL (or didn't
-    // exist at all) when an item was created can become REQUIRED later, same as
-    // markingAnItemTypeAbstract_doesNotAffectExistingInstances_onlyBlocksNewOnes' own abstract-type
-    // case: the existing item is never retroactively touched or invalidated just by the schema
-    // changing underneath it, it's still readable with "notes" simply absent. But the next time
-    // *this* item is mutated, that mutation's own resulting state has to satisfy the schema as it
-    // stands today -- not as it stood when the item was created -- so a mutation that still leaves
-    // "notes" unset, even one that never mentions "notes" at all (it only touches the unrelated
-    // "title" property here), has to fail the same way creating a brand new item without it would.
-    // Not yet enforced: resolvePropertyIds/checkRequiredItemProperties only ever look at the keys a
-    // payload itself supplies (or, for create, the full schema against an empty create payload) --
-    // neither one currently reads the item's own *existing* stored property values at all, so there
-    // is nothing today that would notice this item was already missing "notes" before this update
-    // even ran.
-    @Test
-    void itemUpdateMutation_omittingAPropertyThatBecameRequiredAfterTheItemWasCreated_reportsAValidationErrorSayingItMustBeSet() {
-        String typeName = "MutReqProcRetroRequired-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false),
-                new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
-                null, false, null)));
-        UUID notesPropertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
-                .properties().stream().filter(p -> p.name().equals("notes")).findFirst().orElseThrow().id();
-
-        // "notes" is optional at creation time, so leaving it unset is valid here.
-        UUID itemId = processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
-                .items().get(0).itemId();
-
-        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(
-                notesPropertyId, "notes", "d", PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemUpdateMutation(itemId, Map.of("title", "A Title"))), List.of()), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("items[0].properties.notes") && err.message().toLowerCase().contains("must be set")));
-    }
+    // An existing item's writes are judged by its structural revision: ItemRevisionWriteIntegrationTest.
 
     // --- Required link properties (mirrors the item-side sections above) ---
     //
@@ -440,39 +402,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.path().equals("links[0].properties.role") && err.message().toLowerCase().contains("null")));
-    }
-
-    // Mirrors itemUpdateMutation_omittingAPropertyThatBecameRequiredAfterTheItemWasCreated... -- the
-    // property is OPTIONAL when the link is created (leaving it unset is valid then), then becomes
-    // REQUIRED afterward; the existing link isn't retroactively touched, but the next update to it
-    // still has to leave it satisfying today's schema. A UUID-suffixed property name, not just the
-    // UUID-suffixed item types the way the other link tests here get away with -- this one has to
-    // find the property back by name across the whole admin schema (AdminLinkView has no name of
-    // its own to filter links by first) to retroactively mark it REQUIRED, and the shared fixtures'
-    // own link already has an unrelated "role"/"notes"-shaped property of its own.
-    @Test
-    void linkUpdateMutation_omittingALinkPropertyThatBecameRequiredAfterTheLinkWasCreated_reportsAValidationErrorSayingItMustBeSet() {
-        String notesPropertyName = "linkNotes-" + UUID.randomUUID();
-        FreshLinkFixture link = createFreshLinkType(List.of(
-                new CreatePropertyDefinitionMutation(notesPropertyName, "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID notesPropertyId = schemaService.getAdminSchema().links().stream()
-                .flatMap(l -> l.properties().stream())
-                .filter(p -> p.name().equals(notesPropertyName))
-                .findFirst().orElseThrow().id();
-
-        // The property is optional at creation time, so leaving it unset is valid here.
-        UUID linkId = processor.process(new MutationRequest(List.of(),
-                List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
-
-        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(
-                notesPropertyId, notesPropertyName, "d", PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false)));
-
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of()))), SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + notesPropertyName) && err.message().toLowerCase().contains("must be set")));
     }
 
     // --- Property cardinality (PropertyCardinality.SINGLE/LIST/SET) ---

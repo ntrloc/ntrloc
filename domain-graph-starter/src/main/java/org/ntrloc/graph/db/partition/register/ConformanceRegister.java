@@ -1,0 +1,225 @@
+package org.ntrloc.graph.db.partition.register;
+
+import org.ntrloc.graph.db.partition.ledger.Conformance;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Component;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Each item's current structural revision, and its cardinality revision per perspective (table
+ * register_item_conformance; docs/ntrloc-schema-evolution-plan.md decisions 13, 23). Written as writes post, and by
+ * promotion. A perspective with no cardinality revision hasn't been judged yet (one added to a type with items).
+ */
+@Component
+public class ConformanceRegister {
+
+    private static final String ITEM_ID = "itemId";
+    private static final String PERSPECTIVE = "perspective";
+
+    private final JdbcClient jdbcClient;
+
+    public ConformanceRegister(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    public Optional<Conformance> current(UUID itemId) {
+        return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId")
+                .param(ITEM_ID, itemId)
+                .query((rs, _) -> new Conformance(rs.getInt("structural_revision"), rs.getLong("judged_at")))
+                .optional();
+    }
+
+    /** As current, holding the row until the transaction ends: a posting and a promotion never interleave on one item. */
+    public Optional<Conformance> lock(UUID itemId) {
+        return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId FOR UPDATE")
+                .param(ITEM_ID, itemId)
+                .query((rs, _) -> new Conformance(rs.getInt("structural_revision"), rs.getLong("judged_at")))
+                .optional();
+    }
+
+    public void put(UUID itemId, UUID itemTypeId, Conformance conformance) {
+        jdbcClient.sql("""
+                INSERT INTO register_item_conformance (item_id, item_type_id, structural_revision, judged_at)
+                VALUES (:itemId, :itemTypeId, :revision, :judgedAt)
+                ON CONFLICT (item_id) DO UPDATE SET structural_revision = EXCLUDED.structural_revision, judged_at = EXCLUDED.judged_at
+                """)
+                .param(ITEM_ID, itemId).param("itemTypeId", itemTypeId)
+                .param("revision", conformance.revision()).param("judgedAt", conformance.judgedAt())
+                .update();
+    }
+
+    /** An item behind its type's latest revision. */
+    public record Behind(UUID itemId, int revision) {}
+
+    /**
+     * Up to `limit` of the type's items below `revision`, after `afterItemId` (from the first when null) in item id
+     * order, held until the transaction ends. Values read after this, in a new statement, are those the item's latest
+     * write committed: a write posts its data and its conformance in one transaction, holding this row.
+     */
+    public List<Behind> lockBehind(UUID itemTypeId, int revision, @Nullable UUID afterItemId, int limit) {
+        return jdbcClient.sql("""
+                SELECT item_id, structural_revision FROM register_item_conformance
+                WHERE item_type_id = :type AND structural_revision < :revision AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
+                ORDER BY item_id LIMIT :limit FOR UPDATE
+                """).param("type", itemTypeId).param("revision", revision).param("after", afterItemId).param("limit", limit)
+                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt("structural_revision")))
+                .list();
+    }
+
+    /** Moves these items to `revision`, judged against schema revision `judgedAt`. */
+    public void promote(Collection<UUID> itemIds, int revision, long judgedAt) {
+        if (itemIds.isEmpty()) return;
+        jdbcClient.sql("UPDATE register_item_conformance SET structural_revision = :revision, judged_at = :judgedAt WHERE item_id = ANY(:ids)")
+                .param("revision", revision).param("judgedAt", judgedAt).param("ids", itemIds.toArray(UUID[]::new))
+                .update();
+    }
+
+    /** How many of the type's items are below `revision`, after `afterItemId` when given. */
+    public long countBehind(UUID itemTypeId, int revision, @Nullable UUID afterItemId) {
+        return jdbcClient.sql("""
+                SELECT COUNT(*) FROM register_item_conformance
+                WHERE item_type_id = :type AND structural_revision < :revision AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
+                """).param("type", itemTypeId).param("revision", revision).param("after", afterItemId)
+                .query(Long.class).single();
+    }
+
+    /** Where an item stands on one perspective's link counts: its cardinality revision and the latest. */
+    public record CardinalityStanding(int revision, int latest) {}
+
+    /**
+     * An item's revision and its type's latest, read together, with the perspectives on which it's behind the latest
+     * cardinality revision (one not yet judged isn't counted).
+     */
+    public record Standing(UUID itemTypeId, int revision, int latest, Map<UUID, CardinalityStanding> cardinalityBehind) {}
+
+    public Optional<Standing> standing(UUID itemId) {
+        return jdbcClient.sql("""
+                SELECT c.item_type_id, c.structural_revision,
+                       (SELECT MAX(r.revision) FROM schema_structural_revision r WHERE r.item_type_id = c.item_type_id) AS latest,
+                       (SELECT string_agg(e.key || ':' || e.value || ':' || l.latest, ',')
+                        FROM jsonb_each_text(c.cardinality) e
+                        CROSS JOIN LATERAL (SELECT MAX(cr.revision) AS latest FROM schema_cardinality_revision cr
+                                            WHERE cr.perspective_id = CAST(e.key AS UUID)) l
+                        WHERE CAST(e.value AS INT) < l.latest) AS cardinality_behind
+                FROM register_item_conformance c WHERE c.item_id = :itemId
+                """).param(ITEM_ID, itemId)
+                .query((rs, _) -> new Standing(rs.getObject("item_type_id", UUID.class), rs.getInt("structural_revision"), rs.getInt("latest"),
+                        cardinalityBehind(rs.getString("cardinality_behind"))))
+                .optional();
+    }
+
+    // "perspective:revision:latest", comma-separated.
+    private static Map<UUID, CardinalityStanding> cardinalityBehind(@Nullable String encoded) {
+        Map<UUID, CardinalityStanding> behind = new HashMap<>();
+        if (encoded == null) return behind;
+        for (String entry : encoded.split(",")) {
+            String[] parts = entry.split(":");
+            behind.put(UUID.fromString(parts[0]), new CardinalityStanding(Integer.parseInt(parts[1]), Integer.parseInt(parts[2])));
+        }
+        return behind;
+    }
+
+    /** How many of the type's items are at each cardinality revision of the perspective; 0: not judged yet. */
+    public Map<Integer, Long> countsByCardinalityRevision(UUID itemTypeId, UUID perspectiveId) {
+        Map<Integer, Long> counts = new java.util.TreeMap<>();
+        jdbcClient.sql("""
+                SELECT COALESCE(CAST(cardinality ->> :perspective AS INT), 0) AS revision, COUNT(*) AS items FROM register_item_conformance
+                WHERE item_type_id = :type GROUP BY 1
+                """).param(PERSPECTIVE, perspectiveId.toString()).param("type", itemTypeId)
+                .query((RowCallbackHandler) rs -> counts.put(rs.getInt("revision"), rs.getLong("items")));
+        return counts;
+    }
+
+    /** Each of the type's revisions that has items, with how many. */
+    public java.util.Map<Integer, Long> countsByRevision(UUID itemTypeId) {
+        java.util.Map<Integer, Long> counts = new java.util.TreeMap<>();
+        jdbcClient.sql("""
+                SELECT structural_revision, COUNT(*) AS items FROM register_item_conformance WHERE item_type_id = :type
+                GROUP BY structural_revision
+                """).param("type", itemTypeId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getInt("structural_revision"), rs.getLong("items")));
+        return counts;
+    }
+
+    /** The item's cardinality revisions, by perspective id. */
+    public Map<UUID, Integer> cardinality(UUID itemId) {
+        return cardinalitySql("SELECT key, value FROM register_item_conformance, jsonb_each_text(cardinality) WHERE item_id = :itemId", itemId);
+    }
+
+    /** As cardinality, holding the row until the transaction ends. */
+    public Map<UUID, Integer> lockCardinality(UUID itemId) {
+        jdbcClient.sql("SELECT 1 FROM register_item_conformance WHERE item_id = :itemId FOR UPDATE").param(ITEM_ID, itemId).query(Integer.class).optional();
+        return cardinality(itemId);
+    }
+
+    private Map<UUID, Integer> cardinalitySql(String sql, UUID itemId) {
+        Map<UUID, Integer> revisions = new HashMap<>();
+        jdbcClient.sql(sql).param(ITEM_ID, itemId)
+                .query((RowCallbackHandler) rs -> revisions.put(UUID.fromString(rs.getString("key")), Integer.parseInt(rs.getString("value"))));
+        return revisions;
+    }
+
+    /** Sets these perspectives' cardinality revisions, leaving the others; judged against `judgedAt` (never moved back). */
+    public void putCardinality(UUID itemId, Map<UUID, Integer> revisions, long judgedAt) {
+        if (revisions.isEmpty()) return;
+        List<UUID> perspectives = List.copyOf(revisions.keySet());
+        jdbcClient.sql("""
+                UPDATE register_item_conformance
+                SET cardinality = cardinality || (SELECT jsonb_object_agg(p, r) FROM unnest(:perspectives, :revisions) AS t(p, r)),
+                    judged_at = GREATEST(judged_at, :judgedAt)
+                WHERE item_id = :itemId
+                """).param(ITEM_ID, itemId)
+                .param("perspectives", perspectives.stream().map(UUID::toString).toArray(String[]::new))
+                .param("revisions", perspectives.stream().map(revisions::get).toArray(Integer[]::new))
+                .param("judgedAt", judgedAt)
+                .update();
+    }
+
+    /**
+     * Up to `limit` items of these types whose cardinality revision on the perspective is below `revision` (or not yet
+     * judged), after `afterItemId` in item id order, held until the transaction ends. revision 0: not yet judged.
+     */
+    public List<Behind> lockBehindOn(UUID perspectiveId, Collection<UUID> itemTypeIds, int revision, @Nullable UUID afterItemId, int limit) {
+        return jdbcClient.sql("""
+                SELECT item_id, COALESCE(CAST(cardinality ->> :perspective AS INT), 0) AS revision FROM register_item_conformance
+                WHERE item_type_id = ANY(:types) AND COALESCE(CAST(cardinality ->> :perspective AS INT), 0) < :revision
+                  AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
+                ORDER BY item_id LIMIT :limit FOR UPDATE
+                """).param(PERSPECTIVE, perspectiveId.toString()).param("types", itemTypeIds.toArray(UUID[]::new))
+                .param("revision", revision).param("after", afterItemId).param("limit", limit)
+                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt("revision")))
+                .list();
+    }
+
+    /** Moves these items to `revision` on the perspective, judged against schema revision `judgedAt`. */
+    public void promoteOn(UUID perspectiveId, Collection<UUID> itemIds, int revision, long judgedAt) {
+        if (itemIds.isEmpty()) return;
+        jdbcClient.sql("""
+                UPDATE register_item_conformance
+                SET cardinality = cardinality || jsonb_build_object(CAST(:perspective AS TEXT), :revision), judged_at = GREATEST(judged_at, :judgedAt)
+                WHERE item_id = ANY(:ids)
+                """).param(PERSPECTIVE, perspectiveId.toString()).param("revision", revision).param("judgedAt", judgedAt)
+                .param("ids", itemIds.toArray(UUID[]::new)).update();
+    }
+
+    /** How many items of these types are below `revision` on the perspective (or not yet judged). */
+    public long countBehindOn(UUID perspectiveId, Collection<UUID> itemTypeIds, int revision) {
+        return jdbcClient.sql("""
+                SELECT COUNT(*) FROM register_item_conformance
+                WHERE item_type_id = ANY(:types) AND COALESCE(CAST(cardinality ->> :perspective AS INT), 0) < :revision
+                """).param(PERSPECTIVE, perspectiveId.toString()).param("types", itemTypeIds.toArray(UUID[]::new))
+                .param("revision", revision).query(Long.class).single();
+    }
+
+    public void delete(UUID itemId) {
+        jdbcClient.sql("DELETE FROM register_item_conformance WHERE item_id = :itemId").param(ITEM_ID, itemId).update();
+    }
+}

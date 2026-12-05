@@ -9,6 +9,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePerspectiv
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -62,7 +63,9 @@ class LinkMutationApplier {
         for (int i = 0; i < perspectives.size(); i++) {
             var perspective = perspectives.get(i);
             store.createPerspective(itemIds.get(i), linkId, perspective.name(), perspective.description(),
-                    perspective.minCardinality(), perspective.maxCardinality());
+                    perspective.minCardinality(), perspective.maxCardinality(),
+                    minimumOnCreate(perspective.minCardinality(), perspective.minimumOnCreate()),
+                    maximumGoingForward(perspective.maxCardinality(), perspective.maximumGoingForward()));
         }
         eventPublisher.publishEvent(new SchemaChangeEvent.LinkTypeCreated(linkId));
     }
@@ -113,6 +116,16 @@ class LinkMutationApplier {
         if (!existing.name().equals(m.name())) {
             SchemaMutationValidation.requirePerspectiveNameAvailable(store, existing.entityId(), m.name(), m.id());
         }
-        store.updatePerspective(m.id(), m.name(), m.description(), m.minCardinality(), m.maxCardinality());
+        store.updatePerspective(m.id(), m.name(), m.description(), m.minCardinality(), m.maxCardinality(),
+                minimumOnCreate(m.minCardinality(), m.minimumOnCreate()), maximumGoingForward(m.maxCardinality(), m.maximumGoingForward()));
+    }
+
+    // Going forward only means something for a limit that's there: no minimum, or no maximum, has none.
+    private static boolean minimumOnCreate(@Nullable Integer min, @Nullable Boolean onCreate) {
+        return Boolean.TRUE.equals(onCreate) && min != null && min > 0;
+    }
+
+    private static boolean maximumGoingForward(@Nullable Integer max, @Nullable Boolean goingForward) {
+        return Boolean.TRUE.equals(goingForward) && max != null;
     }
 }

@@ -9,14 +9,23 @@ import org.ntrloc.graph.background.CategoryRecalculations;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Category decision pipelines in live, one per item type: the only writer of CategoryDecisionPipelineStore. A pipeline
@@ -30,11 +39,37 @@ public class PipelineService {
     private final CategoryDecisionPipelineStoreWriter store;
     private final ChangeLog changeLog;
     private final CategoryRecalculations recalculations;
+    private final ObjectMapper objectMapper;
 
-    public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog, CategoryRecalculations recalculations) {
+    public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog, CategoryRecalculations recalculations,
+                           ObjectMapper objectMapper) {
         this.store = store;
         this.changeLog = changeLog;
         this.recalculations = recalculations;
+        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * A schema change is refused while it removes a property a pipeline reads (docs/ntrloc-schema-evolution-plan.md
+     * decision 15): the admin changes the pipelines first.
+     */
+    @EventListener
+    public void onSchemaApplying(SchemaApplyingEvent event) {
+        Map<UUID, AdminPropertyDefinitionView> removed = event.removedProperties();
+        if (removed.isEmpty()) return;
+        Map<UUID, String> typeNames = event.before().items().stream()
+                .collect(Collectors.toMap(AdminItemDefinitionView::id, AdminItemDefinitionView::name));
+        List<String> readers = new ArrayList<>();
+        for (PipelineRow row : store.getAllPipelines()) {
+            List<String> read = objectMapper.valueToTree(row.pipeline()).findValues("propertyId").stream()
+                    .map(JsonNode::asString).distinct()
+                    .map(id -> removed.get(UUID.fromString(id))).filter(Objects::nonNull)
+                    .map(p -> "'" + p.name() + "'").sorted().toList();
+            if (!read.isEmpty()) readers.add(typeNames.getOrDefault(row.itemTypeId(), "an item type") + "'s pipeline reads " + String.join(", ", read));
+        }
+        if (!readers.isEmpty()) {
+            event.refuse("Category pipelines still read what this change removes; change them first: " + String.join("; ", readers.stream().sorted().toList()) + ".");
+        }
     }
 
     public static String key(UUID itemTypeId) {

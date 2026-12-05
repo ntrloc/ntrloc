@@ -1,0 +1,10 @@
+package org.ntrloc.graph.db.partition.schema;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Published in the schema transaction when item types get a new structural revision: their items behind it may now
+ * be promoted (docs/ntrloc-schema-evolution-plan.md step 2.4).
+ */
+public record StructuralRevisionsMade(List<UUID> itemTypeIds) {}

@@ -1,0 +1,7 @@
+package org.ntrloc.graph.db.partition.ledger;
+
+/**
+ * An item write's conclusion about its item's conformance (docs/ntrloc-schema-evolution-plan.md decision 13): the
+ * structural revision the item is at after it, judged against schema revision `judgedAt`.
+ */
+public record Conformance(int revision, long judgedAt) {}

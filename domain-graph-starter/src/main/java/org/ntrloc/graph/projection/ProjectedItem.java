@@ -1,6 +1,7 @@
 package org.ntrloc.graph.projection;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.lang.Nullable;
 
 import java.time.OffsetDateTime;
@@ -44,7 +45,29 @@ import java.util.UUID;
 // across the whole page, before anything reaches a controller. createdByUserId/updatedByUserId
 // are @JsonIgnore -- an implementation seam for that enrichment step, never part of the actual
 // wire response. updatedBy is additionally null whenever updatedByUserId itself is null.
+//
+// conformance: only on a single-item projection's top-level item (decision 11 of docs/ntrloc-schema-evolution-plan.md;
+// collections say nothing of revisions), and absent from the JSON otherwise.
 public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links, @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel, @Nullable List<String> categories,
                              OffsetDateTime createdDate, @JsonIgnore UUID createdByUserId, @Nullable UserInfo createdBy,
-                             @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
+                             @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance) {
+
+    public ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links,
+                         @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel,
+                         @Nullable List<String> categories, OffsetDateTime createdDate, UUID createdByUserId, @Nullable UserInfo createdBy,
+                         @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
+        this(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate, createdByUserId, createdBy,
+                updatedDate, updatedByUserId, updatedBy, null);
+    }
+
+    public ProjectedItem withLinks(Map<String, List<ProjectedLink>> newLinks) {
+        return new ProjectedItem(itemId, itemType, properties, newLinks, states, permissions, displayLabel, categories, createdDate,
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance);
+    }
+
+    public ProjectedItem withConformance(ProjectedConformance newConformance) {
+        return new ProjectedItem(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate,
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, newConformance);
+    }
 }

@@ -1,0 +1,71 @@
+package org.ntrloc.graph.db.partition.schema;
+
+import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+
+/** Whether a stored or submitted value fits a property type. A BINARY value is a binary id. */
+public final class PropertyValues {
+
+    private PropertyValues() {}
+
+    public static boolean matches(PropertyType type, Object value) {
+        return switch (type) {
+            case STRING -> value instanceof String;
+            case INTEGER -> value instanceof Integer || value instanceof Long;
+            case DECIMAL -> value instanceof Double || value instanceof Integer || value instanceof Long || value instanceof BigDecimal;
+            case BOOLEAN -> value instanceof Boolean;
+            case DATE -> value instanceof String s && isDate(s);
+            case DATETIME -> value instanceof String s && isDateTime(s);
+            case BINARY -> value instanceof String;
+        };
+    }
+
+    /** A value of this type as a controlled list's allowed values are compared: by value (1, 1.0 and 1L alike; one instant however written). */
+    public static String comparable(PropertyType type, Object value) {
+        try {
+            return switch (type) {
+                case INTEGER, DECIMAL -> new BigDecimal(String.valueOf(value)).stripTrailingZeros().toPlainString();
+                case DATETIME -> value instanceof OffsetDateTime t ? t.toInstant().toString() : instant(String.valueOf(value));
+                default -> String.valueOf(value);
+            };
+        } catch (NumberFormatException | DateTimeParseException _) {
+            return String.valueOf(value);
+        }
+    }
+
+    private static String instant(String s) {
+        try {
+            return OffsetDateTime.parse(s).toInstant().toString();
+        } catch (DateTimeParseException _) {
+            return Instant.parse(s).toString();
+        }
+    }
+
+    private static boolean isDate(String s) {
+        try {
+            LocalDate.parse(s);
+            return true;
+        } catch (DateTimeParseException _) {
+            return false;
+        }
+    }
+
+    private static boolean isDateTime(String s) {
+        try {
+            OffsetDateTime.parse(s);
+            return true;
+        } catch (DateTimeParseException _) {
+            try {
+                Instant.parse(s);
+                return true;
+            } catch (DateTimeParseException _) {
+                return false;
+            }
+        }
+    }
+}
