@@ -2,7 +2,7 @@ package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.db.partition.security.UserAdminController.UserGroupMembershipView;
 import org.ntrloc.graph.db.partition.security.UserGroupAdminController.MemberView;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRecord;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -67,7 +67,7 @@ public class ChangesetUserGroupsAdminController {
     List<GroupView> deleted(ChangesetScope scope) {
         requireAdmin(scope);
         return changesetUserService.deletedLiveGroups(scope.changesetId()).stream().map(e -> {
-            UserGroupRow g = e.getKey();
+            UserGroupRecord g = e.getKey();
             return new GroupView(g.id(), g.name(), e.getValue(), g.parentId() == null ? List.of() : List.of(g.parentId()),
                     changesetUserService.versionOf(scope.changesetId(), g.id()));
         }).toList();
@@ -105,7 +105,7 @@ public class ChangesetUserGroupsAdminController {
         ChangesetGroups groups = changesetUserService.groups(scope.changesetId());
         if (groups.find(groupId).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, GROUP_NOT_FOUND);
         return userStore.findUsersByIds(groups.members(groupId)).stream()
-                .sorted(Comparator.comparing(UserStore.UserRow::displayName))
+                .sorted(Comparator.comparing(UserStore.UserRecord::displayName))
                 .map(u -> new MemberView(u.id(), u.displayName(), u.email(), u.isAdmin()))
                 .toList();
     }
@@ -132,11 +132,11 @@ public class ChangesetUserGroupsAdminController {
 
     private GroupView view(ChangesetScope scope, ChangesetUserService.SavedGroup saved) {
         ChangesetGroups groups = changesetUserService.groups(scope.changesetId());
-        UserGroupRow g = saved.group();
+        UserGroupRecord g = saved.group();
         return new GroupView(g.id(), g.name(), groups.members(g.id()).size(), g.parentId() == null ? List.of() : List.of(g.parentId()), saved.version());
     }
 
-    private GroupView view(ChangesetScope scope, ChangesetGroups groups, UserGroupRow g) {
+    private GroupView view(ChangesetScope scope, ChangesetGroups groups, UserGroupRecord g) {
         return new GroupView(g.id(), g.name(), groups.members(g.id()).size(), g.parentId() == null ? List.of() : List.of(g.parentId()),
                 changesetUserService.versionOf(scope.changesetId(), g.id()));
     }

@@ -15,6 +15,9 @@ import java.util.UUID;
 @Component
 public class CardinalityRevisionStore {
 
+    private static final String REVISION = "revision";
+    private static final String SCHEMA_REVISION = "schemaRevision";
+
     /**
      * One revision of a perspective's cardinality; max null: no limit. minOnCreate: only new items need the minimum;
      * maxGoingForward: the maximum only stops links being added (decision 20). Either way existing items meet it.
@@ -32,7 +35,7 @@ public class CardinalityRevisionStore {
     }
 
     private static Revision revision(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new Revision(rs.getInt("revision"), rs.getInt("min_cardinality"), rs.getObject("max_cardinality", Integer.class),
+        return new Revision(rs.getInt(REVISION), rs.getInt("min_cardinality"), rs.getObject("max_cardinality", Integer.class),
                 rs.getBoolean("min_on_create"), rs.getBoolean("max_going_forward"));
     }
 
@@ -59,7 +62,7 @@ public class CardinalityRevisionStore {
         return jdbcClient.sql("""
                 SELECT * FROM schema_cardinality_revision
                 WHERE perspective_id = :perspective AND revision >= :revision ORDER BY revision
-                """).param(PERSPECTIVE, perspectiveId).param("revision", revision)
+                """).param(PERSPECTIVE, perspectiveId).param(REVISION, revision)
                 .query((rs, _) -> revision(rs))
                 .list();
     }
@@ -85,7 +88,7 @@ public class CardinalityRevisionStore {
                 INSERT INTO schema_cardinality_revision (perspective_id, revision, schema_revision, min_cardinality, max_cardinality,
                     min_on_create, max_going_forward)
                 VALUES (:perspective, :revision, :schemaRevision, :min, :max, :minOnCreate, :maxGoingForward)
-                """).param(PERSPECTIVE, perspectiveId).param("revision", revision.revision()).param("schemaRevision", schemaRevision)
+                """).param(PERSPECTIVE, perspectiveId).param(REVISION, revision.revision()).param(SCHEMA_REVISION, schemaRevision)
                 .param("min", revision.min()).param("max", revision.max())
                 .param("minOnCreate", revision.minOnCreate()).param("maxGoingForward", revision.maxGoingForward()).update();
     }
@@ -96,7 +99,7 @@ public class CardinalityRevisionStore {
                 UPDATE schema_cardinality_revision SET min_cardinality = :min, max_cardinality = :max, min_on_create = :minOnCreate,
                     max_going_forward = :maxGoingForward, schema_revision = :schemaRevision
                 WHERE perspective_id = :perspective AND revision = :revision
-                """).param(PERSPECTIVE, perspectiveId).param("revision", revision.revision()).param("schemaRevision", schemaRevision)
+                """).param(PERSPECTIVE, perspectiveId).param(REVISION, revision.revision()).param(SCHEMA_REVISION, schemaRevision)
                 .param("min", revision.min()).param("max", revision.max())
                 .param("minOnCreate", revision.minOnCreate()).param("maxGoingForward", revision.maxGoingForward()).update();
     }

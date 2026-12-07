@@ -8,10 +8,10 @@ import './NewItemDialog.css'
 // UserSchemaModel.getLinkOptions entries; onChoose(option) on OK.
 function LinkTypeDialog({ from, to, options, onChoose, onCancel }) {
   const [chosen, setChosen] = useState(null)
-  const choices = options.map((o) => ({
-    value: o.id,
-    label: `${from.displayLabel} ${o.name} ${to.displayLabel}${o.reverse ? ` (and back: ${o.reverse})` : ''}`,
-  }))
+  const choices = options.map((o) => {
+    const back = o.reverse ? ` (and back: ${o.reverse})` : ''
+    return { value: o.id, label: `${from.displayLabel} ${o.name} ${to.displayLabel}${back}` }
+  })
 
   return (
     <Dialog

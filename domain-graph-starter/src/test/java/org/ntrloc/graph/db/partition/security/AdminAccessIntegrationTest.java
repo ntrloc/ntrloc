@@ -34,7 +34,7 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    private UserStore.UserRow createUser(boolean isAdmin) {
+    private UserStore.UserRecord createUser(boolean isAdmin) {
         var user = userStore.createUser("Admin Access User", "admin-access-" + UUID.randomUUID() + "@example.com", isAdmin);
         userStore.createLocalCredentials(user.id(), "{bcrypt}" + new BCryptPasswordEncoder().encode(PASSWORD));
         return user;
@@ -62,7 +62,7 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
         return session;
     }
 
-    private void setAdmin(UserStore.UserRow user, boolean isAdmin) {
+    private void setAdmin(UserStore.UserRecord user, boolean isAdmin) {
         webTestClient.put().uri("/api/admin/users/" + user.id())
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)

@@ -85,7 +85,7 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         thingCategoryId = accessService.createCategory(thingCategory, "", "ITEM_TYPE", thingTypeId).id();
     }
 
-    private UserStore.UserRow newUser(String name) {
+    private UserStore.UserRecord newUser(String name) {
         return userStore.createUser(name + " " + tag, "ui-access-" + UUID.randomUUID() + "@example.com", false);
     }
 

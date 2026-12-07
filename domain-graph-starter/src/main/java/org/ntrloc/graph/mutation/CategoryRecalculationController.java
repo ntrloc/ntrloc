@@ -50,7 +50,7 @@ public class CategoryRecalculationController {
 
     private Recalculation describe(ItemUpdateEntry entry) {
         Map<UUID, String> names = categories.getAllCategories().stream()
-                .collect(Collectors.toMap(CategoryStoreReader.CategoryRow::id, CategoryStoreReader.CategoryRow::name));
+                .collect(Collectors.toMap(CategoryStoreReader.CategoryRecord::id, CategoryStoreReader.CategoryRecord::name));
         return new Recalculation(namesOf(entry.categoriesAdded(), names), namesOf(entry.categoriesRemoved(), names));
     }
 

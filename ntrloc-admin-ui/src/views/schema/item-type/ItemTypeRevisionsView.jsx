@@ -19,7 +19,9 @@ function links(n) {
 
 // A cardinality revision's limits, with any that apply going forward marked.
 function limits(r) {
-  const range = r.max == null ? `${r.min}-any` : r.min === r.max ? `${r.max}` : `${r.min}-${r.max}`
+  let range = `${r.min}-${r.max}`
+  if (r.max == null) range = `${r.min}-any`
+  else if (r.min === r.max) range = `${r.max}`
   const notes = [r.minOnCreate && 'minimum for new items only', r.maxGoingForward && 'maximum for new links only'].filter(Boolean)
   return notes.length ? `${range} (${notes.join('; ')})` : range
 }
@@ -122,10 +124,11 @@ function ItemTypeRevisionsView({ itemTypeId }) {
 
   useEffect(() => {
     let current = true
-    const load = () =>
+    const load = () => {
       fetchRevisions(itemTypeId)
         .then((loaded) => current && setRevisions(loaded))
         .catch(() => current && setRevisions(false))
+    }
     load()
     const unsubscribeSchema = onSchemaChanged(load)
     const unsubscribeWork = onBackgroundWorkChanged(load)

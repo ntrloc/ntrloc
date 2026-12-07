@@ -6,7 +6,7 @@ import org.ntrloc.graph.access.PipelineLayout;
 import org.ntrloc.graph.access.Route;
 import org.ntrloc.graph.access.Start;
 import org.ntrloc.graph.background.CategoryRecalculations;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -64,7 +64,7 @@ public class PipelineService {
         Map<UUID, String> typeNames = event.before().items().stream()
                 .collect(Collectors.toMap(AdminItemDefinitionView::id, AdminItemDefinitionView::name));
         List<String> readers = new ArrayList<>();
-        for (PipelineRow row : store.getAllPipelines()) {
+        for (PipelineRecord row : store.getAllPipelines()) {
             List<String> read = objectMapper.valueToTree(row.pipeline()).findValues("propertyId").stream()
                     .map(JsonNode::asString).distinct()
                     .map(id -> removed.get(UUID.fromString(id))).filter(Objects::nonNull)
@@ -82,11 +82,11 @@ public class PipelineService {
 
     /** The pipeline a new item type starts with: Start routed straight to End, deciding nothing. */
     @Transactional
-    public PipelineRow createDefault(UUID itemTypeId) {
+    public PipelineRecord createDefault(UUID itemTypeId) {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(), start, end, List.of(new Route(start.id(), List.of(end.id()))));
-        PipelineRow created = store.createPipeline(itemTypeId, pipeline, new PipelineLayout(null, null));
+        PipelineRecord created = store.createPipeline(itemTypeId, pipeline, new PipelineLayout(null, null));
         changeLog.append("pipeline.created", key(itemTypeId), List.of(itemTypeId), null, Map.of());
         return created;
     }
@@ -96,12 +96,12 @@ public class PipelineService {
      * decides differently, the type's existing items are recalculated.
      */
     @Transactional
-    public Optional<PipelineRow> save(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, UUID requestedBy) {
+    public Optional<PipelineRecord> save(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, UUID requestedBy) {
         requireOutputsLead(pipeline);
         requireKnownProperties(pipeline);
-        Optional<PipelineRow> live = store.findByItemTypeId(itemTypeId);
+        Optional<PipelineRecord> live = store.findByItemTypeId(itemTypeId);
         if (live.isEmpty()) return Optional.empty();
-        Optional<PipelineRow> saved = store.updatePipeline(live.get().id(), pipeline, layout);
+        Optional<PipelineRecord> saved = store.updatePipeline(live.get().id(), pipeline, layout);
         saved.ifPresent(_ -> {
             changeLog.append("pipeline.updated", key(itemTypeId), List.of(itemTypeId), Map.of(), Map.of());
             if (!live.get().pipeline().equals(pipeline)) recalculations.start(itemTypeId, requestedBy);

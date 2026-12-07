@@ -63,7 +63,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     private NtrlocPrincipal admin;
     private String changesetId;
     private String sandboxId;
-    private UserStore.UserRow user;
+    private UserStore.UserRecord user;
     private UUID category;
     private UUID markedItem;
     private UUID unmarkedItem;

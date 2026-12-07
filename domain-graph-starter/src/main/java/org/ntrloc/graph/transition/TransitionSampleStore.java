@@ -14,6 +14,8 @@ import java.util.UUID;
 @Repository
 public class TransitionSampleStore {
 
+    private static final String REMAINING = "remaining";
+
     public record Key(UUID transitionId, UUID scopeId) {}
 
     public record Sample(LocalDate day, long remaining) {}
@@ -40,12 +42,12 @@ public class TransitionSampleStore {
     }
 
     /** Today's count; a node that got there first keeps its own. */
-    public void record(Key key, long remaining) {
+    public void sample(Key key, long remaining) {
         jdbcClient.sql("""
                         INSERT INTO transition_sample (transition_id, scope_id, sampled_on, remaining) VALUES (:transition, :scope, %s, :remaining)
                         ON CONFLICT DO NOTHING
                         """.formatted(TODAY))
-                .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param("remaining", remaining).update();
+                .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param(REMAINING, remaining).update();
     }
 
     /** The samples from `since` on, oldest first. */
@@ -74,7 +76,7 @@ public class TransitionSampleStore {
                         SELECT DISTINCT ON (transition_id, scope_id) transition_id, scope_id, remaining FROM transition_sample
                         ORDER BY transition_id, scope_id, sampled_on DESC
                         """)
-                .query((rs, _) -> new Latest(key(rs), rs.getLong("remaining"))).list();
+                .query((rs, _) -> new Latest(key(rs), rs.getLong(REMAINING))).list();
     }
 
     private static Key key(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -82,6 +84,6 @@ public class TransitionSampleStore {
     }
 
     private static Sample sample(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new Sample(rs.getObject("sampled_on", LocalDate.class), rs.getLong("remaining"));
+        return new Sample(rs.getObject("sampled_on", LocalDate.class), rs.getLong(REMAINING));
     }
 }

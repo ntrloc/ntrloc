@@ -91,16 +91,24 @@ public class AccessFacts {
             return;
         }
         boolean editor = role.kind() == Kind.EDITOR;
-        for (UUID category : role.categoryIds()) {
-            facts.add(new Fact(What.SEES, t, category, null, null));
-            if (editor) facts.add(new Fact(What.EDITS, t, category, null, null));
-            if (editor && role.canDelete()) facts.add(new Fact(What.DELETES, t, category, null, null));
-        }
+        addCategoryFacts(role, t, editor, facts);
         if (role.categoryIds().isEmpty()) return;
         for (UUID property : RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups())) {
             facts.add(new Fact(What.READS_PROPERTY, t, null, property, null));
             if (editor) facts.add(new Fact(What.WRITES_PROPERTY, t, null, property, null));
         }
+        addLinkFacts(role, t, editor, facts);
+    }
+
+    private static void addCategoryFacts(Role role, UUID t, boolean editor, Set<Fact> facts) {
+        for (UUID category : role.categoryIds()) {
+            facts.add(new Fact(What.SEES, t, category, null, null));
+            if (editor) facts.add(new Fact(What.EDITS, t, category, null, null));
+            if (editor && role.canDelete()) facts.add(new Fact(What.DELETES, t, category, null, null));
+        }
+    }
+
+    private static void addLinkFacts(Role role, UUID t, boolean editor, Set<Fact> facts) {
         for (Role.RoleLink link : role.links()) {
             facts.add(new Fact(What.SEES_LINKS, t, null, null, link.perspectiveId()));
             if (editor && link.canAdd()) facts.add(new Fact(What.ADDS_LINKS, t, null, null, link.perspectiveId()));

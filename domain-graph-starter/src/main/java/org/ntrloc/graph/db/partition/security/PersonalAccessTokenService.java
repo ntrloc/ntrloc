@@ -3,7 +3,7 @@ package org.ntrloc.graph.db.partition.security;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.db.partition.security.repository.UserStore.PersonalAccessTokenRow;
+import org.ntrloc.graph.db.partition.security.repository.UserStore.PersonalAccessTokenRecord;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -39,11 +39,11 @@ public class PersonalAccessTokenService {
         return new IssuedToken(id, name, rawToken, expiresAt);
     }
 
-    public List<PersonalAccessTokenRow> list(NtrlocPrincipal principal) {
+    public List<PersonalAccessTokenRecord> list(NtrlocPrincipal principal) {
         return store.listTokensForUser(principal.id());
     }
 
-    public List<PersonalAccessTokenRow> listForUser(UUID userId) {
+    public List<PersonalAccessTokenRecord> listForUser(UUID userId) {
         return store.listTokensForUser(userId);
     }
 

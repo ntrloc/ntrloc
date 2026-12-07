@@ -12,12 +12,12 @@ import java.util.UUID;
 @Component
 public class LdapConfigurationStore {
 
-    public record LdapConfigurationRow(boolean enabled, String url, String baseDn, String bindDn,
+    public record LdapConfigurationRecord(boolean enabled, String url, String baseDn, String bindDn,
                                        String bindPasswordEncrypted, String userSearchBase, String userSearchFilter,
                                        String emailAttribute, String displayNameAttribute,
                                        long version, OffsetDateTime updatedAt, UUID updatedBy) {}
 
-    private static final RowMapper<LdapConfigurationRow> ROW = (rs, _) -> new LdapConfigurationRow(
+    private static final RowMapper<LdapConfigurationRecord> ROW = (rs, _) -> new LdapConfigurationRecord(
             rs.getBoolean("enabled"),
             rs.getString("url"),
             rs.getString("base_dn"),
@@ -37,7 +37,7 @@ public class LdapConfigurationStore {
         this.jdbcClient = jdbcClient;
     }
 
-    public Optional<LdapConfigurationRow> find() {
+    public Optional<LdapConfigurationRecord> find() {
         return jdbcClient.sql("SELECT * FROM security_ldap_config").query(ROW).optional();
     }
 
@@ -46,7 +46,7 @@ public class LdapConfigurationStore {
     }
 
     // version and updated_at come from the database, not the row passed in.
-    public void save(LdapConfigurationRow row, UUID updatedBy) {
+    public void save(LdapConfigurationRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_ldap_config (enabled, url, base_dn, bind_dn, bind_password_encrypted,
                             user_search_base, user_search_filter, email_attribute, display_name_attribute, updated_by)

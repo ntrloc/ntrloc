@@ -151,7 +151,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
         // Listed alphabetically, names trimmed.
         page.awaitCategoryNames(List.of("Confidential " + tag, "Restricted " + tag));
-        assertThat(categoriesOf(type)).extracting(CategoryStoreReader.CategoryRow::name, CategoryStoreReader.CategoryRow::description)
+        assertThat(categoriesOf(type)).extracting(CategoryStoreReader.CategoryRecord::name, CategoryStoreReader.CategoryRecord::description)
                 .containsExactlyInAnyOrder(
                         tuple("Restricted " + tag, "Only reviewers"),
                         tuple("Confidential " + tag, null));
@@ -228,7 +228,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
         page.deleteCategory("Remove " + tag, true);
         page.awaitCategoryNames(List.of("Keep " + tag));
-        assertThat(categoriesOf(type)).extracting(CategoryStoreReader.CategoryRow::name).containsExactly("Keep " + tag);
+        assertThat(categoriesOf(type)).extracting(CategoryStoreReader.CategoryRecord::name).containsExactly("Keep " + tag);
     }
 
     @Test
@@ -537,7 +537,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         return changesetService.openChangesets(principals.byId(admin().id()).orElseThrow()).getFirst().id();
     }
 
-    private List<CategoryStoreReader.CategoryRow> categoriesOf(String itemTypeName) {
+    private List<CategoryStoreReader.CategoryRecord> categoriesOf(String itemTypeName) {
         UUID itemTypeId = testData.itemType(itemTypeName).id();
         return changesetCategories.categories(changesetId()).categories().stream().filter(m -> itemTypeId.equals(m.scopeId())).toList();
     }

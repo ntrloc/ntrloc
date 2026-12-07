@@ -38,31 +38,31 @@ public class RoleCompiler {
     public GrantsView grantsView(List<Role> roles, List<Role.Assignment> assignments, AdminSchemaView schema) {
         Map<UUID, List<Role.Assignment>> holders = new HashMap<>();
         assignments.forEach(a -> holders.computeIfAbsent(a.roleId(), k -> new ArrayList<>()).add(a));
-        List<GrantStoreReader.ItemTypeGrantRow> itemTypes = new ArrayList<>();
-        List<GrantStoreReader.CategoryGrantRow> categories = new ArrayList<>();
-        List<GrantStoreReader.PropertyGrantRow> properties = new ArrayList<>();
-        List<GrantStoreReader.PropertyGrantRow> linkProperties = new ArrayList<>();
-        List<GrantStoreReader.LinkPerspectiveGrantRow> linkLists = new ArrayList<>();
-        List<GrantStoreReader.CategoryScopedGrantRow> transitions = new ArrayList<>();
-        List<GrantStoreReader.CategoryScopedGrantRow> starts = new ArrayList<>();
+        List<GrantStoreReader.ItemTypeGrantRecord> itemTypes = new ArrayList<>();
+        List<GrantStoreReader.CategoryGrantRecord> categories = new ArrayList<>();
+        List<GrantStoreReader.PropertyGrantRecord> properties = new ArrayList<>();
+        List<GrantStoreReader.PropertyGrantRecord> linkProperties = new ArrayList<>();
+        List<GrantStoreReader.LinkPerspectiveGrantRecord> linkLists = new ArrayList<>();
+        List<GrantStoreReader.CategoryScopedGrantRecord> transitions = new ArrayList<>();
+        List<GrantStoreReader.CategoryScopedGrantRecord> starts = new ArrayList<>();
         for (Role role : roles) {
             List<Role.Assignment> held = holders.getOrDefault(role.id(), List.of());
             for (Role.Assignment a : held) {
-                itemTypes.add(new GrantStoreReader.ItemTypeGrantRow(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_READ, role.itemTypeId()));
+                itemTypes.add(new GrantStoreReader.ItemTypeGrantRecord(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_READ, role.itemTypeId()));
                 if (role.kind() == Kind.CREATOR) {
-                    itemTypes.add(new GrantStoreReader.ItemTypeGrantRow(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_CREATE, role.itemTypeId()));
+                    itemTypes.add(new GrantStoreReader.ItemTypeGrantRecord(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_CREATE, role.itemTypeId()));
                 }
             }
             for (CompiledGrant g : compile(role, held, schema)) {
                 String type = g.principalType();
                 UUID id = g.principalId();
                 UUID category = g.categoryId();
-                categories.add(new GrantStoreReader.CategoryGrantRow(type, id, category, g.itemRead(), g.itemDelete()));
-                g.properties().forEach((p, rw) -> properties.add(new GrantStoreReader.PropertyGrantRow(type, id, category, p, rw.read(), rw.write())));
-                g.linkProperties().forEach((p, rw) -> linkProperties.add(new GrantStoreReader.PropertyGrantRow(type, id, category, p, rw.read(), rw.write())));
-                g.linkLists().forEach((p, l) -> linkLists.add(new GrantStoreReader.LinkPerspectiveGrantRow(type, id, category, p, l.create(), l.read(), l.delete())));
-                g.transitionIds().forEach(t -> transitions.add(new GrantStoreReader.CategoryScopedGrantRow(type, id, category, t)));
-                g.stateMachineStartIds().forEach(m -> starts.add(new GrantStoreReader.CategoryScopedGrantRow(type, id, category, m)));
+                categories.add(new GrantStoreReader.CategoryGrantRecord(type, id, category, g.itemRead(), g.itemDelete()));
+                g.properties().forEach((p, rw) -> properties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
+                g.linkProperties().forEach((p, rw) -> linkProperties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
+                g.linkLists().forEach((p, l) -> linkLists.add(new GrantStoreReader.LinkPerspectiveGrantRecord(type, id, category, p, l.create(), l.read(), l.delete())));
+                g.transitionIds().forEach(t -> transitions.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, t)));
+                g.stateMachineStartIds().forEach(m -> starts.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, m)));
             }
         }
         return new GrantsView(new GrantsView.Rows(itemTypes.stream().distinct().toList(), categories, properties, linkProperties, linkLists,

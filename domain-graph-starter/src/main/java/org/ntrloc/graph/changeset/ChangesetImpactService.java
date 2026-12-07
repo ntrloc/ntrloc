@@ -6,7 +6,7 @@ import org.ntrloc.graph.db.partition.authorization.AccessFacts;
 import org.ntrloc.graph.db.partition.authorization.AccessFacts.Fact;
 import org.ntrloc.graph.db.partition.authorization.RoleWarnings;
 import org.ntrloc.graph.db.partition.authorization.RoleWarnings.RoleSet;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -82,7 +82,7 @@ public class ChangesetImpactService {
         Map<UUID, String> categoryNames = names(before, after);
 
         List<PersonImpact> people = new ArrayList<>();
-        for (UserStore.UserRow user : users.listUsers()) {
+        for (UserStore.UserRecord user : users.listUsers()) {
             if (user.isAdmin()) continue;
             Set<Fact> had = accessFacts.of(AccessFacts.held(before, user.id(), liveGroups.getUserGroupIdsForUser(user.id())));
             Set<Fact> has = accessFacts.of(AccessFacts.held(after, user.id(), groupsAfter.effectiveGroupIds(user.id())));
@@ -155,8 +155,8 @@ public class ChangesetImpactService {
 
     private static Map<UUID, String> names(RoleSet before, RoleSet after) {
         Map<UUID, String> names = new HashMap<>();
-        for (CategoryRow c : before.categories()) names.put(c.id(), c.name());
-        for (CategoryRow c : after.categories()) names.put(c.id(), c.name());
+        for (CategoryRecord c : before.categories()) names.put(c.id(), c.name());
+        for (CategoryRecord c : after.categories()) names.put(c.id(), c.name());
         return names;
     }
 

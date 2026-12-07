@@ -247,6 +247,7 @@ function InspectorBody({ canvas, nodeById }) {
         to={nodeById(selectedLink.to)}
         changed={canvas.isChanged(selectedLink)}
         onChange={canvas.setLinkDraft}
+        onTarget={canvas.setLinkTarget}
         onRemove={canvas.removeLink}
       />
     )

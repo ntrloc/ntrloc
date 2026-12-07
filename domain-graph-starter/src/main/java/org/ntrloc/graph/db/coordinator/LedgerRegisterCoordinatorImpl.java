@@ -1,6 +1,7 @@
 package org.ntrloc.graph.db.coordinator;
 
 import org.ntrloc.graph.db.InUse;
+import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.db.partition.ledger.Conformance;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
@@ -91,11 +92,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         Map<UUID, Integer> latest = new HashMap<>();
         return entries.stream().map(entry -> switch (entry) {
             case ItemCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.itemTypeId(),
-                    type -> structuralRevisions.latest(type).map(l -> l.revision()).orElse(1)), judgedAt));
+                    type -> structuralRevisions.latest(type).map(Latest::revision).orElse(1)), judgedAt));
             case ItemUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
                     e.withConformance(itemRevisions.conclude(e.itemId(), e.properties()));
             case LinkCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.linkTypeId(),
-                    type -> structuralRevisions.latest(type).map(l -> l.revision()).orElse(1)), judgedAt));
+                    type -> structuralRevisions.latest(type).map(Latest::revision).orElse(1)), judgedAt));
             case LinkUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
                     e.withConformance(linkRevisions.conclude(e.linkId(), e.properties()));
             default -> entry;

@@ -158,7 +158,7 @@ public class SchemaService {
             SchemaApplyingEvent applying = new SchemaApplyingEvent(cachedAdminSchema.get(), schema);
             events.publishEvent(applying);
             if (!applying.refusals().isEmpty()) throw new IllegalArgumentException(String.join(" ", applying.refusals()));
-            long schemaRevision = history.record(before);
+            long schemaRevision = history.recordSince(before);
             structuralRevisions.keepUp(schema, schemaRevision);
             transitions.keepUp(schema);
             cardinalityRevisions.keepUp(schema, schemaRevision);

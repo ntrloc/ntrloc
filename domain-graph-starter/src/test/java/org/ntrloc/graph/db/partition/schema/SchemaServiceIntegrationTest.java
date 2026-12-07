@@ -253,7 +253,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     // Read straight from the database: the cached admin schema isn't rebuilt after a failed batch,
     // so it would show the old state whether or not the batch was rolled back.
     private Set<String> storedItemNames() {
-        return schemaStore.getAllItems().stream().map(SchemaStore.ItemRow::name).collect(Collectors.toSet());
+        return schemaStore.getAllItems().stream().map(SchemaStore.ItemRecord::name).collect(Collectors.toSet());
     }
 
     private static CreateLinkDefinitionMutation linkToAnUnknownItemType() {

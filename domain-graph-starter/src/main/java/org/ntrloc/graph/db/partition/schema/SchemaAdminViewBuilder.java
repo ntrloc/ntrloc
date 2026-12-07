@@ -22,10 +22,10 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.PropertyTypeVi
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.TraitRefView;
 import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.ItemRow;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.StateMachineRow;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.StateRow;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.TraitRow;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.ItemRecord;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.StateMachineRecord;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.StateRecord;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.TraitRecord;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -70,7 +70,7 @@ class SchemaAdminViewBuilder {
 
         // item ids — used to determine targetKind on link perspectives
         Set<UUID> itemEntityIds = items.stream()
-                .map(ItemRow::id)
+                .map(ItemRecord::id)
                 .collect(Collectors.toSet());
 
         var ownerContents        = contentResolver.loadOwnerContents();
@@ -80,10 +80,10 @@ class SchemaAdminViewBuilder {
         var statesByStateMachine   = store.getStatesByStateMachine();
         var transitionsByFromState = store.getTransitionsByFromState();
 
-        Map<UUID, TraitRow> traitById = traits.stream()
-                .collect(Collectors.toMap(TraitRow::id, t -> t));
-        Map<UUID, ItemRow> itemById = items.stream()
-                .collect(Collectors.toMap(ItemRow::id, i -> i));
+        Map<UUID, TraitRecord> traitById = traits.stream()
+                .collect(Collectors.toMap(TraitRecord::id, t -> t));
+        Map<UUID, ItemRecord> itemById = items.stream()
+                .collect(Collectors.toMap(ItemRecord::id, i -> i));
 
         var itemViews = items.stream().map(item -> {
             var traitIds = traitIdsByItem.getOrDefault(item.id(), List.of());
@@ -167,9 +167,9 @@ class SchemaAdminViewBuilder {
     }
 
     private Map<String, List<AdminItemLinkPerspectiveView>> ownAndTraitLinksAdmin(
-            ItemRow item, Map<UUID, List<SchemaStore.PerspectiveRow>> perspectivesByEntity,
+            ItemRecord item, Map<UUID, List<SchemaStore.PerspectiveRecord>> perspectivesByEntity,
             Map<UUID, String> entityNameMap, Set<UUID> itemEntityIds,
-            Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRow> traitById) {
+            Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRecord> traitById) {
         var traitIds = traitIdsByItem.getOrDefault(item.id(), List.of());
         var ownLinks = buildPerspectiveAdminViews(item.id(), perspectivesByEntity, entityNameMap, itemEntityIds, null);
         var traitLinks = traitIds.stream()
@@ -188,10 +188,10 @@ class SchemaAdminViewBuilder {
     // upholds that even when the recursive call itself returns null (an ancestor with no links
     // of its own at all).
     private Map<String, List<AdminItemLinkPerspectiveView>> effectiveLinksAdmin(
-            ItemRow item, Map<UUID, ItemRow> itemById,
-            Map<UUID, List<SchemaStore.PerspectiveRow>> perspectivesByEntity,
+            ItemRecord item, Map<UUID, ItemRecord> itemById,
+            Map<UUID, List<SchemaStore.PerspectiveRecord>> perspectivesByEntity,
             Map<UUID, String> entityNameMap, Set<UUID> itemEntityIds,
-            Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRow> traitById) {
+            Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRecord> traitById) {
         var own = ownAndTraitLinksAdmin(item, perspectivesByEntity, entityNameMap, itemEntityIds, traitIdsByItem, traitById);
         var supertype = item.supertypeId() == null ? null : itemById.get(item.supertypeId());
         if (supertype == null) return own;
@@ -214,15 +214,15 @@ class SchemaAdminViewBuilder {
     }
 
     private List<AdminStateMachineView> ownStateMachinesAdmin(
-            ItemRow item, Map<UUID, List<StateMachineRow>> stateMachinesByItem,
-            Map<UUID, List<StateRow>> statesByStateMachine,
-            Map<UUID, List<SchemaStore.TransitionRow>> transitionsByFromState) {
+            ItemRecord item, Map<UUID, List<StateMachineRecord>> stateMachinesByItem,
+            Map<UUID, List<StateRecord>> statesByStateMachine,
+            Map<UUID, List<SchemaStore.TransitionRecord>> transitionsByFromState) {
         var rawStateMachines = stateMachinesByItem.get(item.id());
         if (rawStateMachines == null || rawStateMachines.isEmpty()) return List.of();
         return rawStateMachines.stream().map(machine -> {
             var rawStates = statesByStateMachine.getOrDefault(machine.id(), List.of());
             Map<UUID, String> stateNameById = rawStates.stream()
-                    .collect(Collectors.toMap(StateRow::id, StateRow::name));
+                    .collect(Collectors.toMap(StateRecord::id, StateRecord::name));
             var stateViews = rawStates.stream().map(state -> {
                 var transitions = transitionsByFromState.getOrDefault(state.id(), List.of()).stream()
                         .map(t -> new AdminTransitionView(
@@ -243,10 +243,10 @@ class SchemaAdminViewBuilder {
     // definedIn -- a state machine either belongs to this type or an ancestor's, and since it's
     // never redefined along the way (strictly additive), there's nothing to disambiguate.
     private List<AdminStateMachineView> effectiveStateMachinesAdmin(
-            ItemRow item, Map<UUID, ItemRow> itemById,
-            Map<UUID, List<StateMachineRow>> stateMachinesByItem,
-            Map<UUID, List<StateRow>> statesByStateMachine,
-            Map<UUID, List<SchemaStore.TransitionRow>> transitionsByFromState) {
+            ItemRecord item, Map<UUID, ItemRecord> itemById,
+            Map<UUID, List<StateMachineRecord>> stateMachinesByItem,
+            Map<UUID, List<StateRecord>> statesByStateMachine,
+            Map<UUID, List<SchemaStore.TransitionRecord>> transitionsByFromState) {
         var own = ownStateMachinesAdmin(item, stateMachinesByItem, statesByStateMachine, transitionsByFromState);
         var supertype = item.supertypeId() == null ? null : itemById.get(item.supertypeId());
         if (supertype == null) return own;
@@ -256,7 +256,7 @@ class SchemaAdminViewBuilder {
 
     private Map<String, List<AdminItemLinkPerspectiveView>> buildPerspectiveAdminViews(
             UUID entityId,
-            Map<UUID, List<SchemaStore.PerspectiveRow>> perspectivesByEntity,
+            Map<UUID, List<SchemaStore.PerspectiveRecord>> perspectivesByEntity,
             Map<UUID, String> entityNameMap,
             Set<UUID> itemEntityIds,
             DefinedInView definedIn) {

@@ -3,7 +3,7 @@ package org.ntrloc.graph.security;
 import org.springframework.context.event.EventListener;
 import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import org.ntrloc.graph.db.partition.security.repository.OidcProviderStore;
-import org.ntrloc.graph.db.partition.security.repository.OidcProviderStore.OidcProviderRow;
+import org.ntrloc.graph.db.partition.security.repository.OidcProviderStore.OidcProviderRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -77,7 +77,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
     }
 
     public List<OidcProvider> enabledProviders() {
-        return store.findAll().stream().filter(OidcProviderRow::enabled).map(OidcProviderService::providerOf).toList();
+        return store.findAll().stream().filter(OidcProviderRecord::enabled).map(OidcProviderService::providerOf).toList();
     }
 
     public StoredOidcProvider create(OidcProvider requested, String clientSecret, UUID updatedBy) {
@@ -99,7 +99,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
 
     // A null or blank clientSecret keeps the stored one. The registration ID can't change.
     public StoredOidcProvider update(String registrationId, OidcProvider requested, String clientSecret, UUID updatedBy) {
-        OidcProviderRow existing = store.find(registrationId)
+        OidcProviderRecord existing = store.find(registrationId)
                 .orElseThrow(() -> new NoSuchProviderException(registrationId));
         OidcProvider provider = new OidcProvider(registrationId, requested.displayName(), requested.issuerUri(),
                 requested.clientId(), requested.scopes(), requested.enabled()).normalized();
@@ -143,7 +143,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
     // disabled, deleted, or unreachable provider has no registration, so no one signs in through it.
     @Override
     public ClientRegistration findByRegistrationId(String registrationId) {
-        OidcProviderRow row = store.find(registrationId).filter(OidcProviderRow::enabled).orElse(null);
+        OidcProviderRecord row = store.find(registrationId).filter(OidcProviderRecord::enabled).orElse(null);
         if (row == null) {
             registrations.remove(registrationId);
             return null;
@@ -201,17 +201,17 @@ public class OidcProviderService implements ClientRegistrationRepository {
         return set;
     }
 
-    private static OidcProviderRow rowOf(OidcProvider provider, String clientSecretEncrypted) {
-        return new OidcProviderRow(provider.registrationId(), provider.displayName(), provider.issuerUri(),
+    private static OidcProviderRecord rowOf(OidcProvider provider, String clientSecretEncrypted) {
+        return new OidcProviderRecord(provider.registrationId(), provider.displayName(), provider.issuerUri(),
                 provider.clientId(), clientSecretEncrypted, provider.scopes(), provider.enabled(), 0, null);
     }
 
-    private static OidcProvider providerOf(OidcProviderRow row) {
+    private static OidcProvider providerOf(OidcProviderRecord row) {
         return new OidcProvider(row.registrationId(), row.displayName(), row.issuerUri(), row.clientId(),
                 row.scopes(), row.enabled());
     }
 
-    private static StoredOidcProvider stored(OidcProviderRow row) {
+    private static StoredOidcProvider stored(OidcProviderRecord row) {
         return new StoredOidcProvider(providerOf(row), row.updatedAt());
     }
 

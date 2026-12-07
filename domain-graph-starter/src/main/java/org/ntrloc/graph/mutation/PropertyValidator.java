@@ -167,31 +167,32 @@ class PropertyValidator {
                 return;
             }
             paths.put(property.id(), childPath);
-            if (!checkValues) {
-                if (value != null && property.type() == PropertyType.BINARY) validateBinaryValue(childPath, property, value, errors);
-                byId.put(property.id(), value);
-                return;
-            }
-            // null is the update-diff "clear this property" sentinel -- never type-checked, but a
-            // REQUIRED property can't be cleared this way either (it would leave the item invalid),
-            // so this is the one check the sentinel still gets. Applies to a create payload's own
-            // explicit null the same as an update's -- both mean the same thing here (see
-            // checkRequiredProperties' own comment on why that method only ever covers absence).
-            if (value == null) {
-                if (property.usage() == PropertyUsage.REQUIRED) {
-                    errors.add(new ValidationError(childPath, QUOTE + property.name() + "' is required and can't be set to null"));
-                    return;
-                }
-                byId.put(property.id(), null);
-                return;
-            }
-            int before = errors.size();
-            validatePropertyValue(childPath, property, value, errors);
-            if (errors.size() == before) {
-                byId.put(property.id(), value);
-            }
+            resolveLeaf(childPath, property, value, byId, errors, checkValues);
         });
         return byId;
+    }
+
+    // One leaf's value, put into byId when it's valid (or, with checkValues false, as it is).
+    private void resolveLeaf(String path, AdminPropertyDefinitionView property, Object value, Map<UUID, Object> byId, List<ValidationError> errors,
+                             boolean checkValues) {
+        if (!checkValues) {
+            if (value != null && property.type() == PropertyType.BINARY) validateBinaryValue(path, property, value, errors);
+            byId.put(property.id(), value);
+            return;
+        }
+        // null is the update-diff "clear this property" sentinel -- never type-checked, but a REQUIRED property can't be
+        // cleared this way (it would leave the item invalid). A create payload's explicit null means the same.
+        if (value == null) {
+            if (property.usage() == PropertyUsage.REQUIRED) {
+                errors.add(new ValidationError(path, QUOTE + property.name() + "' is required and can't be set to null"));
+            } else {
+                byId.put(property.id(), null);
+            }
+            return;
+        }
+        int before = errors.size();
+        validatePropertyValue(path, property, value, errors);
+        if (errors.size() == before) byId.put(property.id(), value);
     }
 
     // A group is structure, not a value: its payload is a nested object whose keys are resolved

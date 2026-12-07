@@ -64,10 +64,11 @@ function ItemTypeTransitionsView({ itemTypeId }) {
 
   useEffect(() => {
     let current = true
-    const load = () =>
+    const load = () => {
       fetchTransitions(itemTypeId)
         .then((loaded) => current && setTransitions(loaded))
         .catch(() => current && setTransitions(false))
+    }
     load()
     const unsubscribeSchema = onSchemaChanged(load)
     const unsubscribeWork = onBackgroundWorkChanged(load)

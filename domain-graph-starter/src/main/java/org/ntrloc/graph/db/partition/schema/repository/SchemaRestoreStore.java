@@ -15,6 +15,10 @@ import java.util.UUID;
 @Component
 public class SchemaRestoreStore {
 
+    private static final String PROPERTY = "property";
+    private static final String UPDATE = "UPDATE ";
+    private static final String REMOVAL = "removal";
+
     /** A removed element: its name (a link's is its perspectives'), and where it was (its parent's name), if anywhere. */
     public record Removed(String kind, UUID id, String name, @Nullable String parent, UUID removalId) {}
 
@@ -30,13 +34,13 @@ public class SchemaRestoreStore {
             "link", "schema_link",
             "perspective", "schema_entity_link_perspective",
             "property-group", "schema_property_group",
-            "property", "schema_property",
+            PROPERTY, "schema_property",
             "controlled-list", "schema_controlled_list",
             "state-machine", "schema_state_machine",
             "state", "schema_state",
             "transition", "schema_state_transition");
 
-    private static final List<String> NAMED = List.of("item-type", "trait", "perspective", "property-group", "property");
+    private static final List<String> NAMED = List.of("item-type", "trait", "perspective", "property-group", PROPERTY);
 
     private static final String LINK_NAME = """
             (SELECT string_agg(COALESCE(ei.name, et.name) || '.' || lp.name, ' / ' ORDER BY lp.name)
@@ -86,24 +90,24 @@ public class SchemaRestoreStore {
     /** Renames a removed element of a kind that has a name of its own. */
     public void rename(String kind, UUID id, String name) {
         if (!renameable(kind)) throw new IllegalArgumentException("A " + kind + " has no name of its own");
-        jdbcClient.sql("UPDATE " + TABLES.get(kind) + " SET name = :name WHERE id = :id AND removal_id IS NOT NULL")
+        jdbcClient.sql(UPDATE + TABLES.get(kind) + " SET name = :name WHERE id = :id AND removal_id IS NOT NULL")
                 .param("id", id).param("name", name).update();
     }
 
     /** Brings back the element alone (a link type with its perspectives). */
     public void restoreElement(String kind, UUID id, UUID removal) {
-        jdbcClient.sql("UPDATE " + TABLES.get(kind) + " SET removal_id = NULL WHERE id = :id AND removal_id = :removal")
-                .param("id", id).param("removal", removal).update();
+        jdbcClient.sql(UPDATE + TABLES.get(kind) + " SET removal_id = NULL WHERE id = :id AND removal_id = :removal")
+                .param("id", id).param(REMOVAL, removal).update();
         if (kind.equals("link")) {
             jdbcClient.sql("UPDATE schema_entity_link_perspective SET removal_id = NULL WHERE link_definition_id = :id AND removal_id = :removal")
-                    .param("id", id).param("removal", removal).update();
+                    .param("id", id).param(REMOVAL, removal).update();
         }
     }
 
     /** Brings back everything the removal took. */
     public void restoreRemoval(UUID removal) {
-        TABLES.values().forEach(table -> jdbcClient.sql("UPDATE " + table + " SET removal_id = NULL WHERE removal_id = :removal")
-                .param("removal", removal).update());
+        TABLES.values().forEach(table -> jdbcClient.sql(UPDATE + table + " SET removal_id = NULL WHERE removal_id = :removal")
+                .param(REMOVAL, removal).update());
     }
 
     /** Item types and traits in the removal whose names live ones now have, as "item type 'X'". */
@@ -113,7 +117,7 @@ public class SchemaRestoreStore {
                 WHERE c.removal_id = :removal AND EXISTS (SELECT 1 FROM schema_item o WHERE o.name = c.name AND o.removal_id IS NULL)
                 UNION ALL SELECT 'trait ''' || c.name || '''' FROM schema_trait c
                 WHERE c.removal_id = :removal AND EXISTS (SELECT 1 FROM schema_trait o WHERE o.name = c.name AND o.removal_id IS NULL)
-                """).param("removal", removal).query(String.class).list();
+                """).param(REMOVAL, removal).query(String.class).list();
     }
 
     /** Live elements whose parent is removed. */
@@ -139,7 +143,7 @@ public class SchemaRestoreStore {
                     JOIN schema_state_machine m ON m.id = c.state_machine_id AND m.removal_id IS NOT NULL WHERE c.removal_id IS NULL
                 UNION ALL SELECT 'transition', c.name, 'state', s.name FROM schema_state_transition c
                     JOIN schema_state s ON s.id IN (c.from_state_id, c.to_state_id) AND s.removal_id IS NOT NULL WHERE c.removal_id IS NULL
-                """.formatted(containedOrphans("schema_property", "property"), containedOrphans("schema_property_group", "property group"),
+                """.formatted(containedOrphans("schema_property", PROPERTY), containedOrphans("schema_property_group", "property group"),
                         LINK_NAME.formatted("l.id")))
                 .query((rs, _) -> new Orphan(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
                 .list();

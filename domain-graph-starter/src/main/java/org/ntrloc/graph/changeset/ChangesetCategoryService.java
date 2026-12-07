@@ -5,7 +5,7 @@ import org.ntrloc.graph.changeset.ChangesetService.ChangesetNotFoundException;
 import org.ntrloc.graph.changeset.ChangesetCategoryStoreReader.CategoryOverride;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
@@ -48,7 +48,7 @@ public class ChangesetCategoryService {
     }
 
     /** A category as the changeset has it, with its version (an opaque token). */
-    public record VersionedCategory(CategoryRow category, String version) {}
+    public record VersionedCategory(CategoryRecord category, String version) {}
 
     /** A category the changeset touches: CREATED, UPDATED or DELETED, with anything to settle. */
     public record CategoryChange(UUID categoryId, String name, String change, List<OverrideReason> reconcile, String version) {}
@@ -108,7 +108,7 @@ public class ChangesetCategoryService {
     public VersionedCategory create(ChangesetScope scope, String name, @Nullable String description, String scopeKind, UUID scopeId) {
         if (scopeKind == null || !SCOPE_KINDS.contains(scopeKind)) throw new IllegalArgumentException("scopeKind must be one of: " + SCOPE_KINDS);
         if (scopeId == null) throw new IllegalArgumentException("scopeId is required");
-        CategoryRow created = new CategoryRow(UUID.randomUUID(), requireName(name), description, scopeKind, scopeId);
+        CategoryRecord created = new CategoryRecord(UUID.randomUUID(), requireName(name), description, scopeKind, scopeId);
         requireNameFree(scope.changesetId(), created);
         String version = changesets.holdForChange(scope, key(created.id()));
         store.putCategory(scope.changesetId(), new CategoryOverride(created.id(), true, false, created, changeLog.latestPosition()));
@@ -119,9 +119,9 @@ public class ChangesetCategoryService {
     /** Renames or redescribes a category against the version it was read at. Empty when the changeset has no such category. */
     @Transactional
     public Optional<VersionedCategory> save(ChangesetScope scope, UUID categoryId, String name, @Nullable String description, String version) {
-        Optional<CategoryRow> before = categories(scope.changesetId()).find(categoryId);
+        Optional<CategoryRecord> before = categories(scope.changesetId()).find(categoryId);
         if (before.isEmpty()) return Optional.empty();
-        CategoryRow category = new CategoryRow(categoryId, requireName(name), description, before.get().scopeKind(), before.get().scopeId());
+        CategoryRecord category = new CategoryRecord(categoryId, requireName(name), description, before.get().scopeKind(), before.get().scopeId());
         requireNameFree(scope.changesetId(), category);
         String newVersion = changesets.holdForChange(scope, key(categoryId), version);
         if (!category.equals(before.get())) {
@@ -141,7 +141,7 @@ public class ChangesetCategoryService {
      */
     @Transactional
     public Optional<String> delete(ChangesetScope scope, UUID categoryId, String version) {
-        Optional<CategoryRow> category = categories(scope.changesetId()).find(categoryId);
+        Optional<CategoryRecord> category = categories(scope.changesetId()).find(categoryId);
         if (category.isEmpty()) return Optional.empty();
         AccessService.requireUnused(category.get().name(), categoryId, roles.roles(scope.changesetId()).roles(),
                 pipelines.pipelines(scope.changesetId()).pipelines());
@@ -163,8 +163,8 @@ public class ChangesetCategoryService {
         ChangesetCategories view = categories(changesetId);
         List<CategoryChange> changes = new ArrayList<>();
         for (CategoryOverride o : store.categoryOverrides(changesetId)) {
-            Optional<CategoryRow> live = liveCategories.getAllCategories().stream().filter(c -> c.id().equals(o.categoryId())).findFirst();
-            String name = o.category() != null ? o.category().name() : live.map(CategoryRow::name).orElse("?");
+            Optional<CategoryRecord> live = liveCategories.getAllCategories().stream().filter(c -> c.id().equals(o.categoryId())).findFirst();
+            String name = o.category() != null ? o.category().name() : live.map(CategoryRecord::name).orElse("?");
             changes.add(new CategoryChange(o.categoryId(), name, changeOf(o), reasons(changesetId, o, live, view),
                     changesets.versionOf(changesetId, key(o.categoryId()))));
         }
@@ -206,7 +206,7 @@ public class ChangesetCategoryService {
         }
         for (CategoryOverride o : overrides) {
             if (o.created()) {
-                CategoryRow c = o.category();
+                CategoryRecord c = o.category();
                 accessService.createCategory(c.id(), c.name(), c.description(), c.scopeKind(), c.scopeId());
                 applied.add(new Applied(o.categoryId(), c.name(), CREATED, APPLIED));
             }
@@ -237,7 +237,7 @@ public class ChangesetCategoryService {
         return o.deleted() ? DELETED : UPDATED;
     }
 
-    private List<OverrideReason> reasons(UUID changesetId, CategoryOverride o, Optional<CategoryRow> live, ChangesetCategories view) {
+    private List<OverrideReason> reasons(UUID changesetId, CategoryOverride o, Optional<CategoryRecord> live, ChangesetCategories view) {
         List<OverrideReason> reasons = new ArrayList<>();
         if (!o.created()) {
             if (live.isEmpty()) {
@@ -255,7 +255,7 @@ public class ChangesetCategoryService {
         }
         if (o.deleted()) {
             try {
-                AccessService.requireUnused(live.map(CategoryRow::name).orElse("?"), o.categoryId(), roles.roles(changesetId).roles(),
+                AccessService.requireUnused(live.map(CategoryRecord::name).orElse("?"), o.categoryId(), roles.roles(changesetId).roles(),
                         pipelines.pipelines(changesetId).pipelines());
             } catch (IllegalArgumentException e) {
                 reasons.add(OverrideReason.of(ReasonKind.IN_USE, e.getMessage(), OverrideResolution.ABANDON));
@@ -269,11 +269,11 @@ public class ChangesetCategoryService {
         return name.trim();
     }
 
-    private void requireNameFree(UUID changesetId, CategoryRow category) {
+    private void requireNameFree(UUID changesetId, CategoryRecord category) {
         if (nameTaken(categories(changesetId), category)) throw new IllegalArgumentException("Another category is called \"" + category.name() + "\"");
     }
 
-    private static boolean nameTaken(ChangesetCategories view, CategoryRow category) {
+    private static boolean nameTaken(ChangesetCategories view, CategoryRecord category) {
         Map<String, UUID> byName = new HashMap<>();
         view.categories().forEach(c -> byName.put(c.name(), c.id()));
         UUID holder = byName.get(category.name());
@@ -297,7 +297,7 @@ public class ChangesetCategoryService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
         for (CategoryOverride o : store.categoryOverrides(original)) {
-            store.putCategory(clone, new CategoryOverride(ids.id(o.categoryId()), o.created(), o.deleted(), ids.value(o.category(), CategoryRow.class),
+            store.putCategory(clone, new CategoryOverride(ids.id(o.categoryId()), o.created(), o.deleted(), ids.value(o.category(), CategoryRecord.class),
                     o.basePosition()));
         }
     }

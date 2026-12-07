@@ -77,7 +77,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
                 .orElseThrow();
     }
 
-    private UserStore.UserRow createUser() {
+    private UserStore.UserRecord createUser() {
         return userStore.createUser("Test User", "user-" + UUID.randomUUID() + "@example.com", false);
     }
 

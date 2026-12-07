@@ -98,7 +98,7 @@ class SandboxCategoriesIntegrationTest extends AbstractIntegrationTest {
     private JdbcClient jdbc;
 
     private NtrlocPrincipal admin;
-    private UserStore.UserRow user;
+    private UserStore.UserRecord user;
     private UUID red;
     private String redName;
     private String sandboxId;

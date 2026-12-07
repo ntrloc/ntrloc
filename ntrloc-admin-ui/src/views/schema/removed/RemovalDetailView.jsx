@@ -175,7 +175,7 @@ function RestoreDialog({ vm, onCancel }) {
           {comingBack.map((element) => (
             <Input
               key={element.id}
-              name={`${KIND_LABELS[element.kind]}${element.parent ? ` on ${element.parent}` : ''}`}
+              name={element.parent ? `${KIND_LABELS[element.kind]} on ${element.parent}` : KIND_LABELS[element.kind]}
               value={names[element.id]}
               onChange={(e) => setNames((previous) => ({ ...previous, [element.id]: e.target.value }))}
             />

@@ -1,10 +1,10 @@
 package org.ntrloc.graph.db.partition.authorization.repository;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.ItemTypeGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.LinkPerspectiveGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryScopedGrantRow;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.PropertyGrantRow;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.ItemTypeGrantRecord;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.LinkPerspectiveGrantRecord;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryGrantRecord;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryScopedGrantRecord;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.PropertyGrantRecord;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,10 +34,10 @@ public final class GrantsView {
     private record PrincipalOpKey(String principalType, UUID principalId, String operation) {}
 
     // Every grant row, as read from the store's tables.
-    public record Rows(List<ItemTypeGrantRow> itemTypeGrants, List<CategoryGrantRow> categoryGrants,
-                List<PropertyGrantRow> propertyGrants, List<PropertyGrantRow> linkPropertyGrants,
-                List<LinkPerspectiveGrantRow> linkPerspectiveGrants, List<CategoryScopedGrantRow> transitionGrants,
-                List<CategoryScopedGrantRow> stateMachineStartGrants) {}
+    public record Rows(List<ItemTypeGrantRecord> itemTypeGrants, List<CategoryGrantRecord> categoryGrants,
+                List<PropertyGrantRecord> propertyGrants, List<PropertyGrantRecord> linkPropertyGrants,
+                List<LinkPerspectiveGrantRecord> linkPerspectiveGrants, List<CategoryScopedGrantRecord> transitionGrants,
+                List<CategoryScopedGrantRecord> stateMachineStartGrants) {}
 
     private final Map<PrincipalOpKey, Set<UUID>> itemTypeGrants = new HashMap<>();
     private final Map<PrincipalKey, Set<UUID>> itemReadCategories = new HashMap<>();
@@ -98,14 +98,14 @@ public final class GrantsView {
         }
     }
 
-    private void indexItemPermissions(List<CategoryGrantRow> rows) {
+    private void indexItemPermissions(List<CategoryGrantRecord> rows) {
         for (var row : rows) {
             if (row.itemCanRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "read"));
             if (row.itemCanDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "delete"));
         }
     }
 
-    private void indexPerspectivePermissions(List<LinkPerspectiveGrantRow> rows) {
+    private void indexPerspectivePermissions(List<LinkPerspectiveGrantRecord> rows) {
         for (var row : rows) {
             if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "read"));
             if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "create"));
@@ -113,7 +113,7 @@ public final class GrantsView {
         }
     }
 
-    private void indexPropertyPermissions(List<PropertyGrantRow> rows, String area) {
+    private void indexPropertyPermissions(List<PropertyGrantRecord> rows, String area) {
         for (var row : rows) {
             if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), area, row.propertyId(), "read"));
             if (row.canWrite()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), area, row.propertyId(), "write"));
@@ -151,7 +151,7 @@ public final class GrantsView {
         return Set.copyOf(permissions.getOrDefault(new PrincipalKey(principalType, principalId), Set.of()));
     }
 
-    private static void indexPropertyGrants(List<PropertyGrantRow> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> readGrants,
+    private static void indexPropertyGrants(List<PropertyGrantRecord> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> readGrants,
                                             Map<PrincipalKey, Map<UUID, Set<UUID>>> writeGrants) {
         for (var row : rows) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
@@ -160,7 +160,7 @@ public final class GrantsView {
         }
     }
 
-    private static void indexExistenceGrants(List<CategoryScopedGrantRow> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> grants) {
+    private static void indexExistenceGrants(List<CategoryScopedGrantRecord> rows, Map<PrincipalKey, Map<UUID, Set<UUID>>> grants) {
         for (var row : rows) {
             addToNestedSet(grants, new PrincipalKey(row.principalType(), row.principalId()), row.categoryId(), row.targetId());
         }

@@ -331,12 +331,17 @@ function isPreviewableMimeType(mimeType) {
   return typeof mimeType === 'string' && mimeType.startsWith('image/')
 }
 
+function editTargetLabel(r, own, latest) {
+  if (r === own) return `at revision ${r} (as it is)`
+  return r === latest ? `towards revision ${r} (latest)` : `towards revision ${r}`
+}
+
 function ItemPanePreview({ url }) {
   return <img className="item-pane-preview-image" src={url} alt="" />
 }
 
-// Which revision an edit of an item behind aims at: as it is, or towards a newer one, whose definitions the form takes.
-function EditTarget({ targets, own, value, onChange }) {
+// Which revision an edit of an item (or link) behind aims at: as it is, or towards a newer one, whose definitions the form takes.
+export function EditTarget({ targets, own, value, onChange }) {
   const latest = targets[targets.length - 1]
   return (
     <label className="item-pane-edit-target">
@@ -344,7 +349,7 @@ function EditTarget({ targets, own, value, onChange }) {
       <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
         {targets.map((r) => (
           <option key={r} value={r}>
-            {r === own ? `at revision ${r} (as it is)` : `towards revision ${r}${r === latest ? ' (latest)' : ''}`}
+            {editTargetLabel(r, own, latest)}
           </option>
         ))}
       </Select>
@@ -428,7 +433,7 @@ function GapList({ gaps }) {
 }
 
 // A link behind its link type's latest revision (step 4.6) says so under its target, with what it lacks.
-function ItemPaneLinkConformance({ conformance, toMeet }) {
+export function ItemPaneLinkConformance({ conformance, toMeet }) {
   if (!conformance) return null
   return (
     <div className="item-pane-link-conformance" data-testid="item-pane-link-conformance">

@@ -3,7 +3,7 @@ package org.ntrloc.graph.db.partition.authorization;
 import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineLayout;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRecord;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -55,7 +55,7 @@ public class CategoryDecisionPipelineAdminController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No pipeline for this item type"));
     }
 
-    private PipelineView toView(PipelineRow row) {
+    private PipelineView toView(PipelineRecord row) {
         return new PipelineView(row.id(), row.itemTypeId(), row.pipeline(), row.layout());
     }
 

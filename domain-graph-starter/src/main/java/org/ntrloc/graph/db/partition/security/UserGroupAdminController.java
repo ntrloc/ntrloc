@@ -43,7 +43,7 @@ public class UserGroupAdminController {
                 .toList();
     }
 
-    private UserGroupView toView(UserGroupStore.UserGroupRow g) {
+    private UserGroupView toView(UserGroupStore.UserGroupRecord g) {
         var parentIds = g.parentId() == null ? List.<UUID>of() : List.of(g.parentId());
         return new UserGroupView(g.id(), g.name(), userGroupStore.listUserGroupMembers(g.id()).size(), parentIds);
     }

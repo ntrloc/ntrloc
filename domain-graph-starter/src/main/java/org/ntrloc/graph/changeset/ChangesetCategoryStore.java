@@ -1,6 +1,6 @@
 package org.ntrloc.graph.changeset;
 
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -29,7 +29,7 @@ public class ChangesetCategoryStore implements ChangesetCategoryStoreWriter {
                 .query((rs, _) -> {
                     UUID id = rs.getObject("category_id", UUID.class);
                     boolean deleted = rs.getBoolean("deleted");
-                    CategoryRow category = deleted ? null : new CategoryRow(id, rs.getString("name"), rs.getString("description"),
+                    CategoryRecord category = deleted ? null : new CategoryRecord(id, rs.getString("name"), rs.getString("description"),
                             rs.getString("scope_kind"), rs.getObject("scope_id", UUID.class));
                     return new CategoryOverride(id, rs.getBoolean("created"), deleted, category, rs.getLong("base_position"));
                 })
@@ -38,7 +38,7 @@ public class ChangesetCategoryStore implements ChangesetCategoryStoreWriter {
 
     @Override
     public void putCategory(UUID changesetId, CategoryOverride o) {
-        CategoryRow c = o.category();
+        CategoryRecord c = o.category();
         jdbcClient.sql("""
                 INSERT INTO changeset_category (changeset_id, category_id, created, deleted, name, description, scope_kind, scope_id, base_position)
                 VALUES (:changesetId, :categoryId, :created, :deleted, :name, :description, :scopeKind, :scopeId, :base)

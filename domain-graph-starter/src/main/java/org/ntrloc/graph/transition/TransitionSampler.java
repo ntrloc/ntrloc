@@ -65,7 +65,7 @@ public class TransitionSampler implements BackgroundTask {
     public boolean workOneBatch() {
         List<TransitionProgress.Reach> due = progress.due();
         if (due.isEmpty()) return false;
-        due.stream().limit(batchSize).forEach(reach -> samples.record(reach.key(), progress.remaining(reach)));
+        due.stream().limit(batchSize).forEach(reach -> samples.sample(reach.key(), progress.remaining(reach)));
         return true;
     }
 }

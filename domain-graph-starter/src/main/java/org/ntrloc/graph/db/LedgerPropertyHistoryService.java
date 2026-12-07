@@ -72,7 +72,7 @@ public class LedgerPropertyHistoryService {
 
     private String resolveDisplayName(UUID userId) {
         return userStore.findUserById(userId)
-                .map(UserStore.UserRow::displayName)
+                .map(UserStore.UserRecord::displayName)
                 .orElse(null);
     }
 }

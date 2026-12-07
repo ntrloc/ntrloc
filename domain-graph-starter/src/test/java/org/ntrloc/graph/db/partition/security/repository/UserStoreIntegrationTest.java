@@ -133,7 +133,7 @@ class UserStoreIntegrationTest extends AbstractIntegrationTest {
         userGroupStore.addUserToUserGroup(member.id(), group.id());
 
         assertThat(userGroupStore.listUserGroupMembers(group.id()))
-                .extracting(UserStore.UserRow::id)
+                .extracting(UserStore.UserRecord::id)
                 .contains(member.id())
                 .doesNotContain(nonMember.id());
     }
@@ -254,7 +254,7 @@ class UserStoreIntegrationTest extends AbstractIntegrationTest {
         userStore.createPersonalAccessToken(otherUser.id(), "token-hash-" + UUID.randomUUID(), "Other Token", OffsetDateTime.now().plusDays(1));
 
         assertThat(userStore.listTokensForUser(user.id()))
-                .extracting(UserStore.PersonalAccessTokenRow::id)
+                .extracting(UserStore.PersonalAccessTokenRecord::id)
                 .containsExactly(tokenId);
     }
 }

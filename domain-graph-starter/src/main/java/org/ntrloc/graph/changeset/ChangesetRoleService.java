@@ -370,7 +370,7 @@ public class ChangesetRoleService {
     }
 
     // The categories as the changeset has them: a role may name one it makes.
-    private List<org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow> categories(UUID changesetId) {
+    private List<org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord> categories(UUID changesetId) {
         return ChangesetCategories.of(liveCategories.getAllCategories(), categoryOverrides.categoryOverrides(changesetId)).categories();
     }
 

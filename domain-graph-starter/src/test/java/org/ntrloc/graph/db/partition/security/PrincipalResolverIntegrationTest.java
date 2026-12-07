@@ -36,7 +36,7 @@ class PrincipalResolverIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private PersonalAccessTokenService tokenService;
 
-    private UserStore.UserRow createUserInAGroup() {
+    private UserStore.UserRecord createUserInAGroup() {
         var user = userStore.createUser("Resolver User", "Resolver-" + UUID.randomUUID() + "@Example.com", false);
         var group = userGroupStore.createUserGroup("resolver-group-" + UUID.randomUUID());
         userGroupStore.addUserToUserGroup(user.id(), group.id());

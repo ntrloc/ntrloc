@@ -252,18 +252,18 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     }
 
     @Override
-    public List<ItemTypeGrantRow> getAllItemTypeGrants() {
+    public List<ItemTypeGrantRecord> getAllItemTypeGrants() {
         return itemTypeGrants(null);
     }
 
     @Override
-    public List<CategoryGrantRow> getAllCategoryGrants() {
+    public List<CategoryGrantRecord> getAllCategoryGrants() {
         return categoryGrants(null);
     }
 
     // Type visibility and create come from roles (A.4): holding any role on a type makes the type visible;
     // holding a creator role on it allows create.
-    private List<ItemTypeGrantRow> itemTypeGrants(Principal only) {
+    private List<ItemTypeGrantRecord> itemTypeGrants(Principal only) {
         return rows("""
                 SELECT a.principal_type, a.principal_id, r.item_type_id, r.kind
                 FROM authorization_role_assignment a JOIN authorization_role r ON r.id = a.role_id
@@ -273,15 +273,15 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                     UUID id = rs.getObject(COL_PRINCIPAL_ID, UUID.class);
                     UUID itemTypeId = rs.getObject(COL_ITEM_TYPE_ID, UUID.class);
                     return "CREATOR".equals(rs.getString("kind"))
-                            ? List.of(new ItemTypeGrantRow(type, id, ITEM_TYPE_READ, itemTypeId), new ItemTypeGrantRow(type, id, ITEM_TYPE_CREATE, itemTypeId))
-                            : List.of(new ItemTypeGrantRow(type, id, ITEM_TYPE_READ, itemTypeId));
+                            ? List.of(new ItemTypeGrantRecord(type, id, ITEM_TYPE_READ, itemTypeId), new ItemTypeGrantRecord(type, id, ITEM_TYPE_CREATE, itemTypeId))
+                            : List.of(new ItemTypeGrantRecord(type, id, ITEM_TYPE_READ, itemTypeId));
                 })
                 .list().stream().flatMap(List::stream).distinct().toList();
     }
 
-    private List<CategoryGrantRow> categoryGrants(Principal only) {
+    private List<CategoryGrantRecord> categoryGrants(Principal only) {
         return rows("SELECT principal_type, principal_id, category_id, item_can_read, item_can_delete FROM category_grant", "", only)
-                .query((rs, _) -> new CategoryGrantRow(
+                .query((rs, _) -> new CategoryGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE),
                         rs.getObject(COL_PRINCIPAL_ID, UUID.class),
                         rs.getObject(COL_CATEGORY_ID, UUID.class),
@@ -290,51 +290,51 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                 .list();
     }
 
-    private List<PropertyGrantRow> propertyGrants(Principal only) {
+    private List<PropertyGrantRecord> propertyGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mgp.property_id, mgp.can_read, mgp.can_write
                 FROM category_grant_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
-                .query((rs, _) -> new PropertyGrantRow(
+                .query((rs, _) -> new PropertyGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
-    private List<PropertyGrantRow> linkPropertyGrants(Principal only) {
+    private List<PropertyGrantRecord> linkPropertyGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mgp.property_id, mgp.can_read, mgp.can_write
                 FROM category_grant_link_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
-                .query((rs, _) -> new PropertyGrantRow(
+                .query((rs, _) -> new PropertyGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
-    private List<LinkPerspectiveGrantRow> linkPerspectiveGrants(Principal only) {
+    private List<LinkPerspectiveGrantRecord> linkPerspectiveGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
                 FROM category_grant_link_perspective mglp JOIN category_grant mg ON mg.id = mglp.category_grant_id""", "mg.", only)
-                .query((rs, _) -> new LinkPerspectiveGrantRow(
+                .query((rs, _) -> new LinkPerspectiveGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getBoolean("can_create"), rs.getBoolean(COL_CAN_READ), rs.getBoolean("can_delete")))
                 .list();
     }
 
-    private List<CategoryScopedGrantRow> transitionGrants(Principal only) {
+    private List<CategoryScopedGrantRecord> transitionGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mgt.transition_id
                 FROM category_grant_transition mgt JOIN category_grant mg ON mg.id = mgt.category_grant_id""", "mg.", only)
-                .query((rs, _) -> new CategoryScopedGrantRow(
+                .query((rs, _) -> new CategoryScopedGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class),
                         rs.getObject(COL_CATEGORY_ID, UUID.class), rs.getObject("transition_id", UUID.class)))
                 .list();
     }
 
-    private List<CategoryScopedGrantRow> stateMachineStartGrants(Principal only) {
+    private List<CategoryScopedGrantRecord> stateMachineStartGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mgs.state_machine_id
                 FROM category_grant_state_machine_start mgs JOIN category_grant mg ON mg.id = mgs.category_grant_id""", "mg.", only)
-                .query((rs, _) -> new CategoryScopedGrantRow(
+                .query((rs, _) -> new CategoryScopedGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class),
                         rs.getObject(COL_CATEGORY_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)))
                 .list();

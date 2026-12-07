@@ -1,7 +1,7 @@
 package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.changeset.ChangesetCategoryStoreReader.CategoryOverride;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -15,10 +15,10 @@ import java.util.UUID;
  * {@code changed} says how each category it touches differs from live (CREATED, UPDATED, DELETED); a deleted one isn't
  * among {@code categories}.
  */
-public record ChangesetCategories(List<CategoryRow> categories, Map<UUID, String> changed) {
+public record ChangesetCategories(List<CategoryRecord> categories, Map<UUID, String> changed) {
 
-    static ChangesetCategories of(List<CategoryRow> live, List<CategoryOverride> overrides) {
-        Map<UUID, CategoryRow> categories = new LinkedHashMap<>();
+    static ChangesetCategories of(List<CategoryRecord> live, List<CategoryOverride> overrides) {
+        Map<UUID, CategoryRecord> categories = new LinkedHashMap<>();
         live.forEach(c -> categories.put(c.id(), c));
         Map<UUID, String> changed = new HashMap<>();
         for (CategoryOverride o : overrides) {
@@ -32,12 +32,12 @@ public record ChangesetCategories(List<CategoryRow> categories, Map<UUID, String
         return new ChangesetCategories(List.copyOf(categories.values()), Map.copyOf(changed));
     }
 
-    public Optional<CategoryRow> find(UUID categoryId) {
+    public Optional<CategoryRecord> find(UUID categoryId) {
         return categories.stream().filter(c -> c.id().equals(categoryId)).findFirst();
     }
 
     public List<UUID> ids() {
-        return categories.stream().map(CategoryRow::id).toList();
+        return categories.stream().map(CategoryRecord::id).toList();
     }
 
     /** Names by id, for these categories. */

@@ -4,14 +4,13 @@ import { useUserSchemaSnapshot } from './UserSchemaCache'
 // Shaped getters over the user schema (UserSchemaCache), by name -- the user schema has no ids. An
 // item type's `id` here is its name, so pickers built for the admin schema's types work unchanged.
 //
-// Property groups come in the { path, leaves } shape the item pane's editors take (see
-// ItemTypeModel.getEditablePropertyGroups): each leaf { name, type, cardinality, usage, values,
-// editable }, `values` being a controlled list's values when it has one.
+// Property groups come in the { path, leaves } shape the item pane's editors take: each leaf { name, type, cardinality,
+// usage, values, editable, value }, `values` being a controlled list's values when it has one. Only creating takes
+// them from here; editing what exists takes them from its own read (docs/ntrloc-schema-evolution-plan.md step 5.7).
 
 // The projection and create schemata as one: each type the user can read or create, each property with what may be
 // set when creating (`create`: { values, prefill, cardinality }) where it may, each link end with its limits and
-// `addOnCreate` where it may be added then. `required` comes from the create schema: until the edit representation
-// (docs/ntrloc-schema-evolution-plan.md step 5.7), the item pane takes it from there.
+// `addOnCreate` where it may be added then. `required` comes from the create schema.
 function combine({ projection, create }) {
   const creatable = new Map(create.items.map((t) => [t.name, t]))
   const names = [...new Set([...projection.items.map((t) => t.name), ...creatable.keys()])]
@@ -98,12 +97,17 @@ function walk(properties, groups, path, pick) {
   return result
 }
 
+function usageOf(p) {
+  if (p.deprecated) return 'DEPRECATED'
+  return p.required ? 'REQUIRED' : 'OPTIONAL'
+}
+
 function leaf(p, values = p.values) {
   return {
     name: p.name,
     type: p.type,
     cardinality: p.cardinality,
-    usage: p.deprecated ? 'DEPRECATED' : p.required ? 'REQUIRED' : 'OPTIONAL',
+    usage: usageOf(p),
     values: values ?? undefined,
     // A BINARY value is set by choosing a file, uploaded when the item is saved. A deprecated value is frozen.
     editable: !p.deprecated,
@@ -187,10 +191,10 @@ export function useUserSchemaModel() {
       return linkEnds(schema, fromName).filter((end) => end.targets.some((t) => accepted.has(t)))
     },
     // A link's property groups, from the end named; `creating`: only what may be set when adding it.
-    getLinkPropertyGroups: (typeName, endName, { creating = false } = {}) => {
+    getLinkCreatePropertyGroups: (typeName, endName) => {
       const end = ready && linkEnd(schema, typeName, endName)
       if (!end) return []
-      return walk(end.properties, end.groups, null, creating ? createLeaf : (p) => leaf(p))
+      return walk(end.properties, end.groups, null, createLeaf)
     },
   }
 }

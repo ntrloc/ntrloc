@@ -329,9 +329,9 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
     private record Header(UUID id, UUID itemTypeId, String name, String description, Role.Kind kind, boolean canDelete) {}
 
-    private record LinkRow(UUID id, UUID roleId, UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove) {}
+    private record LinkRecord(UUID id, UUID roleId, UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove) {}
 
-    private record PropertyRow(UUID id, UUID roleId, UUID roleLinkId, boolean onAdd, UUID propertyId, UUID propertyGroupId,
+    private record PropertyRecord(UUID id, UUID roleId, UUID roleLinkId, boolean onAdd, UUID propertyId, UUID propertyGroupId,
                                String prefill) {}
 
     // One query per table, each restricted to the selected roles by the same condition on authorization_role.
@@ -359,9 +359,9 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         query("SELECT role_id, state_machine_id FROM authorization_role_state_machine_start WHERE role_id IN (" + roles + ")", value,
                 rs -> add(starts, rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)));
 
-        List<LinkRow> links = new ArrayList<>();
+        List<LinkRecord> links = new ArrayList<>();
         query("SELECT id, role_id, perspective_id, can_add, can_edit, can_remove FROM authorization_role_link WHERE role_id IN (" + roles
-                + ") ORDER BY id", value, rs -> links.add(new LinkRow(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
+                + ") ORDER BY id", value, rs -> links.add(new LinkRecord(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
                 rs.getObject("perspective_id", UUID.class), rs.getBoolean("can_add"), rs.getBoolean("can_edit"),
                 rs.getBoolean("can_remove"))));
         String linkIds = "SELECT l.id FROM authorization_role_link l WHERE l.role_id IN (" + roles + ")";
@@ -370,10 +370,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         query("SELECT role_link_id, category_id FROM authorization_role_link_category WHERE role_link_id IN (" + linkIds + ")", value,
                 rs -> add(farCategories, rs.getObject("role_link_id", UUID.class), rs.getObject("category_id", UUID.class)));
 
-        List<PropertyRow> properties = new ArrayList<>();
+        List<PropertyRecord> properties = new ArrayList<>();
         query("SELECT id, role_id, role_link_id, on_add, property_id, property_group_id, prefill::text AS prefill"
                 + " FROM authorization_role_property WHERE role_id IN (" + roles + ") OR role_link_id IN (" + linkIds + ") ORDER BY id", value,
-                rs -> properties.add(new PropertyRow(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
+                rs -> properties.add(new PropertyRecord(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
                         rs.getObject("role_link_id", UUID.class), rs.getBoolean("on_add"), rs.getObject("property_id", UUID.class),
                         rs.getObject("property_group_id", UUID.class), rs.getString("prefill"))));
 
@@ -386,7 +386,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         Map<UUID, List<RoleProperty>> propertiesByRole = new HashMap<>();
         Map<UUID, List<RoleProperty>> propertiesByLink = new HashMap<>();
         Map<UUID, List<RoleProperty>> addPropertiesByLink = new HashMap<>();
-        for (PropertyRow row : properties) {
+        for (PropertyRecord row : properties) {
             RoleProperty roleProperty = new RoleProperty(row.propertyId(), row.propertyGroupId(),
                     allowedValues.getOrDefault(row.id(), Set.of()), row.prefill());
             if (row.roleId() != null) propertiesByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(roleProperty);
@@ -394,7 +394,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         }
 
         Map<UUID, List<RoleLink>> linksByRole = new HashMap<>();
-        for (LinkRow row : links) {
+        for (LinkRecord row : links) {
             linksByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(new RoleLink(row.perspectiveId(), row.canAdd(),
                     row.canEdit(), row.canRemove(), farCategories.getOrDefault(row.id(), Set.of()),
                     propertiesByLink.getOrDefault(row.id(), List.of()), addPropertiesByLink.getOrDefault(row.id(), List.of())));

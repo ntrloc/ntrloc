@@ -60,7 +60,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
     // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
     // security_user.id -- every coordinator.prepare call below needs a real, backed actor.
-    private UserStore.UserRow actor;
+    private UserStore.UserRecord actor;
 
     @BeforeEach
     void setUpActor() {

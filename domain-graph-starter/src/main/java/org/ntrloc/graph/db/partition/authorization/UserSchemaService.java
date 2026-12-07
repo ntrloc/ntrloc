@@ -200,9 +200,9 @@ public class UserSchemaService {
             List<String> targets = targets(end);
             if (targets.isEmpty()) return null;
             AdminLinkView linkType = linkTypes.get(end.linkId());
+            Set<UUID> readable = grants.isAdmin() ? null : readableLinkProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
-                    : projectionContents(linkType.properties(), linkType.groups(), grants.isAdmin() ? null : readableLinkProperties,
-                            used.get(linkType.id()));
+                    : projectionContents(linkType.properties(), linkType.groups(), readable, used.get(linkType.id()));
             return new ProjectionLinkView(end.description(), targets, end.symmetric() ? name : reverseName(end), contents.properties(),
                     contents.groups());
         }

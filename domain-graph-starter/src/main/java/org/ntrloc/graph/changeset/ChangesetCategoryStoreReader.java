@@ -1,6 +1,6 @@
 package org.ntrloc.graph.changeset;
 
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.springframework.lang.Nullable;
 
 import java.util.List;
@@ -13,7 +13,7 @@ public interface ChangesetCategoryStoreReader {
      * A category as the changeset has it: made by it (created), deleted by it (category null), or changed.
      * basePosition: the live changelog's position it was made against (or last reconciled with).
      */
-    record CategoryOverride(UUID categoryId, boolean created, boolean deleted, @Nullable CategoryRow category, long basePosition) {}
+    record CategoryOverride(UUID categoryId, boolean created, boolean deleted, @Nullable CategoryRecord category, long basePosition) {}
 
     List<CategoryOverride> categoryOverrides(UUID changesetId);
 }

@@ -184,7 +184,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         return userGroupStore.createUserGroup(name + " " + tag).id();
     }
 
-    private UserStore.UserRow newUser(String name) {
+    private UserStore.UserRecord newUser(String name) {
         return userStore.createUser(name + " " + tag, "ui-roles-" + UUID.randomUUID() + "@example.com", false);
     }
 

@@ -451,6 +451,30 @@ Kept current at every step, so the work can be picked up after an interruption.
   as a single value and saving moved it to revision 2, the pane then asking only for `year`. Not in this step:
   Inventory edits saved links' properties from the schema (it reads links through collections, which carry no edit).
 - **Phase 5 done, 2026-12-06.**
+- **2026-12-07, Inventory edits saved links by their own edit (user asked):** the Phase 5 follow-up. Inventory already
+  brings saved links in through a single-item read (expand), so each carries its own `edit`; the canvas keeps it (and
+  the link's `conformance`), and the link inspector builds a saved link's form from it, with the item pane's revision
+  choice ("at revision N (as it is)" / "towards revision M") and the link's conformance note. After a save, each link
+  sent is read again through its from-item, so a link created or changed on the canvas gets its edit and new revision.
+  A new link still takes what may be set from the create schema (`UserSchemaModel.getLinkCreatePropertyGroups`, which
+  replaces `getLinkPropertyGroups` and is create-only now). The item pane's `editTargets` / `editableGroupsFor` take a
+  link's LINK_TYPE groups as well as an item's STRUCTURE ones. Build green, 1,820 (UI only; no benchmark). Live: with
+  `cast`'s `role` made required, a film's role-less link showed "This link is at revision 1 of its type; the latest is
+  2. 'role' is required"; editing it towards revision 2 and saving set the role and moved the link to revision 2, the
+  inspector then showing it current.
+- **2026-12-07, Sonar issues on the pushed Phase 5 (user asked):** 63 open on `ca7c39a9`, all fixed except
+  `RegisterStore`'s 32 dependencies (left for the user to decide on a split). `ItemEditReader`'s link-count axis
+  moved to `ItemLinkCountEdit`. Perspective limits are now one `SchemaStore.PerspectiveLimits` argument. Renames
+  avoid `record` as a method name. The rest are constants, extracted methods and flattened ternaries. No behaviour
+  change, so no benchmark. Build green, 1,820.
+- **2026-12-07, register projection split out; records, not rows (user decided):** the projection path left
+  `RegisterStore` for `RegisterQueryExecutor.project()` (was `RegisterStore.query()`, now off `RegisterStoreReader`);
+  `ProjectionEngine` depends on the executor. `RegisterStore` keeps the writes, lookups and type tables (1,594 →
+  ~990 lines). Naming: Java types holding stored data are records, not rows. So `RegisterRows` →
+  `CollectionProjectionResult` of `ItemProjectionResult`s (with `LinkProjectionResult`s), and every store's `…Row`
+  type → `…Record` (`PerspectiveRecord`, `UserRecord`, `CategoryRecord`, …). "Row" stays only for real rows (SQL,
+  `mapRow`, `insertItemRow`, UI table rows). Build green, 1,820. Benchmark `sonar-register-split-b` vs step-3.4c:
+  all within +4.0% (a first run's +13.9% on deep page/user didn't repeat).
 
 ## Decided (user, 2026-12-04)
 
@@ -746,7 +770,8 @@ Decisions 25-47. Benchmark baseline: `step-3.4c`, as for Phase 4.
 | 5.7 | **Editing in the single-item read** (decisions 36-38, 40): the item and its links as they are, at their own revisions; groups per axis, one per newer revision, each listing only the gaps (gaps to any revision, not just the latest). It always says what can be edited, by definition; no opt-in (user, 2026-12-06). | Integration; benchmark; UI |
 
 Noted, not in Phase 5: multi-valued facets with match-any and match-all (decision 35); the configuration ledger
-(decision 47); the pre-existing 500 for a schema property sent without its type.
+(decision 47); the pre-existing 500 for a schema property sent without its type. (Inventory's editing of a saved
+link's properties from the schema: fixed 2026-12-07, see Progress.)
 
 ## Later phases (outline)
 

@@ -9,10 +9,10 @@ import java.util.UUID;
 /** Writing category decision pipelines: only PipelineService (and test set-up). See CategoryDecisionPipelineStore. */
 public interface CategoryDecisionPipelineStoreWriter extends CategoryDecisionPipelineStoreReader {
 
-    PipelineRow createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout);
+    PipelineRecord createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout);
 
     /** Empty when there's no such pipeline. */
-    Optional<PipelineRow> updatePipeline(UUID id, Pipeline pipeline, PipelineLayout layout);
+    Optional<PipelineRecord> updatePipeline(UUID id, Pipeline pipeline, PipelineLayout layout);
 
     void deletePipeline(UUID id);
 }

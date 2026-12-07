@@ -51,8 +51,8 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
 
     private final String tag = UUID.randomUUID().toString().substring(0, 8);
 
-    private UserStore.UserRow pat;
-    private UserStore.UserRow sam;
+    private UserStore.UserRecord pat;
+    private UserStore.UserRecord sam;
 
     @BeforeEach
     void createUsersAndAType() {

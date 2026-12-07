@@ -27,24 +27,24 @@ import java.util.stream.Collectors;
 @Component
 public class SchemaStore {
 
-    public record ItemRow(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {}
+    public record ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {}
 
-    public record TraitRow(UUID id, String name, String description) {}
+    public record TraitRecord(UUID id, String name, String description) {}
 
-    public record PerspectiveRow(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
+    public record PerspectiveRecord(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
                                  boolean minimumOnCreate, boolean maximumGoingForward) {}
 
     // A property's or a group's single parent: an item type, a trait, a link type, or another group.
     public record PropertyOwnerRef(PropertyContainerKind kind, UUID ownerId) {}
 
-    public record GroupRow(UUID id, String name, String description, PropertyOwnerRef parent) {}
+    public record GroupRecord(UUID id, String name, String description, PropertyOwnerRef parent) {}
 
-    public record StateMachineRow(UUID id, UUID itemDefinitionId, String name, String description, String layout) {}
+    public record StateMachineRecord(UUID id, UUID itemDefinitionId, String name, String description, String layout) {}
 
-    public record StateRow(UUID id, UUID stateMachineId, String name, String description, String kind,
+    public record StateRecord(UUID id, UUID stateMachineId, String name, String description, String kind,
                            String entryProcessId, String exitProcessId) {}
 
-    public record TransitionRow(UUID id, UUID fromStateId, UUID toStateId, String name, String description, String processId, String guardCondition) {}
+    public record TransitionRecord(UUID id, UUID fromStateId, UUID toStateId, String name, String description, String processId, String guardCondition) {}
 
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
@@ -74,9 +74,9 @@ public class SchemaStore {
 
     // --- Items ---
 
-    public Set<ItemRow> getAllItems() {
+    public Set<ItemRecord> getAllItems() {
         return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE removal_id IS NULL")
-                .query((rs, _) -> new ItemRow(
+                .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
                         rs.getString(PARAM_DESCRIPTION),
@@ -88,10 +88,10 @@ public class SchemaStore {
 
     // Locks the row until the transaction ends, so nothing else can change it between a caller's
     // check and its own writes.
-    public Optional<ItemRow> lockItem(UUID id) {
+    public Optional<ItemRecord> lockItem(UUID id) {
         return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
-                .query((rs, _) -> new ItemRow(
+                .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
                         rs.getString(PARAM_DESCRIPTION),
@@ -103,11 +103,11 @@ public class SchemaStore {
 
     // Convenience overload for the common case (no supertype, not abstract) -- keeps every
     // existing caller that predates inheritance compiling unchanged.
-    public ItemRow createItem(String name, String description) {
+    public ItemRecord createItem(String name, String description) {
         return createItem(name, description, null, false, null);
     }
 
-    public ItemRow createItem(String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {
+    public ItemRecord createItem(String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {
         UUID itemId = jdbcClient.sql("""
                 INSERT INTO schema_item (name, description, supertype_id, abstract, display_label_pattern)
                 VALUES (:name, :description, :supertypeId, :abstractType, :displayLabelPattern) RETURNING id
@@ -116,7 +116,7 @@ public class SchemaStore {
                 .param("supertypeId", supertypeId).param("abstractType", abstractType)
                 .param("displayLabelPattern", displayLabelPattern)
                 .query(UUID.class).single();
-        return new ItemRow(itemId, name, description, supertypeId, abstractType, displayLabelPattern);
+        return new ItemRecord(itemId, name, description, supertypeId, abstractType, displayLabelPattern);
     }
 
     // Convenience overload for the common case (no supertype, not abstract) -- keeps every
@@ -158,20 +158,20 @@ public class SchemaStore {
 
     // --- Traits ---
 
-    public Set<TraitRow> getAllTraits() {
+    public Set<TraitRecord> getAllTraits() {
         return Set.copyOf(jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE removal_id IS NULL")
-                .query((rs, _) -> new TraitRow(
+                .query((rs, _) -> new TraitRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
                         rs.getString(PARAM_DESCRIPTION)))
                 .list());
     }
 
-    public TraitRow createTrait(String name, String description) {
+    public TraitRecord createTrait(String name, String description) {
         UUID traitId = jdbcClient.sql("INSERT INTO schema_trait (name, description) VALUES (:name, :description) RETURNING id")
                 .param("name", name).param(PARAM_DESCRIPTION, description)
                 .query(UUID.class).single();
-        return new TraitRow(traitId, name, description);
+        return new TraitRecord(traitId, name, description);
     }
 
     public void updateTrait(UUID id, String name, String description) {
@@ -181,10 +181,10 @@ public class SchemaStore {
     }
 
     // The trait's row, locked until the transaction ends -- see lockItem.
-    public Optional<TraitRow> lockTrait(UUID id) {
+    public Optional<TraitRecord> lockTrait(UUID id) {
         return jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
-                .query((rs, _) -> new TraitRow(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString(PARAM_DESCRIPTION)))
+                .query((rs, _) -> new TraitRecord(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString(PARAM_DESCRIPTION)))
                 .optional();
     }
 
@@ -329,7 +329,7 @@ public class SchemaStore {
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
-    public GroupRow createGroup(PropertyOwnerRef parent, String name, String description) {
+    public GroupRecord createGroup(PropertyOwnerRef parent, String name, String description) {
         return bindParent(jdbcClient.sql("""
                 INSERT INTO schema_property_group (name, description, parent_item_id, parent_trait_id, parent_link_id, parent_group_id)
                 VALUES (:name, :description, :parentItemId, :parentTraitId, :parentLinkId, :parentGroupId) RETURNING *
@@ -339,7 +339,7 @@ public class SchemaStore {
                 .single();
     }
 
-    public GroupRow updateGroup(UUID id, String name, String description) {
+    public GroupRecord updateGroup(UUID id, String name, String description) {
         return jdbcClient.sql("UPDATE schema_property_group SET name = :name, description = :description WHERE id = :id RETURNING *")
                 .param("id", id).param("name", name).param(PARAM_DESCRIPTION, description)
                 .query((rs, _) -> mapGroup(rs))
@@ -350,7 +350,7 @@ public class SchemaStore {
         mark("schema_property_group", id, removal);
     }
 
-    public Optional<GroupRow> findGroup(UUID id) {
+    public Optional<GroupRecord> findGroup(UUID id) {
         return jdbcClient.sql("SELECT * FROM schema_property_group WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapGroup(rs))
@@ -366,24 +366,24 @@ public class SchemaStore {
                 .update();
     }
 
-    public Map<UUID, List<GroupRow>> getGroupsByItem() {
+    public Map<UUID, List<GroupRecord>> getGroupsByItem() {
         return groupsGroupedBy(COL_PARENT_ITEM_ID);
     }
 
-    public Map<UUID, List<GroupRow>> getGroupsByTrait() {
+    public Map<UUID, List<GroupRecord>> getGroupsByTrait() {
         return groupsGroupedBy(COL_PARENT_TRAIT_ID);
     }
 
-    public Map<UUID, List<GroupRow>> getGroupsByLink() {
+    public Map<UUID, List<GroupRecord>> getGroupsByLink() {
         return groupsGroupedBy(COL_PARENT_LINK_ID);
     }
 
-    public Map<UUID, List<GroupRow>> getGroupsByGroup() {
+    public Map<UUID, List<GroupRecord>> getGroupsByGroup() {
         return groupsGroupedBy(COL_PARENT_GROUP_ID);
     }
 
     // column is one of this class's own COL_PARENT_* constants, never caller-supplied.
-    private Map<UUID, List<GroupRow>> groupsGroupedBy(String column) {
+    private Map<UUID, List<GroupRecord>> groupsGroupedBy(String column) {
         return jdbcClient.sql("SELECT * FROM schema_property_group WHERE " + column + " IS NOT NULL AND removal_id IS NULL")
                 .query((rs, _) -> Map.entry(rs.getObject(column, UUID.class), mapGroup(rs)))
                 .list().stream()
@@ -457,49 +457,51 @@ public class SchemaStore {
 
     // --- Perspectives ---
 
-    public PerspectiveRow createPerspective(UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
-                                            boolean minimumOnCreate, boolean maximumGoingForward) {
+    /** A perspective's link-count limits; max null for any number. */
+    public record PerspectiveLimits(Integer min, @org.springframework.lang.Nullable Integer max, boolean minimumOnCreate,
+                                    boolean maximumGoingForward) {}
+
+    public PerspectiveRecord createPerspective(UUID entityId, UUID linkId, String name, String description, PerspectiveLimits limits) {
         return jdbcClient.sql("""
                 INSERT INTO schema_entity_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality, maximum_cardinality,
                     minimum_on_create, maximum_going_forward)
                 VALUES (:entityId, :linkId, :name, :description, :minCardinality, :maxCardinality, :minimumOnCreate, :maximumGoingForward) RETURNING *
                 """)
                 .param("entityId", entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
-                .param("minCardinality", minCardinality).param("maxCardinality", maxCardinality)
-                .param("minimumOnCreate", minimumOnCreate).param("maximumGoingForward", maximumGoingForward)
+                .param("minCardinality", limits.min()).param("maxCardinality", limits.max())
+                .param("minimumOnCreate", limits.minimumOnCreate()).param("maximumGoingForward", limits.maximumGoingForward())
                 .query(this::mapPerspective)
                 .single();
     }
 
-    public PerspectiveRow findPerspectiveById(UUID id) {
+    public PerspectiveRecord findPerspectiveById(UUID id) {
         return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query(this::mapPerspective)
                 .single();
     }
 
-    public PerspectiveRow updatePerspective(UUID id, String name, String description, Integer minCardinality, Integer maxCardinality,
-                                            boolean minimumOnCreate, boolean maximumGoingForward) {
+    public PerspectiveRecord updatePerspective(UUID id, String name, String description, PerspectiveLimits limits) {
         return jdbcClient.sql("""
                 UPDATE schema_entity_link_perspective SET name = :name, description = :description, minimum_cardinality = :minCardinality,
                     maximum_cardinality = :maxCardinality, minimum_on_create = :minimumOnCreate, maximum_going_forward = :maximumGoingForward
                 WHERE id = :id RETURNING *
                 """)
                 .param("id", id).param("name", name).param(PARAM_DESCRIPTION, description)
-                .param("minCardinality", minCardinality).param("maxCardinality", maxCardinality)
-                .param("minimumOnCreate", minimumOnCreate).param("maximumGoingForward", maximumGoingForward)
+                .param("minCardinality", limits.min()).param("maxCardinality", limits.max())
+                .param("minimumOnCreate", limits.minimumOnCreate()).param("maximumGoingForward", limits.maximumGoingForward())
                 .query(this::mapPerspective)
                 .single();
     }
 
-    public Map<UUID, List<PerspectiveRow>> getPerspectivesByEntity() {
+    public Map<UUID, List<PerspectiveRecord>> getPerspectivesByEntity() {
         return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
                 .query((rs, n) -> Map.entry(rs.getObject("entity_id", UUID.class), mapPerspective(rs, n)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
-    public List<PerspectiveRow> findInversePerspectives(UUID linkId, UUID perspectiveId) {
+    public List<PerspectiveRecord> findInversePerspectives(UUID linkId, UUID perspectiveId) {
         return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId AND removal_id IS NULL")
                 .param(PARAM_LINK_ID, linkId).param("perspectiveId", perspectiveId)
                 .query(this::mapPerspective)
@@ -508,14 +510,14 @@ public class SchemaStore {
 
     // --- State machines ---
 
-    public StateMachineRow createStateMachine(UUID itemDefinitionId, String name, String description) {
+    public StateMachineRecord createStateMachine(UUID itemDefinitionId, String name, String description) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO schema_state_machine (item_definition_id, name, description)
                 VALUES (:itemDefinitionId, :name, :description) RETURNING id
                 """)
                 .param("itemDefinitionId", itemDefinitionId).param("name", name).param(PARAM_DESCRIPTION, description)
                 .query(UUID.class).single();
-        return new StateMachineRow(id, itemDefinitionId, name, description, null);
+        return new StateMachineRecord(id, itemDefinitionId, name, description, null);
     }
 
     public void updateStateMachine(UUID id, String name, String description) {
@@ -534,7 +536,7 @@ public class SchemaStore {
         markStateMachines("id = :id", id, removal);
     }
 
-    public Map<UUID, List<StateMachineRow>> getStateMachinesByItem() {
+    public Map<UUID, List<StateMachineRecord>> getStateMachinesByItem() {
         return jdbcClient.sql("SELECT * FROM schema_state_machine WHERE removal_id IS NULL ORDER BY item_definition_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject(COL_ITEM_DEFINITION_ID, UUID.class), mapStateMachine(rs)))
                 .list().stream()
@@ -549,7 +551,7 @@ public class SchemaStore {
     public static final String START_STATE_NAME = "__start__";
     public static final String END_STATE_NAME = "__end__";
 
-    public StateRow createState(UUID stateMachineId, String name, String description, String kind,
+    public StateRecord createState(UUID stateMachineId, String name, String description, String kind,
                                 String entryProcessId, String exitProcessId) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO schema_state (state_machine_id, name, description, kind, entry_process_id, exit_process_id)
@@ -558,11 +560,11 @@ public class SchemaStore {
                 .param("stateMachineId", stateMachineId).param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("kind", kind).param("entryProcessId", entryProcessId).param("exitProcessId", exitProcessId)
                 .query(UUID.class).single();
-        return new StateRow(id, stateMachineId, name, description, kind, entryProcessId, exitProcessId);
+        return new StateRecord(id, stateMachineId, name, description, kind, entryProcessId, exitProcessId);
     }
 
     // The START/END pseudostates a machine is born with -- sentinel name, no processes, undeletable.
-    public StateRow createPseudoState(UUID stateMachineId, String kind) {
+    public StateRecord createPseudoState(UUID stateMachineId, String kind) {
         String name = STATE_KIND_START.equals(kind) ? START_STATE_NAME : END_STATE_NAME;
         return createState(stateMachineId, name, null, kind, null, null);
     }
@@ -585,13 +587,13 @@ public class SchemaStore {
                 .param("id", id).param(PARAM_REMOVAL, removal).update();
     }
 
-    public Optional<StateRow> findState(UUID id) {
+    public Optional<StateRecord> findState(UUID id) {
         return jdbcClient.sql("SELECT * FROM schema_state WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapState(rs)).optional();
     }
 
-    public Map<UUID, List<StateRow>> getStatesByStateMachine() {
+    public Map<UUID, List<StateRecord>> getStatesByStateMachine() {
         return jdbcClient.sql("SELECT * FROM schema_state WHERE removal_id IS NULL ORDER BY state_machine_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject("state_machine_id", UUID.class), mapState(rs)))
                 .list().stream()
@@ -600,7 +602,7 @@ public class SchemaStore {
 
     // --- Transitions ---
 
-    public TransitionRow createTransition(UUID fromStateId, UUID toStateId, String name, String description, String processId, String guardCondition) {
+    public TransitionRecord createTransition(UUID fromStateId, UUID toStateId, String name, String description, String processId, String guardCondition) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO schema_state_transition (from_state_id, to_state_id, name, description, process_id, guard_condition)
                 VALUES (:fromStateId, :toStateId, :name, :description, :processId, :guardCondition::jsonb) RETURNING id
@@ -609,7 +611,7 @@ public class SchemaStore {
                 .param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("processId", processId).param("guardCondition", guardCondition)
                 .query(UUID.class).single();
-        return new TransitionRow(id, fromStateId, toStateId, name, description, processId, guardCondition);
+        return new TransitionRecord(id, fromStateId, toStateId, name, description, processId, guardCondition);
     }
 
     public void updateTransition(UUID id, String name, String description, String processId, String guardCondition) {
@@ -632,13 +634,13 @@ public class SchemaStore {
         mark("schema_state_transition", id, removal);
     }
 
-    public Optional<TransitionRow> findTransition(UUID id) {
+    public Optional<TransitionRecord> findTransition(UUID id) {
         return jdbcClient.sql("SELECT * FROM schema_state_transition WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapTransition(rs)).optional();
     }
 
-    public Map<UUID, List<TransitionRow>> getTransitionsByFromState() {
+    public Map<UUID, List<TransitionRecord>> getTransitionsByFromState() {
         return jdbcClient.sql("SELECT * FROM schema_state_transition WHERE removal_id IS NULL ORDER BY from_state_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject("from_state_id", UUID.class), mapTransition(rs)))
                 .list().stream()
@@ -721,8 +723,8 @@ public class SchemaStore {
                 .list();
     }
 
-    private GroupRow mapGroup(ResultSet rs) throws SQLException {
-        return new GroupRow(
+    private GroupRecord mapGroup(ResultSet rs) throws SQLException {
+        return new GroupRecord(
                 rs.getObject("id", UUID.class),
                 rs.getString("name"),
                 rs.getString(PARAM_DESCRIPTION),
@@ -730,8 +732,8 @@ public class SchemaStore {
         );
     }
 
-    private PerspectiveRow mapPerspective(ResultSet rs, int n) throws SQLException {
-        return new PerspectiveRow(
+    private PerspectiveRecord mapPerspective(ResultSet rs, int n) throws SQLException {
+        return new PerspectiveRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject("entity_id", UUID.class),
                 rs.getObject("link_definition_id", UUID.class),
@@ -744,8 +746,8 @@ public class SchemaStore {
         );
     }
 
-    private StateMachineRow mapStateMachine(ResultSet rs) throws SQLException {
-        return new StateMachineRow(
+    private StateMachineRecord mapStateMachine(ResultSet rs) throws SQLException {
+        return new StateMachineRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject(COL_ITEM_DEFINITION_ID, UUID.class),
                 rs.getString("name"),
@@ -754,8 +756,8 @@ public class SchemaStore {
         );
     }
 
-    private StateRow mapState(ResultSet rs) throws SQLException {
-        return new StateRow(
+    private StateRecord mapState(ResultSet rs) throws SQLException {
+        return new StateRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject("state_machine_id", UUID.class),
                 rs.getString("name"),
@@ -766,8 +768,8 @@ public class SchemaStore {
         );
     }
 
-    private TransitionRow mapTransition(ResultSet rs) throws SQLException {
-        return new TransitionRow(
+    private TransitionRecord mapTransition(ResultSet rs) throws SQLException {
+        return new TransitionRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject("from_state_id", UUID.class),
                 rs.getObject("to_state_id", UUID.class),

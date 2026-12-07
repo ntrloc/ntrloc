@@ -3,7 +3,7 @@ package org.ntrloc.graph.changeset;
 import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineLayout;
 import org.ntrloc.graph.changeset.ChangesetPipelineStoreReader.PipelineOverride;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRecord;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +21,7 @@ public record ChangesetPipelines(Map<UUID, Entry> byItemType) {
     /** One item type's pipeline. pipelineId: live's. */
     public record Entry(UUID pipelineId, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, boolean changed) {}
 
-    static ChangesetPipelines of(List<PipelineRow> live, List<PipelineOverride> overrides) {
+    static ChangesetPipelines of(List<PipelineRecord> live, List<PipelineOverride> overrides) {
         Map<UUID, Entry> pipelines = new LinkedHashMap<>();
         live.forEach(p -> pipelines.put(p.itemTypeId(), new Entry(p.id(), p.itemTypeId(), p.pipeline(), p.layout(), false)));
         for (PipelineOverride o : overrides) {

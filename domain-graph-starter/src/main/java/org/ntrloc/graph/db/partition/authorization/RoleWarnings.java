@@ -18,7 +18,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyD
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.db.partition.security.repository.UserStore.UserRow;
+import org.ntrloc.graph.db.partition.security.repository.UserStore.UserRecord;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -83,7 +83,7 @@ public class RoleWarnings {
      * What to judge by: live's, or a changeset's. The roles and who holds them; the categories there are; and, by item
      * type, the pipelines that decide an item's categories.
      */
-    public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRow> categories,
+    public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRecord> categories,
                           Map<UUID, List<org.ntrloc.graph.access.Pipeline>> pipelines) {
 
         public List<org.ntrloc.graph.access.Pipeline> pipelinesFor(UUID itemTypeId) {
@@ -104,9 +104,9 @@ public class RoleWarnings {
 
         List<Warning> warnings = new ArrayList<>();
         for (Role.Assignment assignment : roleSet.assignments().stream().filter(a -> a.roleId().equals(role.id())).toList()) {
-            List<UserRow> people = people(assignment);
+            List<UserRecord> people = people(assignment);
             Map<String, List<String>> affectedByMessage = new LinkedHashMap<>();
-            for (UserRow person : people) {
+            for (UserRecord person : people) {
                 if (person.isAdmin()) continue;
                 Sight sight = holdings.sightOf(person.id(), userGroupStore.getUserGroupIdsForUser(person.id()));
                 for (String message : gaps(role, type, schema, sight, roleSet)) {
@@ -279,11 +279,11 @@ public class RoleWarnings {
 
     // --- Who holds the role, and what each person reads ---
 
-    private List<UserRow> people(Role.Assignment assignment) {
+    private List<UserRecord> people(Role.Assignment assignment) {
         if ("USER".equals(assignment.principalType())) {
             return userStore.findUserById(assignment.principalId()).map(List::of).orElse(List.of());
         }
-        Map<UUID, UserRow> people = new LinkedHashMap<>();
+        Map<UUID, UserRecord> people = new LinkedHashMap<>();
         for (UUID group : userGroupStore.subtreeOf(assignment.principalId())) {
             userGroupStore.listUserGroupMembers(group).forEach(u -> people.putIfAbsent(u.id(), u));
         }
@@ -292,9 +292,9 @@ public class RoleWarnings {
 
     private String name(Role.Assignment assignment) {
         if ("USER".equals(assignment.principalType())) {
-            return userStore.findUserById(assignment.principalId()).map(UserRow::displayName).orElse("?");
+            return userStore.findUserById(assignment.principalId()).map(UserRecord::displayName).orElse("?");
         }
-        return userGroupStore.findUserGroupById(assignment.principalId()).map(UserGroupStore.UserGroupRow::name).orElse("?");
+        return userGroupStore.findUserGroupById(assignment.principalId()).map(UserGroupStore.UserGroupRecord::name).orElse("?");
     }
 
     /** What a person reads: the categories of their viewer and editor roles, and the types those roles are on. */

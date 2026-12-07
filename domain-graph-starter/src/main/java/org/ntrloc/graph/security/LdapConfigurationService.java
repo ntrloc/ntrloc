@@ -3,7 +3,7 @@ package org.ntrloc.graph.security;
 import org.springframework.context.event.EventListener;
 import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import org.ntrloc.graph.db.partition.security.repository.LdapConfigurationStore;
-import org.ntrloc.graph.db.partition.security.repository.LdapConfigurationStore.LdapConfigurationRow;
+import org.ntrloc.graph.db.partition.security.repository.LdapConfigurationStore.LdapConfigurationRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ldap.CommunicationException;
@@ -99,7 +99,7 @@ public class LdapConfigurationService {
         if (settings.anonymous()) {
             encryptedPassword = null;
         } else if (newPassword == null || newPassword.isEmpty()) {
-            encryptedPassword = store.find().map(LdapConfigurationRow::bindPasswordEncrypted).orElse(null);
+            encryptedPassword = store.find().map(LdapConfigurationRecord::bindPasswordEncrypted).orElse(null);
         } else if (!cipher.isConfigured()) {
             throw new IllegalArgumentException("The bind password can't be saved: this server has no "
                     + "graph.security.secret-key to encrypt it with");
@@ -110,7 +110,7 @@ public class LdapConfigurationService {
             throw new IllegalArgumentException("A bind DN needs a password (or clear the bind DN to search anonymously)");
         }
 
-        store.save(new LdapConfigurationRow(settings.enabled(), settings.url(), settings.baseDn(),
+        store.save(new LdapConfigurationRecord(settings.enabled(), settings.url(), settings.baseDn(),
                 settings.bindDn(), encryptedPassword, settings.userSearchBase(), settings.userSearchFilter(),
                 settings.emailAttribute(), settings.displayNameAttribute(), 0, null, null), updatedBy);
         LOG.info("LDAP configuration saved by user {}: {} {}", updatedBy, settings.enabled() ? "enabled," : "disabled,",
@@ -166,7 +166,7 @@ public class LdapConfigurationService {
             return current.directory();
         }
         synchronized (this) {
-            LdapConfigurationRow row = store.find().orElseThrow();
+            LdapConfigurationRecord row = store.find().orElseThrow();
             CachedDirectory rebuilt = new CachedDirectory(row.version(), buildDirectory(row));
             cached.set(rebuilt);
             return rebuilt.directory();
@@ -174,10 +174,10 @@ public class LdapConfigurationService {
     }
 
     public boolean isEnabled() {
-        return store.find().map(LdapConfigurationRow::enabled).orElse(false);
+        return store.find().map(LdapConfigurationRecord::enabled).orElse(false);
     }
 
-    private Optional<Directory> buildDirectory(LdapConfigurationRow row) {
+    private Optional<Directory> buildDirectory(LdapConfigurationRecord row) {
         LdapSettings settings = settingsOf(row);
         if (!settings.enabled()) {
             return Optional.empty();
@@ -199,7 +199,7 @@ public class LdapConfigurationService {
     }
 
     private Optional<String> storedPassword() {
-        return store.find().map(LdapConfigurationRow::bindPasswordEncrypted).map(cipher::decrypt);
+        return store.find().map(LdapConfigurationRecord::bindPasswordEncrypted).map(cipher::decrypt);
     }
 
     private static LdapContextSource contextSource(LdapSettings settings, String password) {
@@ -232,7 +232,7 @@ public class LdapConfigurationService {
         }
     }
 
-    private static LdapSettings settingsOf(LdapConfigurationRow row) {
+    private static LdapSettings settingsOf(LdapConfigurationRecord row) {
         return new LdapSettings(row.enabled(), row.url(), row.baseDn(), row.bindDn(), row.userSearchBase(),
                 row.userSearchFilter(), row.emailAttribute(), row.displayNameAttribute());
     }

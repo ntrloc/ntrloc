@@ -83,31 +83,36 @@ public class TransitionProgress {
         if (open.isEmpty()) return List.of();
         AdminSchemaView schema = schemaService.getAdminSchema();
         List<Reach> reaches = new ArrayList<>();
-        for (AdminItemDefinitionView type : schema.items()) {
-            if (type.abstractType()) continue;
-            Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(type);
-            for (Open t : open) {
-                UUID propertyId = t.subject().propertyId();
-                if (propertyId != null && properties.containsKey(propertyId)) {
-                    AdminPropertyDefinitionView property = properties.get(propertyId);
-                    reaches.add(new Reach(t, type.id(), type.name(), Unit.ITEMS, property.name(), property, null));
-                }
-                UUID perspectiveId = t.subject().perspectiveId();
-                if (perspectiveId != null) perspectiveOf(type, perspectiveId).ifPresent(named ->
-                        reaches.add(new Reach(t, type.id(), type.name(), Unit.ITEMS, named.getKey(), null, named.getValue())));
+        schema.items().stream().filter(type -> !type.abstractType()).forEach(type -> reaches.addAll(reachesOn(type, open)));
+        schema.links().forEach(link -> reaches.addAll(reachesOn(schema, link, open)));
+        return reaches;
+    }
+
+    // Each open transition's reach on a concrete item type: a property it has, or a perspective it has.
+    private List<Reach> reachesOn(AdminItemDefinitionView type, List<Open> open) {
+        Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(type);
+        List<Reach> reaches = new ArrayList<>();
+        for (Open t : open) {
+            UUID propertyId = t.subject().propertyId();
+            if (propertyId != null && properties.containsKey(propertyId)) {
+                AdminPropertyDefinitionView property = properties.get(propertyId);
+                reaches.add(new Reach(t, type.id(), type.name(), Unit.ITEMS, property.name(), property, null));
             }
-        }
-        for (AdminLinkView link : schema.links()) {
-            Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(link);
-            for (Open t : open) {
-                UUID propertyId = t.subject().propertyId();
-                if (propertyId != null && properties.containsKey(propertyId)) {
-                    AdminPropertyDefinitionView property = properties.get(propertyId);
-                    reaches.add(new Reach(t, link.id(), linkTypeName(schema, link.id()), Unit.LINKS, property.name(), property, null));
-                }
-            }
+            UUID perspectiveId = t.subject().perspectiveId();
+            if (perspectiveId != null) perspectiveOf(type, perspectiveId).ifPresent(named ->
+                    reaches.add(new Reach(t, type.id(), type.name(), Unit.ITEMS, named.getKey(), null, named.getValue())));
         }
         return reaches;
+    }
+
+    // Each open transition's reach on a link type: a link property it has.
+    private List<Reach> reachesOn(AdminSchemaView schema, AdminLinkView link, List<Open> open) {
+        Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(link);
+        return open.stream().filter(t -> t.subject().propertyId() != null && properties.containsKey(t.subject().propertyId()))
+                .map(t -> {
+                    AdminPropertyDefinitionView property = properties.get(t.subject().propertyId());
+                    return new Reach(t, link.id(), linkTypeName(schema, link.id()), Unit.LINKS, property.name(), property, null);
+                }).toList();
     }
 
     /** What still stands in the reach's transition's way in its scope. */

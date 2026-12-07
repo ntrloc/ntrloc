@@ -20,6 +20,9 @@ import java.util.UUID;
 @Component
 public class LinkConformanceRegister {
 
+    private static final String REVISION = "revision";
+    private static final String JUDGED_AT = "judgedAt";
+    private static final String COL_JUDGED_AT = "judged_at";
     private static final String LINK_ID = "linkId";
 
     private final JdbcClient jdbcClient;
@@ -31,7 +34,7 @@ public class LinkConformanceRegister {
     public Optional<Conformance> current(UUID linkId) {
         return jdbcClient.sql("SELECT revision, judged_at FROM register_link_conformance WHERE link_id = :linkId")
                 .param(LINK_ID, linkId)
-                .query((rs, _) -> new Conformance(rs.getInt("revision"), rs.getLong("judged_at")))
+                .query((rs, _) -> new Conformance(rs.getInt(REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
     }
 
@@ -39,7 +42,7 @@ public class LinkConformanceRegister {
     public Optional<Conformance> lock(UUID linkId) {
         return jdbcClient.sql("SELECT revision, judged_at FROM register_link_conformance WHERE link_id = :linkId FOR UPDATE")
                 .param(LINK_ID, linkId)
-                .query((rs, _) -> new Conformance(rs.getInt("revision"), rs.getLong("judged_at")))
+                .query((rs, _) -> new Conformance(rs.getInt(REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
     }
 
@@ -50,7 +53,7 @@ public class LinkConformanceRegister {
                 ON CONFLICT (link_id) DO UPDATE SET revision = EXCLUDED.revision, judged_at = EXCLUDED.judged_at
                 """)
                 .param(LINK_ID, linkId).param("linkTypeId", linkTypeId)
-                .param("revision", conformance.revision()).param("judgedAt", conformance.judgedAt())
+                .param(REVISION, conformance.revision()).param(JUDGED_AT, conformance.judgedAt())
                 .update();
     }
 
@@ -63,8 +66,8 @@ public class LinkConformanceRegister {
                 SELECT link_id, revision FROM register_link_conformance
                 WHERE link_type_id = :type AND revision < :revision AND (CAST(:after AS UUID) IS NULL OR link_id > :after)
                 ORDER BY link_id LIMIT :limit FOR UPDATE
-                """).param("type", linkTypeId).param("revision", revision).param("after", afterLinkId).param("limit", limit)
-                .query((rs, _) -> new Behind(rs.getObject("link_id", UUID.class), rs.getInt("revision")))
+                """).param("type", linkTypeId).param(REVISION, revision).param("after", afterLinkId).param("limit", limit)
+                .query((rs, _) -> new Behind(rs.getObject("link_id", UUID.class), rs.getInt(REVISION)))
                 .list();
     }
 
@@ -72,7 +75,7 @@ public class LinkConformanceRegister {
     public void promote(Collection<UUID> linkIds, int revision, long judgedAt) {
         if (linkIds.isEmpty()) return;
         jdbcClient.sql("UPDATE register_link_conformance SET revision = :revision, judged_at = :judgedAt WHERE link_id = ANY(:ids)")
-                .param("revision", revision).param("judgedAt", judgedAt).param("ids", linkIds.toArray(UUID[]::new))
+                .param(REVISION, revision).param(JUDGED_AT, judgedAt).param("ids", linkIds.toArray(UUID[]::new))
                 .update();
     }
 
@@ -81,7 +84,7 @@ public class LinkConformanceRegister {
         Map<Integer, Long> counts = new TreeMap<>();
         jdbcClient.sql("SELECT revision, COUNT(*) AS links FROM register_link_conformance WHERE link_type_id = :type GROUP BY revision")
                 .param("type", linkTypeId)
-                .query((RowCallbackHandler) rs -> counts.put(rs.getInt("revision"), rs.getLong("links")));
+                .query((RowCallbackHandler) rs -> counts.put(rs.getInt(REVISION), rs.getLong("links")));
         return counts;
     }
 

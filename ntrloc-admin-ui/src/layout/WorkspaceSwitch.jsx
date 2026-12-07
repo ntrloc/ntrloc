@@ -98,7 +98,7 @@ function ChangesetOptions({ close, onNew, onClone, onClose, onReview }) {
 
 // What the changeset switch shows: the changeset (with a mark if it needs attention), or where the tab is without one.
 function changesetSummary(changeset, sandbox, changesMark) {
-  if (!changeset) return sandbox ? 'No changeset' : 'Live'
+  if (!changeset) return <span className="draft-mode-summary">{sandbox ? 'No changeset' : 'Live'}</span>
   return (
     <span className="draft-mode-summary">
       <span className="changeset-badge">Changeset</span>

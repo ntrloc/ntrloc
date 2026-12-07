@@ -1,7 +1,7 @@
 package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRecord;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -92,7 +92,7 @@ public class GroupReconciler {
      */
     List<Found> check(ChangesetGroups changeset, List<ChangesetGroupChange> changes, List<ChangesetMembershipChange> memberships,
                       Map<UUID, Long> bases, long since) {
-        Map<UUID, UserGroupRow> live = liveGroups.listUserGroups().stream().collect(Collectors.toMap(UserGroupRow::id, Function.identity()));
+        Map<UUID, UserGroupRecord> live = liveGroups.listUserGroups().stream().collect(Collectors.toMap(UserGroupRecord::id, Function.identity()));
         Names names = new Names(live, changeset);
         List<Found> found = new ArrayList<>();
         // The live groups the changeset still changes something about: one live has since caught up with entirely
@@ -114,7 +114,7 @@ public class GroupReconciler {
     }
 
     // Checks each group change; returns the live groups the changeset still changes.
-    private java.util.Set<UUID> checkChanges(List<ChangesetGroupChange> changes, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, Names names,
+    private java.util.Set<UUID> checkChanges(List<ChangesetGroupChange> changes, ChangesetGroups changeset, Map<UUID, UserGroupRecord> live, Names names,
                                              List<Found> found) {
         java.util.Set<UUID> touched = new java.util.LinkedHashSet<>();
         for (var c : changes) {
@@ -129,7 +129,7 @@ public class GroupReconciler {
         return touched;
     }
 
-    private static boolean stillDiffers(ChangesetGroupChange c, UserGroupRow live) {
+    private static boolean stillDiffers(ChangesetGroupChange c, UserGroupRecord live) {
         if (live == null || c.deleted()) return true;
         return (c.name() != null && !c.name().equals(live.name())) || (c.parentId() != null && !c.parentId().equals(live.parentId()));
     }
@@ -143,10 +143,10 @@ public class GroupReconciler {
                 found.add(new Found(g, null, reason(Kind.NAME_TAKEN, "created", new Side(null, c.name()), side(other), null, ABANDON_ONLY), group(other.id()))));
     }
 
-    private void checkDeleted(ChangesetGroupChange c, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, List<Found> found) {
+    private void checkDeleted(ChangesetGroupChange c, ChangesetGroups changeset, Map<UUID, UserGroupRecord> live, List<Found> found) {
         UUID g = c.groupId();
         if (!live.containsKey(g)) return;
-        List<UserGroupRow> subgroups = changeset.groups().stream().filter(sub -> g.equals(sub.parentId())).toList();
+        List<UserGroupRecord> subgroups = changeset.groups().stream().filter(sub -> g.equals(sub.parentId())).toList();
         if (!subgroups.isEmpty()) {
             Set<String> keys = subgroups.stream().map(sub -> GROUP_KEY_PREFIX + sub.id()).collect(Collectors.toSet());
             found.add(new Found(g, null, new Reason(Kind.NEW_SUBGROUPS, "deleted", null, side(live.get(g)), null,
@@ -154,7 +154,7 @@ public class GroupReconciler {
         }
     }
 
-    private void checkChanged(ChangesetGroupChange c, ChangesetGroups changeset, UserGroupRow live, Names names, List<Found> found) {
+    private void checkChanged(ChangesetGroupChange c, ChangesetGroups changeset, UserGroupRecord live, Names names, List<Found> found) {
         UUID g = c.groupId();
         if (live == null) {
             found.add(new Found(g, null, reason(Kind.GROUP_GONE, null, null, null, null, LIVE_ONLY), group(g)));
@@ -176,11 +176,11 @@ public class GroupReconciler {
     }
 
     // Removing a member from a group or user live deleted is already done; adding one can't be.
-    private void checkMemberships(List<ChangesetMembershipChange> memberships, ChangesetGroups changeset, Map<UUID, UserGroupRow> live, List<Found> found) {
+    private void checkMemberships(List<ChangesetMembershipChange> memberships, ChangesetGroups changeset, Map<UUID, UserGroupRecord> live, List<Found> found) {
         List<ChangesetMembershipChange> adding = memberships.stream().filter(ChangesetMembershipChange::member).filter(m -> !changeset.deletes(m.groupId())).toList();
         if (adding.isEmpty()) return;
         Set<UUID> users = liveUsers.findUsersByIds(adding.stream().map(ChangesetMembershipChange::userId).collect(Collectors.toSet())).stream()
-                .map(UserStore.UserRow::id).collect(Collectors.toSet());
+                .map(UserStore.UserRecord::id).collect(Collectors.toSet());
         for (var m : adding) {
             if (!changeset.creates(m.groupId()) && !live.containsKey(m.groupId())) {
                 found.add(new Found(m.groupId(), m.userId(), reason(Kind.GROUP_GONE, null, null, null, null, LIVE_ONLY), group(m.groupId())));
@@ -203,7 +203,7 @@ public class GroupReconciler {
                 .query(Integer.class).single();
     }
 
-    private static java.util.Optional<UserGroupRow> nameTaken(UUID groupId, String name, ChangesetGroups changeset) {
+    private static java.util.Optional<UserGroupRecord> nameTaken(UUID groupId, String name, ChangesetGroups changeset) {
         return changeset.groups().stream().filter(other -> other.name().equals(name) && !other.id().equals(groupId)).findFirst();
     }
 
@@ -215,24 +215,24 @@ public class GroupReconciler {
         return (GROUP_KEY_PREFIX + groupId)::equals;
     }
 
-    private static Side side(UserGroupRow g) {
+    private static Side side(UserGroupRecord g) {
         return new Side(g.id(), g.name());
     }
 
     // A group's name wherever it's found: live, the changeset, or live's record of deleting it.
     private final class Names {
-        private final Map<UUID, UserGroupRow> live;
+        private final Map<UUID, UserGroupRecord> live;
         private final ChangesetGroups changeset;
         private final Map<UUID, String> deleted = new HashMap<>();
 
-        Names(Map<UUID, UserGroupRow> live, ChangesetGroups changeset) {
+        Names(Map<UUID, UserGroupRecord> live, ChangesetGroups changeset) {
             this.live = live;
             this.changeset = changeset;
         }
 
         Side of(UUID id) {
             if (id == null) return null;
-            String name = changeset.find(id).map(UserGroupRow::name)
+            String name = changeset.find(id).map(UserGroupRecord::name)
                     .orElseGet(() -> live.containsKey(id) ? live.get(id).name() : deleted.computeIfAbsent(id, GroupReconciler.this::deletedName));
             return new Side(id, name);
         }

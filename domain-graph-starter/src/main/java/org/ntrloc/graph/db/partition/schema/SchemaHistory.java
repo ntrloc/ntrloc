@@ -56,7 +56,7 @@ public class SchemaHistory {
      * batch that changed nothing makes none. Returns the schema revision the schema is now at.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long record(Map<String, Element> before) {
+    public long recordSince(Map<String, Element> before) {
         Map<String, Element> after = elements.snapshot();
         Set<String> keys = new LinkedHashSet<>(before.keySet());
         keys.addAll(after.keySet());

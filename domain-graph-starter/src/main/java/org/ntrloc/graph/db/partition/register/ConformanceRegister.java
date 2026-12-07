@@ -21,6 +21,13 @@ import java.util.UUID;
 @Component
 public class ConformanceRegister {
 
+    private static final String COL_STRUCTURAL_REVISION = "structural_revision";
+    private static final String REVISION = "revision";
+    private static final String JUDGED_AT = "judgedAt";
+    private static final String AFTER = "after";
+    private static final String COL_JUDGED_AT = "judged_at";
+    private static final String TYPE = "type";
+    private static final String LIMIT = "limit";
     private static final String ITEM_ID = "itemId";
     private static final String PERSPECTIVE = "perspective";
 
@@ -33,7 +40,7 @@ public class ConformanceRegister {
     public Optional<Conformance> current(UUID itemId) {
         return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId")
                 .param(ITEM_ID, itemId)
-                .query((rs, _) -> new Conformance(rs.getInt("structural_revision"), rs.getLong("judged_at")))
+                .query((rs, _) -> new Conformance(rs.getInt(COL_STRUCTURAL_REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
     }
 
@@ -41,7 +48,7 @@ public class ConformanceRegister {
     public Optional<Conformance> lock(UUID itemId) {
         return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId FOR UPDATE")
                 .param(ITEM_ID, itemId)
-                .query((rs, _) -> new Conformance(rs.getInt("structural_revision"), rs.getLong("judged_at")))
+                .query((rs, _) -> new Conformance(rs.getInt(COL_STRUCTURAL_REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
     }
 
@@ -52,7 +59,7 @@ public class ConformanceRegister {
                 ON CONFLICT (item_id) DO UPDATE SET structural_revision = EXCLUDED.structural_revision, judged_at = EXCLUDED.judged_at
                 """)
                 .param(ITEM_ID, itemId).param("itemTypeId", itemTypeId)
-                .param("revision", conformance.revision()).param("judgedAt", conformance.judgedAt())
+                .param(REVISION, conformance.revision()).param(JUDGED_AT, conformance.judgedAt())
                 .update();
     }
 
@@ -69,8 +76,8 @@ public class ConformanceRegister {
                 SELECT item_id, structural_revision FROM register_item_conformance
                 WHERE item_type_id = :type AND structural_revision < :revision AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
                 ORDER BY item_id LIMIT :limit FOR UPDATE
-                """).param("type", itemTypeId).param("revision", revision).param("after", afterItemId).param("limit", limit)
-                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt("structural_revision")))
+                """).param(TYPE, itemTypeId).param(REVISION, revision).param(AFTER, afterItemId).param(LIMIT, limit)
+                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt(COL_STRUCTURAL_REVISION)))
                 .list();
     }
 
@@ -78,7 +85,7 @@ public class ConformanceRegister {
     public void promote(Collection<UUID> itemIds, int revision, long judgedAt) {
         if (itemIds.isEmpty()) return;
         jdbcClient.sql("UPDATE register_item_conformance SET structural_revision = :revision, judged_at = :judgedAt WHERE item_id = ANY(:ids)")
-                .param("revision", revision).param("judgedAt", judgedAt).param("ids", itemIds.toArray(UUID[]::new))
+                .param(REVISION, revision).param(JUDGED_AT, judgedAt).param("ids", itemIds.toArray(UUID[]::new))
                 .update();
     }
 
@@ -87,7 +94,7 @@ public class ConformanceRegister {
         return jdbcClient.sql("""
                 SELECT COUNT(*) FROM register_item_conformance
                 WHERE item_type_id = :type AND structural_revision < :revision AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
-                """).param("type", itemTypeId).param("revision", revision).param("after", afterItemId)
+                """).param(TYPE, itemTypeId).param(REVISION, revision).param(AFTER, afterItemId)
                 .query(Long.class).single();
     }
 
@@ -113,7 +120,7 @@ public class ConformanceRegister {
                        (SELECT string_agg(e.key || ':' || e.value, ',') FROM jsonb_each_text(c.cardinality) e) AS cardinality
                 FROM register_item_conformance c WHERE c.item_id = :itemId
                 """).param(ITEM_ID, itemId)
-                .query((rs, _) -> new Standing(rs.getObject("item_type_id", UUID.class), rs.getInt("structural_revision"), rs.getInt("latest"),
+                .query((rs, _) -> new Standing(rs.getObject("item_type_id", UUID.class), rs.getInt(COL_STRUCTURAL_REVISION), rs.getInt("latest"),
                         cardinalityBehind(rs.getString("cardinality_behind")), cardinalityOf(rs.getString("cardinality"))))
                 .optional();
     }
@@ -146,8 +153,8 @@ public class ConformanceRegister {
         jdbcClient.sql("""
                 SELECT COALESCE(CAST(cardinality ->> :perspective AS INT), 0) AS revision, COUNT(*) AS items FROM register_item_conformance
                 WHERE item_type_id = :type GROUP BY 1
-                """).param(PERSPECTIVE, perspectiveId.toString()).param("type", itemTypeId)
-                .query((RowCallbackHandler) rs -> counts.put(rs.getInt("revision"), rs.getLong("items")));
+                """).param(PERSPECTIVE, perspectiveId.toString()).param(TYPE, itemTypeId)
+                .query((RowCallbackHandler) rs -> counts.put(rs.getInt(REVISION), rs.getLong("items")));
         return counts;
     }
 
@@ -157,8 +164,8 @@ public class ConformanceRegister {
         jdbcClient.sql("""
                 SELECT structural_revision, COUNT(*) AS items FROM register_item_conformance WHERE item_type_id = :type
                 GROUP BY structural_revision
-                """).param("type", itemTypeId)
-                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getInt("structural_revision"), rs.getLong("items")));
+                """).param(TYPE, itemTypeId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getInt(COL_STRUCTURAL_REVISION), rs.getLong("items")));
         return counts;
     }
 
@@ -192,7 +199,7 @@ public class ConformanceRegister {
                 """).param(ITEM_ID, itemId)
                 .param("perspectives", perspectives.stream().map(UUID::toString).toArray(String[]::new))
                 .param("revisions", perspectives.stream().map(revisions::get).toArray(Integer[]::new))
-                .param("judgedAt", judgedAt)
+                .param(JUDGED_AT, judgedAt)
                 .update();
     }
 
@@ -207,8 +214,8 @@ public class ConformanceRegister {
                   AND (CAST(:after AS UUID) IS NULL OR item_id > :after)
                 ORDER BY item_id LIMIT :limit FOR UPDATE
                 """).param(PERSPECTIVE, perspectiveId.toString()).param("types", itemTypeIds.toArray(UUID[]::new))
-                .param("revision", revision).param("after", afterItemId).param("limit", limit)
-                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt("revision")))
+                .param(REVISION, revision).param(AFTER, afterItemId).param(LIMIT, limit)
+                .query((rs, _) -> new Behind(rs.getObject("item_id", UUID.class), rs.getInt(REVISION)))
                 .list();
     }
 
@@ -219,7 +226,7 @@ public class ConformanceRegister {
                 UPDATE register_item_conformance
                 SET cardinality = cardinality || jsonb_build_object(CAST(:perspective AS TEXT), :revision), judged_at = GREATEST(judged_at, :judgedAt)
                 WHERE item_id = ANY(:ids)
-                """).param(PERSPECTIVE, perspectiveId.toString()).param("revision", revision).param("judgedAt", judgedAt)
+                """).param(PERSPECTIVE, perspectiveId.toString()).param(REVISION, revision).param(JUDGED_AT, judgedAt)
                 .param("ids", itemIds.toArray(UUID[]::new)).update();
     }
 
@@ -229,7 +236,7 @@ public class ConformanceRegister {
                 SELECT COUNT(*) FROM register_item_conformance
                 WHERE item_type_id = ANY(:types) AND COALESCE(CAST(cardinality ->> :perspective AS INT), 0) < :revision
                 """).param(PERSPECTIVE, perspectiveId.toString()).param("types", itemTypeIds.toArray(UUID[]::new))
-                .param("revision", revision).query(Long.class).single();
+                .param(REVISION, revision).query(Long.class).single();
     }
 
     /** Returns the item's type, if it had a row. */

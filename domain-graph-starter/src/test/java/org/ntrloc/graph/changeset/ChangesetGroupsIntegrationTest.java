@@ -193,7 +193,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
                 .expectBody(Map.class).returnResult().getResponseBody();
     }
 
-    private UserStore.UserRow freshUser() {
+    private UserStore.UserRecord freshUser() {
         return userService.createUser("Changeset Groups User", unique("changeset-groups") + "@example.com", false);
     }
 
@@ -228,7 +228,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
 
         apply();
 
-        assertThat(userGroupStore.listUserGroupMembers(id)).extracting(UserStore.UserRow::id).containsExactly(user.id());
+        assertThat(userGroupStore.listUserGroupMembers(id)).extracting(UserStore.UserRecord::id).containsExactly(user.id());
     }
 
     @Test
@@ -436,12 +436,12 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         removeMember(group, leaving.id()).expectStatus().isOk();
 
         assertThat(changesetMemberEmails(group)).containsExactly(joining.email());
-        assertThat(userGroupStore.listUserGroupMembers(group)).extracting(UserStore.UserRow::id).containsExactly(leaving.id());
+        assertThat(userGroupStore.listUserGroupMembers(group)).extracting(UserStore.UserRecord::id).containsExactly(leaving.id());
         assertThat(((List<?>) changes().get("memberships"))).hasSize(2);
 
         apply();
 
-        assertThat(userGroupStore.listUserGroupMembers(group)).extracting(UserStore.UserRow::id).containsExactly(joining.id());
+        assertThat(userGroupStore.listUserGroupMembers(group)).extracting(UserStore.UserRecord::id).containsExactly(joining.id());
     }
 
     @Test

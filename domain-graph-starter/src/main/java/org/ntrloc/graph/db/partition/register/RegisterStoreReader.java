@@ -9,12 +9,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Reading the register: projections (as an {@link ExplicitProjection}), and the committed current values the
- * write side and category pipelines check against. Anything may read it. See RegisterStore for each method.
+ * Reading the register's committed current values, as the write side and category pipelines check against them.
+ * Anything may read it. See RegisterStore for each method; projections go through RegisterQueryExecutor.
  */
 public interface RegisterStoreReader extends FactResolver {
-
-    RegisterRows query(ExplicitProjection projection);
 
     Optional<UUID> findItemTypeId(UUID itemId);
 

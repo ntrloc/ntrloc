@@ -17,11 +17,11 @@ public class OidcProviderStore {
 
     private static final String PARAM_REGISTRATION_ID = "registrationId";
 
-    public record OidcProviderRow(String registrationId, String displayName, String issuerUri, String clientId,
+    public record OidcProviderRecord(String registrationId, String displayName, String issuerUri, String clientId,
                                   String clientSecretEncrypted, String scopes, boolean enabled,
                                   long version, OffsetDateTime updatedAt) {}
 
-    private static final RowMapper<OidcProviderRow> ROW = (rs, _) -> new OidcProviderRow(
+    private static final RowMapper<OidcProviderRecord> ROW = (rs, _) -> new OidcProviderRecord(
             rs.getString("registration_id"),
             rs.getString("display_name"),
             rs.getString("issuer_uri"),
@@ -38,18 +38,18 @@ public class OidcProviderStore {
         this.jdbcClient = jdbcClient;
     }
 
-    public List<OidcProviderRow> findAll() {
+    public List<OidcProviderRecord> findAll() {
         return jdbcClient.sql("SELECT * FROM security_oidc_provider ORDER BY display_name").query(ROW).list();
     }
 
-    public Optional<OidcProviderRow> find(String registrationId) {
+    public Optional<OidcProviderRecord> find(String registrationId) {
         return jdbcClient.sql("SELECT * FROM security_oidc_provider WHERE registration_id = :registrationId")
                 .param(PARAM_REGISTRATION_ID, registrationId)
                 .query(ROW)
                 .optional();
     }
 
-    public void insert(OidcProviderRow row, UUID updatedBy) {
+    public void insert(OidcProviderRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_oidc_provider (registration_id, display_name, issuer_uri, client_id,
                             client_secret_encrypted, scopes, enabled, updated_by)
@@ -61,7 +61,7 @@ public class OidcProviderStore {
     }
 
     // version and updated_at come from the database, not the row passed in.
-    public boolean update(OidcProviderRow row, UUID updatedBy) {
+    public boolean update(OidcProviderRecord row, UUID updatedBy) {
         return jdbcClient.sql("""
                         UPDATE security_oidc_provider SET display_name = :displayName, issuer_uri = :issuerUri,
                             client_id = :clientId, client_secret_encrypted = :clientSecret, scopes = :scopes,
@@ -78,7 +78,7 @@ public class OidcProviderStore {
                 .update() == 1;
     }
 
-    private static Map<String, Object> params(OidcProviderRow row, UUID updatedBy) {
+    private static Map<String, Object> params(OidcProviderRecord row, UUID updatedBy) {
         Map<String, Object> params = new HashMap<>();
         params.put(PARAM_REGISTRATION_ID, row.registrationId());
         params.put("displayName", row.displayName());

@@ -46,11 +46,11 @@ class PropertyReferenceCheck {
         Set<String> labels = new TreeSet<>();
         for (AdminItemDefinitionView type : after.values()) {
             AdminItemDefinitionView was = before.get(type.id());
-            if (was == null) continue;
-            Set<String> names = removedNames(was, type, removed);
-            if (names.isEmpty()) continue;
-            guards.addAll(guardsReading(type, names));
-            labelReading(type, after, names).ifPresent(labels::add);
+            Set<String> names = was == null ? Set.of() : removedNames(was, type, removed);
+            if (!names.isEmpty()) {
+                guards.addAll(guardsReading(type, names));
+                labelReading(type, after, names).ifPresent(labels::add);
+            }
         }
         if (!guards.isEmpty()) {
             event.refuse("State machine guards still read what this change removes; change them first: " + String.join("; ", guards) + ".");

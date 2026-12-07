@@ -23,16 +23,16 @@ public class UserGroupStore {
     private static final String PARAM_USER_ID = "userId";
     private static final String PARAM_GROUP_ID = "groupId";
 
-    public record UserGroupRow(UUID id, String name, UUID parentId) {}
+    public record UserGroupRecord(UUID id, String name, UUID parentId) {}
 
-    public record MembershipRow(UUID userId, UUID groupId) {}
+    public record MembershipRecord(UUID userId, UUID groupId) {}
 
     private static final String SELECT_GROUPS = "SELECT g.id, g.name, g.parent_id FROM security_user_group g";
     private static final String PARENT_NAME = "parentName";
     private static final String GROUP_KEY_PREFIX = "group:";
     private static final String PARENT_ID = "parentId";
 
-    private static final RowMapper<UserGroupRow> GROUP_ROW = (rs, _) -> new UserGroupRow(
+    private static final RowMapper<UserGroupRecord> GROUP_ROW = (rs, _) -> new UserGroupRecord(
             rs.getObject("id", UUID.class), rs.getString("name"), rs.getObject("parent_id", UUID.class));
 
     private final JdbcClient jdbcClient;
@@ -64,7 +64,7 @@ public class UserGroupStore {
                 .list());
     }
 
-    public List<UserGroupRow> getUserGroupsForUser(UUID userId) {
+    public List<UserGroupRecord> getUserGroupsForUser(UUID userId) {
         return jdbcClient.sql(SELECT_GROUPS + " JOIN security_user_group_member gm ON gm.group_id = g.id WHERE gm.user_id = :userId ORDER BY g.name")
                 .param(PARAM_USER_ID, userId)
                 .query(GROUP_ROW)
@@ -73,26 +73,26 @@ public class UserGroupStore {
 
     // The root group, "everyone" (DefaultUserGroupInitializer); the database allows only one group without a
     // parent.
-    public UserGroupRow createRootUserGroup(String name) {
+    public UserGroupRecord createRootUserGroup(String name) {
         accessCache.changed();
         UUID id = jdbcClient.sql("INSERT INTO security_user_group (name) VALUES (:name) RETURNING id")
                 .param("name", name).query(UUID.class).single();
         changeLog.append("group.created", GROUP_KEY_PREFIX + id, List.of(id), null, Map.of("name", name));
-        return new UserGroupRow(id, name, null);
+        return new UserGroupRecord(id, name, null);
     }
 
     // A group directly under the root.
-    public UserGroupRow createUserGroup(String name) {
+    public UserGroupRecord createUserGroup(String name) {
         accessCache.changed();
         return createUserGroup(name, jdbcClient.sql("SELECT id FROM security_user_group WHERE parent_id IS NULL").query(UUID.class).single());
     }
 
-    public UserGroupRow createUserGroup(String name, UUID parentId) {
+    public UserGroupRecord createUserGroup(String name, UUID parentId) {
         return createUserGroup(null, name, parentId);
     }
 
     // With the id given (a group a draft created keeps its draft id), or a new one if null.
-    public UserGroupRow createUserGroup(UUID id, String name, UUID parentId) {
+    public UserGroupRecord createUserGroup(UUID id, String name, UUID parentId) {
         accessCache.changed();
         id = jdbcClient.sql("INSERT INTO security_user_group (id, name, parent_id) VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :name, :parentId) RETURNING id")
                 .param("id", id)
@@ -101,7 +101,7 @@ public class UserGroupStore {
                 .query(UUID.class).single();
         changeLog.append("group.created", GROUP_KEY_PREFIX + id, List.of(id, parentId), null,
                 Map.of("name", name, PARENT_ID, parentId, PARENT_NAME, groupName(parentId)));
-        return new UserGroupRow(id, name, parentId);
+        return new UserGroupRecord(id, name, parentId);
     }
 
     // Group names are unique, checked at each write unless deferred (to the end of the transaction, or
@@ -120,7 +120,7 @@ public class UserGroupStore {
         if (groupId.equals(newParentId) || ancestorsOf(newParentId).contains(groupId)) {
             throw new IllegalArgumentException("A group can't be moved under itself or one of its own subgroups");
         }
-        UserGroupRow group = findUserGroupById(groupId).orElseThrow();
+        UserGroupRecord group = findUserGroupById(groupId).orElseThrow();
         UUID oldParentId = group.parentId();
         if (newParentId.equals(oldParentId)) return;
         jdbcClient.sql("UPDATE security_user_group SET parent_id = :parentId WHERE id = :id")
@@ -134,7 +134,7 @@ public class UserGroupStore {
                 Map.of("name", group.name(), PARENT_ID, newParentId, PARENT_NAME, groupName(newParentId)));
     }
 
-    public UserGroupRow updateUserGroup(UUID groupId, String name) {
+    public UserGroupRecord updateUserGroup(UUID groupId, String name) {
         accessCache.changed();
         String oldName = groupName(groupId);
         jdbcClient.sql("UPDATE security_user_group SET name = :name WHERE id = :id")
@@ -190,7 +190,7 @@ public class UserGroupStore {
     }
 
     private String groupName(UUID groupId) {
-        return findUserGroupById(groupId).map(UserGroupRow::name).orElse(null);
+        return findUserGroupById(groupId).map(UserGroupRecord::name).orElse(null);
     }
 
     private String userName(UUID userId) {
@@ -242,7 +242,7 @@ public class UserGroupStore {
     }
 
     // Direct subgroups.
-    public List<UserGroupRow> listMemberUserGroups(UUID groupId) {
+    public List<UserGroupRecord> listMemberUserGroups(UUID groupId) {
         return jdbcClient.sql(SELECT_GROUPS + " WHERE g.parent_id = :groupId ORDER BY g.name")
                 .param(PARAM_GROUP_ID, groupId)
                 .query(GROUP_ROW)
@@ -250,24 +250,24 @@ public class UserGroupStore {
     }
 
     // Every membership (a draft's group view is built from them all).
-    public List<MembershipRow> listMemberships() {
+    public List<MembershipRecord> listMemberships() {
         return jdbcClient.sql("SELECT user_id, group_id FROM security_user_group_member")
-                .query((rs, _) -> new MembershipRow(rs.getObject("user_id", UUID.class), rs.getObject("group_id", UUID.class)))
+                .query((rs, _) -> new MembershipRecord(rs.getObject("user_id", UUID.class), rs.getObject("group_id", UUID.class)))
                 .list();
     }
 
-    public List<UserGroupRow> listUserGroups() {
+    public List<UserGroupRecord> listUserGroups() {
         return jdbcClient.sql(SELECT_GROUPS + " ORDER BY g.name").query(GROUP_ROW).list();
     }
 
-    public Optional<UserGroupRow> findUserGroupById(UUID groupId) {
+    public Optional<UserGroupRecord> findUserGroupById(UUID groupId) {
         return jdbcClient.sql(SELECT_GROUPS + " WHERE g.id = :id")
                 .param("id", groupId)
                 .query(GROUP_ROW)
                 .optional();
     }
 
-    public List<UserStore.UserRow> listUserGroupMembers(UUID groupId) {
+    public List<UserStore.UserRecord> listUserGroupMembers(UUID groupId) {
         return jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.is_admin
                 FROM security_user u
@@ -280,7 +280,7 @@ public class UserGroupStore {
                 .list();
     }
 
-    public Optional<UserGroupRow> findUserGroupByName(String name) {
+    public Optional<UserGroupRecord> findUserGroupByName(String name) {
         return jdbcClient.sql(SELECT_GROUPS + " WHERE g.name = :name")
                 .param("name", name)
                 .query(GROUP_ROW)

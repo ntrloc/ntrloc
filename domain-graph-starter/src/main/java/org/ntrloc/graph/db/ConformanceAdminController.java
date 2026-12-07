@@ -10,6 +10,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefin
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.repository.CardinalityRevisionStore.Revision;
+import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.Nullable;
@@ -76,7 +77,7 @@ public class ConformanceAdminController {
         if (!principalResolver.resolve(authentication).isAdmin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can see an item type's revisions");
         }
-        int latest = revisions.latest(itemTypeId).map(l -> l.revision())
+        int latest = revisions.latest(itemTypeId).map(Latest::revision)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item type"));
         List<RevisionCount> all = newestFirst(latest, conformance.countsByRevision(itemTypeId));
         AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()

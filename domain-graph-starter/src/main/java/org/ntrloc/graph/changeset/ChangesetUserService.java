@@ -2,7 +2,7 @@ package org.ntrloc.graph.changeset;
 
 import org.ntrloc.graph.db.partition.security.UserService;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRecord;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,7 +40,7 @@ public class ChangesetUserService {
     public record MembershipChange(UUID userId, UUID groupId, boolean member, List<GroupReconciler.Reason> reconcile, String version) {}
 
     /** A group as the changeset has it after a change, with its new version. */
-    public record SavedGroup(UserGroupRow group, String version) {}
+    public record SavedGroup(UserGroupRecord group, String version) {}
 
     /** The changeset's group and membership changes, and the notices of live changes they don't stand in for. */
     public record GroupChanges(List<GroupChange> groups, List<MembershipChange> memberships, List<ChangesetNotice> notices) {}
@@ -104,7 +104,7 @@ public class ChangesetUserService {
         store.create(scope.changesetId(), id, trimmed, parentId);
         changesetLog.append(scope.changesetId(), "group.created", GROUP_KEY_PREFIX + id, List.of(id, parentId), null,
                 Map.of("name", trimmed, PARENT_ID, parentId, PARENT_NAME, groups.find(parentId).orElseThrow().name()));
-        return new SavedGroup(new UserGroupRow(id, trimmed, parentId), version);
+        return new SavedGroup(new UserGroupRecord(id, trimmed, parentId), version);
     }
 
     /** Saves the group's name and parent, against the version it was read at. */
@@ -117,24 +117,24 @@ public class ChangesetUserService {
         return new SavedGroup(store.build(scope.changesetId()).find(groupId).orElseThrow(), newVersion);
     }
 
-    private UserGroupRow rename(ChangesetScope scope, UUID groupId, String name) {
+    private UserGroupRecord rename(ChangesetScope scope, UUID groupId, String name) {
         ChangesetGroups groups = store.build(scope.changesetId());
-        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
+        UserGroupRecord group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         String trimmed = requireName(name);
         if (trimmed.equals(group.name())) return group;
         requireNameFree(groups, trimmed, groupId);
         touch(scope, groups, groupId);
         store.setName(scope.changesetId(), groupId, trimmed, groups.creates(groupId) ? null : liveGroup(groupId).name());
         changesetLog.append(scope.changesetId(), "group.renamed", GROUP_KEY_PREFIX + groupId, List.of(groupId), Map.of("name", group.name()), Map.of("name", trimmed));
-        return new UserGroupRow(groupId, trimmed, group.parentId());
+        return new UserGroupRecord(groupId, trimmed, group.parentId());
     }
 
-    private UserGroupRow move(ChangesetScope scope, UUID groupId, UUID parentId) {
+    private UserGroupRecord move(ChangesetScope scope, UUID groupId, UUID parentId) {
         ChangesetGroups groups = open(scope);
-        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
+        UserGroupRecord group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         if (parentId == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A parent group is required -- 'everyone' is the only top-level group");
         if (group.parentId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'everyone' has no parent");
-        UserGroupRow parent = requireGroup(groups, parentId, "Parent group not found");
+        UserGroupRecord parent = requireGroup(groups, parentId, "Parent group not found");
         if (groupId.equals(parentId) || groups.ancestorsOf(parentId).contains(groupId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A group can't be moved under itself or one of its own subgroups");
         }
@@ -143,10 +143,10 @@ public class ChangesetUserService {
         store.setParent(scope.changesetId(), groupId, parentId, groups.creates(groupId) ? null : liveGroup(groupId).parentId());
         Map<String, Object> before = new LinkedHashMap<>();
         before.put(PARENT_ID, group.parentId());
-        before.put(PARENT_NAME, groups.find(group.parentId()).map(UserGroupRow::name).orElse(null));
+        before.put(PARENT_NAME, groups.find(group.parentId()).map(UserGroupRecord::name).orElse(null));
         changesetLog.append(scope.changesetId(), "group.moved", GROUP_KEY_PREFIX + groupId, List.of(groupId, parentId, group.parentId()), before,
                 Map.of("name", group.name(), PARENT_ID, parentId, PARENT_NAME, parent.name()));
-        return new UserGroupRow(groupId, group.name(), parentId);
+        return new UserGroupRecord(groupId, group.name(), parentId);
     }
 
     /**
@@ -158,7 +158,7 @@ public class ChangesetUserService {
     public String deleteGroup(ChangesetScope scope, UUID groupId, boolean force, String version) {
         return settling(scope, groupId, version, () -> {
             ChangesetGroups groups = open(scope);
-            UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
+            UserGroupRecord group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
             if (group.parentId() == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot delete the default group");
             int subgroups = groups.subtreeOf(groupId).size() - 1;
             if (subgroups > 0 && !force) throw new ResponseStatusException(HttpStatus.CONFLICT, new UserGroupStore.HasSubgroupsException(subgroups).getMessage());
@@ -171,14 +171,14 @@ public class ChangesetUserService {
         List<UUID> subtree = new ArrayList<>(groups.subtreeOf(groupId));
         java.util.Collections.reverse(subtree);
         for (UUID id : subtree) {
-            UserGroupRow deleting = groups.find(id).orElseThrow();
+            UserGroupRecord deleting = groups.find(id).orElseThrow();
             if (!id.equals(groupId)) changesets.holdForChange(scope, key(id));
             touch(scope, groups, id);
             store.delete(scope.changesetId(), id, 0);
             Map<String, Object> before = new LinkedHashMap<>();
             before.put("name", deleting.name());
             before.put(PARENT_ID, deleting.parentId());
-            before.put(PARENT_NAME, groups.find(deleting.parentId()).map(UserGroupRow::name).orElse(null));
+            before.put(PARENT_NAME, groups.find(deleting.parentId()).map(UserGroupRecord::name).orElse(null));
             changesetLog.append(scope.changesetId(), "group.deleted", GROUP_KEY_PREFIX + id, List.of(id, deleting.parentId()), before, null);
         }
     }
@@ -186,18 +186,18 @@ public class ChangesetUserService {
     /** Brings back a live group the changeset deleted. Its parent must be there in the changeset, and its name free. */
     @Transactional
     public SavedGroup restoreGroup(ChangesetScope scope, UUID groupId, String version) {
-        UserGroupRow[] restored = new UserGroupRow[1];
+        UserGroupRecord[] restored = new UserGroupRecord[1];
         String newVersion = settling(scope, groupId, version, () -> restored[0] = restore(scope, groupId));
         return new SavedGroup(restored[0], newVersion);
     }
 
-    private UserGroupRow restore(ChangesetScope scope, UUID groupId) {
+    private UserGroupRecord restore(ChangesetScope scope, UUID groupId) {
         ChangesetGroups groups = open(scope);
         if (!groups.deletes(groupId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The changeset doesn't delete this group");
         var change = store.groupChanges(scope.changesetId()).stream().filter(c -> c.groupId().equals(groupId)).findFirst().orElseThrow();
         var live = liveGroups.findUserGroupById(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Live has deleted this group too"));
-        var restored = new UserGroupRow(groupId, change.name() != null ? change.name() : live.name(), change.parentId() != null ? change.parentId() : live.parentId());
+        var restored = new UserGroupRecord(groupId, change.name() != null ? change.name() : live.name(), change.parentId() != null ? change.parentId() : live.parentId());
         if (restored.parentId() != null && groups.find(restored.parentId()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Its parent group is deleted in the changeset: restore that first");
         }
@@ -220,7 +220,7 @@ public class ChangesetUserService {
 
     private void writeMembership(ChangesetScope scope, UUID userId, UUID groupId, boolean member) {
         ChangesetGroups groups = open(scope);
-        UserGroupRow group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
+        UserGroupRecord group = requireGroup(groups, groupId, GROUP_NOT_FOUND);
         var user = liveUsers.findUserById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (groups.isMember(userId, groupId) == member) return;
         touch(scope, groups, groupId);
@@ -245,7 +245,7 @@ public class ChangesetUserService {
         return name.trim();
     }
 
-    private static UserGroupRow requireGroup(ChangesetGroups groups, UUID groupId, String notFound) {
+    private static UserGroupRecord requireGroup(ChangesetGroups groups, UUID groupId, String notFound) {
         return groups.find(groupId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, notFound));
     }
 
@@ -255,7 +255,7 @@ public class ChangesetUserService {
         });
     }
 
-    private UserGroupRow liveGroup(UUID groupId) {
+    private UserGroupRecord liveGroup(UUID groupId) {
         return liveGroups.findUserGroupById(groupId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, GROUP_NOT_FOUND));
     }
 
@@ -401,12 +401,12 @@ public class ChangesetUserService {
     private void restoreWithAncestors(ChangesetScope scope, ChangesetGroups groups, UUID groupId) {
         Map<UUID, ChangesetGroupChange> changes = new LinkedHashMap<>();
         store.groupChanges(scope.changesetId()).forEach(c -> changes.put(c.groupId(), c));
-        List<UserGroupRow> chain = new ArrayList<>();
+        List<UserGroupRecord> chain = new ArrayList<>();
         UUID id = groupId;
         while (id != null && groups.deletes(id)) {
             var change = changes.get(id);
             var live = liveGroup(id);
-            var restored = new UserGroupRow(id, change.name() != null ? change.name() : live.name(), change.parentId() != null ? change.parentId() : live.parentId());
+            var restored = new UserGroupRecord(id, change.name() != null ? change.name() : live.name(), change.parentId() != null ? change.parentId() : live.parentId());
             chain.addFirst(restored);
             id = restored.parentId();
         }
@@ -511,7 +511,7 @@ public class ChangesetUserService {
     }
 
     /** The live groups the changeset deletes, as live has them, with their live member counts. */
-    public List<Map.Entry<UserGroupRow, Integer>> deletedLiveGroups(UUID changesetId) {
+    public List<Map.Entry<UserGroupRecord, Integer>> deletedLiveGroups(UUID changesetId) {
         ChangesetGroups groups = store.view(changesetId);
         return liveGroups.listUserGroups().stream().filter(g -> groups.deletes(g.id()))
                 .map(g -> Map.entry(g, liveGroups.listUserGroupMembers(g.id()).size())).toList();

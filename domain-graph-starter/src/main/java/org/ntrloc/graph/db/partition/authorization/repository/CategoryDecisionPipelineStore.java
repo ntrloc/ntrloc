@@ -81,7 +81,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     }
 
     @Override
-    public PipelineRow createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {
+    public PipelineRecord createPipeline(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO category_decision_pipeline (item_type_id, pipeline, layout)
                 VALUES (:itemTypeId, :pipeline::jsonb, :layout::jsonb) RETURNING id
@@ -91,12 +91,12 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .param(COL_LAYOUT, writeLayout(layout))
                 .query(UUID.class).single();
         writeWatches(id, pipeline);
-        return new PipelineRow(id, itemTypeId, pipeline, layout);
+        return new PipelineRecord(id, itemTypeId, pipeline, layout);
     }
 
     // Empty when there's no such pipeline -- e.g. someone else deleted it meanwhile.
     @Override
-    public Optional<PipelineRow> updatePipeline(UUID id, Pipeline pipeline, PipelineLayout layout) {
+    public Optional<PipelineRecord> updatePipeline(UUID id, Pipeline pipeline, PipelineLayout layout) {
         Optional<UUID> itemTypeId = jdbcClient.sql("""
                 UPDATE category_decision_pipeline SET pipeline = :pipeline::jsonb, layout = :layout::jsonb
                 WHERE id = :id
@@ -108,7 +108,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .query(UUID.class)
                 .optional();
         itemTypeId.ifPresent(_ -> writeWatches(id, pipeline));
-        return itemTypeId.map(itemType -> new PipelineRow(id, itemType, pipeline, layout));
+        return itemTypeId.map(itemType -> new PipelineRecord(id, itemType, pipeline, layout));
     }
 
     // Re-derived wholesale from the pipeline's own graph, not diffed against what's already stored
@@ -132,10 +132,10 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     }
 
     @Override
-    public List<PipelineRow> getAllPipelines() {
+    public List<PipelineRecord> getAllPipelines() {
         // A removed item type's pipeline is dormant with it (docs/ntrloc-schema-evolution-plan.md decision 48).
         return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id IN (SELECT id FROM schema_item WHERE removal_id IS NULL) ORDER BY item_type_id")
-                .query((rs, _) -> new PipelineRow(
+                .query((rs, _) -> new PipelineRecord(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
                         readPipeline(rs.getString(COL_PIPELINE)),
@@ -144,10 +144,10 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     }
 
     @Override
-    public Optional<PipelineRow> findById(UUID id) {
+    public Optional<PipelineRecord> findById(UUID id) {
         return jdbcClient.sql(SELECT_ROW + " WHERE id = :id")
                 .param("id", id)
-                .query((rs, _) -> new PipelineRow(
+                .query((rs, _) -> new PipelineRecord(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
                         readPipeline(rs.getString(COL_PIPELINE)),
@@ -158,10 +158,10 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     // The admin surface's primary lookup -- one item type has at most one pipeline (see this class's
     // own comment), so "the pipeline for this item type" is a direct lookup, not a filtered list.
     @Override
-    public Optional<PipelineRow> findByItemTypeId(UUID itemTypeId) {
+    public Optional<PipelineRecord> findByItemTypeId(UUID itemTypeId) {
         return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id = :itemTypeId AND item_type_id IN (SELECT id FROM schema_item WHERE removal_id IS NULL)")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
-                .query((rs, _) -> new PipelineRow(
+                .query((rs, _) -> new PipelineRecord(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
                         readPipeline(rs.getString(COL_PIPELINE)),

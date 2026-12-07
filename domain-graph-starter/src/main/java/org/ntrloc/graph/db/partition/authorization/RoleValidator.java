@@ -1,7 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
@@ -89,7 +89,7 @@ public class RoleValidator {
     }
 
     /** Against these categories: a changeset's, rather than live's. */
-    public List<Problem> check(Role role, List<CategoryRow> categories) {
+    public List<Problem> check(Role role, List<CategoryRecord> categories) {
         return check(role, schemaService.getAdminSchema(), categories);
     }
 
@@ -98,7 +98,7 @@ public class RoleValidator {
         return check(role, schema, categoryReader.getAllCategories());
     }
 
-    private List<Problem> check(Role role, AdminSchemaView schema, List<CategoryRow> categories) {
+    private List<Problem> check(Role role, AdminSchemaView schema, List<CategoryRecord> categories) {
         List<Problem> problems = new ArrayList<>();
         if (role.name() == null || role.name().isBlank()) problems.add(new Problem("name", "a role needs a name"));
 
@@ -154,7 +154,7 @@ public class RoleValidator {
     private static void checkCategories(Set<UUID> categoryIds, Set<UUID> allowedScopes, Context context, String path,
                                         List<Problem> problems) {
         for (UUID categoryId : categoryIds) {
-            CategoryRow category = context.categories().get(categoryId);
+            CategoryRecord category = context.categories().get(categoryId);
             if (category == null) {
                 problems.add(new Problem(path, "no such category: " + categoryId));
             } else if ("LINK_PERSPECTIVE".equals(category.scopeKind()) || !allowedScopes.contains(category.scopeId())) {
@@ -353,14 +353,14 @@ public class RoleValidator {
 
     private record Context(Map<UUID, AdminItemDefinitionView> items, Map<String, AdminItemDefinitionView> itemsByName,
                            Map<String, AdminTraitDefinitionView> traitsByName, Map<UUID, AdminLinkView> links,
-                           Map<UUID, CategoryRow> categories) {
+                           Map<UUID, CategoryRecord> categories) {
 
-        Context(AdminSchemaView schema, List<CategoryRow> categories) {
+        Context(AdminSchemaView schema, List<CategoryRecord> categories) {
             this(schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i)),
                     schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::name, i -> i, (a, _) -> a)),
                     schema.traits().stream().collect(Collectors.toMap(AdminTraitDefinitionView::name, t -> t, (a, _) -> a)),
                     schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l)),
-                    categories.stream().collect(Collectors.toMap(CategoryRow::id, m -> m)));
+                    categories.stream().collect(Collectors.toMap(CategoryRecord::id, m -> m)));
         }
 
         /** The scopes a category of this type may have: the type, its supertypes, and its traits. */

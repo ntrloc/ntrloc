@@ -16,7 +16,7 @@ import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -133,7 +133,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     }
 
     private UUID categoryOnItem(UUID itemId, UUID itemTypeId) {
-        CategoryRow category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", itemTypeId);
+        CategoryRecord category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", itemTypeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), ADMIN, "test reason");
         return category.id();
     }

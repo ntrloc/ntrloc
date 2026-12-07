@@ -4,7 +4,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreWriter;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreWriter;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
@@ -68,22 +68,22 @@ public class AccessService {
     // Each change is one changelog entry (category:<id>), which open changesets reconcile against.
 
     @Transactional
-    public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
+    public CategoryRecord createCategory(String name, String description, String scopeKind, UUID scopeId) {
         return createCategory(null, name, description, scopeKind, scopeId);
     }
 
     /** A new category, keeping the id given (a changeset's) or with a new one when null. */
     @Transactional
-    public CategoryRow createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
-        CategoryRow created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
+    public CategoryRecord createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
+        CategoryRecord created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
         changeLog.append("category.created", CATEGORY_KEY_PREFIX + created.id(), List.of(created.id(), scopeId), null, Map.of("name", name));
         return created;
     }
 
     @Transactional
-    public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
+    public Optional<CategoryRecord> updateCategory(UUID id, String name, String description) {
         String before = categoryReader.getCategoryNames(Set.of(id)).get(id);
-        Optional<CategoryRow> updated = categoryWriter.updateCategory(id, name, description);
+        Optional<CategoryRecord> updated = categoryWriter.updateCategory(id, name, description);
         updated.ifPresent(c -> changeLog.append("category.updated", CATEGORY_KEY_PREFIX + id, List.of(id, c.scopeId()),
                 before == null ? null : Map.of("name", before), Map.of("name", name)));
         return updated;

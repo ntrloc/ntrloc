@@ -215,9 +215,9 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     void updatePerspective_persistsChanges() {
         var entity = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         UUID linkId = schemaStore.createLink();
-        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", 0, 1, false, false);
+        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", new SchemaStore.PerspectiveLimits(0, 1, false, false));
 
-        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", 1, 5, false, false);
+        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", new SchemaStore.PerspectiveLimits(1, 5, false, false));
 
         assertThat(updated.name()).isEqualTo("renamed");
         assertThat(updated.description()).isEqualTo("updated");
@@ -248,7 +248,7 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
         schemaStore.removeStateMachine(machine.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getStateMachinesByItem().getOrDefault(item.id(), java.util.List.of()))
-                .extracting(SchemaStore.StateMachineRow::id).doesNotContain(machine.id());
+                .extracting(SchemaStore.StateMachineRecord::id).doesNotContain(machine.id());
     }
 
     // --- States ---
@@ -278,7 +278,7 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
         schemaStore.removeState(state.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getStatesByStateMachine().getOrDefault(machine.id(), java.util.List.of()))
-                .extracting(SchemaStore.StateRow::id).doesNotContain(state.id());
+                .extracting(SchemaStore.StateRecord::id).doesNotContain(state.id());
     }
 
     // --- Transitions ---
@@ -311,7 +311,7 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
         schemaStore.removeTransition(transition.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getTransitionsByFromState().getOrDefault(from.id(), java.util.List.of()))
-                .extracting(SchemaStore.TransitionRow::id).doesNotContain(transition.id());
+                .extracting(SchemaStore.TransitionRecord::id).doesNotContain(transition.id());
     }
 
     // --- Guard condition JSON helpers ---

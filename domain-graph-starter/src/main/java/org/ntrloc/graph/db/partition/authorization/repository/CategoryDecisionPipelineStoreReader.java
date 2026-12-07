@@ -10,11 +10,11 @@ import java.util.UUID;
 /** Reading category decision pipelines, one per item type. See CategoryDecisionPipelineStore. */
 public interface CategoryDecisionPipelineStoreReader {
 
-    record PipelineRow(UUID id, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {}
+    record PipelineRecord(UUID id, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {}
 
-    List<PipelineRow> getAllPipelines();
+    List<PipelineRecord> getAllPipelines();
 
-    Optional<PipelineRow> findById(UUID id);
+    Optional<PipelineRecord> findById(UUID id);
 
-    Optional<PipelineRow> findByItemTypeId(UUID itemTypeId);
+    Optional<PipelineRecord> findByItemTypeId(UUID itemTypeId);
 }

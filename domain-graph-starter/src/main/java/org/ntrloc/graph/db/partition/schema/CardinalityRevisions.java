@@ -142,16 +142,16 @@ public class CardinalityRevisions {
             Revision was = latest.get(id);
             if (was == null) {
                 if (min > 0 && !p.minimumOnCreate() && store.anyItems(perspective.getValue().itemTypes())) {
-                    record(id, schemaRevision, new Revision(1, 0, max, false, p.maximumGoingForward()));
-                    record(id, schemaRevision, new Revision(2, min, max, false, p.maximumGoingForward()));
+                    addRevision(id, schemaRevision, new Revision(1, 0, max, false, p.maximumGoingForward()));
+                    addRevision(id, schemaRevision, new Revision(2, min, max, false, p.maximumGoingForward()));
                 } else {
-                    record(id, schemaRevision, new Revision(1, min, max, p.minimumOnCreate(), p.maximumGoingForward()));
+                    addRevision(id, schemaRevision, new Revision(1, min, max, p.minimumOnCreate(), p.maximumGoingForward()));
                 }
                 continue;
             }
             Revision now = new Revision(was.revision(), min, max, p.minimumOnCreate(), p.maximumGoingForward());
             if (tightens(was, now)) {
-                record(id, schemaRevision, new Revision(was.revision() + 1, min, max, now.minOnCreate(), now.maxGoingForward()));
+                addRevision(id, schemaRevision, new Revision(was.revision() + 1, min, max, now.minOnCreate(), now.maxGoingForward()));
                 revised.put(id, List.copyOf(perspective.getValue().itemTypes()));
             } else if (!now.equals(was)) {
                 store.update(id, schemaRevision, now);
@@ -160,7 +160,7 @@ public class CardinalityRevisions {
         if (!revised.isEmpty()) events.publishEvent(new CardinalityRevisionsMade(revised));
     }
 
-    private void record(UUID perspectiveId, long schemaRevision, Revision revision) {
+    private void addRevision(UUID perspectiveId, long schemaRevision, Revision revision) {
         store.insert(perspectiveId, schemaRevision, revision);
         changeLog.appendSchemaChange(schemaRevision, "cardinality.revised", CARDINALITY_KEY_PREFIX + perspectiveId, List.of(perspectiveId),
                 revision.revision() == 1 ? null : Map.of("revision", revision.revision() - 1), summary(revision));

@@ -31,24 +31,28 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   }
 }
 
-// The revisions an edit may aim at (docs/ntrloc-schema-evolution-plan.md step 5.7, decision 38): the item's own, as it
-// is, then each newer structural revision -- reaching any of them is progress.
+// A group of an item's (STRUCTURE) or a link's (LINK_TYPE) own revisions: one with gaps and what it defines.
+const ownAxis = (g) => g.axis === 'STRUCTURE' || g.axis === 'LINK_TYPE'
+
+// The revisions an edit may aim at (docs/ntrloc-schema-evolution-plan.md step 5.7, decision 38): the item's (or
+// link's) own, as it is, then each newer one -- reaching any of them is progress.
 export function editTargets(edit) {
   if (!edit) return []
-  const newer = edit.toMeet.filter((g) => g.axis === 'STRUCTURE').map((g) => g.revision)
+  const newer = edit.toMeet.filter(ownAxis).map((g) => g.revision)
   return newer.length === 0 ? [] : [edit.revision, ...newer]
 }
 
-// The form for an edit aimed at `target` (null: the item's own revision), as { path, leaves } groups merged with the
-// item's values: each property as that revision defines it -- the item's own definition, changed by what each newer
-// revision up to the target defines differently -- leaving out properties only revisions beyond the target have.
+// The form for an edit aimed at `target` (null: its own revision), as { path, leaves } groups merged with the values of
+// `item` -- an item, or a link (both carry edit and properties): each property as that revision defines it -- its own
+// definition, changed by what each newer revision up to the target defines differently -- leaving out properties only
+// revisions beyond the target have.
 export function editableGroupsFor(item, target) {
   const edit = item?.edit
   if (!edit) return []
   const at = target ?? edit.revision
   const changed = new Map()
   edit.toMeet
-    .filter((g) => g.axis === 'STRUCTURE' && g.revision <= at)
+    .filter((g) => ownAxis(g) && g.revision <= at)
     .sort((a, b) => a.revision - b.revision)
     .forEach((g) => (g.defines ?? []).forEach((p) => changed.set(p.name, p)))
   return mergeEditableGroups(editGroups(edit.properties, edit.groups, null, at, changed), item.properties)
@@ -174,7 +178,7 @@ function draftValue(leaf) {
   // step 5.7) starts in the field's shape: a list joined for a single value, a single value as a one-element list.
   const value = controlledListRawValue(leaf.value)
   if (leaf.cardinality !== 'SINGLE') {
-    const values = Array.isArray(value) ? value : value == null ? [] : [value]
+    const values = Array.isArray(value) ? value : [value].filter((v) => v != null)
     return hasList(leaf) ? [...values] : values.join(', ')
   }
   if (Array.isArray(value)) return value.join(', ')

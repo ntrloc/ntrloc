@@ -2,10 +2,8 @@ package org.ntrloc.graph.db;
 
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.register.ConformanceRegister;
-import org.ntrloc.graph.db.partition.register.ConformanceRegister.CardinalityStanding;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.AllowedValue;
-import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.StructuralDefinitions;
@@ -19,12 +17,10 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
-import org.ntrloc.graph.db.partition.schema.repository.CardinalityRevisionStore.Revision;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.projection.ItemEdit;
 import org.ntrloc.graph.projection.ItemEdit.ToMeet;
 import org.ntrloc.graph.projection.ProjectedConformance;
-import org.ntrloc.graph.projection.ProjectedConformance.PerspectiveStanding;
 import org.ntrloc.graph.projection.ProjectedItem;
 import org.ntrloc.graph.projection.ProjectedItemPermissions;
 import org.ntrloc.graph.projection.ProjectedLink;
@@ -58,16 +54,16 @@ class ItemEditReader {
     private final ConformanceRegister conformance;
     private final RegisterStoreReader register;
     private final StructuralRevisions revisions;
-    private final CardinalityRevisions cardinalityRevisions;
+    private final ItemLinkCountEdit linkCountEdit;
     private final SchemaService schemaService;
     private final ControlledListService controlledLists;
 
     ItemEditReader(ConformanceRegister conformance, RegisterStoreReader register, StructuralRevisions revisions,
-                   CardinalityRevisions cardinalityRevisions, SchemaService schemaService, ControlledListService controlledLists) {
+                   ItemLinkCountEdit linkCountEdit, SchemaService schemaService, ControlledListService controlledLists) {
         this.conformance = conformance;
         this.register = register;
         this.revisions = revisions;
-        this.cardinalityRevisions = cardinalityRevisions;
+        this.linkCountEdit = linkCountEdit;
         this.schemaService = schemaService;
         this.controlledLists = controlledLists;
     }
@@ -95,36 +91,15 @@ class ItemEditReader {
         List<ToMeet> toMeet = new ArrayList<>();
         if (structure.size() > 1) {
             Map<UUID, Object> values = register.committedValues(type.id(), List.of(item.itemId())).getOrDefault(item.itemId(), Map.of());
-            structure.subList(1, structure.size()).forEach(r -> toMeet.add(ToMeet.structure(ItemEdit.Axis.STRUCTURE, r.revision(),
-                    gaps(r, values, names(structure.getLast()), readable), defines(r, definitions, pathOf, readable, editTree, lists))));
+            toMeet.addAll(newer(ItemEdit.Axis.STRUCTURE, structure, values, new Scope(definitions, pathOf, readable, editTree, lists)));
         }
-        Map<UUID, Integer> cardinality = standing == null ? Map.of() : standing.cardinality();
-        Map<UUID, CardinalityStanding> behind = standing == null ? Map.of() : standing.cardinalityBehind();
-        Map<UUID, AdminItemLinkPerspectiveView> all = schema.allPerspectives();
         List<String> creatable = permissions == null || permissions.createLinks() == null ? List.of() : permissions.createLinks();
-        Map<String, ItemEdit.Link> editLinks = new LinkedHashMap<>();
-        List<PerspectiveStanding> standings = new ArrayList<>();
-        if (type.links() != null) {
-            Map<UUID, List<Revision>> limitsOf = cardinalityRevisions.all(type.links().values().stream().flatMap(List::stream)
-                    .map(AdminItemLinkPerspectiveView::id).collect(Collectors.toSet()));
-            type.links().forEach((name, ends) -> ends.forEach(p -> {
-                if (editLinks.containsKey(name) || !maySee(schema, all, p, grants)) return;
-                int ownRevision = Math.max(1, cardinality.getOrDefault(p.id(), 0));
-                List<Revision> limits = limitsOf.getOrDefault(p.id(), List.of()).stream().filter(r -> r.revision() >= ownRevision).toList();
-                if (limits.isEmpty()) return;
-                Revision ownLimits = cardinality.containsKey(p.id()) ? limits.getFirst() : limits.getLast();
-                editLinks.put(name, new ItemEdit.Link(ownLimits.revision(), ownLimits.min(), ownLimits.max(), creatable.contains(name)));
-                CardinalityStanding perspectiveStanding = behind.get(p.id());
-                if (perspectiveStanding == null) return;
-                standings.add(new PerspectiveStanding(name, perspectiveStanding.revision(), perspectiveStanding.latest()));
-                int count = register.countLinksForPerspective(item.itemId(), p.id());
-                limits.stream().filter(r -> r.revision() > perspectiveStanding.revision()).forEach(r -> toMeet.add(ToMeet.linkCount(name,
-                        r.revision(), new ProjectedConformance.Limits(r.min(), r.max()), unmet(r, count))));
-            }));
-        }
+        ItemLinkCountEdit.Result linkCounts = linkCountEdit.read(schema, type, item.itemId(), standing, grants, creatable);
+        toMeet.addAll(linkCounts.toMeet());
         Contents contents = contents(type.properties(), type.groups(), definitions, readable, editTree, item.properties(), lists);
-        ItemEdit edit = new ItemEdit(own, contents.properties(), contents.groups(), editLinks, permissions != null && permissions.delete(), toMeet);
-        ProjectedConformance summary = new ProjectedConformance(own, latest, standings);
+        ItemEdit edit = new ItemEdit(own, contents.properties(), contents.groups(), linkCounts.links(), permissions != null && permissions.delete(),
+                toMeet);
+        ProjectedConformance summary = new ProjectedConformance(own, latest, linkCounts.standings());
         return item.forEditing(links, summary, edit);
     }
 
@@ -159,29 +134,39 @@ class ItemEditReader {
         Defined definitions = definitions(structure);
         Map<UUID, String> pathOf = new HashMap<>();
         paths(linkType.properties(), linkType.groups(), "", pathOf);
-        List<ToMeet> toMeet = behind == null ? List.of() : structure.subList(1, structure.size()).stream()
-                .map(r -> ToMeet.structure(ItemEdit.Axis.LINK_TYPE, r.revision(), gaps(r, behind.values(), names(structure.getLast()), readable),
-                        defines(r, definitions, pathOf, readable, editTree, lists)))
-                .toList();
+        List<ToMeet> toMeet = behind == null ? List.of()
+                : newer(ItemEdit.Axis.LINK_TYPE, structure, behind.values(), new Scope(definitions, pathOf, readable, editTree, lists));
         Contents contents = contents(linkType.properties(), linkType.groups(), definitions, readable, editTree, link.properties(), lists);
         ItemEdit.LinkEdit edit = new ItemEdit.LinkEdit(structure.getFirst().revision(), contents.properties(), contents.groups(),
                 permissions != null && permissions.delete(), toMeet);
         return link.forEditing(behind == null ? null : new ProjectedConformance(behind.revision(), behind.latest()), edit);
     }
 
+    // What an item's or link's edit is worked out against: its definitions, its properties' dot paths, what the reader may
+    // read and change, and the controlled lists' values read so far.
+    private record Scope(Defined base, Map<UUID, String> pathOf, @Nullable Set<UUID> readable, @Nullable Map<String, Object> editTree,
+                         Map<UUID, List<AllowedValue>> lists) {}
+
+    // One group per revision newer than the first of `structure` (its own): what `values` lack for it, and what it defines.
+    private List<ToMeet> newer(ItemEdit.Axis axis, List<Latest> structure, Map<UUID, Object> values, Scope scope) {
+        Map<UUID, String> currentNames = names(structure.getLast());
+        return structure.subList(1, structure.size()).stream()
+                .map(r -> ToMeet.structure(axis, r.revision(), gaps(r, values, currentNames, scope.readable()), defines(r, scope))).toList();
+    }
+
     // Each readable property whose definition at `r` differs from the edit's, as `r` defines it, by dot path.
-    private List<ItemEdit.Property> defines(Latest r, Defined base, Map<UUID, String> pathOf, @Nullable Set<UUID> readable,
-                                            @Nullable Map<String, Object> editTree, Map<UUID, List<AllowedValue>> lists) {
-        List<ItemEdit.Property> defines = new ArrayList<>();
-        for (StructuralDefinitions.Property p : r.definitions().properties()) {
-            String path = pathOf.get(p.id());
-            StructuralDefinitions.Property was = base.definitions().get(p.id());
-            if (path == null || was == null || (readable != null && !readable.contains(p.id())) || sameRule(was, p)) continue;
-            defines.add(new ItemEdit.Property(path, p.type(), p.cardinality(), p.usage(), r.revision(),
-                    p.controlledListId() == null ? null : listValues(lists, p.controlledListId(), p.type()),
-                    p.usage() != PropertyUsage.DEPRECATED && writableAt(editTree, path)));
-        }
-        return defines;
+    private List<ItemEdit.Property> defines(Latest r, Scope scope) {
+        return r.definitions().properties().stream()
+                .filter(p -> scope.pathOf().containsKey(p.id()) && scope.base().definitions().containsKey(p.id()))
+                .filter(p -> scope.readable() == null || scope.readable().contains(p.id()))
+                .filter(p -> !sameRule(scope.base().definitions().get(p.id()), p))
+                .map(p -> {
+                    String path = scope.pathOf().get(p.id());
+                    return new ItemEdit.Property(path, p.type(), p.cardinality(), p.usage(), r.revision(),
+                            p.controlledListId() == null ? null : listValues(scope.lists(), p.controlledListId(), p.type()),
+                            p.usage() != PropertyUsage.DEPRECATED && writableAt(scope.editTree(), path));
+                })
+                .toList();
     }
 
     // A controlled list's values, read once per read (`lists`).
@@ -232,13 +217,8 @@ class ItemEditReader {
                               @Nullable Map<String, Object> editTree, @Nullable Map<String, Object> held, Map<UUID, List<AllowedValue>> lists) {
         List<ItemEdit.Property> shown = new ArrayList<>();
         for (AdminPropertyDefinitionView p : properties) {
-            StructuralDefinitions.Property d = definitions.definitions().get(p.id());
-            if (d == null || (readable != null && !readable.contains(p.id()))) continue;
-            boolean holds = held != null && held.get(p.name()) != null;
-            if (d.usage() == PropertyUsage.DEPRECATED && !holds) continue;
-            shown.add(new ItemEdit.Property(p.name(), d.type(), d.cardinality(), d.usage(), definitions.revisionOf().getOrDefault(p.id(), 0),
-                    d.controlledListId() == null ? null : listValues(lists, d.controlledListId(), d.type()),
-                    d.usage() != PropertyUsage.DEPRECATED && writable(editTree, p.name())));
+            ItemEdit.Property property = shown(p, definitions, readable, editTree, held, lists);
+            if (property != null) shown.add(property);
         }
         List<ItemEdit.Group> shownGroups = new ArrayList<>();
         for (AdminPropertyGroupView g : groups) {
@@ -250,6 +230,19 @@ class ItemEditReader {
         return new Contents(shown, shownGroups);
     }
 
+    // One property as defined for editing; null when the reader may not read it, or it's deprecated and not held.
+    @Nullable
+    private ItemEdit.Property shown(AdminPropertyDefinitionView p, Defined definitions, @Nullable Set<UUID> readable,
+                                    @Nullable Map<String, Object> editTree, @Nullable Map<String, Object> held, Map<UUID, List<AllowedValue>> lists) {
+        StructuralDefinitions.Property d = definitions.definitions().get(p.id());
+        boolean visible = d != null && (readable == null || readable.contains(p.id()));
+        boolean deprecated = visible && d.usage() == PropertyUsage.DEPRECATED;
+        if (!visible || (deprecated && (held == null || held.get(p.name()) == null))) return null;
+        return new ItemEdit.Property(p.name(), d.type(), d.cardinality(), d.usage(), definitions.revisionOf().getOrDefault(p.id(), 0),
+                d.controlledListId() == null ? null : listValues(lists, d.controlledListId(), d.type()),
+                !deprecated && writable(editTree, p.name()));
+    }
+
     // The permissions' edit tree (ProjectedItemPermissions): "scalars" lists the writable leaf names at this level, or "*".
     private static boolean writable(@Nullable Map<String, Object> node, String name) {
         if (node == null) return false;
@@ -259,7 +252,8 @@ class ItemEditReader {
 
     @Nullable
     private static Map<String, Object> childNode(@Nullable Map<String, Object> node, String name) {
-        return node == null ? null : childValues(node.get(GROUPS) instanceof Map<?, ?> groups ? cast(groups) : null, name);
+        if (node == null || !(node.get(GROUPS) instanceof Map<?, ?> groups)) return null;
+        return childValues(cast(groups), name);
     }
 
     // A group's values within an item's (or link's) projected properties.
@@ -291,22 +285,6 @@ class ItemEditReader {
         Map<UUID, String> names = new HashMap<>();
         latest.definitions().properties().forEach(p -> names.put(p.id(), p.name()));
         return names;
-    }
-
-    // Which of the revision's limits the count doesn't meet; null when it does.
-    @Nullable
-    private static ProjectedConformance.Limit unmet(Revision revision, int count) {
-        if (revision.metBy(count)) return null;
-        return !revision.minOnCreate() && count < revision.min() ? ProjectedConformance.Limit.MIN : ProjectedConformance.Limit.MAX;
-    }
-
-    // A perspective is seen by a reader who may read an item type at its far end (as its links are).
-    private static boolean maySee(AdminSchemaView schema, Map<UUID, AdminItemLinkPerspectiveView> all, AdminItemLinkPerspectiveView p,
-                                  UserGrantsView grants) {
-        if (grants.isAdmin()) return true;
-        UUID far = p.symmetric() ? p.id() : all.values().stream().filter(o -> o.linkId().equals(p.linkId()) && !o.id().equals(p.id()))
-                .map(AdminItemLinkPerspectiveView::id).findFirst().orElse(null);
-        return far != null && CardinalityRevisions.itemTypesWith(schema, far).stream().anyMatch(grants::mayReadItemType);
     }
 
     private static Set<UUID> readable(Map<UUID, Set<UUID>> grantsByCategory, Set<UUID> categoryIds) {

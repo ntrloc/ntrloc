@@ -56,7 +56,7 @@ public class ProjectedUserInfoEnricher {
             return Map.of();
         }
         return userStore.findUsersByIds(userIds).stream()
-                .collect(Collectors.toMap(UserStore.UserRow::id,
+                .collect(Collectors.toMap(UserStore.UserRecord::id,
                         row -> new UserInfo(row.email())));
     }
 

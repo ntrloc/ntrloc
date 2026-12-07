@@ -69,7 +69,7 @@ final class SchemaMutationValidation {
     }
 
     private static Namespace perspectiveNames(SchemaStore store) {
-        Map<UUID, List<SchemaStore.PerspectiveRow>> byEntity = store.getPerspectivesByEntity();
+        Map<UUID, List<SchemaStore.PerspectiveRecord>> byEntity = store.getPerspectivesByEntity();
         Function<UUID, List<OwnedName>> declared = entityId -> byEntity.getOrDefault(entityId, List.of()).stream()
                 .map(p -> new OwnedName(p.name(), p.id()))
                 .toList();
@@ -127,7 +127,7 @@ final class SchemaMutationValidation {
         // identically for these walks.
         return store.getAllItems().stream()
                 .filter(item -> item.supertypeId() != null)
-                .collect(Collectors.toMap(SchemaStore.ItemRow::id, SchemaStore.ItemRow::supertypeId));
+                .collect(Collectors.toMap(SchemaStore.ItemRecord::id, SchemaStore.ItemRecord::supertypeId));
     }
 
     private static List<UUID> ancestorsOf(Map<UUID, UUID> supertypeById, UUID itemId) {
@@ -163,7 +163,7 @@ final class SchemaMutationValidation {
         return store.getAllItems().stream()
                 .filter(i -> i.id().equals(itemId))
                 .findFirst()
-                .map(SchemaStore.ItemRow::name)
+                .map(SchemaStore.ItemRecord::name)
                 .orElse(itemId.toString());
     }
 
@@ -273,7 +273,7 @@ final class SchemaMutationValidation {
         Map<UUID, UUID> supertypeById = supertypeById(store);
         Map<UUID, List<UUID>> traitIdsByItem = store.getTraitIdsByItem();
         for (Namespace namespace : List.of(propertyNames(store), perspectiveNames(store))) {
-            for (SchemaStore.ItemRow item : store.getAllItems()) {
+            for (SchemaStore.ItemRecord item : store.getAllItems()) {
                 Map<String, Set<UUID>> owners = new HashMap<>();
                 for (UUID level : chainFrom(supertypeById, item.id())) {
                     levelOf(namespace, traitIdsByItem, level).forEach(n -> owners.computeIfAbsent(n.name(), k -> new HashSet<>()).add(n.owner()));
@@ -323,7 +323,7 @@ final class SchemaMutationValidation {
             String name = store.getAllTraits().stream()
                     .filter(t -> t.id().equals(traitId))
                     .findFirst()
-                    .map(SchemaStore.TraitRow::name)
+                    .map(SchemaStore.TraitRecord::name)
                     .orElse(traitId.toString());
             throw new IllegalArgumentException(
                     "Cannot delete trait '" + name + "' because it is still implemented by an item type");
@@ -335,7 +335,7 @@ final class SchemaMutationValidation {
             String name = store.getAllItems().stream()
                     .filter(i -> i.id().equals(itemTypeId))
                     .findFirst()
-                    .map(SchemaStore.ItemRow::name)
+                    .map(SchemaStore.ItemRecord::name)
                     .orElse(itemTypeId.toString());
             throw new IllegalArgumentException(
                     "Cannot delete item type '" + name + "' because items of this type still exist");
@@ -347,12 +347,12 @@ final class SchemaMutationValidation {
         var items = store.getAllItems();
         List<String> subtypes = items.stream()
                 .filter(i -> itemTypeId.equals(i.supertypeId()))
-                .map(SchemaStore.ItemRow::name)
+                .map(SchemaStore.ItemRecord::name)
                 .sorted()
                 .toList();
         if (!subtypes.isEmpty()) {
             String name = items.stream().filter(i -> i.id().equals(itemTypeId)).findFirst()
-                    .map(SchemaStore.ItemRow::name).orElse(itemTypeId.toString());
+                    .map(SchemaStore.ItemRecord::name).orElse(itemTypeId.toString());
             throw new IllegalArgumentException("Cannot delete item type '" + name + "' because "
                     + String.join(", ", subtypes) + (subtypes.size() == 1 ? " inherits" : " inherit") + " from it");
         }
@@ -377,7 +377,7 @@ final class SchemaMutationValidation {
         // and a key mapped to null behave identically for this walk (get() returns null either way).
         Map<UUID, UUID> supertypeById = store.getAllItems().stream()
                 .filter(item -> item.supertypeId() != null)
-                .collect(Collectors.toMap(SchemaStore.ItemRow::id, SchemaStore.ItemRow::supertypeId));
+                .collect(Collectors.toMap(SchemaStore.ItemRecord::id, SchemaStore.ItemRecord::supertypeId));
         UUID current = proposedSupertypeId;
         while (current != null) {
             if (current.equals(itemId)) {
@@ -404,7 +404,7 @@ final class SchemaMutationValidation {
     // A group that still contains anything is never deleted, and never cascades into what it holds.
     static void requireGroupEmpty(SchemaStore store, UUID groupId) {
         if (!store.isGroupEmpty(groupId)) {
-            String name = store.findGroup(groupId).map(SchemaStore.GroupRow::name).orElse(groupId.toString());
+            String name = store.findGroup(groupId).map(SchemaStore.GroupRecord::name).orElse(groupId.toString());
             throw new IllegalArgumentException("Cannot delete property group '" + name + "' because it is not empty");
         }
     }
@@ -443,7 +443,7 @@ final class SchemaMutationValidation {
     }
 
     static void requireDeletableState(SchemaStore store, UUID stateId) {
-        SchemaStore.StateRow state = store.findState(stateId)
+        SchemaStore.StateRecord state = store.findState(stateId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state: " + stateId));
         if (!SchemaStore.STATE_KIND_NORMAL.equals(state.kind())) {
             throw new IllegalArgumentException("The START and END pseudostates cannot be deleted");
@@ -455,9 +455,9 @@ final class SchemaMutationValidation {
     // there. Enforced here rather than the DB so the message is useful.
     static void requireValidTransitionEndpoints(SchemaStore store, UUID fromStateId, UUID toStateId, String serializedGuard,
                                                 UUID moving) {
-        SchemaStore.StateRow from = store.findState(fromStateId)
+        SchemaStore.StateRecord from = store.findState(fromStateId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown from-state: " + fromStateId));
-        SchemaStore.StateRow to = store.findState(toStateId)
+        SchemaStore.StateRecord to = store.findState(toStateId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown to-state: " + toStateId));
         if (!from.stateMachineId().equals(to.stateMachineId())) {
             throw new IllegalArgumentException("A transition's states must belong to the same state machine");
@@ -465,7 +465,7 @@ final class SchemaMutationValidation {
         if (fromStateId.equals(toStateId)) {
             throw new IllegalArgumentException("A transition can't lead from a state back to itself");
         }
-        List<SchemaStore.TransitionRow> others = store.getTransitionsByFromState().getOrDefault(fromStateId, List.of()).stream()
+        List<SchemaStore.TransitionRecord> others = store.getTransitionsByFromState().getOrDefault(fromStateId, List.of()).stream()
                 .filter(t -> !t.id().equals(moving))
                 .toList();
         if (others.stream().anyMatch(t -> t.toStateId().equals(toStateId))) {
@@ -490,7 +490,7 @@ final class SchemaMutationValidation {
     // A guard may not be added to the START -> first-state transition on update either.
     static void requireGuardAllowedOnTransition(SchemaStore store, UUID transitionId, String serializedGuard) {
         if (serializedGuard == null) return;
-        SchemaStore.TransitionRow transition = store.findTransition(transitionId)
+        SchemaStore.TransitionRecord transition = store.findTransition(transitionId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown transition: " + transitionId));
         boolean fromStart = store.findState(transition.fromStateId())
                 .map(s -> SchemaStore.STATE_KIND_START.equals(s.kind()))

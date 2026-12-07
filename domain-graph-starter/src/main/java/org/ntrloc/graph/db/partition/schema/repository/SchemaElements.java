@@ -22,20 +22,20 @@ public class SchemaElements {
     /** One element: its key and kind, every id it names, and its fields. */
     public record Element(String key, String kind, List<UUID> refs, Map<String, Object> fields) {}
 
-    private record Table(String name, String kind, String... keyColumns) {}
+    private record Table(String name, String kind, List<String> keyColumns) {}
 
     private static final List<Table> TABLES = List.of(
-            new Table("schema_item", "item-type", "id"),
-            new Table("schema_trait", "trait", "id"),
-            new Table("schema_item_trait", "trait-implementation", "item_id", "trait_id"),
-            new Table("schema_link", "link", "id"),
-            new Table("schema_entity_link_perspective", "perspective", "id"),
-            new Table("schema_property_group", "property-group", "id"),
-            new Table("schema_property", "property", "id"),
-            new Table("schema_controlled_list", "controlled-list", "id"),
-            new Table("schema_state_machine", "state-machine", "id"),
-            new Table("schema_state", "state", "id"),
-            new Table("schema_state_transition", "transition", "id"));
+            new Table("schema_item", "item-type", List.of("id")),
+            new Table("schema_trait", "trait", List.of("id")),
+            new Table("schema_item_trait", "trait-implementation", List.of("item_id", "trait_id")),
+            new Table("schema_link", "link", List.of("id")),
+            new Table("schema_entity_link_perspective", "perspective", List.of("id")),
+            new Table("schema_property_group", "property-group", List.of("id")),
+            new Table("schema_property", "property", List.of("id")),
+            new Table("schema_controlled_list", "controlled-list", List.of("id")),
+            new Table("schema_state_machine", "state-machine", List.of("id")),
+            new Table("schema_state", "state", List.of("id")),
+            new Table("schema_state_transition", "transition", List.of("id")));
 
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;

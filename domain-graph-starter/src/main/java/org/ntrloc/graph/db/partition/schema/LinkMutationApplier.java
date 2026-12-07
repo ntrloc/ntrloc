@@ -63,9 +63,9 @@ class LinkMutationApplier {
         for (int i = 0; i < perspectives.size(); i++) {
             var perspective = perspectives.get(i);
             store.createPerspective(itemIds.get(i), linkId, perspective.name(), perspective.description(),
-                    perspective.minCardinality(), perspective.maxCardinality(),
-                    minimumOnCreate(perspective.minCardinality(), perspective.minimumOnCreate()),
-                    maximumGoingForward(perspective.maxCardinality(), perspective.maximumGoingForward()));
+                    new SchemaStore.PerspectiveLimits(perspective.minCardinality(), perspective.maxCardinality(),
+                            minimumOnCreate(perspective.minCardinality(), perspective.minimumOnCreate()),
+                            maximumGoingForward(perspective.maxCardinality(), perspective.maximumGoingForward())));
         }
         eventPublisher.publishEvent(new SchemaChangeEvent.LinkTypeCreated(linkId));
     }
@@ -110,8 +110,8 @@ class LinkMutationApplier {
         if (!existing.name().equals(m.name())) {
             SchemaMutationValidation.requirePerspectiveNameAvailable(store, existing.entityId(), m.name(), m.id());
         }
-        store.updatePerspective(m.id(), m.name(), m.description(), m.minCardinality(), m.maxCardinality(),
-                minimumOnCreate(m.minCardinality(), m.minimumOnCreate()), maximumGoingForward(m.maxCardinality(), m.maximumGoingForward()));
+        store.updatePerspective(m.id(), m.name(), m.description(), new SchemaStore.PerspectiveLimits(m.minCardinality(), m.maxCardinality(),
+                minimumOnCreate(m.minCardinality(), m.minimumOnCreate()), maximumGoingForward(m.maxCardinality(), m.maximumGoingForward())));
     }
 
     // Going forward only means something for a limit that's there: no minimum, or no maximum, has none.

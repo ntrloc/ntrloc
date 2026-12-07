@@ -8,7 +8,7 @@ import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -64,8 +64,8 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aCategoryMadeRenamedOrDeletedInTheChangeset_leavesLiveAlone() {
-        CategoryRow renamed = live("Renamed");
-        CategoryRow deleted = live("Deleted");
+        CategoryRecord renamed = live("Renamed");
+        CategoryRecord deleted = live("Deleted");
 
         UUID made = create("Made");
         save(renamed.id(), "Renamed again").expectStatus().isOk();
@@ -79,8 +79,8 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void applying_putsTheChangesInLive_keepingANewCategorysId() {
-        CategoryRow renamed = live("Before");
-        CategoryRow deleted = live("Going");
+        CategoryRecord renamed = live("Before");
+        CategoryRecord deleted = live("Going");
         UUID made = create("Arrived");
         save(renamed.id(), "After").expectStatus().isOk();
         delete(deleted.id()).expectStatus().isNoContent();
@@ -104,7 +104,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void renaming_needsAName_andACategoryTheChangesetHas() {
-        CategoryRow category = live("Named");
+        CategoryRecord category = live("Named");
         save(category.id(), " ").expectStatus().isBadRequest();
         send(HttpMethod.PUT, categories() + "/" + UUID.randomUUID(), Map.of("name", "Other", "version", "l0")).expectStatus().isNotFound();
     }
@@ -121,7 +121,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aCategoryALiveRoleNames_cantBeDeletedInTheChangeset() {
-        CategoryRow category = live("Held");
+        CategoryRecord category = live("Held");
         roles.viewer(fixture.productTypeId()).categories(category.id()).create();
 
         delete(category.id()).expectStatus().isBadRequest();
@@ -131,8 +131,8 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void twoSavesFromTheSameVersion_clash_butDifferentCategoriesDont() {
-        CategoryRow one = live("One");
-        CategoryRow two = live("Two");
+        CategoryRecord one = live("One");
+        CategoryRecord two = live("Two");
         String version = version(one.id());
 
         send(HttpMethod.PUT, categories() + "/" + one.id(), Map.of("name", "One A", "version", version)).expectStatus().isOk();
@@ -144,7 +144,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void liveRenamingACategoryTheChangesetRenamed_isAConflict_settledByKeepingTheChangesets() {
-        CategoryRow category = live("Original");
+        CategoryRecord category = live("Original");
         save(category.id(), "Changeset's").expectStatus().isOk();
 
         accessService.updateCategory(category.id(), "Live's", null);
@@ -162,7 +162,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aCategoryDeletedInLive_thatTheChangesetRenames_isGone_andCanOnlyBeAbandoned() {
-        CategoryRow category = live("Doomed");
+        CategoryRecord category = live("Doomed");
         save(category.id(), "Saved").expectStatus().isOk();
 
         accessService.deleteCategory(category.id());
@@ -176,7 +176,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
         return "/api/changesets/" + changesetId + "/categories";
     }
 
-    private CategoryRow live(String name) {
+    private CategoryRecord live(String name) {
         return accessService.createCategory(name + " " + UUID.randomUUID().toString().substring(0, 6), null, "ITEM_TYPE", fixture.productTypeId());
     }
 
@@ -214,7 +214,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> liveNames() {
-        return liveCategories.getAllCategories().stream().map(CategoryRow::name).map(n -> n.replaceAll(" \\w{6}$", "")).toList();
+        return liveCategories.getAllCategories().stream().map(CategoryRecord::name).map(n -> n.replaceAll(" \\w{6}$", "")).toList();
     }
 
     @SuppressWarnings("unchecked")

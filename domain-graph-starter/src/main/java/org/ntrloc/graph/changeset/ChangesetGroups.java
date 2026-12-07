@@ -1,7 +1,7 @@
 package org.ntrloc.graph.changeset;
 
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.MembershipRow;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.MembershipRecord;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRecord;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,13 +21,13 @@ import java.util.UUID;
  */
 public final class ChangesetGroups {
 
-    private final Map<UUID, UserGroupRow> groups = new HashMap<>();
+    private final Map<UUID, UserGroupRecord> groups = new HashMap<>();
     private final Map<UUID, Set<UUID>> membersByGroup = new HashMap<>();
     private final Map<UUID, Set<UUID>> groupsByUser = new HashMap<>();
     private final Set<UUID> created = new HashSet<>();
     private final Set<UUID> deleted = new HashSet<>();
 
-    ChangesetGroups(List<UserGroupRow> liveGroups, List<MembershipRow> liveMemberships, List<ChangesetGroupChange> changes,
+    ChangesetGroups(List<UserGroupRecord> liveGroups, List<MembershipRecord> liveMemberships, List<ChangesetGroupChange> changes,
                 List<ChangesetMembershipChange> membershipChanges) {
         liveGroups.forEach(g -> groups.put(g.id(), g));
         changes.forEach(this::apply);
@@ -41,20 +41,20 @@ public final class ChangesetGroups {
     private void apply(ChangesetGroupChange c) {
         if (c.created()) {
             created.add(c.groupId());
-            groups.put(c.groupId(), new UserGroupRow(c.groupId(), c.name(), c.parentId()));
+            groups.put(c.groupId(), new UserGroupRecord(c.groupId(), c.name(), c.parentId()));
         } else if (c.deleted()) {
             deleted.add(c.groupId());
             groups.remove(c.groupId());
         } else {
-            groups.computeIfPresent(c.groupId(), (id, live) -> new UserGroupRow(id,
+            groups.computeIfPresent(c.groupId(), (id, live) -> new UserGroupRecord(id,
                     c.name() != null ? c.name() : live.name(), c.parentId() != null ? c.parentId() : live.parentId()));
         }
     }
 
-    private static Set<MembershipRow> memberships(List<MembershipRow> liveMemberships, List<ChangesetMembershipChange> membershipChanges) {
-        Set<MembershipRow> memberships = new HashSet<>(liveMemberships);
+    private static Set<MembershipRecord> memberships(List<MembershipRecord> liveMemberships, List<ChangesetMembershipChange> membershipChanges) {
+        Set<MembershipRecord> memberships = new HashSet<>(liveMemberships);
         for (var m : membershipChanges) {
-            var row = new MembershipRow(m.userId(), m.groupId());
+            var row = new MembershipRecord(m.userId(), m.groupId());
             if (m.member()) memberships.add(row);
             else memberships.remove(row);
         }
@@ -62,15 +62,15 @@ public final class ChangesetGroups {
     }
 
     /** Every group in the changeset, by name. */
-    public List<UserGroupRow> groups() {
-        return groups.values().stream().sorted(Comparator.comparing(UserGroupRow::name)).toList();
+    public List<UserGroupRecord> groups() {
+        return groups.values().stream().sorted(Comparator.comparing(UserGroupRecord::name)).toList();
     }
 
-    public Optional<UserGroupRow> find(UUID groupId) {
+    public Optional<UserGroupRecord> find(UUID groupId) {
         return Optional.ofNullable(groups.get(groupId));
     }
 
-    public Optional<UserGroupRow> findByName(String name) {
+    public Optional<UserGroupRecord> findByName(String name) {
         return groups.values().stream().filter(g -> g.name().equals(name)).findFirst();
     }
 
@@ -101,9 +101,9 @@ public final class ChangesetGroups {
     }
 
     /** The user's own groups, by name. */
-    public List<UserGroupRow> groupsOf(UUID userId) {
+    public List<UserGroupRecord> groupsOf(UUID userId) {
         return groupsByUser.getOrDefault(userId, Set.of()).stream().map(groups::get)
-                .sorted(Comparator.comparing(UserGroupRow::name)).toList();
+                .sorted(Comparator.comparing(UserGroupRecord::name)).toList();
     }
 
     /** The user's groups and every group above them, as the principal's groups are in live. */
@@ -119,7 +119,7 @@ public final class ChangesetGroups {
     /** Every group above this one, nearest first; it stops at a parent the changeset doesn't have. */
     public List<UUID> ancestorsOf(UUID groupId) {
         List<UUID> ancestors = new ArrayList<>();
-        UserGroupRow group = groups.get(groupId);
+        UserGroupRecord group = groups.get(groupId);
         while (group != null && group.parentId() != null && !ancestors.contains(group.parentId())) {
             ancestors.add(group.parentId());
             group = groups.get(group.parentId());

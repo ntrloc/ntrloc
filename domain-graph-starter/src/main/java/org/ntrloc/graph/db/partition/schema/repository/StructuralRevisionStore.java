@@ -14,6 +14,10 @@ import java.util.UUID;
 @Component
 public class StructuralRevisionStore {
 
+    private static final String REVISION = "revision";
+    private static final String COL_PROPERTIES = "properties";
+    private static final String SCHEMA_REVISION = "schemaRevision";
+
     /** One of an item type's or trait's revisions (the latest, where a method says so). */
     public record Latest(int revision, StructuralDefinitions definitions) {}
 
@@ -48,7 +52,7 @@ public class StructuralRevisionStore {
                 FROM schema_structural_revision r ORDER BY COALESCE(item_type_id, trait_id, link_type_id), revision DESC
                 """.formatted(PROPERTIES))
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> latest.put(rs.getObject(OWNER, UUID.class),
-                        new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class))));
+                        new Latest(rs.getInt(REVISION), objectMapper.readValue(rs.getString(COL_PROPERTIES), StructuralDefinitions.class))));
         return latest;
     }
 
@@ -57,7 +61,7 @@ public class StructuralRevisionStore {
                 SELECT revision, %s FROM schema_structural_revision r
                 WHERE COALESCE(item_type_id, trait_id, link_type_id) = :owner ORDER BY revision DESC LIMIT 1
                 """.formatted(PROPERTIES)).param(OWNER, ownerId)
-                .query((rs, _) -> new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class)))
+                .query((rs, _) -> new Latest(rs.getInt(REVISION), objectMapper.readValue(rs.getString(COL_PROPERTIES), StructuralDefinitions.class)))
                 .optional();
     }
 
@@ -66,8 +70,8 @@ public class StructuralRevisionStore {
         return jdbcClient.sql("""
                 SELECT revision, %s FROM schema_structural_revision r
                 WHERE COALESCE(item_type_id, trait_id, link_type_id) = :owner AND revision >= :revision ORDER BY revision
-                """.formatted(PROPERTIES)).param(OWNER, ownerId).param("revision", revision)
-                .query((rs, _) -> new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class)))
+                """.formatted(PROPERTIES)).param(OWNER, ownerId).param(REVISION, revision)
+                .query((rs, _) -> new Latest(rs.getInt(REVISION), objectMapper.readValue(rs.getString(COL_PROPERTIES), StructuralDefinitions.class)))
                 .list();
     }
 
@@ -85,17 +89,16 @@ public class StructuralRevisionStore {
     public void insert(Owner owner, UUID ownerId, int revision, long schemaRevision, StructuralDefinitions definitions) {
         jdbcClient.sql("INSERT INTO schema_structural_revision (" + owner.column
                         + ", revision, schema_revision, properties) VALUES (:owner, :revision, :schemaRevision, CAST(:properties AS jsonb))")
-                .param(OWNER, ownerId).param("revision", revision).param("schemaRevision", schemaRevision)
-                .param("properties", objectMapper.writeValueAsString(definitions)).update();
+                .param(OWNER, ownerId).param(REVISION, revision).param(SCHEMA_REVISION, schemaRevision)
+                .param(COL_PROPERTIES, objectMapper.writeValueAsString(definitions)).update();
     }
-
 
     /** Updates a revision's copy in place: for changes that need no new revision. */
     public void update(UUID ownerId, int revision, long schemaRevision, StructuralDefinitions definitions) {
         jdbcClient.sql("""
                 UPDATE schema_structural_revision SET properties = CAST(:properties AS jsonb), schema_revision = :schemaRevision
                 WHERE COALESCE(item_type_id, trait_id, link_type_id) = :owner AND revision = :revision
-                """).param(OWNER, ownerId).param("revision", revision).param("schemaRevision", schemaRevision)
-                .param("properties", objectMapper.writeValueAsString(definitions)).update();
+                """).param(OWNER, ownerId).param(REVISION, revision).param(SCHEMA_REVISION, schemaRevision)
+                .param(COL_PROPERTIES, objectMapper.writeValueAsString(definitions)).update();
     }
 }

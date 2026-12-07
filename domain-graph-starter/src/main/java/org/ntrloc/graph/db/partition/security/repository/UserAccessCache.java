@@ -99,12 +99,12 @@ public class UserAccessCache {
         users.clear();
     }
 
-    private record UserRow(String displayName, String email, boolean isAdmin) {}
+    private record UserRecord(String displayName, String email, boolean isAdmin) {}
 
     private Optional<UserAccess> load(UUID userId) {
         return jdbcClient.sql("SELECT display_name, email, is_admin FROM security_user WHERE id = :userId")
                 .param("userId", userId)
-                .query((rs, _) -> new UserRow(rs.getString("display_name"), rs.getString("email"), rs.getBoolean("is_admin")))
+                .query((rs, _) -> new UserRecord(rs.getString("display_name"), rs.getString("email"), rs.getBoolean("is_admin")))
                 .optional()
                 .map(u -> new UserAccess(u.displayName(), u.email(), groupsOf(userId), u.isAdmin()));
     }

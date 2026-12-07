@@ -8,7 +8,7 @@ import org.ntrloc.graph.changeset.ChangesetPipelineService;
 import org.ntrloc.graph.changeset.ChangesetPipelines;
 import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.register.CategorySource;
 import org.ntrloc.graph.errors.FailureReasons;
 import org.slf4j.Logger;
@@ -93,7 +93,7 @@ public class SandboxCategories implements BackgroundTask, SandboxWorkReport {
         UUID changesetId = scope.changesetId();
         if (changesetId == null) return CategorySource.Live.INSTANCE;
         Map<UUID, String> names = changesetCategories.categories(changesetId).categories().stream()
-                .collect(Collectors.toMap(CategoryRow::id, CategoryRow::name));
+                .collect(Collectors.toMap(CategoryRecord::id, CategoryRecord::name));
         return new CategorySource.Sandbox(scope.sandboxId(), store.heldTypeIds(scope.sandboxId()), names);
     }
 
@@ -170,7 +170,7 @@ public class SandboxCategories implements BackgroundTask, SandboxWorkReport {
         Map<UUID, Pipeline> wanted = new LinkedHashMap<>();
         for (ChangesetPipelines.Entry entry : changesetPipelines.pipelines(changesetId).byItemType().values()) {
             if (!entry.changed()) continue;
-            Pipeline live = livePipelines.findByItemTypeId(entry.itemTypeId()).map(CategoryDecisionPipelineStoreReader.PipelineRow::pipeline).orElse(null);
+            Pipeline live = livePipelines.findByItemTypeId(entry.itemTypeId()).map(CategoryDecisionPipelineStoreReader.PipelineRecord::pipeline).orElse(null);
             if (!entry.pipeline().equals(live)) wanted.put(entry.itemTypeId(), entry.pipeline());
         }
         return wanted;
