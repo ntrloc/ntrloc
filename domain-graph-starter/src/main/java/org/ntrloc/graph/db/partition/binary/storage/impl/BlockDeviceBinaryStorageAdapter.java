@@ -1,6 +1,5 @@
 package org.ntrloc.graph.db.partition.binary.storage.impl;
 
-import com.google.common.base.Splitter;
 import org.apache.tika.Tika;
 import org.ntrloc.graph.db.partition.binary.storage.BinaryContentInfo;
 import org.ntrloc.graph.db.partition.binary.storage.BinaryStorageAdapter;
@@ -20,11 +19,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 
 @Component
 @ConditionalOnProperty(value = "binary.storage.strategy", havingValue = "block")
@@ -128,9 +127,9 @@ public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
     // happen to match, a case a real upload can't be made to exercise (that would require an actual
     // hash collision).
     Path permanentRelativePath(String sha256, String md5, long length) {
-        String shaPath = StreamSupport.stream(
-                Splitter.fixedLength(4).split(sha256).spliterator(), false)
-                .collect(Collectors.joining("/"));
+        List<String> segments = new ArrayList<>();
+        for (int i = 0; i < sha256.length(); i += 4) segments.add(sha256.substring(i, Math.min(i + 4, sha256.length())));
+        String shaPath = String.join("/", segments);
         return Path.of(shaPath + "/" + sha256 + "-" + md5 + "-" + length);
     }
 
