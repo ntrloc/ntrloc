@@ -46,6 +46,8 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     private static final String PARAM_PRINCIPAL_TYPE = "principalType";
 
     private static final String TOPIC_NAME = "rolesChanged";
+    // Roles of a removed item type are dormant with it (docs/ntrloc-schema-evolution-plan.md decision 48).
+    private static final String LIVE_TYPE = " JOIN schema_item ri ON ri.id = r.item_type_id AND ri.removal_id IS NULL";
 
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
@@ -300,6 +302,12 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     }
 
     @Override
+    public List<UUID> getRoleIdsOfRemovedItemTypes() {
+        return jdbcClient.sql("SELECT r.id FROM authorization_role r JOIN schema_item i ON i.id = r.item_type_id WHERE i.removal_id IS NOT NULL")
+                .query(UUID.class).list();
+    }
+
+    @Override
     public List<Assignment> getAssignments(UUID roleId) {
         return jdbcClient.sql("""
                 SELECT role_id, principal_type, principal_id FROM authorization_role_assignment
@@ -328,10 +336,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
     // One query per table, each restricted to the selected roles by the same condition on authorization_role.
     private List<Role> loadRoles(String where, UUID value) {
-        String roles = "SELECT r.id FROM authorization_role r" + where;
+        String roles = "SELECT r.id FROM authorization_role r" + LIVE_TYPE + where;
 
         Map<UUID, Header> headers = new LinkedHashMap<>();
-        query("SELECT r.id, r.item_type_id, r.name, r.description, r.kind, r.can_delete FROM authorization_role r" + where
+        query("SELECT r.id, r.item_type_id, r.name, r.description, r.kind, r.can_delete FROM authorization_role r" + LIVE_TYPE + where
                 + " ORDER BY r.name", value, rs -> {
             UUID id = rs.getObject("id", UUID.class);
             headers.put(id, new Header(id, rs.getObject("item_type_id", UUID.class), rs.getString("name"),

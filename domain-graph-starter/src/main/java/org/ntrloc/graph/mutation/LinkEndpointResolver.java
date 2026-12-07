@@ -1,26 +1,28 @@
 package org.ntrloc.graph.mutation;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.springframework.stereotype.Component;
 
-// Turns a link create's two endpoint references (an item by refId or id, plus a perspective name)
-// into concrete endpoints and the one link type both perspectives share. Problems are added to the
-// caller's error list, in MutationRequestProcessor's accumulate-everything style.
+// Turns a link create (an item, its type's name for the link, and a target) into its link type and both concrete
+// endpoints: the item at the perspective named, the target at the link's far end -- the same perspective, for a
+// symmetric link -- which the target's type must have. Problems are added to the caller's error list, in
+// MutationRequestProcessor's accumulate-everything style.
 @Component
 class LinkEndpointResolver {
 
     record ResolvedLink(UUID linkTypeId, LinkEndpoint first, LinkEndpoint second) {}
+
+    private record ResolvedItem(UUID itemId, UUID itemTypeId) {}
 
     private final SchemaService schemaService;
     private final RegisterStoreReader registerStore;
@@ -33,75 +35,64 @@ class LinkEndpointResolver {
     // refIdToItemId/refIdToItemTypeId: the items created earlier in the same request, by refId.
     Optional<ResolvedLink> resolve(LinkCreateMutation m, String path, Map<String, UUID> refIdToItemId, Map<String, UUID> refIdToItemTypeId,
                                    List<ValidationError> errors) {
-        Optional<ResolvedEndpoint> a = resolveEndpoint(m.firstItem(), path + ".firstItem", refIdToItemId, refIdToItemTypeId, errors);
-        Optional<ResolvedEndpoint> b = resolveEndpoint(m.secondItem(), path + ".secondItem", refIdToItemId, refIdToItemTypeId, errors);
-        if (a.isEmpty() || b.isEmpty()) return Optional.empty();
-
-        return resolveLinkTypeId(a.get(), b.get(), path, errors).map(linkTypeId -> new ResolvedLink(linkTypeId,
-                new LinkEndpoint(a.get().perspectiveIdFor(linkTypeId), a.get().itemId()),
-                new LinkEndpoint(b.get().perspectiveIdFor(linkTypeId), b.get().itemId())));
-    }
-
-    private record ResolvedEndpoint(UUID itemId, String perspectiveName, List<AdminItemLinkPerspectiveView> candidates) {
-        Set<UUID> candidateLinkTypeIds() {
-            return candidates.stream().map(AdminItemLinkPerspectiveView::linkId).collect(Collectors.toSet());
+        Optional<ResolvedItem> item = resolveItem(m.item(), path + ".item", refIdToItemId, refIdToItemTypeId, errors);
+        Optional<ResolvedItem> target = resolveItem(m.target(), path + ".target", refIdToItemId, refIdToItemTypeId, errors);
+        if (m.perspectiveName() == null || m.perspectiveName().isBlank()) {
+            errors.add(new ValidationError(path + ".perspectiveName", "A perspective name is needed"));
+            return Optional.empty();
         }
+        if (item.isEmpty() || target.isEmpty()) return Optional.empty();
 
-        UUID perspectiveIdFor(UUID linkTypeId) {
-            return candidates.stream()
-                    .filter(c -> c.linkId().equals(linkTypeId))
-                    .map(AdminItemLinkPerspectiveView::id)
-                    .findFirst()
-                    .orElseThrow();
-        }
-    }
-
-    private Optional<ResolvedEndpoint> resolveEndpoint(LinkEndpointReference ref, String path,
-                                                         Map<String, UUID> refIdToItemId, Map<String, UUID> refIdToItemTypeId,
-                                                         List<ValidationError> errors) {
-        UUID itemId;
-        UUID itemTypeId;
-        if (ref.item() instanceof NewItemReference r) {
-            itemId = refIdToItemId.get(r.refId());
-            itemTypeId = refIdToItemTypeId.get(r.refId());
-            if (itemId == null) {
-                errors.add(new ValidationError(path + ".item.refId", "Unknown refId: " + r.refId()));
-                return Optional.empty();
-            }
-        } else if (ref.item() instanceof ExistingItemReference r) {
-            Optional<UUID> resolved = registerStore.findItemTypeId(r.itemId());
-            if (resolved.isEmpty()) {
-                errors.add(new ValidationError(path + ".item.itemId", "Unknown item: " + r.itemId()));
-                return Optional.empty();
-            }
-            itemId = r.itemId();
-            itemTypeId = resolved.get();
-        } else {
-            throw new IllegalArgumentException("Unsupported item reference: " + ref.item().getClass().getSimpleName());
-        }
-
-        List<AdminItemLinkPerspectiveView> candidates = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
-                .map(item -> item.links().getOrDefault(ref.perspectiveName(), List.of()))
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        List<AdminItemLinkPerspectiveView> named = schema.items().stream().filter(t -> t.id().equals(item.get().itemTypeId())).findFirst()
+                .map(t -> t.links() == null ? List.<AdminItemLinkPerspectiveView>of() : t.links().getOrDefault(m.perspectiveName(), List.of()))
                 .orElse(List.of());
-        if (candidates.isEmpty()) {
-            errors.add(new ValidationError(path + ".perspectiveName", "Unknown perspective: " + ref.perspectiveName()));
+        if (named.isEmpty()) {
+            errors.add(new ValidationError(path + ".perspectiveName", "Unknown perspective: " + m.perspectiveName()));
             return Optional.empty();
         }
-        return Optional.of(new ResolvedEndpoint(itemId, ref.perspectiveName(), candidates));
+        AdminItemLinkPerspectiveView near = named.getFirst();
+        Optional<AdminItemLinkPerspectiveView> far = near.symmetric() ? Optional.of(near) : schema.allPerspectives().values().stream()
+                .filter(p -> p.linkId().equals(near.linkId()) && !p.id().equals(near.id())).findFirst();
+        if (far.isEmpty() || perspectivesOf(schema, target.get().itemTypeId()).stream().noneMatch(p -> p.id().equals(far.get().id()))) {
+            errors.add(new ValidationError(path + ".target", "A %s can't be at the far end of '%s'"
+                    .formatted(typeName(schema, target.get().itemTypeId()), m.perspectiveName())));
+            return Optional.empty();
+        }
+        return Optional.of(new ResolvedLink(near.linkId(), new LinkEndpoint(near.id(), item.get().itemId()),
+                new LinkEndpoint(far.get().id(), target.get().itemId())));
     }
 
-    // The link type both endpoints' perspectives belong to. A perspective name is unique per item
-    // type, so each endpoint names one link; the two just have to agree.
-    private Optional<UUID> resolveLinkTypeId(ResolvedEndpoint a, ResolvedEndpoint b, String path, List<ValidationError> errors) {
-        Set<UUID> common = new HashSet<>(a.candidateLinkTypeIds());
-        common.retainAll(b.candidateLinkTypeIds());
-        if (common.isEmpty()) {
-            errors.add(new ValidationError(path,
-                    "No link connects perspective '%s' to perspective '%s'".formatted(a.perspectiveName(), b.perspectiveName())));
-            return Optional.empty();
+    private Optional<ResolvedItem> resolveItem(ItemReference ref, String path, Map<String, UUID> refIdToItemId,
+                                               Map<String, UUID> refIdToItemTypeId, List<ValidationError> errors) {
+        if (ref instanceof NewItemReference r) {
+            UUID itemId = refIdToItemId.get(r.refId());
+            if (itemId == null) {
+                errors.add(new ValidationError(path + ".refId", "Unknown refId: " + r.refId()));
+                return Optional.empty();
+            }
+            return Optional.of(new ResolvedItem(itemId, refIdToItemTypeId.get(r.refId())));
         }
-        return Optional.of(common.iterator().next());
+        if (ref instanceof ExistingItemReference r) {
+            Optional<UUID> type = registerStore.findItemTypeId(r.itemId());
+            if (type.isEmpty()) {
+                errors.add(new ValidationError(path + ".itemId", "Unknown item: " + r.itemId()));
+                return Optional.empty();
+            }
+            return Optional.of(new ResolvedItem(r.itemId(), type.get()));
+        }
+        errors.add(new ValidationError(path, "An item is needed"));
+        return Optional.empty();
+    }
+
+    // Every perspective an item type has: its own, inherited and from its traits.
+    private static List<AdminItemLinkPerspectiveView> perspectivesOf(AdminSchemaView schema, UUID itemTypeId) {
+        return schema.items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()
+                .map(t -> t.links() == null ? List.<AdminItemLinkPerspectiveView>of() : t.links().values().stream().flatMap(List::stream).toList())
+                .orElse(List.of());
+    }
+
+    private static String typeName(AdminSchemaView schema, UUID itemTypeId) {
+        return schema.items().stream().filter(t -> t.id().equals(itemTypeId)).map(AdminItemDefinitionView::name).findFirst().orElse("item");
     }
 }

@@ -592,7 +592,9 @@ public class MutationRequestProcessor {
         state.perspectiveDelta.forEach((key, change) -> {
             // An item deleted in this request has no links left to count.
             if (change == 0 || state.deletedItems.contains(key.itemId())) return;
-            PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
+            // A removed link type's perspectives have no limits left to judge (docs/ntrloc-schema-evolution-plan.md decision 44).
+            PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElse(null);
+            if (perspective == null) return;
             NewItemInfo newItem = newItems.get(key.itemId());
             if (newItem != null) {
                 reportCardinalityViolation(perspective, change, newItem.path() + ".links." + perspective.name(), state.errors);

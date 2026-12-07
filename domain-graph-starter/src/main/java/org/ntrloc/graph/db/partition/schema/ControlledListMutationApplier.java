@@ -65,7 +65,7 @@ class ControlledListMutationApplier {
                     controlledListService.replaceValues(list.id(), list.valueType(), toReplaceEntries(m.values()));
                 }
             }
-            case DeleteControlledListMutation m -> controlledListStore.deleteList(m.listId());
+            case DeleteControlledListMutation m -> controlledListStore.removeList(m.listId(), UUID.randomUUID());
             case ExpectControlledListMutation m -> requireUnchanged(m);
             case SetPropertyControlledListMutation m -> applySetProperty(m, refIdToListId);
             default -> {

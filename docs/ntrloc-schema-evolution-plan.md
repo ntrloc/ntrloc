@@ -288,6 +288,169 @@ Kept current at every step, so the work can be picked up after an interruption.
   (2 (latest) 0-3: 0 items; 1 0-5: 1 item) and "contributors: link properties" (2 links at each). Removing a role-less
   link left the product with 3: its perspectives entry went, and one link stayed behind.
 - **Phase 4 done, 2026-12-05.**
+- **2026-12-06:** Phase 5 discussed with the user: decisions 25-47; steps 5.1-5.7 agreed. Next: 5.1 removal marks.
+- **Step 5.1 done, 2026-12-06 (removal marks):** `removal_id` on every schema element table (items, traits, properties,
+  groups, links, perspectives, controlled lists, state machines, states, transitions); names unique only among live
+  elements (partial indexes); `schema_tombstone` replaced by `schema_element_status` (appended by `SchemaHistory` when
+  an element's mark appears; changelog kinds `.removed` / `.restored`). `SchemaStore` marks instead of deleting, with
+  one removal id for everything a removal takes along, and reads only live rows. A removed type's roles and pipeline
+  are dormant by reference (hidden by their type; roles' compiled grants cleared). Revisions keep removed properties in
+  their stored copies; reads leave them out, so they judge no item (replaces stripping them). Register tables and
+  values stay (no drop on removal); a link type with links can be removed; cardinality checks skip removed
+  perspectives. Pipelines can't be saved reading an unknown property (live and changesets). Tests:
+  `SchemaRemovalIntegrationTest` (6, replaces the tombstone test), `PropertyRemovalIntegrationTest` (+2 checks); two
+  tests that asserted deletion now assert what's kept (a removed type's register table; a removed binary property's
+  rows). Build green, 1,798. Benchmark `step-5.1` vs `step-3.4c`: all within +9.2%. Live-checked: a property and a link
+  type with a link removed in one batch (status entries with the actor, `.removed` changelog kinds, the link kept),
+  reads clean, a re-added `region` gets a new id and the old value stays hidden. Next: 5.2 restore.
+- **Step 5.2 done, 2026-12-06 (restore):** a `RESTORE` schema mutation (`RestoreDefinitionMutation`: the element's id,
+  and new names by element id for any whose own is taken now) brings back an item type, trait, link type, property
+  group or property as it was, with its id and everything its removal took along (`RestoreMutationApplier`,
+  `SchemaRestoreStore`). Refused, in words, while anything coming back would sit under a removed parent (the element
+  itself is checked first, so a property removed with its type waits for the type), or would take a name in use now
+  (item and trait names; siblings; every item type's namespaces across its chain). Controlled lists, state machines,
+  states and transitions come back only with what they were removed with; a property coming back to a removed list is
+  detached from it, as removing the list does. Revisions: a stored copy no longer counts a property removed after it
+  was written, unless that removal took the copy's owner too (status entries, not the current mark), so a restored
+  property is added as any new one is (decision 43): an optional one joins the latest revision, a required one makes
+  the next, and older revisions don't get it back. Roles and pipelines of a restored type wake with it (grants
+  recompiled). Admin API `GET /api/admin/schema/removals` (`SchemaRemovals`: each removal by its element, with what it
+  took along and the element's history); admin UI Schema > Removed (list, detail with Overview / Removed with it /
+  History, Restore dialog with every named element's name editable). Deleting an item type or trait now says it can
+  be restored. Also fixed: trait name checks counted removed item types as implementers. Tests:
+  `SchemaRestoreIntegrationTest` (8); two UI test strings. No new UI test yet (the screen may still change). Build green,
+  1,806. Benchmark `step-5.2` vs `step-3.4c`: all within +8.0%. Live: restoring `region` was refused while a newer
+  `region` existed, then came back as `old region` with its id; the link type came back with its perspectives and
+  link property; status entries appended per element. Next: 5.3 in use.
+- **2026-12-06, 5.3 design agreed (user):** what's in use is worked out per item type and link type: the
+  structural revisions items or links are at, plus the latest (new ones land there); each property's cardinalities in
+  those revisions (what 5.4's widest cardinality reads); the deprecated properties still held. Kept in a register
+  table, worked out again after the commit of whatever can change it. The signal is the existing `schemaChanged`
+  event; consumers re-request. Left out: cardinality revisions per perspective (nothing in a read schema depends on
+  link-count limits, admins already see their counts, and working them out across the inventory has no index) and
+  traits (their properties are counted through the item types that have them). Nothing older than the latest is
+  offered to consumers yet, so dropping what's retired from projection takes effect with 5.4's schemata.
+- **Step 5.3 done, 2026-12-06 (in use):** `register_in_use` (revisions, cardinalities by property, deprecated
+  properties held), written only by `InUse` (`InUseRegister` for its reads: a skip over the conformance index for the
+  revisions in use, an EXISTS per deprecated property). Worked out after commit for the types a transaction touched:
+  a write that moves an item or link to another revision, an item or link delete, a promotion batch that promoted
+  any; every type after a schema change and at startup. Each type's row is worked out under an advisory lock, so the
+  last of two concurrent changes sees both. A changed row publishes `InUseChanged` (in-process) and `schemaChanged`
+  (cluster SSE). Writes that stay at their revision cost nothing extra. Admin: the Revisions card marks a revision no
+  item or link is at as "(retired)", and lists deprecated properties still held. Tests: `InUseIntegrationTest` (3: a
+  set-valued `genre` made single is in use as both while an item is at revision 1, and that item moving up retires
+  it with one signal, while a create at the latest signals nothing; deleting the last holder of a deprecated property
+  retires it with a signal; a type without items has only its latest). Build green, 1,809 (40s slower than 5.2's run,
+  likely the work after each schema change; watch it). Benchmark `step-5.3` vs `step-3.4c`: all within +7.7%. Live:
+  the same `genre` case: with the Revisions card open, the item's update turned revision 1 to "(retired)" by the
+  signal alone. Next: 5.4 two non-admin schemata.
+- **2026-12-06, 5.4 shapes agreed (user):** `GET /api/schema/projection`: per readable item type its name,
+  description, abstract, supertype, properties and groups (name, description, type, `cardinality` = widest in use,
+  `deprecated`, a list's values; a deprecated property only while some item holds it), links (description, targets,
+  reverse, link properties alike), sortable fields; no `required`, link limits, creatable or create settings.
+  `GET /api/schema/create`: the non-abstract types the caller may create, only the properties they may set (latest
+  cardinality, `required`, the values they may choose, prefill; deprecated never), only the link ends they may add
+  when creating (targets, min and max for a new item, the link properties they may set); no transitional settings.
+  `/api/schema` goes; a sandbox's `/schema` splits the same way. The admin UI fetches both and its model combines
+  them. Stopgap until 5.7: the item pane takes `required` from the create schema (nothing for a type the user can't
+  create); the server still refuses a bad edit.
+- **Step 5.4 done, 2026-12-06 (two non-admin schemata):** `ProjectionSchemaView` / `CreateSchemaView` and their
+  parts replace `UserSchemaView` and its parts; `UserSchemaService.getProjectionSchema` / `getCreateSchema` (the
+  projection needs no roles, only grants); `SchemaController` and `SandboxSchemaController` serve `/projection` and
+  `/create`. The projection reads what's in use in one query (`InUse.all`); its sortable fields follow the
+  properties it shows (a deprecated property no item holds isn't sortable either). One addition to the agreed create
+  shape: a link end carries `reverse`, since a link is created by both ends' names. Admin UI: `UserSchemaCache`
+  fetches both; `UserSchemaModel.combine` lays the create schema over the projection (types either has; `create`
+  per property with its own cardinality; link limits and `addOnCreate` from the create schema), so Search and
+  Inventory views are unchanged. Tests: `UserSchemaIntegrationTest` rewritten (9: the two schemata per user, no ids
+  in either, a set held by an older item read as a set until it moves up while create says single, a deprecated
+  property read only while held and not sortable after), `DeprecatedPropertyIntegrationTest`, the sandbox and
+  endpoint tests moved to the new paths. Build green, 1,812. Benchmark `step-5.4` vs `step-3.4c`: all within +3.6%.
+  Live: Film's deprecated `rating`, held by one film, is in the projection and its sortable fields, not in create;
+  Search shows it, the item pane freezes it in Edit; Inventory's new Film offers only `genre`, and saving it
+  created the item. Next: 5.5 queries over both held shapes.
+- **Step 5.4b done, 2026-12-06 (link create from one item, decision 49):** `LinkCreateMutation(item, perspectiveName,
+  target, properties)` replaces the pair of `LinkEndpointReference`s (deleted). `LinkEndpointResolver` takes the
+  perspective by name on the item's type, the far end from the link (the same perspective for a symmetric one), and
+  refuses a target whose type doesn't have that end ("A Film can't be at the far end of 'cast'", at
+  `links[n].target`), a missing perspective name, and unknown items or refIds at `links[n].item` / `.target`. The
+  ledger entry is unchanged. `CreateLinkView` loses `reverse`; the projection keeps it. Clients: Inventory sends the
+  new shape (its link-type dialog shows "and back" only where the far end's name is readable); the older built-in
+  admin UI's search drag-to-link too. Tests: 41 link creates in 18 test files moved over (one-off script); the
+  no-common-link test became the far-end check; a missing-name test added. Build green, 1,813. Benchmark
+  `step-5.4b` vs `step-3.4c`: all within +7.8%. Live: a link made from Person's side (`films`) to a film; a
+  film-to-film `cast` refused with the message above; the old two-ended shape refused with a 400; an Inventory
+  canvas link from a film to a new person saved. Next: 5.5 queries over both held shapes.
+- **2026-12-06, 5.5 agreed (user):** while some item may hold a property as a list, its filters match a value held
+  singly or in a list: equals, like and the ranges when any element matches, not equals when none equals; a property
+  single in every revision in use keeps today's plain comparison. Widened deliberately: set-only properties too
+  (their filters never matched before). A cross-type query uses the list-aware form if any type may hold a list.
+  Sorting: a property is sortable only while every shape in use is single (as for lists today); the projection
+  schema's sortable fields follow, a sort request on one is refused in words. Sorting by a list's smallest element
+  was the alternative, set aside as harder to predict.
+- **Step 5.5 done, 2026-12-06 (queries over both held shapes):** `Condition.PropertyCompare.mayHoldList`, from
+  `InUse.mayHoldList` (latest a list or set, or a revision in use has it so); `RegisterStore` compiles it to a
+  `CASE jsonb_typeof(...) WHEN 'array'` over `jsonb_array_elements_text`. Sorts on such a property are refused
+  ("Items can't be sorted by 'genre' while some may hold more than one value"); the projection schema leaves it out of
+  `sortableFields`. Guards (`projection.PredicateEvaluator`, in memory) read lists the same way. What may be held as a
+  list is cached per node (`InUse`), dropped when any node changes what's in use (topic `inUseChanged`) or the
+  database is replaced, with a generation check so a load that started before a change doesn't keep its answer:
+  without it the filtered-and-sorted benchmark was +9-10% (two lookups per query); with it, about 0. Tests:
+  `HeldShapesQueryIntegrationTest` (3). Build green, 1,816. Benchmark `step-5.5d` vs `step-3.4c`: all within +7.2%
+  (one earlier run put with links / user at +11.5%, which this step doesn't touch; the rerun gave +3.0%). Live: Album's
+  `style`, a set in older albums and single now: `= jazz` found both the list and the single album, `!= jazz` only
+  the rock one, a sort on it was refused, and Search's Sort menu didn't offer it. Not in this step: facets on a
+  property that may hold a list (multi-valued facets stay noted for later, decision 35). Next: 5.6 structured
+  conformance.
+- **2026-12-06, 5.6 shapes agreed (user):** a gap is `{property, kind, requires: {type, cardinality, usage},
+  index?}`, kinds MISSING, WRONG_SHAPE, DUPLICATE (split out of wrong shape), WRONG_TYPE and NOT_IN_LIST (the last two
+  with `index` for a list's element); no offending values, no list values. A perspective standing is
+  `{perspective, revision, latest, requires: {min, max}, unmet: MIN | MAX | null}`, still with no count. Links behind
+  take the same gap shape. The item pane phrases them; write refusals stay messages.
+- **Step 5.6 done, 2026-12-06 (structured conformance):** `ProjectedConformance.Gap(property, kind, requires, index)`,
+  `Requirement`, `PerspectiveStanding(..., requires: Limits, unmet: Limit)`; `StructuralDefinitions.Kind.DUPLICATE`;
+  `ItemConformanceReader` names each gap by the latest's definition (`StructuralRevisions.latestProperties`, which
+  replaces `currentPropertyNames`) and says which limit is unmet. The item pane phrases both (`conformancePhrases.js`).
+  Tests: `ItemConformanceReadIntegrationTest` (+1: a set made single reads as a WRONG_SHAPE gap requiring SINGLE, no
+  message in the JSON), `LinkConformanceReadIntegrationTest` and `StructuralDefinitionsTest` updated. Build green,
+  1,817. Benchmark `step-5.6` vs `step-3.4c`: all within +8.0%. Live: Album's list-held `style` read as WRONG_SHAPE,
+  shown as "'style' takes a single value"; Film's `cast` minimum raised to 2, a film with one link read `unmet: MIN`,
+  shown as "Its cast links are at revision 1 of 2: the latest needs at least 2 links." Next: 5.7 editing in the
+  single-item read.
+- **2026-12-06, 5.7 shapes agreed (user):** every single-item read carries `edit` (no opt-in): `revision`;
+  `properties` / `groups` (each readable property as the item's own revision defines it, or for one its revision
+  lacks, the first newer revision that has it, with that `revision`; `editable` from the reader's grants and the
+  revision's rules); `links` (per visible name, the limits at the item's own cardinality revision and `add`);
+  `delete`; `toMeet` (per axis, one group per newer revision with only what's lacking: STRUCTURE and LINK_TYPE with
+  gaps, LINK_COUNT with limits and `unmet`). Each link gets its own `edit` (its properties at its revision, `remove`,
+  LINK_TYPE groups). `conformance` shrinks to `{revision, latest, perspectives: [{perspective, revision, latest}]}`;
+  single-item reads carry no `permissions` (collections keep them). The item pane builds its form from `edit`,
+  replacing the create-schema `required` stopgap.
+- **2026-12-06, editing towards a newer revision (user, option 1 of three):** the live check found the form could only
+  edit in the item's own shapes, so an item whose `style` went from a set to single could never move up. The item pane
+  now asks which revision an edit aims at ("at revision 1 (as it is)", "towards revision 2", "towards revision 3
+  (latest)") and builds the form from that revision's definitions. For that, each STRUCTURE / LINK_TYPE group also
+  carries `defines`: the readable properties whose definition there differs from the edit's, as that revision defines
+  them, by dot path (decision 37). The alternatives (always edit towards the latest; per-group "meet revision N"
+  actions) were set aside.
+- **Step 5.7 done, 2026-12-06 (editing in the single-item read):** `ItemEdit` (+ `ItemEdit.LinkEdit`, `ToMeet`,
+  `Axis`); `ItemEditReader` replaces `ItemConformanceReader`: the single-item read renders permissions internally and
+  replaces them with `edit` (`ProjectedItem.forEditing`, `withoutPermissions` for linked items). `ProjectedConformance`
+  is the summary. `StructuralRevisions.from` and `CardinalityRevisions.all` cache revisions per owner until the schema
+  cache is rebuilt (`SchemaCacheRebuilt`, published by every rebuild: a local change, another node's, a database
+  replace), with a generation check; `ConformanceRegister.Standing` carries the item's cardinality map (no separate
+  read); a read reads each link type's revisions and each controlled list's values once. Without those the single-item
+  benchmark was +30% (three ~0.2 ms queries); with them, about +6%. Item pane: form from `edit` at the chosen revision
+  (`editTargets`, `editableGroupsFor`), a held value starting in the field's shape (a list joined for a single value,
+  a single value as a one-element list), Edit and Delete from `edit`, conformance notes per revision from `toMeet`.
+  Collection permission tests moved to collection reads. Tests: `ItemConformanceReadIntegrationTest` (+2: the edit at
+  the item's own revision with a property from a newer one; what a reader may change), `LinkConformanceReadIntegrationTest`,
+  `PropertyAndCapabilityFilteringIntegrationTest` (+1: a single read's edit). Build green, 1,820. Benchmark `step-5.7c`
+  vs `step-3.4c`: all within +8.4% (item with links +5.7% / +5.9%). Live: an album at revision 1 of 3 (`style` a set at
+  1, single from 2; `year` required from 3) read with groups for 2 and 3; editing "towards revision 2" offered `style`
+  as a single value and saving moved it to revision 2, the pane then asking only for `year`. Not in this step:
+  Inventory edits saved links' properties from the schema (it reads links through collections, which carry no edit).
+- **Phase 5 done, 2026-12-06.**
 
 ## Decided (user, 2026-12-04)
 
@@ -373,6 +536,90 @@ Kept current at every step, so the work can be picked up after an interruption.
     conclusion on its own ledger entry, posting records it with the same race guard, and a background pass promotes
     links after a new link-type revision. Counts per revision stay cheap, and Phase 6 implementations can find each
     link's revision directly.
+25. **Admin schema representations: accuracy over convenience** (user, 2026-12-06, Phase 5). Succinct where it can
+    stay accurate; where a choice is needed, accuracy wins.
+26. **Non-admin schemata are a public contract** (user, 2026-12-06): consumed by our UIs, by integrating systems, and
+    by developers using the APIs directly.
+27. **Every non-admin consumer gets the same information** (user, 2026-12-06), however it interacts with the system.
+28. **A non-admin schema describes only what its consumer can access** (user, 2026-12-06): types, properties and
+    links they can reach, nothing more.
+
+29. **The non-admin read schema says what may appear, not what's guaranteed** (user, 2026-12-06). Consumers must be
+    able to project and filter on what older items still carry (a deprecated property, say) to find them and keep
+    them moving. What only revisions no longer in use carry drops out of it once the last item or link has moved
+    up. The system tracks which revisions are in use.
+30. **Removal is deliberate and immediate** (user, 2026-12-06): a removed property leaves the read schema at once,
+    even while items hold values (decision 14 stands). For changeset consistency it acts as a foreign key: nothing
+    (pipelines, roles, guards…) may use a removed property (decision 15).
+31. **Admins can restore a removed property** (user, 2026-12-06): a limited safety net in case removal was a mistake.
+    Decision 14 guards against *unintended* resurfacing (an id reused); a restore is intentional. No system limit on
+    when: the element keeps its id, so even a reused name only means the admin picks a free one as part of the
+    restore. It comes back as its original definition; admins resolve any data discrepancies themselves. It applies to
+    every removable element whose data outlives it: properties, link properties, perspectives, link types. Whether it
+    makes a revision follows decision 6, like any other change. Rarely used, but essential when needed: data isn't
+    irretrievably lost the moment an element is removed.
+32. **"In use" is judged across the whole inventory** (user, 2026-12-06). Once every item or link has moved past
+    revision X, whatever only X (and older) carried has no relevance to existing or future data, and is offered for
+    neither projection nor update. The read schema changes as data moves, so consumers need to be told (an SSE
+    signal; see 42).
+33. **Alternate shapes: the main shape, then older alternatives** (user, 2026-12-06): the read schema describes each
+    way a property can appear across revisions in use, with a clear distinction between the current shape and
+    older ones. (Narrowed by 35: projections don't carry alternate shapes; how much of this the read schema itself
+    needs is open.)
+34. **No conformance filter** (user, 2026-12-06): users may project and facet on categories, but not on conformance
+    level.
+
+35. **A property is multi-valued in the read schema if any revision in use defines it so** (user, 2026-12-06): a
+    `genre` that went from a set of strings (v1) to a single string (v2) stays projectable as a set until v1 is
+    closed. The read schema tells consumers what they may *ask* (filter, facet on a property as multi-valued);
+    projections return values as held (one string is a string, a list is a list), with no alternate shapes in the
+    response. Queries work over both held shapes only while more than one cardinality is in use; once every item
+    conforms to one, today's behaviour returns. Noted for later, not pressing: facets must support multi-valued
+    properties, with both "match any value" and "match all values".
+36. **Editing is its own representation, separate from creating** (user, 2026-12-06). It describes (1) the item as it
+    is now: properties, links, link properties, targets, and their types; and (2) the changes allowed, in groups. A
+    group is a set of changes that must be made together to meet a newer revision. Groups follow the axes: the
+    structural revision, each perspective's cardinality, each link's link-type revision.
+37. **A group describes requirements, not instructions** (user, 2026-12-06): each entry is a property or link as the
+    newer revision defines it (name, type, usage, cardinality…), e.g. `ipso`: string, required; `facto`: string,
+    deprecated. No natural language in the response; a UI may phrase it.
+38. **A group per newer revision, listing only the gaps** (user, 2026-12-06): meeting the latest is the ideal, but
+    moving to any newer revision is progress and is allowed (as decision 12 already lets it), so each axis offers
+    one group per revision newer than the item's, each listing only what the item doesn't yet meet for it.
+
+39. **Conformance in responses is structured, not prose** (user, 2026-12-06, to try): 4.6's gap and standing
+    messages become structured like decision 37's groups; UIs phrase them.
+40. **The edit representation is part of the single-item read** (user, 2026-12-06).
+41. **The create schema splits out of `/api/schema`** (user, 2026-12-06): one for creating, one for projecting
+    (e.g. `/api/schema/create`, `/api/schema/projection`).
+42. **Consumers learn of schema changes by an SSE signal** (user, 2026-12-06) and re-request their schema if they
+    want; no per-consumer revision or fingerprint.
+
+43. **A restore is an add with the original id** (user, 2026-12-06): it recalls the removed element's definition and
+    adds it as any new element is added (into the latest revision, or making a new one, by decision 6), keeping
+    its id instead of generating one.
+44. **Removal marks; nothing is deleted** (user, 2026-12-06): the system is additive, not modify-in-place, so a
+    removal adds a "removed" status to the element. Its definition and revision history stay, for auditing and
+    forensics, and a restore continues that history. Supersedes the tombstone (decision 17's purpose, never reusing
+    an id, holds because the row never leaves).
+45. **Item types and traits are restorable too** (user, 2026-12-06), absent a compelling reason otherwise.
+
+46. **A restore brings back what left with the removal** (user, 2026-12-06): restoring an item type restores the
+    links its removal took. A child can't be restored while its parent is removed (a property on a removed type, a
+    type whose supertype or trait is removed): restore the parent first.
+
+47. **Removal and restore are appended status entries, shaped for a future configuration ledger** (user,
+    2026-12-06, option b). Each removal or restore appends an entry (element, status, when, by whom, schema
+    revision; one removal id for everything it took along); current status is the latest entry; never pruned. A
+    configuration ledger (every configuration change appended, today's tables its register, the changelog a view
+    over it) gets a plan of its own, not built in Phase 5.
+48. **Everything a type owns is marked with it** (user, 2026-12-06): an item type's roles, category pipeline and state
+    machines are schema elements too, marked removed with the type (one removal) and restored with it. Controlled
+    lists and state machines (states, transitions) are marked rather than deleted as well; the tombstone table goes.
+
+49. **A link is created from one item** (user, 2026-12-06): the item, its type's name for the link, the target
+    (existing or new) and the link's values; the server works out the far end. A perspective name is unique per item
+    type, so it names one link type and so its other end; naming both ends only added a chance to disagree.
 
 ## Decisions this plan rests on (§20.0, agreed)
 
@@ -483,11 +730,28 @@ Write rules (agreed, user, 2026-12-05; worked through with Product-Contributor, 
 | 4.5 | **Going-forward cardinality** (decision 20), and transitions that count links (lacking or holding a link property) and items (below a minimum on create, over a maximum going forward). | Integration; UI |
 | 4.6 | **Behind, in reads:** single-item conformance adds cardinality gaps per perspective; each projected link that's behind carries its own annotation; only what the reader may see; collections unchanged (decision 11). Admin: link types' and perspectives' revisions with counts. | Integration; benchmark; UI in the running app |
 
+## Phase 5 — Representations (agreed 2026-12-06)
+
+Decisions 25-47. Benchmark baseline: `step-3.4c`, as for Phase 4.
+
+| Step | What | Checkpoint |
+|---|---|---|
+| 5.1 | **Removal marks** (decisions 44, 47): schema elements are no longer deleted; a removal appends a status entry (one removal id for all it takes along, e.g. an item type's links) and the element leaves every schema view. Schema reads leave out removed elements; unique names become partial; the tombstone table goes. References to removed elements are refused by the application (decision 30), where changeset references are validated. | Integration: removal keeps history; a removed property can't be granted or used in a pipeline; a removed name can be reused |
+| 5.2 | **Restore** (decisions 31, 43, 45, 46): admin API and UI; restores what left with the removal; refused while a parent is removed; a taken name needs a new one; revision by decision 6. Removed elements shown to admins with their history (decision 25). | Integration: property, link type, item type with its links; UI |
+| 5.3 | **In use** (decisions 29, 32): which revisions per axis are in use, and which deprecated properties still hold values, across the whole inventory; whatever only retired revisions carry is out of projection and update. An SSE signal when that changes (decision 42). | Integration: the last item moving up retires an element and signals |
+| 5.4 | **Two non-admin schemata** (decisions 26-28, 35, 41): `/api/schema/projection` (what may appear, only what the consumer can access, widest cardinality in use) and `/api/schema/create` (the latest, no transitional concepts). Search and Inventory move over; `/api/schema` goes. | Integration; UI |
+| 5.4b | **Link create from one item** (decision 49): `LinkCreateMutation` is item, perspective name, target, properties; the target must be a type the far end takes; `reverse` leaves the create schema. | Integration; UI |
+| 5.5 | **Queries over both held shapes** (decision 35) while more than one cardinality is in use: filters match a value held singly or in a list; sort on a property that may hold a list settled here. | Integration; benchmark |
+| 5.6 | **Structured conformance** (decision 39): 4.6's gap and standing messages become structured; the item pane phrases them. | Integration; UI |
+| 5.7 | **Editing in the single-item read** (decisions 36-38, 40): the item and its links as they are, at their own revisions; groups per axis, one per newer revision, each listing only the gaps (gaps to any revision, not just the latest). It always says what can be edited, by definition; no opt-in (user, 2026-12-06). | Integration; benchmark; UI |
+
+Noted, not in Phase 5: multi-valued facets with match-any and match-all (decision 35); the configuration ledger
+(decision 47); the pre-existing 500 for a schema property sent without its type.
+
 ## Later phases (outline)
 
 | Phase | What |
 |---|---|
-| 5 — Representations | The admin schema (histories, revisions in use and retired, open transitions); the create schema (no transitional concepts); the update descriptor on single-item reads; the read representation (deprecated flag, alternate shapes in use). |
 | 6 — Facts | Accessors declared per item type and link, implemented per S/R revision, read by category decisions and transition guards; removal blocked while a fact's implementation reads the property. |
 | 7 — Migrations | A migration as a definition, executed in bulk by admins; the same definition drives per-item recommendations; the gap advisory. |
 

@@ -4,6 +4,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.binary.BinaryPropertyObject;
+import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Comparison;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Condition;
@@ -112,6 +113,7 @@ public class ProjectionEngine {
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final RegisterStoreReader registerStore;
+    private final InUse inUse;
     // Keyed by pattern *string*, not item type -- a pure function cache (the same SpEL text always
     // compiles to the same Expression), so it needs no invalidation hook when a pattern is edited;
     // an edited pattern is simply a different string, a new cache entry. Unbounded is fine: the
@@ -122,12 +124,14 @@ public class ProjectionEngine {
             new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
 
     public ProjectionEngine(CategoryStoreReader categoryStore, BinaryStore binaryStore,
-                            SchemaService schemaService, ControlledListService controlledListService, RegisterStoreReader registerStore) {
+                            SchemaService schemaService, ControlledListService controlledListService, RegisterStoreReader registerStore,
+                            InUse inUse) {
         this.categoryStore = categoryStore;
         this.binaryStore = binaryStore;
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
         this.registerStore = registerStore;
+        this.inUse = inUse;
     }
 
     // Memoizes resolveEffectiveDisplayLabelPatterns() by reference-identity of the last-seen
@@ -244,6 +248,10 @@ public class ProjectionEngine {
         if (resolution.property().type() == PropertyType.BINARY) {
             throw new IllegalArgumentException("'" + field + "' is binary content -- sort by an intrinsic attribute instead, e.g. '"
                     + field + ".length'");
+        }
+        // Decision 35: a property some item may hold as a list has no one value to order by.
+        if (inUse.mayHoldList(resolution.property().id(), resolution.property().cardinality())) {
+            throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
         return new Sort(new SortKey.Property(resolution.property().id(), valueType(resolution.property().type())), descending);
     }
@@ -1308,7 +1316,7 @@ public class ProjectionEngine {
                 link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null,
                 null, link.standing() != null && link.standing().behind()
                         ? new ProjectedLink.Behind(link.linkTypeId(), link.standing().revision(), link.standing().latest(), link.properties())
-                        : null);
+                        : null, null);
     }
 
     // ownPropertyNames/stateMachines are pre-resolved by the caller rather than looked up here from
@@ -1597,8 +1605,12 @@ public class ProjectionEngine {
             case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
             case NotPredicate not -> new Condition.Not(toCondition(not.predicate(), itemTypeId, permissions));
             case PropertyExistencePredicate p -> new Condition.PropertyExists(readablePropertyId(itemTypeId, p.propertyName(), permissions));
-            case PropertyValuePredicate p -> new Condition.PropertyCompare(readablePropertyId(itemTypeId, p.propertyName(), permissions),
-                    toComparison(p.operator()), p.value());
+            case PropertyValuePredicate p -> {
+                AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
+                requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
+                yield new Condition.PropertyCompare(property.id(), toComparison(p.operator()), p.value(),
+                        inUse.mayHoldList(property.id(), property.cardinality()));
+            }
             case StateValuePredicate p -> {
                 UUID stateMachineId = schemaService.resolveStateMachineId(itemTypeId, p.stateMachineName());
                 yield new Condition.InState(stateMachineId, schemaService.resolveStateId(stateMachineId, p.stateName()));

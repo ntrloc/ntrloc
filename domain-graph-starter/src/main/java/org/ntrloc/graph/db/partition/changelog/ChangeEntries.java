@@ -149,7 +149,8 @@ public abstract class ChangeEntries {
                 map(rs.getString("before")), map(rs.getString("after")));
     }
 
-    private static NtrlocPrincipal currentActor() {
+    /** Who is making the current change, or null for the system. */
+    public static NtrlocPrincipal currentActor() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) return null;
         if (auth.getPrincipal() instanceof NtrlocPrincipal principal) return principal;

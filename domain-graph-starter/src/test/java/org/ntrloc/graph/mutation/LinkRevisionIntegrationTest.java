@@ -181,8 +181,7 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
     private MutationResponse linked(Map<String, Object> properties) {
         return processor.process(new MutationRequest(List.of(
                 new ItemCreateMutation("p", product, Map.of()), new ItemCreateMutation("c", contributor, Map.of())), List.of(
-                new LinkCreateMutation(new LinkEndpointReference("contributors", new NewItemReference("p")),
-                        new LinkEndpointReference("products", new NewItemReference("c")), properties))), admin);
+                new LinkCreateMutation(new NewItemReference("p"), "contributors", new NewItemReference("c"), properties))), admin);
     }
 
     private void update(UUID link, Map<String, Object> properties) {

@@ -155,7 +155,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.edit().canDelete()).isFalse();
         schema.cancel();
 
-        assertThat(schema.startDelete()).isEqualTo("Its links go with it: authors (to " + authorType + "). This can't be undone.");
+        assertThat(schema.startDelete()).isEqualTo("Its links go with it: authors (to " + authorType + "). It can be restored from Removed.");
         schema.cancelDelete();
         assertThat(schemaService.getAdminSchema().items()).extracting(AdminItemDefinitionView::name).contains(bookType);
 
@@ -184,7 +184,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
     void deletingATraitAsksFirst() {
         String name = "UiEditDoomedTrait-" + UUID.randomUUID().toString().substring(0, 8);
         testData.createTrait(name, List.of(property("code", PropertyType.STRING)));
-        assertThat(schema.openSection("Traits").selectTrait(name).startDelete()).isEqualTo("This can't be undone.");
+        assertThat(schema.openSection("Traits").selectTrait(name).startDelete()).isEqualTo("It can be restored from Removed.");
 
         schema.confirmDelete();
 

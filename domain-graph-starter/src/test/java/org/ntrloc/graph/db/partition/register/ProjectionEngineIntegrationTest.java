@@ -11,7 +11,6 @@ import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemDeleteMutation;
 import org.ntrloc.graph.mutation.ItemMutation;
 import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkEndpointReference;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationResponse;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
@@ -938,8 +937,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                        new LinkEndpointReference("authors", new ExistingItemReference(bookId)),
-                        new LinkEndpointReference("books", new ExistingItemReference(authorId)),
+                        new ExistingItemReference(bookId), "authors", new ExistingItemReference(authorId),
                         Map.of()))))
                 .exchange()
                 .expectStatus().isOk();
@@ -967,8 +965,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                        new LinkEndpointReference("authors", new ExistingItemReference(bookId)),
-                        new LinkEndpointReference("books", new ExistingItemReference(authorId)),
+                        new ExistingItemReference(bookId), "authors", new ExistingItemReference(authorId),
                         Map.of()))))
                 .exchange()
                 .expectStatus().isOk();
@@ -990,8 +987,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                        new LinkEndpointReference("publisher", new ExistingItemReference(authorId)),
-                        new LinkEndpointReference("publishedAuthors", new ExistingItemReference(publisherId)),
+                        new ExistingItemReference(authorId), "publisher", new ExistingItemReference(publisherId),
                         Map.of()))))
                 .exchange()
                 .expectStatus().isOk();
@@ -1375,9 +1371,10 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // --- Schema-change table management ---
 
     @Test
-    void deletingAnItemType_dropsItsRegisterTable() {
+    // A removed type keeps its table, and with it whatever its items held (docs/ntrloc-schema-evolution-plan.md decision 44).
+    void removingAnItemType_keepsItsRegisterTable() {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
-                "RegisterProjectionTestThrowaway", "created only to be deleted in this test", List.of(), null, false, null)));
+                "RegisterProjectionTestThrowaway", "created only to be removed in this test", List.of(), null, false, null)));
         UUID throwawayTypeId = schemaService.getAdminSchema().items().stream()
                 .filter(item -> item.name().equals("RegisterProjectionTestThrowaway"))
                 .findFirst().orElseThrow().id();
@@ -1387,7 +1384,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         schemaService.applyMutations(List.of(new DeleteItemDefinitionMutation(throwawayTypeId)));
 
-        assertThat(tableExists(tableName)).isFalse();
+        assertThat(tableExists(tableName)).isTrue();
     }
 
     private boolean tableExists(String tableName) {

@@ -3,8 +3,9 @@ import { onAccessChanged, onChangesetChanged, onSchemaChanged } from '../delegat
 import { sandboxAddress } from '../delegate/draftAddress'
 import { onActingForChanged, onBehalfOfHeaders } from '../viewmodel/actingFor'
 
-// The user schema (GET /api/schema, or /api/sandbox/{id}/schema in a sandbox): the schema as the user acted for --
-// or the admin themselves -- sees it, by name, with what they may set when creating. What a user sees and does
+// The user schema (GET /api/schema/projection and /api/schema/create, or /api/sandbox/{id}/schema/... in a sandbox):
+// what may appear on what the user acted for -- or the admin themselves -- can read, and what they may create, by name.
+// Cached as { projection, create }; UserSchemaModel puts the two together. What a user sees and does
 // (Search, Inventory) is built on it; schema management uses the admin schema (SchemaCache). Reloaded when the
 // schema or anyone's access changes, when the user acted for changes, and when the tab enters or leaves a sandbox
 // or the sandbox's changeset changes (setUserSchemaSandbox, from WorkspaceContext).
@@ -25,11 +26,16 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-async function fetchUserSchema() {
-  const address = where ? sandboxAddress(where.sandboxId, 'schema') : '/api/schema'
+async function fetchSchemaPart(part) {
+  const address = where ? sandboxAddress(where.sandboxId, `schema/${part}`) : `/api/schema/${part}`
   const res = await fetch(address, { credentials: 'same-origin', headers: onBehalfOfHeaders() })
-  if (!res.ok) throw new Error(`Failed to fetch the schema (${res.status})`)
+  if (!res.ok) throw new Error(`Failed to fetch the ${part} schema (${res.status})`)
   return res.json()
+}
+
+async function fetchUserSchema() {
+  const [projection, create] = await Promise.all([fetchSchemaPart('projection'), fetchSchemaPart('create')])
+  return { projection, create }
 }
 
 // Only the latest load lands, so a slow one can't overwrite a newer schema (or another user's).

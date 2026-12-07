@@ -7,6 +7,8 @@ import SchemaTraitsView from './trait/SchemaTraitsView'
 import TraitDetailView from './trait/TraitDetailView'
 import SchemaControlledListsView from './controlled-list/SchemaControlledListsView'
 import ControlledListDetailView from './controlled-list/ControlledListDetailView'
+import SchemaRemovedView from './removed/SchemaRemovedView'
+import RemovalDetailView from './removed/RemovalDetailView'
 import './SchemaView.css'
 
 function SchemaView() {
@@ -31,6 +33,9 @@ function SchemaView() {
     controlledListNavigation,
     controlledListViewModels,
     dirtyControlledListIds,
+    selectedRemovalId,
+    selectRemoval,
+    removalNavigation,
     itemTypeTabKey,
     setItemTypeTabKey,
     collapsedStructureCards,
@@ -84,6 +89,11 @@ function SchemaView() {
         />
       ),
     },
+    {
+      key: 'removed',
+      label: 'Removed',
+      view: <SchemaRemovedView selectedRemovalId={selectedRemovalId} onSelectRemoval={selectRemoval} />,
+    },
   ]
 
   return (
@@ -127,11 +137,19 @@ function SchemaView() {
             onToggleCollapsed={toggleStructureCard}
           />
         )}
+        {activeSection === 'removed' && selectedRemovalId && (
+          <RemovalDetailView removalId={selectedRemovalId} navigation={removalNavigation} />
+        )}
         {!(
           (activeSection === 'itemTypes' && selectedItemTypeId) ||
           (activeSection === 'traits' && selectedTraitId) ||
-          (activeSection === 'controlledLists' && selectedControlledListId)
-        ) && <p className="schema-view-placeholder">Select an item type, trait, or controlled list.</p>}
+          (activeSection === 'controlledLists' && selectedControlledListId) ||
+          (activeSection === 'removed' && selectedRemovalId)
+        ) && (
+          <p className="schema-view-placeholder">
+            {activeSection === 'removed' ? 'Select something removed.' : 'Select an item type, trait, or controlled list.'}
+          </p>
+        )}
       </schema-view-content>
     </schema-view>
   )

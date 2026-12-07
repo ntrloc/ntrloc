@@ -182,3 +182,12 @@ item-pane-actions {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+
+/* Above the edit form of an item behind its type's latest: which revision the edit aims at. */
+.item-pane-edit-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text);
+}

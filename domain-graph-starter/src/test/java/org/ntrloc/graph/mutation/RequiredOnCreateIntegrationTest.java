@@ -185,8 +185,7 @@ class RequiredOnCreateIntegrationTest extends AbstractIntegrationTest {
 
     private UUID link(UUID book, UUID author, Map<String, Object> properties) {
         return processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                new LinkEndpointReference("authors", new ExistingItemReference(book)),
-                new LinkEndpointReference("books", new ExistingItemReference(author)), properties))), admin).links().getFirst().linkId();
+                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).links().getFirst().linkId();
     }
 
     private int revision(UUID item) {

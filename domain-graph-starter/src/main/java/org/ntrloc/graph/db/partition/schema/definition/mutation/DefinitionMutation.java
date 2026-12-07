@@ -41,7 +41,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = DeleteStateMutation.class,                    name = "DELETE_STATE"),
         @JsonSubTypes.Type(value = CreateTransitionMutation.class,               name = "CREATE_TRANSITION"),
         @JsonSubTypes.Type(value = UpdateTransitionMutation.class,               name = "UPDATE_TRANSITION"),
-        @JsonSubTypes.Type(value = DeleteTransitionMutation.class,               name = "DELETE_TRANSITION")
+        @JsonSubTypes.Type(value = DeleteTransitionMutation.class,               name = "DELETE_TRANSITION"),
+        @JsonSubTypes.Type(value = RestoreDefinitionMutation.class,              name = "RESTORE")
 })
 public sealed interface DefinitionMutation
         permits CreateItemDefinitionMutation, UpdateItemDefinitionMutation, DeleteItemDefinitionMutation, ExpectItemDefinitionMutation,
@@ -55,5 +56,6 @@ public sealed interface DefinitionMutation
                 SetPropertyControlledListMutation,
                 CreateStateMachineMutation, UpdateStateMachineMutation, DeleteStateMachineMutation, SetStateMachineLayoutMutation,
                 CreateStateMutation, UpdateStateMutation, DeleteStateMutation,
-                CreateTransitionMutation, UpdateTransitionMutation, DeleteTransitionMutation {
+                CreateTransitionMutation, UpdateTransitionMutation, DeleteTransitionMutation,
+                RestoreDefinitionMutation {
 }

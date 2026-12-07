@@ -32,17 +32,25 @@ public class SchemaAdminController {
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final SchemaChangeBroadcaster broadcaster;
+    private final SchemaRemovals removals;
 
     public SchemaAdminController(SchemaService schemaService, ControlledListService controlledListService,
-                                  SchemaChangeBroadcaster broadcaster) {
+                                  SchemaChangeBroadcaster broadcaster, SchemaRemovals removals) {
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
         this.broadcaster = broadcaster;
+        this.removals = removals;
     }
 
     @GetMapping
     ResponseEntity<AdminSchemaView> getAdminSchema() {
         return ResponseEntity.ok(schemaService.getAdminSchema());
+    }
+
+    // What's been removed and can be restored (a RESTORE mutation), with its history.
+    @GetMapping("/removals")
+    ResponseEntity<List<SchemaRemovals.Removal>> getRemovals() {
+        return ResponseEntity.ok(removals.all());
     }
 
     // A trivial "something changed" signal, not a data channel -- every connected client just

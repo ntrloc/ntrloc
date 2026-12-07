@@ -178,16 +178,16 @@ class ClusterIntegrationTest {
             UUID carol = nodeA.getBean(UserStore.class).findUserByEmail("carol@example.com").orElseThrow().id();
             UUID publicDoc = itemTypeId("AclTestPublicDoc");
             String carolsToken = tokenFor("carol@example.com");
-            assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
+            assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc");
 
             UUID role = publicDocViewersRole(publicDoc);
             changeAssignment(true, role, carol);
             try {
-                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
+                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
                 changeAssignment(false, role, carol);
             }
-            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
+            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
 
         @Test
@@ -197,15 +197,15 @@ class ClusterIntegrationTest {
             UUID viewers = nodeA.getBean(UserGroupStore.class).findUserGroupByName("viewers").orElseThrow().id();
             String carolsToken = tokenFor("carol@example.com");
             // Carol is now cached on node B, without viewers, whose grants include AclTestPublicDoc.
-            assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
+            assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc");
 
             nodeA.getBean(UserService.class).addMember(carol, viewers);
             try {
-                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
+                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
                 nodeA.getBean(UserService.class).removeMember(carol, viewers);
             }
-            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
+            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
 
         @Test

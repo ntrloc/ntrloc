@@ -9,6 +9,7 @@ import org.ntrloc.graph.background.CategoryRecalculations;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader.PipelineRow;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,13 +42,15 @@ public class PipelineService {
     private final ChangeLog changeLog;
     private final CategoryRecalculations recalculations;
     private final ObjectMapper objectMapper;
+    private final SchemaService schemaService;
 
     public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog, CategoryRecalculations recalculations,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper, SchemaService schemaService) {
         this.store = store;
         this.changeLog = changeLog;
         this.recalculations = recalculations;
         this.objectMapper = objectMapper;
+        this.schemaService = schemaService;
     }
 
     /**
@@ -94,6 +98,7 @@ public class PipelineService {
     @Transactional
     public Optional<PipelineRow> save(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, UUID requestedBy) {
         requireOutputsLead(pipeline);
+        requireKnownProperties(pipeline);
         Optional<PipelineRow> live = store.findByItemTypeId(itemTypeId);
         if (live.isEmpty()) return Optional.empty();
         Optional<PipelineRow> saved = store.updatePipeline(live.get().id(), pipeline, layout);
@@ -110,6 +115,17 @@ public class PipelineService {
         if (!loose.isEmpty()) {
             throw new IllegalArgumentException("Every output must lead somewhere; these don't: " + String.join(", ", loose));
         }
+    }
+
+    /**
+     * Refuses (IllegalArgumentException) a pipeline reading a property the schema doesn't have: one removed, or never
+     * made (docs/ntrloc-schema-evolution-plan.md decision 30).
+     */
+    public void requireKnownProperties(Pipeline pipeline) {
+        Set<UUID> known = schemaService.getAdminSchema().allProperties().keySet();
+        boolean unknown = objectMapper.valueToTree(pipeline).findValues("propertyId").stream().map(JsonNode::asString).distinct()
+                .anyMatch(id -> !known.contains(UUID.fromString(id)));
+        if (unknown) throw new IllegalArgumentException("The pipeline reads a property that doesn't exist");
     }
 
     /** Refuses (IllegalArgumentException) a pipeline naming a category not among these (one deleted, or never made). */

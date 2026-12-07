@@ -20,26 +20,39 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyGr
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ExistingControlledListReference;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.NewControlledListReference;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserItemTypeView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserLinkView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserPropertyView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateItemTypeView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionItemTypeView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionPropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionSchemaView;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.mutation.ItemCreateMutation;
+import org.ntrloc.graph.mutation.ItemDeleteMutation;
+import org.ntrloc.graph.mutation.ItemUpdateMutation;
+import org.ntrloc.graph.mutation.MutationRequest;
+import org.ntrloc.graph.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// GET /api/schema as different users: each sees only the types, properties and links their roles reach,
-// by name and without ids, and -- where they may create -- what they may set when creating. Real users,
-// real tokens, real roles.
+// GET /api/schema/projection and /api/schema/create as different users (docs/ntrloc-schema-evolution-plan.md step
+// 5.4): each sees only the types, properties and links their roles reach, by name and without ids -- what may appear on
+// what they can read, and what they may set and link when creating. Real users, real tokens, real roles.
 //
 // The fixture: Products (name, required; medium, from a list; secret; a "dims" group with width) with
 // Covers (title, note, format from the same list), linked Cover "product" (exactly one) to Product
@@ -58,6 +71,9 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserStore userStore;
+
+    @Autowired
+    private MutationRequestProcessor processor;
 
     private String product;
     private String cover;
@@ -134,27 +150,45 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         return userStore.findUserByEmail(email).orElseThrow().id();
     }
 
-    private String rawSchemaOf(String email) {
-        return webTestClient.get().uri("/api/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
+    private String rawSchemaOf(String email, String which) {
+        return webTestClient.get().uri("/api/schema/" + which).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
                 .exchange().expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
     }
 
-    private UserSchemaView schemaOf(String email) {
-        return webTestClient.get().uri("/api/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
+    private ProjectionSchemaView projectionOf(String email) {
+        return webTestClient.get().uri("/api/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
                 .exchange().expectStatus().isOk()
-                .expectBody(UserSchemaView.class).returnResult().getResponseBody();
+                .expectBody(ProjectionSchemaView.class).returnResult().getResponseBody();
     }
 
-    private static UserItemTypeView typeIn(UserSchemaView schema, String name) {
+    private CreateSchemaView createOf(String email) {
+        return webTestClient.get().uri("/api/schema/create").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
+                .exchange().expectStatus().isOk()
+                .expectBody(CreateSchemaView.class).returnResult().getResponseBody();
+    }
+
+    private static ProjectionItemTypeView typeIn(ProjectionSchemaView schema, String name) {
         return schema.items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
     }
 
-    private static List<String> namesOf(List<UserPropertyView> properties) {
-        return properties.stream().map(UserPropertyView::name).toList();
+    private static CreateItemTypeView typeIn(CreateSchemaView schema, String name) {
+        return schema.items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
     }
 
-    private static UserPropertyView named(List<UserPropertyView> properties, String name) {
+    private static List<String> namesOf(List<ProjectionPropertyView> properties) {
+        return properties.stream().map(ProjectionPropertyView::name).toList();
+    }
+
+    private static List<String> createNamesOf(List<CreatePropertyView> properties) {
+        return properties.stream().map(CreatePropertyView::name).toList();
+    }
+
+    private static ProjectionPropertyView named(List<ProjectionPropertyView> properties, String name) {
+        return properties.stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    private static CreatePropertyView createNamed(List<CreatePropertyView> properties, String name) {
         return properties.stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
     }
 
@@ -173,31 +207,35 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aUser_seesOnlyTheTypesPropertiesAndLinksTheirRolesReach() {
-        UserSchemaView schema = schemaOf(reader());
+        ProjectionSchemaView schema = projectionOf(reader());
 
-        assertThat(schema.items()).extracting(UserItemTypeView::name).contains(product, cover).doesNotContain(hidden);
-        UserItemTypeView products = typeIn(schema, product);
+        assertThat(schema.items()).extracting(ProjectionItemTypeView::name).contains(product, cover).doesNotContain(hidden);
+        ProjectionItemTypeView products = typeIn(schema, product);
         assertThat(namesOf(products.properties())).containsExactlyInAnyOrder("medium", "name");
         assertThat(products.groups()).singleElement().satisfies(g -> assertThat(namesOf(g.properties())).containsExactly("width"));
-        assertThat(named(products.properties(), "name").required()).isTrue();
         assertThat(named(products.properties(), "medium").values()).extracting(AllowedValue::label)
                 .containsExactly("Print", "Digital", "Audio");
-        assertThat(products.creatable()).isFalse();
-        assertThat(products.properties()).allSatisfy(p -> assertThat(p.create()).isNull());
 
         // The link to Hiddens goes: they can't see what's at its far end.
         assertThat(products.links()).containsOnlyKeys("covers");
-        UserLinkView covers = products.links().get("covers");
+        ProjectionLinkView covers = products.links().get("covers");
         assertThat(covers.targets()).containsExactly(cover);
         assertThat(covers.reverse()).isEqualTo("product");
         assertThat(namesOf(covers.properties())).containsExactly("remark");
     }
 
     @Test
-    void theSchema_namesNoIds() {
-        String raw = rawSchemaOf(reader());
+    void aReader_mayCreateNothing() {
+        assertThat(createOf(reader()).items()).extracting(CreateItemTypeView::name).doesNotContain(product, cover, hidden);
+    }
 
-        assertThat(raw).doesNotContain("\"id\"").doesNotContainPattern("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    @Test
+    void neitherSchema_namesIds() {
+        String reader = reader();
+        for (String which : List.of("projection", "create")) {
+            assertThat(rawSchemaOf(reader, which)).doesNotContain("\"id\"")
+                    .doesNotContainPattern("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+        }
     }
 
     @Test
@@ -213,24 +251,21 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(type(product).id()).categories(roles.category(type(product).id())).properties(propertyOf(product, "name"))
                 .grantToUser(idOf(author));
 
-        UserSchemaView schema = schemaOf(author);
+        CreateSchemaView schema = createOf(author);
 
-        UserItemTypeView covers = typeIn(schema, cover);
-        assertThat(covers.creatable()).isTrue();
-        assertThat(named(covers.properties(), "title").create()).isNotNull();
-        assertThat(named(covers.properties(), "note").create().prefill()).isEqualTo("First edition");
-        UserPropertyView format = named(covers.properties(), "format");
-        assertThat(format.values()).extracting(AllowedValue::value).containsExactly("PRINT", "DIGITAL", "AUDIO");
-        assertThat(format.create().values()).extracting(AllowedValue::value).containsExactly("PRINT", "DIGITAL");
+        CreateItemTypeView covers = typeIn(schema, cover);
+        assertThat(createNamesOf(covers.properties())).containsExactlyInAnyOrder("title", "note", "format");
+        assertThat(createNamed(covers.properties(), "note").prefill()).isEqualTo("First edition");
+        assertThat(createNamed(covers.properties(), "format").values()).extracting(AllowedValue::value).containsExactly("PRINT", "DIGITAL");
 
         // The required link, with its required property and the one the role includes.
-        UserLinkView toProduct = covers.links().get("product");
-        assertThat(toProduct.addOnCreate()).isTrue();
+        CreateLinkView toProduct = covers.links().get("product");
         assertThat(toProduct.min()).isEqualTo(1);
-        assertThat(namesOf(toProduct.properties())).containsExactlyInAnyOrder("active", "remark");
-        assertThat(toProduct.properties()).allSatisfy(p -> assertThat(p.create()).isNotNull());
+        assertThat(toProduct.max()).isEqualTo(1);
+        assertThat(createNamesOf(toProduct.properties())).containsExactlyInAnyOrder("active", "remark");
+        assertThat(createNamed(toProduct.properties(), "active").required()).isTrue();
 
-        assertThat(typeIn(schema, product).creatable()).isFalse();
+        assertThat(schema.items()).extracting(CreateItemTypeView::name).doesNotContain(product);
     }
 
     @Test
@@ -239,10 +274,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
         roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"Reprint\"").grantToUser(idOf(author));
 
-        UserPropertyView note = named(typeIn(schemaOf(author), cover).properties(), "note");
-
-        assertThat(note.create()).isNotNull();
-        assertThat(note.create().prefill()).isNull();
+        assertThat(createNamed(typeIn(createOf(author), cover).properties(), "note").prefill()).isNull();
     }
 
     @Test
@@ -251,23 +283,74 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
         roles.creator(type(cover).id()).prefill(propertyOf(cover, "note"), "\"First edition\"").grantToUser(idOf(author));
 
-        UserPropertyView note = named(typeIn(schemaOf(author), cover).properties(), "note");
-
-        assertThat(note.create().prefill()).isEqualTo("First edition");
+        assertThat(createNamed(typeIn(createOf(author), cover).properties(), "note").prefill()).isEqualTo("First edition");
     }
 
     @Test
     void anAdmin_seesAndMaySetEverything() {
-        UserSchemaView schema = schemaOf("root@example.com");
-
-        UserItemTypeView products = typeIn(schema, product);
-        assertThat(products.creatable()).isTrue();
+        ProjectionItemTypeView products = typeIn(projectionOf("root@example.com"), product);
         assertThat(namesOf(products.properties())).containsExactlyInAnyOrder("medium", "name", "secret");
-        assertThat(products.properties()).allSatisfy(p -> {
-            assertThat(p.create()).isNotNull();
-            assertThat(p.create().values()).isNull();
-        });
         assertThat(products.links()).containsKeys("covers", "hidden");
-        assertThat(typeIn(schema, hidden).name()).isEqualTo(hidden);
+
+        CreateItemTypeView creatable = typeIn(createOf("root@example.com"), product);
+        assertThat(createNamesOf(creatable.properties())).containsExactlyInAnyOrder("medium", "name", "secret");
+        assertThat(createNamed(creatable.properties(), "name").required()).isTrue();
+        assertThat(createNamed(creatable.properties(), "medium").values()).extracting(AllowedValue::value)
+                .containsExactly("PRINT", "DIGITAL", "AUDIO");
+        assertThat(typeIn(createOf("root@example.com"), hidden).name()).isEqualTo(hidden);
+    }
+
+    // Decision 35: a property some item still holds as a set is read as a set, until no item does; creating, it's
+    // single, as the latest has it.
+    @Test
+    void aPropertySomeItemStillHoldsAsASet_isReadAsASet_untilNoneDoes() {
+        UUID secret = propertyOf(product, "secret");
+        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(secret, "secret", "d", PropertyCardinality.SET,
+                PropertyUsage.OPTIONAL, false)));
+        UUID item = create(Map.of("name", "Widget", "secret", List.of("a", "b")));
+        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(secret, "secret", "d", PropertyCardinality.SINGLE,
+                PropertyUsage.OPTIONAL, false)));
+
+        assertThat(named(typeIn(projectionOf("root@example.com"), product).properties(), "secret").cardinality())
+                .isEqualTo(PropertyCardinality.SET);
+        assertThat(createNamed(typeIn(createOf("root@example.com"), product).properties(), "secret").cardinality())
+                .isEqualTo(PropertyCardinality.SINGLE);
+
+        update(item, Map.of("secret", "a"));
+
+        assertThat(named(typeIn(projectionOf("root@example.com"), product).properties(), "secret").cardinality())
+                .isEqualTo(PropertyCardinality.SINGLE);
+    }
+
+    // Decision 29: a deprecated property may appear while some item holds it; once none does, it's gone.
+    @Test
+    void aDeprecatedProperty_isReadWhileSomeItemHoldsIt() {
+        UUID secret = propertyOf(product, "secret");
+        UUID item = create(Map.of("name", "Widget", "secret", "x"));
+        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(secret, "secret", "d", PropertyCardinality.SINGLE,
+                PropertyUsage.DEPRECATED, false)));
+
+        assertThat(named(typeIn(projectionOf("root@example.com"), product).properties(), "secret").deprecated()).isTrue();
+        assertThat(createNamesOf(typeIn(createOf("root@example.com"), product).properties())).doesNotContain("secret");
+
+        processor.process(new MutationRequest(List.of(new ItemDeleteMutation(item)), List.of()), root());
+
+        ProjectionItemTypeView products = typeIn(projectionOf("root@example.com"), product);
+        assertThat(namesOf(products.properties())).doesNotContain("secret");
+        assertThat(products.sortableFields()).extracting(SortableFieldView::name).doesNotContain("secret");
+    }
+
+    private UUID create(Map<String, Object> values) {
+        return processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, product, values)), List.of()), root())
+                .items().getFirst().itemId();
+    }
+
+    private void update(UUID item, Map<String, Object> values) {
+        processor.process(new MutationRequest(List.of(new ItemUpdateMutation(item, values)), List.of()), root());
+    }
+
+    private org.ntrloc.graph.principal.NtrlocPrincipal root() {
+        var root = userStore.findUserByEmail("root@example.com").orElseThrow();
+        return TestPrincipals.of(root.id(), root.displayName(), root.email(), Set.of(), true);
     }
 }

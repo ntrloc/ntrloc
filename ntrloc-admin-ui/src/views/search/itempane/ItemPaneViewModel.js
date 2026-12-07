@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
-import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
 import { uploadBinary } from '../searchpane/SearchDelegate'
 
@@ -15,7 +14,6 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   const [model] = useState(() => new ItemPaneModel())
   const status = useSyncExternalStore(model.subscribe, model.getStatus)
   const item = useSyncExternalStore(model.subscribe, model.getItem)
-  const { getEditablePropertyGroups } = useUserSchemaModel()
   const { sandbox } = useWorkspace()
   const draftId = sandbox?.id ?? null
 
@@ -27,14 +25,48 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
     status,
     item,
     groupedProperties: item ? groupProperties(item.properties) : [],
-    // Schema-driven (every property the type defines, not just ones this item happens to have a
-    // value for) merged with the item's own current values -- what editing needs that read-only
-    // display doesn't, see ItemTypeModel.getEditablePropertyGroups' own comment.
-    editableGroups: item ? mergeEditableGroups(getEditablePropertyGroups(itemTypeName), item.properties) : [],
     reload: () => model.load(itemTypeName, itemId, draftId),
     // Items aren't drafted yet, so a draft only reads them.
     writable: draftId === null,
   }
+}
+
+// The revisions an edit may aim at (docs/ntrloc-schema-evolution-plan.md step 5.7, decision 38): the item's own, as it
+// is, then each newer structural revision -- reaching any of them is progress.
+export function editTargets(edit) {
+  if (!edit) return []
+  const newer = edit.toMeet.filter((g) => g.axis === 'STRUCTURE').map((g) => g.revision)
+  return newer.length === 0 ? [] : [edit.revision, ...newer]
+}
+
+// The form for an edit aimed at `target` (null: the item's own revision), as { path, leaves } groups merged with the
+// item's values: each property as that revision defines it -- the item's own definition, changed by what each newer
+// revision up to the target defines differently -- leaving out properties only revisions beyond the target have.
+export function editableGroupsFor(item, target) {
+  const edit = item?.edit
+  if (!edit) return []
+  const at = target ?? edit.revision
+  const changed = new Map()
+  edit.toMeet
+    .filter((g) => g.axis === 'STRUCTURE' && g.revision <= at)
+    .sort((a, b) => a.revision - b.revision)
+    .forEach((g) => (g.defines ?? []).forEach((p) => changed.set(p.name, p)))
+  return mergeEditableGroups(editGroups(edit.properties, edit.groups, null, at, changed), item.properties)
+}
+
+// Leaves before subgroups at each level, each band alphabetical.
+function editGroups(properties, groups, path, at, changed) {
+  const leaves = [...properties]
+    .filter((p) => p.revision <= at)
+    .map((p) => changed.get(path ? `${path}.${p.name}` : p.name) ?? p)
+    .map((p) => ({ ...p, name: p.name.split('.').pop() }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ name: p.name, type: p.type, cardinality: p.cardinality, usage: p.usage, values: p.values ?? undefined, editable: p.editable }))
+  const result = leaves.length > 0 ? [{ path, leaves }] : []
+  for (const group of [...groups].sort((a, b) => a.name.localeCompare(b.name))) {
+    result.push(...editGroups(group.properties, group.groups, path ? `${path}.${group.name}` : group.name, at, changed))
+  }
+  return result
 }
 
 // Flattens a (possibly nested) properties object into an ordered list of { path, leaves } groups:
@@ -138,11 +170,14 @@ function draftValue(leaf) {
   // Every picker/input downstream (CheckboxOptionList's selectedValues, OptionList's value,
   // a plain text input) works against raw values, never a {value,label} wrapper -- see
   // ControlledListValue.js's own comment on why a labeled controlled list projects wrapped.
+  // A value held in another revision's shape (an edit towards a newer revision, docs/ntrloc-schema-evolution-plan.md
+  // step 5.7) starts in the field's shape: a list joined for a single value, a single value as a one-element list.
   const value = controlledListRawValue(leaf.value)
   if (leaf.cardinality !== 'SINGLE') {
-    if (hasList(leaf)) return Array.isArray(value) ? [...value] : []
-    return Array.isArray(value) ? value.join(', ') : ''
+    const values = Array.isArray(value) ? value : value == null ? [] : [value]
+    return hasList(leaf) ? [...values] : values.join(', ')
   }
+  if (Array.isArray(value)) return value.join(', ')
   if (leaf.type === 'BOOLEAN') return Boolean(value)
   // A BINARY's draft is a newly chosen File; null leaves it as it is.
   if (leaf.type === 'BINARY') return null

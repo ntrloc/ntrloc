@@ -474,7 +474,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private List<String> schemaItemTypes(String base, String email) {
-        Map<String, Object> schema = webTestClient.get().uri(base + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
+        Map<String, Object> schema = webTestClient.get().uri(base + "/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email))
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
         return ((List<Map<String, Object>>) schema.get("items")).stream().map(i -> (String) i.get("name")).toList();
     }

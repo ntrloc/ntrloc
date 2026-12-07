@@ -31,27 +31,33 @@
 -- resolved at projection time (RegisterPartitionManager), not baked in here.
 CREATE TABLE schema_item (
     id                         UUID PRIMARY KEY DEFAULT uuidv7(),
-    name                       TEXT NOT NULL UNIQUE,
+    name                       TEXT NOT NULL,
     description                TEXT,
     supertype_id               UUID REFERENCES schema_item(id),
     abstract                   BOOLEAN NOT NULL DEFAULT FALSE,
-    display_label_pattern      TEXT
+    display_label_pattern      TEXT,
+    removal_id                 UUID
 );
+CREATE UNIQUE INDEX schema_item_name ON schema_item (name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_trait (
     id          UUID PRIMARY KEY DEFAULT uuidv7(),
-    name        TEXT NOT NULL UNIQUE,
-    description TEXT
+    name        TEXT NOT NULL,
+    description TEXT,
+    removal_id  UUID
 );
+CREATE UNIQUE INDEX schema_trait_name ON schema_trait (name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_link (
-    id UUID PRIMARY KEY DEFAULT uuidv7()
+    id         UUID PRIMARY KEY DEFAULT uuidv7(),
+    removal_id UUID
 );
 
 CREATE TABLE schema_controlled_list (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
     name       TEXT NOT NULL,
-    value_type TEXT NOT NULL
+    value_type TEXT NOT NULL,
+    removal_id UUID
 );
 
 -- A property group is purely structural: it carries a name and a place in the tree (paths, name
@@ -68,6 +74,7 @@ CREATE TABLE schema_property_group (
     parent_trait_id UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
     parent_link_id  UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
     parent_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    removal_id      UUID,
     CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
 );
 CREATE INDEX schema_property_group_item_idx  ON schema_property_group (parent_item_id)  WHERE parent_item_id  IS NOT NULL;
@@ -98,6 +105,7 @@ CREATE TABLE schema_property (
     parent_trait_id    UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
     parent_link_id     UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
     parent_group_id    UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    removal_id         UUID,
     CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
 );
 -- "Which properties use this controlled list" runs on every admin-schema rebuild, and the FK's
@@ -125,8 +133,9 @@ CREATE TABLE schema_state_machine (
     -- How its diagram is drawn: where its states sit and how its transitions run, as the editor saved
     -- them. Never read by anything that runs the machine.
     layout             JSONB,
-    UNIQUE (item_definition_id, name)
+    removal_id         UUID
 );
+CREATE UNIQUE INDEX schema_state_machine_name ON schema_state_machine (item_definition_id, name) WHERE removal_id IS NULL;
 
 -- Every machine owns exactly one START and one END state (kind = 'START' / 'END'), created with the
 -- machine and undeletable. NORMAL states are the user-defined ones. START has at most one outgoing
@@ -140,8 +149,9 @@ CREATE TABLE schema_state (
     kind                      TEXT NOT NULL DEFAULT 'NORMAL' CHECK (kind IN ('NORMAL', 'START', 'END')),
     entry_process_id          TEXT,
     exit_process_id           TEXT,
-    UNIQUE (state_machine_id, name)
+    removal_id                UUID
 );
+CREATE UNIQUE INDEX schema_state_name ON schema_state (state_machine_id, name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_state_transition (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -151,8 +161,9 @@ CREATE TABLE schema_state_transition (
     description     TEXT,
     process_id      TEXT,
     guard_condition JSONB,
-    UNIQUE (from_state_id, to_state_id)
+    removal_id      UUID
 );
+CREATE UNIQUE INDEX schema_state_transition_ends ON schema_state_transition (from_state_id, to_state_id) WHERE removal_id IS NULL;
 
 -- entity_id has no FK constraint here -- it's deliberately polymorphic, holding either a
 -- schema_item.id or a schema_trait.id (the two tables share no common parent to reference now that
@@ -175,7 +186,8 @@ CREATE TABLE schema_entity_link_perspective (
     -- Going-forward limits (docs/ntrloc-schema-evolution-plan.md decision 20): the minimum binds new items only, the
     -- maximum only stops links being added. Each opens a transition.
     minimum_on_create     BOOLEAN NOT NULL DEFAULT false,
-    maximum_going_forward BOOLEAN NOT NULL DEFAULT false
+    maximum_going_forward BOOLEAN NOT NULL DEFAULT false,
+    removal_id            UUID
 );
 
 -- The schema revision (docs/ntrloc-schema-evolution-plan.md step 1.2): one per applied batch of schema changes, UTC
@@ -233,53 +245,23 @@ CREATE TABLE schema_transition (
     UNIQUE NULLS NOT DISTINCT (property_id, perspective_id, kind)
 );
 
--- Tombstones (docs/ntrloc-schema-evolution-plan.md decision 17): every removed schema element leaves one, so its id is
--- never given to another element of its kind (a removed property's values stay in the register, keyed by its id).
--- Kept by triggers, so elements removed by a cascade leave theirs too. name: the element's last name, if it had one.
-CREATE TABLE schema_tombstone (
-    kind       TEXT        NOT NULL,
-    id         UUID        NOT NULL,
-    name       TEXT,
-    removed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (kind, id)
+-- Removal and restore (docs/ntrloc-schema-evolution-plan.md decisions 44, 47, 48): nothing is deleted from the schema.
+-- A removal sets removal_id on the element and on everything that goes with it (one removal), and appends one entry
+-- per element here; a restore appends again. An element's current status is its latest entry (removal_id on its row
+-- mirrors it). Never pruned. Ids are never reused, since the rows stay.
+CREATE TABLE schema_element_status (
+    seq             BIGSERIAL PRIMARY KEY,
+    kind            TEXT        NOT NULL,
+    element_id      UUID        NOT NULL,
+    status          TEXT        NOT NULL CHECK (status IN ('REMOVED', 'RESTORED')),
+    removal_id      UUID        NOT NULL,
+    at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor_id        UUID,
+    actor_name      TEXT,
+    schema_revision BIGINT      NOT NULL REFERENCES schema_revision (revision)
 );
-
-CREATE FUNCTION schema_tombstone_record() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    INSERT INTO schema_tombstone (kind, id, name) VALUES (TG_ARGV[0], OLD.id, to_jsonb(OLD) ->> 'name');
-    RETURN OLD;
-END
-$$;
-
-CREATE FUNCTION schema_tombstone_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM schema_tombstone WHERE kind = TG_ARGV[0] AND id = NEW.id) THEN
-        RAISE EXCEPTION 'A removed % had this id; it can''t be given to another', TG_ARGV[0] USING ERRCODE = 'unique_violation';
-    END IF;
-    RETURN NEW;
-END
-$$;
-
-CREATE TRIGGER schema_item_tombstone AFTER DELETE ON schema_item FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('item-type');
-CREATE TRIGGER schema_item_not_tombstoned BEFORE INSERT ON schema_item FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('item-type');
-CREATE TRIGGER schema_trait_tombstone AFTER DELETE ON schema_trait FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('trait');
-CREATE TRIGGER schema_trait_not_tombstoned BEFORE INSERT ON schema_trait FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('trait');
-CREATE TRIGGER schema_property_tombstone AFTER DELETE ON schema_property FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('property');
-CREATE TRIGGER schema_property_not_tombstoned BEFORE INSERT ON schema_property FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('property');
-CREATE TRIGGER schema_property_group_tombstone AFTER DELETE ON schema_property_group FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('property-group');
-CREATE TRIGGER schema_property_group_not_tombstoned BEFORE INSERT ON schema_property_group FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('property-group');
-CREATE TRIGGER schema_link_tombstone AFTER DELETE ON schema_link FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('link');
-CREATE TRIGGER schema_link_not_tombstoned BEFORE INSERT ON schema_link FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('link');
-CREATE TRIGGER schema_entity_link_perspective_tombstone AFTER DELETE ON schema_entity_link_perspective FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('perspective');
-CREATE TRIGGER schema_entity_link_perspective_not_tombstoned BEFORE INSERT ON schema_entity_link_perspective FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('perspective');
-CREATE TRIGGER schema_controlled_list_tombstone AFTER DELETE ON schema_controlled_list FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('controlled-list');
-CREATE TRIGGER schema_controlled_list_not_tombstoned BEFORE INSERT ON schema_controlled_list FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('controlled-list');
-CREATE TRIGGER schema_state_machine_tombstone AFTER DELETE ON schema_state_machine FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('state-machine');
-CREATE TRIGGER schema_state_machine_not_tombstoned BEFORE INSERT ON schema_state_machine FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('state-machine');
-CREATE TRIGGER schema_state_tombstone AFTER DELETE ON schema_state FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('state');
-CREATE TRIGGER schema_state_not_tombstoned BEFORE INSERT ON schema_state FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('state');
-CREATE TRIGGER schema_state_transition_tombstone AFTER DELETE ON schema_state_transition FOR EACH ROW EXECUTE FUNCTION schema_tombstone_record('transition');
-CREATE TRIGGER schema_state_transition_not_tombstoned BEFORE INSERT ON schema_state_transition FOR EACH ROW EXECUTE FUNCTION schema_tombstone_refuse('transition');
+CREATE INDEX schema_element_status_element_idx ON schema_element_status (element_id, seq);
+CREATE INDEX schema_element_status_removal_idx ON schema_element_status (removal_id);
 
 -- === security_* (SecurityInitializer) ===
 
@@ -755,6 +737,17 @@ CREATE TABLE register_link_conformance (
 );
 
 CREATE INDEX register_link_conformance_type_revision ON register_link_conformance (link_type_id, revision);
+
+-- What's in use across the whole inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32), per item
+-- type or link type: the structural revisions some item or link is at, and the latest; each property's cardinalities
+-- in those revisions (property id to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or link still holds.
+-- Kept by InUse after the writes, promotions and schema changes that can change it.
+CREATE TABLE register_in_use (
+    owner_id        UUID   PRIMARY KEY,
+    revisions       INT[]  NOT NULL,
+    cardinalities   JSONB  NOT NULL,
+    deprecated_held UUID[] NOT NULL
+);
 
 -- === binary_content (BinaryInitializer) ===
 

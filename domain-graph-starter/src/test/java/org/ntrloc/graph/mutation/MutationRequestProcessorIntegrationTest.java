@@ -163,8 +163,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
         MutationResponse createLinkResponse = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference(PRODUCT_PERSPECTIVE, new ExistingItemReference(productId)),
-                        new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new ExistingItemReference(contributorId)),
+                        new ExistingItemReference(productId), PRODUCT_PERSPECTIVE, new ExistingItemReference(contributorId),
                         Map.of("role", "author")))), SOME_PRINCIPAL);
         UUID linkId = createLinkResponse.links().get(0).linkId();
 
@@ -191,8 +190,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
         MutationResponse createLinkResponse = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference(PRODUCT_PERSPECTIVE, new ExistingItemReference(productId)),
-                        new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new ExistingItemReference(contributorId)),
+                        new ExistingItemReference(productId), PRODUCT_PERSPECTIVE, new ExistingItemReference(contributorId),
                         Map.of()))), SOME_PRINCIPAL);
         UUID linkId = createLinkResponse.links().get(0).linkId();
 
@@ -213,29 +211,41 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("noSuchPerspective", new ExistingItemReference(productId)),
-                        new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new ExistingItemReference(contributorId)),
+                        new ExistingItemReference(productId), "noSuchPerspective", new ExistingItemReference(contributorId),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].firstItem.perspectiveName")));
+                        .anyMatch(err -> err.path().equals("links[0].perspectiveName")));
     }
 
-    // --- resolveLinkTypeId: no common link type ---
+    @Test
+    void linkCreateMutation_withoutAPerspectiveName_reportsAValidationError() {
+        UUID productId = createItem(PRODUCT_TYPE);
+        UUID contributorId = createItem(CONTRIBUTOR_TYPE);
+
+        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
+                new LinkCreateMutation(new ExistingItemReference(productId), null, new ExistingItemReference(contributorId), Map.of()))),
+                SOME_PRINCIPAL))
+                .isInstanceOf(MutationValidationException.class)
+                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
+                        .anyMatch(err -> err.path().equals("links[0].perspectiveName") && err.message().equals("A perspective name is needed")));
+    }
+
+    // --- the target: its type must be at the link's far end ---
 
     @Test
-    void linkCreateMutation_betweenPerspectivesThatShareNoLinkType_reportsAValidationError() {
+    void linkCreateMutation_toATargetTheLinksFarEndDoesntTake_reportsAValidationError() {
         UUID aId = createItem("MutReqProcA");
         UUID cId = createItem("MutReqProcC");
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("toB", new ExistingItemReference(aId)),
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
+                        new ExistingItemReference(aId), "toB", new ExistingItemReference(cId),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.message().contains("No link connects")));
+                        .anyMatch(err -> err.path().equals("links[0].target")
+                                && err.message().equals("A MutReqProcC can't be at the far end of 'toB'")));
     }
 
     // --- resolvePropertyIds: null properties map, null property value ---
@@ -353,8 +363,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private record FreshLinkFixture(String perspectiveA, String perspectiveB, UUID aItemId, UUID bItemId) {
         LinkCreateMutation create(Map<String, Object> properties) {
             return new LinkCreateMutation(
-                    new LinkEndpointReference(perspectiveA, new ExistingItemReference(aItemId)),
-                    new LinkEndpointReference(perspectiveB, new ExistingItemReference(bItemId)),
+                    new ExistingItemReference(aItemId), perspectiveA, new ExistingItemReference(bItemId),
                     properties);
         }
     }
@@ -821,12 +830,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
                 List.of(
                         new LinkCreateMutation(
-                                new LinkEndpointReference(schema.perspectiveA(), new NewItemReference("newA")),
-                                new LinkEndpointReference(schema.perspectiveB(), new ExistingItemReference(b1)),
+                                new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(b1),
                                 Map.of()),
                         new LinkCreateMutation(
-                                new LinkEndpointReference(schema.perspectiveA(), new NewItemReference("newA")),
-                                new LinkEndpointReference(schema.perspectiveB(), new ExistingItemReference(b2)),
+                                new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(b2),
                                 Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
@@ -841,14 +848,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID b2 = createItem(schema.bTypeName());
         processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference(schema.perspectiveA(), new ExistingItemReference(aItemId)),
-                        new LinkEndpointReference(schema.perspectiveB(), new ExistingItemReference(b1)),
+                        new ExistingItemReference(aItemId), schema.perspectiveA(), new ExistingItemReference(b1),
                         Map.of()))), SOME_PRINCIPAL);
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference(schema.perspectiveA(), new ExistingItemReference(aItemId)),
-                        new LinkEndpointReference(schema.perspectiveB(), new ExistingItemReference(b2)),
+                        new ExistingItemReference(aItemId), schema.perspectiveA(), new ExistingItemReference(b2),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
@@ -865,8 +870,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         MutationResponse createResponse = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
                 List.of(new LinkCreateMutation(
-                        new LinkEndpointReference(schema.perspectiveA(), new NewItemReference("newA")),
-                        new LinkEndpointReference(schema.perspectiveB(), new ExistingItemReference(bItemId)),
+                        new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(bItemId),
                         Map.of()))), SOME_PRINCIPAL);
         UUID linkId = createResponse.links().get(0).linkId();
 
@@ -918,13 +922,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // A dedicated item type, not MutReqProcA -- this test deletes the property itself, which would
     // break every other test in this class still relying on MutReqProcA.attachment existing.
     @Test
-    void deletePropertyDefinitionMutation_onABinaryPropertyWithCommittedData_succeedsAndClearsItsRegisterBinaryPropertyRows() {
-        // Regression test: register_binary_property's FK to schema_property.id was missing ON
-        // DELETE CASCADE (unlike schema_item_property/schema_trait_property/schema_link_property/
-        // schema_property_property, which all cascade) -- see
-        // V1_0_2_7__register_binary_property_cascade_delete.sql. Deleting a BINARY property that
-        // any item had ever set used to 500 on a raw Postgres FK violation instead of succeeding
-        // the way deleting a scalar property (no such FK) already does.
+    void deletePropertyDefinitionMutation_onABinaryPropertyWithCommittedData_succeedsAndKeepsItsRegisterBinaryPropertyRows() {
+        // Removing a BINARY property that items have set succeeds, as for a scalar one; its values stay in the
+        // register, out of sight (docs/ntrloc-schema-evolution-plan.md decision 44).
         String itemTypeName = "DeletePropTest-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemTypeName, "d", List.of(
                 new CreatePropertyDefinitionMutation("attachment", "d", PropertyType.BINARY, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
@@ -946,7 +946,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         long after = jdbcClient.sql("SELECT COUNT(*) FROM register_binary_property WHERE property_id = :id")
                 .param("id", propertyId).query(Long.class).single();
-        assertThat(after).isEqualTo(0L);
+        assertThat(after).isEqualTo(1L);
         assertThat(schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.name().equals(itemTypeName)).findFirst().orElseThrow().properties())
                 .extracting(p -> p.name()).doesNotContain("attachment");
@@ -1162,8 +1162,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID dId = createItem("MutReqProcD");
         MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
-                        new LinkEndpointReference("onlyD", new ExistingItemReference(dId)),
+                        new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         properties))), SOME_PRINCIPAL);
         UUID linkId = response.links().get(0).linkId();
 
@@ -1187,8 +1186,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
-                        new LinkEndpointReference("onlyD", new ExistingItemReference(dId)),
+                        new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", "not-a-map")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
@@ -1209,8 +1207,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
-                        new LinkEndpointReference("onlyD", new ExistingItemReference(dId)),
+                        new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("bogus", "x"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
@@ -1241,8 +1238,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID dId = createItem("MutReqProcD");
         MutationResponse createResponse = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
-                        new LinkEndpointReference("onlyD", new ExistingItemReference(dId)),
+                        new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("nested", "original", "second", "keep-me"))))), SOME_PRINCIPAL);
         UUID linkId = createResponse.links().get(0).linkId();
 
@@ -1261,8 +1257,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID dId = createItem("MutReqProcD");
         MutationResponse createResponse = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("onlyC", new ExistingItemReference(cId)),
-                        new LinkEndpointReference("onlyD", new ExistingItemReference(dId)),
+                        new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("nested", "a", "second", "b"))))), SOME_PRINCIPAL);
         UUID linkId = createResponse.links().get(0).linkId();
 
@@ -1384,8 +1379,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("ownedBy", new ExistingItemReference(carItemId)),
-                        new LinkEndpointReference("owns", new ExistingItemReference(ownerItemId)),
+                        new ExistingItemReference(carItemId), "ownedBy", new ExistingItemReference(ownerItemId),
                         Map.of()))), SOME_PRINCIPAL);
 
         assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("CREATE");

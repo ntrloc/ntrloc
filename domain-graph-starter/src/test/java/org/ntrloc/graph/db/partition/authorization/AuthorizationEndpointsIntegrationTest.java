@@ -35,7 +35,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void schemaViewShowsOnlyGrantedTypes_forUserGroupMember() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("alice@example.com"))
                 .exchange()
                 .expectStatus().isOk()
@@ -50,7 +50,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void schemaViewShowsOnlyGrantedTypes_forDirectUserGrant() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("carol@example.com"))
                 .exchange()
                 .expectStatus().isOk()
@@ -66,7 +66,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
     // The old ?asUser= stand-in is gone: naming a user in the URL authenticates nobody.
     @Test
     void schemaViewIgnoresAsUserQueryParam() {
-        webTestClient.get().uri("/api/schema?asUser=bob")
+        webTestClient.get().uri("/api/schema/projection?asUser=bob")
                 .exchange()
                 .expectStatus().is3xxRedirection()
                 .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login"));
@@ -74,7 +74,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void schemaViewRedirectsUnauthenticatedRequestToLogin() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .exchange()
                 .expectStatus().is3xxRedirection()
                 .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login"));
@@ -82,7 +82,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void schemaViewRejectsUnrecognizedBearerToken() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token")
                 .exchange()
                 .expectStatus().isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -138,7 +138,7 @@ class AuthorizationEndpointsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void schemaViewShowsAllTypesForAdmin() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .exchange()
                 .expectStatus().isOk()

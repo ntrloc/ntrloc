@@ -1,0 +1,184 @@
+package org.ntrloc.graph.db.partition.schema.repository;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Removed schema elements and bringing them back (docs/ntrloc-schema-evolution-plan.md step 5.2). Kinds are
+ * SchemaElements' own.
+ */
+@Component
+public class SchemaRestoreStore {
+
+    /** A removed element: its name (a link's is its perspectives'), and where it was (its parent's name), if anywhere. */
+    public record Removed(String kind, UUID id, String name, @Nullable String parent, UUID removalId) {}
+
+    /** A live element whose parent is removed. */
+    public record Orphan(String kind, String name, String parentKind, String parentName) {}
+
+    /** A name used twice where it must be used once. */
+    public record Duplicate(String name, String where) {}
+
+    private static final Map<String, String> TABLES = Map.of(
+            "item-type", "schema_item",
+            "trait", "schema_trait",
+            "link", "schema_link",
+            "perspective", "schema_entity_link_perspective",
+            "property-group", "schema_property_group",
+            "property", "schema_property",
+            "controlled-list", "schema_controlled_list",
+            "state-machine", "schema_state_machine",
+            "state", "schema_state",
+            "transition", "schema_state_transition");
+
+    private static final List<String> NAMED = List.of("item-type", "trait", "perspective", "property-group", "property");
+
+    private static final String LINK_NAME = """
+            (SELECT string_agg(COALESCE(ei.name, et.name) || '.' || lp.name, ' / ' ORDER BY lp.name)
+             FROM schema_entity_link_perspective lp
+             LEFT JOIN schema_item ei ON ei.id = lp.entity_id LEFT JOIN schema_trait et ON et.id = lp.entity_id
+             WHERE lp.link_definition_id = %s)""";
+
+    private static final String CONTAINER_NAME = """
+            COALESCE((SELECT name FROM schema_item WHERE id = c.parent_item_id), (SELECT name FROM schema_trait WHERE id = c.parent_trait_id),
+                     (SELECT name FROM schema_property_group WHERE id = c.parent_group_id), %s)""".formatted(LINK_NAME.formatted("c.parent_link_id"));
+
+    private static final String ENTITY_NAME = "COALESCE((SELECT name FROM schema_item WHERE id = c.entity_id), (SELECT name FROM schema_trait WHERE id = c.entity_id))";
+
+    private final JdbcClient jdbcClient;
+
+    public SchemaRestoreStore(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /** Every removed element. */
+    public List<Removed> removed() {
+        return jdbcClient.sql("""
+                SELECT 'item-type' AS kind, id, name, NULL AS parent, removal_id FROM schema_item WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'trait', id, name, NULL, removal_id FROM schema_trait WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'link', c.id, %s, NULL, removal_id FROM schema_link c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'perspective', id, name, %s, removal_id FROM schema_entity_link_perspective c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'property-group', id, name, %s, removal_id FROM schema_property_group c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'property', id, name, %s, removal_id FROM schema_property c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'controlled-list', id, name, NULL, removal_id FROM schema_controlled_list WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'state-machine', c.id, c.name, i.name, c.removal_id FROM schema_state_machine c
+                    JOIN schema_item i ON i.id = c.item_definition_id WHERE c.removal_id IS NOT NULL
+                UNION ALL SELECT 'state', c.id, c.name, m.name, c.removal_id FROM schema_state c
+                    JOIN schema_state_machine m ON m.id = c.state_machine_id WHERE c.removal_id IS NOT NULL
+                UNION ALL SELECT 'transition', c.id, c.name, m.name, c.removal_id FROM schema_state_transition c
+                    JOIN schema_state s ON s.id = c.from_state_id JOIN schema_state_machine m ON m.id = s.state_machine_id
+                    WHERE c.removal_id IS NOT NULL
+                """.formatted(LINK_NAME.formatted("c.id"), ENTITY_NAME, CONTAINER_NAME, CONTAINER_NAME))
+                .query((rs, _) -> new Removed(rs.getString("kind"), rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getString("parent"), rs.getObject("removal_id", UUID.class)))
+                .list();
+    }
+
+    public static boolean renameable(String kind) {
+        return NAMED.contains(kind);
+    }
+
+    /** Renames a removed element of a kind that has a name of its own. */
+    public void rename(String kind, UUID id, String name) {
+        if (!renameable(kind)) throw new IllegalArgumentException("A " + kind + " has no name of its own");
+        jdbcClient.sql("UPDATE " + TABLES.get(kind) + " SET name = :name WHERE id = :id AND removal_id IS NOT NULL")
+                .param("id", id).param("name", name).update();
+    }
+
+    /** Brings back the element alone (a link type with its perspectives). */
+    public void restoreElement(String kind, UUID id, UUID removal) {
+        jdbcClient.sql("UPDATE " + TABLES.get(kind) + " SET removal_id = NULL WHERE id = :id AND removal_id = :removal")
+                .param("id", id).param("removal", removal).update();
+        if (kind.equals("link")) {
+            jdbcClient.sql("UPDATE schema_entity_link_perspective SET removal_id = NULL WHERE link_definition_id = :id AND removal_id = :removal")
+                    .param("id", id).param("removal", removal).update();
+        }
+    }
+
+    /** Brings back everything the removal took. */
+    public void restoreRemoval(UUID removal) {
+        TABLES.values().forEach(table -> jdbcClient.sql("UPDATE " + table + " SET removal_id = NULL WHERE removal_id = :removal")
+                .param("removal", removal).update());
+    }
+
+    /** Item types and traits in the removal whose names live ones now have, as "item type 'X'". */
+    public List<String> takenNames(UUID removal) {
+        return jdbcClient.sql("""
+                SELECT 'item type ''' || c.name || '''' FROM schema_item c
+                WHERE c.removal_id = :removal AND EXISTS (SELECT 1 FROM schema_item o WHERE o.name = c.name AND o.removal_id IS NULL)
+                UNION ALL SELECT 'trait ''' || c.name || '''' FROM schema_trait c
+                WHERE c.removal_id = :removal AND EXISTS (SELECT 1 FROM schema_trait o WHERE o.name = c.name AND o.removal_id IS NULL)
+                """).param("removal", removal).query(String.class).list();
+    }
+
+    /** Live elements whose parent is removed. */
+    public List<Orphan> orphans() {
+        return jdbcClient.sql("""
+                SELECT %1$s
+                UNION ALL SELECT %2$s
+                UNION ALL SELECT 'link perspective', c.name,
+                    CASE WHEN l.id IS NOT NULL THEN 'link type' WHEN i.id IS NOT NULL THEN 'item type' ELSE 'trait' END,
+                    COALESCE(%3$s, i.name, t.name)
+                    FROM schema_entity_link_perspective c
+                    LEFT JOIN schema_link l ON l.id = c.link_definition_id AND l.removal_id IS NOT NULL
+                    LEFT JOIN schema_item i ON i.id = c.entity_id AND i.removal_id IS NOT NULL
+                    LEFT JOIN schema_trait t ON t.id = c.entity_id AND t.removal_id IS NOT NULL
+                    WHERE c.removal_id IS NULL AND COALESCE(l.id, i.id, t.id) IS NOT NULL
+                UNION ALL SELECT 'item type', c.name, 'supertype', s.name FROM schema_item c
+                    JOIN schema_item s ON s.id = c.supertype_id AND s.removal_id IS NOT NULL WHERE c.removal_id IS NULL
+                UNION ALL SELECT 'item type', c.name, 'trait', t.name FROM schema_item c JOIN schema_item_trait it ON it.item_id = c.id
+                    JOIN schema_trait t ON t.id = it.trait_id AND t.removal_id IS NOT NULL WHERE c.removal_id IS NULL
+                UNION ALL SELECT 'state machine', c.name, 'item type', i.name FROM schema_state_machine c
+                    JOIN schema_item i ON i.id = c.item_definition_id AND i.removal_id IS NOT NULL WHERE c.removal_id IS NULL
+                UNION ALL SELECT 'state', c.name, 'state machine', m.name FROM schema_state c
+                    JOIN schema_state_machine m ON m.id = c.state_machine_id AND m.removal_id IS NOT NULL WHERE c.removal_id IS NULL
+                UNION ALL SELECT 'transition', c.name, 'state', s.name FROM schema_state_transition c
+                    JOIN schema_state s ON s.id IN (c.from_state_id, c.to_state_id) AND s.removal_id IS NOT NULL WHERE c.removal_id IS NULL
+                """.formatted(containedOrphans("schema_property", "property"), containedOrphans("schema_property_group", "property group"),
+                        LINK_NAME.formatted("l.id")))
+                .query((rs, _) -> new Orphan(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
+                .list();
+    }
+
+    private static String containedOrphans(String table, String kind) {
+        return """
+                '%s', c.name,
+                    CASE WHEN i.id IS NOT NULL THEN 'item type' WHEN t.id IS NOT NULL THEN 'trait' WHEN g.id IS NOT NULL THEN 'property group' ELSE 'link type' END,
+                    COALESCE(i.name, t.name, g.name, %s)
+                    FROM %s c
+                    LEFT JOIN schema_item i ON i.id = c.parent_item_id AND i.removal_id IS NOT NULL
+                    LEFT JOIN schema_trait t ON t.id = c.parent_trait_id AND t.removal_id IS NOT NULL
+                    LEFT JOIN schema_property_group g ON g.id = c.parent_group_id AND g.removal_id IS NOT NULL
+                    LEFT JOIN schema_link l ON l.id = c.parent_link_id AND l.removal_id IS NOT NULL
+                    WHERE c.removal_id IS NULL AND COALESCE(i.id, t.id, g.id, l.id) IS NOT NULL""".formatted(kind, LINK_NAME.formatted("l.id"), table);
+    }
+
+    /** Names live siblings share: properties and groups under one parent, perspectives on one item type or trait. */
+    public List<Duplicate> duplicateSiblingNames() {
+        return jdbcClient.sql("""
+                SELECT c.name, MIN(%s) AS parent FROM (
+                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_group_id FROM schema_property WHERE removal_id IS NULL
+                    UNION ALL
+                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_group_id FROM schema_property_group WHERE removal_id IS NULL
+                ) c GROUP BY c.name, COALESCE(c.parent_item_id, c.parent_trait_id, c.parent_link_id, c.parent_group_id) HAVING count(*) > 1
+                UNION ALL
+                SELECT c.name, MIN(%s) FROM schema_entity_link_perspective c WHERE c.removal_id IS NULL
+                GROUP BY c.name, c.entity_id HAVING count(*) > 1
+                """.formatted(CONTAINER_NAME, ENTITY_NAME))
+                .query((rs, _) -> new Duplicate(rs.getString(1), rs.getString(2)))
+                .list();
+    }
+
+    /** Detaches live properties from removed controlled lists, as removing a list does. */
+    public void detachRemovedLists() {
+        jdbcClient.sql("""
+                UPDATE schema_property SET controlled_list_id = NULL WHERE removal_id IS NULL
+                AND controlled_list_id IN (SELECT id FROM schema_controlled_list WHERE removal_id IS NOT NULL)
+                """).update();
+    }
+}

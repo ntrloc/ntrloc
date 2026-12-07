@@ -3,10 +3,12 @@ package org.ntrloc.graph.db.partition.schema;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -261,6 +263,29 @@ final class SchemaMutationValidation {
         }
         requireNoCollision(added, namespace.declaredByTrait().apply(entityId), namespace, "this trait");
         implementersOf(store, entityId).forEach(itemId -> requireAvailableAcrossChain(store, namespace, itemId, added));
+    }
+
+    // The whole live schema's names, after a restore brought back names that may have been taken since (decision 46).
+    static void requireNoNameCollisions(SchemaStore store, SchemaRestoreStore restores) {
+        restores.duplicateSiblingNames().stream().findFirst().ifPresent(d -> {
+            throw new IllegalArgumentException("'" + d.name() + "' would be used twice on '" + d.where() + "'; restore it under another name");
+        });
+        Map<UUID, UUID> supertypeById = supertypeById(store);
+        Map<UUID, List<UUID>> traitIdsByItem = store.getTraitIdsByItem();
+        for (Namespace namespace : List.of(propertyNames(store), perspectiveNames(store))) {
+            for (SchemaStore.ItemRow item : store.getAllItems()) {
+                Map<String, Set<UUID>> owners = new HashMap<>();
+                for (UUID level : chainFrom(supertypeById, item.id())) {
+                    levelOf(namespace, traitIdsByItem, level).forEach(n -> owners.computeIfAbsent(n.name(), k -> new HashSet<>()).add(n.owner()));
+                }
+                owners.forEach((name, by) -> {
+                    if (by.size() > 1) {
+                        throw new IllegalArgumentException("'" + name + "' would be " + namespace.noun() + " twice on item type '"
+                                + item.name() + "'; restore it under another name");
+                    }
+                });
+            }
+        }
     }
 
     // startId and every supertype above it.

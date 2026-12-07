@@ -1630,8 +1630,9 @@ class NtrlocSearch extends HTMLElement {
         body: JSON.stringify({
           links: [{
             type: 'CREATE',
-            firstItem: { perspectiveName: candidate.fromPerspective, item: { type: 'EXISTING', itemId: draggedItem.itemId } },
-            secondItem: { perspectiveName: candidate.toPerspective, item: { type: 'EXISTING', itemId: targetItem.itemId } },
+            item: { type: 'EXISTING', itemId: draggedItem.itemId },
+            perspectiveName: candidate.fromPerspective,
+            target: { type: 'EXISTING', itemId: targetItem.itemId },
             properties: properties && Object.keys(properties).length > 0 ? properties : undefined,
           }],
         }),

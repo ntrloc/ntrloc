@@ -10,7 +10,7 @@ function LinkTypeDialog({ from, to, options, onChoose, onCancel }) {
   const [chosen, setChosen] = useState(null)
   const choices = options.map((o) => ({
     value: o.id,
-    label: `${from.displayLabel} ${o.name} ${to.displayLabel} (and back: ${o.reverse})`,
+    label: `${from.displayLabel} ${o.name} ${to.displayLabel}${o.reverse ? ` (and back: ${o.reverse})` : ''}`,
   }))
 
   return (

@@ -1,11 +1,14 @@
 package org.ntrloc.graph.db;
 
 import org.ntrloc.graph.db.partition.register.ConformanceRegister;
+import org.ntrloc.graph.db.partition.register.InUseRegister;
 import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.StructuralRevisions;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.repository.CardinalityRevisionStore.Revision;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -40,10 +44,12 @@ public class ConformanceAdminController {
                                        List<CardinalityRevisionCount> revisions) {}
 
     /** perspective: this item type's name for the link type. */
-    public record LinkTypeRevisions(UUID linkTypeId, String perspective, int latest, long linksBehind, List<RevisionCount> revisions) {}
+    public record LinkTypeRevisions(UUID linkTypeId, String perspective, int latest, long linksBehind, List<RevisionCount> revisions,
+                                    List<Integer> inUse, List<String> deprecatedHeld) {}
 
+    /** inUse: revisions some item or link is at, and the latest (step 5.3); deprecatedHeld: deprecated properties still held, by name. */
     public record TypeRevisions(int latest, long itemsBehind, List<RevisionCount> revisions, List<PerspectiveRevisions> perspectives,
-                                List<LinkTypeRevisions> linkTypes) {}
+                                List<LinkTypeRevisions> linkTypes, List<Integer> inUse, List<String> deprecatedHeld) {}
 
     private final StructuralRevisions revisions;
     private final CardinalityRevisions cardinalityRevisions;
@@ -51,16 +57,18 @@ public class ConformanceAdminController {
     private final LinkConformanceRegister linkConformance;
     private final SchemaService schemaService;
     private final ExternalPrincipalResolver principalResolver;
+    private final InUse inUse;
 
     public ConformanceAdminController(StructuralRevisions revisions, CardinalityRevisions cardinalityRevisions, ConformanceRegister conformance,
                                       LinkConformanceRegister linkConformance, SchemaService schemaService,
-                                      ExternalPrincipalResolver principalResolver) {
+                                      ExternalPrincipalResolver principalResolver, InUse inUse) {
         this.revisions = revisions;
         this.cardinalityRevisions = cardinalityRevisions;
         this.conformance = conformance;
         this.linkConformance = linkConformance;
         this.schemaService = schemaService;
         this.principalResolver = principalResolver;
+        this.inUse = inUse;
     }
 
     @GetMapping("/api/admin/schema/item-types/{itemTypeId}/revisions")
@@ -80,11 +88,24 @@ public class ConformanceAdminController {
                 perspectives.add(perspectiveRevisions(itemTypeId, name, p.id()));
                 revisions.latest(p.linkId()).ifPresent(l -> {
                     List<RevisionCount> links = newestFirst(l.revision(), linkConformance.countsByRevision(p.linkId()));
-                    linkTypes.add(new LinkTypeRevisions(p.linkId(), name, l.revision(), behind(l.revision(), links), links));
+                    InUseRegister.InUse used = inUse(p.linkId(), l.revision());
+                    linkTypes.add(new LinkTypeRevisions(p.linkId(), name, l.revision(), behind(l.revision(), links), links, used.revisions(),
+                            names(used, AdminSchemaView.properties(schemaService.getAdminSchema().links().stream()
+                                    .filter(t -> t.id().equals(p.linkId())).findFirst().orElseThrow()))));
                 });
             }));
         }
-        return new TypeRevisions(latest, behind(latest, all), all, perspectives, linkTypes);
+        InUseRegister.InUse used = inUse(itemTypeId, latest);
+        return new TypeRevisions(latest, behind(latest, all), all, perspectives, linkTypes, used.revisions(), names(used, AdminSchemaView.properties(type)));
+    }
+
+    // Not worked out yet (a type just made): only its latest.
+    private InUseRegister.InUse inUse(UUID ownerId, int latest) {
+        return inUse.of(ownerId).orElseGet(() -> new InUseRegister.InUse(List.of(latest), Map.of(), Set.of()));
+    }
+
+    private static List<String> names(InUseRegister.InUse used, Map<UUID, AdminPropertyDefinitionView> properties) {
+        return used.deprecatedHeld().stream().map(properties::get).filter(java.util.Objects::nonNull).map(AdminPropertyDefinitionView::name).sorted().toList();
     }
 
     private PerspectiveRevisions perspectiveRevisions(UUID itemTypeId, String name, UUID perspectiveId) {

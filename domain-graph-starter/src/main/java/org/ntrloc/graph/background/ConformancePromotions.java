@@ -1,5 +1,6 @@
 package org.ntrloc.graph.background;
 
+import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.register.ConformanceRegister;
 import org.ntrloc.graph.db.partition.register.ConformanceRegister.Behind;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
@@ -46,10 +47,12 @@ public class ConformancePromotions implements BackgroundTask {
     private final ClusterEventBroadcaster events;
     private final TransactionTemplate batchTransaction;
     private final int batchSize;
+    private final InUse inUse;
 
     public ConformancePromotions(ConformancePromotionStore store, ConformanceRegister conformance, RegisterStoreReader register,
                                  StructuralRevisions revisions, ClusterEventBroadcaster events, PlatformTransactionManager transactions,
-                                 @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize) {
+                                 @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize,
+                                 InUse inUse) {
         this.store = store;
         this.conformance = conformance;
         this.register = register;
@@ -57,6 +60,7 @@ public class ConformancePromotions implements BackgroundTask {
         this.events = events;
         this.batchTransaction = new TransactionTemplate(transactions);
         this.batchSize = batchSize;
+        this.inUse = inUse;
     }
 
     /** Starts a pass for each type, in the schema change's transaction: it begins once that commits. */
@@ -98,6 +102,7 @@ public class ConformancePromotions implements BackgroundTask {
         }
         movedTo.forEach((revision, items) -> conformance.promote(items, revision, judgedAt));
         int promoted = movedTo.values().stream().mapToInt(List::size).sum();
+        if (promoted > 0) inUse.touched(type);
         store.advance(type, batch.getLast().itemId(), batch.size(), promoted);
         if (batch.size() < batchSize) store.finish(type);
     }

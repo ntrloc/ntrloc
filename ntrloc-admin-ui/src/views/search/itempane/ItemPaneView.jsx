@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { gapPhrase, standingPhrase } from './conformancePhrases'
+import Select from '../../../controls/select/Select'
 import PaneView from '../PaneView'
 import ItemPanePropertyGroupsView from './ItemPanePropertyGroupsView'
 import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
@@ -9,7 +11,15 @@ import { deleteItems, recalculateCategories, updateItem, validateMutation } from
 import { describe } from '../../inventory/describeRequirement'
 import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
-import { useItemPaneViewModel, buildDraft, buildPropertyDiff, uploadFiles, withoutFiles } from './ItemPaneViewModel'
+import {
+  useItemPaneViewModel,
+  buildDraft,
+  buildPropertyDiff,
+  editableGroupsFor,
+  editTargets,
+  uploadFiles,
+  withoutFiles,
+} from './ItemPaneViewModel'
 import './ItemPaneView.css'
 
 // What deleting asks, naming the items that can't be without this one and go with it.
@@ -21,7 +31,7 @@ function deleteQuestion(label, alsoDelete) {
 }
 
 function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized, onToggleMaximize }) {
-  const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
+  const { status, item, groupedProperties, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
   // "Photo: IMG_0988.JPG" -- the item type used to be shown as its own line in the content area;
   // folding it into the header leaves the content area free for just the tabs (see
   // ItemPaneContent) and matches how SearchResultItemView already pairs type + label.
@@ -36,7 +46,6 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
         <ItemPaneContent
           item={item}
           groupedProperties={groupedProperties}
-          editableGroups={editableGroups}
           onItemDeleted={onItemDeleted}
           onSaved={reload}
           writable={writable}
@@ -47,7 +56,7 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
 }
 
 // An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too.
-export function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDeleted, onSaved, writable }) {
+export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSaved, writable }) {
   // File is the File trait's fixed group name, "content" its BINARY property -- every item with the
   // trait has this shape, so a file to preview is found in the item's own data, no schema lookup.
   const fileContent = item.properties?.File?.content
@@ -56,6 +65,10 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({})
+  // The revision an edit aims at (null: the item's own); its form takes that revision's definitions.
+  const [target, setTarget] = useState(null)
+  const targets = editTargets(item.edit)
+  const editableGroups = editableGroupsFor(item, target)
   const [saving, setSaving] = useState(false)
   const [saveErrors, setSaveErrors] = useState(null)
   // Matches sections' own first-entry rule below (Preview first when present) -- a lazy initializer
@@ -88,7 +101,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   // Whether deleting it would go through, checked when it's shown (docs/ntrloc-roles-plan.md E.3): as is, or
   // along with the items that need it (where the user may delete them), or not at all.
   const [deleteCheck, setDeleteCheck] = useState(null)
-  const mayDelete = writable && Boolean(item.permissions?.delete)
+  const mayDelete = writable && Boolean(item.edit?.delete)
   useEffect(() => {
     if (!mayDelete) return undefined
     let current = true
@@ -110,8 +123,15 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
   // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
   // land on a tab that isn't the one that just became editable.
+  function handleTargetChange(revision) {
+    const next = revision === item.edit.revision ? null : revision
+    setTarget(next)
+    setDraft(buildDraft(editableGroupsFor(item, next)))
+  }
+
   function handleEditClick() {
-    setDraft(buildDraft(editableGroups))
+    setTarget(null)
+    setDraft(buildDraft(editableGroupsFor(item, null)))
     setSaveErrors(null)
     setEditing(true)
     setActiveTabKey('properties')
@@ -166,7 +186,12 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
       key: 'properties',
       label: 'Properties',
       view: editing ? (
-        <ItemPanePropertyGroupsEditView groups={editableGroups} draft={draft} onChange={handleFieldChange} />
+        <>
+          {targets.length > 0 && (
+            <EditTarget targets={targets} own={item.edit.revision} value={target ?? item.edit.revision} onChange={handleTargetChange} />
+          )}
+          <ItemPanePropertyGroupsEditView groups={editableGroups} draft={draft} onChange={handleFieldChange} />
+        </>
       ) : (
         <ItemPanePropertyGroupsView groups={groupedProperties} />
       ),
@@ -186,7 +211,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
       <item-pane-actions>
         <div className="item-pane-actions-left">
           {!writable && <span className="item-pane-read-only">Items can't be changed in a sandbox.</span>}
-          {writable && !editing && item.permissions?.edit && (
+          {writable && !editing && mayEdit(item.edit) && (
             <button type="button" className="item-pane-action-btn" title="Edit" onClick={handleEditClick}>
               <span aria-hidden="true">✎</span> Edit
             </button>
@@ -203,7 +228,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           )}
         </div>
         <div className="item-pane-actions-right">
-          {writable && item.permissions?.delete && (
+          {writable && item.edit?.delete && (
             <button
               type="button"
               className="item-pane-action-btn item-pane-action-delete"
@@ -219,7 +244,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
       {deletion.blocked && !editing && <p className="item-pane-delete-blocked">Can&apos;t be deleted: {deletion.blocked}.</p>}
 
-      <ItemPaneConformance conformance={item.conformance} />
+      <ItemPaneConformance conformance={item.conformance} toMeet={item.edit?.toMeet ?? []} />
 
       {needs.length > 0 && (
         <div className="item-pane-save-warnings">
@@ -275,7 +300,7 @@ function ItemPaneLinks({ linkEntries }) {
           {links.map((link) => (
             <div key={link.linkId} className="item-pane-link-target">
               <div className="item-pane-link-target-label">{link.item.displayLabel}</div>
-              <ItemPaneLinkConformance conformance={link.conformance} />
+              <ItemPaneLinkConformance conformance={link.conformance} toMeet={link.edit?.toMeet ?? []} />
               {flattenProperties(link.item.properties).map(([path, value]) => (
                 <div key={path} className="item-pane-property">
                   <span className="item-pane-property-name">{path}</span>
@@ -310,11 +335,34 @@ function ItemPanePreview({ url }) {
   return <img className="item-pane-preview-image" src={url} alt="" />
 }
 
+// Which revision an edit of an item behind aims at: as it is, or towards a newer one, whose definitions the form takes.
+function EditTarget({ targets, own, value, onChange }) {
+  const latest = targets[targets.length - 1]
+  return (
+    <label className="item-pane-edit-target">
+      Edit
+      <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {targets.map((r) => (
+          <option key={r} value={r}>
+            {r === own ? `at revision ${r} (as it is)` : `towards revision ${r}${r === latest ? ' (latest)' : ''}`}
+          </option>
+        ))}
+      </Select>
+    </label>
+  )
+}
+
+// Whether this reader may change anything on the item: some property in its edit is editable.
+function mayEdit(edit) {
+  const any = (properties, groups) => properties.some((p) => p.editable) || groups.some((g) => any(g.properties, g.groups))
+  return Boolean(edit) && any(edit.properties, edit.groups)
+}
+
 // Shown only for an item behind its type's latest revision, or behind on how many links it has
-// (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6): what it lacks for the latest. An edit that fills those gaps
-// moves it up. No gaps listed: it already meets the latest and is moved up shortly, or what it lacks is in properties
-// this reader can't see.
-function ItemPaneConformance({ conformance }) {
+// (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6, 5.7): for each newer revision, what it lacks for it (its
+// edit's toMeet). An edit that fills those gaps moves it up. No gaps listed: it already meets that revision and is
+// moved up shortly, or what it lacks is in properties this reader can't see.
+function ItemPaneConformance({ conformance, toMeet }) {
   if (!conformance) return null
   const structureBehind = conformance.revision < conformance.latest
   const perspectives = conformance.perspectives ?? []
@@ -326,37 +374,66 @@ function ItemPaneConformance({ conformance }) {
           <div>
             At revision {conformance.revision} of its type; the latest is {conformance.latest}.
           </div>
-          <ConformanceGaps gaps={conformance.gaps} />
+          <RevisionGaps groups={toMeet.filter((g) => g.axis === 'STRUCTURE')} />
         </>
       )}
-      {perspectives.map((p) => (
-        <div key={p.perspective} data-perspective={p.perspective}>
-          Its {p.perspective} links are at revision {p.revision} of {p.latest}
-          {p.message ? `: ${p.message}.` : '.'}
-        </div>
-      ))}
+      {perspectives.map((p) => {
+        const groups = toMeet.filter((g) => g.axis === 'LINK_COUNT' && g.perspective === p.perspective)
+        const phrases = groups.map((g) => ({ revision: g.revision, phrase: standingPhrase(g) })).filter((g) => g.phrase)
+        return (
+          <div key={p.perspective} data-perspective={p.perspective}>
+            Its {p.perspective} links are at revision {p.revision} of {p.latest}
+            {phrases.length === 1 && groups.length === 1 ? `: ${phrases[0].phrase}.` : '.'}
+            {groups.length > 1 && phrases.length > 0 && (
+              <ul>
+                {phrases.map((g) => (
+                  <li key={g.revision}>
+                    For revision {g.revision}: {g.phrase}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-function ConformanceGaps({ gaps }) {
-  if (gaps.length === 0) return null
+// One newer revision's gaps listed as they are; several, each under the revision it's for.
+function RevisionGaps({ groups }) {
+  const withGaps = groups.filter((g) => g.gaps.length > 0)
+  if (withGaps.length === 0) return null
+  if (groups.length === 1) return <GapList gaps={withGaps[0].gaps} />
+  return (
+    <ul>
+      {withGaps.map((g) => (
+        <li key={g.revision}>
+          For revision {g.revision}:
+          <GapList gaps={g.gaps} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function GapList({ gaps }) {
   return (
     <ul>
       {gaps.map((gap) => (
-        <li key={`${gap.property}|${gap.message}`}>{gap.message}</li>
+        <li key={`${gap.property}|${gap.kind}|${gap.index ?? ''}`}>{gapPhrase(gap)}</li>
       ))}
     </ul>
   )
 }
 
 // A link behind its link type's latest revision (step 4.6) says so under its target, with what it lacks.
-function ItemPaneLinkConformance({ conformance }) {
+function ItemPaneLinkConformance({ conformance, toMeet }) {
   if (!conformance) return null
   return (
     <div className="item-pane-link-conformance" data-testid="item-pane-link-conformance">
       This link is at revision {conformance.revision} of its type; the latest is {conformance.latest}.
-      <ConformanceGaps gaps={conformance.gaps} />
+      <RevisionGaps groups={toMeet} />
     </div>
   )
 }

@@ -19,6 +19,19 @@ public class StructuralRevisionStore {
 
     private static final String OWNER = "owner";
 
+    // A revision's copy as it judges items: without the properties removed after it was written (decision 44: the stored
+    // copy keeps them, as history), unless the removal took its owner too. A property restored on its own comes back
+    // as added (decision 43): to the latest revision, or a new one, never to copies written before its removal.
+    private static final String PROPERTIES = """
+            jsonb_set(r.properties, '{properties}', COALESCE((
+                    SELECT jsonb_agg(p.value ORDER BY p.ordinality)
+                    FROM jsonb_array_elements(r.properties -> 'properties') WITH ORDINALITY p
+                    WHERE NOT EXISTS (SELECT 1 FROM schema_element_status s
+                        WHERE s.element_id = (p.value ->> 'id')::uuid AND s.status = 'REMOVED' AND s.schema_revision > r.schema_revision
+                        AND NOT EXISTS (SELECT 1 FROM schema_element_status o
+                            WHERE o.element_id = COALESCE(r.item_type_id, r.trait_id, r.link_type_id) AND o.removal_id = s.removal_id))),
+                '[]'::jsonb))::text AS properties""";
+
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
@@ -31,10 +44,9 @@ public class StructuralRevisionStore {
     public Map<UUID, Latest> latest() {
         Map<UUID, Latest> latest = new HashMap<>();
         jdbcClient.sql("""
-                SELECT DISTINCT ON (COALESCE(item_type_id, trait_id, link_type_id)) COALESCE(item_type_id, trait_id, link_type_id) AS owner, revision,
-                       properties::text AS properties
-                FROM schema_structural_revision ORDER BY COALESCE(item_type_id, trait_id, link_type_id), revision DESC
-                """)
+                SELECT DISTINCT ON (COALESCE(item_type_id, trait_id, link_type_id)) COALESCE(item_type_id, trait_id, link_type_id) AS owner, revision, %s
+                FROM schema_structural_revision r ORDER BY COALESCE(item_type_id, trait_id, link_type_id), revision DESC
+                """.formatted(PROPERTIES))
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> latest.put(rs.getObject(OWNER, UUID.class),
                         new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class))));
         return latest;
@@ -42,9 +54,9 @@ public class StructuralRevisionStore {
 
     public Optional<Latest> latest(UUID ownerId) {
         return jdbcClient.sql("""
-                SELECT revision, properties::text AS properties FROM schema_structural_revision
+                SELECT revision, %s FROM schema_structural_revision r
                 WHERE COALESCE(item_type_id, trait_id, link_type_id) = :owner ORDER BY revision DESC LIMIT 1
-                """).param(OWNER, ownerId)
+                """.formatted(PROPERTIES)).param(OWNER, ownerId)
                 .query((rs, _) -> new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class)))
                 .optional();
     }
@@ -52,9 +64,9 @@ public class StructuralRevisionStore {
     /** An item type's or trait's revisions from `revision` on, oldest first. */
     public java.util.List<Latest> from(UUID ownerId, int revision) {
         return jdbcClient.sql("""
-                SELECT revision, properties::text AS properties FROM schema_structural_revision
+                SELECT revision, %s FROM schema_structural_revision r
                 WHERE COALESCE(item_type_id, trait_id, link_type_id) = :owner AND revision >= :revision ORDER BY revision
-                """).param(OWNER, ownerId).param("revision", revision)
+                """.formatted(PROPERTIES)).param(OWNER, ownerId).param("revision", revision)
                 .query((rs, _) -> new Latest(rs.getInt("revision"), objectMapper.readValue(rs.getString("properties"), StructuralDefinitions.class)))
                 .list();
     }
@@ -77,22 +89,6 @@ public class StructuralRevisionStore {
                 .param("properties", objectMapper.writeValueAsString(definitions)).update();
     }
 
-    /**
-     * Takes properties that no longer exist out of every revision's copy (docs/ntrloc-schema-evolution-plan.md step
-     * 3.3): a removed property is as if it never existed, so no item is judged by it.
-     */
-    public void dropRemovedProperties() {
-        jdbcClient.sql("""
-                UPDATE schema_structural_revision r
-                SET properties = jsonb_set(r.properties, '{properties}', COALESCE((
-                        SELECT jsonb_agg(p.value ORDER BY p.ordinality)
-                        FROM jsonb_array_elements(r.properties -> 'properties') WITH ORDINALITY p
-                        WHERE EXISTS (SELECT 1 FROM schema_property sp WHERE sp.id = (p.value ->> 'id')::uuid)), '[]'::jsonb))
-                WHERE EXISTS (
-                        SELECT 1 FROM jsonb_array_elements(r.properties -> 'properties') p
-                        WHERE NOT EXISTS (SELECT 1 FROM schema_property sp WHERE sp.id = (p.value ->> 'id')::uuid))
-                """).update();
-    }
 
     /** Updates a revision's copy in place: for changes that need no new revision. */
     public void update(UUID ownerId, int revision, long schemaRevision, StructuralDefinitions definitions) {

@@ -36,7 +36,7 @@ public record StructuralDefinitions(List<Property> properties) {
         }
     }
 
-    public enum Kind { MISSING, NOT_IN_REVISION, WRONG_SHAPE, WRONG_TYPE, NOT_IN_LIST, CLEARED, FROZEN }
+    public enum Kind { MISSING, NOT_IN_REVISION, WRONG_SHAPE, DUPLICATE, WRONG_TYPE, NOT_IN_LIST, CLEARED, FROZEN }
 
     public StructuralDefinitions {
         properties = List.copyOf(properties);
@@ -117,7 +117,7 @@ public record StructuralDefinitions(List<Property> properties) {
         }
         List<?> elements = single ? List.of(value) : (List<?>) value;
         if (p.cardinality() == PropertyCardinality.SET && new HashSet<>(elements).size() < elements.size()) {
-            return List.of(new Problem(p.id(), Kind.WRONG_SHAPE, name + " can't hold the same value twice"));
+            return List.of(new Problem(p.id(), Kind.DUPLICATE, name + " can't hold the same value twice"));
         }
         Set<String> allowed = p.allowedValues() == null ? null : Set.copyOf(p.allowedValues());
         List<Problem> problems = new ArrayList<>();

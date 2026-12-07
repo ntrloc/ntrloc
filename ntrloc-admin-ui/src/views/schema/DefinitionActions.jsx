@@ -76,7 +76,9 @@ function DeleteDialog({ noun, name, deletion, onCancel }) {
       }
     >
       {deletion.consequence && <p className="definition-delete-consequence">{deletion.consequence}</p>}
-      <p className="definition-delete-consequence">This can't be undone.</p>
+      <p className="definition-delete-consequence">
+        {deletion.restorable ? 'It can be restored from Removed.' : "This can't be undone."}
+      </p>
       {error && (
         <p className="property-edit-error" role="alert">
           {error}

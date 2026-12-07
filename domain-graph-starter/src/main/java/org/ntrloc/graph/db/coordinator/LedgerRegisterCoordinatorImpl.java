@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db.coordinator;
 
+import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.ledger.Conformance;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
@@ -29,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,6 +51,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final ConformanceRegister conformanceRegister;
     private final LinkRevisions linkRevisions;
     private final LinkConformanceRegister linkConformanceRegister;
+    private final InUse inUse;
     private final ItemCardinality itemCardinality;
 
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
@@ -61,7 +64,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions,
                                           ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
                                           LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
-                                          ItemCardinality itemCardinality) {
+                                          ItemCardinality itemCardinality, InUse inUse) {
         this.ledgerReader = ledgerReader;
         this.ledgerWriter = ledgerWriter;
         this.registerReader = registerReader;
@@ -77,6 +80,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.linkRevisions = linkRevisions;
         this.linkConformanceRegister = linkConformanceRegister;
         this.itemCardinality = itemCardinality;
+        this.inUse = inUse;
     }
 
     // Each create and property write carries its conclusion about the item's or link's revision
@@ -100,23 +104,28 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
 
     // A conclusion judged against an older schema revision than the one already in the conformance register (a
     // promotion ran meanwhile) is judged again, from the write's own conclusion, against the values as now committed.
+    // A write moving the item to another revision can change what's in use (InUse).
     private void postConformance(UUID itemId, UUID itemTypeId, Conformance concluded) {
-        Conformance posted = conformanceRegister.lock(itemId)
-                .filter(current -> current.judgedAt() > concluded.judgedAt())
+        Optional<Conformance> current = conformanceRegister.lock(itemId);
+        Conformance posted = current
+                .filter(c -> c.judgedAt() > concluded.judgedAt())
                 .map(_ -> new Conformance(itemRevisions.judge(itemId, concluded.revision(), Map.of()).revision(),
                         structuralRevisions.currentSchemaRevision()))
                 .orElse(concluded);
         conformanceRegister.put(itemId, itemTypeId, posted);
+        if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(itemTypeId);
     }
 
     // As postConformance, for a link.
     private void postLinkConformance(UUID linkId, UUID linkTypeId, Conformance concluded) {
-        Conformance posted = linkConformanceRegister.lock(linkId)
-                .filter(current -> current.judgedAt() > concluded.judgedAt())
+        Optional<Conformance> current = linkConformanceRegister.lock(linkId);
+        Conformance posted = current
+                .filter(c -> c.judgedAt() > concluded.judgedAt())
                 .map(_ -> new Conformance(linkRevisions.judge(linkId, concluded.revision(), Map.of()).revision(),
                         structuralRevisions.currentSchemaRevision()))
                 .orElse(concluded);
         linkConformanceRegister.put(linkId, linkTypeId, posted);
+        if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(linkTypeId);
     }
 
     // REQUIRES_NEW on prepare/commit/abort, not the default REQUIRED: each must durably commit (or
@@ -264,7 +273,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         for (LedgerEntry entry : entries) {
             if (entry instanceof LinkDeleteEntry e) {
                 registerWriter.deleteLink(e.linkId());
-                linkConformanceRegister.delete(e.linkId());
+                linkConformanceRegister.delete(e.linkId()).ifPresent(inUse::touched);
             }
         }
     }
@@ -273,7 +282,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         for (LedgerEntry entry : entries) {
             if (entry instanceof ItemDeleteEntry e) {
                 binaryAttachmentReconciler.reconcile(registerWriter.deleteItem(e.itemId()));
-                conformanceRegister.delete(e.itemId());
+                conformanceRegister.delete(e.itemId()).ifPresent(inUse::touched);
             }
         }
     }

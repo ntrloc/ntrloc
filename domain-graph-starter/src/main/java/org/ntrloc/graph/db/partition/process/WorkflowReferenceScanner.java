@@ -35,7 +35,7 @@ public class WorkflowReferenceScanner {
                        CASE WHEN s.entry_process_id = :key THEN 'entry' ELSE 'exit' END AS role
                 FROM schema_state s
                 JOIN schema_state_machine sm ON sm.id = s.state_machine_id
-                WHERE s.entry_process_id = :key OR s.exit_process_id = :key
+                WHERE (s.entry_process_id = :key OR s.exit_process_id = :key) AND s.removal_id IS NULL
                 """)
                 .param("key", processId)
                 .query((rs, _) -> "state \"" + rs.getString("state") + IN_STATE_MACHINE
@@ -46,7 +46,7 @@ public class WorkflowReferenceScanner {
                 FROM schema_state_transition t
                 JOIN schema_state fs ON fs.id = t.from_state_id
                 JOIN schema_state_machine sm ON sm.id = fs.state_machine_id
-                WHERE t.process_id = :key
+                WHERE t.process_id = :key AND t.removal_id IS NULL
                 """)
                 .param("key", processId)
                 .query((rs, _) -> "transition \"" + rs.getString("transition") + IN_STATE_MACHINE

@@ -28,6 +28,21 @@ function LatestMark({ revision, latest }) {
   return revision === latest ? <span className="item-type-revisions-latest"> (latest)</span> : null
 }
 
+// A structural revision no item or link is at any more (step 5.3): nothing only it defines is offered to consumers.
+function RetiredMark({ revision, inUse }) {
+  return inUse && !inUse.includes(revision) ? <span className="item-type-revisions-latest"> (retired)</span> : null
+}
+
+// Deprecated properties some item or link still holds a value for (step 5.3).
+function StillHeld({ names, unit }) {
+  if (!names?.length) return null
+  return (
+    <p className="item-type-revisions-hint">
+      Deprecated, still held by some {unit}: {names.join(', ')}.
+    </p>
+  )
+}
+
 // One perspective's link-count revisions (step 4.6): how many of this type's items are at each.
 function PerspectiveRevisions({ perspective }) {
   return (
@@ -74,6 +89,7 @@ function LinkTypeRevisions({ linkType }) {
           ? 'Every link is at the latest revision.'
           : `${links(linkType.linksBehind)} behind the latest. Each moves up once its values meet a later one.`}
       </p>
+      <StillHeld names={linkType.deprecatedHeld} unit="links" />
       <table>
         <thead>
           <tr>
@@ -87,6 +103,7 @@ function LinkTypeRevisions({ linkType }) {
               <td>
                 {r.revision}
                 <LatestMark revision={r.revision} latest={linkType.latest} />
+                <RetiredMark revision={r.revision} inUse={linkType.inUse} />
               </td>
               <td>{r.items.toLocaleString()}</td>
             </tr>
@@ -130,6 +147,7 @@ function ItemTypeRevisionsView({ itemTypeId }) {
           ? 'Every item is at the latest revision.'
           : `${items(revisions.itemsBehind)} behind the latest revision. Each moves up once its values meet a later one.`}
       </p>
+      <StillHeld names={revisions.deprecatedHeld} unit="items" />
       <table>
         <thead>
           <tr>
@@ -143,6 +161,7 @@ function ItemTypeRevisionsView({ itemTypeId }) {
               <td>
                 {r.revision}
                 <LatestMark revision={r.revision} latest={revisions.latest} />
+                <RetiredMark revision={r.revision} inUse={revisions.inUse} />
               </td>
               <td>{r.items.toLocaleString()}</td>
             </tr>

@@ -11,7 +11,9 @@ import org.ntrloc.graph.db.partition.schema.repository.SchemaRevisionStore;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Owner;
+import org.ntrloc.graph.db.partition.schema.event.SchemaCacheRebuilt;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,8 @@ public class StructuralRevisions {
     private final ChangeLog changeLog;
     private final SchemaRevisionStore schemaRevisions;
     private final ApplicationEventPublisher events;
+    private final Map<UUID, List<Latest>> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong cacheGeneration = new java.util.concurrent.atomic.AtomicLong();
 
     public StructuralRevisions(StructuralRevisionStore store, ControlledListService controlledLists, ChangeLog changeLog,
                                SchemaRevisionStore schemaRevisions, ApplicationEventPublisher events) {
@@ -91,9 +95,35 @@ public class StructuralRevisions {
         return store.latest(itemTypeId).map(latest -> latest.definitions().problems(values, names(latest))).orElse(List.of());
     }
 
-    /** The type's properties as they're named now, by id. */
-    public Map<UUID, String> currentPropertyNames(UUID itemTypeId) {
-        return store.latest(itemTypeId).map(StructuralRevisions::names).orElse(Map.of());
+    /**
+     * An item type's, trait's or link type's revisions from `revision` on, oldest first, as reads see them: cached until
+     * the schema cache is next rebuilt (revisions change only with the schema).
+     */
+    public List<Latest> from(UUID ownerId, int revision) {
+        return cached(ownerId).stream().filter(r -> r.revision() >= revision).toList();
+    }
+
+    private List<Latest> cached(UUID ownerId) {
+        List<Latest> all = cache.get(ownerId);
+        if (all != null) return all;
+        long generation = cacheGeneration.get();
+        all = store.from(ownerId, 1);
+        if (cacheGeneration.get() == generation) cache.putIfAbsent(ownerId, all);
+        return all;
+    }
+
+    // A load started before this doesn't keep its answer (cached checks the generation).
+    @EventListener(SchemaCacheRebuilt.class)
+    void forget() {
+        cacheGeneration.incrementAndGet();
+        cache.clear();
+    }
+
+    /** The type's properties as its latest revision defines them, by id. */
+    public Map<UUID, Property> latestProperties(UUID ownerId) {
+        Map<UUID, Property> properties = new HashMap<>();
+        store.latest(ownerId).ifPresent(latest -> latest.definitions().properties().forEach(p -> properties.put(p.id(), p)));
+        return properties;
     }
 
     private static Map<UUID, String> names(Latest latest) {
@@ -156,7 +186,6 @@ public class StructuralRevisions {
     /** Brings every item type's, trait's and link type's revisions up to the schema as it now is, as part of `schemaRevision`. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void keepUp(AdminSchemaView schema, long schemaRevision) {
-        store.dropRemovedProperties();
         Map<UUID, Latest> latest = store.latest();
         Map<UUID, List<String>> listValues = new HashMap<>();
         List<UUID> revisedTypes = new ArrayList<>();

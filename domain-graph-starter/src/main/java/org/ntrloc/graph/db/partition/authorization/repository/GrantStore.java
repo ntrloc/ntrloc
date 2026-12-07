@@ -266,7 +266,8 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private List<ItemTypeGrantRow> itemTypeGrants(Principal only) {
         return rows("""
                 SELECT a.principal_type, a.principal_id, r.item_type_id, r.kind
-                FROM authorization_role_assignment a JOIN authorization_role r ON r.id = a.role_id""", "a.", only)
+                FROM authorization_role_assignment a JOIN authorization_role r ON r.id = a.role_id
+                JOIN schema_item i ON i.id = r.item_type_id AND i.removal_id IS NULL""", "a.", only)
                 .query((rs, _) -> {
                     String type = rs.getString(COL_PRINCIPAL_TYPE);
                     UUID id = rs.getObject(COL_PRINCIPAL_ID, UUID.class);

@@ -56,6 +56,7 @@ public class SchemaStore {
     private static final String COL_ITEM_DEFINITION_ID = "item_definition_id";
     private static final String COL_FACETABLE = "facetable";
     private static final String PARAM_LINK_ID = "linkId";
+    private static final String PARAM_REMOVAL = "removal";
     private static final String PARAM_PARENT_ITEM_ID = "parentItemId";
     private static final String PARAM_PARENT_TRAIT_ID = "parentTraitId";
     private static final String PARAM_PARENT_LINK_ID = "parentLinkId";
@@ -74,7 +75,7 @@ public class SchemaStore {
     // --- Items ---
 
     public Set<ItemRow> getAllItems() {
-        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item")
+        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE removal_id IS NULL")
                 .query((rs, _) -> new ItemRow(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -88,7 +89,7 @@ public class SchemaStore {
     // Locks the row until the transaction ends, so nothing else can change it between a caller's
     // check and its own writes.
     public Optional<ItemRow> lockItem(UUID id) {
-        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE id = :id FOR UPDATE")
+        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
                 .query((rs, _) -> new ItemRow(
                         rs.getObject("id", UUID.class),
@@ -135,8 +136,12 @@ public class SchemaStore {
                 .update();
     }
 
-    public void deleteItem(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_item WHERE id = :id").param("id", id).update();
+    // Marks the item type removed (docs/ntrloc-schema-evolution-plan.md decisions 44, 48), with its properties, groups
+    // and state machines; its links are the caller's (linkIdsTouching). Its roles and pipeline go with it by reference.
+    public void removeItem(UUID id, UUID removal) {
+        mark("schema_item", id, removal);
+        markContents(COL_PARENT_ITEM_ID, id, removal);
+        markStateMachines("item_definition_id = :id", id, removal);
     }
 
     // register_item.item_type_id has no FK cascade (deliberately -- deleting an item type must
@@ -154,7 +159,7 @@ public class SchemaStore {
     // --- Traits ---
 
     public Set<TraitRow> getAllTraits() {
-        return Set.copyOf(jdbcClient.sql("SELECT id, name, description FROM schema_trait")
+        return Set.copyOf(jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE removal_id IS NULL")
                 .query((rs, _) -> new TraitRow(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -177,21 +182,23 @@ public class SchemaStore {
 
     // The trait's row, locked until the transaction ends -- see lockItem.
     public Optional<TraitRow> lockTrait(UUID id) {
-        return jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE id = :id FOR UPDATE")
+        return jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
                 .query((rs, _) -> new TraitRow(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString(PARAM_DESCRIPTION)))
                 .optional();
     }
 
-    public void deleteTrait(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_trait WHERE id = :id").param("id", id).update();
+    public void removeTrait(UUID id, UUID removal) {
+        mark("schema_trait", id, removal);
+        markContents(COL_PARENT_TRAIT_ID, id, removal);
     }
 
     // A trait is in use once an item type implements it -- items of that type carry its members.
     // Its links don't count: the trait's deletion takes them with it (see linkIdsTouching).
     public boolean isTraitInUse(UUID traitId) {
         return Boolean.TRUE.equals(jdbcClient.sql("""
-                SELECT EXISTS(SELECT 1 FROM schema_item_trait WHERE trait_id = :traitId)
+                SELECT EXISTS(SELECT 1 FROM schema_item_trait it JOIN schema_item i ON i.id = it.item_id
+                              WHERE it.trait_id = :traitId AND i.removal_id IS NULL)
                 """)
                 .param(PARAM_TRAIT_ID, traitId)
                 .query(Boolean.class).single());
@@ -202,13 +209,13 @@ public class SchemaStore {
                 .param(PARAM_ITEM_ID, itemId).param(PARAM_TRAIT_ID, traitId).update();
     }
 
-    public void removeTrait(UUID itemId, UUID traitId) {
+    public void unimplementTrait(UUID itemId, UUID traitId) {
         jdbcClient.sql("DELETE FROM schema_item_trait WHERE item_id = :itemId AND trait_id = :traitId")
                 .param(PARAM_ITEM_ID, itemId).param(PARAM_TRAIT_ID, traitId).update();
     }
 
     public Map<UUID, List<UUID>> getTraitIdsByItem() {
-        return jdbcClient.sql("SELECT item_id, trait_id FROM schema_item_trait")
+        return jdbcClient.sql("SELECT it.item_id, it.trait_id FROM schema_item_trait it JOIN schema_item i ON i.id = it.item_id AND i.removal_id IS NULL")
                 .query((rs, _) -> Map.entry(
                         rs.getObject("item_id", UUID.class),
                         rs.getObject("trait_id", UUID.class)))
@@ -271,21 +278,19 @@ public class SchemaStore {
                 .single();
     }
 
-    // register_binary_property and every category_grant_* row cascade on schema_property.id, so
-    // deleting the row here is all this needs.
-    public void deleteProperty(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_property WHERE id = :id").param("id", id).update();
+    public void removeProperty(UUID id, UUID removal) {
+        mark("schema_property", id, removal);
     }
 
     public Optional<AdminPropertyDefinitionView> findProperty(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_property WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_property WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query(this::mapProperty)
                 .optional();
     }
 
     public Optional<PropertyOwnerRef> findPropertyParent(UUID propertyId) {
-        return jdbcClient.sql("SELECT * FROM schema_property WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_property WHERE id = :id AND removal_id IS NULL")
                 .param("id", propertyId)
                 .query((rs, _) -> parentOf(rs))
                 .optional();
@@ -318,7 +323,7 @@ public class SchemaStore {
 
     // column is one of this class's own COL_PARENT_* constants, never caller-supplied.
     private Map<UUID, List<AdminPropertyDefinitionView>> propertiesGroupedBy(String column) {
-        return jdbcClient.sql("SELECT * FROM schema_property WHERE " + column + " IS NOT NULL")
+        return jdbcClient.sql("SELECT * FROM schema_property WHERE " + column + " IS NOT NULL AND removal_id IS NULL")
                 .query((rs, n) -> Map.entry(rs.getObject(column, UUID.class), mapProperty(rs, n)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
@@ -341,12 +346,12 @@ public class SchemaStore {
                 .single();
     }
 
-    public void deleteGroup(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_property_group WHERE id = :id").param("id", id).update();
+    public void removeGroup(UUID id, UUID removal) {
+        mark("schema_property_group", id, removal);
     }
 
     public Optional<GroupRow> findGroup(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_property_group WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_property_group WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapGroup(rs))
                 .optional();
@@ -379,7 +384,7 @@ public class SchemaStore {
 
     // column is one of this class's own COL_PARENT_* constants, never caller-supplied.
     private Map<UUID, List<GroupRow>> groupsGroupedBy(String column) {
-        return jdbcClient.sql("SELECT * FROM schema_property_group WHERE " + column + " IS NOT NULL")
+        return jdbcClient.sql("SELECT * FROM schema_property_group WHERE " + column + " IS NOT NULL AND removal_id IS NULL")
                 .query((rs, _) -> Map.entry(rs.getObject(column, UUID.class), mapGroup(rs)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
@@ -388,7 +393,7 @@ public class SchemaStore {
     // child group -> parent group, for the containment-cycle guard (only group->group edges can form
     // a cycle -- a property is always a leaf).
     public Map<UUID, UUID> getParentGroupIdByGroup() {
-        return jdbcClient.sql("SELECT id, parent_group_id FROM schema_property_group WHERE parent_group_id IS NOT NULL")
+        return jdbcClient.sql("SELECT id, parent_group_id FROM schema_property_group WHERE parent_group_id IS NOT NULL AND removal_id IS NULL")
                 .query((rs, _) -> Map.entry(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_PARENT_GROUP_ID, UUID.class)))
@@ -399,9 +404,9 @@ public class SchemaStore {
     public boolean isGroupEmpty(UUID groupId) {
         return !Boolean.TRUE.equals(jdbcClient.sql("""
                 SELECT EXISTS(
-                    SELECT 1 FROM schema_property WHERE parent_group_id = :groupId
+                    SELECT 1 FROM schema_property WHERE parent_group_id = :groupId AND removal_id IS NULL
                     UNION ALL
-                    SELECT 1 FROM schema_property_group WHERE parent_group_id = :groupId
+                    SELECT 1 FROM schema_property_group WHERE parent_group_id = :groupId AND removal_id IS NULL
                 )
                 """)
                 .param("groupId", groupId)
@@ -414,8 +419,8 @@ public class SchemaStore {
     public Set<String> findChildNames(PropertyOwnerRef parent) {
         String column = parentColumn(parent.kind());
         return Set.copyOf(jdbcClient.sql(
-                        "SELECT name FROM schema_property WHERE " + column + " = :parentId "
-                                + "UNION ALL SELECT name FROM schema_property_group WHERE " + column + " = :parentId")
+                        "SELECT name FROM schema_property WHERE " + column + " = :parentId AND removal_id IS NULL "
+                                + "UNION ALL SELECT name FROM schema_property_group WHERE " + column + " = :parentId AND removal_id IS NULL")
                 .param("parentId", parent.ownerId())
                 .query(String.class)
                 .list());
@@ -424,7 +429,7 @@ public class SchemaStore {
     // --- Links ---
 
     public Set<UUID> getAllLinkIds() {
-        return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_link")
+        return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_link WHERE removal_id IS NULL")
                 .query((rs, _) -> rs.getObject("id", UUID.class))
                 .list());
     }
@@ -434,16 +439,20 @@ public class SchemaStore {
     }
 
     // Every link with an end at this item type or trait. schema_entity_link_perspective.entity_id has
-    // no FK (it's polymorphic across schema_item/schema_trait), so deleting the entity alone would
+    // no FK (it's polymorphic across schema_item/schema_trait), so removing the entity alone would
     // leave these links dangling.
     public List<UUID> linkIdsTouching(UUID entityId) {
-        return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_entity_link_perspective WHERE entity_id = :entityId")
+        return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_entity_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
                 .param("entityId", entityId)
                 .query(UUID.class).list();
     }
 
-    public void deleteLink(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_link WHERE id = :id").param("id", id).update();
+    // The link type with its perspectives and link properties. Its links stay in the register, out of sight.
+    public void removeLink(UUID id, UUID removal) {
+        mark("schema_link", id, removal);
+        jdbcClient.sql("UPDATE schema_entity_link_perspective SET removal_id = :removal WHERE link_definition_id = :id AND removal_id IS NULL")
+                .param("id", id).param(PARAM_REMOVAL, removal).update();
+        markContents(COL_PARENT_LINK_ID, id, removal);
     }
 
     // --- Perspectives ---
@@ -463,7 +472,7 @@ public class SchemaStore {
     }
 
     public PerspectiveRow findPerspectiveById(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query(this::mapPerspective)
                 .single();
@@ -484,14 +493,14 @@ public class SchemaStore {
     }
 
     public Map<UUID, List<PerspectiveRow>> getPerspectivesByEntity() {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective ORDER BY entity_id, name")
+        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
                 .query((rs, n) -> Map.entry(rs.getObject("entity_id", UUID.class), mapPerspective(rs, n)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
     public List<PerspectiveRow> findInversePerspectives(UUID linkId, UUID perspectiveId) {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId")
+        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId AND removal_id IS NULL")
                 .param(PARAM_LINK_ID, linkId).param("perspectiveId", perspectiveId)
                 .query(this::mapPerspective)
                 .list();
@@ -521,12 +530,12 @@ public class SchemaStore {
                 .update();
     }
 
-    public void deleteStateMachine(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_state_machine WHERE id = :id").param("id", id).update();
+    public void removeStateMachine(UUID id, UUID removal) {
+        markStateMachines("id = :id", id, removal);
     }
 
     public Map<UUID, List<StateMachineRow>> getStateMachinesByItem() {
-        return jdbcClient.sql("SELECT * FROM schema_state_machine ORDER BY item_definition_id, name")
+        return jdbcClient.sql("SELECT * FROM schema_state_machine WHERE removal_id IS NULL ORDER BY item_definition_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject(COL_ITEM_DEFINITION_ID, UUID.class), mapStateMachine(rs)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
@@ -569,18 +578,21 @@ public class SchemaStore {
                 .update();
     }
 
-    public void deleteState(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_state WHERE id = :id").param("id", id).update();
+    // The state with every transition into or out of it.
+    public void removeState(UUID id, UUID removal) {
+        mark("schema_state", id, removal);
+        jdbcClient.sql("UPDATE schema_state_transition SET removal_id = :removal WHERE (from_state_id = :id OR to_state_id = :id) AND removal_id IS NULL")
+                .param("id", id).param(PARAM_REMOVAL, removal).update();
     }
 
     public Optional<StateRow> findState(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_state WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_state WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapState(rs)).optional();
     }
 
     public Map<UUID, List<StateRow>> getStatesByStateMachine() {
-        return jdbcClient.sql("SELECT * FROM schema_state ORDER BY state_machine_id, name")
+        return jdbcClient.sql("SELECT * FROM schema_state WHERE removal_id IS NULL ORDER BY state_machine_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject("state_machine_id", UUID.class), mapState(rs)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
@@ -616,21 +628,59 @@ public class SchemaStore {
                 .update();
     }
 
-    public void deleteTransition(UUID id) {
-        jdbcClient.sql("DELETE FROM schema_state_transition WHERE id = :id").param("id", id).update();
+    public void removeTransition(UUID id, UUID removal) {
+        mark("schema_state_transition", id, removal);
     }
 
     public Optional<TransitionRow> findTransition(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_state_transition WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM schema_state_transition WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query((rs, _) -> mapTransition(rs)).optional();
     }
 
     public Map<UUID, List<TransitionRow>> getTransitionsByFromState() {
-        return jdbcClient.sql("SELECT * FROM schema_state_transition ORDER BY from_state_id, name")
+        return jdbcClient.sql("SELECT * FROM schema_state_transition WHERE removal_id IS NULL ORDER BY from_state_id, name")
                 .query((rs, _) -> Map.entry(rs.getObject("from_state_id", UUID.class), mapTransition(rs)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+    }
+
+    // --- Removal marks (docs/ntrloc-schema-evolution-plan.md decisions 44, 48): nothing here is deleted ---
+
+    // table is one of this class's own table names, never caller-supplied.
+    private void mark(String table, UUID id, UUID removal) {
+        jdbcClient.sql("UPDATE " + table + " SET removal_id = :removal WHERE id = :id AND removal_id IS NULL")
+                .param("id", id).param(PARAM_REMOVAL, removal).update();
+    }
+
+    // Every property and group under the owner, at any depth. column is one of this class's COL_PARENT_* constants.
+    private void markContents(String column, UUID ownerId, UUID removal) {
+        jdbcClient.sql("""
+                WITH RECURSIVE g(id) AS (
+                    SELECT id FROM schema_property_group WHERE %s = :owner AND removal_id IS NULL
+                    UNION ALL
+                    SELECT c.id FROM schema_property_group c JOIN g ON c.parent_group_id = g.id WHERE c.removal_id IS NULL
+                ), p AS (
+                    UPDATE schema_property SET removal_id = :removal
+                    WHERE removal_id IS NULL AND (%s = :owner OR parent_group_id IN (SELECT id FROM g)) RETURNING id
+                )
+                UPDATE schema_property_group SET removal_id = :removal WHERE id IN (SELECT id FROM g)
+                """.formatted(column, column))
+                .param("owner", ownerId).param(PARAM_REMOVAL, removal).update();
+    }
+
+    // The machines `which` selects, with their states and transitions. which is one of this class's own conditions.
+    private void markStateMachines(String which, UUID id, UUID removal) {
+        jdbcClient.sql("""
+                WITH m AS (
+                    UPDATE schema_state_machine SET removal_id = :removal WHERE %s AND removal_id IS NULL RETURNING id
+                ), s AS (
+                    UPDATE schema_state SET removal_id = :removal WHERE state_machine_id IN (SELECT id FROM m) AND removal_id IS NULL RETURNING id
+                )
+                UPDATE schema_state_transition SET removal_id = :removal
+                WHERE removal_id IS NULL AND (from_state_id IN (SELECT id FROM s) OR to_state_id IN (SELECT id FROM s))
+                """.formatted(which))
+                .param("id", id).param(PARAM_REMOVAL, removal).update();
     }
 
     // --- Row mappers ---

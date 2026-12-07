@@ -39,16 +39,16 @@ public class EntityReadService {
     private final SchemaService schemaService;
     private final AccessService accessService;
     private final ProjectedUserInfoEnricher userInfoEnricher;
-    private final ItemConformanceReader conformance;
+    private final ItemEditReader edit;
 
     public EntityReadService(RegisterStoreReader registerStore, ProjectionEngine projectionEngine, SchemaService schemaService,
-                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemConformanceReader conformance) {
+                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit) {
         this.registerStore = registerStore;
         this.projectionEngine = projectionEngine;
         this.schemaService = schemaService;
         this.accessService = accessService;
         this.userInfoEnricher = userInfoEnricher;
-        this.conformance = conformance;
+        this.edit = edit;
     }
 
     // Polymorphic by default: itemTypeName resolves to itself plus every descendant (see
@@ -86,11 +86,11 @@ public class EntityReadService {
         if (!grants.mayReadItem(categoryIds)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + spec.itemTypeName());
         }
-        // Where the item and its links stand against their revisions: single-item projections only (decision 11).
+        // Where the item and its links stand against their revisions, and what may be edited on them: single-item
+        // projections only (decisions 11, 40), always; their permissions are rendered for that and replaced by it.
         return userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
-                new RenderOptions(spec.links(), grants, Boolean.TRUE.equals(spec.includePermissions()),
-                        Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories, true)))
-                .map(item -> conformance.annotate(item, grants, categoryIds));
+                new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories, true)))
+                .map(item -> edit.annotate(item, grants, categoryIds));
     }
 
     private static <T> Supplier<T> memoized(Supplier<T> supplier) {

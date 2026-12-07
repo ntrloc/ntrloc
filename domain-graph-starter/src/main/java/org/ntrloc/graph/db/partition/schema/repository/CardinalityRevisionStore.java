@@ -64,6 +64,17 @@ public class CardinalityRevisionStore {
                 .list();
     }
 
+    /** Each perspective's revisions, oldest first, by perspective id: one read for many. */
+    public java.util.Map<UUID, List<Revision>> all(java.util.Collection<UUID> perspectiveIds) {
+        java.util.Map<UUID, List<Revision>> all = new java.util.HashMap<>();
+        if (perspectiveIds.isEmpty()) return all;
+        jdbcClient.sql("SELECT * FROM schema_cardinality_revision WHERE perspective_id IN (:perspectives) ORDER BY perspective_id, revision")
+                .param("perspectives", perspectiveIds)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> all.computeIfAbsent(rs.getObject("perspective_id", UUID.class),
+                        _ -> new java.util.ArrayList<>()).add(revision(rs)));
+        return all;
+    }
+
     public Optional<Revision> latest(UUID perspectiveId) {
         List<Revision> all = from(perspectiveId, 1);
         return all.isEmpty() ? Optional.empty() : Optional.of(all.getLast());

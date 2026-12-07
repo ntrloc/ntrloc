@@ -35,6 +35,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -67,6 +68,9 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private String typeName;
     private UUID typeId;
     private UUID region;
@@ -82,7 +86,7 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
         region = type().properties().stream().filter(p -> p.name().equals("region")).findFirst().orElseThrow().id();
     }
 
-    // Revision 1 required "region"; it's gone from that copy as well as from the latest.
+    // Revision 1 required "region"; it judges no item in that copy or the latest, though the stored copy keeps it (decision 44).
     @Test
     void aRemovedProperty_leavesEveryRevisionOfItsType() {
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, typeId, "isbn", "d", PropertyType.STRING,
@@ -92,6 +96,18 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(revisionStore.from(typeId, 1)).hasSize(2).allSatisfy(revision ->
                 assertThat(revision.definitions().properties()).extracting(StructuralDefinitions.Property::name).doesNotContain("region"));
+        assertThat(jdbc.sql("SELECT properties::text FROM schema_structural_revision WHERE item_type_id = :type AND revision = 1")
+                .param("type", typeId).query(String.class).single()).contains(region.toString());
+    }
+
+    // Decision 30: a removed property can't be read by a pipeline saved afterwards.
+    @Test
+    void aRemovedProperty_cantBeReadByAPipeline() {
+        UUID category = accessService.createCategory("Removal " + UUID.randomUUID(), null, "ITEM_TYPE", typeId).id();
+        remove();
+
+        assertThatThrownBy(() -> pipelineService.save(typeId, regionIs("EU", category), new PipelineLayout(Map.of(), Map.of()), admin()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("The pipeline reads a property that doesn't exist");
     }
 
     @Test

@@ -42,7 +42,7 @@ class StateMutationApplier {
                 store.createPseudoState(machine.id(), SchemaStore.STATE_KIND_END);
             }
             case UpdateStateMachineMutation m -> store.updateStateMachine(m.id(), m.name(), m.description());
-            case DeleteStateMachineMutation m -> store.deleteStateMachine(m.id());
+            case DeleteStateMachineMutation m -> store.removeStateMachine(m.id(), UUID.randomUUID());
             case SetStateMachineLayoutMutation m ->
                     store.setStateMachineLayout(m.stateMachineId(), withRefIdsResolved(m.layout(), refIdToEntityId));
             case CreateStateMutation m -> {
@@ -58,7 +58,7 @@ class StateMutationApplier {
             }
             case DeleteStateMutation m -> {
                 SchemaMutationValidation.requireDeletableState(store, m.id());
-                store.deleteState(m.id());
+                store.removeState(m.id(), UUID.randomUUID());
             }
             case CreateTransitionMutation m -> {
                 String guard = store.serializeGuardCondition(m.guardCondition());
@@ -74,7 +74,7 @@ class StateMutationApplier {
                 SchemaMutationValidation.requireGuardAllowedOnTransition(store, m.id(), guard);
                 store.updateTransition(m.id(), m.name(), m.description(), m.processId(), guard);
             }
-            case DeleteTransitionMutation m -> store.deleteTransition(m.id());
+            case DeleteTransitionMutation m -> store.removeTransition(m.id(), UUID.randomUUID());
             default -> {
                 return false;
             }

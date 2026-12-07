@@ -92,6 +92,7 @@ public class ChangesetPipelineService {
         if (pipelines(scope.changesetId()).find(itemTypeId).isEmpty()) return Optional.empty();
         PipelineService.requireOutputsLead(pipeline);
         PipelineService.requireKnownCategories(pipeline, categories(scope.changesetId()).ids());
+        pipelineService.requireKnownProperties(pipeline);
         String newVersion = changesets.holdForChange(scope, PipelineService.key(itemTypeId), version);
         long base = override(scope.changesetId(), itemTypeId).map(PipelineOverride::basePosition).orElseGet(changeLog::latestPosition);
         store.putPipeline(scope.changesetId(), new PipelineOverride(itemTypeId, pipeline, layout, base));

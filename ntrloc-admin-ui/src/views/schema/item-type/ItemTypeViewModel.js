@@ -161,6 +161,7 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
       ? null
       : {
           consequence: linksDeletedWith(structure.view.links),
+          restorable: true,
           confirm: async () => {
             await deleteDefinition({ type: 'DELETE_ITEM', id: itemType.id })
             navigation.closeItemType()

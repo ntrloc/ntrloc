@@ -46,28 +46,39 @@ import java.util.UUID;
 // are @JsonIgnore -- an implementation seam for that enrichment step, never part of the actual
 // wire response. updatedBy is additionally null whenever updatedByUserId itself is null.
 //
-// conformance: only on a single-item projection's top-level item (decision 11 of docs/ntrloc-schema-evolution-plan.md;
-// collections say nothing of revisions), and absent from the JSON otherwise.
+// conformance and edit: only on a single-item projection's top-level item (docs/ntrloc-schema-evolution-plan.md decisions
+// 11, 40; collections say nothing of revisions), and absent from the JSON otherwise. A single-item read says what may be
+// edited in edit, so it carries no permissions.
 public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links, @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel, @Nullable List<String> categories,
                              OffsetDateTime createdDate, @JsonIgnore UUID createdByUserId, @Nullable UserInfo createdBy,
                              @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ItemEdit edit) {
 
     public ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links,
                          @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel,
                          @Nullable List<String> categories, OffsetDateTime createdDate, UUID createdByUserId, @Nullable UserInfo createdBy,
                          @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
         this(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate, createdByUserId, createdBy,
-                updatedDate, updatedByUserId, updatedBy, null);
+                updatedDate, updatedByUserId, updatedBy, null, null);
     }
 
     public ProjectedItem withLinks(Map<String, List<ProjectedLink>> newLinks) {
         return new ProjectedItem(itemId, itemType, properties, newLinks, states, permissions, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit);
     }
 
-    public ProjectedItem withConformance(ProjectedConformance newConformance) {
-        return new ProjectedItem(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, newConformance);
+    /** As a single-item read returns it: with its links as given, where it stands, and what may be edited; no permissions. */
+    public ProjectedItem forEditing(Map<String, List<ProjectedLink>> newLinks, @Nullable ProjectedConformance newConformance, ItemEdit newEdit) {
+        return new ProjectedItem(itemId, itemType, properties, newLinks, states, null, displayLabel, categories, createdDate,
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, newConformance, newEdit);
+    }
+
+    /** Without permissions, here or on its links' items (a linked item in a single-item read). */
+    public ProjectedItem withoutPermissions() {
+        Map<String, List<ProjectedLink>> stripped = new java.util.LinkedHashMap<>();
+        links.forEach((name, list) -> stripped.put(name, list.stream().map(ProjectedLink::withoutPermissions).toList()));
+        return new ProjectedItem(itemId, itemType, properties, stripped, states, null, displayLabel, categories, createdDate,
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit);
     }
 }

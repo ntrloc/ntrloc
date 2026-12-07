@@ -85,7 +85,9 @@ public class LinkConformanceRegister {
         return counts;
     }
 
-    public void delete(UUID linkId) {
-        jdbcClient.sql("DELETE FROM register_link_conformance WHERE link_id = :linkId").param(LINK_ID, linkId).update();
+    /** Returns the link's type, if it had a row. */
+    public Optional<UUID> delete(UUID linkId) {
+        return jdbcClient.sql("DELETE FROM register_link_conformance WHERE link_id = :linkId RETURNING link_type_id").param(LINK_ID, linkId)
+                .query(UUID.class).optional();
     }
 }

@@ -23,7 +23,6 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.LinkCreateMutation;
 import org.ntrloc.graph.mutation.LinkDeleteMutation;
-import org.ntrloc.graph.mutation.LinkEndpointReference;
 import org.ntrloc.graph.mutation.LinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
@@ -256,8 +255,7 @@ class GoingForwardCardinalityIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static LinkCreateMutation linkOf(UUID aProduct, UUID aContributor, Map<String, Object> properties) {
-        return new LinkCreateMutation(new LinkEndpointReference("contributors", new ExistingItemReference(aProduct)),
-                new LinkEndpointReference("products", new ExistingItemReference(aContributor)), properties);
+        return new LinkCreateMutation(new ExistingItemReference(aProduct), "contributors", new ExistingItemReference(aContributor), properties);
     }
 
     private void unlink(UUID link) {

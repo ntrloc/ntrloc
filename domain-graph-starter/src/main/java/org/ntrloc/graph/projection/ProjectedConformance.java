@@ -1,28 +1,42 @@
 package org.ntrloc.graph.projection;
 
+import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Kind;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.lang.Nullable;
 
 import java.util.List;
 
 /**
- * Where a single projected item (or one of its links) stands against its type's structural revisions
- * (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6, decision 11): its revision, the latest, and what keeps it from
- * the latest. Gaps name only properties the reader may read; empty when it's at the latest, or already meets it and
- * will move up shortly. For an item, `perspectives`: each perspective the reader may see on which its link count is
- * behind the latest cardinality revision (decision 23), with what the latest asks; no counts, since the reader may not
- * see every link.
+ * Where a single projected item (or one of its links) stands against its type's revisions (docs/ntrloc-schema-evolution-plan.md
+ * steps 2.5, 4.6, 5.7, decision 11): its structural revision and the latest; for an item, each perspective the reader may
+ * see on which its link count is behind (decision 23). What it lacks for each newer revision is in the read's edit
+ * (ItemEdit.toMeet), as requirements: the gap and limit shapes here.
  */
-public record ProjectedConformance(int revision, int latest, List<Gap> gaps,
+public record ProjectedConformance(int revision, int latest,
                                    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PerspectiveStanding> perspectives) {
 
-    public record Gap(String property, String message) {}
+    /**
+     * What one property lacks for a revision: `kind` (MISSING, WRONG_SHAPE, DUPLICATE, WRONG_TYPE, NOT_IN_LIST), the
+     * property as that revision defines it, and for a list, which element (`index`).
+     */
+    public record Gap(String property, Kind kind, Requirement requires,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer index) {}
 
-    /** message: null when the item already meets the latest and will move up shortly. */
-    public record PerspectiveStanding(String perspective, int revision, int latest, @Nullable String message) {}
+    public record Requirement(PropertyType type, PropertyCardinality cardinality, PropertyUsage usage) {}
 
-    public ProjectedConformance(int revision, int latest, List<Gap> gaps) {
-        this(revision, latest, gaps, List.of());
+    public record PerspectiveStanding(String perspective, int revision, int latest) {}
+
+    /** max: null for any number. */
+    public record Limits(int min, @Nullable Integer max) {}
+
+    public enum Limit { MIN, MAX }
+
+    public ProjectedConformance(int revision, int latest) {
+        this(revision, latest, List.of());
     }
 
     public boolean behind() {

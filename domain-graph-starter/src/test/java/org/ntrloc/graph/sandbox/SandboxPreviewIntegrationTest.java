@@ -170,15 +170,15 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> schemaItemType(String base, String name) {
-        Map<String, Object> schema = webTestClient.get().uri(base + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+    private List<Map<String, Object>> createSchemaItemTypes(String base) {
+        Map<String, Object> schema = webTestClient.get().uri(base + "/schema/create").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
-        return ((List<Map<String, Object>>) schema.get("items")).stream().filter(i -> name.equals(i.get("name"))).findFirst().orElseThrow();
+        return (List<Map<String, Object>>) schema.get("items");
     }
 
     @SuppressWarnings("unchecked")
     private List<String> schemaItemTypes(String base) {
-        Map<String, Object> schema = webTestClient.get().uri(base + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+        Map<String, Object> schema = webTestClient.get().uri(base + "/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
         return ((List<Map<String, Object>>) schema.get("items")).stream().map(i -> (String) i.get("name")).toList();
     }
@@ -240,12 +240,11 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     void aCreatorRoleMadeInTheChangeset_letsTheUserCreate_withItsPrefill_inTheSandboxOnly() {
         roleInChangeset(Map.of("kind", "CREATOR", "properties", List.of(Map.of("propertyId", fixture.namePropertyId(), "prefill", "Gadget"))));
 
-        Map<String, Object> product = schemaItemType(sandbox(), PRODUCT);
-        assertThat(product).containsEntry("creatable", true);
+        Map<String, Object> product = createSchemaItemTypes(sandbox()).stream().filter(i -> PRODUCT.equals(i.get("name"))).findFirst().orElseThrow();
         Map<String, Object> name = ((List<Map<String, Object>>) product.get("properties")).stream()
                 .filter(p -> "name".equals(p.get("name"))).findFirst().orElseThrow();
-        assertThat((Map<String, Object>) name.get("create")).containsEntry("prefill", "Gadget");
-        assertThat(schemaItemTypes(live())).doesNotContain(PRODUCT);
+        assertThat(name).containsEntry("prefill", "Gadget");
+        assertThat(createSchemaItemTypes(live())).noneMatch(i -> PRODUCT.equals(i.get("name")));
     }
 
     // An admin acting for the user (On-Behalf-Of, step 5.4) sees the sandbox as the changeset gives it to them.
@@ -261,7 +260,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
                 .contains(markedItem.toString()).doesNotContain(unmarkedItem.toString());
         actingFor(webTestClient.post().uri(sandbox() + "/projection/item")).bodyValue(Map.of("itemTypeName", PRODUCT, "itemId", unmarkedItem))
                 .exchange().expectStatus().isNotFound();
-        Map<String, Object> schema = actingFor(webTestClient.get().uri(sandbox() + "/schema")).exchange().expectStatus().isOk()
+        Map<String, Object> schema = actingFor(webTestClient.get().uri(sandbox() + "/schema/projection")).exchange().expectStatus().isOk()
                 .expectBody(Map.class).returnResult().getResponseBody();
         assertThat(((List<Map<String, Object>>) schema.get("items")).stream().map(i -> i.get("name"))).contains(PRODUCT);
 
@@ -274,7 +273,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     void aParticipantWhoIsntAnAdmin_cantActForSomeoneElse() {
         var other = userStore.createUser("Other", "changeset-preview-" + UUID.randomUUID() + "@example.com", false);
 
-        webTestClient.get().uri(sandbox() + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
+        webTestClient.get().uri(sandbox() + "/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
                 .header("On-Behalf-Of", other.id().toString()).exchange().expectStatus().isForbidden();
         webTestClient.post().uri(sandbox() + "/projection/collection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(user.email()))
                 .header("On-Behalf-Of", other.id().toString()).bodyValue(Map.of("itemTypeName", PRODUCT, "limit", 500)).exchange()
@@ -292,7 +291,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         changesetTheUserReadingMarkedProducts();
         var outsider = userStore.createUser("Outsider", "changeset-preview-" + UUID.randomUUID() + "@example.com", false);
 
-        webTestClient.get().uri(sandbox() + "/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(outsider.email()))
+        webTestClient.get().uri(sandbox() + "/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(outsider.email()))
                 .exchange().expectStatus().isNotFound();
         webTestClient.post().uri(sandbox() + "/projection/item").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(outsider.email()))
                 .bodyValue(Map.of("itemTypeName", PRODUCT, "itemId", markedItem)).exchange().expectStatus().isNotFound();

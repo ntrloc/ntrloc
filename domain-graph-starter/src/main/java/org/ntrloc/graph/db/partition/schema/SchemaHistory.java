@@ -3,6 +3,8 @@ package org.ntrloc.graph.db.partition.schema;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaElements;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaElements.Element;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaElementStatusStore;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaElementStatusStore.Status;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaRevisionStore;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,21 +18,27 @@ import java.util.UUID;
 
 /**
  * The schema's history in the live changelog (docs/ntrloc-schema-evolution-plan.md steps 1.1, 1.2): for a batch of
- * schema changes, one new schema revision, and one entry per element it created, changed or deleted (`<kind>.created`, `.updated`, `.deleted`), with the
- * element before and after. Worked out by comparing the schema's stored elements before and after the batch, so a
+ * schema changes, one new schema revision, and one entry per element it created, changed, removed or restored
+ * (`<kind>.created`, `.updated`, `.removed`, `.restored`; `.deleted` only for a trait implementation), with the element
+ * before and after. A removal or restore also appends the element's status entry (decision 47). Worked out by comparing the schema's stored elements before and after the batch, so a
  * cascade (an item type's properties going with it) is recorded as what it really removed.
  */
 @Component
 public class SchemaHistory {
 
+    private static final String REMOVED = "removed";
+    private static final String RESTORED = "restored";
+
     private final SchemaElements elements;
     private final SchemaRevisionStore revisions;
     private final ChangeLog changeLog;
+    private final SchemaElementStatusStore statuses;
 
-    public SchemaHistory(SchemaElements elements, SchemaRevisionStore revisions, ChangeLog changeLog) {
+    public SchemaHistory(SchemaElements elements, SchemaRevisionStore revisions, ChangeLog changeLog, SchemaElementStatusStore statuses) {
         this.elements = elements;
         this.revisions = revisions;
         this.changeLog = changeLog;
+        this.statuses = statuses;
     }
 
     /**
@@ -61,8 +69,11 @@ public class SchemaHistory {
             Element either = is != null ? is : was;
             Set<UUID> refs = new LinkedHashSet<>(either.refs());
             if (was != null) refs.addAll(was.refs());
-            changeLog.appendSchemaChange(revision, either.kind() + "." + change(was, is), key, refs, was == null ? null : was.fields(),
+            String change = change(was, is);
+            changeLog.appendSchemaChange(revision, either.kind() + "." + change, key, refs, was == null ? null : was.fields(),
                     is == null ? null : is.fields());
+            if (change.equals(REMOVED)) statuses.append(is.kind(), id(is), Status.REMOVED, removal(is), revision);
+            if (change.equals(RESTORED)) statuses.append(is.kind(), id(is), Status.RESTORED, removal(was), revision);
         }
         return revision;
     }
@@ -73,6 +84,18 @@ public class SchemaHistory {
 
     private static String change(Element was, Element is) {
         if (was == null) return "created";
-        return is == null ? "deleted" : "updated";
+        if (is == null) return "deleted";
+        if (removal(was) == null && removal(is) != null) return REMOVED;
+        if (removal(was) != null && removal(is) == null) return RESTORED;
+        return "updated";
+    }
+
+    private static UUID removal(Element element) {
+        Object removal = element.fields().get("removal_id");
+        return removal == null ? null : UUID.fromString(removal.toString());
+    }
+
+    private static UUID id(Element element) {
+        return UUID.fromString(element.fields().get("id").toString());
     }
 }

@@ -133,7 +133,8 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
 
     @Override
     public List<PipelineRow> getAllPipelines() {
-        return jdbcClient.sql(SELECT_ROW + " ORDER BY item_type_id")
+        // A removed item type's pipeline is dormant with it (docs/ntrloc-schema-evolution-plan.md decision 48).
+        return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id IN (SELECT id FROM schema_item WHERE removal_id IS NULL) ORDER BY item_type_id")
                 .query((rs, _) -> new PipelineRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject(COL_ITEM_TYPE_ID, UUID.class),
@@ -158,7 +159,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     // own comment), so "the pipeline for this item type" is a direct lookup, not a filtered list.
     @Override
     public Optional<PipelineRow> findByItemTypeId(UUID itemTypeId) {
-        return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id = :itemTypeId")
+        return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id = :itemTypeId AND item_type_id IN (SELECT id FROM schema_item WHERE removal_id IS NULL)")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
                 .query((rs, _) -> new PipelineRow(
                         rs.getObject("id", UUID.class),

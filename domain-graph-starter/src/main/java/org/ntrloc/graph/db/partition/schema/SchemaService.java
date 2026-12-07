@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.ntrloc.graph.db.partition.schema.event.SchemaCacheRebuilt;
 import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
@@ -64,6 +65,7 @@ public class SchemaService {
     private final LinkMutationApplier linkMutationApplier;
     private final StateMutationApplier stateMutationApplier;
     private final ControlledListMutationApplier controlledListMutationApplier;
+    private final RestoreMutationApplier restoreMutationApplier;
     private final AccessService accessService;
     private final ClusterService clusterService;
     private final ITopic<String> schemaChangedTopic;
@@ -88,6 +90,7 @@ public class SchemaService {
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
+                          RestoreMutationApplier restoreMutationApplier,
                           AccessService accessService, ClusterService clusterService,
                           ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate,
                           ApplicationEventPublisher events, SchemaHistory history, StructuralRevisions structuralRevisions,
@@ -100,6 +103,7 @@ public class SchemaService {
         this.linkMutationApplier = linkMutationApplier;
         this.stateMutationApplier = stateMutationApplier;
         this.controlledListMutationApplier = controlledListMutationApplier;
+        this.restoreMutationApplier = restoreMutationApplier;
         this.accessService = accessService;
         this.clusterService = clusterService;
         this.clusterEventBroadcaster = clusterEventBroadcaster;
@@ -127,6 +131,7 @@ public class SchemaService {
 
     private void rebuildCache() {
         cachedAdminSchema.set(adminViewBuilder.buildAdminSchema());
+        events.publishEvent(new SchemaCacheRebuilt());
     }
 
     // Returns one ControlledListMutationResult per controlled list the batch created: the caller's
@@ -185,6 +190,7 @@ public class SchemaService {
         if (linkMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (stateMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (controlledListMutationApplier.apply(mutation, refIdToListId, results)) return;
+        if (restoreMutationApplier.apply(mutation)) return;
         if (mutation instanceof ReplaceControlledListMutation m) {
             var list = controlledListService.getListForProperty(m.propertyId())
                     .orElseThrow(() -> new IllegalArgumentException("No controlled list for property: " + m.propertyId()));

@@ -34,7 +34,6 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemMutation;
 import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkEndpointReference;
 import org.ntrloc.graph.mutation.LinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.NewItemReference;
@@ -264,8 +263,7 @@ final class ProjectionBenchmarkDataset {
                 items.add(new ItemCreateMutation(refId, type, properties(type, i)));
                 if (suppliers != null) {
                     links.add(new LinkCreateMutation(
-                            new LinkEndpointReference(SUPPLIERS, new NewItemReference(refId)),
-                            new LinkEndpointReference(PRODUCTS, new ExistingItemReference(suppliers.get(i % suppliers.size()))),
+                            new NewItemReference(refId), SUPPLIERS, new ExistingItemReference(suppliers.get(i % suppliers.size())),
                             Map.of()));
                 }
             }

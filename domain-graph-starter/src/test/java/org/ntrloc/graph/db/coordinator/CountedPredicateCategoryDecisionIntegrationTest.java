@@ -29,7 +29,6 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemUpdateMutation;
 import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkEndpointReference;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationResponse;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -129,12 +128,11 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
         return response.items().get(0).itemId();
     }
 
-    private void link(String perspectiveFromFirst, UUID firstItemId, String perspectiveFromSecond, UUID secondItemId) {
+    private void link(String perspectiveFromFirst, UUID firstItemId, UUID secondItemId) {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                        new LinkEndpointReference(perspectiveFromFirst, new ExistingItemReference(firstItemId)),
-                        new LinkEndpointReference(perspectiveFromSecond, new ExistingItemReference(secondItemId)),
+                        new ExistingItemReference(firstItemId), perspectiveFromFirst, new ExistingItemReference(secondItemId),
                         Map.of()))))
                 .exchange()
                 .expectStatus().isOk();
@@ -167,9 +165,9 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
         try {
             UUID photographerId = createItem("CountedPredicateTestPhotographer", Map.of());
             UUID photoId = createItem("CountedPredicateTestPhoto", Map.of());
-            link("photos", photographerId, "photographer", photoId);
+            link("photos", photographerId, photoId);
             UUID portfolioId = createItem("CountedPredicateTestPortfolio", Map.of());
-            link("portfolios", photoId, "photo", portfolioId);
+            link("portfolios", photoId, portfolioId);
             setState(portfolioId, fixture.publicationMachineId(), fixture.draftStateId());
 
             // First real trigger on the Photographer itself -- before this round of work, this

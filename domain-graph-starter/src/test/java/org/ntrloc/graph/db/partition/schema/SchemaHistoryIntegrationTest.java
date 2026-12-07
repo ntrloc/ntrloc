@@ -82,9 +82,9 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    // A cascade is recorded as what it removed: the type, and its properties with it.
+    // A removal is recorded as what it removed: the type, and its properties with it, each still there, marked.
     @Test
-    void deletingAnItemType_recordsItsPropertiesGoingWithIt() {
+    void removingAnItemType_recordsItsPropertiesGoingWithIt() {
         String name = "History " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
@@ -95,11 +95,11 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new DeleteItemDefinitionMutation(type.id())));
 
         assertThat(changeLog.entriesAfter(since)).extracting(Entry::kind, Entry::elementKey).contains(
-                org.assertj.core.groups.Tuple.tuple("item-type.deleted", "item-type:" + type.id()),
-                org.assertj.core.groups.Tuple.tuple("property.deleted", "property:" + propertyId(type, "title")));
-        Entry deleted = changeLog.entriesAfter(since).stream().filter(e -> e.kind().equals("item-type.deleted")).findFirst().orElseThrow();
-        assertThat(deleted.before()).containsEntry("name", name);
-        assertThat(deleted.after()).isNull();
+                org.assertj.core.groups.Tuple.tuple("item-type.removed", "item-type:" + type.id()),
+                org.assertj.core.groups.Tuple.tuple("property.removed", "property:" + propertyId(type, "title")));
+        Entry removed = changeLog.entriesAfter(since).stream().filter(e -> e.kind().equals("item-type.removed")).findFirst().orElseThrow();
+        assertThat(removed.before()).containsEntry("name", name).containsEntry("removal_id", null);
+        assertThat(removed.after()).containsEntry("name", name).doesNotContainEntry("removal_id", null);
     }
 
     @Test
@@ -171,7 +171,7 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
         java.util.Map<String, Object> admin = webTestClient.get().uri("/api/admin/schema")
                 .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).exchange()
                 .expectStatus().isOk().expectBody(java.util.Map.class).returnResult().getResponseBody();
-        java.util.Map<String, Object> user = webTestClient.get().uri("/api/schema")
+        java.util.Map<String, Object> user = webTestClient.get().uri("/api/schema/projection")
                 .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).exchange()
                 .expectStatus().isOk().expectBody(java.util.Map.class).returnResult().getResponseBody();
 

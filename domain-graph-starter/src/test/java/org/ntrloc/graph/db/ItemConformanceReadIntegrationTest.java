@@ -20,6 +20,10 @@ import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.projection.ItemProjectionSpec;
+import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Kind;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
+import org.ntrloc.graph.projection.ItemEdit;
 import org.ntrloc.graph.projection.ProjectedConformance;
 import org.ntrloc.graph.db.partition.authorization.DefaultUserGroupInitializer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 // Behind, in reads (docs/ntrloc-schema-evolution-plan.md step 2.5, decision 11): a single-item projection says where
 // the item stands against its type's revisions, and what keeps it from the latest, naming only properties the reader
@@ -95,7 +100,9 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
         UUID item = create();
 
         Map<String, Object> single = post("/api/projection/item", Map.of("itemTypeName", typeName, "itemId", item));
-        assertThat(single.get("conformance")).isEqualTo(Map.of("revision", 1, "latest", 1, "gaps", List.of()));
+        assertThat(single.get("conformance")).isEqualTo(Map.of("revision", 1, "latest", 1));
+        assertThat((Map<String, Object>) single.get("edit")).containsEntry("toMeet", List.of());
+        assertThat(single.get("permissions")).isNull();
 
         Map<String, Object> collection = post("/api/projection/collection", Map.of("itemTypeName", typeName));
         assertThat((List<Map<String, Object>>) collection.get("items")).singleElement()
@@ -107,11 +114,12 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
         UUID item = create();
         require(title);
 
-        ProjectedConformance conformance = read(item, admin()).conformance();
+        var read = read(item, admin());
 
-        assertThat(conformance.revision()).isEqualTo(1);
-        assertThat(conformance.latest()).isEqualTo(2);
-        assertThat(conformance.gaps()).containsExactly(new ProjectedConformance.Gap("title", "'title' is required"));
+        assertThat(read.conformance()).isEqualTo(new ProjectedConformance(1, 2));
+        assertThat(read.edit().toMeet()).containsExactly(ItemEdit.ToMeet.structure(ItemEdit.Axis.STRUCTURE, 2, List.of(new ProjectedConformance.Gap(
+                "title", Kind.MISSING, new ProjectedConformance.Requirement(PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.REQUIRED),
+                null)), List.of(new ItemEdit.Property("title", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, 2, null, true))));
     }
 
     // "secret" stands in the item's way too, but this reader may not read it, so it isn't named.
@@ -122,10 +130,66 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
         require(secret);
         NtrlocPrincipal reader = readerOfTitleOnly(item);
 
-        ProjectedConformance conformance = read(item, reader).conformance();
+        var read = read(item, reader);
 
-        assertThat(conformance.latest()).isEqualTo(3);
-        assertThat(conformance.gaps()).extracting(ProjectedConformance.Gap::property).containsExactly("title");
+        assertThat(read.conformance().latest()).isEqualTo(3);
+        assertThat(read.edit().toMeet()).extracting(ItemEdit.ToMeet::revision).containsExactly(2, 3);
+        assertThat(read.edit().toMeet()).flatExtracting(ItemEdit.ToMeet::gaps).extracting(ProjectedConformance.Gap::property)
+                .containsExactly("title", "title");
+    }
+
+    // Decisions 37, 39: a gap is the requirement, with no prose; a UI phrases it.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aGap_isTheRequirement_notAMessage() {
+        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(secret, "secret", "d", PropertyCardinality.SET,
+                PropertyUsage.OPTIONAL, false)));
+        UUID item = UUID.randomUUID();
+        UUID txn = UUID.randomUUID();
+        coordinator.prepare(List.of(new ItemCreateEntry(item, type, Map.of(secret, List.of("a", "b")), Map.of(), Set.of())), txn, rootId(),
+                OffsetDateTime.now());
+        coordinator.commit(txn, UUID.randomUUID());
+        schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(secret, "secret", "d", PropertyCardinality.SINGLE,
+                PropertyUsage.OPTIONAL, false)));
+
+        Map<String, Object> edit = (Map<String, Object>) post("/api/projection/item", Map.of("itemTypeName", typeName, "itemId", item))
+                .get("edit");
+
+        assertThat((List<Map<String, Object>>) edit.get("toMeet")).singleElement().satisfies(group -> assertThat((List<Map<String, Object>>) group.get("defines"))
+                .containsExactly(Map.of("name", "secret", "type", "STRING", "cardinality", "SINGLE", "usage", "OPTIONAL", "revision", 3, "editable", true)));
+        assertThat((List<Map<String, Object>>) edit.get("toMeet")).singleElement().satisfies(group -> assertThat((List<Map<String, Object>>) group.get("gaps")).containsExactly(Map.of("property", "secret", "kind", "WRONG_SHAPE",
+                "requires", Map.of("type", "STRING", "cardinality", "SINGLE", "usage", "OPTIONAL"))));
+    }
+
+    // Decisions 18, 36: an item is edited by its own revision's rules; a property its revision doesn't have comes with
+    // the first newer revision that does.
+    @Test
+    void edit_describesThePropertiesAsTheItemsOwnRevisionDefinesThem() {
+        UUID item = create();
+        require(title);
+        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, type, "isbn", "d", PropertyType.STRING,
+                PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false, null)));
+
+        ItemEdit edit = read(item, admin()).edit();
+
+        assertThat(edit.revision()).isEqualTo(1);
+        assertThat(edit.properties()).extracting(ItemEdit.Property::name, ItemEdit.Property::usage, ItemEdit.Property::revision, ItemEdit.Property::editable)
+                .containsExactlyInAnyOrder(tuple("title", PropertyUsage.OPTIONAL, 1, true), tuple("secret", PropertyUsage.OPTIONAL, 1, true),
+                        tuple("isbn", PropertyUsage.REQUIRED, 3, true));
+        assertThat(edit.delete()).isTrue();
+        assertThat(edit.toMeet()).extracting(ItemEdit.ToMeet::revision).containsExactly(2, 3);
+    }
+
+    // What the reader can't change says so; what they can't read isn't there.
+    @Test
+    void edit_saysWhatThisReaderMayChange() {
+        UUID item = create();
+        NtrlocPrincipal reader = readerOfTitleOnly(item);
+
+        ItemEdit edit = read(item, reader).edit();
+
+        assertThat(edit.properties()).extracting(ItemEdit.Property::name, ItemEdit.Property::editable).containsExactly(tuple("title", false));
+        assertThat(edit.delete()).isFalse();
     }
 
     @Test

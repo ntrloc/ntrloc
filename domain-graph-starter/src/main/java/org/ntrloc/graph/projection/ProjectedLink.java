@@ -31,7 +31,8 @@ public record ProjectedLink(UUID linkId, Map<String, Object> properties, Project
                              OffsetDateTime createdDate, @JsonIgnore UUID createdByUserId, @Nullable UserInfo createdBy,
                              @Nullable OffsetDateTime updatedDate, @JsonIgnore @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy,
                              @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance,
-                             @JsonIgnore @Nullable Behind behind) {
+                             @JsonIgnore @Nullable Behind behind,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ItemEdit.LinkEdit edit) {
 
     /** A link behind its link type's latest revision: its type, revision, the latest, and its values by property id. */
     public record Behind(UUID linkTypeId, int revision, int latest, Map<UUID, Object> values) {}
@@ -39,11 +40,18 @@ public record ProjectedLink(UUID linkId, Map<String, Object> properties, Project
     public ProjectedLink(UUID linkId, Map<String, Object> properties, ProjectedItem item, @Nullable ProjectedItemPermissions permissions,
                          OffsetDateTime createdDate, UUID createdByUserId, @Nullable UserInfo createdBy,
                          @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy) {
-        this(linkId, properties, item, permissions, createdDate, createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, null, null);
+        this(linkId, properties, item, permissions, createdDate, createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, null, null,
+                null);
     }
 
-    public ProjectedLink withConformance(ProjectedConformance newConformance) {
-        return new ProjectedLink(linkId, properties, item, permissions, createdDate, createdByUserId, createdBy, updatedDate, updatedByUserId,
-                updatedBy, newConformance, behind);
+    /** As a single-item read returns it: where it stands and what may be edited; no permissions, here or on its item. */
+    public ProjectedLink forEditing(@Nullable ProjectedConformance newConformance, ItemEdit.LinkEdit newEdit) {
+        return new ProjectedLink(linkId, properties, item.withoutPermissions(), null, createdDate, createdByUserId, createdBy, updatedDate,
+                updatedByUserId, updatedBy, newConformance, behind, newEdit);
+    }
+
+    ProjectedLink withoutPermissions() {
+        return new ProjectedLink(linkId, properties, item.withoutPermissions(), null, createdDate, createdByUserId, createdBy, updatedDate,
+                updatedByUserId, updatedBy, conformance, behind, edit);
     }
 }

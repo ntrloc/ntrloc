@@ -151,7 +151,7 @@ class StructuralDefinitionsTest {
         Property set = new Property(TITLE, "title", PropertyType.STRING, PropertyCardinality.SET, PropertyUsage.OPTIONAL, null, null);
 
         assertThat(problems(of(title(PropertyUsage.OPTIONAL)), List.of("Dune"), null)).containsExactly(Kind.WRONG_SHAPE);
-        assertThat(problems(of(set), List.of("Dune", "Dune"), null)).containsExactly(Kind.WRONG_SHAPE);
+        assertThat(problems(of(set), List.of("Dune", "Dune"), null)).containsExactly(Kind.DUPLICATE);
         assertThat(problems(of(title(PropertyUsage.OPTIONAL)), 42, null)).containsExactly(Kind.WRONG_TYPE);
         assertThat(problems(of(colour(LIST, List.of("red"))), null, "green")).containsExactly(Kind.NOT_IN_LIST);
     }

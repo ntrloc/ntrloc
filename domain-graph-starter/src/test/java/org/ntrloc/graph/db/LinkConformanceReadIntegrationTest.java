@@ -27,7 +27,6 @@ import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkEndpointReference;
 import org.ntrloc.graph.mutation.LinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
@@ -35,6 +34,8 @@ import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.projection.ItemProjectionSpec;
 import org.ntrloc.graph.projection.LinkProjectionSpec;
+import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Kind;
+import org.ntrloc.graph.projection.ItemEdit;
 import org.ntrloc.graph.projection.ProjectedConformance;
 import org.ntrloc.graph.projection.ProjectedConformance.PerspectiveStanding;
 import org.ntrloc.graph.projection.ProjectedItem;
@@ -136,8 +137,10 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
         setMaximum(3);
 
-        assertThat(read(aProduct, admin()).conformance().perspectives())
-                .containsExactly(new PerspectiveStanding("contributors", 1, 2, "the latest allows at most 3 links"));
+        var read = read(aProduct, admin());
+        assertThat(read.conformance().perspectives()).containsExactly(new PerspectiveStanding("contributors", 1, 2));
+        assertThat(read.edit().toMeet()).containsExactly(ItemEdit.ToMeet.linkCount("contributors", 2, new ProjectedConformance.Limits(0, 3),
+                ProjectedConformance.Limit.MAX));
     }
 
     // Promotion hasn't reached it yet; it already has no more than 3, so nothing stands in its way.
@@ -149,8 +152,9 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
         setMaximum(3);
 
-        assertThat(read(aProduct, admin()).conformance().perspectives())
-                .containsExactly(new PerspectiveStanding("contributors", 1, 2, null));
+        var read = read(aProduct, admin());
+        assertThat(read.conformance().perspectives()).containsExactly(new PerspectiveStanding("contributors", 1, 2));
+        assertThat(read.edit().toMeet()).containsExactly(ItemEdit.ToMeet.linkCount("contributors", 2, new ProjectedConformance.Limits(0, 3), null));
     }
 
     @Test
@@ -179,8 +183,12 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
         Map<UUID, ProjectedLink> links = links(read(aProduct, admin()));
         assertThat(links.get(withRole).conformance()).isNull();
-        assertThat(links.get(withoutRole).conformance()).isEqualTo(new ProjectedConformance(1, 2,
-                List.of(new ProjectedConformance.Gap("role", "'role' is required"))));
+        assertThat(links.get(withoutRole).conformance()).isEqualTo(new ProjectedConformance(1, 2));
+        assertThat(links.get(withoutRole).edit().toMeet()).containsExactly(ItemEdit.ToMeet.structure(ItemEdit.Axis.LINK_TYPE, 2, List.of(
+                new ProjectedConformance.Gap("role", Kind.MISSING,
+                        new ProjectedConformance.Requirement(PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.REQUIRED), null)),
+                List.of(new ItemEdit.Property("role", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, 2, null, true))));
+        assertThat(links.get(withRole).edit().toMeet()).isEmpty();
     }
 
     // "fee" stands in the link's way too, but this reader may not read it.
@@ -195,10 +203,11 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(typeId(product)).categories(categorize(aProduct, product)).link(contributors().id(), false, false, role).grantToUser(user.id());
         roles.viewer(typeId(contributor)).categories(categorize(aContributor, contributor)).grantToUser(user.id());
 
-        ProjectedConformance conformance = links(read(aProduct, user)).get(link).conformance();
+        ProjectedLink read = links(read(aProduct, user)).get(link);
 
-        assertThat(conformance.latest()).isEqualTo(3);
-        assertThat(conformance.gaps()).extracting(ProjectedConformance.Gap::property).containsExactly("role");
+        assertThat(read.conformance().latest()).isEqualTo(3);
+        assertThat(read.edit().toMeet()).flatExtracting(ItemEdit.ToMeet::gaps).extracting(ProjectedConformance.Gap::property)
+                .containsExactly("role", "role");
     }
 
     @Test
@@ -275,8 +284,7 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static LinkCreateMutation linkOf(UUID aProduct, UUID aContributor, Map<String, Object> properties) {
-        return new LinkCreateMutation(new LinkEndpointReference("contributors", new ExistingItemReference(aProduct)),
-                new LinkEndpointReference("products", new ExistingItemReference(aContributor)), properties);
+        return new LinkCreateMutation(new ExistingItemReference(aProduct), "contributors", new ExistingItemReference(aContributor), properties);
     }
 
     private ProjectedItem read(UUID item, NtrlocPrincipal principal) {

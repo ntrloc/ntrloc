@@ -214,8 +214,9 @@ export function useInventoryViewModel() {
       links: [
         ...newLinks.map((l) => ({
           type: 'CREATE',
-          firstItem: { perspectiveName: l.fromName, item: reference(l.from) },
-          secondItem: { perspectiveName: l.toName, item: reference(l.to) },
+          item: reference(l.from),
+          perspectiveName: l.fromName,
+          target: reference(l.to),
           properties: linkChanges(l),
         })),
         ...changedLinks.map((l) => ({ type: 'UPDATE', linkId: l.id, properties: linkChanges(l) })),

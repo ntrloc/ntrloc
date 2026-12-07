@@ -1,7 +1,8 @@
 package org.ntrloc.graph.sandbox;
 
 import org.ntrloc.graph.db.partition.authorization.UserSchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionSchemaView;
 import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
@@ -27,11 +28,18 @@ public class SandboxSchemaController {
         this.sandboxAccessService = sandboxAccessService;
     }
 
-    @GetMapping
-    UserSchemaView getSchema(SandboxScope scope, Authentication authentication,
-                             @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
+    @GetMapping("/projection")
+    ProjectionSchemaView getProjectionSchema(SandboxScope scope, Authentication authentication,
+                                             @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
         var reader = scope.actingFor(principalResolver.resolveOnBehalf(authentication, onBehalfOf));
-        return userSchemaService.getSchema(sandboxAccessService.getUserGrants(reader), reader.user().id(),
+        return userSchemaService.getProjectionSchema(sandboxAccessService.getUserGrants(reader));
+    }
+
+    @GetMapping("/create")
+    CreateSchemaView getCreateSchema(SandboxScope scope, Authentication authentication,
+                                     @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
+        var reader = scope.actingFor(principalResolver.resolveOnBehalf(authentication, onBehalfOf));
+        return userSchemaService.getCreateSchema(sandboxAccessService.getUserGrants(reader), reader.user().id(),
                 sandboxAccessService.effectiveGroupIds(reader), sandboxAccessService.heldRoles(reader));
     }
 }

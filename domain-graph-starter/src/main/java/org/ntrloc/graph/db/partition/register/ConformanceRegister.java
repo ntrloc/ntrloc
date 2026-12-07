@@ -96,9 +96,10 @@ public class ConformanceRegister {
 
     /**
      * An item's revision and its type's latest, read together, with the perspectives on which it's behind the latest
-     * cardinality revision (one not yet judged isn't counted).
+     * cardinality revision (one not yet judged isn't counted), and its cardinality revision on each judged perspective.
      */
-    public record Standing(UUID itemTypeId, int revision, int latest, Map<UUID, CardinalityStanding> cardinalityBehind) {}
+    public record Standing(UUID itemTypeId, int revision, int latest, Map<UUID, CardinalityStanding> cardinalityBehind,
+                           Map<UUID, Integer> cardinality) {}
 
     public Optional<Standing> standing(UUID itemId) {
         return jdbcClient.sql("""
@@ -108,12 +109,24 @@ public class ConformanceRegister {
                         FROM jsonb_each_text(c.cardinality) e
                         CROSS JOIN LATERAL (SELECT MAX(cr.revision) AS latest FROM schema_cardinality_revision cr
                                             WHERE cr.perspective_id = CAST(e.key AS UUID)) l
-                        WHERE CAST(e.value AS INT) < l.latest) AS cardinality_behind
+                        WHERE CAST(e.value AS INT) < l.latest) AS cardinality_behind,
+                       (SELECT string_agg(e.key || ':' || e.value, ',') FROM jsonb_each_text(c.cardinality) e) AS cardinality
                 FROM register_item_conformance c WHERE c.item_id = :itemId
                 """).param(ITEM_ID, itemId)
                 .query((rs, _) -> new Standing(rs.getObject("item_type_id", UUID.class), rs.getInt("structural_revision"), rs.getInt("latest"),
-                        cardinalityBehind(rs.getString("cardinality_behind"))))
+                        cardinalityBehind(rs.getString("cardinality_behind")), cardinalityOf(rs.getString("cardinality"))))
                 .optional();
+    }
+
+    // "perspective:revision", comma-separated.
+    private static Map<UUID, Integer> cardinalityOf(@Nullable String encoded) {
+        Map<UUID, Integer> cardinality = new HashMap<>();
+        if (encoded == null) return cardinality;
+        for (String entry : encoded.split(",")) {
+            String[] parts = entry.split(":");
+            cardinality.put(UUID.fromString(parts[0]), Integer.parseInt(parts[1]));
+        }
+        return cardinality;
     }
 
     // "perspective:revision:latest", comma-separated.
@@ -219,7 +232,9 @@ public class ConformanceRegister {
                 .param("revision", revision).query(Long.class).single();
     }
 
-    public void delete(UUID itemId) {
-        jdbcClient.sql("DELETE FROM register_item_conformance WHERE item_id = :itemId").param(ITEM_ID, itemId).update();
+    /** Returns the item's type, if it had a row. */
+    public Optional<UUID> delete(UUID itemId) {
+        return jdbcClient.sql("DELETE FROM register_item_conformance WHERE item_id = :itemId RETURNING item_type_id").param(ITEM_ID, itemId)
+                .query(UUID.class).optional();
     }
 }

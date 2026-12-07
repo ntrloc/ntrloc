@@ -148,13 +148,14 @@ public class RoleService {
     @EventListener
     @Transactional
     public void onSchemaApplied(SchemaAppliedEvent event) {
+        roleReader.getRoleIdsOfRemovedItemTypes().forEach(id -> accessService.replaceRoleGrants(id, List.of()));
         compileAll();
     }
 
     /**
      * A schema change about to be applied (in its transaction) is refused while it would leave a role invalid:
      * removing something a role names, or a list value it allows or pre-fills. The admin changes the roles
-     * first. Deleting an item type takes its own roles with it, so they're gone before this looks.
+     * first. Removing an item type takes its own roles with it (dormant), so they're out of sight before this looks.
      */
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {

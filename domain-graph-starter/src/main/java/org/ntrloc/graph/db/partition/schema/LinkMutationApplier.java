@@ -97,18 +97,12 @@ class LinkMutationApplier {
     }
 
     private void applyDelete(DeleteLinkDefinitionMutation m) {
-        deleteLink(m.id());
+        store.removeLink(m.id(), UUID.randomUUID());
     }
 
-    // Deleting an item type or trait takes every link with an end at it along -- only once it's
-    // not in use, so no link of these has any data.
-    void deleteLinksTouching(UUID entityId) {
-        store.linkIdsTouching(entityId).forEach(this::deleteLink);
-    }
-
-    private void deleteLink(UUID linkId) {
-        store.deleteLink(linkId);
-        eventPublisher.publishEvent(new SchemaChangeEvent.LinkTypeDeleted(linkId));
+    // Removing an item type or trait takes every link with an end at it along, as part of the same removal.
+    void removeLinksTouching(UUID entityId, UUID removal) {
+        store.linkIdsTouching(entityId).forEach(linkId -> store.removeLink(linkId, removal));
     }
 
     private void applyUpdatePerspective(UpdatePerspectiveDefinitionMutation m) {

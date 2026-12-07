@@ -4,9 +4,11 @@ import org.springframework.lang.Nullable;
 
 import java.util.Map;
 
-// No link type field: link types have no name of their own in this schema, and the concrete
-// link type is entirely derivable from firstItem/secondItem's resolved perspectives (see
-// MutationRequestProcessor). Exactly two endpoints -- a List would let an invalid arity compile.
-public record LinkCreateMutation(LinkEndpointReference firstItem, LinkEndpointReference secondItem,
-                                  @Nullable Map<String, Object> properties) implements LinkMutation {
+/**
+ * A new link from `item`, by its type's name for the link (`perspectiveName`), to `target` (docs/ntrloc-schema-evolution-plan.md
+ * step 5.4b). A perspective name is unique per item type, so it names one link type and so its far end; the target
+ * takes that end. Either item may be existing or created in the same request.
+ */
+public record LinkCreateMutation(ItemReference item, String perspectiveName, ItemReference target,
+                                 @Nullable Map<String, Object> properties) implements LinkMutation {
 }

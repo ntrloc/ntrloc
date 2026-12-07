@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.schema.repository;
 
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.db.partition.schema.AllowedValue;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // ControlledListStore's list lifecycle: the catalog row, the per-list value table, and the property
 // reference. The DB is shared across the whole test run, so every list here is UUID-named and
@@ -92,18 +92,16 @@ class ControlledListStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteList_dropsTheValueTable_andNullsReferencingProperties() {
+    void removeList_keepsItsValues_andDetachesReferencingProperties() {
         UUID propertyId = createStringProperty();
         var list = controlledListStore.createList("List-" + UUID.randomUUID(), PropertyType.STRING);
         controlledListStore.addValue(list.id(), "A", "Alpha", 0);
         controlledListStore.setPropertyControlledList(propertyId, list.id());
 
-        controlledListStore.deleteList(list.id());
+        controlledListStore.removeList(list.id(), UUID.randomUUID());
 
         assertThat(controlledListStore.getListById(list.id())).isEmpty();
         assertThat(controlledListStore.getListForProperty(propertyId)).isEmpty();
-        // The per-list value table is gone -- a follow-up read throws rather than returning stale rows.
-        assertThatThrownBy(() -> controlledListStore.getValues(list.id(), PropertyType.STRING))
-                .isInstanceOf(Exception.class);
+        assertThat(controlledListStore.getValues(list.id(), PropertyType.STRING)).extracting(AllowedValue::value).containsExactly("A");
     }
 }

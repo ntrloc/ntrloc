@@ -59,13 +59,13 @@ class SandboxIntegrationTest extends AbstractIntegrationTest {
     void anAdmin_andAnInvitedUser_canEnterTheSandbox() {
         get("/api/sandbox/" + sandboxId, ADMIN).expectStatus().isOk().expectBody().jsonPath("$.changesetId").isEqualTo(changesetId);
         get("/api/sandbox/" + sandboxId, INVITED).expectStatus().isOk();
-        get("/api/sandbox/" + sandboxId + "/schema", INVITED).expectStatus().isOk();
+        get("/api/sandbox/" + sandboxId + "/schema/projection", INVITED).expectStatus().isOk();
     }
 
     @Test
     void anUninvitedUser_cantTellTheSandboxExists() {
         get("/api/sandbox/" + sandboxId, UNINVITED).expectStatus().isNotFound();
-        get("/api/sandbox/" + sandboxId + "/schema", UNINVITED).expectStatus().isNotFound();
+        get("/api/sandbox/" + sandboxId + "/schema/projection", UNINVITED).expectStatus().isNotFound();
     }
 
     @Test
@@ -113,7 +113,7 @@ class SandboxIntegrationTest extends AbstractIntegrationTest {
     void aSandboxWithNoChangeset_showsLive_andIsClosedOnItsOwn() {
         String bare = (String) post("/api/sandbox", ADMIN, Map.of("name", "Bare")).expectStatus().isCreated()
                 .expectBody(Map.class).returnResult().getResponseBody().get("id");
-        get("/api/sandbox/" + bare + "/schema", ADMIN).expectStatus().isOk();
+        get("/api/sandbox/" + bare + "/schema/projection", ADMIN).expectStatus().isOk();
 
         post("/api/sandbox/" + bare + "/close", ADMIN, Map.of()).expectStatus().isOk();
         get("/api/sandbox/" + bare, ADMIN).expectStatus().isNotFound();

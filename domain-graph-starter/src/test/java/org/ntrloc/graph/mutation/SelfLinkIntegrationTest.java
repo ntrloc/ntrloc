@@ -12,7 +12,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePerspectiv
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
 import org.ntrloc.graph.db.partition.authorization.UserSchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserItemTypeView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionItemTypeView;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -86,16 +86,13 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
 
         processor.process(new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference("children", new ExistingItemReference(alice)),
-                        new LinkEndpointReference("mother", new ExistingItemReference(bob)),
+                        new ExistingItemReference(alice), "children", new ExistingItemReference(bob),
                         Map.of()),
                 new LinkCreateMutation(
-                        new LinkEndpointReference("children", new ExistingItemReference(alice)),
-                        new LinkEndpointReference("mother", new ExistingItemReference(charlie)),
+                        new ExistingItemReference(alice), "children", new ExistingItemReference(charlie),
                         Map.of()),
                 new LinkCreateMutation(
-                        new LinkEndpointReference("sibling", new ExistingItemReference(bob)),
-                        new LinkEndpointReference("sibling", new ExistingItemReference(charlie)),
+                        new ExistingItemReference(bob), "sibling", new ExistingItemReference(charlie),
                         Map.of()))), SOME_PRINCIPAL);
 
         assertThat(linkedItemIds(alice, "children")).containsExactlyInAnyOrder(bob, charlie);
@@ -115,7 +112,7 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
         assertThat(person().links().get("mother").getFirst().symmetric()).isFalse();
 
         // What a user sees: the far side calls it the same.
-        UserItemTypeView person = userSchemaService.getSchema(SOME_PRINCIPAL).items().stream()
+        ProjectionItemTypeView person = userSchemaService.getProjectionSchema(SOME_PRINCIPAL).items().stream()
                 .filter(t -> t.name().equals("SelfLinkPerson")).findFirst().orElseThrow();
         assertThat(person.links().get("sibling").reverse()).isEqualTo("sibling");
         assertThat(person.links().get("mother").reverse()).isEqualTo("children");

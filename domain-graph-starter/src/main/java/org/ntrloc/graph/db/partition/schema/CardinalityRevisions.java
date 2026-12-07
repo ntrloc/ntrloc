@@ -6,7 +6,9 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkP
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.repository.CardinalityRevisionStore;
 import org.ntrloc.graph.db.partition.schema.repository.CardinalityRevisionStore.Revision;
+import org.ntrloc.graph.db.partition.schema.event.SchemaCacheRebuilt;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,6 +38,8 @@ public class CardinalityRevisions {
     private final CardinalityRevisionStore store;
     private final ChangeLog changeLog;
     private final ApplicationEventPublisher events;
+    private final Map<UUID, List<Revision>> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong cacheGeneration = new java.util.concurrent.atomic.AtomicLong();
 
     public CardinalityRevisions(CardinalityRevisionStore store, ChangeLog changeLog, ApplicationEventPublisher events) {
         this.store = store;
@@ -45,6 +49,33 @@ public class CardinalityRevisions {
 
     public Optional<Revision> latest(UUID perspectiveId) {
         return store.latest(perspectiveId);
+    }
+
+    /** Each perspective's revisions, oldest first, by perspective id: cached until the schema cache is next rebuilt. */
+    public Map<UUID, List<Revision>> all(java.util.Collection<UUID> perspectiveIds) {
+        Map<UUID, List<Revision>> all = new HashMap<>();
+        List<UUID> missing = new ArrayList<>();
+        perspectiveIds.forEach(id -> {
+            List<Revision> cached = cache.get(id);
+            if (cached == null) missing.add(id);
+            else all.put(id, cached);
+        });
+        if (missing.isEmpty()) return all;
+        long generation = cacheGeneration.get();
+        Map<UUID, List<Revision>> loaded = store.all(missing);
+        missing.forEach(id -> {
+            List<Revision> revisions = loaded.getOrDefault(id, List.of());
+            all.put(id, revisions);
+            if (cacheGeneration.get() == generation) cache.putIfAbsent(id, revisions);
+        });
+        return all;
+    }
+
+    // A load started before this doesn't keep its answer (all checks the generation).
+    @EventListener(SchemaCacheRebuilt.class)
+    void forget() {
+        cacheGeneration.incrementAndGet();
+        cache.clear();
     }
 
     /** The perspective's revisions from `revision` on, oldest first. */

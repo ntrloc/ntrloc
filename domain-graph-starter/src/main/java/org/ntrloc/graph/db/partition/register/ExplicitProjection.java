@@ -130,8 +130,12 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         /** The item has a stored value for this (non-binary) property. */
         record PropertyExists(UUID propertyId) implements Condition {}
 
-        /** The property's stored value, as text, compared with {@code value}. */
-        record PropertyCompare(UUID propertyId, Comparison comparison, String value) implements Condition {}
+        /**
+         * The property's stored value, as text, compared with {@code value}. {@code mayHoldList}: some item may hold it as
+         * a list (docs/ntrloc-schema-evolution-plan.md decision 35); then a list matches when any element does (not
+         * equals: when none equals).
+         */
+        record PropertyCompare(UUID propertyId, Comparison comparison, String value, boolean mayHoldList) implements Condition {}
 
         /** The item is currently in this state of this state machine. */
         record InState(UUID stateMachineId, UUID stateId) implements Condition {}

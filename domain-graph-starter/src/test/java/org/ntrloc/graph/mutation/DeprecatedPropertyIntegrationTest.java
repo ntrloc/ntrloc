@@ -18,7 +18,8 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefini
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserPropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionPropertyView;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
@@ -130,14 +131,13 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void theUserSchema_marksItDeprecated_andOffersItForNoCreate() {
+    void neitherSchema_offersIt_whileNoItemHoldsIt() {
         deprecate();
 
-        UserPropertyView property = userSchemaService.getSchema(admin).items().stream().filter(t -> t.name().equals(typeName)).findFirst()
-                .orElseThrow().properties().stream().filter(p -> p.name().equals("embargoed")).findFirst().orElseThrow();
-
-        assertThat(property.deprecated()).isTrue();
-        assertThat(property.create()).isNull();
+        assertThat(userSchemaService.getProjectionSchema(admin).items().stream().filter(t -> t.name().equals(typeName)).findFirst()
+                .orElseThrow().properties()).extracting(ProjectionPropertyView::name).doesNotContain("embargoed");
+        assertThat(userSchemaService.getCreateSchema(admin).items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow()
+                .properties()).extracting(CreatePropertyView::name).doesNotContain("embargoed");
     }
 
     // Links have no revisions yet, so a link property's rules are its definition's as it is now.
@@ -190,8 +190,7 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
 
     private UUID link(UUID book, UUID author, Map<String, Object> properties) {
         return processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                new LinkEndpointReference("authors", new ExistingItemReference(book)),
-                new LinkEndpointReference("books", new ExistingItemReference(author)), properties))), admin).links().getFirst().linkId();
+                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).links().getFirst().linkId();
     }
 
     private UUID typeIdOf(String name) {

@@ -1,0 +1,75 @@
+package org.ntrloc.graph.db.partition.schema;
+
+import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.RestoreDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore.Orphan;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore.Removed;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Restores a removed element as it was, with its id, and everything its removal took along
+ * (docs/ntrloc-schema-evolution-plan.md decisions 31, 43, 45, 46). Refused while anything coming back would sit under
+ * a removed parent, or would take a name that's in use now. Its revisions follow as for any added element
+ * (StructuralRevisions, CardinalityRevisions).
+ */
+@Component
+class RestoreMutationApplier {
+
+    static final Set<String> RESTORABLE = Set.of("item-type", "trait", "link", "property-group", "property");
+
+    private final SchemaRestoreStore restores;
+    private final SchemaStore store;
+
+    RestoreMutationApplier(SchemaRestoreStore restores, SchemaStore store) {
+        this.restores = restores;
+        this.store = store;
+    }
+
+    boolean apply(DefinitionMutation mutation) {
+        if (!(mutation instanceof RestoreDefinitionMutation m)) return false;
+        List<Removed> removed = restores.removed();
+        Removed element = removed.stream().filter(r -> r.id().equals(m.id())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Nothing removed has the id " + m.id()));
+        if (!RESTORABLE.contains(element.kind())) {
+            throw new IllegalArgumentException("A " + element.kind().replace('-', ' ') + " comes back only with what it was removed with");
+        }
+        Map<UUID, Removed> coming = removed.stream().filter(r -> r.removalId().equals(element.removalId()))
+                .collect(Collectors.toMap(Removed::id, Function.identity()));
+        m.names().forEach((id, name) -> rename(coming.get(id), id, name));
+        List<String> taken = restores.takenNames(element.removalId());
+        if (!taken.isEmpty()) throw new IllegalArgumentException("The " + taken.getFirst() + " exists now; restore it under another name");
+        restores.restoreElement(element.kind(), element.id(), element.removalId());
+        requireNoOrphans();
+        restores.restoreRemoval(element.removalId());
+        requireNoOrphans();
+        restores.detachRemovedLists();
+        SchemaMutationValidation.requireNoNameCollisions(store, restores);
+        return true;
+    }
+
+    private void rename(Removed element, UUID id, String name) {
+        if (element == null || !SchemaRestoreStore.renameable(element.kind())) {
+            throw new IllegalArgumentException("Only a named element coming back can be renamed: " + id);
+        }
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("A new name can't be blank");
+        restores.rename(element.kind(), id, name);
+    }
+
+    private void requireNoOrphans() {
+        restores.orphans().stream().findFirst().ifPresent(this::refuse);
+    }
+
+    private void refuse(Orphan orphan) {
+        throw new IllegalArgumentException("The " + orphan.kind() + " '" + orphan.name() + "' can't come back while the " + orphan.parentKind()
+                + " '" + orphan.parentName() + "' is removed; restore that first");
+    }
+}

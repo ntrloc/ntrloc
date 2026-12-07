@@ -6,7 +6,7 @@ import { useItemPaneViewModel } from '../search/itempane/ItemPaneViewModel'
 // the user may), links, states and categories. Tells the canvas when the item's label changes or
 // the item is deleted.
 function InventoryInspector({ node, onRelabel, onDeleted }) {
-  const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(
+  const { status, item, groupedProperties, reload, writable } = useItemPaneViewModel(
     node.itemType,
     node.itemId,
   )
@@ -25,7 +25,6 @@ function InventoryInspector({ node, onRelabel, onDeleted }) {
     <ItemPaneContent
       item={item}
       groupedProperties={groupedProperties}
-      editableGroups={editableGroups}
       onItemDeleted={onDeleted}
       onSaved={reload}
       writable={writable}

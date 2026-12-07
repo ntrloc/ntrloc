@@ -613,6 +613,16 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 yield new SqlFragment("NOT (" + child.sql() + ")", child.params());
             }
             case Condition.PropertyExists c -> new SqlFragment("jsonb_exists(rt.properties::jsonb, '" + c.propertyId() + "')", Map.of());
+            case Condition.PropertyCompare c when c.mayHoldList() -> {
+                String param = "cond_" + paramCounter.getAndIncrement();
+                String value = "(rt.properties::jsonb)->'" + c.propertyId() + "'";
+                String elements = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(" + value + ") e(v) WHERE e.v ";
+                String inList = c.comparison() == Comparison.NOT_EQUALS ? "NOT " + elements + "= :" + param + ")"
+                        : elements + sqlOperator(c.comparison()) + " :" + param + ")";
+                yield new SqlFragment("CASE WHEN jsonb_typeof(" + value + ") = 'array' THEN " + inList
+                        + " ELSE (rt.properties::jsonb)->>'" + c.propertyId() + "' " + sqlOperator(c.comparison()) + " :" + param + " END",
+                        Map.of(param, c.value()));
+            }
             case Condition.PropertyCompare c -> {
                 String param = "cond_" + paramCounter.getAndIncrement();
                 yield new SqlFragment("(rt.properties::jsonb)->>'" + c.propertyId() + "' " + sqlOperator(c.comparison()) + " :" + param,
@@ -1514,8 +1524,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     // --- Schema change reactions ---
     //
     // Each item/link type gets its own physical properties table (see tableNameFor/
-    // linkTableNameFor), so that table has to be created the moment the type is defined and
-    // dropped the moment it's deleted -- otherwise projection queries against a type created
+    // linkTableNameFor), so that table has to be created the moment the type is defined (and is kept
+    // when the type is removed, with its data) -- otherwise projection queries against a type created
     // after boot fail with "relation does not exist", since the static V1_0_0_1__baseline.sql Flyway
     // migration only creates the shared register_* tables once, for whatever types already
     // existed when it ran. Traits have no register-side table of their own (their properties live
@@ -1526,11 +1536,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     public void onSchemaChange(SchemaChangeEvent event) {
         switch (event) {
             case SchemaChangeEvent.ItemTypeCreated e -> createItemTypeTable(e.itemTypeId());
-            case SchemaChangeEvent.ItemTypeDeleted e -> dropItemTypeTable(e.itemTypeId());
             case SchemaChangeEvent.LinkTypeCreated e -> createLinkTypeTable(e.linkTypeId());
-            case SchemaChangeEvent.LinkTypeDeleted e -> dropLinkTypeTable(e.linkTypeId());
             // Traits have no register-side table of their own (see above).
-            case SchemaChangeEvent.TraitCreated _, SchemaChangeEvent.TraitDeleted _ -> { /* nothing */ }
+            case SchemaChangeEvent.TraitCreated _ -> { /* nothing */ }
         }
     }
 
@@ -1553,10 +1561,6 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         jdbcClient.sql("CREATE INDEX ON %s USING GIN (states)".formatted(tableName)).update();
     }
 
-    public void dropItemTypeTable(UUID itemTypeId) {
-        jdbcClient.sql("DROP TABLE IF EXISTS " + tableNameFor(itemTypeId)).update();
-    }
-
     public void createLinkTypeTable(UUID linkTypeId) {
         String tableName = linkTableNameFor(linkTypeId);
         jdbcClient.sql("""
@@ -1566,9 +1570,5 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 )
                 """.formatted(tableName)).update();
         jdbcClient.sql("CREATE INDEX ON %s USING GIN (properties)".formatted(tableName)).update();
-    }
-
-    public void dropLinkTypeTable(UUID linkTypeId) {
-        jdbcClient.sql("DROP TABLE IF EXISTS " + linkTableNameFor(linkTypeId)).update();
     }
 }

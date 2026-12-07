@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useUserSchemaSnapshot } from './UserSchemaCache'
 
 // Shaped getters over the user schema (UserSchemaCache), by name -- the user schema has no ids. An
@@ -6,6 +7,79 @@ import { useUserSchemaSnapshot } from './UserSchemaCache'
 // Property groups come in the { path, leaves } shape the item pane's editors take (see
 // ItemTypeModel.getEditablePropertyGroups): each leaf { name, type, cardinality, usage, values,
 // editable }, `values` being a controlled list's values when it has one.
+
+// The projection and create schemata as one: each type the user can read or create, each property with what may be
+// set when creating (`create`: { values, prefill, cardinality }) where it may, each link end with its limits and
+// `addOnCreate` where it may be added then. `required` comes from the create schema: until the edit representation
+// (docs/ntrloc-schema-evolution-plan.md step 5.7), the item pane takes it from there.
+function combine({ projection, create }) {
+  const creatable = new Map(create.items.map((t) => [t.name, t]))
+  const names = [...new Set([...projection.items.map((t) => t.name), ...creatable.keys()])]
+  const readable = new Map(projection.items.map((t) => [t.name, t]))
+  return {
+    schemaRevision: projection.schemaRevision,
+    items: names.map((name) => {
+      const read = readable.get(name)
+      const made = creatable.get(name)
+      const tree = mergeTree(read ?? { properties: [], groups: [] }, made ?? { properties: [], groups: [] })
+      return {
+        name,
+        description: read?.description ?? made?.description ?? null,
+        abstractType: read?.abstractType ?? false,
+        supertype: read?.supertype ?? made?.supertype ?? null,
+        creatable: Boolean(made),
+        ...tree,
+        links: mergeLinks(read?.links ?? {}, made?.links ?? {}),
+        sortableFields: read?.sortableFields ?? [],
+      }
+    }),
+  }
+}
+
+// A property or group tree read, with what may be set when creating laid over it; properties only settable are added.
+function mergeTree(read, made) {
+  const settable = new Map(made.properties.map((p) => [p.name, p]))
+  const properties = read.properties.map((p) => withCreate(p, settable.get(p.name)))
+  made.properties.filter((p) => !read.properties.some((r) => r.name === p.name)).forEach((p) => properties.push(withCreate(null, p)))
+  const madeGroups = new Map(made.groups.map((g) => [g.name, g]))
+  const groups = read.groups.map((g) => ({ ...g, ...mergeTree(g, madeGroups.get(g.name) ?? { properties: [], groups: [] }) }))
+  made.groups
+    .filter((g) => !read.groups.some((r) => r.name === g.name))
+    .forEach((g) => groups.push({ name: g.name, description: g.description, ...mergeTree({ properties: [], groups: [] }, g) }))
+  return { properties, groups }
+}
+
+function withCreate(read, made) {
+  return {
+    name: (read ?? made).name,
+    description: (read ?? made).description,
+    type: (read ?? made).type,
+    cardinality: read ? read.cardinality : made.cardinality,
+    deprecated: read?.deprecated ?? false,
+    required: made?.required ?? false,
+    values: read ? read.values : made.values,
+    create: made ? { values: made.values, prefill: made.prefill, cardinality: made.cardinality } : null,
+  }
+}
+
+function mergeLinks(read, made) {
+  const links = {}
+  for (const name of new Set([...Object.keys(read), ...Object.keys(made)])) {
+    const r = read[name]
+    const m = made[name]
+    links[name] = {
+      description: (r ?? m).description,
+      targets: r?.targets ?? m.targets,
+      // What the far end calls the link, where the user can read it.
+      reverse: r?.reverse ?? null,
+      min: m?.min ?? 0,
+      max: m ? m.max : null,
+      addOnCreate: Boolean(m),
+      ...mergeTree(r ?? { properties: [], groups: [] }, m ?? { properties: [], groups: [] }),
+    }
+  }
+  return links
+}
 
 function typeNamed(schema, name) {
   return schema.items.find((t) => t.name === name) ?? null
@@ -40,7 +114,7 @@ function leaf(p, values = p.values) {
 // a draft starts from it).
 function createLeaf(p) {
   if (!p.create) return null
-  return { ...leaf(p, p.create.values ?? p.values), value: p.create.prefill ?? undefined }
+  return { ...leaf(p, p.create.values ?? p.values), cardinality: p.create.cardinality, value: p.create.prefill ?? undefined }
 }
 
 // Every leaf's dot path; a group's own name isn't one.
@@ -76,7 +150,8 @@ function linkEnd(schema, typeName, endName) {
 }
 
 export function useUserSchemaModel() {
-  const schema = useUserSchemaSnapshot()
+  const parts = useUserSchemaSnapshot()
+  const schema = useMemo(() => (parts ? combine(parts) : null), [parts])
   const ready = Boolean(schema)
   return {
     ready,
@@ -99,10 +174,6 @@ export function useUserSchemaModel() {
       return type ? paths(type.properties, type.groups) : []
     },
     getSortableFields: (typeName) => (ready && typeNamed(schema, typeName)?.sortableFields) || [],
-    getEditablePropertyGroups: (typeName) => {
-      const type = ready && typeNamed(schema, typeName)
-      return type ? walk(type.properties, type.groups, null, (p) => leaf(p)) : []
-    },
     getCreatePropertyGroups: (typeName) => {
       const type = ready && typeNamed(schema, typeName)
       return type ? walk(type.properties, type.groups, null, createLeaf) : []

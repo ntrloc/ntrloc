@@ -392,8 +392,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static LinkCreateMutation coverToProduct() {
-        return new LinkCreateMutation(new LinkEndpointReference("product", new NewItemReference("cover")),
-                new LinkEndpointReference("cover", new NewItemReference("product")), Map.of());
+        return new LinkCreateMutation(new NewItemReference("cover"), "product", new NewItemReference("product"), Map.of());
     }
 
     private MutationValidation validate(NtrlocPrincipal principal, Object... parts) {

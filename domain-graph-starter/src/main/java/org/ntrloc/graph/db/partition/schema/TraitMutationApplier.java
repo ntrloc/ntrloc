@@ -52,9 +52,9 @@ class TraitMutationApplier {
             case ExpectTraitDefinitionMutation m -> requireUnchanged(m);
             case DeleteTraitDefinitionMutation m -> {
                 SchemaMutationValidation.requireTraitNotInUse(store, m.id());
-                linkMutationApplier.deleteLinksTouching(m.id());
-                store.deleteTrait(m.id());
-                eventPublisher.publishEvent(new SchemaChangeEvent.TraitDeleted(m.id()));
+                UUID removal = UUID.randomUUID();
+                linkMutationApplier.removeLinksTouching(m.id(), removal);
+                store.removeTrait(m.id(), removal);
             }
             case ImplementTraitMutation m -> {
                 if (store.getAllTraits().stream().noneMatch(t -> t.id().equals(m.traitId()))) {
@@ -63,7 +63,7 @@ class TraitMutationApplier {
                 SchemaMutationValidation.requireTraitMembersAvailable(store, m.itemId(), m.traitId());
                 store.implementTrait(m.itemId(), m.traitId());
             }
-            case RemoveTraitMutation m -> store.removeTrait(m.itemId(), m.traitId());
+            case RemoveTraitMutation m -> store.unimplementTrait(m.itemId(), m.traitId());
             default -> {
                 return false;
             }
