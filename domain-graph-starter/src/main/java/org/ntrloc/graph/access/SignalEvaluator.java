@@ -44,8 +44,12 @@ public final class SignalEvaluator {
             switch (block) {
                 case Condition c -> {
                     if (c.id().equals(pinId)) return evaluateCondition(c, null, selfId, selfProperties, selfId, facts);
+                    if (pinId.equals(c.otherwiseId())) return !evaluateCondition(c, null, selfId, selfProperties, selfId, facts);
                 }
                 case ConditionGroup g -> {
+                    if (pinId.equals(g.otherwiseId())) {
+                        return g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), selfId, selfProperties, selfId, facts));
+                    }
                     for (Condition c : g.conditions()) {
                         // A member condition with no subject of its own inherits the group's -- the same
                         // DRY/inheritance relationship a predicate has with whatever contains it.

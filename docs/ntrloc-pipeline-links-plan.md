@@ -157,3 +157,18 @@ pipeline reads it as one); pipelines read link properties (`StepToLink`); then c
   when none matched or the Select wasn't evaluated; its tests can't be routed from (validation and evaluator), and
   the editor drops their connections when it's switched off and draws no (Otherwise) row. JSON `separateOutputs`,
   absent meaning true. Tests: `PipelineEvaluatorTest`, `PipelineTest`.
+- **2026-12-08, missing values and otherwise pins (user's decisions):** after the user's Cover pipeline showed a gap
+  (`embargoed` is optional; its tests covered true and false, not unset), the user chose, for now and instead of
+  completeness checks: (1) a missing value is not false. Every value test fails on one, "not" tests included (≠ on
+  text, numbers, dates; "is false"); only the presence tests see it. A missing list is an empty list ("is empty"
+  and "excludes" pass, size 0). (2) An optional **Otherwise** switch on a condition, condition group, or counting
+  condition: off by default; on, the block gains an otherwise pin, holding when none of its conditions does (a
+  single condition's: when it doesn't). Model: nullable `otherwiseId` on `Condition` and `ConditionGroup`;
+  `SignalEvaluator` and `Pipeline`'s pin set know it; guided assembly treats it as a NONE gate (no path). Editor:
+  the switch in the inspector, an "(Otherwise)" row with its pin at the block's bottom, dropped from gates when
+  switched off; refIds `new-otherwise-N`. Not for a group that is a Select's tests (the Select has its own).
+  Tests: `PredicateEvaluatorTest` (missing passes no value test; false is a value; a missing list is empty),
+  `PipelineEvaluatorTest` (a condition's and a group's otherwise, the true/false/unset switch), `PipelineTest`,
+  `ChangesetPipelinesIntegrationTest` (an otherwise refId saved). Checked in the editor (in a discarded changeset).
+  Existing items keep their categories until changed or recalculated. Next, agreed: counting conditions in the
+  editor, link properties; completeness checks later, if at all.

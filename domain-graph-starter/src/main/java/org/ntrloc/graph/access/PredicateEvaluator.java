@@ -21,6 +21,8 @@ public final class PredicateEvaluator {
     private PredicateEvaluator() {
     }
 
+    // A missing value (an unset property, or nothing at the end of a link) passes no value test, "not" tests included:
+    // only the presence tests ask whether there is one. A list is the exception: a missing list is an empty one.
     @SuppressWarnings("unchecked")
     public static boolean evaluate(Predicate predicate, Object value, UUID selfId) {
         return switch (predicate) {
@@ -72,7 +74,7 @@ public final class PredicateEvaluator {
     private static boolean evaluateString(StringPredicate p, String value) {
         return switch (p) {
             case StringEqualsPredicate e -> value != null && value.equals(e.value());
-            case StringNotEqualsPredicate e -> value == null || !value.equals(e.value());
+            case StringNotEqualsPredicate e -> value != null && !value.equals(e.value());
             case StringLikePredicate e -> value != null && likeMatch(value, e.pattern());
             case StringStartsWithPredicate e -> value != null && value.startsWith(e.prefix());
         };
@@ -92,9 +94,8 @@ public final class PredicateEvaluator {
         return value.matches(regex.toString());
     }
 
-    // With no value, only "does not equal" holds -- the same as a string's.
     private static boolean evaluateNumber(NumberPredicate p, Number value) {
-        if (value == null) return p.operator() == ComparisonOperator.NOT_EQUALS;
+        if (value == null) return false;
         return compareNumber(p.operator(), value, p.value(), p.valueTo());
     }
 
@@ -112,7 +113,7 @@ public final class PredicateEvaluator {
     }
 
     private static boolean evaluateDate(DatePredicate p, Instant actual) {
-        if (actual == null) return p.operator() == DateComparisonOperator.NOT_EQUALS;
+        if (actual == null) return false;
         return switch (p.operator()) {
             case EQUALS -> actual.equals(p.value());
             case NOT_EQUALS -> !actual.equals(p.value());
@@ -123,10 +124,10 @@ public final class PredicateEvaluator {
     }
 
     private static boolean evaluateBoolean(BooleanPredicate p, Boolean value) {
-        boolean actual = Boolean.TRUE.equals(value);
+        if (value == null) return false;
         return switch (p) {
-            case IsTruePredicate _ -> actual;
-            case IsFalsePredicate _ -> !actual;
+            case IsTruePredicate _ -> value;
+            case IsFalsePredicate _ -> !value;
         };
     }
 

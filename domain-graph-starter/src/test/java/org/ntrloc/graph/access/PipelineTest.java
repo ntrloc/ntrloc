@@ -118,6 +118,17 @@ class PipelineTest {
     }
 
     @Test
+    void collectSignalPinIdsIncludesEachOtherwisePin() {
+        Condition embargoed = new Condition(UUID.randomUUID(), null, new IsTruePredicate(null), UUID.randomUUID());
+        Condition nature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
+        ConditionGroup genres = new ConditionGroup(new Self(), List.of(nature), UUID.randomUUID());
+
+        var ids = Pipeline.collectSignalPinIds(List.of(embargoed, genres));
+
+        assertThat(ids).containsExactlyInAnyOrder(embargoed.id(), embargoed.otherwiseId(), nature.id(), genres.otherwiseId());
+    }
+
+    @Test
     void collectSignalPinIdsNeverDescendsIntoAConditionsOwnPredicateTree() {
         // A predicate -- even a TotalityPredicate/CountedPredicate nesting others -- never has a pin
         // of its own; only the enclosing Condition does. So a condition built from a CountedPredicate

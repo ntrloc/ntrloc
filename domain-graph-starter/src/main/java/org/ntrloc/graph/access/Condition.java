@@ -1,5 +1,7 @@
 package org.ntrloc.graph.access;
 
+import org.springframework.lang.Nullable;
+
 import java.util.UUID;
 
 // Replaces Signal. A condition is the pipeline's only mechanism for turning a fact, or combination of
@@ -14,10 +16,17 @@ import java.util.UUID;
 // `id` is this condition's own output pin's identity -- what a carrier block's `gate` field (a UUID)
 // resolves against, whether this condition sits standalone at the pipeline's top level or nested inside
 // a ConditionGroup.
-public record Condition(UUID id, Context subject, Predicate predicate) implements SignalBlock {
+//
+// `otherwiseId`, when set, is a second output pin: it holds exactly when the condition doesn't (an item with nothing
+// to read included). Null: no such pin.
+public record Condition(UUID id, Context subject, Predicate predicate, @Nullable UUID otherwiseId) implements SignalBlock {
 
     public Condition {
         if (id == null) throw new IllegalArgumentException("Condition requires an id");
         if (predicate == null) throw new IllegalArgumentException("Condition requires exactly one predicate");
+    }
+
+    public Condition(UUID id, Context subject, Predicate predicate) {
+        this(id, subject, predicate, null);
     }
 }

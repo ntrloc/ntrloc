@@ -151,15 +151,21 @@ public record Pipeline(
     }
 
     // Every addressable pin id reachable from this pipeline's top-level signals: a standalone
-    // Condition's own id, or each Condition's id inside a ConditionGroup. A predicate (even a
+    // Condition's own id, or each Condition's id inside a ConditionGroup, and any otherwise pin. A predicate (even a
     // TotalityPredicate/CountedPredicate nesting others) never has a pin of its own -- see Predicate's
     // own comment -- so no deeper recursion is needed here.
     static Set<UUID> collectSignalPinIds(List<SignalBlock> topLevelSignals) {
         Set<UUID> ids = new HashSet<>();
         for (SignalBlock block : topLevelSignals) {
             switch (block) {
-                case Condition c -> ids.add(c.id());
-                case ConditionGroup g -> g.conditions().forEach(c -> ids.add(c.id()));
+                case Condition c -> {
+                    ids.add(c.id());
+                    if (c.otherwiseId() != null) ids.add(c.otherwiseId());
+                }
+                case ConditionGroup g -> {
+                    g.conditions().forEach(c -> ids.add(c.id()));
+                    if (g.otherwiseId() != null) ids.add(g.otherwiseId());
+                }
             }
         }
         return ids;

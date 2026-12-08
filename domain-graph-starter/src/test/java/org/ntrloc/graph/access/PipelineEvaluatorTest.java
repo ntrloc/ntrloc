@@ -360,4 +360,57 @@ class PipelineEvaluatorTest {
         assertThat(PipelineEvaluator.evaluate(pipeline, natureNotApproved, selfId)).isEmpty();
         assertThat(PipelineEvaluator.evaluate(pipeline, neitherGenre, selfId)).isEmpty();
     }
+
+    // --- Otherwise pins ---
+
+    // Each Add, in a chain from Start to End, adding its own category when its gate holds.
+    private static Pipeline addsInChain(List<SignalBlock> signals, List<AddCategories> adds) {
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        List<Route> routes = new java.util.ArrayList<>();
+        UUID previous = start.id();
+        for (AddCategories add : adds) {
+            routes.add(new Route(previous, List.of(add.id())));
+            previous = add.id();
+        }
+        routes.add(new Route(previous, List.of(end.id())));
+        return new Pipeline(UUID.randomUUID(), signals, List.copyOf(adds), start, end, routes);
+    }
+
+    private Map<UUID, Object> embargoed(Boolean value) {
+        Map<UUID, Object> properties = new java.util.HashMap<>();
+        properties.put(propertyId, value);
+        return properties;
+    }
+
+    @Test
+    void aConditionsOtherwise_holdsWhenItDoesnt_includingWhenThereIsNoValue() {
+        Condition embargoedIsTrue = new Condition(UUID.randomUUID(), new StepToProperty(propertyId, false, new Self()),
+                new IsTruePredicate(null), UUID.randomUUID());
+        Pipeline pipeline = addsInChain(List.of(embargoedIsTrue),
+                List.of(new AddCategories(UUID.randomUUID(), Gate.of(embargoedIsTrue.otherwiseId()), List.of(categoryId))));
+
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(true), selfId)).isEmpty();
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(false), selfId)).containsExactly(categoryId);
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(null), selfId)).containsExactly(categoryId);
+    }
+
+    // The switch: true, false, and -- neither, as the property isn't set -- otherwise.
+    @Test
+    void aGroupsOtherwise_holdsWhenNoneOfItsConditionsDoes() {
+        UUID embargoedCategory = UUID.randomUUID();
+        UUID notEmbargoedCategory = UUID.randomUUID();
+        UUID unknownCategory = UUID.randomUUID();
+        Condition isTrue = new Condition(UUID.randomUUID(), null, new IsTruePredicate(null));
+        Condition isFalse = new Condition(UUID.randomUUID(), null, new IsFalsePredicate(null));
+        ConditionGroup embargo = new ConditionGroup(new StepToProperty(propertyId, false, new Self()), List.of(isTrue, isFalse), UUID.randomUUID());
+        Pipeline pipeline = addsInChain(List.of(embargo), List.of(
+                new AddCategories(UUID.randomUUID(), Gate.of(isTrue.id()), List.of(embargoedCategory)),
+                new AddCategories(UUID.randomUUID(), Gate.of(isFalse.id()), List.of(notEmbargoedCategory)),
+                new AddCategories(UUID.randomUUID(), Gate.of(embargo.otherwiseId()), List.of(unknownCategory))));
+
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(true), selfId)).containsExactly(embargoedCategory);
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(false), selfId)).containsExactly(notEmbargoedCategory);
+        assertThat(PipelineEvaluator.evaluate(pipeline, embargoed(null), selfId)).containsExactly(unknownCategory);
+    }
 }

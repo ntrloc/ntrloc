@@ -269,6 +269,7 @@ function SignalDetails({ signal, nodeId, pinDescriptions, vm }) {
   return (
     <>
       <p className="diagram-inspector-kind">{conditionKind(signal)}</p>
+      <Switch name="Otherwise" on={Boolean(signal.otherwiseId)} onChange={(on) => vm.setOtherwise(nodeId, on)} />
       <SubjectPicker
         schema={vm.schema}
         itemTypeId={vm.itemTypeId}

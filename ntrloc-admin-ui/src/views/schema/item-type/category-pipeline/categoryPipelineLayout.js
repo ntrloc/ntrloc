@@ -356,8 +356,10 @@ function signalNodeId(signal) {
   return signal.type === 'CONDITION_GROUP' ? `group-${signal.conditions[0].id}` : signal.id
 }
 
+// Its conditions' pins, then its otherwise pin, if it has one.
 function signalPinIds(signal) {
-  return signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id]
+  const pins = signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id]
+  return signal.otherwiseId ? [...pins, signal.otherwiseId] : pins
 }
 
 // A ConditionGroup renders inline inside the one <select> whose tests it is (see blockLabel's SELECT
@@ -367,7 +369,7 @@ function signalPinIds(signal) {
 // included -- or a bare Condition still gets its own standalone node.
 export function inlinedConditionGroupOwner(pipeline, signal) {
   if (signal.type !== 'CONDITION_GROUP') return null
-  const pinIds = new Set(signal.conditions.map((c) => c.id))
+  const pinIds = new Set(signalPinIds(signal))
   const reads = (gate) => (gate?.conditionOutputPinIds ?? []).some((id) => pinIds.has(id))
   let owner = null
   for (const block of pipeline.carrierBlocks) {
@@ -400,6 +402,7 @@ export function signalNodes(pipeline) {
       title: signal.type === 'CONDITION_GROUP' ? 'Condition Group' : 'Condition',
       isGroup: signal.type === 'CONDITION_GROUP',
       pinIds: signalPinIds(signal),
+      otherwiseId: signal.otherwiseId ?? null,
       signal,
     }))
 }
@@ -479,7 +482,8 @@ function signalNodeDimensions(node, description) {
     TITLE_AREA_HEIGHT + ROW_MIN_HEIGHT + BOTTOM_PADDING,
   )
   const width = STRIP_WIDTH + Math.max(titleCandidateWidth(node.title), boxWidth, testWidth, subjectWidth, MIN_BODY_WIDTH)
-  return { width, height }
+  // Its otherwise pin, on a row of its own below.
+  return { width, height: height + (node.otherwiseId ? ROW_MIN_HEIGHT : 0) }
 }
 
 // A standalone ConditionGroup's own stacked pin-rows -- same shape as before text existed (one row
@@ -493,7 +497,8 @@ function signalNodeDimensions(node, description) {
 // bodyWidth's own comment). centerX is full-width throughout, including the title (see chipLayout's
 // own comment on why that can never overlap the icons, via titleCandidateWidth in
 // signalNodeDimensions).
-export function signalRowLayout(rect, pinIds, description, editable) {
+// otherwiseId: the group's otherwise pin, the last of pinIds, drawn as an "(Otherwise)" row.
+export function signalRowLayout(rect, pinIds, description, editable, otherwiseId = null) {
   const headerBottom = rect.y + TITLE_AREA_HEIGHT
   const titleY = rect.y + TITLE_AREA_HEIGHT / 2 + 4
   // Centered on the whole box, not just its body left of the output strip -- a signal node has a
@@ -511,6 +516,7 @@ export function signalRowLayout(rect, pinIds, description, editable) {
   const rowsTop = headerBottom + propertyHeaderHeight(description?.subjectLabel)
   const rows = pinIds.map((id, i) => {
     const top = rowsTop + i * ROW_MIN_HEIGHT
+    if (id === otherwiseId) return { id, top, midY: top + ROW_MIN_HEIGHT / 2, labelY: top + ROW_MIN_HEIGHT / 2 + 4, otherwise: true, labelChip: null }
     // Each row's test as a pill, the same as a lone condition's (see testPillWidth).
     const label = description?.rowLabels?.[i] ?? null
     const labelChip = label
@@ -590,7 +596,16 @@ function conditionContentHeight(description) {
   return pieces.reduce((sum, h) => sum + h, 0) + Math.max(0, pieces.length - 1) * BOX_CONTENT_GAP
 }
 
-export function signalConditionLayout(rect, description, editable) {
+// otherwise: it has an otherwise pin, on a row of its own across the bottom; the rest is laid out above it.
+export function signalConditionLayout(rect, description, editable, otherwise = false) {
+  const otherwiseRow = otherwise
+    ? { top: rect.y + rect.height - ROW_MIN_HEIGHT, midY: rect.y + rect.height - ROW_MIN_HEIGHT / 2, labelY: rect.y + rect.height - ROW_MIN_HEIGHT / 2 + 4 }
+    : null
+  const body = otherwiseRow ? { ...rect, height: rect.height - ROW_MIN_HEIGHT } : rect
+  return { ...conditionBodyLayout(body, description, editable), otherwiseRow, icons: headerIcons(rect, editable) }
+}
+
+function conditionBodyLayout(rect, description, editable) {
   const headerBottom = rect.y + TITLE_AREA_HEIGHT
   const titleY = rect.y + TITLE_AREA_HEIGHT / 2 + 4
   const bodyRight = rect.x + rect.width - STRIP_WIDTH
@@ -925,11 +940,13 @@ function placeCarrierNodePins(node, rect, label, { outputPinPositions, inputPinP
 function placeSignalNodePins(node, rect, description, outputPinPositions) {
   const pinX = rect.x + rect.width - STRIP_WIDTH / 2
   if (node.isGroup) {
-    for (const row of signalRowLayout(rect, node.pinIds, description).rows) {
+    for (const row of signalRowLayout(rect, node.pinIds, description, false, node.otherwiseId).rows) {
       outputPinPositions.set(row.id, { x: pinX, y: row.midY })
     }
   } else {
-    outputPinPositions.set(node.pinIds[0], { x: pinX, y: signalConditionLayout(rect, description).pinY })
+    const layout = signalConditionLayout(rect, description, false, Boolean(node.otherwiseId))
+    outputPinPositions.set(node.pinIds[0], { x: pinX, y: layout.pinY })
+    if (layout.otherwiseRow) outputPinPositions.set(node.otherwiseId, { x: pinX, y: layout.otherwiseRow.midY })
   }
 }
 

@@ -20,6 +20,7 @@ import {
   addSignalConnection,
   setBlockConditional,
   setSelectSeparateOutputs,
+  setSignalOtherwise,
   moveCarrierEnd,
   moveSignalEnd,
   nodeIdOf,
@@ -134,6 +135,7 @@ function pinDescriptionsOf(schema, itemTypeId, pipeline) {
       // Nothing until it has a test: a subject alone doesn't say when it holds.
       descriptions.set(signal.id, box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : '')
     }
+    if (signal.otherwiseId) descriptions.set(signal.otherwiseId, 'Otherwise')
   }
   return descriptions
 }
@@ -719,7 +721,11 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     changeStructure((d) => setSelectSeparateOutputs(d, selectId, separate))
   }
 
-  function setConditionSubject(nodeId, subject) {
+  function setOtherwise(nodeId, on) {
+    changeStructure((d) => setSignalOtherwise(d, nodeId, on))
+  }
+
+    function setConditionSubject(nodeId, subject) {
     const tests = testsFor(subjectEnd(schema, itemTypeId, subject), itemTypeId)
     changeStructure((d) => setSubject(d, nodeId, subject, (predicate) => testOf(predicate, tests) !== null))
   }
@@ -801,6 +807,7 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     schema,
     itemTypeId,
     setConditionSubject,
+    setOtherwise,
     setConditionTest,
     setTestSubject,
     setTestSubjectAt,

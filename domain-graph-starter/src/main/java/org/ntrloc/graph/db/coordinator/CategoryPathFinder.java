@@ -208,7 +208,8 @@ public class CategoryPathFinder {
         return groupSubject != null ? groupSubject : new Self();
     }
 
-    // A value for each condition not already met, or null when some condition can't be met (or isn't supported).
+    // A value for each condition not already met, or null when some condition can't be met (or isn't supported). An
+    // otherwise pin is no condition: like a NONE gate, it asks for conditions not to hold, which no value gives.
     private static List<Step> steps(List<UUID> pins, Map<UUID, Resolved> conditions, Map<UUID, Object> properties,
                                     Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
         List<Step> steps = new ArrayList<>();

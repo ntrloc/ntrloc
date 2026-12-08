@@ -186,6 +186,26 @@ export function addGroupCondition(draft, nodeId) {
   return { ...withGroupConditions(draft, nodeId, (conditions) => [...conditions, condition(id)]), nextRef: draft.nextRef + 1 }
 }
 
+// Every pin a top-level condition or group has: each condition's, and its otherwise pin if it has one.
+export function signalPinsOf(signal) {
+  const pins = signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id]
+  return signal.otherwiseId ? [...pins, signal.otherwiseId] : pins
+}
+
+// A condition or group's otherwise pin (it holds when none of its conditions does) switched on or off; off, it's
+// dropped from every gate reading it.
+export function setSignalOtherwise(draft, nodeId, on) {
+  const signal = (draft.pipeline.topLevelSignals ?? []).find((s) => nodeIdOf({ signal: s }) === nodeId)
+  if (!signal || Boolean(signal.otherwiseId) === on) return draft
+  const otherwiseId = on ? `new-otherwise-${draft.nextRef}` : null
+  const topLevelSignals = draft.pipeline.topLevelSignals.map((s) => (s === signal ? { ...s, otherwiseId } : s))
+  if (on) return { ...draft, nextRef: draft.nextRef + 1, pipeline: { ...draft.pipeline, topLevelSignals } }
+  const pins = new Set([signal.otherwiseId])
+  const carrierBlocks = draft.pipeline.carrierBlocks.map((b) => withoutGatePins(b, pins))
+  const edgeBends = new Map([...draft.edgeBends].filter(([key]) => !key.startsWith(`signal:${signal.otherwiseId}=>`)))
+  return { ...draft, edgeBends, pipeline: { ...draft.pipeline, topLevelSignals, carrierBlocks } }
+}
+
 // A condition out of a group (which keeps at least one), and out of every gate reading it.
 export function removeGroupCondition(draft, nodeId, conditionId) {
   const changed = withGroupConditions(draft, nodeId, (conditions) => (conditions.length > 1 ? conditions.filter((c) => c.id !== conditionId) : conditions))
@@ -311,7 +331,7 @@ export function deleteNode(draft, nodeId) {
   }
   const signal = (pipeline.topLevelSignals ?? []).find((s) => nodeIdOf({ signal: s }) === nodeId)
   if (!signal) return draft
-  const pins = new Set(signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id])
+  const pins = new Set(signalPinsOf(signal))
   const carrierBlocks = pipeline.carrierBlocks.map((b) => withoutGatePins(b, pins))
   return {
     ...draft,

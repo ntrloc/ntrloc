@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 // new id and puts it in every place, values and keys alike, before the save is read as a Pipeline.
 public final class PipelineRefIds {
 
-    private static final Pattern REF_ID = Pattern.compile("new-(?:block|condition)-\\d+");
+    private static final Pattern REF_ID = Pattern.compile("new-(?:block|condition|otherwise)-\\d+");
 
     private final Map<String, String> ids = new HashMap<>();
 

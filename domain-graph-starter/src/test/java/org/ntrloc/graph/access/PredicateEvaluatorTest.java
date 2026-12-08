@@ -49,12 +49,32 @@ class PredicateEvaluatorTest {
     }
 
     @Test
-    void numberAndDateComparisons_withNoValue_holdOnlyForNotEquals() {
-        assertThat(PredicateEvaluator.evaluate(new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 5, null), null, selfId)).isFalse();
-        assertThat(PredicateEvaluator.evaluate(new NumberPredicate(null, ComparisonOperator.NOT_EQUALS, 5, null), null, selfId)).isTrue();
+    void aMissingValue_passesNoValueTest_notEvenANotTest() {
         Instant someDay = Instant.parse("2020-01-20T00:00:00Z");
-        assertThat(PredicateEvaluator.evaluate(new DatePredicate(null, DateComparisonOperator.AFTER, someDay, null), null, selfId)).isFalse();
-        assertThat(PredicateEvaluator.evaluate(new DatePredicate(null, DateComparisonOperator.NOT_EQUALS, someDay, null), null, selfId)).isTrue();
+        List<Predicate> tests = List.of(
+                new StringEqualsPredicate(null, "Clubs"),
+                new StringNotEqualsPredicate(null, "Clubs"),
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 5, null),
+                new NumberPredicate(null, ComparisonOperator.NOT_EQUALS, 5, null),
+                new DatePredicate(null, DateComparisonOperator.AFTER, someDay, null),
+                new DatePredicate(null, DateComparisonOperator.NOT_EQUALS, someDay, null),
+                new IsTruePredicate(null),
+                new IsFalsePredicate(null));
+
+        assertThat(tests).allSatisfy(test -> assertThat(PredicateEvaluator.evaluate(test, null, selfId)).as(test.toString()).isFalse());
+    }
+
+    @Test
+    void falseIsAValue_notAMissingOne() {
+        assertThat(PredicateEvaluator.evaluate(new IsFalsePredicate(null), Boolean.FALSE, selfId)).isTrue();
+        assertThat(PredicateEvaluator.evaluate(new IsFalsePredicate(null), null, selfId)).isFalse();
+    }
+
+    @Test
+    void aMissingList_isAnEmptyOne() {
+        assertThat(PredicateEvaluator.evaluate(new StringListIsEmptyPredicate(null), null, selfId)).isTrue();
+        assertThat(PredicateEvaluator.evaluate(new StringListExcludesPredicate(null, "Fiction"), null, selfId)).isTrue();
+        assertThat(PredicateEvaluator.evaluate(new StringListSizePredicate(null, ComparisonOperator.EQUALS, 0, 0), null, selfId)).isTrue();
     }
 
     @Test

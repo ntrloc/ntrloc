@@ -146,6 +146,23 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         assertThat(saved.layout().positions()).containsOnlyKeys(newBlock.toString());
     }
 
+    // A condition's otherwise pin, switched on in the editor: a refId too, in the condition and in the gate reading it.
+    @Test
+    void aNewOtherwisePinsRefId_becomesItsId_inTheConditionAndTheGateReadingIt() {
+        Pipeline pipeline = colorIs("red", red);
+        ObjectNode json = (ObjectNode) objectMapper.valueToTree(pipeline);
+        ((ObjectNode) json.get("topLevelSignals").get(0)).put("otherwiseId", "new-otherwise-1");
+        ((ObjectNode) json.get("carrierBlocks").get(0).get("gate")).putPOJO("conditionOutputPinIds", List.of("new-otherwise-1"));
+
+        PipelineView saved = send(HttpMethod.PUT, pipelineUri(), Map.of("pipeline", json, "version", read().version(),
+                "layout", Map.of("positions", Map.of(), "edgeBends", Map.of())))
+                .expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
+
+        UUID otherwise = ((Condition) saved.pipeline().topLevelSignals().getFirst()).otherwiseId();
+        assertThat(otherwise).isNotNull();
+        assertThat(((AddCategories) saved.pipeline().carrierBlocks().getFirst()).gate().conditionOutputPinIds()).containsExactly(otherwise);
+    }
+
     // --- Rules ---
 
     // The rows of a Select, red and blue; the blue row's output leads nowhere, so its category would never apply.
