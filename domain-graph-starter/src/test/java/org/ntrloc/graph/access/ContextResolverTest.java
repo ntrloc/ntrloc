@@ -174,10 +174,20 @@ class ContextResolverTest {
     }
 
     @Test
-    void resolveInstances_aLinkTraversalStep_isNotYetSupported() {
-        Context context = new StepToLink(perspectiveId, false, new Self());
+    void resolveInstances_aLinkStep_standsOnEachLink_andThroughItOnItsFarItem() {
+        UUID role = UUID.randomUUID();
+        UUID name = UUID.randomUUID();
+        UUID farItem = UUID.randomUUID();
+        InMemoryFactResolver facts = new InMemoryFactResolver().link(rootId, perspectiveId, farItem, Map.of(role, "Author"))
+                .properties(farItem, Map.of(name, "Smith"));
+        FactResolver.LinkRef link = facts.linksOf(rootId, perspectiveId).getFirst();
 
-        assertThatThrownBy(() -> ContextResolver.resolveInstances(context, rootId, Map.of(), new InMemoryFactResolver()))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(ContextResolver.resolveInstances(new StepToLink(perspectiveId, true, new Self()), rootId, Map.of(), facts))
+                .containsExactly(new ContextResolver.Instance(link.linkId(), link.linkId(), link));
+        assertThat(ContextResolver.resolveInstances(new StepToLink(perspectiveId, false, new StepToProperty(role, false, new Self())),
+                rootId, Map.of(), facts)).extracting(ContextResolver.Instance::value).containsExactly("Author");
+        assertThat(ContextResolver.resolveInstances(new StepToLink(perspectiveId, false,
+                new StepToItem(perspectiveId, false, new StepToProperty(name, false, new Self()))), rootId, Map.of(), facts))
+                .extracting(ContextResolver.Instance::value).containsExactly("Smith");
     }
 }

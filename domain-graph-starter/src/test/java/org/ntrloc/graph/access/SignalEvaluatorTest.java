@@ -196,6 +196,86 @@ class SignalEvaluatorTest {
         assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId, new InMemoryFactResolver())).isTrue();
     }
 
+    // "All of them": none failing -- a photo with no genre at all fails the test, so isn't counted as passing.
+    @Test
+    void countingFailing_atZero_isAllOfThem() {
+        UUID perspectiveId = UUID.randomUUID();
+        UUID genre = UUID.randomUUID();
+        UUID nature = UUID.randomUUID();
+        UUID alsoNature = UUID.randomUUID();
+        UUID unknown = UUID.randomUUID();
+        Predicate allNature = new CountedPredicate(new StepToItem(perspectiveId, true, new Self()),
+                new StringEqualsPredicate(new StepToProperty(genre, false, new Self()), "NATURE"),
+                new NumberPredicate(null, ComparisonOperator.EQUALS, 0, null), CountedPredicate.Counts.FAILING);
+        Condition condition = new Condition(UUID.randomUUID(), null, allNature);
+        InMemoryFactResolver twoNature = new InMemoryFactResolver()
+                .link(selfId, perspectiveId, nature).link(selfId, perspectiveId, alsoNature)
+                .properties(nature, Map.of(genre, "NATURE")).properties(alsoNature, Map.of(genre, "NATURE"));
+
+        assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId, twoNature)).isTrue();
+        assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId,
+                twoNature.link(selfId, perspectiveId, unknown).properties(unknown, Map.of()))).isFalse();
+    }
+
+    // A group of tests on each counted value, with no subject of its own: each test reads that value, not the item.
+    @Test
+    void aGroupOfTests_perCountedItem_readsTheCountedValue() {
+        UUID perspectiveId = UUID.randomUUID();
+        UUID genre = UUID.randomUUID();
+        UUID nature = UUID.randomUUID();
+        UUID portrait = UUID.randomUUID();
+        UUID wedding = UUID.randomUUID();
+        FactResolver facts = new InMemoryFactResolver()
+                .link(selfId, perspectiveId, nature).link(selfId, perspectiveId, portrait).link(selfId, perspectiveId, wedding)
+                .properties(nature, Map.of(genre, "NATURE")).properties(portrait, Map.of(genre, "PORTRAIT"))
+                .properties(wedding, Map.of(genre, "WEDDINGS"));
+        Predicate natureOrWeddings = new TotalityPredicate(null, Quantity.ANY,
+                List.of(new StringEqualsPredicate(null, "NATURE"), new StringEqualsPredicate(null, "WEDDINGS")));
+        Predicate exactlyTwo = new CountedPredicate(new StepToItem(perspectiveId, true, new StepToProperty(genre, false, new Self())),
+                natureOrWeddings, new NumberPredicate(null, ComparisonOperator.EQUALS, 2, null));
+        Condition condition = new Condition(UUID.randomUUID(), null, exactlyTwo);
+
+        assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId, facts)).isTrue();
+    }
+
+    // A link's own property, through a link to one item.
+    @Test
+    void aLinksProperty_isReadOnTheLinkItself() {
+        UUID perspectiveId = UUID.randomUUID();
+        UUID approved = UUID.randomUUID();
+        UUID product = UUID.randomUUID();
+        Condition linkApproved = new Condition(UUID.randomUUID(),
+                new StepToLink(perspectiveId, false, new StepToProperty(approved, false, new Self())), new IsTruePredicate(null));
+
+        assertThat(SignalEvaluator.evaluatePin(linkApproved.id(), List.of(linkApproved), Map.of(), selfId,
+                new InMemoryFactResolver().link(selfId, perspectiveId, product, Map.of(approved, true)))).isTrue();
+        assertThat(SignalEvaluator.evaluatePin(linkApproved.id(), List.of(linkApproved), Map.of(), selfId,
+                new InMemoryFactResolver().link(selfId, perspectiveId, product, Map.of()))).isFalse();
+    }
+
+    // Counting links: per link, its own property and its far item's, together -- the author whose link names them lead.
+    @Test
+    void countingLinks_readsEachLinksPropertyAndItsFarItem_together() {
+        UUID contributors = UUID.randomUUID();
+        UUID role = UUID.randomUUID();
+        UUID lastName = UUID.randomUUID();
+        UUID smith = UUID.randomUUID();
+        UUID jones = UUID.randomUUID();
+        Predicate smithAsAuthor = new TotalityPredicate(null, Quantity.ALL, List.of(
+                new StringEqualsPredicate(new StepToProperty(role, false, new Self()), "Author"),
+                new StringEqualsPredicate(new StepToItem(contributors, false, new StepToProperty(lastName, false, new Self())), "Smith")));
+        Condition condition = new Condition(UUID.randomUUID(), null, new CountedPredicate(new StepToLink(contributors, true, new Self()),
+                smithAsAuthor, new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 0, null)));
+        InMemoryFactResolver smithEdits = new InMemoryFactResolver()
+                .link(selfId, contributors, smith, Map.of(role, "Editor")).link(selfId, contributors, jones, Map.of(role, "Author"))
+                .properties(smith, Map.of(lastName, "Smith")).properties(jones, Map.of(lastName, "Jones"));
+
+        // Smith edits and Jones writes: an author, and a Smith, but no Smith who's an author.
+        assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId, smithEdits)).isFalse();
+        assertThat(SignalEvaluator.evaluatePin(condition.id(), List.of(condition), Map.of(), selfId,
+                smithEdits.link(selfId, contributors, smith, Map.of(role, "Author")))).isTrue();
+    }
+
     @Test
     void aCountedPredicate_withTwoNestedEachSteps_reproducesTheLivePhotographerScenario() {
         // The exact shape the live Photographer category-decision pipeline authored: self -> photos

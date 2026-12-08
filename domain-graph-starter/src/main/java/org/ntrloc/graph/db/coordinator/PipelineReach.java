@@ -6,6 +6,7 @@ import org.ntrloc.graph.access.ReadPaths;
 import org.ntrloc.graph.access.ReadPaths.ReadPath;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -22,9 +23,9 @@ import java.util.UUID;
 
 /**
  * The items whose pipelines read what a transaction changes on other items or on links
- * (docs/ntrloc-pipeline-links-plan.md step 2): from each changed fact, and each end of a link made or removed, back
- * along the read paths of the pipelines watching it, through each perspective's far end, to the items they start
- * from. Reads the register as it stands -- in prepare(), the preview of the transaction committed.
+ * (docs/ntrloc-pipeline-links-plan.md step 2): from each changed fact (of an item, or of a link), and each end of a
+ * link made or removed, back along the read paths of the pipelines watching it, through each perspective's far end,
+ * to the items they start from. Reads the register as it stands -- in prepare(), the preview of the transaction committed.
  */
 @Component
 class PipelineReach {
@@ -42,8 +43,10 @@ class PipelineReach {
     /** linkEnds: each end of every link the entries make or remove, as the item and its perspective. */
     Set<UUID> itemsReached(List<LedgerEntry> entries, List<RegisterLinkEndpoint> linkEnds) {
         Map<UUID, Set<UUID>> factsByItem = changedFacts(entries);
+        Map<UUID, Set<UUID>> factsByLink = changedLinkFacts(entries);
         Set<UUID> watched = new HashSet<>();
         factsByItem.values().forEach(watched::addAll);
+        factsByLink.values().forEach(watched::addAll);
         linkEnds.forEach(end -> watched.add(end.perspectiveId()));
         List<Pipeline> pipelines = pipelineSource.pipelinesWatchingAny(watched);
         if (pipelines.isEmpty()) return Set.of();
@@ -53,11 +56,21 @@ class PipelineReach {
         for (Pipeline pipeline : pipelines) {
             for (ReadPath path : ReadPaths.derive(pipeline)) {
                 List<UUID> steps = path.perspectives();
-                factsByItem.forEach((itemId, facts) -> {
-                    if (!steps.isEmpty() && path.fact() != null && facts.contains(path.fact())) {
-                        reached.addAll(back(itemId, steps, farEnd));
-                    }
-                });
+                if (path.onLink()) {
+                    // A property of a link on the path's last step: from the item on the link's near end.
+                    UUID last = steps.getLast();
+                    factsByLink.forEach((linkId, facts) -> {
+                        if (!facts.contains(path.fact())) return;
+                        register.findLinkEndpoints(linkId).stream().filter(end -> end.perspectiveId().equals(last))
+                                .forEach(end -> reached.addAll(back(end.itemId(), steps.subList(0, steps.size() - 1), farEnd)));
+                    });
+                } else {
+                    factsByItem.forEach((itemId, facts) -> {
+                        if (!steps.isEmpty() && path.fact() != null && facts.contains(path.fact())) {
+                            reached.addAll(back(itemId, steps, farEnd));
+                        }
+                    });
+                }
                 // A link made or removed on the path: the item at that step, and back from it to the start.
                 for (RegisterLinkEndpoint end : linkEnds) {
                     for (int i = 0; i < steps.size(); i++) {
@@ -81,6 +94,17 @@ class PipelineReach {
             }
         }
         facts.values().removeIf(Set::isEmpty);
+        return facts;
+    }
+
+    // The link properties the entries change, by link.
+    private static Map<UUID, Set<UUID>> changedLinkFacts(List<LedgerEntry> entries) {
+        Map<UUID, Set<UUID>> facts = new HashMap<>();
+        for (LedgerEntry entry : entries) {
+            if (entry instanceof LinkUpdateEntry e && !e.properties().isEmpty()) {
+                facts.computeIfAbsent(e.linkId(), _ -> new HashSet<>()).addAll(e.properties().keySet());
+            }
+        }
         return facts;
     }
 

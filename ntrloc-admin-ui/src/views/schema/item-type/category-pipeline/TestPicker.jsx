@@ -99,7 +99,8 @@ function ValueField({ valueKind, end, value, onChange, fieldKey }) {
 }
 
 // whole: a count, so no fractions and nothing below 0. Cleared, it's null.
-function NumberField({ whole, value, onChange }) {
+// label: what it's called to a screen reader.
+export function NumberField({ whole, value, onChange, label = 'Value' }) {
   function change(text) {
     if (text === '') return onChange(null)
     onChange(whole ? Math.trunc(Number(text)) : Number(text))
@@ -111,7 +112,7 @@ function NumberField({ whole, value, onChange }) {
       step={whole ? 1 : 'any'}
       min={whole ? 0 : undefined}
       value={value ?? ''}
-      aria-label="Value"
+      aria-label={label}
       onChange={(e) => change(e.target.value)}
     />
   )

@@ -14,7 +14,8 @@
 // can't resolve an id against whatever type a chain has stepped onto by then.
 
 import { describeTest } from './pipelineTests'
-import { linksOf, propertiesOf, stateMachinesOf } from './pipelineSchema'
+import { describeCountQuantifier } from './countQuantifiers'
+import { linkPropertiesOf, linksOf, propertiesOf, stateMachinesOf } from './pipelineSchema'
 
 function resolvePropertyName(schema, itemTypeId, propertyId) {
   return propertiesOf(schema, itemTypeId).find((p) => p.id === propertyId)?.name ?? propertyId
@@ -32,14 +33,28 @@ function resolveStateName(machine, stateId) {
   return machine?.states?.find((s) => s.id === stateId)?.name ?? stateId
 }
 
-// Walks a Context chain (Self | StepToProperty | StepToItem | StepToStateMachine) into a dotted path
+// Walks a Context chain (Self | StepToProperty | StepToItem | StepToLink | StepToStateMachine) into a dotted path
 // of human names plus what kind of thing it ends on -- a property, a state machine (StepToStateMachine
-// is always a terminal step, never carries its own `next`), or nothing at all (bare Self). StepToItem
-// is the only step that changes "whose properties/state-machines am I now resolving against" for
-// everything past it, since it follows a link onto another item type.
-export function describeConditionSubject(schema, itemTypeId, context) {
+// is always a terminal step, never carries its own `next`), a link (a StepToLink with nothing after it), or nothing
+// at all (bare Self). StepToItem follows a link onto another item type, changing whose properties and state
+// machines everything past it resolves against; StepToLink stands on the link itself, whose own properties a
+// StepToProperty then reads and a StepToItem goes through to its far item.
+// onLink: the link (see linksOf) the chain starts standing on -- a test within a count over links.
+export function describeConditionSubject(schema, itemTypeId, context, onLink = null) {
   if (!context || context.type === 'SELF') {
-    return { path: [], itemTypeId, terminal: { kind: 'self' } }
+    return { path: [], itemTypeId, terminal: onLink ? { kind: 'link', link: onLink } : { kind: 'self' } }
+  }
+  if (onLink) {
+    if (context.type === 'STEP_TO_PROPERTY') {
+      const name = linkPropertiesOf(schema, onLink.linkId).find((p) => p.id === context.propertyId)?.name ?? context.propertyId
+      return { path: [name], itemTypeId, terminal: { kind: 'property', name, link: onLink } }
+    }
+    // Through the link to its far item, its target: what's read there is the target's.
+    if (context.type === 'STEP_TO_ITEM') {
+      const rest = describeConditionSubject(schema, onLink.targetItemTypeId, context.next)
+      return { ...rest, terminal: { ...rest.terminal, target: true } }
+    }
+    return { path: [], itemTypeId, terminal: { kind: 'unknown' } }
   }
   if (context.type === 'STEP_TO_PROPERTY') {
     const name = resolvePropertyName(schema, itemTypeId, context.propertyId)
@@ -52,28 +67,16 @@ export function describeConditionSubject(schema, itemTypeId, context) {
     const rest = describeConditionSubject(schema, link?.targetItemTypeId ?? null, context.next)
     return { path: [link?.name ?? '?', ...rest.path], itemTypeId: rest.itemTypeId, terminal: rest.terminal }
   }
+  if (context.type === 'STEP_TO_LINK') {
+    const link = resolveLink(schema, itemTypeId, context.linkPerspectiveId)
+    const rest = link ? describeConditionSubject(schema, itemTypeId, context.next, link) : { path: [], itemTypeId, terminal: { kind: 'unknown' } }
+    return { path: [link?.name ?? '?', ...rest.path], itemTypeId: rest.itemTypeId, terminal: rest.terminal }
+  }
   if (context.type === 'STEP_TO_STATE_MACHINE') {
     const machine = resolveStateMachine(schema, itemTypeId, context.stateMachineId)
     return { path: [], itemTypeId, terminal: { kind: 'stateMachine', machine } }
   }
   return { path: [], itemTypeId, terminal: { kind: 'unknown' } }
-}
-
-function operatorSymbol(operator) {
-  switch (operator) {
-    case 'GREATER_THAN':
-      return '>'
-    case 'GREATER_THAN_OR_EQUAL':
-      return '>='
-    case 'LESS_THAN':
-      return '<'
-    case 'LESS_THAN_OR_EQUAL':
-      return '<='
-    case 'EQUALS':
-      return '='
-    default:
-      return operator ?? ''
-  }
 }
 
 // A leaf predicate's own text, ignoring its subject (shown separately, by whatever walks the subject
@@ -86,14 +89,6 @@ function describeLeafPredicate(predicate, terminal = null) {
 
 // The count-predicate's own quantifier phrase -- the two shapes an admin actually reaches for
 // ("at least one" / "none") get real words; anything else falls back to the bare comparison.
-function describeCountQuantifier(countPredicate) {
-  if (countPredicate?.type !== 'NUMBER') return describeLeafPredicate(countPredicate)
-  const { operator, value } = countPredicate
-  if (operator === 'GREATER_THAN' && value === 0) return 'any match'
-  if (operator === 'EQUALS' && value === 0) return 'none match'
-  return `count ${operatorSymbol(operator)} ${value}`
-}
-
 const TOTALITY_QUALIFIERS = { ALL: 'all match', ANY: 'any match' }
 
 // Every predicate -- leaf or compound, at any depth -- renders as its own bordered box, labeled with
@@ -108,12 +103,13 @@ const TOTALITY_QUALIFIERS = { ALL: 'all match', ANY: 'any match' }
 // subPredicate), each its own recursively described box -- CountedPredicate.java's own doc comment
 // allows subPredicate to itself be another CountedPredicate or a TotalityPredicate, nested arbitrarily
 // deep, so this recurses rather than assuming a child is always a leaf.
-function describePredicateBox(schema, itemTypeId, predicate) {
+// onLink: the link a test within a count over links stands on (see describeConditionSubject).
+function describePredicateBox(schema, itemTypeId, predicate, onLink = null) {
   if (!predicate) return null
   if (predicate.type === 'COUNTED') {
-    const chain = describeConditionSubject(schema, itemTypeId, predicate.subject)
-    const subjectText = `linked item: ${chain.path.join('.')}`
-    const testText = describeCountQuantifier(predicate.countPredicate)
+    const chain = describeConditionSubject(schema, itemTypeId, predicate.subject, onLink)
+    const subjectText = describeSubjectChip(schema, itemTypeId, predicate.subject, onLink)
+    const testText = describeCountQuantifier(predicate) ?? describeLeafPredicate(predicate.countPredicate)
     // The common case in practice: a subPredicate with nothing else to read from a linked item is
     // almost always "what state is it in" (same own-or-inherited subject rule SignalEvaluator.java
     // enforces server-side) -- special-cased for the nicer "<machine> = <state>" phrasing a generic
@@ -123,15 +119,18 @@ function describePredicateBox(schema, itemTypeId, predicate) {
       const child = { label: 'value', subjectText: null, testText: `${chain.terminal.machine?.name ?? 'state'} = ${stateName}`, children: [] }
       return { label: 'count', subjectText, testText, children: [child] }
     }
-    const child = describePredicateBox(schema, chain.itemTypeId, predicate.subPredicate)
+    // Each counted thing's test reads from it: an item, or a link (or a property of one).
+    const child = describePredicateBox(schema, chain.itemTypeId, predicate.subPredicate, chain.terminal.link ?? null)
     return { label: 'count', subjectText, testText, children: child ? [child] : [] }
   }
   if (predicate.type === 'TOTALITY') {
     const qualifier = TOTALITY_QUALIFIERS[predicate.quantity] ?? 'none match'
-    const children = (predicate.subPredicates ?? []).map((p) => describePredicateBox(schema, itemTypeId, p)).filter(Boolean)
+    const children = (predicate.subPredicates ?? []).map((p) => describePredicateBox(schema, itemTypeId, p, onLink)).filter(Boolean)
     return { label: 'totality', subjectText: null, testText: qualifier, children }
   }
-  return { label: 'value', subjectText: null, testText: describeLeafPredicate(predicate), children: [] }
+  // A test reading something of its own says what -- within a count, of each item counted.
+  const subjectText = predicate.subject ? describeSubjectChip(schema, itemTypeId, predicate.subject, onLink) : null
+  return { label: 'value', subjectText, testText: describeLeafPredicate(predicate), children: [] }
 }
 
 // The full, standalone rendering of one Condition -- always one recursive predicate box (see
@@ -173,14 +172,17 @@ export function describeTestPill(schema, itemTypeId, condition, context = condit
 
 // A subject's pill text, named for what it ends on -- "property: product.owner", "linked item:
 // product", "state: Onboarding" -- or null for the item itself, which has nothing to show.
-export function describeSubjectChip(schema, itemTypeId, context) {
-  const chain = describeConditionSubject(schema, itemTypeId, context ?? { type: 'SELF' })
+// onLink: see describeConditionSubject.
+export function describeSubjectChip(schema, itemTypeId, context, onLink = null) {
+  const chain = describeConditionSubject(schema, itemTypeId, context ?? { type: 'SELF' }, onLink)
   const isState = chain.terminal.kind === 'stateMachine'
   // A state machine isn't part of the chain's path (see describeConditionSubject); here it's named.
   const path = isState ? [...chain.path, chain.terminal.machine?.name ?? 'state machine'] : chain.path
   if (path.length === 0) return null
-  const kind = { property: 'property', stateMachine: 'state' }[chain.terminal.kind] ?? 'linked item'
-  return `${kind}: ${path.join('.')}`
+  const linkProperty = chain.terminal.kind === 'property' && chain.terminal.link
+  const kind = linkProperty ? 'link property' : ({ property: 'property', stateMachine: 'state', link: 'link' }[chain.terminal.kind] ?? 'linked item')
+  // Read on the item at a link's far end, from the link: "target property: active".
+  return `${chain.terminal.target ? 'target ' : ''}${kind}: ${path.join('.')}`
 }
 
 // A ConditionGroup's own subject, as the pill shown once for the whole group (every member

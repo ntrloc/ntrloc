@@ -1,15 +1,15 @@
 package org.ntrloc.graph.access;
 
+import org.springframework.lang.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Resolves a Context chain to the value a Predicate should test, against the item currently being
-// evaluated. Only "one of this item's own scalar properties" (a StepToProperty terminating in
-// Self, no `each`) is implemented so far -- link traversal, nested object properties, state
-// machine lookups, and each-iteration all need real register reads and are built scenario by
-// scenario as the evaluator grows; see the category decision pipeline design notes.
+// Resolves a Context chain to the value a Predicate should test, from the item currently being
+// evaluated: its own properties, a state machine's state, the items it's linked to, and its links
+// themselves (with their own properties and far items).
 public final class ContextResolver {
 
     private ContextResolver() {
@@ -28,7 +28,28 @@ public final class ContextResolver {
     // their own (rather than inheriting): that fresh subject resolves relative to *this* item, not
     // the pipeline's original root. See CountedPredicate's own comment and SignalEvaluator's own
     // evaluateCountedPredicate for how this gets used.
-    public record Instance(UUID itemId, Object value) {
+    //
+    // link: the link the chain ended on, or on one of whose properties -- what a fresh subject resolves from at this
+    // instance instead of an item (see atLink); null when it ended on an item or an item's fact.
+    public record Instance(UUID itemId, Object value, @Nullable FactResolver.LinkRef link) {
+        public Instance(UUID itemId, Object value) {
+            this(itemId, value, null);
+        }
+    }
+
+    // Where a subject is resolved from: an item (the pipeline's own, or one a count stepped to), or a link a count
+    // over links stands on.
+    @FunctionalInterface
+    public interface Scope {
+        List<Instance> resolve(Context subject);
+    }
+
+    public static Scope atItem(UUID itemId, Map<UUID, Object> itemProperties, FactResolver facts) {
+        return subject -> resolveInstances(subject, itemId, itemProperties, facts);
+    }
+
+    public static Scope atLink(FactResolver.LinkRef link, FactResolver facts) {
+        return subject -> resolveFromLink(subject, link, facts);
     }
 
     // The multi-instance-traversal counterpart to resolve() above -- always returns a list, flattening
@@ -48,10 +69,30 @@ public final class ContextResolver {
             case StepToProperty step -> resolvePropertyStep(step, itemId, itemProperties);
             case StepToStateMachine step -> List.of(new Instance(itemId, facts.currentStateId(itemId, step.stateMachineId())));
             case StepToItem step -> resolveItemStep(step, itemId, facts);
-            // Reading a link's own properties, rather than stepping past it to the item on the far
-            // end, is a deliberately separate, still-unsupported piece of work; see FactResolver's
-            // own comment.
-            case StepToLink _ -> throw new UnsupportedOperationException("ContextResolver does not yet support " + context);
+            case StepToLink step -> resolveLinkStep(step, itemId, facts);
+        };
+    }
+
+    // Onto the item's links on the perspective: one branch per link, or for a step without `each`, the one (if any).
+    private static List<Instance> resolveLinkStep(StepToLink step, UUID itemId, FactResolver facts) {
+        List<FactResolver.LinkRef> links = facts.linksOf(itemId, step.linkPerspectiveId());
+        if (!step.each() && links.size() > 1) {
+            throw new UnsupportedOperationException("Flattening a to-many step without `each` is not yet supported: " + step);
+        }
+        List<Instance> results = new ArrayList<>();
+        for (FactResolver.LinkRef link : links) results.addAll(resolveFromLink(step.next(), link, facts));
+        return results;
+    }
+
+    // From a link: the link itself (Self), one of its own properties, or -- a StepToItem, through this same link --
+    // the item at its far end, and on from there.
+    private static List<Instance> resolveFromLink(Context context, FactResolver.LinkRef link, FactResolver facts) {
+        return switch (context) {
+            case Self _ -> List.of(new Instance(link.linkId(), link.linkId(), link));
+            case StepToProperty step when !step.each() && step.next() instanceof Self ->
+                    List.of(new Instance(link.linkId(), facts.propertiesOfLink(link.linkId()).get(step.propertyId()), link));
+            case StepToItem step -> resolveInstances(step.next(), link.farItemId(), facts.propertiesOfItem(link.farItemId()), facts);
+            default -> throw new UnsupportedOperationException("ContextResolver does not yet support " + context + " on a link");
         };
     }
 

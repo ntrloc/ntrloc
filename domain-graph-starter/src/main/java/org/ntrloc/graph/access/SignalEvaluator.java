@@ -40,20 +40,21 @@ public final class SignalEvaluator {
 
     public static boolean evaluatePin(UUID pinId, List<SignalBlock> topLevelSignals,
                                        Map<UUID, Object> selfProperties, UUID selfId, FactResolver facts) {
+        ContextResolver.Scope self = ContextResolver.atItem(selfId, selfProperties, facts);
         for (SignalBlock block : topLevelSignals) {
             switch (block) {
                 case Condition c -> {
-                    if (c.id().equals(pinId)) return evaluateCondition(c, null, selfId, selfProperties, selfId, facts);
-                    if (pinId.equals(c.otherwiseId())) return !evaluateCondition(c, null, selfId, selfProperties, selfId, facts);
+                    if (c.id().equals(pinId)) return evaluateCondition(c, null, self, selfId, facts);
+                    if (pinId.equals(c.otherwiseId())) return !evaluateCondition(c, null, self, selfId, facts);
                 }
                 case ConditionGroup g -> {
                     if (pinId.equals(g.otherwiseId())) {
-                        return g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), selfId, selfProperties, selfId, facts));
+                        return g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), self, selfId, facts));
                     }
                     for (Condition c : g.conditions()) {
                         // A member condition with no subject of its own inherits the group's -- the same
                         // DRY/inheritance relationship a predicate has with whatever contains it.
-                        if (c.id().equals(pinId)) return evaluateCondition(c, g.subject(), selfId, selfProperties, selfId, facts);
+                        if (c.id().equals(pinId)) return evaluateCondition(c, g.subject(), self, selfId, facts);
                     }
                 }
             }
@@ -62,13 +63,11 @@ public final class SignalEvaluator {
     }
 
     // inherited is the subject a standalone condition has nothing to inherit from (null), or the
-    // enclosing ConditionGroup's own subject. currentItemId/currentProperties is whatever item the
-    // current evaluation scope is rooted at -- the pipeline's own root item at the top level, or
-    // (once evaluateCountedPredicate starts enumerating instances) whichever item one of those
-    // instances landed on; selfId never changes, and is only ever read by IdentityPredicate to
+    // enclosing ConditionGroup's own subject. scope is where the current evaluation is rooted -- the
+    // pipeline's own root item at the top level, or (once evaluateCountedPredicate starts enumerating
+    // instances) whichever item or link one of those instances landed on; selfId never changes, and is only ever read by IdentityPredicate to
     // compare an already-resolved id back against the pipeline's true root.
-    private static boolean evaluateCondition(Condition condition, Context inherited,
-                                              UUID currentItemId, Map<UUID, Object> currentProperties,
+    private static boolean evaluateCondition(Condition condition, Context inherited, ContextResolver.Scope scope,
                                               UUID selfId, FactResolver facts) {
         // Falls all the way back to Self only once nothing anywhere above actually supplied one -- the
         // one root default nothing could ever further inherit from, the same way an un-contexted
@@ -77,30 +76,28 @@ public final class SignalEvaluator {
         if (subject == null) {
             subject = inherited != null ? inherited : new Self();
         }
-        return evaluatePredicate(condition.predicate(), subject, currentItemId, currentProperties, selfId, facts);
+        return evaluatePredicate(condition.predicate(), subject, scope, selfId, facts);
     }
 
     // subject is the inherited subject from whatever contains this predicate (a Condition, or an
     // enclosing TotalityPredicate/CountedPredicate's own effective subject) -- used only when the
     // predicate has none of its own. See Predicate's own comment on why this is universal, not
     // special-cased per kind.
-    private static boolean evaluatePredicate(Predicate predicate, Context inherited,
-                                              UUID currentItemId, Map<UUID, Object> currentProperties,
+    private static boolean evaluatePredicate(Predicate predicate, Context inherited, ContextResolver.Scope scope,
                                               UUID selfId, FactResolver facts) {
         Context subject = predicate.subject() != null ? predicate.subject() : inherited;
         return switch (predicate) {
             case TotalityPredicate t -> evaluateQuantity(t.quantity(), t.subPredicates(),
-                    sub -> evaluatePredicate(sub, subject, currentItemId, currentProperties, selfId, facts));
-            case CountedPredicate cp -> evaluateCountedPredicate(cp, subject, currentItemId, currentProperties, selfId, facts);
-            default -> evaluateAgainstSingleValue(predicate, subject, currentItemId, currentProperties, selfId, facts);
+                    sub -> evaluatePredicate(sub, subject, scope, selfId, facts));
+            case CountedPredicate cp -> evaluateCountedPredicate(cp, subject, scope, selfId, facts);
+            default -> evaluateAgainstSingleValue(predicate, subject, scope, selfId, facts);
         };
     }
 
     // Every other predicate kind tests exactly one resolved value -- see PredicateEvaluator.
-    private static boolean evaluateAgainstSingleValue(Predicate predicate, Context subject,
-                                                      UUID currentItemId, Map<UUID, Object> currentProperties,
+    private static boolean evaluateAgainstSingleValue(Predicate predicate, Context subject, ContextResolver.Scope scope,
                                                       UUID selfId, FactResolver facts) {
-        List<ContextResolver.Instance> instances = ContextResolver.resolveInstances(subject, currentItemId, currentProperties, facts);
+        List<ContextResolver.Instance> instances = scope.resolve(subject);
         if (instances.size() > 1) {
             // An each-containing subject outside a CountedPredicate has nowhere to put more than one
             // resolved value -- CountedPredicate's own constructor requires `each` in the chain
@@ -119,13 +116,12 @@ public final class SignalEvaluator {
     // rule) -- except here, inheriting means "use this specific instance's own already-resolved
     // value directly," never "re-walk the shared, still-multi-valued chain again." That's what keeps
     // each instance's evaluation correlated to that one instance instead of the whole enumerated set.
-    private static boolean evaluateCountedPredicate(CountedPredicate cp, Context subject,
-                                                     UUID currentItemId, Map<UUID, Object> currentProperties,
+    private static boolean evaluateCountedPredicate(CountedPredicate cp, Context subject, ContextResolver.Scope scope,
                                                      UUID selfId, FactResolver facts) {
-        List<ContextResolver.Instance> instances = ContextResolver.resolveInstances(subject, currentItemId, currentProperties, facts);
+        List<ContextResolver.Instance> instances = scope.resolve(subject);
         int fired = 0;
         for (ContextResolver.Instance instance : instances) {
-            if (evaluateAtInstance(cp.subPredicate(), instance, selfId, facts)) fired++;
+            if (evaluateAtInstance(cp.subPredicate(), instance, selfId, facts) != cp.countsFailing()) fired++;
         }
         // countPredicate never has a meaningful subject of its own to inherit -- it always compares
         // directly against the fired count, an ordinary Integer fed through the exact same
@@ -141,12 +137,15 @@ public final class SignalEvaluator {
     // CountedPredicate's own comment on why getting this right is what makes correlation work).
     private static boolean evaluateAtInstance(Predicate predicate, ContextResolver.Instance instance, UUID selfId, FactResolver facts) {
         if (predicate.subject() != null) {
-            return evaluatePredicate(predicate, null, instance.itemId(), facts.propertiesOfItem(instance.itemId()), selfId, facts);
+            ContextResolver.Scope scope = instance.link() != null
+                    ? ContextResolver.atLink(instance.link(), facts)
+                    : ContextResolver.atItem(instance.itemId(), facts.propertiesOfItem(instance.itemId()), facts);
+            return evaluatePredicate(predicate, null, scope, selfId, facts);
         }
-        if (predicate instanceof TotalityPredicate || predicate instanceof CountedPredicate) {
-            // Nothing of its own, and nothing further above to inherit at this fresh per-instance
-            // scope -- the same "fall back to Self" root default evaluateCondition already applies.
-            return evaluatePredicate(predicate, new Self(), instance.itemId(), facts.propertiesOfItem(instance.itemId()), selfId, facts);
+        // A group with no subject of its own: each of its tests at this same instance -- one of its own resolved fresh,
+        // a bare one against the instance's value. (A CountedPredicate always has a subject.)
+        if (predicate instanceof TotalityPredicate t) {
+            return evaluateQuantity(t.quantity(), t.subPredicates(), sub -> evaluateAtInstance(sub, instance, selfId, facts));
         }
         return PredicateEvaluator.evaluate(predicate, instance.value(), selfId);
     }

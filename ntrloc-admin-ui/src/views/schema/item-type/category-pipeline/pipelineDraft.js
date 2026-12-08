@@ -401,14 +401,44 @@ export function setSubject(draft, nodeId, subject, keeps = () => true) {
 // --- Tests within tests: a condition's test can be a group (all / any / none of its tests) ---
 
 // The test at path within predicate: the indexes of each group's test down to it ([] is predicate).
+// A counting condition's test of each item is its one child (index 0).
 export function predicateAt(predicate, path) {
-  return path.reduce((p, i) => p?.subPredicates?.[i], predicate)
+  return path.reduce((p, i) => (p?.type === 'COUNTED' ? p.subPredicate : p?.subPredicates?.[i]), predicate)
 }
 
 function updateAt(predicate, path, fn) {
   if (path.length === 0) return fn(predicate)
   const [i, ...rest] = path
+  if (predicate.type === 'COUNTED') return { ...predicate, subPredicate: updateAt(predicate.subPredicate, rest, fn) }
   return { ...predicate, subPredicates: predicate.subPredicates.map((p, j) => (j === i ? updateAt(p, rest, fn) : p)) }
+}
+
+// --- What a counting condition counts ---
+
+const chainOf = (steps) => steps.reduceRight((next, step) => ({ ...step, next }), { type: 'SELF' })
+
+// A counting condition's subject, split where it reaches the things it counts -- items, or links: `items`, the steps
+// up to and including the last onto an item or a link (ending on those), and `tail`, what it reads of each (null:
+// the thing itself). Its test of each reads relative to that item or link.
+export function countedScope(subject) {
+  const steps = subjectSteps(subject)
+  const last = steps.findLastIndex((step) => step.type === 'STEP_TO_ITEM' || step.type === 'STEP_TO_LINK')
+  return { items: chainOf(steps.slice(0, last + 1)), tail: last + 1 < steps.length ? chainOf(steps.slice(last + 1)) : null }
+}
+
+// A subject relative to the counted items (`items`, see countedScope) as one from the pipeline's own item.
+export function within(items, relative) {
+  if (!items) return relative
+  return chainOf([...subjectSteps(items), ...(relative ? subjectSteps(relative) : [])])
+}
+
+// A test of each counted item with its subjects as ones from the pipeline's own item -- for what reads them by the
+// pipeline's item type (which tests fit, what's missing).
+function fromPipelineItem(predicate, items) {
+  if (!predicate) return predicate
+  const subject = predicate.subject ? within(items, predicate.subject) : predicate.subject
+  if (predicate.type === 'TOTALITY') return { ...predicate, subject, subPredicates: predicate.subPredicates.map((p) => fromPipelineItem(p, items)) }
+  return { ...predicate, subject }
 }
 
 function conditionById(pipeline, conditionId) {
@@ -444,7 +474,10 @@ function testProblem(predicate, context, leafProblem) {
   if (!predicate?.type) return 'Choose what it tests.'
   if (predicate.type === 'COUNTED' && !hasEach(predicate.subject)) return 'Count over a link to several items.'
   if (predicate.type === 'COUNTED' && !predicate.subPredicate) return 'Choose what it counts.'
-  if (predicate.type === 'COUNTED') return null
+  if (predicate.type === 'COUNTED') {
+    const { items, tail } = countedScope(predicate.subject)
+    return testProblem(fromPipelineItem(predicate.subPredicate, items), within(items, tail), leafProblem)
+  }
   if (predicate.type === 'TOTALITY') {
     if ((predicate.subPredicates ?? []).length === 0) return 'Add a test to the group.'
     const inner = predicate.subject ?? context

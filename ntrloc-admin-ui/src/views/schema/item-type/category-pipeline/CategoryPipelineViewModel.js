@@ -21,6 +21,7 @@ import {
   setBlockConditional,
   setSelectSeparateOutputs,
   setSignalOtherwise,
+  within,
   moveCarrierEnd,
   moveSignalEnd,
   nodeIdOf,
@@ -37,6 +38,7 @@ import {
   withPositionsFixed,
   without,
 } from './pipelineDraft'
+import { withCountQuantifier } from './countQuantifiers'
 import { subjectEnd, testOf, testsFor, testValueProblem } from './pipelineTests'
 import { useSchemaSnapshot } from '../../../../global/model/SchemaCache'
 import { computeLayout, inlinedConditionGroupFor, orthogonalPath, signalNodes } from './categoryPipelineLayout'
@@ -220,7 +222,10 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
   const { pipeline, positions: effectivePositions, edgeBends: effectiveEdgeBends } = shownPipeline(pipelineView, draft)
   // What a test reads -- its own subject, if it has one, or else its context (the condition's, or
   // group's, or a group of tests' own) -- and so which tests it can be.
-  const testsOfPredicate = (predicate, context) => testsFor(subjectEnd(schema, itemTypeId, predicate?.subject ?? context), itemTypeId)
+  // scope: within a counting condition, the items it counts ({ items }, see countedScope), which the test's own
+  // subject and context are relative to; null elsewhere.
+  const testsOfPredicate = (predicate, context, scope = null) =>
+    testsFor(subjectEnd(schema, itemTypeId, within(scope?.items ?? null, predicate?.subject ?? context)), itemTypeId)
   const testSubjectOf = (signal, condition) => condition.predicate?.subject ?? subjectOf(signal)
   const testsOf = (signal, condition) => testsOfPredicate(condition.predicate, subjectOf(signal))
   // What's wrong with a single test, if anything: a value missing, or a test what it reads can't have.
@@ -721,6 +726,11 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     changeStructure((d) => setSelectSeparateOutputs(d, selectId, separate))
   }
 
+  // A counting condition's quantifier (see countQuantifiers), and n for those that take one. key: typing n.
+  function setCountQuantifier(conditionId, value, n, key = null) {
+    history.change((d) => changePredicateAt(withPositionsFixed(d, layout.rects), conditionId, [], (p) => withCountQuantifier(p, value, n)), key)
+  }
+
   function setOtherwise(nodeId, on) {
     changeStructure((d) => setSignalOtherwise(d, nodeId, on))
   }
@@ -732,9 +742,9 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
 
   // What a test under the item itself reads (see the inspector's Reads) -- the one at path within
   // condition's test: its test kept if it still fits, else cleared. context: what it reads otherwise.
-  function setTestSubjectAt(condition, path, context, subject) {
+  function setTestSubjectAt(condition, path, context, subject, scope = null) {
     const own = subject && subject.type !== 'SELF' ? subject : null
-    const tests = testsFor(subjectEnd(schema, itemTypeId, own ?? context), itemTypeId)
+    const tests = testsOfPredicate({ subject: own }, context, scope)
     const previous = predicateAt(condition.predicate, path)
     const kept = previous?.type && testOf(previous, tests) ? without(previous, 'subject') : null
     setTestAt(condition.id, path, own ? { ...kept, subject: own } : kept)
@@ -808,6 +818,7 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     itemTypeId,
     setConditionSubject,
     setOtherwise,
+    setCountQuantifier,
     setConditionTest,
     setTestSubject,
     setTestSubjectAt,

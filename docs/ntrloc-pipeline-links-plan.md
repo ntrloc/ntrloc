@@ -172,3 +172,34 @@ pipeline reads it as one); pipelines read link properties (`StepToLink`); then c
   `ChangesetPipelinesIntegrationTest` (an otherwise refId saved). Checked in the editor (in a discarded changeset).
   Existing items keep their categories until changed or recalculated. Next, agreed: counting conditions in the
   editor, link properties; completeness checks later, if at all.
+- **2026-12-08, counting conditions in the editor:** `CountedPredicate` gains an optional `counts` (PASSING, the
+  default; or FAILING), so "all of them" is `count = 0` over FAILING; the rest compare how many pass (any > 0, none
+  = 0, at least / at most / exactly n). Evaluator fix found on the way: a group of tests (all/any/none) with no
+  subject of its own, as a counting condition's test, was evaluated against the item rather than the counted value;
+  now each of its tests is, as a single test is (`SignalEvaluator.evaluateAtInstance`, and `ReadPaths` alike).
+  Editor: the counting condition's inspector has "How many" (any / all / none of them, at least / at most / exactly
+  n) and its test of each item -- the same test editor, its Reads starting from the counted item's type (a test's
+  subject within a count is relative to each counted item, as the evaluator reads it; the editor turns it into one
+  from the pipeline's item only to offer tests and check problems: `countedScope`, `within`). The diagram names what
+  a nested test reads ("property: lastName"). Tests: `SignalEvaluatorTest` (all of them, with a photo lacking the
+  value; a group per counted value), `ReadPathsTest` (a counting condition's group). Checked in the editor (Product:
+  contributors, lastName = Smith, at least 2 / all of them; saved in a changeset since discarded, stored as
+  expected). Next: link properties.
+- **2026-12-08, link properties:** a pipeline reads a link's own properties. `StepToLink` (already in the model)
+  now evaluates: it stands on an item's links on a perspective (one, or each in a count), from which a
+  `StepToProperty` reads the link's property and a `StepToItem` goes through that link to its far item.
+  `FactResolver` gains `linksOf` (each link with its far item) and `propertiesOfLink` (`RegisterStore`, cached in
+  `PrefetchedFacts`); evaluation resolves through a `ContextResolver.Scope` -- an item, or a link a count over links
+  stands on -- so a per-link test can read the link's property and its far item's together (correlated).
+  `ReadPath.onLink` marks a path ending on a link's property; `PipelineReach` re-decides, in the same transaction,
+  the items standing on the near end of a link whose property a `LinkUpdateEntry` changes (and back from them).
+  Editor: on an item, "Link: x (its properties)" / "Links, for each: x (their properties)" (links that have
+  properties); on a link, the link itself, "Link property: …", or "Its <far item>"; a count over links tests each
+  link with Reads starting there. Subjects say "link property: product.approved", "link: contributors". Tests:
+  `ContextResolverTest` (a link step, its property, its far item; replaces "not yet supported"),
+  `SignalEvaluatorTest` (a link's property; counting links correlated with their far items), `ReadPathsTest` (2),
+  `CoverLinkPropertyIntegrationTest` (fixture link property `approved`: a Cover made with an approved link; none;
+  approving and withdrawing re-categorizes the Cover, in the approving transaction). Checked in the editor
+  (Product: each contributors link, role = Author and its Contributor's lastName = Smith; saved in a changeset since
+  discarded, stored as expected). Not yet: link properties in batched prefetch (read per link), and guided assembly
+  offers no paths through them (as for any linked read).

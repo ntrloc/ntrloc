@@ -19,7 +19,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-/** Products and their Covers (docs/ntrloc-pipeline-links-plan.md): a Cover has exactly one Product, a Product at most one Cover. */
+/**
+ * Products and their Covers (docs/ntrloc-pipeline-links-plan.md): a Cover has exactly one Product, a Product at most one
+ * Cover; the link between them says whether it's `approved`.
+ */
 @Component
 @ConditionalOnProperty(prefix = "graph.security", name = "seed-test-data", havingValue = "true")
 public class CoverTestDomainInitializer implements DomainInitializer, ApplicationRunner {
@@ -34,6 +37,7 @@ public class CoverTestDomainInitializer implements DomainInitializer, Applicatio
     private UUID coverTypeId;
     private UUID embargoedPropertyId;
     private UUID productPerspectiveId;
+    private UUID approvedLinkPropertyId;
 
     public CoverTestDomainInitializer(SchemaService schemaService, CategoryDecisionPipelineStore pipelineStore) {
         this.schemaService = schemaService;
@@ -53,11 +57,14 @@ public class CoverTestDomainInitializer implements DomainInitializer, Applicatio
                 List.of(property("title", PropertyType.STRING)), null, false, null)));
         productTypeId = findItem(PRODUCT).id();
         coverTypeId = findItem(COVER).id();
-        schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
+        schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(property("approved", PropertyType.BOOLEAN)), List.of(
                 new CreatePerspectiveDefinitionMutation(coverTypeId, "product", "desc", 1, 1),
                 new CreatePerspectiveDefinitionMutation(productTypeId, "cover", "desc", 0, 1)))));
         embargoedPropertyId = findItem(PRODUCT).properties().stream().filter(p -> p.name().equals("embargoed")).findFirst().orElseThrow().id();
         productPerspectiveId = findItem(COVER).links().get("product").getFirst().id();
+        UUID linkId = findItem(COVER).links().get("product").getFirst().linkId();
+        approvedLinkPropertyId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+                .properties().getFirst().id();
     }
 
     private static CreatePropertyDefinitionMutation property(String name, PropertyType type) {
@@ -91,5 +98,9 @@ public class CoverTestDomainInitializer implements DomainInitializer, Applicatio
 
     public UUID productPerspectiveId() {
         return productPerspectiveId;
+    }
+
+    public UUID approvedLinkPropertyId() {
+        return approvedLinkPropertyId;
     }
 }

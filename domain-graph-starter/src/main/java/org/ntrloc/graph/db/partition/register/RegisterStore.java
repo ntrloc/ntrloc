@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.register;
 
+import org.ntrloc.graph.access.FactResolver.LinkRef;
+
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeListener;
 import org.springframework.context.event.EventListener;
@@ -865,6 +867,30 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> linked.computeIfAbsent(rs.getObject(COL_ITEM_ID, UUID.class),
                         _ -> new java.util.ArrayList<>()).add(rs.getObject("connected_item_id", UUID.class)));
         return linked;
+    }
+
+    @Override
+    public List<LinkRef> linksOf(UUID itemId, UUID linkPerspectiveId) {
+        return jdbcClient.sql("""
+                SELECT rl.link_id AS link_id, ri_other.item_id AS connected_item_id
+                FROM register_item ri_mine
+                JOIN register_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
+                JOIN register_link                 rl          ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
+                JOIN register_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
+                JOIN register_item                 ri_other    ON ri_other.id = rilp_other.register_item_id
+                WHERE ri_mine.item_id = :itemId AND ri_mine.state = 'COMMITTED'
+                  AND rilp_mine.perspective_id = :perspectiveId
+                """)
+                .param(PARAM_ITEM_ID, itemId)
+                .param(PARAM_PERSPECTIVE_ID, linkPerspectiveId)
+                .query((rs, _) -> new LinkRef(rs.getObject(COL_LINK_ID, UUID.class), rs.getObject("connected_item_id", UUID.class)))
+                .list();
+    }
+
+    @Override
+    public Map<UUID, Object> propertiesOfLink(UUID linkId) {
+        UUID linkTypeId = findLinkTypeId(linkId).orElseThrow(() -> new IllegalArgumentException("Unknown link: " + linkId));
+        return currentLinkPropertiesById(linkId, linkTypeId);
     }
 
     @Override

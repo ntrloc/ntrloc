@@ -17,10 +17,17 @@ import java.util.UUID;
  */
 public final class ReadPaths {
 
-    /** perspectives: stepped through from the categorized item, in order; fact: what's read at the end, or null. */
-    public record ReadPath(List<UUID> perspectives, @Nullable UUID fact) {
+    /**
+     * perspectives: stepped through from the categorized item, in order; fact: what's read at the end, or null;
+     * onLink: the fact is a property of the link the last perspective steps onto, not of an item.
+     */
+    public record ReadPath(List<UUID> perspectives, @Nullable UUID fact, boolean onLink) {
         public ReadPath {
             perspectives = List.copyOf(perspectives);
+        }
+
+        public ReadPath(List<UUID> perspectives, @Nullable UUID fact) {
+            this(perspectives, fact, false);
         }
     }
 
@@ -40,42 +47,73 @@ public final class ReadPaths {
 
     private static void condition(Condition condition, @Nullable Context groupSubject, Set<ReadPath> paths) {
         Context subject = condition.subject() != null ? condition.subject() : groupSubject;
-        predicate(condition.predicate(), List.of(), subject != null ? subject : new Self(), paths);
+        predicate(condition.predicate(), List.of(), false, subject != null ? subject : new Self(), paths);
     }
 
-    private static void predicate(@Nullable Predicate predicate, List<UUID> base, @Nullable Context inherited, Set<ReadPath> paths) {
+    // atLink: base ends on a link (a count over links), which a subject here starts from.
+    private static void predicate(@Nullable Predicate predicate, List<UUID> base, boolean atLink, @Nullable Context inherited, Set<ReadPath> paths) {
         if (predicate == null) return;
         Context subject = predicate.subject() != null ? predicate.subject() : inherited;
-        if (subject != null) paths.add(path(base, subject));
+        if (subject != null) paths.add(path(base, atLink, subject));
         switch (predicate) {
-            case TotalityPredicate t -> t.subPredicates().forEach(sub -> predicate(sub, base, subject, paths));
+            case TotalityPredicate t -> t.subPredicates().forEach(sub -> predicate(sub, base, atLink, subject, paths));
             case CountedPredicate cp -> {
-                // Per counted item: a sub-test with its own subject, or a group of them, starts from that item; a bare
-                // test reads the counted value itself, already a path above.
-                Predicate sub = cp.subPredicate();
-                List<UUID> instanceBase = concat(base, perspectivesOf(subject));
-                if (sub.subject() != null) predicate(sub, instanceBase, null, paths);
-                else if (sub instanceof TotalityPredicate || sub instanceof CountedPredicate) predicate(sub, instanceBase, new Self(), paths);
+                ReadPath counted = path(base, atLink, subject);
+                perInstance(cp.subPredicate(), counted.perspectives(), endsOnLink(subject), paths);
             }
             default -> { /* a leaf reads its subject, added above */ }
         }
     }
 
-    private static ReadPath path(List<UUID> base, Context subject) {
-        List<UUID> perspectives = new ArrayList<>(base);
+    // A counting condition's test, per counted item: one with its own subject starts from that item; a group's tests
+    // each the same way; a bare test reads the counted value itself, already a path.
+    private static void perInstance(Predicate predicate, List<UUID> instanceBase, boolean atLink, Set<ReadPath> paths) {
+        if (predicate.subject() != null) predicate(predicate, instanceBase, atLink, null, paths);
+        else if (predicate instanceof TotalityPredicate t) t.subPredicates().forEach(sub -> perInstance(sub, instanceBase, atLink, paths));
+    }
+
+    // Whether a subject ends standing on a link (or one of its properties): its last step through a link is onto the
+    // link, not on to its far item.
+    private static boolean endsOnLink(Context subject) {
+        boolean onLink = false;
         Context step = subject;
         while (true) {
             switch (step) {
                 case StepToItem s -> {
-                    perspectives.add(s.linkPerspectiveId());
+                    onLink = false;
+                    step = s.next();
+                }
+                case StepToLink s -> {
+                    onLink = true;
+                    step = s.next();
+                }
+                default -> {
+                    return onLink;
+                }
+            }
+        }
+    }
+
+    // atLink: base ends on a link -- a property read first is the link's, and a StepToItem first goes through it to its
+    // far item (already the base's last perspective), not through another link.
+    private static ReadPath path(List<UUID> base, boolean atLink, Context subject) {
+        List<UUID> perspectives = new ArrayList<>(base);
+        Context step = subject;
+        boolean onLink = atLink;
+        while (true) {
+            switch (step) {
+                case StepToItem s -> {
+                    if (!onLink) perspectives.add(s.linkPerspectiveId());
+                    onLink = false;
                     step = s.next();
                 }
                 case StepToLink s -> {
                     perspectives.add(s.linkPerspectiveId());
+                    onLink = true;
                     step = s.next();
                 }
                 case StepToProperty s -> {
-                    return new ReadPath(perspectives, s.propertyId());
+                    return new ReadPath(perspectives, s.propertyId(), onLink);
                 }
                 case StepToStateMachine s -> {
                     return new ReadPath(perspectives, s.stateMachineId());
@@ -87,13 +125,4 @@ public final class ReadPaths {
         }
     }
 
-    private static List<UUID> perspectivesOf(Context subject) {
-        return path(List.of(), subject).perspectives();
-    }
-
-    private static List<UUID> concat(List<UUID> a, List<UUID> b) {
-        List<UUID> joined = new ArrayList<>(a);
-        joined.addAll(b);
-        return joined;
-    }
 }

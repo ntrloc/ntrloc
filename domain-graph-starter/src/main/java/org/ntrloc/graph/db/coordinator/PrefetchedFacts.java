@@ -15,13 +15,16 @@ import java.util.UUID;
 /**
  * The register's facts for deciding many items at once: what their pipelines read along each read path is fetched
  * a step at a time for all of them (one query per step, and per type for the properties at the end), not an item at
- * a time. Anything not prefetched is read from the register when asked, and kept.
+ * a time. Anything not prefetched (links themselves and their properties among it) is read from the register when
+ * asked, and kept.
  */
 final class PrefetchedFacts implements FactResolver {
 
     private final RegisterStoreReader register;
     private final Map<UUID, Map<UUID, List<UUID>>> linkedByPerspective = new HashMap<>();
     private final Map<UUID, Map<UUID, Object>> properties = new HashMap<>();
+    private final Map<UUID, Map<UUID, List<LinkRef>>> links = new HashMap<>();
+    private final Map<UUID, Map<UUID, Object>> linkProperties = new HashMap<>();
 
     PrefetchedFacts(RegisterStoreReader register) {
         this.register = register;
@@ -44,7 +47,7 @@ final class PrefetchedFacts implements FactResolver {
                 current.forEach(item -> next.addAll(linked.get(item)));
                 current = next;
             }
-            if (path.fact() != null) prefetchProperties(current);
+            if (path.fact() != null && !path.onLink()) prefetchProperties(current);
         }
     }
 
@@ -71,5 +74,15 @@ final class PrefetchedFacts implements FactResolver {
     @Override
     public UUID currentStateId(UUID itemId, UUID stateMachineId) {
         return register.currentStateId(itemId, stateMachineId);
+    }
+
+    @Override
+    public List<LinkRef> linksOf(UUID itemId, UUID linkPerspectiveId) {
+        return links.computeIfAbsent(linkPerspectiveId, _ -> new HashMap<>()).computeIfAbsent(itemId, _ -> register.linksOf(itemId, linkPerspectiveId));
+    }
+
+    @Override
+    public Map<UUID, Object> propertiesOfLink(UUID linkId) {
+        return linkProperties.computeIfAbsent(linkId, register::propertiesOfLink);
     }
 }

@@ -1,5 +1,7 @@
 package org.ntrloc.graph.access;
 
+import org.springframework.lang.Nullable;
+
 // Replaces CountedSignal -- wraps exactly one sub-predicate, evaluated repeatedly (once per instance
 // of a to-many relationship via an `each` step somewhere in its own subject), and compares how many of
 // those evaluations fired against how many ran, via an ordinary predicate (`count > 0`, `all matched`,
@@ -10,7 +12,20 @@ package org.ntrloc.graph.access;
 // Unlike every other predicate, `subject` here is required, not optional -- there's nothing sensible
 // to inherit "repeat this per instance of ___" from if nothing names the to-many relationship at this
 // level.
-public record CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate) implements Predicate {
+//
+// `counts`: which instances are counted, those whose sub-predicate holds (PASSING, the default when null) or those
+// whose doesn't (FAILING) -- "all of them" is no instance failing, `count = 0` over FAILING.
+public record CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate, @Nullable Counts counts) implements Predicate {
+
+    public enum Counts { PASSING, FAILING }
+
+    public CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate) {
+        this(subject, subPredicate, countPredicate, null);
+    }
+
+    public boolean countsFailing() {
+        return counts == Counts.FAILING;
+    }
 
     public CountedPredicate {
         if (subject == null) throw new IllegalArgumentException("CountedPredicate requires a subject");

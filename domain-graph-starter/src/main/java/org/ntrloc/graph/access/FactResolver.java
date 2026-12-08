@@ -12,11 +12,8 @@ import java.util.UUID;
 // simple in-memory fake in tests -- this package itself never talks to a database, same as every
 // other class in here.
 //
-// Deliberately item-only for now, mirroring ContextResolver's own current scope: StepToLink (reading
-// a link's own properties, rather than stepping past it to the item on the far end) isn't resolvable
-// through this interface yet -- same "not yet supported" gap it always had, just not the one this
-// round of work closes. See StepToItem's own comment: stepping directly from one item to another,
-// "skipping the link," is the one traversal shape actually needed here.
+// A StepToLink stands on an item's links themselves (linksOf), to read their own properties
+// (propertiesOfLink) or go on to the item at the far end.
 public interface FactResolver {
 
     // Every item on the other end of linkPerspectiveId, as seen from itemId's own side -- 0, 1, or
@@ -31,6 +28,15 @@ public interface FactResolver {
     // An item's current state in the given state machine, or null if that machine has never been
     // started on this item.
     UUID currentStateId(UUID itemId, UUID stateMachineId);
+
+    // A link of an item on one of its perspectives, and the item at its far end.
+    record LinkRef(UUID linkId, UUID farItemId) {}
+
+    // Every link itemId has on linkPerspectiveId -- what a StepToLink stands on, one per link.
+    List<LinkRef> linksOf(UUID itemId, UUID linkPerspectiveId);
+
+    // A link's own current properties, keyed by property id.
+    Map<UUID, Object> propertiesOfLink(UUID linkId);
 
     // What every legacy (pre-multi-instance-traversal) call site effectively had: no way to answer
     // any of the above. Used by SignalEvaluator/PipelineEvaluator's own legacy overloads so a caller
@@ -48,6 +54,14 @@ public interface FactResolver {
 
             public UUID currentStateId(UUID itemId, UUID stateMachineId) {
                 throw new UnsupportedOperationException("No FactResolver supplied for state machine lookup");
+            }
+
+            public List<LinkRef> linksOf(UUID itemId, UUID linkPerspectiveId) {
+                throw new UnsupportedOperationException("No FactResolver supplied for link traversal");
+            }
+
+            public Map<UUID, Object> propertiesOfLink(UUID linkId) {
+                throw new UnsupportedOperationException("No FactResolver supplied for link property lookup");
             }
         };
     }

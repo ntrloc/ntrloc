@@ -66,6 +66,44 @@ class ReadPathsTest {
     }
 
     @Test
+    void aCountingConditionsGroupOfTests_eachStartsFromEachItemCounted() {
+        UUID role = UUID.randomUUID();
+        Predicate authorOrLead = new TotalityPredicate(null, Quantity.ANY, List.of(
+                new StringEqualsPredicate(new StepToProperty(role, false, new Self()), "Author"),
+                new IsTruePredicate(new StepToItem(product, false, property(embargoed)))));
+        Condition c = new Condition(UUID.randomUUID(), null, new CountedPredicate(new StepToItem(contributors, true, new Self()), authorOrLead,
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 0, null)));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactlyInAnyOrder(
+                new ReadPath(List.of(contributors), null),
+                new ReadPath(List.of(contributors), role),
+                new ReadPath(List.of(contributors, product), embargoed));
+    }
+
+    @Test
+    void aLinksProperty_isAPathEndingOnTheLink() {
+        UUID approved = UUID.randomUUID();
+        Condition c = new Condition(UUID.randomUUID(), new StepToLink(product, false, property(approved)), new IsTruePredicate(null));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactly(new ReadPath(List.of(product), approved, true));
+    }
+
+    @Test
+    void countingLinks_eachLinksPropertyIsOnTheLink_andItsFarItemsIsOneStepOn() {
+        UUID role = UUID.randomUUID();
+        Predicate authorSmith = new TotalityPredicate(null, Quantity.ALL, List.of(
+                new StringEqualsPredicate(property(role), "Author"),
+                new StringEqualsPredicate(new StepToItem(contributors, false, property(owner)), "Smith")));
+        Condition c = new Condition(UUID.randomUUID(), null, new CountedPredicate(new StepToLink(contributors, true, new Self()), authorSmith,
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 0, null)));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactlyInAnyOrder(
+                new ReadPath(List.of(contributors), null),
+                new ReadPath(List.of(contributors), role, true),
+                new ReadPath(List.of(contributors), owner));
+    }
+
+    @Test
     void aLinkCount_readsTheLinkedItemsThemselves() {
         Condition c = new Condition(UUID.randomUUID(), new StepToItem(contributors, true, new Self()),
                 new LinkCountPredicate(null, ComparisonOperator.GREATER_THAN, 2, 0));

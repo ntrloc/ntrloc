@@ -1,0 +1,127 @@
+package org.ntrloc.graph.db.coordinator;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.access.AddCategories;
+import org.ntrloc.graph.access.Condition;
+import org.ntrloc.graph.access.End;
+import org.ntrloc.graph.access.Gate;
+import org.ntrloc.graph.access.IsTruePredicate;
+import org.ntrloc.graph.access.Pipeline;
+import org.ntrloc.graph.access.PipelineLayout;
+import org.ntrloc.graph.access.Route;
+import org.ntrloc.graph.access.Self;
+import org.ntrloc.graph.access.Start;
+import org.ntrloc.graph.access.StepToLink;
+import org.ntrloc.graph.access.StepToProperty;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStore;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
+import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
+import org.ntrloc.graph.db.partition.register.RegisterStore;
+import org.ntrloc.graph.mutation.ItemCreateMutation;
+import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.LinkUpdateMutation;
+import org.ntrloc.graph.mutation.MutationRequest;
+import org.ntrloc.graph.mutation.MutationResponse;
+import org.ntrloc.graph.mutation.NewItemReference;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** A Cover categorized by a property of its link to its Product, not of either item: the link's `approved`. */
+class CoverLinkPropertyIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    private CoverTestDomainInitializer fixture;
+
+    @Autowired
+    private CategoryStore categoryStore;
+
+    @Autowired
+    private CategoryDecisionPipelineStore pipelineStore;
+
+    @Autowired
+    private RegisterStore registerStore;
+
+    @Autowired
+    private LedgerStoreReader ledger;
+
+    private UUID approvedCover;
+
+    @BeforeEach
+    void setUp() {
+        webTestClient = webTestClient.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).build();
+        fixture.removeCoverPipeline();
+        approvedCover = categoryStore.createCategory("Approved cover " + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.coverTypeId()).id();
+        pipelineStore.createPipeline(fixture.coverTypeId(), approvedLinkPipeline(), new PipelineLayout(Map.of(), Map.of()));
+    }
+
+    // The product link's approved is true -> Add "Approved cover".
+    private Pipeline approvedLinkPipeline() {
+        Condition linkApproved = new Condition(UUID.randomUUID(),
+                new StepToLink(fixture.productPerspectiveId(), false, new StepToProperty(fixture.approvedLinkPropertyId(), false, new Self())),
+                new IsTruePredicate(null));
+        AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(linkApproved.id()), List.of(approvedCover));
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        return new Pipeline(UUID.randomUUID(), List.of(linkApproved), List.of(add), start, end,
+                List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
+    }
+
+    @Test
+    void aCoverMadeWithAnApprovedLink_isCategorized() {
+        UUID coverId = itemId(coverAndProduct(Map.of("approved", true)), "c");
+
+        assertThat(registerStore.getCategoryIdsForItem(coverId)).containsExactly(approvedCover);
+    }
+
+    @Test
+    void aLinkWithNoApprovedValue_isNotApproved() {
+        UUID coverId = itemId(coverAndProduct(Map.of()), "c");
+
+        assertThat(registerStore.getCategoryIdsForItem(coverId)).isEmpty();
+    }
+
+    @Test
+    void approvingTheLink_categorizesTheCover_inTheSameTransaction_andWithdrawingItTakesItOff() {
+        MutationResponse made = coverAndProduct(Map.of("approved", false));
+        UUID coverId = itemId(made, "c");
+        UUID linkId = made.links().getFirst().linkId();
+
+        MutationResponse approve = submit(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(linkId, Map.of("approved", true)))));
+        assertThat(registerStore.getCategoryIdsForItem(coverId)).containsExactly(approvedCover);
+        assertThat(ledger.readTransaction(approve.transactionId()))
+                .anySatisfy(entry -> assertThat(entry).isInstanceOfSatisfying(ItemUpdateEntry.class, e -> assertThat(e.itemId()).isEqualTo(coverId)));
+
+        submit(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(linkId, Map.of("approved", false)))));
+        assertThat(registerStore.getCategoryIdsForItem(coverId)).isEmpty();
+    }
+
+    private MutationResponse coverAndProduct(Map<String, Object> linkProperties) {
+        return submit(new MutationRequest(
+                List.of(new ItemCreateMutation("p", CoverTestDomainInitializer.PRODUCT, Map.of("title", "A product")),
+                        new ItemCreateMutation("c", CoverTestDomainInitializer.COVER, Map.of("title", "A cover"))),
+                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), linkProperties))));
+    }
+
+    private MutationResponse submit(MutationRequest request) {
+        return webTestClient.post().uri("/api/mutation").contentType(MediaType.APPLICATION_JSON).bodyValue(request)
+                .exchange().expectStatus().isOk().expectBody(MutationResponse.class).returnResult().getResponseBody();
+    }
+
+    private static UUID itemId(MutationResponse response, String refId) {
+        return response.items().stream().filter(i -> refId.equals(i.refId())).findFirst().orElseThrow().itemId();
+    }
+}
