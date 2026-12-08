@@ -15,6 +15,7 @@
 
 import { describeTest } from './pipelineTests'
 import { describeCountQuantifier } from './countQuantifiers'
+import { countedScope } from './pipelineDraft'
 import { linkPropertiesOf, linksOf, propertiesOf, stateMachinesOf } from './pipelineSchema'
 
 function resolvePropertyName(schema, itemTypeId, propertyId) {
@@ -108,7 +109,11 @@ function describePredicateBox(schema, itemTypeId, predicate, onLink = null) {
   if (!predicate) return null
   if (predicate.type === 'COUNTED') {
     const chain = describeConditionSubject(schema, itemTypeId, predicate.subject, onLink)
-    const subjectText = describeSubjectChip(schema, itemTypeId, predicate.subject, onLink)
+    // What's counted -- "linked item: reviewers", "link: contributors"; what's read of each is its test's to say.
+    const { items, tail } = countedScope(predicate.subject)
+    const counted = describeConditionSubject(schema, itemTypeId, items, onLink)
+    const countedLink = counted.terminal.kind === 'link' ? counted.terminal.link : null
+    const subjectText = describeSubjectChip(schema, itemTypeId, items, onLink)
     const testText = describeCountQuantifier(predicate) ?? describeLeafPredicate(predicate.countPredicate)
     // The common case in practice: a subPredicate with nothing else to read from a linked item is
     // almost always "what state is it in" (same own-or-inherited subject rule SignalEvaluator.java
@@ -119,8 +124,12 @@ function describePredicateBox(schema, itemTypeId, predicate, onLink = null) {
       const child = { label: 'value', subjectText: null, testText: `${chain.terminal.machine?.name ?? 'state'} = ${stateName}`, children: [] }
       return { label: 'count', subjectText, testText, children: [child] }
     }
-    // Each counted thing's test reads from it: an item, or a link (or a property of one).
-    const child = describePredicateBox(schema, chain.itemTypeId, predicate.subPredicate, chain.terminal.link ?? null)
+    // Each counted thing's test reads from it, an item or a link; one with nothing of its own to read reads the count's
+    // property of each, which it names.
+    const child = describePredicateBox(schema, counted.itemTypeId, predicate.subPredicate, countedLink)
+    if (child && tail && !predicate.subPredicate.subject && !child.subjectText) {
+      child.subjectText = describeSubjectChip(schema, counted.itemTypeId, tail, countedLink)
+    }
     return { label: 'count', subjectText, testText, children: child ? [child] : [] }
   }
   if (predicate.type === 'TOTALITY') {

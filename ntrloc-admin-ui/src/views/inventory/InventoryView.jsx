@@ -81,6 +81,13 @@ function InventoryView() {
     setNotice(null)
   }
 
+  // Everything off the canvas -- after asking, if there are changes not saved, which go with it.
+  function clearCanvas() {
+    if (canvas.pendingCount > 0 && !window.confirm('Clear the canvas? The changes not saved yet are discarded.')) return
+    canvas.clearAll()
+    setNotice(null)
+  }
+
   // Asked by the user menu before it impersonates someone else, or stops.
   useEffect(() => guardActingForChange(beforeActingForChanges))
 
@@ -115,7 +122,12 @@ function InventoryView() {
         onExpand={(node, perspective) => void expand(node, perspective)}
         toolbar={
           inSandbox ? (
-            <span className="inventory-read-only">{READ_ONLY}</span>
+            <>
+              <span className="inventory-read-only">{READ_ONLY}</span>
+              <Button variant="ghost-secondary" disabled={canvas.nodes.length === 0 || canvas.saving} onClick={clearCanvas}>
+                Clear
+              </Button>
+            </>
           ) : (
             <>
               <Button variant="secondary" icon="plus" onClick={() => setChoosingType(true)}>
@@ -130,6 +142,9 @@ function InventoryView() {
                 onClick={canvas.discardAll}
               >
                 Discard
+              </Button>
+              <Button variant="ghost-secondary" disabled={canvas.nodes.length === 0 || canvas.saving} onClick={clearCanvas}>
+                Clear
               </Button>
             </>
           )
