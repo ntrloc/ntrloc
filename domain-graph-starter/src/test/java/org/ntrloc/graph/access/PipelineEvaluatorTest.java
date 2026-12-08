@@ -214,8 +214,7 @@ class PipelineEvaluatorTest {
 
         AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
         AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsCategory));
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
-                List.of(natureRow, weddingsRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow));
 
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
@@ -241,11 +240,7 @@ class PipelineEvaluatorTest {
 
         AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
         AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(UUID.randomUUID()));
-        // Authored the way an admin naturally would: NONE over the same two conditions the rows
-        // themselves gate on -- nothing structurally special, just an ordinary Gate (see Select's own
-        // comment on why this isn't enforced as a relationship, just a convention).
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
-                List.of(natureRow, weddingsRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow));
 
         AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(baselineCategory));
         Start start = new Start(UUID.randomUUID());
@@ -262,6 +257,65 @@ class PipelineEvaluatorTest {
 
         assertThat(matched).isEmpty();
         assertThat(unmatched).containsExactly(baselineCategory);
+    }
+
+    @Test
+    void select_whoseIfDoesntHold_addsNothing_andPassesItemsOnThroughOtherwise() {
+        UUID genrePropertyId = UUID.randomUUID();
+        UUID activePropertyId = UUID.randomUUID();
+        UUID natureCategory = UUID.randomUUID();
+        UUID baselineCategory = UUID.randomUUID();
+
+        Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
+        ConditionGroup genres = new ConditionGroup(new StepToProperty(genrePropertyId, false, new Self()), List.of(isNature));
+        Condition active = new Condition(UUID.randomUUID(), new StepToProperty(activePropertyId, false, new Self()), new IsTruePredicate(null));
+
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
+        Select select = new Select(UUID.randomUUID(), Gate.of(active.id()), List.of(natureRow));
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(baselineCategory));
+
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres, active), List.of(seed, select), start, end, List.of(
+                new Route(start.id(), List.of(seed.id())),
+                new Route(seed.id(), List.of(select.id())),
+                new Route(natureRow.id(), List.of(end.id())),
+                new Route(select.id(), List.of(end.id()))));
+
+        Set<UUID> natureActive = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("NATURE"), activePropertyId, true), selfId);
+        Set<UUID> natureInactive = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("NATURE"), activePropertyId, false), selfId);
+
+        assertThat(natureActive).containsExactlyInAnyOrder(baselineCategory, natureCategory);
+        assertThat(natureInactive).containsExactly(baselineCategory);
+    }
+
+    @Test
+    void select_withOneOutput_addsEveryMatchedTestsCategories_andPassesItemsOnUnchangedWhenNoneMatched() {
+        UUID genrePropertyId = UUID.randomUUID();
+        UUID natureCategory = UUID.randomUUID();
+        UUID weddingsCategory = UUID.randomUUID();
+        UUID baselineCategory = UUID.randomUUID();
+
+        Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
+        Condition isWeddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));
+        ConditionGroup genres = new ConditionGroup(new StepToProperty(genrePropertyId, false, new Self()), List.of(isNature, isWeddings));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
+        AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsCategory));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow), false);
+        AddCategories seed = new AddCategories(UUID.randomUUID(), null, List.of(baselineCategory));
+
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres), List.of(seed, select), start, end, List.of(
+                new Route(start.id(), List.of(seed.id())),
+                new Route(seed.id(), List.of(select.id())),
+                new Route(select.id(), List.of(end.id()))));
+
+        Set<UUID> both = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("NATURE", "WEDDINGS")), selfId);
+        Set<UUID> neither = PipelineEvaluator.evaluate(pipeline, Map.of(genrePropertyId, List.of("PORTRAIT")), selfId);
+
+        assertThat(both).containsExactlyInAnyOrder(baselineCategory, natureCategory, weddingsCategory);
+        assertThat(neither).containsExactly(baselineCategory);
     }
 
     @Test
@@ -284,8 +338,7 @@ class PipelineEvaluatorTest {
 
         AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(natureCategory));
         AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(isWeddings.id()), List.of(weddingsCategory));
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(isNature.id(), isWeddings.id()), Quantity.NONE),
-                List.of(natureRow, weddingsRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow));
         Filter natureFilter = new Filter(UUID.randomUUID(), Gate.of(approved.id()));
         Filter weddingsFilter = new Filter(UUID.randomUUID(), Gate.of(approved.id()));
 

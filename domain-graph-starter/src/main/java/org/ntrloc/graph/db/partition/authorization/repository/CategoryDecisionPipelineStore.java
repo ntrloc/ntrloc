@@ -73,6 +73,18 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     }
 
     @Override
+    public List<Pipeline> pipelinesWatchingAny(Set<UUID> factIds) {
+        if (factIds.isEmpty()) return List.of();
+        return jdbcClient.sql("""
+                SELECT p.pipeline::text AS pipeline FROM category_decision_pipeline p
+                WHERE EXISTS (SELECT 1 FROM category_decision_pipeline_watch w WHERE w.pipeline_id = p.id AND w.fact_id IN (:factIds))
+                """)
+                .param("factIds", factIds)
+                .query((rs, _) -> readPipeline(rs.getString(COL_PIPELINE)))
+                .list();
+    }
+
+    @Override
     public List<Pipeline> pipelinesFor(UUID itemTypeId) {
         return jdbcClient.sql("SELECT pipeline::text AS pipeline FROM category_decision_pipeline WHERE item_type_id = :itemTypeId")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)

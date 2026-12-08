@@ -3,17 +3,21 @@ package org.ntrloc.graph.db.coordinator;
 import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineEvaluator;
 import org.ntrloc.graph.access.PipelineSource;
-import org.ntrloc.graph.access.WatchDerivation;
+import org.ntrloc.graph.db.partition.ledger.CategoryAttribution;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
+import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ManuallyAppliedCategory;
-import org.ntrloc.graph.db.partition.ledger.CategoryAttribution;
 import org.ntrloc.graph.db.partition.ledger.PipelineAppliedCategory;
+import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,17 +49,68 @@ public class PipelineCategoryDecisionService {
     private final PipelineSource pipelineSource;
     private final RegisterStoreReader registerStore;
     private final LedgerStoreReader ledgerStore;
+    private final PipelineReach reach;
 
     public PipelineCategoryDecisionService(PipelineSource pipelineSource, RegisterStoreReader registerStore,
-                                          LedgerStoreReader ledgerStore) {
+                                          LedgerStoreReader ledgerStore, PipelineReach reach) {
         this.pipelineSource = pipelineSource;
         this.registerStore = registerStore;
         this.ledgerStore = ledgerStore;
+        this.reach = reach;
     }
 
-    /** Pure: returns entries with categoriesAdded/categoriesRemoved (or initialCategories) enriched wherever a pipeline watching one of this entry's actually-changed facts has a changed decision. Entries touching nothing any bound pipeline watches pass through unchanged. */
-    public List<LedgerEntry> enrichWithPipelineDecisions(List<LedgerEntry> entries) {
-        return entries.stream().map(this::enrichEntry).toList();
+    /**
+     * The entries with each changed item's categories decided by the pipelines watching what changed (a new item:
+     * all its type's), and each other item whose pipelines read a change on another item or a link
+     * (PipelineReach) decided again by all of its type's: folded into its entry, or a new entry of its own. Writes
+     * nothing. linkEnds: see {@link #linkEnds}.
+     */
+    List<LedgerEntry> enrichWithPipelineDecisions(List<LedgerEntry> entries, List<RegisterLinkEndpoint> linkEnds) {
+        List<LedgerEntry> enriched = new ArrayList<>(entries.stream().map(this::enrichEntry).toList());
+        Set<UUID> settled = new HashSet<>();
+        for (LedgerEntry entry : entries) {
+            switch (entry) {
+                case ItemCreateEntry e -> settled.add(e.itemId());
+                case ItemDeleteEntry e -> settled.add(e.itemId());
+                default -> { /* still open to a decision */ }
+            }
+        }
+        for (UUID itemId : reach.itemsReached(entries, linkEnds)) {
+            if (!settled.add(itemId)) continue;
+            recalculation(itemId).ifPresent(decided -> fold(enriched, decided));
+        }
+        return enriched;
+    }
+
+    /** Each end of every link the entries make or remove; read before a removed link is gone. */
+    List<RegisterLinkEndpoint> linkEnds(List<LedgerEntry> entries) {
+        List<RegisterLinkEndpoint> ends = new ArrayList<>();
+        for (LedgerEntry entry : entries) {
+            switch (entry) {
+                case LinkCreateEntry e -> {
+                    ends.add(new RegisterLinkEndpoint(e.endpointA().perspectiveId(), e.endpointA().itemId()));
+                    ends.add(new RegisterLinkEndpoint(e.endpointB().perspectiveId(), e.endpointB().itemId()));
+                }
+                case LinkDeleteEntry e -> ends.addAll(registerStore.findLinkEndpoints(e.linkId()));
+                default -> { /* no link made or removed */ }
+            }
+        }
+        return ends;
+    }
+
+    // A decision for an item: into its own entry in the transaction, or as an entry of its own.
+    private static void fold(List<LedgerEntry> entries, ItemUpdateEntry decided) {
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i) instanceof ItemUpdateEntry e && e.itemId().equals(decided.itemId())) {
+                Set<CategoryAttribution> added = new HashSet<>(e.categoriesAdded());
+                added.addAll(decided.categoriesAdded());
+                Set<CategoryAttribution> removed = new HashSet<>(e.categoriesRemoved());
+                removed.addAll(decided.categoriesRemoved());
+                entries.set(i, new ItemUpdateEntry(e.itemId(), e.properties(), e.stateChanges(), e.stateMachinesEnded(), added, removed));
+                return;
+            }
+        }
+        entries.add(decided);
     }
 
     private LedgerEntry enrichEntry(LedgerEntry entry) {
@@ -66,18 +121,6 @@ public class PipelineCategoryDecisionService {
         };
     }
 
-    // Everything a create sets is, by definition, newly "changed" -- there's no prior state to
-    // diff against. ITEM_CREATED is always included too, so an unconditional pipeline (no real
-    // signals at all, see WatchDerivation) -- which only ever watches that sentinel -- gets its one
-    // and only trigger here. An update never includes it (see changedFacts(ItemUpdateEntry) below):
-    // such a pipeline has nothing that could ever change its decision after creation.
-    private Set<UUID> changedFacts(ItemCreateEntry e) {
-        Set<UUID> facts = new HashSet<>(e.properties().keySet());
-        facts.addAll(e.initialStates().keySet());
-        facts.add(WatchDerivation.ITEM_CREATED);
-        return facts;
-    }
-
     private Set<UUID> changedFacts(ItemUpdateEntry e) {
         Set<UUID> facts = new HashSet<>(e.properties().keySet());
         facts.addAll(e.stateChanges().keySet());
@@ -85,10 +128,10 @@ public class PipelineCategoryDecisionService {
         return facts;
     }
 
+    // Everything about a new item is new -- its links made in the same transaction too -- so every pipeline of its
+    // type decides, whatever it watches.
     private ItemCreateEntry enrichCreate(ItemCreateEntry e) {
-        Set<UUID> changedFacts = changedFacts(e);
-        if (changedFacts.isEmpty()) return e;
-        List<Pipeline> pipelines = pipelineSource.pipelinesWatching(e.itemTypeId(), changedFacts);
+        List<Pipeline> pipelines = pipelineSource.pipelinesFor(e.itemTypeId());
         if (pipelines.isEmpty()) return e;
 
         // A brand-new item carries no categories yet and has no ledger history to replay -- every

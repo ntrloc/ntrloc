@@ -82,8 +82,10 @@ public final class PipelineEvaluator {
             Select owner = selectOwningRow.get(blockId);
             CarrierBlock block = blocksById.get(blockId);
             if (owner != null) {
-                // A Select row: its carrierIn is whatever fed the Select itself.
-                result = applyBlock(block, gatherIncoming(owner.id()));
+                // A Select row: its carrierIn is whatever fed the Select itself, and it fires only while the
+                // Select's own "if" holds.
+                AddCategories row = (AddCategories) block;
+                result = applyAddCategories(row, fires(owner.gate()) && fires(row.gate()), gatherIncoming(owner.id()));
             } else if (block instanceof Start) {
                 result = Set.of();
             } else {
@@ -115,9 +117,15 @@ public final class PipelineEvaluator {
                 }
                 case SetCategories b -> fires(b.gate()) ? new LinkedHashSet<>(b.categoryIds()) : carrierIn;
                 case Filter f -> fires(f.signal()) ? carrierIn : Set.of();
-                // The Select's own primary pin is (Otherwise), gated like any other block. Its rows are
-                // ordinary AddCategories, handled above.
-                case Select s -> fires(s.gate()) ? carrierIn : Set.of();
+                // The Select's own primary pin is (Otherwise): items pass on when no row matched. Its rows
+                // are handled above.
+                case Select s when !s.separateOutputs() -> {
+                    if (!fires(s.gate())) yield carrierIn;
+                    Set<UUID> out = new LinkedHashSet<>(carrierIn);
+                    s.adds().stream().filter(row -> fires(row.gate())).forEach(row -> out.addAll(row.categoryIds()));
+                    yield out;
+                }
+                case Select s -> !fires(s.gate()) || s.adds().stream().noneMatch(row -> fires(row.gate())) ? carrierIn : Set.of();
                 case Start _ -> throw new IllegalStateException("Start has no carrier input; carrierOut handles it");
             };
         }

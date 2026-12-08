@@ -287,7 +287,7 @@ final class ProjectionBenchmarkDataset {
         return properties;
     }
 
-    private static JsonNode itemType(JsonNode schema, String name) {
+    static JsonNode itemType(JsonNode schema, String name) {
         for (JsonNode item : schema.get("items")) {
             if (item.get("name").asString().equals(name)) {
                 return item;
@@ -296,11 +296,11 @@ final class ProjectionBenchmarkDataset {
         throw new IllegalStateException("No item type " + name);
     }
 
-    private static UUID itemTypeId(JsonNode schema, String name) {
+    static UUID itemTypeId(JsonNode schema, String name) {
         return UUID.fromString(itemType(schema, name).get("id").asString());
     }
 
-    private static UUID propertyId(JsonNode schema, String itemType, String property) {
+    static UUID propertyId(JsonNode schema, String itemType, String property) {
         for (JsonNode p : itemType(schema, itemType).get("properties")) {
             if (p.get("name").asString().equals(property)) {
                 return UUID.fromString(p.get("id").asString());
@@ -309,7 +309,7 @@ final class ProjectionBenchmarkDataset {
         throw new IllegalStateException("No property " + itemType + "." + property);
     }
 
-    private static UUID perspectiveId(JsonNode schema, String itemType, String perspective) {
+    static UUID perspectiveId(JsonNode schema, String itemType, String perspective) {
         return UUID.fromString(itemType(schema, itemType).get("links").get(perspective).get(0).get("id").asString());
     }
 }

@@ -57,7 +57,7 @@ public record Pipeline(
         carrierBlockIds.add(end.id());
         for (CarrierBlock block : carrierBlocks) {
             carrierBlockIds.add(block.id());
-            if (block instanceof Select s) {
+            if (block instanceof Select s && s.separateOutputs()) {
                 for (AddCategories row : s.adds()) {
                     carrierBlockIds.add(row.id());
                 }
@@ -93,7 +93,7 @@ public record Pipeline(
         if (!leading.contains(start.id())) loose.add("Start");
         for (CarrierBlock block : carrierBlocks) {
             if (!leading.contains(block.id())) loose.add(kind(block) + " " + block.id());
-            if (block instanceof Select s) {
+            if (block instanceof Select s && s.separateOutputs()) {
                 for (int i = 0; i < s.adds().size(); i++) {
                     if (!leading.contains(s.adds().get(i).id())) loose.add("row " + (i + 1) + " of Select " + s.id());
                 }

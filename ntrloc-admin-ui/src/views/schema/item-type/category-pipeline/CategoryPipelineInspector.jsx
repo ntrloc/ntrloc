@@ -62,7 +62,7 @@ function BlockDetails({ block, label, pinDescriptions, vm }) {
       </>
     )
   }
-  if (block.type === 'SELECT' && vm.selectGroupOf(block.id)) return <SelectDetails select={block} group={vm.selectGroupOf(block.id)} vm={vm} />
+  if (block.type === 'SELECT' && vm.selectGroupOf(block.id)) return <SelectDetails select={block} group={vm.selectGroupOf(block.id)} label={label} vm={vm} />
   if (block.type === 'SELECT') {
     // One whose tests aren't its own (read from conditions elsewhere too): shown, not edited.
     return (
@@ -73,6 +73,7 @@ function BlockDetails({ block, label, pinDescriptions, vm }) {
           <InspectorField key={row.id} name={describeGate(row.gate, pinDescriptions)} value={label.rows[i].categoryNames.join(', ')} />
         ))}
         <InspectorField name="Otherwise" value="Passes items on unchanged" />
+        <SelectSwitches select={block} label={label} vm={vm} />
       </>
     )
   }
@@ -86,9 +87,21 @@ function conditionKind(signal) {
   return 'Condition'
 }
 
+// Conditional: the Select is evaluated only when the conditions connected to its "if" hold; otherwise no
+// test is, and items pass on through Otherwise. Separate outputs: one per test plus Otherwise; off, one
+// output carrying every matched test's categories (and items unchanged when none matched).
+function SelectSwitches({ select, label, vm }) {
+  return (
+    <>
+      <Switch name="Conditional" on={label.conditional} onChange={(on) => vm.setConditional(select.id, on)} />
+      <Switch name="Separate outputs" on={label.separateOutputs} onChange={(on) => vm.setSeparateOutputs(select.id, on)} />
+    </>
+  )
+}
+
 // A Select: the subject its tests read, and each test with the categories it adds -- every test that
 // holds adds its categories, on its own row; when none does, Otherwise passes items on unchanged.
-function SelectDetails({ select, group, vm }) {
+function SelectDetails({ select, group, label, vm }) {
   const conditionOf = (row) => group.conditions.find((c) => c.id === row.gate?.conditionOutputPinIds?.[0])
   return (
     <>
@@ -120,6 +133,7 @@ function SelectDetails({ select, group, vm }) {
         Add test
       </Button>
       <InspectorField name="Otherwise" value="Passes items on unchanged" />
+      <SelectSwitches select={select} label={label} vm={vm} />
     </>
   )
 }

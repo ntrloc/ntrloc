@@ -281,10 +281,11 @@ function FilterNode({ id, rect, label, outputConnected, gateConnected, editable,
 // always the synthetic Otherwise branch -- no chips, just the "(Otherwise)" text (see
 // CategoryPipelineViewModel's blockLabel) -- a plain routing pin, not a category-adding action, so it's
 // rendered distinctly from a real row's dashed category chips.
-function SelectNode({ rect, label, outputConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
+function SelectNode({ id, rect, label, outputConnected, gateConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const rightStripX = rect.x + rect.width - STRIP_WIDTH
   const midY = bodyMidY(rect)
   const { centerX, titleY, headerBottom, propertyChip, rows, icons } = selectRowLayout(rect, label.rows, label.subjectLabel, editable)
+  const ports = label.conditional ? conditionalPortLayout(rect) : null
 
   return (
     <g
@@ -332,10 +333,20 @@ function SelectNode({ rect, label, outputConnected, editable, selected, invalid,
           </g>
         )
       )}
-      <Pin cx={rect.x + STRIP_WIDTH / 2} cy={midY} shape="arrow" />
-      {rows.map((row) => (
-        <Pin key={row.id} cx={rightStripX + STRIP_WIDTH / 2} cy={row.midY} empty={!outputConnected(row.id)} />
-      ))}
+      {ports ? (
+        <>
+          <line className="mp-node-divider" x1={rect.x} y1={ports.dividerY} x2={rect.x + STRIP_WIDTH} y2={ports.dividerY} />
+          <Pin cx={ports.input.x} cy={ports.input.y} shape="arrow" />
+          <Pin cx={ports.ifPort.x} cy={ports.ifPort.y} variant="signal" empty={!gateConnected(id)} />
+        </>
+      ) : (
+        <Pin cx={rect.x + STRIP_WIDTH / 2} cy={midY} shape="arrow" />
+      )}
+      {label.separateOutputs ? (
+        rows.map((row) => <Pin key={row.id} cx={rightStripX + STRIP_WIDTH / 2} cy={row.midY} empty={!outputConnected(row.id)} />)
+      ) : (
+        <Pin cx={rightStripX + STRIP_WIDTH / 2} cy={midY} empty={!outputConnected(id)} />
+      )}
     </g>
   )
 }

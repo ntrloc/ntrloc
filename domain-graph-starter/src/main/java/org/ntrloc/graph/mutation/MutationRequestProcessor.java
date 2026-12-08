@@ -129,7 +129,8 @@ public class MutationRequestProcessor {
      * Everything process() would check, and nothing written: whether the request is ready, and if not, what's
      * still needed to make it so (docs/ntrloc-conformance-discussion-notes.md §50).
      */
-    @Transactional(readOnly = true)
+    // Not read-only: categories are decided in a preview, staged and rolled back.
+    @Transactional
     @PreAuthorize("#principal != null")
     public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
         return guide.guide(assemble(request, principal), principal);
@@ -173,12 +174,12 @@ public class MutationRequestProcessor {
         return state;
     }
 
-    // The categories each new item's pipelines give it, and an edited item's that change, decided here exactly as
-    // preparing the write will decide them (the same enrichment, over the same entries): what a link to a new item
-    // is judged by, and whether the user will still see what they've made or changed.
+    // The categories each new item's pipelines give it, and those of any existing item the request moves (edited, or
+    // reached through a link), decided by the same preview preparing the write runs: what a link to a new item is
+    // judged by, and whether the user will still see what they've made or changed.
     private void decideCategories(RequestState state) {
-        List<LedgerEntry> writes = state.entries.stream().filter(e -> e instanceof ItemCreateEntry || e instanceof ItemUpdateEntry).toList();
-        for (LedgerEntry entry : pipelineDecisions.enrichWithPipelineDecisions(writes)) {
+        List<LedgerEntry> decided = coordinator.previewCategories(state.entries, state.principal.id(), OffsetDateTime.now(ZoneOffset.UTC));
+        for (LedgerEntry entry : decided) {
             switch (entry) {
                 case ItemCreateEntry e -> {
                     Set<UUID> categories = new java.util.HashSet<>();

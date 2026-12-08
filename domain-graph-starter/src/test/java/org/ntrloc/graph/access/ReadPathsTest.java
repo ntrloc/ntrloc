@@ -1,0 +1,75 @@
+package org.ntrloc.graph.access;
+
+import org.junit.jupiter.api.Test;
+import org.ntrloc.graph.access.ReadPaths.ReadPath;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ReadPathsTest {
+
+    private final UUID product = UUID.randomUUID();
+    private final UUID contributors = UUID.randomUUID();
+    private final UUID embargoed = UUID.randomUUID();
+    private final UUID owner = UUID.randomUUID();
+    private final UUID review = UUID.randomUUID();
+
+    private static Pipeline readingOnly(List<SignalBlock> signals) {
+        return new Pipeline(UUID.randomUUID(), signals, List.of(), new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
+    }
+
+    private static Context property(UUID propertyId) {
+        return new StepToProperty(propertyId, false, new Self());
+    }
+
+    @Test
+    void theItemsOwnProperty_isAPathWithNoSteps() {
+        Condition c = new Condition(UUID.randomUUID(), property(owner), new StringEqualsPredicate(null, "Clubs"));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactly(new ReadPath(List.of(), owner));
+    }
+
+    @Test
+    void aLinkedItemsProperty_stepsThroughThePerspective() {
+        Condition c = new Condition(UUID.randomUUID(), new StepToItem(product, false, property(embargoed)), new IsTruePredicate(null));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactly(new ReadPath(List.of(product), embargoed));
+    }
+
+    @Test
+    void aConditionGroupsSubject_isEachConditionsUnlessItHasItsOwn() {
+        Condition clubs = new Condition(UUID.randomUUID(), null, new StringEqualsPredicate(null, "Clubs"));
+        Condition embargoedToo = new Condition(UUID.randomUUID(), new StepToItem(product, false, property(embargoed)), new IsTruePredicate(null));
+        ConditionGroup group = new ConditionGroup(new StepToItem(product, false, property(owner)), List.of(clubs, embargoedToo));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(group))))
+                .containsExactlyInAnyOrder(new ReadPath(List.of(product), owner), new ReadPath(List.of(product), embargoed));
+    }
+
+    @Test
+    void aCountingConditionsOwnSubTestSubject_startsFromEachItemCounted() {
+        UUID approved = UUID.randomUUID();
+        Predicate counted = new CountedPredicate(
+                new StepToItem(contributors, true, new Self()),
+                new StateEqualsPredicate(new StepToItem(product, false, new StepToStateMachine(review)), approved),
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 0, null));
+        Condition c = new Condition(UUID.randomUUID(), null, counted);
+
+        Set<ReadPath> paths = ReadPaths.derive(readingOnly(List.of(c)));
+
+        assertThat(paths).containsExactlyInAnyOrder(
+                new ReadPath(List.of(contributors), null),
+                new ReadPath(List.of(contributors, product), review));
+    }
+
+    @Test
+    void aLinkCount_readsTheLinkedItemsThemselves() {
+        Condition c = new Condition(UUID.randomUUID(), new StepToItem(contributors, true, new Self()),
+                new LinkCountPredicate(null, ComparisonOperator.GREATER_THAN, 2, 0));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).containsExactly(new ReadPath(List.of(contributors), null));
+    }
+}

@@ -95,6 +95,18 @@ class PipelineTest {
     }
 
     @Test
+    void aSingleOutputSelectsRowsCantBeRoutedFrom() {
+        Condition isNature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
+        AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(isNature.id()), List.of(UUID.randomUUID()));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow), false);
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline(UUID.randomUUID(), List.of(isNature), List.of(select), start, end,
+                List.of(new Route(start.id(), List.of(select.id())), new Route(natureRow.id(), List.of(end.id())))));
+    }
+
+    @Test
     void collectSignalPinIdsReachesEveryConditionInsideAConditionGroup() {
         Condition nature = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "NATURE"));
         Condition weddings = new Condition(UUID.randomUUID(), null, new StringListIncludesPredicate(null, "WEDDINGS"));

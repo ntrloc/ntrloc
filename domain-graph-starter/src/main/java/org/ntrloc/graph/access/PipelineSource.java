@@ -20,4 +20,8 @@ public interface PipelineSource {
     // Every pipeline bound to the item type, whatever it watches: for recalculating an existing
     // item's categories on request.
     List<Pipeline> pipelinesFor(UUID itemTypeId);
+
+    // Every pipeline, of any item type, watching any of these facts (properties, states, link perspectives): those
+    // that may read a change made to some other item, or to a link.
+    List<Pipeline> pipelinesWatchingAny(Set<UUID> factIds);
 }

@@ -17,15 +17,15 @@ export function initialDraft(pipelineView) {
 const CATEGORY_BLOCK_TYPES = new Set(['ADD_CATEGORIES', 'REMOVE_CATEGORIES', 'SET_CATEGORIES'])
 export const isCategoryBlock = (block) => CATEGORY_BLOCK_TYPES.has(block.type)
 
-// An Add/Remove/Set block applies only when its conditions hold -- it has an "if" pin. Saved, that's
-// one with conditions connected; while editing, also one switched on but not connected yet (see
-// conditionalIds).
+// An Add/Remove/Set block or a Select applies only when its conditions hold -- it has an "if" pin.
+// Saved, that's one with conditions connected; while editing, also one switched on but not connected
+// yet (see conditionalIds).
 export function isConditional(block) {
-  return isCategoryBlock(block) && (block.gate?.conditionOutputPinIds ?? []).length > 0
+  return (isCategoryBlock(block) || block.type === 'SELECT') && (block.gate?.conditionOutputPinIds ?? []).length > 0
 }
 
-// An Add/Remove/Set block made conditional, or not -- no longer conditional, its conditions are
-// disconnected from it.
+// An Add/Remove/Set block or Select made conditional, or not -- no longer conditional, its conditions
+// are disconnected from it.
 export function setBlockConditional(draft, blockId, on) {
   const conditionalIds = new Set(draft.conditionalIds)
   if (on) {
@@ -38,6 +38,19 @@ export function setBlockConditional(draft, blockId, on) {
   for (const pin of pins) edgeBends.delete(`signal:${pin}=>${blockId}`)
   const pipeline = withGate(draft.pipeline, blockId, (g) => ({ ...g, conditionOutputPinIds: [] }))
   return { ...draft, pipeline, conditionalIds, edgeBends }
+}
+
+// A Select's outputs: one per test plus Otherwise (separate), or one for the whole block. Made one,
+// the connections leaving its tests go.
+export function setSelectSeparateOutputs(draft, selectId, separate) {
+  const select = draft.pipeline.carrierBlocks.find((b) => b.id === selectId)
+  if (select?.type !== 'SELECT') return draft
+  const carrierBlocks = draft.pipeline.carrierBlocks.map((b) => (b === select ? { ...b, separateOutputs: separate } : b))
+  if (separate) return { ...draft, pipeline: { ...draft.pipeline, carrierBlocks } }
+  const rowIds = new Set(select.adds.map((row) => row.id))
+  const routes = draft.pipeline.routes.filter((r) => !rowIds.has(r.outputPinId))
+  const edgeBends = new Map([...draft.edgeBends].filter(([key]) => ![...rowIds].some((id) => key.startsWith(`${id}->`))))
+  return { ...draft, edgeBends, pipeline: { ...draft.pipeline, carrierBlocks, routes } }
 }
 
 // A new condition connection: condition pin pinId read by the gate of ownerId (see withGate).
@@ -69,7 +82,7 @@ export const NEW_NODES = {
   SELECT: (ref) => {
     const test = condition(ref('condition'))
     return {
-      block: { type: 'SELECT', id: ref('block'), gate: gate('NONE', [test.id]), adds: [selectRow(ref('block'), test.id)] },
+      block: { type: 'SELECT', id: ref('block'), gate: gate(), adds: [selectRow(ref('block'), test.id)] },
       signal: { type: 'CONDITION_GROUP', subject: null, conditions: [test] },
     }
   },
@@ -117,12 +130,12 @@ function withSelect(draft, selectId, fn) {
   return { ...draft, pipeline: { ...draft.pipeline, carrierBlocks, topLevelSignals } }
 }
 
-// One more test, with nothing to test yet and no categories -- also counted in its Otherwise.
+// One more test, with nothing to test yet and no categories.
 export function addSelectTest(draft, selectId) {
   const conditionId = `new-condition-${draft.nextRef}`
   const rowId = `new-block-${draft.nextRef + 1}`
   const changed = withSelect(draft, selectId, (select, group) => [
-    { ...select, gate: addPin(conditionId)(select.gate), adds: [...select.adds, selectRow(rowId, conditionId)] },
+    { ...select, adds: [...select.adds, selectRow(rowId, conditionId)] },
     { ...group, conditions: [...group.conditions, condition(conditionId)] },
   ])
   return changed === draft ? draft : { ...changed, nextRef: draft.nextRef + 2 }
@@ -135,7 +148,7 @@ export function removeSelectTest(draft, selectId, rowId) {
     if (!row || select.adds.length <= 1) return [select, group]
     const pins = new Set(row.gate?.conditionOutputPinIds ?? [])
     return [
-      { ...select, gate: withoutPins(select.gate, pins), adds: select.adds.filter((r) => r !== row) },
+      { ...select, adds: select.adds.filter((r) => r !== row) },
       { ...group, conditions: group.conditions.filter((c) => !pins.has(c.id)) },
     ]
   })
@@ -425,7 +438,7 @@ function blockProblems(pipeline, block, fedIds, leadingIds, conditionalIds) {
   const hasIf = block.type === 'FILTER' || conditionalIds.has(block.id)
   return [
     !leadingIds.has(block.id) && 'Connect its output to something.',
-    block.type === 'SELECT' && block.adds.some((r) => !leadingIds.has(r.id)) && "Connect each test's output to something.",
+    block.type === 'SELECT' && block.separateOutputs !== false && block.adds.some((r) => !leadingIds.has(r.id)) && "Connect each test's output to something.",
     block.categoryIds?.length === 0 && 'Choose at least one category.',
     hasIf && gatePinsOf(pipeline, block.id).length === 0 && 'Connect a condition to its "if".',
     block.type === 'SELECT' && block.adds.length === 0 && 'Add at least one row.',

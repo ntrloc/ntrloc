@@ -12,6 +12,7 @@ import org.ntrloc.graph.access.PipelineEvaluator;
 import org.ntrloc.graph.access.PipelineSource;
 import org.ntrloc.graph.access.Predicate;
 import org.ntrloc.graph.access.PredicateEvaluator;
+import org.ntrloc.graph.access.Quantity;
 import org.ntrloc.graph.access.Select;
 import org.ntrloc.graph.access.Self;
 import org.ntrloc.graph.access.SetCategories;
@@ -142,11 +143,22 @@ public class CategoryPathFinder {
             switch (block) {
                 case AddCategories b -> addFor(b.categoryIds(), b.gate(), wanted, adders);
                 case SetCategories b -> addFor(b.categoryIds(), b.gate(), wanted, adders);
-                case Select s -> s.adds().forEach(row -> addFor(row.categoryIds(), row.gate(), wanted, adders));
+                case Select s -> s.adds().forEach(row -> addFor(row.categoryIds(), rowGate(s.gate(), row.gate()), wanted, adders));
                 default -> { /* removes, filters, start and end add nothing */ }
             }
         }
         return adders;
+    }
+
+    // What a Select row takes: its own gate and the Select's "if" both holding. Two ALL gates merge; otherwise the
+    // row's alone (every path found is checked by evaluating it).
+    private static Gate rowGate(Gate select, Gate row) {
+        if (select.isUnconditional()) return row;
+        if (row.isUnconditional()) return select;
+        if (select.quantity() != Quantity.ALL || row.quantity() != Quantity.ALL) return row;
+        List<UUID> pins = new ArrayList<>(select.conditionOutputPinIds());
+        row.conditionOutputPinIds().stream().filter(pin -> !pins.contains(pin)).forEach(pins::add);
+        return new Gate(pins, Quantity.ALL);
     }
 
     private static void addFor(List<UUID> categoryIds, Gate gate, Set<UUID> wanted, List<Adder> adders) {

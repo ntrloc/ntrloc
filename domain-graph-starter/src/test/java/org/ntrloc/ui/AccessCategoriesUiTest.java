@@ -627,7 +627,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
         AddCategories draftRow = new AddCategories(UUID.randomUUID(), Gate.of(draft.id()), List.of(internal));
         AddCategories finalRow = new AddCategories(UUID.randomUUID(), Gate.of(fin.id()), List.of(publicCategory));
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(draft.id(), fin.id()), Quantity.NONE), List.of(draftRow, finalRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(draftRow, finalRow));
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(highScore.id()));
         RemoveCategories remove = new RemoveCategories(UUID.randomUUID(), Gate.of(yes.id()), List.of(publicCategory));
         SetCategories set = new SetCategories(UUID.randomUUID(), new Gate(List.of(approved.id(), inRange.id()), Quantity.ANY), List.of(restricted, archived));

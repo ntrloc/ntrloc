@@ -1,0 +1,111 @@
+package org.ntrloc.graph.db.coordinator;
+
+import org.ntrloc.graph.access.Pipeline;
+import org.ntrloc.graph.access.PipelineSource;
+import org.ntrloc.graph.access.ReadPaths;
+import org.ntrloc.graph.access.ReadPaths.ReadPath;
+import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The items whose pipelines read what a transaction changes on other items or on links
+ * (docs/ntrloc-pipeline-links-plan.md step 2): from each changed fact, and each end of a link made or removed, back
+ * along the read paths of the pipelines watching it, through each perspective's far end, to the items they start
+ * from. Reads the register as it stands -- in prepare(), the preview of the transaction committed.
+ */
+@Component
+class PipelineReach {
+
+    private final PipelineSource pipelineSource;
+    private final RegisterStoreReader register;
+    private final SchemaService schemaService;
+
+    PipelineReach(PipelineSource pipelineSource, RegisterStoreReader register, SchemaService schemaService) {
+        this.pipelineSource = pipelineSource;
+        this.register = register;
+        this.schemaService = schemaService;
+    }
+
+    /** linkEnds: each end of every link the entries make or remove, as the item and its perspective. */
+    Set<UUID> itemsReached(List<LedgerEntry> entries, List<RegisterLinkEndpoint> linkEnds) {
+        Map<UUID, Set<UUID>> factsByItem = changedFacts(entries);
+        Set<UUID> watched = new HashSet<>();
+        factsByItem.values().forEach(watched::addAll);
+        linkEnds.forEach(end -> watched.add(end.perspectiveId()));
+        List<Pipeline> pipelines = pipelineSource.pipelinesWatchingAny(watched);
+        if (pipelines.isEmpty()) return Set.of();
+
+        Map<UUID, UUID> farEnd = farEnds();
+        Set<UUID> reached = new LinkedHashSet<>();
+        for (Pipeline pipeline : pipelines) {
+            for (ReadPath path : ReadPaths.derive(pipeline)) {
+                List<UUID> steps = path.perspectives();
+                factsByItem.forEach((itemId, facts) -> {
+                    if (!steps.isEmpty() && path.fact() != null && facts.contains(path.fact())) {
+                        reached.addAll(back(itemId, steps, farEnd));
+                    }
+                });
+                // A link made or removed on the path: the item at that step, and back from it to the start.
+                for (RegisterLinkEndpoint end : linkEnds) {
+                    for (int i = 0; i < steps.size(); i++) {
+                        if (steps.get(i).equals(end.perspectiveId())) reached.addAll(back(end.itemId(), steps.subList(0, i), farEnd));
+                    }
+                }
+            }
+        }
+        return reached;
+    }
+
+    // An existing item's facts the entries change. A new item's links all come with it, as link ends.
+    private static Map<UUID, Set<UUID>> changedFacts(List<LedgerEntry> entries) {
+        Map<UUID, Set<UUID>> facts = new HashMap<>();
+        for (LedgerEntry entry : entries) {
+            if (entry instanceof ItemUpdateEntry e) {
+                Set<UUID> changed = facts.computeIfAbsent(e.itemId(), _ -> new HashSet<>());
+                changed.addAll(e.properties().keySet());
+                changed.addAll(e.stateChanges().keySet());
+                changed.addAll(e.stateMachinesEnded());
+            }
+        }
+        facts.values().removeIf(Set::isEmpty);
+        return facts;
+    }
+
+    // The items `steps` lead to `itemId` from: back through each step's far end, last step first.
+    private Set<UUID> back(UUID itemId, List<UUID> steps, Map<UUID, UUID> farEnd) {
+        Set<UUID> current = Set.of(itemId);
+        for (int i = steps.size() - 1; i >= 0 && !current.isEmpty(); i--) {
+            UUID far = farEnd.get(steps.get(i));
+            if (far == null) return Set.of();
+            Set<UUID> previous = new HashSet<>();
+            for (UUID item : current) previous.addAll(register.linkedItemIds(item, far));
+            current = previous;
+        }
+        return current;
+    }
+
+    // Each perspective's far end: the link's other perspective, or itself for a symmetric link.
+    private Map<UUID, UUID> farEnds() {
+        Map<UUID, List<AdminItemLinkPerspectiveView>> byLink = new HashMap<>();
+        schemaService.getAdminSchema().allPerspectives().values().forEach(p -> byLink.computeIfAbsent(p.linkId(), _ -> new java.util.ArrayList<>()).add(p));
+        Map<UUID, UUID> far = new HashMap<>();
+        byLink.values().forEach(ends -> ends.forEach(p -> {
+            if (p.symmetric()) far.put(p.id(), p.id());
+            else ends.stream().filter(o -> !o.id().equals(p.id())).findFirst().ifPresent(o -> far.put(p.id(), o.id()));
+        }));
+        return far;
+    }
+}

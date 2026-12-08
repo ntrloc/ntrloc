@@ -880,11 +880,12 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     // LedgerRegisterCoordinator.abort() calls to discard a prepared-but-not-yet-committed
     // transaction's staged rows on both sides.
     @Override
+    // Links first: a staged link's perspective rows (removed with it) refer to the staged items it joins.
     public void abort(UUID transactionId) {
-        jdbcClient.sql("DELETE FROM register_item WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
+        jdbcClient.sql("DELETE FROM register_link WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
                 .param(PARAM_TRANSACTION_ID, transactionId)
                 .update();
-        jdbcClient.sql("DELETE FROM register_link WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
+        jdbcClient.sql("DELETE FROM register_item WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
                 .param(PARAM_TRANSACTION_ID, transactionId)
                 .update();
     }

@@ -109,8 +109,7 @@ class WatchDerivationTest {
 
         AddCategories natureRow = new AddCategories(UUID.randomUUID(), Gate.of(nature.id()), List.of(UUID.randomUUID()));
         AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(weddings.id()), List.of(UUID.randomUUID()));
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(nature.id(), weddings.id()), Quantity.NONE),
-                List.of(natureRow, weddingsRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow));
 
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(group), List.of(select),
                 new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());

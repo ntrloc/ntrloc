@@ -360,25 +360,25 @@ function signalPinIds(signal) {
   return signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id]
 }
 
-// A ConditionGroup renders inline inside the one <select> that owns every one of its member
-// conditions (see blockLabel's SELECT case), rather than as its own standalone pulled-from node -- a
-// <select> already shows each member's own branch as a row, so a separate box plus dashed lines back
-// into the very rows that already say the same thing would be pure noise. Only applies when every
-// reference to the group's pins, anywhere in the pipeline, belongs to that one <select>'s own gate
-// structure (its own gate, or one of its rows'); a group referenced from more than one place -- or a
-// bare Condition, always individually addressable -- still gets its own standalone node.
+// A ConditionGroup renders inline inside the one <select> whose tests it is (see blockLabel's SELECT
+// case), rather than as its own standalone pulled-from node -- a <select> already shows each member's
+// own branch as a row. Only applies when every reference to the group's pins, anywhere in the
+// pipeline, is one of that <select>'s rows; a group read anywhere else -- a <select>'s own "if"
+// included -- or a bare Condition still gets its own standalone node.
 export function inlinedConditionGroupOwner(pipeline, signal) {
   if (signal.type !== 'CONDITION_GROUP') return null
   const pinIds = new Set(signal.conditions.map((c) => c.id))
+  const reads = (gate) => (gate?.conditionOutputPinIds ?? []).some((id) => pinIds.has(id))
   let owner = null
   for (const block of pipeline.carrierBlocks) {
-    const references = gatesOf(block).some((gate) => (gate?.conditionOutputPinIds ?? []).some((id) => pinIds.has(id)))
-    if (!references) continue
-    if (owner !== null && owner !== block.id) return null
+    const rowsRead = block.type === 'SELECT' && block.adds.some((add) => reads(add.gate))
+    const otherwiseRead = block.type === 'SELECT' ? reads(block.gate) : gatesOf(block).some(reads)
+    if (otherwiseRead) return null
+    if (!rowsRead) continue
+    if (owner !== null) return null
     owner = block.id
   }
-  const ownerBlock = pipeline.carrierBlocks.find((b) => b.id === owner)
-  return ownerBlock?.type === 'SELECT' ? owner : null
+  return owner
 }
 
 // The ConditionGroup a given block wholly owns (see inlinedConditionGroupOwner), if any -- what
@@ -872,10 +872,9 @@ function inputPoint(rect, node) {
 // from outside (it's fed internally), so a route's target is always an ordinary node id or a
 // Select's own id, never a row id.
 //
-// gateAnchors is the pull-edge counterpart: one point per *gate owner* (an ordinary carrier
-// block's own id, or -- inside a <select> -- a specific row's own id, since each row carries its
-// own independent gate, including the synthetic Otherwise row standing in for the block's own
-// gate) to land a reference edge on. Always on the body's own left edge, the same side (and for a
+// gateAnchors is the pull-edge counterpart: one point per *gate owner* (a conditional block's "if",
+// or -- inside a <select> -- a specific row's own id, since each row carries its own gate; Otherwise
+// has none) to land a reference edge on. Always on the body's own left edge, the same side (and for a
 // <select> row, the same y) its carrier input already enters from -- a reference edge connects
 // horizontally at both ends the same as a carrier one does (see orthogonalPath), which a
 // top-of-block or top-of-row point never could.
@@ -897,11 +896,19 @@ function placeCarrierNodePins(node, rect, label, { outputPinPositions, inputPinP
     gateAnchors.set(node.id, ifPort)
     outputPinPositions.set(node.id, outputPoint(rect, node))
   } else if (label?.rows) {
-    inputPinPositions.set(node.id, inputPoint(rect, node))
+    if (label.conditional) {
+      const { input, ifPort } = conditionalPortLayout(rect)
+      inputPinPositions.set(node.id, input)
+      gateAnchors.set(node.id, ifPort)
+    } else {
+      inputPinPositions.set(node.id, inputPoint(rect, node))
+    }
     const { rows } = selectRowLayout(rect, label.rows, label.subjectLabel)
+    if (!label.separateOutputs) outputPinPositions.set(node.id, outputPoint(rect, node))
     for (const row of rows) {
-      outputPinPositions.set(row.id, { x: rect.x + rect.width - STRIP_WIDTH / 2, y: row.midY })
-      gateAnchors.set(row.id, { x: rect.x + STRIP_WIDTH, y: row.midY })
+      if (label.separateOutputs) outputPinPositions.set(row.id, { x: rect.x + rect.width - STRIP_WIDTH / 2, y: row.midY })
+      // (Otherwise) has no gate: it passes items on when no row matched.
+      if (!row.otherwise) gateAnchors.set(row.id, { x: rect.x + STRIP_WIDTH, y: row.midY })
     }
   } else if (label?.conditional) {
     const { input, ifPort } = conditionalPortLayout(rect)

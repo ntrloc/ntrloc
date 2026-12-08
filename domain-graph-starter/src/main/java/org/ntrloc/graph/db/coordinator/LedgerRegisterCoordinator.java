@@ -31,6 +31,10 @@ public interface LedgerRegisterCoordinator {
         prepare(entries, transactionId, actorUserId, null, createdDate);
     }
 
+    // The entries prepare() would ledger, categories decided exactly as prepare() decides them, with nothing left
+    // written: staged and previewed in a savepoint that's rolled back. Joins the caller's transaction (not read-only).
+    List<LedgerEntry> previewCategories(List<LedgerEntry> entries, UUID actorUserId, OffsetDateTime createdDate);
+
     // Flips the transaction's ledger entries and staged register rows to COMMITTED, deletes the
     // superseded old register row for any update, and applies deletes directly. Resumable from
     // just transactionId -- does not require the same in-memory entries passed to prepare.

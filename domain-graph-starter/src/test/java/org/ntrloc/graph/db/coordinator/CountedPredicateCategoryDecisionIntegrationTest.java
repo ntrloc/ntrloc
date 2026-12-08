@@ -176,16 +176,15 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
             updateActive(photographerId, true);
             assertThat(registerStore.getCategoryIdsForItem(photographerId)).doesNotContain(categoryId);
 
-            // Publishing the portfolio is an update to a *different* item's own type -- the
-            // Photographer's pipeline is never re-evaluated by this alone.
+            // Publishing the portfolio, two links away, re-decides the Photographer in the same
+            // transaction (docs/ntrloc-pipeline-links-plan.md step 3): back from the portfolio through
+            // its photo to the Photographer, whose pipeline reads its portfolios' state.
             setState(portfolioId, fixture.publicationMachineId(), fixture.publishedStateId());
-            assertThat(registerStore.getCategoryIdsForItem(photographerId)).doesNotContain(categoryId);
-
-            // Re-triggering the Photographer's own pipeline now correctly sees the portfolio's
-            // *current* published state, reached by walking real register_item_link_perspective rows
-            // two levels deep, and applies the category.
-            updateActive(photographerId, false);
             assertThat(registerStore.getCategoryIdsForItem(photographerId)).contains(categoryId);
+
+            // And back to draft takes it off again.
+            setState(portfolioId, fixture.publicationMachineId(), fixture.draftStateId());
+            assertThat(registerStore.getCategoryIdsForItem(photographerId)).doesNotContain(categoryId);
         } finally {
             pipelineStore.deletePipeline(pipelineId);
         }

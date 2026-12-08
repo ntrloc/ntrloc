@@ -23,8 +23,11 @@ import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.HashMap;
@@ -54,6 +57,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final LinkConformanceRegister linkConformanceRegister;
     private final InUse inUse;
     private final ItemCardinality itemCardinality;
+    private final TransactionTemplate preview;
 
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
@@ -65,7 +69,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions,
                                           ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
                                           LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
-                                          ItemCardinality itemCardinality, InUse inUse) {
+                                          ItemCardinality itemCardinality, InUse inUse, PlatformTransactionManager transactions) {
         this.ledgerReader = ledgerReader;
         this.ledgerWriter = ledgerWriter;
         this.registerReader = registerReader;
@@ -82,6 +86,8 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.linkConformanceRegister = linkConformanceRegister;
         this.itemCardinality = itemCardinality;
         this.inUse = inUse;
+        this.preview = new TransactionTemplate(transactions);
+        this.preview.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
 
     // Each create and property write carries its conclusion about the item's or link's revision
@@ -146,25 +152,60 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // mutation describes a desired state, and whatever's already true needs neither a cascade
         // nor a pipeline re-run, let alone a ledger row. See NoOpMutationFilter's own comment.
         List<LedgerEntry> expanded = cascadeExpander.expand(noOpMutationFilter.filter(entries));
-        // Category decision pipelines fire here, before the ledger append below -- not in commit(),
-        // after it -- so a pipeline's category decision lands in the SAME ledger row as the property
-        // change that triggered it. See the category decision pipeline design notes for why this is
-        // prepare()'s job, not commit()'s. commit() needs no changes to apply what this produces:
-        // it already reads categoriesAdded/Removed off whatever entries it's given.
-        expanded = pipelineCategoryDecisionService.enrichWithPipelineDecisions(expanded);
+        // Items before links: link endpoint resolution needs same-transaction item staging to already exist so it
+        // can prefer the fresh row over the old committed one. Categories never touch staging (commit() applies them
+        // from the entries), so staging comes first and the pipelines decide against it.
+        stage(expanded, new StagingContext(transactionId, actorUserId, createdDate));
+        // Category decision pipelines decide here, before the ledger append, so a decision lands in the same ledger
+        // row as the change that triggered it (docs/ntrloc-pipeline-links-plan.md).
+        expanded = decideCategories(expanded, transactionId);
         expanded = withConformance(expanded);
         ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
+    }
 
-        // Items before links: link endpoint resolution needs same-transaction item staging
-        // to already exist so it can prefer the fresh row over the old committed one.
-        //
-        // Each of properties/stateChanges/categories is a facet of ONE ItemUpdateEntry now, not a
-        // separate entry type, so there's exactly one entry per item to stage here -- no grouping
-        // or merging needed (that used to be a real requirement when state changes were their own
-        // entry type; see git history). categories never touch staging at all -- they apply directly
-        // against the already-committed row at commit time (see postItemCategoryAdd's own comment),
-        // so only properties/stateChanges gate whether there's a row to stage.
-        StagingContext staging = new StagingContext(transactionId, actorUserId, createdDate);
+    @Override
+    public List<LedgerEntry> previewCategories(List<LedgerEntry> entries, UUID actorUserId, OffsetDateTime createdDate) {
+        return preview.execute(status -> {
+            UUID transactionId = UUID.randomUUID();
+            List<LedgerEntry> expanded = cascadeExpander.expand(noOpMutationFilter.filter(entries));
+            stage(expanded, new StagingContext(transactionId, actorUserId, createdDate));
+            List<LedgerEntry> decided = decideCategories(expanded, transactionId);
+            status.setRollbackOnly();
+            return decided;
+        });
+    }
+
+    // The pipelines decide against the register as it will be once this transaction commits: in a savepoint, the
+    // register part of commit()'s flip runs, the pipelines read the result with ordinary reads, and it's rolled back.
+    // Nothing outside the register runs (conformance, in-use, binary attachments, link counts are commit()'s).
+    private List<LedgerEntry> decideCategories(List<LedgerEntry> entries, UUID transactionId) {
+        return preview.execute(status -> {
+            // Before the flip: a removed link's ends are read while it's still there.
+            List<RegisterLinkEndpoint> linkEnds = pipelineCategoryDecisionService.linkEnds(entries);
+            UUID previewCommitId = UUID.randomUUID();
+            for (LedgerEntry entry : entries) {
+                switch (entry) {
+                    case ItemCreateEntry e -> registerWriter.commitItem(e.itemId(), transactionId, previewCommitId);
+                    case ItemUpdateEntry e when hasRegisterEffect(e) -> registerWriter.commitItem(e.itemId(), transactionId, previewCommitId);
+                    default -> { /* links and deletes below */ }
+                }
+            }
+            for (LedgerEntry entry : entries) {
+                switch (entry) {
+                    case LinkCreateEntry e -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
+                    case LinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
+                    default -> { /* items above, deletes below */ }
+                }
+            }
+            entries.stream().filter(LinkDeleteEntry.class::isInstance).map(LinkDeleteEntry.class::cast).forEach(e -> registerWriter.deleteLink(e.linkId()));
+            entries.stream().filter(ItemDeleteEntry.class::isInstance).map(ItemDeleteEntry.class::cast).forEach(e -> registerWriter.deleteItem(e.itemId()));
+            List<LedgerEntry> decided = pipelineCategoryDecisionService.enrichWithPipelineDecisions(entries, linkEnds);
+            status.setRollbackOnly();
+            return decided;
+        });
+    }
+
+    private void stage(List<LedgerEntry> expanded, StagingContext staging) {
         for (LedgerEntry entry : expanded) {
             switch (entry) {
                 case ItemCreateEntry e -> registerWriter.stageItemCreate(e.itemId(), e.itemTypeId(), e.properties(), e.initialStates(),
