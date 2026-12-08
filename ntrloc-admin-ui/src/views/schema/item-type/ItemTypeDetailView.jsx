@@ -34,6 +34,9 @@ function ItemTypeDetailView({
 
   if (!itemType) return <p>Item type not found.</p>
 
+  // What the server keeps of an item type it has saved: none yet for a draft.
+  const once = (view) => (vm.isDraft ? <p className="item-type-detail-unsaved">Available once the item type is saved.</p> : view)
+
   // The item type's own shape -- everything schema editing will cover -- grouped under one tab,
   // apart from State Machines and Access Categories, which are edited separately.
   const structureCards = [
@@ -86,12 +89,12 @@ function ItemTypeDetailView({
     {
       key: 'revisions',
       label: 'Revisions',
-      view: <ItemTypeRevisionsView itemTypeId={itemType.id} />,
+      view: once(<ItemTypeRevisionsView itemTypeId={itemType.id} />),
     },
     {
       key: 'transitions',
       label: 'Transitions',
-      view: <ItemTypeTransitionsView itemTypeId={itemType.id} />,
+      view: once(<ItemTypeTransitionsView itemTypeId={itemType.id} />),
     },
   ]
 
@@ -136,8 +139,8 @@ function ItemTypeDetailView({
     {
       key: 'accessCategories',
       label: 'Access Categories',
-      view: <AccessCategoriesView itemTypeId={itemType.id} itemTypeName={itemType.name} />,
-      padding: 0,
+      view: once(<AccessCategoriesView itemTypeId={itemType.id} itemTypeName={itemType.name} />),
+      padding: vm.isDraft ? undefined : 0,
     },
   ]
 

@@ -10,6 +10,7 @@ import org.ntrloc.graph.mutation.ValidationError;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
@@ -35,6 +36,13 @@ public class ApiExceptionHandler {
                 : responses.render(request, HttpStatus.INTERNAL_SERVER_ERROR, null, Map.of(), e);
     }
 
+
+    // A path or query value that isn't of its parameter's type (an id that isn't a UUID): the request's fault. Says
+    // which parameter, not the value or the conversion's own message.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Object> handleTypeMismatch(MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        return responses.render(request, HttpStatus.BAD_REQUEST, "Not a valid " + e.getName(), Map.of(), e);
+    }
 
     @ExceptionHandler(SchemaConflictException.class)
     ResponseEntity<Object> handleSchemaConflict(SchemaConflictException e, HttpServletRequest request) {

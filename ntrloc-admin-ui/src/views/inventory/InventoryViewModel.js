@@ -284,19 +284,25 @@ export function useInventoryViewModel() {
       // The new items' real ids, by the made-up ones they were sent with.
       const created = new Map(result.response.items.map((r) => [r.refId, r.itemId]))
       const real = (id) => created.get(id) ?? id
+      // Each new link takes the id the server gave it, so expanding later doesn't draw it twice.
+      const linkIds = new Map(newLinks.map((l, i) => [l.id, result.response.links[i]?.linkId ?? l.id]))
+      // What the server now says of each link sent: its values, revision and edit, read with its item. The canvas
+      // takes the real ids only after, all at once: nodes and links must never refer to each other by different ids.
+      let reread = new Map()
+      try {
+        reread = await rereadLinks(
+          sentLinks.map((l) => ({ ...l, id: linkIds.get(l.id) ?? l.id, from: real(l.from) })),
+          (itemId) => byId.get(itemId)?.itemType,
+        )
+      } catch (e) {
+        setErrors([{ path: '', message: `Saved, but its links couldn't be read back: ${e.message}` }])
+      }
       setNodes((current) =>
         current.map((n) => {
           if (!n.isNew) return n
           const { itemId, itemType, displayLabel, x, y } = n
           return { itemId: real(itemId), itemType, displayLabel, x, y }
         }),
-      )
-      // Each new link takes the id the server gave it, so expanding later doesn't draw it twice.
-      const linkIds = new Map(newLinks.map((l, i) => [l.id, result.response.links[i]?.linkId ?? l.id]))
-      // What the server now says of each link sent: its values, revision and edit, read with its item.
-      const reread = await rereadLinks(
-        sentLinks.map((l) => ({ ...l, id: linkIds.get(l.id) ?? l.id, from: real(l.from) })),
-        (itemId) => byId.get(itemId)?.itemType,
       )
       setLinks((current) =>
         current.map((l) => {

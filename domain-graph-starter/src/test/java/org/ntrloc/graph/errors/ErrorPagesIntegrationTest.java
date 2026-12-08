@@ -69,6 +69,16 @@ class ErrorPagesIntegrationTest extends AbstractIntegrationTest {
         assertThat((String) body.get("spanId")).matches(HEX_16);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void anIdThatIsntOne_isARefusal_namingTheParameter() {
+        Map<String, Object> body = webTestClient.get().uri("/api/admin/schema/item-types/new-item-type-1/revisions")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange()
+                .expectStatus().isBadRequest().expectBody(Map.class).returnResult().getResponseBody();
+
+        assertThat(body).containsEntry("status", 400).containsEntry("message", "Not a valid itemTypeId");
+    }
+
     // Answered by an exception handler (the changeset registry's), not /error: the same shape and ids.
     @Test
     @SuppressWarnings("unchecked")
