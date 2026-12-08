@@ -16,6 +16,9 @@ public interface RegisterStoreReader extends FactResolver {
 
     Optional<UUID> findItemTypeId(UUID itemId);
 
+    /** findItemTypeId for many items at once (unknown ones left out). */
+    Map<UUID, UUID> itemTypeIds(java.util.Collection<UUID> itemIds);
+
     /** The committed values of these items of one type, by item then property id; binary ones as binary id strings. */
     Map<UUID, Map<UUID, Object>> committedValues(UUID itemTypeId, java.util.Collection<UUID> itemIds);
 
@@ -32,6 +35,9 @@ public interface RegisterStoreReader extends FactResolver {
     long countItemsOfType(UUID itemTypeId);
 
     Map<UUID, Object> currentPropertiesById(UUID itemId, UUID itemTypeId);
+
+    /** currentPropertiesById for many items of one type at once. */
+    Map<UUID, Map<UUID, Object>> currentPropertiesById(UUID itemTypeId, java.util.Collection<UUID> itemIds);
 
     /** How many of the type's items hold a value for the property (a binary one held in register_binary_property). */
     long countItemsHolding(UUID itemTypeId, UUID propertyId, boolean binary);
@@ -67,6 +73,9 @@ public interface RegisterStoreReader extends FactResolver {
     Map<UUID, Integer> countLinksForPerspective(java.util.Collection<UUID> itemIds, UUID perspectiveId);
 
     List<RegisterLinkedItem> findLinksForItem(UUID itemId);
+
+    /** FactResolver.linkedItemIds for many items at once: each item's linked items (items with none left out). */
+    Map<UUID, List<UUID>> linkedItemIds(java.util.Collection<UUID> itemIds, UUID linkPerspectiveId);
 
     /** Every category id assigned to this item. Reads register_item_category. */
     Set<UUID> getCategoryIdsForItem(UUID itemId);

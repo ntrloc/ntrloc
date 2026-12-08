@@ -1,8 +1,10 @@
 package org.ntrloc.graph.db.coordinator;
 
+import org.ntrloc.graph.access.FactResolver;
 import org.ntrloc.graph.access.Pipeline;
 import org.ntrloc.graph.access.PipelineEvaluator;
 import org.ntrloc.graph.access.PipelineSource;
+import org.ntrloc.graph.access.ReadPaths;
 import org.ntrloc.graph.db.partition.ledger.CategoryAttribution;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
@@ -15,9 +17,11 @@ import org.ntrloc.graph.db.partition.ledger.ManuallyAppliedCategory;
 import org.ntrloc.graph.db.partition.ledger.PipelineAppliedCategory;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -63,10 +67,11 @@ public class PipelineCategoryDecisionService {
      * The entries with each changed item's categories decided by the pipelines watching what changed (a new item:
      * all its type's), and each other item whose pipelines read a change on another item or a link
      * (PipelineReach) decided again by all of its type's: folded into its entry, or a new entry of its own. Writes
-     * nothing. linkEnds: see {@link #linkEnds}.
+     * nothing. linkEnds: see {@link #linkEnds}; null decides only the entries' own items, reaching no others.
      */
-    List<LedgerEntry> enrichWithPipelineDecisions(List<LedgerEntry> entries, List<RegisterLinkEndpoint> linkEnds) {
+    List<LedgerEntry> enrichWithPipelineDecisions(List<LedgerEntry> entries, @Nullable List<RegisterLinkEndpoint> linkEnds) {
         List<LedgerEntry> enriched = new ArrayList<>(entries.stream().map(this::enrichEntry).toList());
+        if (linkEnds == null) return enriched;
         Set<UUID> settled = new HashSet<>();
         for (LedgerEntry entry : entries) {
             switch (entry) {
@@ -75,10 +80,8 @@ public class PipelineCategoryDecisionService {
                 default -> { /* still open to a decision */ }
             }
         }
-        for (UUID itemId : reach.itemsReached(entries, linkEnds)) {
-            if (!settled.add(itemId)) continue;
-            recalculation(itemId).ifPresent(decided -> fold(enriched, decided));
-        }
+        List<UUID> reached = reach.itemsReached(entries, linkEnds).stream().filter(settled::add).toList();
+        recalculations(reached).forEach(decided -> fold(enriched, decided));
         return enriched;
     }
 
@@ -163,7 +166,7 @@ public class PipelineCategoryDecisionService {
 
         Set<CategoryAttribution> toAdd = new HashSet<>();
         Set<CategoryAttribution> toRemove = new HashSet<>();
-        collectPipelineDecisions(pipelines, merged, e.itemId(), currentPipelineAttribution, toAdd, toRemove);
+        collectPipelineDecisions(pipelines, merged, e.itemId(), currentPipelineAttribution, registerStore, toAdd, toRemove);
         if (toAdd.isEmpty() && toRemove.isEmpty()) return e;
 
         Set<CategoryAttribution> categoriesAdded = new HashSet<>(e.categoriesAdded());
@@ -180,17 +183,39 @@ public class PipelineCategoryDecisionService {
      * pipeline existed or changed, which a pipeline otherwise only revisits when something it watches changes.
      */
     public Optional<ItemUpdateEntry> recalculation(UUID itemId) {
-        UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);
-        if (itemTypeId == null) return Optional.empty();
-        List<Pipeline> pipelines = pipelineSource.pipelinesFor(itemTypeId);
-        if (pipelines.isEmpty()) return Optional.empty();
+        return recalculations(List.of(itemId)).stream().findFirst();
+    }
 
-        Map<UUID, Object> current = registerStore.resolveMergedPropertiesById(itemId, itemTypeId, Map.of());
-        Set<CategoryAttribution> toAdd = new HashSet<>();
-        Set<CategoryAttribution> toRemove = new HashSet<>();
-        collectPipelineDecisions(pipelines, current, itemId, replayCurrentPipelineAttribution(itemId), toAdd, toRemove);
-        if (toAdd.isEmpty() && toRemove.isEmpty()) return Optional.empty();
-        return Optional.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), toAdd, toRemove));
+    /** recalculation for many items at once, reading in batches: those whose categories would change. */
+    List<ItemUpdateEntry> recalculations(Collection<UUID> itemIds) {
+        Map<UUID, List<Pipeline>> pipelinesByType = new HashMap<>();
+        Map<UUID, List<UUID>> itemsByType = new java.util.LinkedHashMap<>();
+        Map<UUID, UUID> types = registerStore.itemTypeIds(itemIds);
+        for (UUID item : itemIds) {
+            UUID type = types.get(item);
+            if (type != null && !pipelinesByType.computeIfAbsent(type, pipelineSource::pipelinesFor).isEmpty()) {
+                itemsByType.computeIfAbsent(type, _ -> new ArrayList<>()).add(item);
+            }
+        }
+        if (itemsByType.isEmpty()) return List.of();
+
+        Map<UUID, Map<UUID, Object>> properties = new HashMap<>();
+        PrefetchedFacts facts = new PrefetchedFacts(registerStore);
+        itemsByType.forEach((type, items) -> {
+            properties.putAll(registerStore.currentPropertiesById(type, items));
+            pipelinesByType.get(type).forEach(pipeline -> facts.prefetch(items, ReadPaths.derive(pipeline)));
+        });
+        Map<UUID, List<LedgerEntry>> streams = ledgerStore.readItemStreams(properties.keySet());
+
+        List<ItemUpdateEntry> decided = new ArrayList<>();
+        itemsByType.forEach((type, items) -> items.stream().filter(properties::containsKey).forEach(item -> {
+            Set<CategoryAttribution> toAdd = new HashSet<>();
+            Set<CategoryAttribution> toRemove = new HashSet<>();
+            collectPipelineDecisions(pipelinesByType.get(type), properties.get(item), item,
+                    pipelineAttribution(streams.getOrDefault(item, List.of())), facts, toAdd, toRemove);
+            if (!toAdd.isEmpty() || !toRemove.isEmpty()) decided.add(new ItemUpdateEntry(item, Map.of(), Map.of(), Set.of(), toAdd, toRemove));
+        }));
+        return decided;
     }
 
     /**
@@ -209,10 +234,10 @@ public class PipelineCategoryDecisionService {
     }
 
     private void collectPipelineDecisions(List<Pipeline> pipelines, Map<UUID, Object> merged, UUID itemId,
-                                           Map<UUID, UUID> currentPipelineAttribution,
+                                           Map<UUID, UUID> currentPipelineAttribution, FactResolver facts,
                                            Set<CategoryAttribution> toAdd, Set<CategoryAttribution> toRemove) {
         for (Pipeline pipeline : pipelines) {
-            Set<UUID> desired = PipelineEvaluator.evaluate(pipeline, merged, itemId, registerStore);
+            Set<UUID> desired = PipelineEvaluator.evaluate(pipeline, merged, itemId, facts);
             Set<UUID> currentlyHeld = currentlyHeldCategories(currentPipelineAttribution, pipeline.id());
             for (UUID categoryId : desired) {
                 if (!currentlyHeld.contains(categoryId)) toAdd.add(new PipelineAppliedCategory(categoryId, pipeline.id()));
@@ -237,8 +262,12 @@ public class PipelineCategoryDecisionService {
     // never appear here, which is exactly right: this service only ever touches what a pipeline
     // itself previously asserted.
     private Map<UUID, UUID> replayCurrentPipelineAttribution(UUID itemId) {
+        return pipelineAttribution(ledgerStore.readItemStream(itemId));
+    }
+
+    private Map<UUID, UUID> pipelineAttribution(List<LedgerEntry> itemStream) {
         Map<UUID, UUID> current = new HashMap<>();
-        for (LedgerEntry entry : ledgerStore.readItemStream(itemId)) {
+        for (LedgerEntry entry : itemStream) {
             switch (entry) {
                 case ItemCreateEntry e -> e.initialCategories().forEach(m -> putIfPipeline(current, m));
                 case ItemUpdateEntry e -> {

@@ -158,18 +158,18 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         stage(expanded, new StagingContext(transactionId, actorUserId, createdDate));
         // Category decision pipelines decide here, before the ledger append, so a decision lands in the same ledger
         // row as the change that triggered it (docs/ntrloc-pipeline-links-plan.md).
-        expanded = decideCategories(expanded, transactionId);
+        expanded = decideCategories(expanded, transactionId, true);
         expanded = withConformance(expanded);
         ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
     }
 
     @Override
-    public List<LedgerEntry> previewCategories(List<LedgerEntry> entries, UUID actorUserId, OffsetDateTime createdDate) {
+    public List<LedgerEntry> previewCategories(List<LedgerEntry> entries, UUID actorUserId, OffsetDateTime createdDate, boolean includeReached) {
         return preview.execute(status -> {
             UUID transactionId = UUID.randomUUID();
             List<LedgerEntry> expanded = cascadeExpander.expand(noOpMutationFilter.filter(entries));
             stage(expanded, new StagingContext(transactionId, actorUserId, createdDate));
-            List<LedgerEntry> decided = decideCategories(expanded, transactionId);
+            List<LedgerEntry> decided = decideCategories(expanded, transactionId, includeReached);
             status.setRollbackOnly();
             return decided;
         });
@@ -178,10 +178,10 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     // The pipelines decide against the register as it will be once this transaction commits: in a savepoint, the
     // register part of commit()'s flip runs, the pipelines read the result with ordinary reads, and it's rolled back.
     // Nothing outside the register runs (conformance, in-use, binary attachments, link counts are commit()'s).
-    private List<LedgerEntry> decideCategories(List<LedgerEntry> entries, UUID transactionId) {
+    private List<LedgerEntry> decideCategories(List<LedgerEntry> entries, UUID transactionId, boolean includeReached) {
         return preview.execute(status -> {
             // Before the flip: a removed link's ends are read while it's still there.
-            List<RegisterLinkEndpoint> linkEnds = pipelineCategoryDecisionService.linkEnds(entries);
+            List<RegisterLinkEndpoint> linkEnds = includeReached ? pipelineCategoryDecisionService.linkEnds(entries) : null;
             UUID previewCommitId = UUID.randomUUID();
             for (LedgerEntry entry : entries) {
                 switch (entry) {

@@ -8,6 +8,9 @@ public interface LedgerStoreReader {
 
     List<LedgerEntry> readItemStream(UUID itemId);
 
+    /** readItemStream for many items at once (items with no entries left out). */
+    java.util.Map<UUID, List<LedgerEntry>> readItemStreams(java.util.Collection<UUID> itemIds);
+
     List<LedgerEntry> readLinkStream(UUID linkId);
 
     // Same committed item stream as readItemStream, but with the per-row metadata

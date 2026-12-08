@@ -85,16 +85,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     @Override
     public Map<UUID, Map<UUID, Object>> committedValues(UUID itemTypeId, java.util.Collection<UUID> itemIds) {
-        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        Map<UUID, Map<UUID, Object>> values = currentPropertiesById(itemTypeId, itemIds);
         if (itemIds.isEmpty()) return values;
         UUID[] ids = itemIds.toArray(UUID[]::new);
-        jdbcClient.sql("""
-                SELECT ri.item_id, rt.properties::text AS properties FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
-                WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
-                """.formatted(tableNameFor(itemTypeId)))
-                .param("ids", ids)
-                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject(COL_ITEM_ID, UUID.class),
-                        new HashMap<>(toUuidKeyedMap(parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES)))));
         jdbcClient.sql("""
                 SELECT ri.item_id, bp.property_id, bp.binary_id FROM register_binary_property bp
                 JOIN register_item ri ON ri.id = bp.register_item_id WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
@@ -398,6 +391,17 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .optional();
     }
 
+    @Override
+    public Map<UUID, UUID> itemTypeIds(java.util.Collection<UUID> itemIds) {
+        Map<UUID, UUID> types = new HashMap<>();
+        if (itemIds.isEmpty()) return types;
+        jdbcClient.sql("SELECT item_id, item_type_id FROM register_item WHERE item_id = ANY(:ids) AND state = 'COMMITTED'")
+                .param("ids", itemIds.toArray(UUID[]::new))
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        types.put(rs.getObject(COL_ITEM_ID, UUID.class), rs.getObject("item_type_id", UUID.class)));
+        return types;
+    }
+
     // Merges an update's property diff onto the item's current committed properties, keyed by
     // property id (not name) -- what ContextResolver needs to evaluate a category decision pipeline's
     // own-property signals against this item's about-to-be-committed state. No name-resolution step
@@ -413,6 +417,20 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     }
 
     /** This item's current committed properties, keyed by property id -- what NoOpMutationFilter compares an incoming diff against. */
+    @Override
+    public Map<UUID, Map<UUID, Object>> currentPropertiesById(UUID itemTypeId, java.util.Collection<UUID> itemIds) {
+        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        if (itemIds.isEmpty()) return values;
+        jdbcClient.sql("""
+                SELECT ri.item_id, rt.properties::text AS properties FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
+                """.formatted(tableNameFor(itemTypeId)))
+                .param("ids", itemIds.toArray(UUID[]::new))
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject(COL_ITEM_ID, UUID.class),
+                        new HashMap<>(toUuidKeyedMap(parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES)))));
+        return values;
+    }
+
     @Override
     public Map<UUID, Object> currentPropertiesById(UUID itemId, UUID itemTypeId) {
         return toUuidKeyedMap(currentPropertiesByIdString(itemId, itemTypeId));
@@ -826,6 +844,27 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param(PARAM_PERSPECTIVE_ID, linkPerspectiveId)
                 .query(UUID.class)
                 .list();
+    }
+
+    @Override
+    public Map<UUID, List<UUID>> linkedItemIds(java.util.Collection<UUID> itemIds, UUID linkPerspectiveId) {
+        Map<UUID, List<UUID>> linked = new HashMap<>();
+        if (itemIds.isEmpty()) return linked;
+        jdbcClient.sql("""
+                SELECT ri_mine.item_id AS item_id, ri_other.item_id AS connected_item_id
+                FROM register_item ri_mine
+                JOIN register_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
+                JOIN register_link                 rl          ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
+                JOIN register_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
+                JOIN register_item                 ri_other    ON ri_other.id = rilp_other.register_item_id
+                WHERE ri_mine.item_id = ANY(:ids) AND ri_mine.state = 'COMMITTED'
+                  AND rilp_mine.perspective_id = :perspectiveId
+                """)
+                .param("ids", itemIds.toArray(UUID[]::new))
+                .param(PARAM_PERSPECTIVE_ID, linkPerspectiveId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> linked.computeIfAbsent(rs.getObject(COL_ITEM_ID, UUID.class),
+                        _ -> new java.util.ArrayList<>()).add(rs.getObject("connected_item_id", UUID.class)));
+        return linked;
     }
 
     @Override

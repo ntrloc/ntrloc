@@ -75,6 +75,21 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
     }
 
     @Override
+    public java.util.Map<UUID, List<LedgerEntry>> readItemStreams(java.util.Collection<UUID> itemIds) {
+        java.util.Map<UUID, List<LedgerEntry>> streams = new java.util.HashMap<>();
+        if (itemIds.isEmpty()) return streams;
+        jdbcClient.sql("""
+                SELECT target_id, payload::text AS payload FROM ledger_entry
+                WHERE target_type = 'ITEM' AND target_id = ANY(:ids) AND state = 'COMMITTED'
+                ORDER BY sequence_number
+                """)
+                .param("ids", itemIds.toArray(UUID[]::new))
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> streams.computeIfAbsent(rs.getObject("target_id", UUID.class),
+                        _ -> new java.util.ArrayList<>()).add(readEntry(rs.getString(COL_PAYLOAD))));
+        return streams;
+    }
+
+    @Override
     public List<LedgerEntry> readLinkStream(UUID linkId) {
         return readStream("LINK", linkId);
     }

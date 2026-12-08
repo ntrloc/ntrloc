@@ -107,6 +107,29 @@ pipeline reads it as one); pipelines read link properties (`StepToLink`); then c
   item at a time. Candidates, not yet decided: decide once per write (pass `assemble`'s decisions on, or skip its
   preview when nothing it decides is used), batch the reads for reached items, keep pipeline attribution in the
   register rather than replaying the ledger, and a limit or deferral beyond some N.
+- **2026-12-08, fan-out made cheaper (user chose "decide once" as B, and batching):**
+  - **B:** `assemble` previews only what its caller reads. Validate: everything, reached items included. A write:
+    new items' categories, for a non-admin's role checks, and nothing for an admin; `prepare()` decides the rest.
+    `previewCategories(..., includeReached)`; `enrichWithPipelineDecisions` with null link ends decides only the
+    entries' own items.
+  - **Batching:** `recalculations(items)` decides all reached items together, and `recalculation(item)` is that
+    for one. Item types, properties (`currentPropertiesById(type, items)`) and ledger streams
+    (`readItemStreams`) are each one query; pipelines are fetched once per type; `PrefetchedFacts` (a
+    `FactResolver`) fetches along each pipeline's read paths a step at a time for all the items, reads anything
+    else singly, and keeps it.
+  - A profile of the 1,000-Cover write before batching: per Cover, about 0.13-0.16 ms per query for type,
+    pipelines, properties and ledger replay, and 0.72 ms evaluating (link, the Product's type, its properties).
+  - Fan-out, median ms (`links-step-5` -> B `links-step-5-b` -> batched `links-step-5-batched`):
+
+    | N | embargo toggle | validate toggle |
+    |---|---|---|
+    | 10 | 42.4 -> 25.5 -> 16.0 | 18.1 -> 19.2 -> 11.4 |
+    | 100 | 270 -> 146 -> 50 | 143 -> 140 -> 44 |
+    | 1000 | 3,739 -> 1,738 -> 567 | 2,066 -> 2,114 -> 693 |
+
+  - Build green, 1,838. Projection benchmark `links-step-5-batched` vs step-3.4c: all within +13.1%. Still open:
+    pipeline attribution kept in the register (the ledger replay is now one query, but its size grows with
+    each item's history), and a limit or deferral for very large fan-outs.
 - **2026-12-07, step 1 done:** `prepare()` stages first, then decides categories in a nested transaction
   (savepoint): the register part of `commit()`'s flip (commit items and links, delete links and items), the
   pipelines with ordinary reads, rollback; then conformance and the ledger append as before. Also needed, found on

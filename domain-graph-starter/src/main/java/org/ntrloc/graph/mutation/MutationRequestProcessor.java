@@ -116,7 +116,7 @@ public class MutationRequestProcessor {
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationResponse process(MutationRequest request, NtrlocPrincipal principal) {
-        RequestState state = assemble(request, principal);
+        RequestState state = assemble(request, principal, false);
         if (!state.errors.isEmpty()) {
             throw new MutationValidationException(state.errors);
         }
@@ -133,12 +133,14 @@ public class MutationRequestProcessor {
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
-        return guide.guide(assemble(request, principal), principal);
+        return guide.guide(assemble(request, principal, true), principal);
     }
 
     // Walks the whole request, resolving and checking everything, into the entries it would write and the
     // errors that stop it.
-    private RequestState assemble(MutationRequest request, NtrlocPrincipal principal) {
+    // guiding: for validate(), whose guidance reads every decision; a write reads only new items' categories, in a
+    // non-admin's role checks, and prepare() decides the rest.
+    private RequestState assemble(MutationRequest request, NtrlocPrincipal principal, boolean guiding) {
         RequestState state = new RequestState(principal);
 
         List<ItemMutation> items = request.items() == null ? List.of() : request.items();
@@ -167,18 +169,19 @@ public class MutationRequestProcessor {
         }
 
         checkLinkPerspectiveCardinality(state);
-        decideCategories(state);
+        if (guiding || (!principal.isAdmin() && !state.newItems.isEmpty())) decideCategories(state, guiding);
         state.grants = accessService.getUserGrants(principal);
         state.farItems = farItems(state);
         checkCreatorRoles(principal, state);
         return state;
     }
 
-    // The categories each new item's pipelines give it, and those of any existing item the request moves (edited, or
-    // reached through a link), decided by the same preview preparing the write runs: what a link to a new item is
-    // judged by, and whether the user will still see what they've made or changed.
-    private void decideCategories(RequestState state) {
-        List<LedgerEntry> decided = coordinator.previewCategories(state.entries, state.principal.id(), OffsetDateTime.now(ZoneOffset.UTC));
+    // The categories each new item's pipelines give it, and those of any existing item the request moves (edited, and
+    // with includeReached, reached through a link), decided by the same preview preparing the write runs: what a link
+    // to a new item is judged by, and whether the user will still see what they've made or changed.
+    private void decideCategories(RequestState state, boolean includeReached) {
+        List<LedgerEntry> decided = coordinator.previewCategories(state.entries, state.principal.id(), OffsetDateTime.now(ZoneOffset.UTC),
+                includeReached);
         for (LedgerEntry entry : decided) {
             switch (entry) {
                 case ItemCreateEntry e -> {

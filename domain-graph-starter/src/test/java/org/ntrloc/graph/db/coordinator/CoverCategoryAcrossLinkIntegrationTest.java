@@ -255,7 +255,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
 
         UUID editor = userStore.createUser("Editor", "cover-" + UUID.randomUUID() + "@example.com", false).id();
 
-        List<LedgerEntry> previewed = coordinator.previewCategories(List.of(embargo), editor, OffsetDateTime.now(ZoneOffset.UTC));
+        List<LedgerEntry> previewed = coordinator.previewCategories(List.of(embargo), editor, OffsetDateTime.now(ZoneOffset.UTC), true);
 
         assertThat(previewed).filteredOn(e -> e instanceof ItemUpdateEntry u && u.itemId().equals(coverId)).singleElement()
                 .satisfies(e -> assertThat(((ItemUpdateEntry) e).categoriesAdded()).extracting(c -> c.categoryId()).containsExactly(embargoedCover));
