@@ -10,21 +10,28 @@ import org.ntrloc.graph.db.partition.schema.AllowedValue;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserCreateView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserItemTypeView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserLinkView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserPropertyGroupView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserPropertyView;
-import org.ntrloc.graph.db.partition.schema.definition.view.user.UserSchemaView;
+import org.ntrloc.graph.db.InUse;
+import org.ntrloc.graph.db.partition.register.InUseRegister;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateItemTypeView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyGroupView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateSchemaView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionItemTypeView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionLinkView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionPropertyGroupView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionPropertyView;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.ProjectionSchemaView;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,14 +53,16 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
- * The schema as one user sees it (UserSchemaView): the admin schema cut down to what their roles reach,
- * by name, with what their creator roles let them set when creating.
+ * The schema as one user sees it, in two parts (docs/ntrloc-schema-evolution-plan.md step 5.4, decisions 26-28, 35,
+ * 41): what may appear on what they can read (ProjectionSchemaView), and what they may create (CreateSchemaView) --
+ * the admin schema cut down to what their roles reach, by name.
  *
- * <p>What they can read is the union over every category their roles name -- what they could see on
- * some item of a type; what they can see on a particular item is that item's projection to say. What
- * they can set when creating is likewise the union over their creator roles for the type, though a
- * create must still fit within one of them (RoleChecks). Required properties and links can always be
- * set when creating. An admin sees and may set everything.
+ * <p>What they can read is the union over every category their roles name -- what they could see on some item of a
+ * type; what they can see on a particular item is that item's projection to say. A property's cardinality there is the
+ * widest any revision in use gives it, and a deprecated property is there while some item still holds it (InUse).
+ * What they can set when creating is likewise the union over their creator roles for the type, though a create must
+ * still fit within one of them (RoleChecks). Required properties and links can always be set when creating. An admin
+ * sees and may set everything.
  */
 @Service
 public class UserSchemaService {
@@ -63,44 +72,53 @@ public class UserSchemaService {
     private final RoleStoreReader roleReader;
     private final ControlledListService controlledLists;
     private final ObjectMapper objectMapper;
+    private final InUse inUse;
 
     public UserSchemaService(SchemaService schemaService, AccessService accessService, RoleStoreReader roleReader,
-                             ControlledListService controlledLists, ObjectMapper objectMapper) {
+                             ControlledListService controlledLists, ObjectMapper objectMapper, InUse inUse) {
         this.schemaService = schemaService;
         this.accessService = accessService;
         this.roleReader = roleReader;
         this.controlledLists = controlledLists;
         this.objectMapper = objectMapper;
+        this.inUse = inUse;
     }
 
-    /** The schema this user sees. */
+    /** What may appear on what this user can read. */
     @PreAuthorize("#user != null")
-    public UserSchemaView getSchema(NtrlocPrincipal user) {
-        return getSchema(accessService.getUserGrants(user), user.id(), user.groupIds());
+    public ProjectionSchemaView getProjectionSchema(NtrlocPrincipal user) {
+        return getProjectionSchema(accessService.getUserGrants(user));
     }
 
-    /**
-     * The schema the user these grants are for sees, with the creator roles held by them or the groups
-     * given (a draft's groups, in a draft).
-     */
+    /** What may appear on what the user these grants are for can read. */
     @PreAuthorize("#grants != null")
-    public UserSchemaView getSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds) {
+    public ProjectionSchemaView getProjectionSchema(UserGrantsView grants) {
         AdminSchemaView admin = schemaService.getAdminSchema();
-        Build build = new Build(admin, grants, heldRoleIds(userId, groupIds));
-        List<UserItemTypeView> items = admin.items().stream()
+        Build build = new Build(admin, grants, null, Set.of(), (userId, groupIds, itemTypeId, kind) -> List.of());
+        Map<UUID, InUseRegister.InUse> used = inUse.all();
+        List<ProjectionItemTypeView> items = admin.items().stream()
                 .filter(type -> grants.mayReadItemType(type.id()))
-                .map(build::itemType)
+                .map(type -> build.projectionType(type, used))
                 .toList();
-        return new UserSchemaView(items);
+        return new ProjectionSchemaView(items, admin.schemaRevision());
     }
 
-    private Set<UUID> heldRoleIds(UUID userId, Set<UUID> groupIds) {
-        Set<UUID> held = new HashSet<>();
-        for (Role.Assignment a : roleReader.getAllAssignments()) {
-            boolean mine = "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId());
-            if (mine) held.add(a.roleId());
-        }
-        return held;
+    /** What this user may create. */
+    @PreAuthorize("#user != null")
+    public CreateSchemaView getCreateSchema(NtrlocPrincipal user) {
+        return getCreateSchema(accessService.getUserGrants(user), user.id(), user.groupIds(), roleReader::getHeldRoles);
+    }
+
+    /** What the user these grants are for may create, with the creator roles held as `heldRoles` has them (a changeset's, in a sandbox). */
+    @PreAuthorize("#grants != null")
+    public CreateSchemaView getCreateSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds, HeldRoles heldRoles) {
+        AdminSchemaView admin = schemaService.getAdminSchema();
+        Build build = new Build(admin, grants, userId, groupIds, heldRoles);
+        List<CreateItemTypeView> items = admin.items().stream()
+                .filter(type -> !type.abstractType() && grants.mayCreateItemType(type.id()))
+                .map(build::createType)
+                .toList();
+        return new CreateSchemaView(items, admin.schemaRevision());
     }
 
     // One user's build: what they can read, by id, worked out once; then each type in turn.
@@ -108,7 +126,9 @@ public class UserSchemaService {
 
         private final AdminSchemaView admin;
         private final UserGrantsView grants;
-        private final Set<UUID> heldRoleIds;
+        private final UUID userId;
+        private final Set<UUID> groupIds;
+        private final HeldRoles heldRoles;
         private final Set<UUID> readableProperties;
         private final Set<UUID> readableLinkProperties;
         private final Set<UUID> readablePerspectives;
@@ -116,10 +136,12 @@ public class UserSchemaService {
         private final Map<String, AdminItemDefinitionView> typesByName = new HashMap<>();
         private final Map<UUID, List<AllowedValue>> listValues = new HashMap<>();
 
-        Build(AdminSchemaView admin, UserGrantsView grants, Set<UUID> heldRoleIds) {
+        Build(AdminSchemaView admin, UserGrantsView grants, UUID userId, Set<UUID> groupIds, HeldRoles heldRoles) {
+            this.heldRoles = heldRoles;
             this.admin = admin;
             this.grants = grants;
-            this.heldRoleIds = heldRoleIds;
+            this.userId = userId;
+            this.groupIds = groupIds;
             this.readableProperties = union(grants.propertyReadGrantsByCategory());
             this.readableLinkProperties = union(grants.linkPropertyReadGrantsByCategory());
             this.readablePerspectives = union(grants.linkPerspectiveReadGrantsByCategory());
@@ -127,56 +149,81 @@ public class UserSchemaService {
             admin.items().forEach(t -> typesByName.put(t.name(), t));
         }
 
-        UserItemTypeView itemType(AdminItemDefinitionView type) {
-            boolean creatable = !type.abstractType() && grants.mayCreateItemType(type.id());
-            List<Role> creators = creatable ? creatorRoles(type.id()) : List.of();
-            Creation creation = creatable ? creation(creators.stream().map(Role::properties).toList(), type.properties(), type.groups()) : null;
-
-            Map<String, UserLinkView> links = new LinkedHashMap<>();
+        ProjectionItemTypeView projectionType(AdminItemDefinitionView type, Map<UUID, InUseRegister.InUse> used) {
+            Map<String, ProjectionLinkView> links = new LinkedHashMap<>();
             if (type.links() != null) {
                 type.links().forEach((name, ends) -> ends.forEach(end -> {
                     if (!links.containsKey(name)) {
-                        UserLinkView link = link(name, end, creatable, creators);
+                        ProjectionLinkView link = projectionLink(name, end, used);
                         if (link != null) links.put(name, link);
                     }
                 }));
             }
+            Set<UUID> readable = grants.isAdmin() ? null : readableProperties;
+            Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = projectionContents(type.properties(), type.groups(), readable,
+                    used.get(type.id()));
+            return new ProjectionItemTypeView(type.name(), type.description(), type.abstractType(), supertypeName(type), contents.properties(),
+                    contents.groups(), links, sortable(type, contents));
+        }
 
-            Set<UUID> readable = readable(readableProperties, creation);
-            Contents contents = contents(type.properties(), type.groups(), readable, creation);
-            String supertype = admin.items().stream()
+        CreateItemTypeView createType(AdminItemDefinitionView type) {
+            List<Role> creators = creatorRoles(type.id());
+            Creation creation = creation(creators.stream().map(Role::properties).toList(), type.properties(), type.groups());
+            Map<String, CreateLinkView> links = new LinkedHashMap<>();
+            if (type.links() != null) {
+                type.links().forEach((name, ends) -> ends.forEach(end -> {
+                    if (!links.containsKey(name)) {
+                        CreateLinkView link = createLink(name, end, creators);
+                        if (link != null) links.put(name, link);
+                    }
+                }));
+            }
+            Shown<CreatePropertyView, CreatePropertyGroupView> contents = createContents(type.properties(), type.groups(), creation);
+            return new CreateItemTypeView(type.name(), type.description(), supertypeName(type), contents.properties(), contents.groups(), links);
+        }
+
+        @Nullable
+        private String supertypeName(AdminItemDefinitionView type) {
+            return admin.items().stream()
                     .filter(t -> t.id().equals(type.supertypeId()) && grants.mayReadItemType(t.id()))
                     .map(AdminItemDefinitionView::name).findFirst().orElse(null);
-            return new UserItemTypeView(type.name(), type.description(), type.abstractType(), supertype, creatable,
-                    contents.properties(), contents.groups(), links, sortable(type, readable));
         }
 
         private List<Role> creatorRoles(UUID itemTypeId) {
-            return roleReader.getRolesForItemType(itemTypeId).stream()
-                    .filter(r -> r.kind() == Kind.CREATOR && heldRoleIds.contains(r.id()))
-                    .toList();
+            return heldRoles.held(userId, groupIds, itemTypeId, Kind.CREATOR);
         }
 
-        // A link end, if the user can see it and something at its far end: through a role that includes
-        // it, or because they may add it when creating.
+        // A link end the user can read, if they can read something at its far end.
         @Nullable
-        private UserLinkView link(String name, AdminItemLinkPerspectiveView end, boolean creatable, List<Role> creators) {
-            List<RoleLink> roleLinks = creators.stream().flatMap(r -> r.links().stream())
-                    .filter(c -> c.perspectiveId().equals(end.id())).toList();
-            boolean required = end.minCardinality() != null && end.minCardinality() > 0;
-            boolean addOnCreate = creatable && (grants.isAdmin() || required || !roleLinks.isEmpty());
-            if (!grants.isAdmin() && !readablePerspectives.contains(end.id()) && !addOnCreate) return null;
-
+        private ProjectionLinkView projectionLink(String name, AdminItemLinkPerspectiveView end, Map<UUID, InUseRegister.InUse> used) {
+            if (!grants.isAdmin() && !readablePerspectives.contains(end.id())) return null;
             List<String> targets = targets(end);
             if (targets.isEmpty()) return null;
+            AdminLinkView linkType = linkTypes.get(end.linkId());
+            Set<UUID> readable = grants.isAdmin() ? null : readableLinkProperties;
+            Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
+                    : projectionContents(linkType.properties(), linkType.groups(), readable, used.get(linkType.id()));
+            return new ProjectionLinkView(end.description(), targets, end.symmetric() ? name : reverseName(end), contents.properties(),
+                    contents.groups());
+        }
 
+        // A link end the user may add when creating -- a required one, or one a creator role includes -- if they can read
+        // something at its far end.
+        @Nullable
+        private CreateLinkView createLink(String name, AdminItemLinkPerspectiveView end, List<Role> creators) {
+            List<RoleLink> roleLinks = creators.stream().flatMap(r -> r.links().stream())
+                    .filter(c -> c.perspectiveId().equals(end.id())).toList();
+            int min = end.minCardinality() == null ? 0 : end.minCardinality();
+            if (!grants.isAdmin() && min == 0 && roleLinks.isEmpty()) return null;
+            List<String> targets = targets(end);
+            if (targets.isEmpty()) return null;
             AdminLinkView linkType = linkTypes.get(end.linkId());
             List<AdminPropertyDefinitionView> properties = linkType == null ? List.of() : linkType.properties();
             List<AdminPropertyGroupView> groups = linkType == null ? List.of() : linkType.groups();
-            Creation creation = addOnCreate ? creation(roleLinks.stream().map(RoleLink::properties).toList(), properties, groups) : null;
-            Contents contents = contents(properties, groups, readable(readableLinkProperties, creation), creation);
-            return new UserLinkView(end.description(), targets, end.minCardinality() == null ? 0 : end.minCardinality(),
-                    end.maxCardinality(), end.symmetric() ? name : reverseName(end), contents.properties(), contents.groups(), addOnCreate);
+            Creation creation = creation(roleLinks.stream().map(RoleLink::properties).toList(), properties, groups);
+            Shown<CreatePropertyView, CreatePropertyGroupView> contents = createContents(properties, groups, creation);
+            return new CreateLinkView(end.description(), targets, min, end.maxCardinality(),
+                    contents.properties(), contents.groups());
         }
 
         // The item types at the far end the user can see: the type named, or for a trait, each type
@@ -221,12 +268,12 @@ public class UserSchemaService {
 
         // What may be set when creating, from what the creator roles include (or what a link in
         // them includes): each included property, plus every required one; the values allowed, unless some role
-        // allows any; and a role's prefill. Null when nothing may be created.
+        // allows any; and the roles' prefill, unless they disagree on it. Null when nothing may be created.
         private Creation creation(List<List<RoleProperty>> propertiesByRole, List<AdminPropertyDefinitionView> properties,
                                   List<AdminPropertyGroupView> groups) {
             Map<UUID, AdminPropertyDefinitionView> leaves = RolePropertyLeaves.allLeaves(properties, groups);
-            Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>());
-            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.REQUIRED).forEach(p -> creation.settable().add(p.id()));
+            Creation creation = new Creation(new HashSet<>(), new HashMap<>(), new HashSet<>(), new HashMap<>(), new HashSet<>());
+            leaves.values().stream().filter(p -> p.usage().requiredOnCreate()).forEach(p -> creation.settable().add(p.id()));
             if (grants.isAdmin()) {
                 creation.settable().addAll(leaves.keySet());
                 creation.unrestricted().addAll(leaves.keySet());
@@ -236,8 +283,11 @@ public class UserSchemaService {
                 creation.settable().addAll(included);
                 addRole(creation, roleProperties, included, leaves);
             }
+            // A deprecated property can't be set, whatever a role includes.
+            leaves.values().stream().filter(p -> p.usage() == PropertyUsage.DEPRECATED).forEach(p -> creation.settable().remove(p.id()));
             leaves.keySet().stream().filter(creation.settable()::contains).filter(id -> !creation.allowed().containsKey(id))
                     .forEach(creation.unrestricted()::add);
+            creation.disputed().forEach(creation.prefill()::remove);
             return creation;
         }
 
@@ -248,11 +298,15 @@ public class UserSchemaService {
             roleProperties.stream().filter(c -> c.propertyId() != null).forEach(c -> byProperty.put(c.propertyId(), c));
             for (var leaf : leaves.entrySet()) {
                 UUID id = leaf.getKey();
-                if (!included.contains(id) && leaf.getValue().usage() != PropertyUsage.REQUIRED) continue;
+                if (!included.contains(id) && !leaf.getValue().usage().requiredOnCreate()) continue;
                 RoleProperty roleProperty = byProperty.get(id);
                 if (roleProperty == null || roleProperty.allowedValues().isEmpty()) creation.unrestricted().add(id);
                 else creation.allowed().computeIfAbsent(id, k -> new HashSet<>()).addAll(roleProperty.allowedValues());
-                if (roleProperty != null && roleProperty.prefillJson() != null) creation.prefill().putIfAbsent(id, parse(roleProperty.prefillJson()));
+                if (roleProperty != null && roleProperty.prefillJson() != null) {
+                    Object value = parse(roleProperty.prefillJson());
+                    Object earlier = creation.prefill().putIfAbsent(id, value);
+                    if (earlier != null && !earlier.equals(value)) creation.disputed().add(id);
+                }
             }
         }
 
@@ -264,66 +318,78 @@ public class UserSchemaService {
             }
         }
 
-        // What's shown: what's readable, or settable when creating; null (everything) for an admin.
-        @Nullable
-        private Set<UUID> readable(Set<UUID> readableHere, @Nullable Creation creation) {
-            if (grants.isAdmin()) return null;
-            Set<UUID> result = new HashSet<>(readableHere);
-            if (creation != null) result.addAll(creation.settable());
-            return result;
-        }
-
-        // The properties and groups shown: those readable (null: all), each saying what may be set when
-        // creating; a group only when something in it is shown.
-        private Contents contents(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
-                                  @Nullable Set<UUID> readable, @Nullable Creation creation) {
-            List<UserPropertyView> shown = properties.stream()
+        // The properties and groups readable (null: all), each as it may appear (decision 35): a deprecated one only while
+        // some item or link still holds it; a group only when something in it is shown. `used`: what's in use for their
+        // owner; null while not worked out yet (then as the latest has them).
+        private Shown<ProjectionPropertyView, ProjectionPropertyGroupView> projectionContents(List<AdminPropertyDefinitionView> properties,
+                                                                                              List<AdminPropertyGroupView> groups,
+                                                                                              @Nullable Set<UUID> readable,
+                                                                                              @Nullable InUseRegister.InUse used) {
+            List<ProjectionPropertyView> shown = properties.stream()
                     .filter(p -> readable == null || readable.contains(p.id()))
-                    .map(p -> property(p, creation))
+                    .filter(p -> p.usage() != PropertyUsage.DEPRECATED || used == null || used.deprecatedHeld().contains(p.id()))
+                    .map(p -> new ProjectionPropertyView(p.name(), p.description(), p.type(), widest(p, used), p.usage() == PropertyUsage.DEPRECATED,
+                            values(p)))
                     .toList();
-            List<UserPropertyGroupView> shownGroups = new ArrayList<>();
+            List<ProjectionPropertyGroupView> shownGroups = new ArrayList<>();
             for (AdminPropertyGroupView group : groups) {
-                Contents inside = contents(group.properties(), group.groups(), readable, creation);
+                var inside = projectionContents(group.properties(), group.groups(), readable, used);
                 if (!inside.properties().isEmpty() || !inside.groups().isEmpty()) {
-                    shownGroups.add(new UserPropertyGroupView(group.name(), group.description(), inside.properties(), inside.groups()));
+                    shownGroups.add(new ProjectionPropertyGroupView(group.name(), group.description(), inside.properties(), inside.groups()));
                 }
             }
-            return new Contents(shown, shownGroups);
+            return new Shown<>(shown, shownGroups);
         }
 
-        private UserPropertyView property(AdminPropertyDefinitionView p, @Nullable Creation creation) {
-            List<AllowedValue> values = p.controlledListId() == null ? null
+        // The properties and groups that may be set when creating, each with the values allowed and its prefill.
+        private Shown<CreatePropertyView, CreatePropertyGroupView> createContents(List<AdminPropertyDefinitionView> properties,
+                                                                                  List<AdminPropertyGroupView> groups, Creation creation) {
+            List<CreatePropertyView> shown = properties.stream()
+                    .filter(p -> creation.settable().contains(p.id()))
+                    .map(p -> new CreatePropertyView(p.name(), p.description(), p.type(), p.cardinality(), p.usage().requiredOnCreate(),
+                            choices(p, creation), creation.prefill().get(p.id())))
+                    .toList();
+            List<CreatePropertyGroupView> shownGroups = new ArrayList<>();
+            for (AdminPropertyGroupView group : groups) {
+                var inside = createContents(group.properties(), group.groups(), creation);
+                if (!inside.properties().isEmpty() || !inside.groups().isEmpty()) {
+                    shownGroups.add(new CreatePropertyGroupView(group.name(), group.description(), inside.properties(), inside.groups()));
+                }
+            }
+            return new Shown<>(shown, shownGroups);
+        }
+
+        @Nullable
+        private List<AllowedValue> values(AdminPropertyDefinitionView p) {
+            return p.controlledListId() == null ? null
                     : listValues.computeIfAbsent(p.controlledListId(), id -> controlledLists.getValues(id, p.type()));
-            UserCreateView create = null;
-            if (creation != null && creation.settable().contains(p.id())) {
-                List<AllowedValue> choices = null;
-                if (values != null && !creation.unrestricted().contains(p.id())) {
-                    Set<String> keys = new HashSet<>();
-                    creation.allowed().getOrDefault(p.id(), Set.of()).forEach(v -> keys.add(ControlledListValues.key(p.type(), v)));
-                    Predicate<AllowedValue> ok = v -> keys.contains(ControlledListValues.key(p.type(), v.value()));
-                    choices = values.stream().filter(ok).toList();
-                }
-                create = new UserCreateView(choices, creation.prefill().get(p.id()));
-            }
-            return new UserPropertyView(p.name(), p.description(), p.type(), p.cardinality(), p.usage() == PropertyUsage.REQUIRED,
-                    values, create);
         }
 
-        // The type's sortable fields over what's shown: the system ones, and those of a readable property
-        // (a binary property's metadata fields go with it).
-        private List<SortableFieldView> sortable(AdminItemDefinitionView type, @Nullable Set<UUID> readable) {
-            if (readable == null) return type.sortableFields();
-            List<String> readablePaths = new ArrayList<>();
-            collectPaths(type.properties(), type.groups(), "", readable, readablePaths);
+        // A controlled list's values a creator may choose: those their roles allow, or all of them.
+        @Nullable
+        private List<AllowedValue> choices(AdminPropertyDefinitionView p, Creation creation) {
+            List<AllowedValue> values = values(p);
+            if (values == null || creation.unrestricted().contains(p.id())) return values;
+            Set<String> keys = new HashSet<>();
+            creation.allowed().getOrDefault(p.id(), Set.of()).forEach(v -> keys.add(ControlledListValues.key(p.type(), v)));
+            Predicate<AllowedValue> ok = v -> keys.contains(ControlledListValues.key(p.type(), v.value()));
+            return values.stream().filter(ok).toList();
+        }
+
+        // The type's sortable fields over what's shown: the system ones, and those of a property shown that no item may
+        // hold as a list (decision 35; a binary property's metadata fields go with it).
+        private List<SortableFieldView> sortable(AdminItemDefinitionView type, Shown<ProjectionPropertyView, ProjectionPropertyGroupView> shown) {
+            List<String> shownPaths = new ArrayList<>();
+            collectPaths(shown.properties(), shown.groups(), "", shownPaths);
             return type.sortableFields().stream()
-                    .filter(f -> f.system() || readablePaths.stream().anyMatch(path -> f.name().equals(path) || f.name().startsWith(path + ".")))
+                    .filter(f -> f.system() || shownPaths.stream().anyMatch(path -> f.name().equals(path) || f.name().startsWith(path + ".")))
                     .toList();
         }
 
-        private void collectPaths(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, String prefix,
-                                  Set<UUID> readable, List<String> paths) {
-            properties.stream().filter(p -> readable.contains(p.id())).forEach(p -> paths.add(prefix + p.name()));
-            groups.forEach(g -> collectPaths(g.properties(), g.groups(), prefix + g.name() + ".", readable, paths));
+        private void collectPaths(List<ProjectionPropertyView> properties, List<ProjectionPropertyGroupView> groups, String prefix,
+                                  List<String> paths) {
+            properties.stream().filter(p -> p.cardinality() == PropertyCardinality.SINGLE).forEach(p -> paths.add(prefix + p.name()));
+            groups.forEach(g -> collectPaths(g.properties(), g.groups(), prefix + g.name() + ".", paths));
         }
     }
 
@@ -334,10 +400,20 @@ public class UserSchemaService {
     }
 
     // What may be set when creating: the properties, the values allowed for those a role restricts
-    // (unless another doesn't), and prefills.
-    private record Creation(Set<UUID> settable, Map<UUID, Set<String>> allowed, Set<UUID> unrestricted, Map<UUID, Object> prefill) {
+    // (unless another doesn't), prefills, and the properties roles prefill differently (left blank).
+    private record Creation(Set<UUID> settable, Map<UUID, Set<String>> allowed, Set<UUID> unrestricted, Map<UUID, Object> prefill,
+                            Set<UUID> disputed) {
     }
 
-    private record Contents(List<UserPropertyView> properties, List<UserPropertyGroupView> groups) {
+    private record Shown<P, G>(List<P> properties, List<G> groups) {
+    }
+
+    // The cardinality to read a property by: the latest's, or a set or list some revision in use still gives it.
+    private static PropertyCardinality widest(AdminPropertyDefinitionView p, @Nullable InUseRegister.InUse used) {
+        if (p.cardinality() != PropertyCardinality.SINGLE || used == null) return p.cardinality();
+        Set<PropertyCardinality> inUse = used.cardinalities().getOrDefault(p.id(), Set.of());
+        if (inUse.contains(PropertyCardinality.LIST)) return PropertyCardinality.LIST;
+        if (inUse.contains(PropertyCardinality.SET)) return PropertyCardinality.SET;
+        return PropertyCardinality.SINGLE;
     }
 }

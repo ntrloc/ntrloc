@@ -4,6 +4,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.binary.BinaryPropertyObject;
+import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Comparison;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Condition;
@@ -15,11 +16,12 @@ import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFacet;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFilter;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.ValueType;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection;
-import org.ntrloc.graph.db.partition.register.RegisterRows;
-import org.ntrloc.graph.db.partition.register.RegisterRows.ItemRow;
-import org.ntrloc.graph.db.partition.register.RegisterRows.LinkRow;
-import org.ntrloc.graph.db.partition.register.RegisterRows.ValueCount;
-import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.register.CategorySource;
+import org.ntrloc.graph.db.partition.register.CollectionProjectionResult;
+import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.ItemProjectionResult;
+import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.LinkProjectionResult;
+import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.ValueCount;
+import org.ntrloc.graph.db.partition.register.RegisterQueryExecutor;
 import org.ntrloc.graph.db.partition.schema.ControlledListLabels;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -66,8 +68,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // Entity Read's projection engine (docs/ntrloc-architecture-rationalization.md §5.1): resolves a client's
-// ProjectionSpec against the schema into an ExplicitProjection, has RegisterStore run it, and assembles
-// the rows it returns into ProjectedItems -- names, read grants, controlled-list labels, binary values,
+// ProjectionSpec against the schema into an ExplicitProjection, has RegisterQueryExecutor project it, and assembles
+// the records it returns into ProjectedItems -- names, read grants, controlled-list labels, binary values,
 // states, edit permissions and display labels.
 @Component
 public class ProjectionEngine {
@@ -110,7 +112,8 @@ public class ProjectionEngine {
     private final BinaryStore binaryStore;
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
-    private final RegisterStoreReader registerStore;
+    private final RegisterQueryExecutor registerQueryExecutor;
+    private final InUse inUse;
     // Keyed by pattern *string*, not item type -- a pure function cache (the same SpEL text always
     // compiles to the same Expression), so it needs no invalidation hook when a pattern is edited;
     // an edited pattern is simply a different string, a new cache entry. Unbounded is fine: the
@@ -121,12 +124,14 @@ public class ProjectionEngine {
             new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
 
     public ProjectionEngine(CategoryStoreReader categoryStore, BinaryStore binaryStore,
-                            SchemaService schemaService, ControlledListService controlledListService, RegisterStoreReader registerStore) {
+                            SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
+                            InUse inUse) {
         this.categoryStore = categoryStore;
         this.binaryStore = binaryStore;
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
-        this.registerStore = registerStore;
+        this.registerQueryExecutor = registerQueryExecutor;
+        this.inUse = inUse;
     }
 
     // Memoizes resolveEffectiveDisplayLabelPatterns() by reference-identity of the last-seen
@@ -244,6 +249,10 @@ public class ProjectionEngine {
             throw new IllegalArgumentException("'" + field + "' is binary content -- sort by an intrinsic attribute instead, e.g. '"
                     + field + ".length'");
         }
+        // Decision 35: a property some item may hold as a list has no one value to order by.
+        if (inUse.mayHoldList(resolution.property().id(), resolution.property().cardinality())) {
+            throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
+        }
         return new Sort(new SortKey.Property(resolution.property().id(), valueType(resolution.property().type())), descending);
     }
 
@@ -278,6 +287,12 @@ public class ProjectionEngine {
     }
 
     public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions) {
+        return project(itemTypeId, spec, binaryBaseUrl, permissions, CategorySource.Live.INSTANCE);
+    }
+
+    /** As project(itemTypeId, spec, binaryBaseUrl, permissions), with items' categories read from `categories`. */
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions,
+                                    CategorySource categories) {
         Condition filter = toCondition(spec.filter(), itemTypeId, permissions);
         List<TermsFilter> termsFilters = toTermsFilters(spec, itemTypeId, permissions);
         Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
@@ -288,24 +303,24 @@ public class ProjectionEngine {
         (spec.stateMachineFacets() != null ? spec.stateMachineFacets() : List.<String>of())
                 .forEach(name -> stateMachineIds.put(name, schemaService.resolveStateMachineId(itemTypeId, name)));
 
-        RegisterRows rows = registerStore.query(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions), termsFilters,
+        CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(),
                 stateMachineIds.entrySet().stream().map(e -> new StateMachineFacet(e.getKey(), e.getValue())).toList(),
                 toSort(spec, itemTypeId, Set.of(itemTypeId), permissions, true),
-                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true));
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
-        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(rows.termsFacetCounts().get(field), property)));
+        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
         Map<String, List<FacetBucket>> stateMachineFacets = stateMachineIds.isEmpty() ? null : new LinkedHashMap<>();
         stateMachineIds.forEach((name, stateMachineId) ->
-                stateMachineFacets.put(name, stateMachineBuckets(rows.stateMachineFacetCounts().get(name), stateMachineId)));
+                stateMachineFacets.put(name, stateMachineBuckets(result.stateMachineFacetCounts().get(name), stateMachineId)));
 
-        long totalCount = rows.counts().total();
-        long facetedCount = rows.counts().faceted();
+        long totalCount = result.counts().total();
+        long facetedCount = result.counts().faceted();
         if (facetedCount == 0) {
             return new ProjectionResult(List.of(), totalCount, 0, facets, stateMachineFacets);
         }
-        List<ItemRow> itemRows = rows.items();
+        List<ItemProjectionResult> itemResults = result.items();
 
         Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
         List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().items().stream()
@@ -313,8 +328,9 @@ public class ProjectionEngine {
                 .findFirst()
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
-        var items = assembleProjectedItems(itemRows, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
-                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties()));
+        var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
+                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
+                        categories));
         return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
     }
 
@@ -330,6 +346,12 @@ public class ProjectionEngine {
     }
 
     public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions) {
+        return projectAcrossTypes(itemTypeIds, spec, binaryBaseUrl, permissions, CategorySource.Live.INSTANCE);
+    }
+
+    /** As projectAcrossTypes(itemTypeIds, spec, binaryBaseUrl, permissions), with items' categories read from `categories`. */
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions,
+                                               CategorySource categories) {
         List<UUID> branches = List.copyOf(itemTypeIds);
         // Property/sort/facet field names resolve against a single representative branch, not each
         // one individually -- deliberate: every branch in a resolved set is guaranteed (by
@@ -353,21 +375,21 @@ public class ProjectionEngine {
 
         // No state-machine facets across types: a machine belongs to one item type, so naming one isn't
         // meaningful across an arbitrary branch set. Binary-field sorts are single-type only too.
-        RegisterRows rows = registerStore.query(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions), termsFilters,
+        CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
                 toSort(spec, representativeItemTypeId, branches, permissions, false),
-                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true));
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
-        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(rows.termsFacetCounts().get(field), property)));
+        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
         Map<String, List<FacetBucket>> stateMachineFacets = null;
 
-        long totalCount = rows.counts().total();
-        long facetedCount = rows.counts().faceted();
+        long totalCount = result.counts().total();
+        long facetedCount = result.counts().faceted();
         if (facetedCount == 0) {
             return new ProjectionResult(List.of(), totalCount, 0, facets, stateMachineFacets);
         }
-        List<ItemRow> itemRows = rows.items();
+        List<ItemProjectionResult> itemResults = result.items();
 
         // Merged, not per-row-resolved: property ids are globally unique across the whole schema
         // (never scoped per type), so unioning each branch's own name lookup is a safe, unambiguous
@@ -386,9 +408,10 @@ public class ProjectionEngine {
                     .ifPresent(mergedStateMachines::addAll);
         }
 
-        var items = assembleProjectedItems(itemRows, mergedPropertyNames, mergedPropertyViews,
+        var items = assembleProjectedItems(itemResults, mergedPropertyNames, mergedPropertyViews,
                 mergedStateMachines.isEmpty() ? null : mergedStateMachines, binaryBaseUrl,
-                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties()));
+                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
+                        categories));
         return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
     }
 
@@ -517,9 +540,10 @@ public class ProjectionEngine {
     // this, exactly like it already does for the type-level requireReadAccess check -- cheaper,
     // since a denied request never pays for fetching the item's own (possibly large) properties.
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl, RenderOptions options) {
-        List<ItemRow> itemRows = registerStore.query(ExplicitProjection.singleItem(itemTypeId, itemId,
-                toLinkSelection(options.requestedLinks()), toLinkAccess(options.permissions()))).items();
-        if (itemRows.isEmpty()) {
+        ExplicitProjection.LinkSelection links = toLinkSelection(options.requestedLinks());
+        List<ItemProjectionResult> itemResults = registerQueryExecutor.project(ExplicitProjection.singleItem(itemTypeId, itemId,
+                options.linkStandings() ? links.withStandings() : links, toLinkAccess(options.permissions()), options.categories())).items();
+        if (itemResults.isEmpty()) {
             return Optional.empty();
         }
         Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
@@ -528,7 +552,7 @@ public class ProjectionEngine {
                 .findFirst()
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
-        return Optional.of(assembleProjectedItems(itemRows, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
+        return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
                 options).getFirst());
     }
 
@@ -1174,21 +1198,21 @@ public class ProjectionEngine {
         return names;
     }
 
-    // Every binary id attached to these rows or, through their links, to any target at any depth.
-    private Map<UUID, BinaryPropertyObject> binaryObjects(List<ItemRow> rows) {
+    // Every binary id attached to these items or, through their links, to any target at any depth.
+    private Map<UUID, BinaryPropertyObject> binaryObjects(List<ItemProjectionResult> itemResults) {
         Set<UUID> binaryIds = new HashSet<>();
-        collectBinaryIds(rows, binaryIds);
+        collectBinaryIds(itemResults, binaryIds);
         return binaryIds.isEmpty() ? Map.of() : binaryStore.getBinaryProperties(binaryIds);
     }
 
-    private void collectBinaryIds(List<ItemRow> rows, Set<UUID> into) {
-        for (ItemRow row : rows) {
-            into.addAll(row.binaryIdsByProperty().values());
-            row.linksByPerspective().values().forEach(links -> collectBinaryIds(links.stream().map(LinkRow::target).toList(), into));
+    private void collectBinaryIds(List<ItemProjectionResult> itemResults, Set<UUID> into) {
+        for (ItemProjectionResult itemResult : itemResults) {
+            into.addAll(itemResult.binaryIdsByProperty().values());
+            itemResult.linksByPerspective().values().forEach(links -> collectBinaryIds(links.stream().map(LinkProjectionResult::target).toList(), into));
         }
     }
 
-    // A row's binary values, keyed by property id and placed via ownPropertyNames. requestedProperties
+    // An item's binary values, keyed by property id and placed via ownPropertyNames. requestedProperties
     // is null for a linked item, which always returns every field unsliced (see ProjectionSpec).
     private List<AssembledBinary> assembledBinaries(Map<UUID, UUID> binaryIdsByProperty, Map<UUID, BinaryPropertyObject> binaryObjects,
                                                     String binaryBaseUrl, Map<UUID, List<String>> ownPropertyNames,
@@ -1230,13 +1254,13 @@ public class ProjectionEngine {
 
     // One source item's links, by perspective name. A link whose perspective or target type is no longer
     // in the schema is left out.
-    private Map<String, List<ProjectedLink>> assembleLinks(Set<UUID> sourceCategoryIds, Map<UUID, List<LinkRow>> linksByPerspective,
+    private Map<String, List<ProjectedLink>> assembleLinks(Set<UUID> sourceCategoryIds, Map<UUID, List<LinkProjectionResult>> linksByPerspective,
                                                            LinkAssembly ctx) {
         Map<String, List<ProjectedLink>> result = new HashMap<>();
         linksByPerspective.forEach((perspectiveId, links) -> {
             String perspectiveName = ctx.perspectiveNamesById().get(perspectiveId);
             if (perspectiveName == null) return;
-            for (LinkRow link : links) {
+            for (LinkProjectionResult link : links) {
                 ProjectedLink projected = toProjectedLink(link, sourceCategoryIds, ctx);
                 if (projected != null) result.computeIfAbsent(perspectiveName, k -> new ArrayList<>()).add(projected);
             }
@@ -1247,8 +1271,8 @@ public class ProjectionEngine {
     // The linked item's own properties are gated by property:read through its own categories (it's still
     // an item); the link's properties by link_property:read through the source item's categories, since a
     // link has no categories of its own. A linked item's states and categories aren't returned.
-    private @Nullable ProjectedLink toProjectedLink(LinkRow link, Set<UUID> sourceCategoryIds, LinkAssembly ctx) {
-        ItemRow target = link.target();
+    private @Nullable ProjectedLink toProjectedLink(LinkProjectionResult link, Set<UUID> sourceCategoryIds, LinkAssembly ctx) {
+        ItemProjectionResult target = link.target();
         String targetTypeName = itemTypeNameOrNull(target.itemTypeId());
         if (targetTypeName == null) return null;
 
@@ -1289,7 +1313,10 @@ public class ProjectionEngine {
                 ctx.includePermissions()
                         ? buildLinkPermissions(permissions, sourceCategoryIds, link.perspectiveId(), rootPropertiesForLinkType(link.linkTypeId()))
                         : null,
-                link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null);
+                link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null,
+                null, link.standing() != null && link.standing().behind()
+                        ? new ProjectedLink.Behind(link.linkTypeId(), link.standing().revision(), link.standing().latest(), link.properties())
+                        : null, null);
     }
 
     // ownPropertyNames/stateMachines are pre-resolved by the caller rather than looked up here from
@@ -1303,26 +1330,42 @@ public class ProjectionEngine {
     // ownPropertyNames map) because slicing a BINARY leaf's metadata needs the caller's *exact*
     // requested strings -- restrictToRequestedProperties already decided *whether* to include the
     // leaf at all, but not which of its dynamic paths (if any) to narrow the response to.
+    // categories: where items' categories are read from, and named.
+    // linkStandings: read where the item's own links stand against their link types' revisions, for a single-item
+    // projection (docs/ntrloc-schema-evolution-plan.md step 4.6); a link behind carries it in ProjectedLink.behind.
     public record RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
-                                  boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties) {}
+                                  boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
+                                  CategorySource categories, boolean linkStandings) {
+
+        public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                             boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties) {
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, CategorySource.Live.INSTANCE, false);
+        }
+
+        public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                             boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
+                             CategorySource categories) {
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, categories, false);
+        }
+    }
 
     // allPropertyNames is every property path of the item type(s), unrestricted: the response's
     // properties are narrowed to options.requestedProperties() here, but each display label is
     // computed from all of the item's readable properties (see assembleProjectedItem).
-    private List<ProjectedItem> assembleProjectedItems(List<ItemRow> itemRows, Map<UUID, List<String>> allPropertyNames,
+    private List<ProjectedItem> assembleProjectedItems(List<ItemProjectionResult> itemResults, Map<UUID, List<String>> allPropertyNames,
                                                          Map<UUID, AdminPropertyDefinitionView> propertyViewsById,
                                                          List<AdminStateMachineView> stateMachines, String binaryBaseUrl,
                                                          RenderOptions options) {
         // Nothing to assemble -- and every batch fetch below binds `... IN (:ids)`, which Postgres
         // rejects as a syntax error when the list is empty. A page whose offset lands past the last
         // row (offset >= totalCount) reaches here with an empty list; it must come back as [], not 500.
-        if (itemRows.isEmpty()) return List.of();
+        if (itemResults.isEmpty()) return List.of();
         Map<UUID, List<String>> ownPropertyNames = restrictToRequestedProperties(allPropertyNames, propertyViewsById, options.requestedProperties());
         UserGrantsView permissions = options.permissions();
         boolean includePermissions = options.includePermissions();
         Map<String, String> displayLabelPatterns = resolveEffectiveDisplayLabelPatterns();
-        Map<UUID, Set<UUID>> categoryIdsByRegisterItemId = itemRows.stream()
-                .collect(Collectors.toMap(ItemRow::registerItemId, ItemRow::categoryIds, (a, b) -> a));
+        Map<UUID, Set<UUID>> categoryIdsByRegisterItemId = itemResults.stream()
+                .collect(Collectors.toMap(ItemProjectionResult::registerItemId, ItemProjectionResult::categoryIds, (a, b) -> a));
         // Names for every category we might surface on a projected item: all of them for an admin,
         // or just the caller's item:read-granted subset for everyone else. A non-admin only ever
         // sees an item because one of its categories is granted (toAccess), so a
@@ -1330,12 +1373,12 @@ public class ProjectionEngine {
         Set<UUID> categoryIdsToName = permissions.isAdmin()
                 ? categoryIdsByRegisterItemId.values().stream().flatMap(Set::stream).collect(Collectors.toSet())
                 : permissions.grantedItemReadCategoryIds();
-        Map<UUID, String> categoryNamesById = categoryStore.getCategoryNames(categoryIdsToName);
+        Map<UUID, String> categoryNamesById = categoryNames(categoryIdsToName, options.categories());
 
         // Every binary attached anywhere in the result, the links' targets included, fetched at once.
-        Map<UUID, BinaryPropertyObject> binaryObjects = binaryObjects(itemRows);
+        Map<UUID, BinaryPropertyObject> binaryObjects = binaryObjects(itemResults);
         Map<UUID, List<AssembledBinary>> binaryPropsByItem = new HashMap<>();
-        itemRows.forEach(row -> binaryPropsByItem.put(row.registerItemId(), assembledBinaries(row.binaryIdsByProperty(), binaryObjects,
+        itemResults.forEach(itemResult -> binaryPropsByItem.put(itemResult.registerItemId(), assembledBinaries(itemResult.binaryIdsByProperty(), binaryObjects,
                 binaryBaseUrl, ownPropertyNames, options.requestedProperties())));
 
         // Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against
@@ -1349,14 +1392,14 @@ public class ProjectionEngine {
                 permissions.isAdmin() ? null : permissions.linkPropertyReadGrantsByCategory(),
                 new HashMap<>(), new HashMap<>());
         Map<UUID, Map<String, List<ProjectedLink>>> linksByItem = new HashMap<>();
-        itemRows.forEach(row -> linksByItem.put(row.registerItemId(), assembleLinks(row.categoryIds(), row.linksByPerspective(), linkAssembly)));
+        itemResults.forEach(itemResult -> linksByItem.put(itemResult.registerItemId(), assembleLinks(itemResult.categoryIds(), itemResult.linksByPerspective(), linkAssembly)));
 
         Map<UUID, ControlledListLabels> controlledListLabelsByPropertyId = resolveControlledListLabels(allPropertyNames, propertyViewsById);
 
         AssemblyContext ctx = new AssemblyContext(allPropertyNames, ownPropertyNames, controlledListLabelsByPropertyId, stateMachines, displayLabelPatterns,
                 linksByItem, categoryIdsByRegisterItemId, binaryPropsByItem, effectiveReadGrants,
                 categoryNamesById, permissions, includePermissions, options.includeStates(), options.requestedProperties());
-        return itemRows.stream().map(row -> assembleProjectedItem(row, ctx)).toList();
+        return itemResults.stream().map(itemResult -> assembleProjectedItem(itemResult, ctx)).toList();
     }
 
     private record AssemblyContext(
@@ -1387,19 +1430,19 @@ public class ProjectionEngine {
         return all;
     }
 
-    private ProjectedItem assembleProjectedItem(ItemRow row, AssemblyContext ctx) {
-        String itemTypeName = itemTypeName(row.itemTypeId());
-        Set<UUID> categoryIds = row.categoryIds();
-        Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(row.properties()), categoryIds, ctx.effectiveReadGrants());
+    private ProjectedItem assembleProjectedItem(ItemProjectionResult itemResult, AssemblyContext ctx) {
+        String itemTypeName = itemTypeName(itemResult.itemTypeId());
+        Set<UUID> categoryIds = itemResult.categoryIds();
+        Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(itemResult.properties()), categoryIds, ctx.effectiveReadGrants());
         Map<String, Object> props = new HashMap<>(namesForIds(readableProps, ctx.ownPropertyNames()));
         applyControlledListLabels(props, ctx.ownPropertyNames(), ctx.controlledListLabelsByPropertyId());
-        mergeReadableBinaryProperties(props, row.registerItemId(), categoryIds,
+        mergeReadableBinaryProperties(props, itemResult.registerItemId(), categoryIds,
                 ctx.binaryPropsByItem(), ctx.effectiveReadGrants(), ctx.ownPropertyNames());
         var itemPermissions = ctx.includePermissions()
                 ? buildPermissions(ctx.permissions(), categoryIds,
                         ctx.permissions().propertyWriteGrantsByCategory(), ctx.permissions().itemDeleteGrantedCategoryIds(),
-                        rootPropertiesForItemType(row.itemTypeId()),
-                        linkPerspectivesForItemType(row.itemTypeId()))
+                        rootPropertiesForItemType(itemResult.itemTypeId()),
+                        linkPerspectivesForItemType(itemResult.itemTypeId()))
                 : null;
         // Admin sees every category on the item; anyone else sees only the ones they hold an
         // item:read grant on -- never the mere existence of categories they can't read.
@@ -1409,18 +1452,18 @@ public class ProjectionEngine {
         List<String> categoryNames = disclosableCategoryIds.stream()
                 .map(ctx.categoryNamesById()::get).filter(Objects::nonNull).sorted().toList();
         return new ProjectedItem(
-                row.itemId(),
+                itemResult.itemId(),
                 itemTypeName,
                 props,
-                ctx.linksByItem().getOrDefault(row.registerItemId(), Map.of()),
-                ctx.includeStates() ? buildProjectedItemStates(row.currentStateIds(), ctx.stateMachines(), categoryIds, ctx.permissions()) : null,
+                ctx.linksByItem().getOrDefault(itemResult.registerItemId(), Map.of()),
+                ctx.includeStates() ? buildProjectedItemStates(itemResult.currentStateIds(), ctx.stateMachines(), categoryIds, ctx.permissions()) : null,
                 itemPermissions,
-                computeDisplayLabel(row.itemId(), displayLabelInput(props, readableProps, ctx), ctx.displayLabelPatterns().get(itemTypeName)),
+                computeDisplayLabel(itemResult.itemId(), displayLabelInput(props, readableProps, ctx), ctx.displayLabelPatterns().get(itemTypeName)),
                 categoryNames,
                 // createdBy/updatedBy are left null here -- RegisterStore must never
                 // resolve or import anything security-related; EntityReadService fills these in
                 // afterward from createdByUserId/updatedByUserId, batched across the whole page.
-                row.audit().createdDate(), row.audit().createdBy(), null, row.audit().updatedDate(), row.audit().updatedBy(), null);
+                itemResult.audit().createdDate(), itemResult.audit().createdBy(), null, itemResult.audit().updatedDate(), itemResult.audit().updatedBy(), null);
     }
 
     // Extracted from assembleProjectedItem purely to keep that method's own cognitive complexity
@@ -1562,8 +1605,12 @@ public class ProjectionEngine {
             case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
             case NotPredicate not -> new Condition.Not(toCondition(not.predicate(), itemTypeId, permissions));
             case PropertyExistencePredicate p -> new Condition.PropertyExists(readablePropertyId(itemTypeId, p.propertyName(), permissions));
-            case PropertyValuePredicate p -> new Condition.PropertyCompare(readablePropertyId(itemTypeId, p.propertyName(), permissions),
-                    toComparison(p.operator()), p.value());
+            case PropertyValuePredicate p -> {
+                AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
+                requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
+                yield new Condition.PropertyCompare(property.id(), toComparison(p.operator()), p.value(),
+                        inUse.mayHoldList(property.id(), property.cardinality()));
+            }
             case StateValuePredicate p -> {
                 UUID stateMachineId = schemaService.resolveStateMachineId(itemTypeId, p.stateMachineName());
                 yield new Condition.InState(stateMachineId, schemaService.resolveStateId(stateMachineId, p.stateName()));
@@ -1591,6 +1638,29 @@ public class ProjectionEngine {
 
     // Mode-1 (existence-affecting) item:read, applied in SQL so every count, facet and page reflects
     // it -- never a post-fetch filter (see docs/ntrloc-acl-design-notes.md "Performance model").
+    // Access, narrowed to the categories a collection asks for by name (of those readable, for a non-admin).
+    private Access toAccess(UserGrantsView permissions, @Nullable List<String> categoryNames, CategorySource categories) {
+        Access access = toAccess(permissions);
+        if (categoryNames == null) return access;
+        Set<String> names = Set.copyOf(categoryNames);
+        Map<UUID, String> all = categories instanceof CategorySource.Sandbox sandbox ? sandbox.categoryNames()
+                : categoryStore.getAllCategories().stream().collect(Collectors.toMap(CategoryStoreReader.CategoryRecord::id, CategoryStoreReader.CategoryRecord::name));
+        Set<UUID> wanted = all.entrySet().stream().filter(c -> names.contains(c.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
+        if (access instanceof Access.AnyCategory readable) wanted.retainAll(readable.categoryIds());
+        return new Access.AnyCategory(wanted);
+    }
+
+    // A sandbox names categories as its changeset has them.
+    private Map<UUID, String> categoryNames(Set<UUID> categoryIds, CategorySource categories) {
+        if (!(categories instanceof CategorySource.Sandbox sandbox)) return categoryStore.getCategoryNames(categoryIds);
+        Map<UUID, String> names = new HashMap<>();
+        categoryIds.forEach(id -> {
+            String name = sandbox.categoryNames().get(id);
+            if (name != null) names.put(id, name);
+        });
+        return names;
+    }
+
     private static Access toAccess(UserGrantsView permissions) {
         return permissions.isAdmin() ? Access.Unrestricted.INSTANCE : new Access.AnyCategory(permissions.grantedItemReadCategoryIds());
     }

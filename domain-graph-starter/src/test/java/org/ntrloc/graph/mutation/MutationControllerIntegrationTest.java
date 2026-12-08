@@ -59,8 +59,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 ),
                 List.of(
                         new LinkCreateMutation(
-                                new LinkEndpointReference(PRODUCT_PERSPECTIVE, new NewItemReference("product-1")),
-                                new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new NewItemReference("contributor-1")),
+                                new NewItemReference("product-1"), PRODUCT_PERSPECTIVE, new NewItemReference("contributor-1"),
                                 Map.of("role", "author"))
                 ));
 
@@ -125,8 +124,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(
                         new LinkCreateMutation(
-                                new LinkEndpointReference(PRODUCT_PERSPECTIVE, new ExistingItemReference(realProductId)),
-                                new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new ExistingItemReference(realContributorId)),
+                                new ExistingItemReference(realProductId), PRODUCT_PERSPECTIVE, new ExistingItemReference(realContributorId),
                                 Map.of())
                 )))
                 .exchange()
@@ -158,8 +156,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
         UUID unknownExistingItemId = UUID.randomUUID();
         MutationRequest request = new MutationRequest(List.of(), List.of(
                 new LinkCreateMutation(
-                        new LinkEndpointReference(PRODUCT_PERSPECTIVE, new NewItemReference("does-not-exist")),
-                        new LinkEndpointReference(CONTRIBUTOR_PERSPECTIVE, new ExistingItemReference(unknownExistingItemId)),
+                        new NewItemReference("does-not-exist"), PRODUCT_PERSPECTIVE, new ExistingItemReference(unknownExistingItemId),
                         Map.of())
         ));
 
@@ -174,8 +171,8 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .returnResult().getResponseBody();
 
         assertThat(errorResponse.errors()).hasSize(2);
-        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].firstItem.item.refId"));
-        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].secondItem.item.itemId"));
+        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].item.refId"));
+        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].target.itemId"));
     }
 
     @Test

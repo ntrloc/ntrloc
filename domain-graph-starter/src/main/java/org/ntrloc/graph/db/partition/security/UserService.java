@@ -5,8 +5,8 @@ import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRow;
-import org.ntrloc.graph.db.partition.security.repository.UserStore.UserRow;
+import org.ntrloc.graph.db.partition.security.repository.UserGroupStore.UserGroupRecord;
+import org.ntrloc.graph.db.partition.security.repository.UserStore.UserRecord;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,7 +44,7 @@ public class UserService {
     }
 
     @Transactional
-    public UserRow createUser(String displayName, String email, boolean isAdmin) {
+    public UserRecord createUser(String displayName, String email, boolean isAdmin) {
         return userStore.createUser(displayName, email, isAdmin);
     }
 
@@ -54,23 +54,23 @@ public class UserService {
     }
 
     @Transactional
-    public UserGroupRow createRootUserGroup(String name) {
+    public UserGroupRecord createRootUserGroup(String name) {
         return userGroupStore.createRootUserGroup(name);
     }
 
     @Transactional
-    public UserGroupRow createUserGroup(String name, UUID parentId) {
+    public UserGroupRecord createUserGroup(String name, UUID parentId) {
         return userGroupStore.createUserGroup(name, parentId);
     }
 
     /** With a given id: a group a draft created keeps its id when the draft is applied. */
     @Transactional
-    public UserGroupRow createUserGroup(UUID id, String name, UUID parentId) {
+    public UserGroupRecord createUserGroup(UUID id, String name, UUID parentId) {
         return userGroupStore.createUserGroup(id, name, parentId);
     }
 
     @Transactional
-    public UserGroupRow renameUserGroup(UUID groupId, String name) {
+    public UserGroupRecord renameUserGroup(UUID groupId, String name) {
         return userGroupStore.updateUserGroup(groupId, name);
     }
 
@@ -108,7 +108,7 @@ public class UserService {
 
     @Transactional
     public void deleteUser(UUID userId) {
-        UserRow user = userStore.findUserById(userId).orElseThrow();
+        UserRecord user = userStore.findUserById(userId).orElseThrow();
         List<Map<String, Object>> groups = userGroupStore.getUserGroupsForUser(userId).stream()
                 .map(g -> Map.<String, Object>of("id", g.id(), "name", g.name())).toList();
         Map<String, Object> before = new LinkedHashMap<>();
@@ -133,11 +133,11 @@ public class UserService {
     public void deleteUserGroup(UUID groupId, boolean force) {
         List<Map.Entry<UUID, Map<String, Object>>> deleting = new ArrayList<>();
         for (UUID id : userGroupStore.subtreeOf(groupId)) {
-            UserGroupRow group = userGroupStore.findUserGroupById(id).orElseThrow();
+            UserGroupRecord group = userGroupStore.findUserGroupById(id).orElseThrow();
             Map<String, Object> before = new LinkedHashMap<>();
             before.put("name", group.name());
             before.put("parentId", group.parentId());
-            before.put("parentName", group.parentId() == null ? null : userGroupStore.findUserGroupById(group.parentId()).map(UserGroupRow::name).orElse(null));
+            before.put("parentName", group.parentId() == null ? null : userGroupStore.findUserGroupById(group.parentId()).map(UserGroupRecord::name).orElse(null));
             before.put("members", userGroupStore.listUserGroupMembers(id).stream()
                     .map(u -> Map.<String, Object>of("id", u.id(), "name", u.displayName())).toList());
             before.put("grants", accessService.getPermissions(PRINCIPAL_USER_GROUP, id));

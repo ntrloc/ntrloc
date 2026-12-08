@@ -145,6 +145,11 @@
                 <artifactId>jackson-module-scala_2.12</artifactId>
                 <version>${jackson.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.8.0-jre</version>
+            </dependency>
             <!-- ZooKeeper (via JanusGraph) pulls logback-core:1.2.x which is incompatible with logback-classic:1.5.x -->
             <dependency>
                 <groupId>ch.qos.logback</groupId>

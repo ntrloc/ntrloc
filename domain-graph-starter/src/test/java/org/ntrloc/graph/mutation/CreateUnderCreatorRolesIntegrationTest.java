@@ -130,8 +130,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
     private MutationResponse createCover(Map<String, Object> coverProperties, UUID productId, Map<String, Object> linkProperties,
                                          LinkCreateMutation... more) {
         List<LinkMutation> links = new java.util.ArrayList<>(List.of(new LinkCreateMutation(
-                new LinkEndpointReference("product", new NewItemReference("c")),
-                new LinkEndpointReference("cover", new ExistingItemReference(productId)), linkProperties)));
+                new NewItemReference("c"), "product", new ExistingItemReference(productId), linkProperties)));
         links.addAll(List.of(more));
         return processor.process(new MutationRequest(List.of(new ItemCreateMutation("c", cover, coverProperties)), links), author);
     }
@@ -186,8 +185,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void optionalLinks_mustBePermitted() {
         coverAuthors().grantToUser(author.id());
-        LinkCreateMutation related = new LinkCreateMutation(new LinkEndpointReference("related", new NewItemReference("c")),
-                new LinkEndpointReference("relatedCovers", new ExistingItemReference(tradeProduct)), Map.of());
+        LinkCreateMutation related = new LinkCreateMutation(new NewItemReference("c"), "related", new ExistingItemReference(tradeProduct), Map.of());
 
         refused(() -> createCover(Map.of(), tradeProduct, Map.of("active", "yes"), related), "links through 'related' aren't permitted");
     }

@@ -1,6 +1,14 @@
 import { useSchemaSnapshot } from './SchemaCache'
 import { toPropertyTree, toSource } from './propertyTreeShaping'
 
+// A perspective's limits; going forward, the minimum binds new items only and the maximum only stops additions (decision 20).
+const cardinalityOf = (p) => ({
+  min: p.minCardinality,
+  max: p.maxCardinality,
+  minimumOnCreate: Boolean(p.minimumOnCreate),
+  maximumGoingForward: Boolean(p.maximumGoingForward),
+})
+
 // Every link is really two perspectives (one on each side) sharing a linkId -- this item type's (or
 // trait's) own side is right there in its own links map, but the *reverse* perspective's own
 // name/cardinality only exists on the target's own links map. Found by scanning it for whichever
@@ -30,7 +38,7 @@ function toLinkDetails(adminSchema, owner) {
               id: match.id,
               name: reverseName,
               description: match.description ?? '',
-              cardinality: { min: match.minCardinality, max: match.maxCardinality },
+              cardinality: cardinalityOf(match),
             }
             break
           }
@@ -42,7 +50,7 @@ function toLinkDetails(adminSchema, owner) {
         linkId: perspective.linkId,
         name,
         description: perspective.description ?? '',
-        cardinality: { min: perspective.minCardinality, max: perspective.maxCardinality },
+        cardinality: cardinalityOf(perspective),
         target: target ? { name: target.name, kind: target.kind === 'trait' ? 'trait' : 'item' } : null,
         reverse,
         symmetric: Boolean(perspective.symmetric),

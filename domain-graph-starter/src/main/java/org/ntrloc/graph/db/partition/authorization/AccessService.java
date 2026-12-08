@@ -1,26 +1,26 @@
 package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
 import org.ntrloc.graph.db.partition.changelog.ChangeLog;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreWriter;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreWriter;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
+import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import java.util.UUID;
 
 // Grants and categories (docs/ntrloc-drafts-plan.md step 1.2): their only writer, and where a user's
@@ -30,15 +30,22 @@ import java.util.UUID;
 @Service
 public class AccessService {
 
+    private static final String CATEGORY_KEY_PREFIX = "category:";
+
     private final GrantStoreReader grantReader;
     private final GrantStoreWriter grantWriter;
     private final CategoryStoreReader categoryReader;
     private final CategoryStoreWriter categoryWriter;
+    private final RoleStoreReader roleReader;
     private final ChangeLog changeLog;
+    private final org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelines;
 
     public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, CategoryStoreReader categoryReader,
-                         CategoryStoreWriter categoryWriter, ChangeLog changeLog) {
+                         CategoryStoreWriter categoryWriter, RoleStoreReader roleReader, ChangeLog changeLog,
+                         org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreReader pipelines) {
+        this.pipelines = pipelines;
         this.grantReader = grantReader;
+        this.roleReader = roleReader;
         this.grantWriter = grantWriter;
         this.categoryReader = categoryReader;
         this.categoryWriter = categoryWriter;
@@ -57,14 +64,29 @@ public class AccessService {
 
     // --- Categories ---
 
+    // Categories change in live only by applying a changeset (docs/ntrloc-changesets-plan.md Phase 3), and set-up.
+    // Each change is one changelog entry (category:<id>), which open changesets reconcile against.
+
     @Transactional
-    public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
-        return categoryWriter.createCategory(name, description, scopeKind, scopeId);
+    public CategoryRecord createCategory(String name, String description, String scopeKind, UUID scopeId) {
+        return createCategory(null, name, description, scopeKind, scopeId);
+    }
+
+    /** A new category, keeping the id given (a changeset's) or with a new one when null. */
+    @Transactional
+    public CategoryRecord createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
+        CategoryRecord created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
+        changeLog.append("category.created", CATEGORY_KEY_PREFIX + created.id(), List.of(created.id(), scopeId), null, Map.of("name", name));
+        return created;
     }
 
     @Transactional
-    public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
-        return categoryWriter.updateCategory(id, name, description);
+    public Optional<CategoryRecord> updateCategory(UUID id, String name, String description) {
+        String before = categoryReader.getCategoryNames(Set.of(id)).get(id);
+        Optional<CategoryRecord> updated = categoryWriter.updateCategory(id, name, description);
+        updated.ifPresent(c -> changeLog.append("category.updated", CATEGORY_KEY_PREFIX + id, List.of(id, c.scopeId()),
+                before == null ? null : Map.of("name", before), Map.of("name", name)));
+        return updated;
     }
 
     /**
@@ -92,23 +114,32 @@ public class AccessService {
         grantWriter.deleteGrantsForPrincipals(principalType, principalIds);
     }
 
-    // One changelog entry for the category, listing the grants that go with it (docs/ntrloc-system-model-notes.md §13.6).
+    // Refused while a role names the category (as its own, or a link list's far category) or a pipeline does: only
+    // roles give grants, so a category no role names has none to take with it. One changelog entry.
     @Transactional
     public void deleteCategory(UUID id) {
-        GrantsView view = grantReader.getGrantsView();
-        List<Map<String, Object>> grants = new ArrayList<>();
-        List<UUID> refs = new ArrayList<>(List.of(id));
-        view.rows().categoryGrants().stream().filter(g -> g.categoryId().equals(id)).forEach(g -> {
-            var permissions = view.permissionsOf(g.principalType(), g.principalId()).stream().filter(p -> id.equals(p.categoryId())).toList();
-            if (permissions.isEmpty()) return;
-            grants.add(Map.of("principalType", g.principalType(), "principalId", g.principalId(), "permissions", permissions));
-            refs.add(g.principalId());
-        });
+        String name = categoryReader.getCategoryNames(Set.of(id)).get(id);
+        requireUnused(name, id, roleReader.getAllRoles(), pipelines.getAllPipelines().stream().map(p -> p.pipeline()).toList());
         Map<String, Object> before = new LinkedHashMap<>();
-        before.put("name", categoryReader.getCategoryNames(Set.of(id)).get(id));
-        before.put("grants", grants);
-        grantWriter.deleteGrantsForCategory(id);
+        before.put("name", name);
         categoryWriter.deleteCategory(id);
-        changeLog.append("category.deleted", "category:" + id, refs, before, null);
+        changeLog.append("category.deleted", CATEGORY_KEY_PREFIX + id, List.of(id), before, null);
+    }
+
+    /**
+     * Refuses (IllegalArgumentException) while any of these roles or pipelines names the category: a role as its own
+     * or a link list's far category, a pipeline in a block. Shared with changesets, which pass theirs.
+     */
+    public static void requireUnused(String name, UUID categoryId, Collection<Role> roles, Collection<org.ntrloc.graph.access.Pipeline> pipelines) {
+        List<String> users = roles.stream()
+                .filter(r -> r.categoryIds().contains(categoryId) || r.links().stream().anyMatch(l -> l.farCategoryIds().contains(categoryId)))
+                .map(r -> "'" + r.name() + "'").toList();
+        if (!users.isEmpty()) {
+            throw new IllegalArgumentException("Category '" + name + "' is used by " + (users.size() == 1 ? "role " : "roles ")
+                    + String.join(", ", users) + "; take it out of them first");
+        }
+        if (pipelines.stream().anyMatch(p -> p.categoryIds().contains(categoryId))) {
+            throw new IllegalArgumentException("Category '" + name + "' is used by its item type's category pipeline; take it out of the pipeline first");
+        }
     }
 }

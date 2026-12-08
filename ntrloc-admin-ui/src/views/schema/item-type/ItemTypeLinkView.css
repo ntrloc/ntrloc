@@ -75,6 +75,25 @@ item-type-link-view > property-tree {
   margin-top: 4px;
 }
 
+/* Going-forward limits, under the label they qualify, wrapping within the arrows' width. */
+.item-type-link-limits-note {
+  color: var(--text);
+  font-size: 0.85em;
+  white-space: normal;
+}
+
+.item-type-link-arrows .item-type-link-limits-note {
+  justify-self: end;
+  text-align: right;
+}
+
+/* Under the name, past the triangle and as wide as the arrows at most, so it ends before the target's box. Pulled up
+   into the view's gap, which the box's own negative margin reaches into from below. */
+.item-type-link-limits-note-top {
+  max-width: 400px;
+  margin: -4px 0 4px 20px;
+}
+
 .item-type-link-name {
   color: var(--text-h);
   font-weight: 600;

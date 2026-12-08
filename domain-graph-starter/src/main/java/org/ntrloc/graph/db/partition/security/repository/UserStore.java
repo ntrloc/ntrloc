@@ -25,13 +25,13 @@ public class UserStore {
     private static final String DISPLAY_NAME = "displayName";
     private static final String IS_ADMIN = "isAdmin";
 
-    public record UserRow(UUID id, String displayName, String email, boolean isAdmin) {}
+    public record UserRecord(UUID id, String displayName, String email, boolean isAdmin) {}
 
-    public record LocalCredentialsRow(UUID userId, String passwordHash, boolean active) {}
+    public record LocalCredentialsRecord(UUID userId, String passwordHash, boolean active) {}
 
-    public record PersonalAccessTokenRow(UUID id, UUID userId, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
+    public record PersonalAccessTokenRecord(UUID id, UUID userId, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
 
-    static final RowMapper<UserRow> USER_ROW = (rs, _) -> new UserRow(
+    static final RowMapper<UserRecord> USER_ROW = (rs, _) -> new UserRecord(
             rs.getObject("id", UUID.class),
             rs.getString("display_name"),
             rs.getString(COL_EMAIL),
@@ -50,7 +50,7 @@ public class UserStore {
     // --- Principal resolution reads ---
 
     // Case-insensitive, matching the unique index on lower(email).
-    public Optional<UserRow> findUserByEmail(String email) {
+    public Optional<UserRecord> findUserByEmail(String email) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE lower(email) = lower(:email)")
                 .param(COL_EMAIL, email)
                 .query(USER_ROW)
@@ -59,7 +59,7 @@ public class UserStore {
 
     // What every stored user reference (ledger attribution, task assignee, process variable)
     // resolves against -- never the email, which can change over a user's lifetime.
-    public Optional<UserRow> findUserById(UUID id) {
+    public Optional<UserRecord> findUserById(UUID id) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE id = :userId")
                 .param(PARAM_USER_ID, id)
                 .query(USER_ROW)
@@ -70,7 +70,7 @@ public class UserStore {
     // createdBy/updatedBy UUIDs against in one round trip (UserInfo), rather than one
     // findUserById call per row. Empty input short-circuits rather than issuing "IN ()", which
     // Postgres rejects as a syntax error.
-    public List<UserRow> findUsersByIds(Set<UUID> ids) {
+    public List<UserRecord> findUsersByIds(Set<UUID> ids) {
         if (ids.isEmpty()) return List.of();
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE id IN (:ids)")
                 .param("ids", ids)
@@ -80,7 +80,7 @@ public class UserStore {
 
     // Used by UserAdminController to populate assignee pickers (e.g. a User Task's assignee
     // select in the process editor) -- not part of principal resolution, just a plain listing.
-    public List<UserRow> listUsers() {
+    public List<UserRecord> listUsers() {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user ORDER BY display_name")
                 .query(USER_ROW)
                 .list();
@@ -89,7 +89,7 @@ public class UserStore {
     // --- Writes. Each appends its changelog entry (docs/ntrloc-system-model-notes.md §13.6), in the
     // caller's transaction (UserService). ---
 
-    public UserRow createUser(String displayName, String email, boolean isAdmin) {
+    public UserRecord createUser(String displayName, String email, boolean isAdmin) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO security_user (display_name, email, is_admin)
                 VALUES (:displayName, :email, :isAdmin) RETURNING id
@@ -99,7 +99,7 @@ public class UserStore {
                 .query(UUID.class).single();
         changeLog.append("user.created", "user:" + id, List.of(id), null,
                 Map.of(DISPLAY_NAME, displayName, COL_EMAIL, email, IS_ADMIN, isAdmin));
-        return new UserRow(id, displayName, email, isAdmin);
+        return new UserRecord(id, displayName, email, isAdmin);
     }
 
     // --- Local credentials ---
@@ -123,7 +123,7 @@ public class UserStore {
 
     public void updateUser(UUID userId, String displayName, String email, boolean isAdmin) {
         accessCache.changed();
-        UserRow old = findUserById(userId).orElseThrow();
+        UserRecord old = findUserById(userId).orElseThrow();
         jdbcClient.sql("UPDATE security_user SET display_name = :displayName, email = :email, is_admin = :isAdmin WHERE id = :userId")
                 .param(DISPLAY_NAME, displayName)
                 .param(COL_EMAIL, email)
@@ -151,13 +151,13 @@ public class UserStore {
                 .update();
     }
 
-    public Optional<LocalCredentialsRow> findCredentialsByUserId(UUID userId) {
+    public Optional<LocalCredentialsRecord> findCredentialsByUserId(UUID userId) {
         return jdbcClient.sql("""
                 SELECT user_id, password_hash, active
                 FROM security_local_credentials WHERE user_id = :userId
                 """)
                 .param(PARAM_USER_ID, userId)
-                .query((rs, _) -> new LocalCredentialsRow(
+                .query((rs, _) -> new LocalCredentialsRecord(
                         rs.getObject("user_id", UUID.class),
                         rs.getString("password_hash"),
                         rs.getBoolean("active")))
@@ -176,7 +176,7 @@ public class UserStore {
                 .query(UUID.class).single();
     }
 
-    public Optional<UserRow> findUserByValidTokenHash(String tokenHash) {
+    public Optional<UserRecord> findUserByValidTokenHash(String tokenHash) {
         return jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.is_admin
                 FROM security_user u
@@ -189,14 +189,14 @@ public class UserStore {
                 .optional();
     }
 
-    public List<PersonalAccessTokenRow> listTokensForUser(UUID userId) {
+    public List<PersonalAccessTokenRecord> listTokensForUser(UUID userId) {
         return jdbcClient.sql("""
                 SELECT id, user_id, name, created_at, expires_at
                 FROM security_personal_access_token WHERE user_id = :userId
                 ORDER BY created_at DESC
                 """)
                 .param(PARAM_USER_ID, userId)
-                .query((rs, _) -> new PersonalAccessTokenRow(
+                .query((rs, _) -> new PersonalAccessTokenRecord(
                         rs.getObject("id", UUID.class),
                         rs.getObject("user_id", UUID.class),
                         rs.getString("name"),

@@ -1,5 +1,8 @@
 # ntrloc Drafts — Plan of Attack
 
+**Superseded from 2026-12-02 by `ntrloc-changesets-plan.md`** for everything after Phase 2; this plan stays as
+the record of what was built.
+
 Status: draft plan, 2026-11-09. Built on `ntrloc-system-model-notes.md` (the concepts, vocabulary and
 decisions this plan assumes). Expect revision as each phase opens.
 

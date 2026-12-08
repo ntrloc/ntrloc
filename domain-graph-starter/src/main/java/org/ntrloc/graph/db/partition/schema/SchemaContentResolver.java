@@ -8,8 +8,8 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryPro
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.ItemRow;
-import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.TraitRow;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.ItemRecord;
+import org.ntrloc.graph.db.partition.schema.repository.SchemaStore.TraitRecord;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -141,8 +141,8 @@ class SchemaContentResolver {
     }
 
     private Map<UUID, Contents> resolveContents(
-            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByOwner, Map<UUID, List<SchemaStore.GroupRow>> groupsByOwner,
-            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByGroup, Map<UUID, List<SchemaStore.GroupRow>> groupsByGroup) {
+            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByOwner, Map<UUID, List<SchemaStore.GroupRecord>> groupsByOwner,
+            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByGroup, Map<UUID, List<SchemaStore.GroupRecord>> groupsByGroup) {
         Set<UUID> owners = new HashSet<>(propertiesByOwner.keySet());
         owners.addAll(groupsByOwner.keySet());
         Map<UUID, Contents> result = new HashMap<>();
@@ -157,8 +157,8 @@ class SchemaContentResolver {
     }
 
     private AdminPropertyGroupView resolveGroup(
-            SchemaStore.GroupRow group,
-            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByGroup, Map<UUID, List<SchemaStore.GroupRow>> groupsByGroup) {
+            SchemaStore.GroupRecord group,
+            Map<UUID, List<AdminPropertyDefinitionView>> propertiesByGroup, Map<UUID, List<SchemaStore.GroupRecord>> groupsByGroup) {
         return new AdminPropertyGroupView(group.id(), group.name(), group.description(), null,
                 propertiesByGroup.getOrDefault(group.id(), List.of()),
                 groupsByGroup.getOrDefault(group.id(), List.of()).stream()
@@ -172,7 +172,7 @@ class SchemaContentResolver {
     // A trait's members share the item type's one namespace (validation keeps their names from
     // colliding), so how a type is composed from traits never shows in a property's path.
     Contents ownAndTraitContents(
-            ItemRow item, Map<UUID, List<UUID>> traitIdsByItem, OwnerContents ownerContents, Map<UUID, TraitRow> traitById) {
+            ItemRecord item, Map<UUID, List<UUID>> traitIdsByItem, OwnerContents ownerContents, Map<UUID, TraitRecord> traitById) {
         var own = ownerContents.byItem().getOrDefault(item.id(), Contents.EMPTY);
         List<AdminPropertyDefinitionView> properties = new ArrayList<>(own.properties());
         List<AdminPropertyGroupView> groups = new ArrayList<>(own.groups());
@@ -192,8 +192,8 @@ class SchemaContentResolver {
     // actual originating source, not just the immediate parent. A trait implemented at two levels of
     // the chain contributes its members once: anything already present by id is skipped.
     Contents effectiveContents(
-            ItemRow item, Map<UUID, ItemRow> itemById, Map<UUID, List<UUID>> traitIdsByItem,
-            OwnerContents ownerContents, Map<UUID, TraitRow> traitById) {
+            ItemRecord item, Map<UUID, ItemRecord> itemById, Map<UUID, List<UUID>> traitIdsByItem,
+            OwnerContents ownerContents, Map<UUID, TraitRecord> traitById) {
         var own = ownAndTraitContents(item, traitIdsByItem, ownerContents, traitById);
         var supertype = item.supertypeId() == null ? null : itemById.get(item.supertypeId());
         if (supertype == null) return own;

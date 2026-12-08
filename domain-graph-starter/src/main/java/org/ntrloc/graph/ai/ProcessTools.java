@@ -70,7 +70,7 @@ public class ProcessTools {
                     .toList();
         } catch (Exception e) {
             LOG.error("Error while listing process definitions", e);
-            throw new RuntimeException("Error while listing process definitions: " + e.getMessage(), e);
+            throw failure("Couldn't list the processes.", e);
         }
     }
 
@@ -89,7 +89,7 @@ public class ProcessTools {
             return new ProcessAdminController.ProcessInstanceView(instance.getId(), instance.isEnded());
         } catch (Exception e) {
             LOG.error("Error while starting process instance", e);
-            throw new RuntimeException("Error while starting process instance: " + e.getMessage(), e);
+            throw failure("Couldn't start the process.", e);
         }
     }
 
@@ -104,7 +104,7 @@ public class ProcessTools {
             return taskViews.toViews(taskService.createTaskQuery().list());
         } catch (Exception e) {
             LOG.error("Error while listing tasks", e);
-            throw new RuntimeException("Error while listing tasks: " + e.getMessage(), e);
+            throw failure("Couldn't list the tasks.", e);
         }
     }
 
@@ -127,7 +127,7 @@ public class ProcessTools {
             return taskViews.toView(taskService.createTaskQuery().taskId(taskId).singleResult());
         } catch (Exception e) {
             LOG.error("Error while claiming task", e);
-            throw new RuntimeException("Error while claiming task: " + e.getMessage(), e);
+            throw failure("Couldn't claim the task.", e);
         }
     }
 
@@ -147,8 +147,21 @@ public class ProcessTools {
             return "Task " + taskId + " completed.";
         } catch (Exception e) {
             LOG.error("Error while completing task", e);
-            throw new RuntimeException("Error while completing task: " + e.getMessage(), e);
+            throw failure("Couldn't complete the task.", e);
         }
+    }
+
+    // What the tool's caller is told: the app's own words, never the engine's or a library's (they name internals,
+    // docs/ntrloc-error-pages-and-tracing.md); the cause is already logged, with the request's trace id.
+    private static RuntimeException failure(String otherwise, Exception e) {
+        String reason = switch (e) {
+            case org.flowable.common.engine.api.FlowableObjectNotFoundException _ -> "No such process or task.";
+            case org.flowable.common.engine.api.FlowableTaskAlreadyClaimedException _ -> "Someone else has already claimed this task.";
+            case IllegalArgumentException a when org.ntrloc.graph.errors.ErrorResponses.thrownByThisApp(a) -> a.getMessage();
+            default -> otherwise;
+        };
+        io.opentelemetry.api.trace.SpanContext span = io.opentelemetry.api.trace.Span.current().getSpanContext();
+        return new RuntimeException(span.isValid() ? reason + " (trace " + span.getTraceId() + ")" : reason);
     }
 
     private static ProcessAdminController.ProcessDefinitionView toDefinitionView(ProcessDefinition definition) {

@@ -1,0 +1,166 @@
+package org.ntrloc.graph.db.partition.authorization;
+
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.Role;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Component;
+
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * What a set of roles lets its holder do, as facts that can be compared (docs/ntrloc-changesets-plan.md Phase 2): one
+ * person's held roles under live and under a changeset give two sets, whose difference is what the changeset gains or
+ * loses them. A fact is coarse on purpose -- what an admin would say ("sees Products in 'Trade Product'", "edits a
+ * Product's 'owner'"), not each compiled grant.
+ */
+@Component
+public class AccessFacts {
+
+    private static final String ITEMS_IN = " items in ";
+    private static final String QUOTE_LINKS = "' links";
+
+    /** What a fact is about. */
+    public enum What {
+        /** Sees items of the type in the category. */
+        SEES,
+        /** Edits items of the type in the category. */
+        EDITS,
+        /** Deletes items of the type in the category. */
+        DELETES,
+        /** Creates items of the type. */
+        CREATES,
+        /** Reads a property of the type's items (in any category it sees). */
+        READS_PROPERTY,
+        /** Writes a property of the type's items (in any category it edits). */
+        WRITES_PROPERTY,
+        /** Sees a link list's links. */
+        SEES_LINKS,
+        /** Adds links to a link list. */
+        ADDS_LINKS,
+        /** Removes links from a link list. */
+        REMOVES_LINKS
+    }
+
+    /** One thing a holder may do. Only the ids its kind is about are set. */
+    public record Fact(What kind, UUID itemTypeId, @Nullable UUID categoryId, @Nullable UUID propertyId, @Nullable UUID perspectiveId) {}
+
+    private final SchemaService schemaService;
+    private final CategoryStoreReader categories;
+
+    public AccessFacts(SchemaService schemaService, CategoryStoreReader categories) {
+        this.schemaService = schemaService;
+        this.categories = categories;
+    }
+
+    /** The roles of the set a user holds: directly, or through one of their groups (and the groups above them). */
+    public static List<Role> held(RoleWarnings.RoleSet roleSet, UUID userId, Set<UUID> groupIds) {
+        Set<UUID> heldIds = roleSet.assignments().stream()
+                .filter(a -> "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId()))
+                .map(Role.Assignment::roleId).collect(Collectors.toSet());
+        return roleSet.roles().stream().filter(r -> heldIds.contains(r.id())).toList();
+    }
+
+    /** What the roles let their holder do. */
+    public Set<Fact> of(List<Role> roles) {
+        Map<UUID, AdminItemDefinitionView> types = schemaService.getAdminSchema().items().stream()
+                .collect(Collectors.toMap(AdminItemDefinitionView::id, t -> t));
+        Set<Fact> facts = new LinkedHashSet<>();
+        for (Role role : roles) {
+            AdminItemDefinitionView type = types.get(role.itemTypeId());
+            if (type != null) addFacts(role, type, facts);
+        }
+        return facts;
+    }
+
+    // One role's facts. A creator role only creates; a viewer or editor role covers nothing without a category.
+    private static void addFacts(Role role, AdminItemDefinitionView type, Set<Fact> facts) {
+        UUID t = type.id();
+        if (role.kind() == Kind.CREATOR) {
+            facts.add(new Fact(What.CREATES, t, null, null, null));
+            return;
+        }
+        boolean editor = role.kind() == Kind.EDITOR;
+        addCategoryFacts(role, t, editor, facts);
+        if (role.categoryIds().isEmpty()) return;
+        for (UUID property : RolePropertyLeaves.leaves(role.properties(), type.properties(), type.groups())) {
+            facts.add(new Fact(What.READS_PROPERTY, t, null, property, null));
+            if (editor) facts.add(new Fact(What.WRITES_PROPERTY, t, null, property, null));
+        }
+        addLinkFacts(role, t, editor, facts);
+    }
+
+    private static void addCategoryFacts(Role role, UUID t, boolean editor, Set<Fact> facts) {
+        for (UUID category : role.categoryIds()) {
+            facts.add(new Fact(What.SEES, t, category, null, null));
+            if (editor) facts.add(new Fact(What.EDITS, t, category, null, null));
+            if (editor && role.canDelete()) facts.add(new Fact(What.DELETES, t, category, null, null));
+        }
+    }
+
+    private static void addLinkFacts(Role role, UUID t, boolean editor, Set<Fact> facts) {
+        for (Role.RoleLink link : role.links()) {
+            facts.add(new Fact(What.SEES_LINKS, t, null, null, link.perspectiveId()));
+            if (editor && link.canAdd()) facts.add(new Fact(What.ADDS_LINKS, t, null, null, link.perspectiveId()));
+            if (editor && link.canRemove()) facts.add(new Fact(What.REMOVES_LINKS, t, null, null, link.perspectiveId()));
+        }
+    }
+
+    /** Facts in words, in a stable order: "sees Product items in 'Trade Product'". */
+    public List<String> describe(Set<Fact> facts) {
+        Set<UUID> categoryIds = facts.stream().map(Fact::categoryId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        return describe(facts, categoryIds.isEmpty() ? Map.of() : categories.getCategoryNames(categoryIds));
+    }
+
+    /** As above, naming categories from these names (live's and a changeset's, say). */
+    public List<String> describe(Set<Fact> facts, Map<UUID, String> categoryNames) {
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        Map<UUID, AdminItemDefinitionView> types = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, t -> t));
+        return facts.stream()
+                .sorted(Comparator.comparing((Fact f) -> typeName(types, f.itemTypeId())).thenComparing(f -> f.kind().ordinal()))
+                .map(f -> words(f, types.get(f.itemTypeId()), typeName(types, f.itemTypeId()), categoryNames))
+                .toList();
+    }
+
+    private static String words(Fact f, @Nullable AdminItemDefinitionView type, String typeName, Map<UUID, String> categoryNames) {
+        String category = f.categoryId() == null ? "" : "'" + categoryNames.getOrDefault(f.categoryId(), "?") + "'";
+        return switch (f.kind()) {
+            case SEES -> "sees " + typeName + ITEMS_IN + category;
+            case EDITS -> "edits " + typeName + ITEMS_IN + category;
+            case DELETES -> "deletes " + typeName + ITEMS_IN + category;
+            case CREATES -> "creates " + typeName + " items";
+            case READS_PROPERTY -> "sees a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
+            case WRITES_PROPERTY -> "edits a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
+            case SEES_LINKS -> "sees a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case ADDS_LINKS -> "adds a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case REMOVES_LINKS -> "removes a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+        };
+    }
+
+    private static String typeName(Map<UUID, AdminItemDefinitionView> types, UUID id) {
+        AdminItemDefinitionView type = types.get(id);
+        return type == null ? "?" : type.name();
+    }
+
+    private static String propertyName(@Nullable AdminItemDefinitionView type, UUID propertyId) {
+        if (type == null) return "?";
+        AdminPropertyDefinitionView p = RolePropertyLeaves.allLeaves(type.properties(), type.groups()).get(propertyId);
+        return p == null ? "?" : p.name();
+    }
+
+    private static String listName(@Nullable AdminItemDefinitionView type, UUID perspectiveId) {
+        if (type == null || type.links() == null) return "?";
+        return type.links().entrySet().stream().filter(e -> e.getValue().stream().anyMatch(p -> p.id().equals(perspectiveId)))
+                .map(Map.Entry::getKey).findFirst().orElse("?");
+    }
+}

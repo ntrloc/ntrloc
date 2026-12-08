@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
@@ -18,7 +20,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The role admin API (docs/ntrloc-roles-plan.md C.1), through real HTTP and real tokens.
+// The role admin API (docs/ntrloc-roles-plan.md C.1), through real HTTP and real tokens: roles are made and changed
+// in a changeset (/api/changesets/{id}/roles, the same shapes), applied, and read back through live's API, which
+// no longer changes them itself (docs/ntrloc-changesets-plan.md step 1.3). Each test starts with an open changeset.
 class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -38,36 +42,36 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
-    private UUID category() {
-        return accessService.createCategory("ra-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
+    private String changesetId;
+
+    @BeforeEach
+    void anOpenChangeset() {
+        discardOpenChangesets();
+        changesetId = startChangeset();
     }
 
-    private Map<String, Object> editorBody(String name, UUID category) {
-        return Map.of("itemTypeId", fixture.productTypeId(), "name", name, "kind", "EDITOR", "canDelete", true,
-                "categoryIds", List.of(category),
-                "properties", List.of(Map.of("propertyId", fixture.namePropertyId())),
-                "links", List.of(Map.of("perspectiveId", fixture.productPerspectiveId(), "canAdd", true, "canEdit", true,
-                        "canRemove", false, "properties", List.of(Map.of("propertyId", fixture.rolePropertyId())),
-                        "addProperties", List.of(Map.of("propertyId", fixture.rolePropertyId())))));
-    }
-
-    private WebTestClient.ResponseSpec post(Object body, String as) {
-        return webTestClient.post().uri("/api/admin/roles").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(as))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
-    }
-
-    private RoleView create(Object body) {
-        return post(body, ADMIN).expectStatus().isCreated().expectBody(RoleView.class).returnResult().getResponseBody();
+    @AfterEach
+    @SuppressWarnings("unchecked")
+    void discardOpenChangesets() {
+        List<Map<String, Object>> open = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri("/api/changesets")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk()
+                .expectBodyList(Map.class).returnResult().getResponseBody();
+        for (var changeset : open) {
+            webTestClient.post().uri("/api/changesets/" + changeset.get("id") + "/discard").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                    .exchange().expectStatus().isOk();
+        }
     }
 
     @Test
-    void aRole_isCreatedAndReadBack() {
+    void aRole_isCreatedInAChangeset_andReadBackFromLive_onceApplied() {
         RoleView created = create(editorBody("Editors " + UUID.randomUUID(), category()));
+        apply();
 
-        RoleView read = webTestClient.get().uri("/api/admin/roles/" + created.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .exchange().expectStatus().isOk().expectBody(RoleView.class).returnResult().getResponseBody();
+        RoleView read = live(created.id()).expectStatus().isOk().expectBody(RoleView.class).returnResult().getResponseBody();
 
-        assertThat(read).isEqualTo(created);
+        // As made, but live's has no changeset version.
+        assertThat(read).usingRecursiveComparison().ignoringFields("version").isEqualTo(created);
+        assertThat(read.version()).isNull();
         assertThat(read.links().getFirst().canAdd()).isTrue();
         assertThat(read.links().getFirst().canEdit()).isTrue();
         assertThat(read.links().getFirst().addProperties()).hasSize(1);
@@ -92,30 +96,37 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aNameUsedTwiceForTheType_isAConflict() {
+    void aNameUsedTwiceForTheType_isRefused() {
         String name = "Same " + UUID.randomUUID();
         create(editorBody(name, category()));
 
-        post(editorBody(name, category()), ADMIN).expectStatus().isEqualTo(409);
+        post(editorBody(name, category()), ADMIN).expectStatus().isBadRequest().expectBody().jsonPath("$.problems[0].path").isEqualTo("name");
     }
 
     @Test
     void replacingAndDeleting_work_andUnknownRolesAreNotFound() {
         RoleView created = create(editorBody("Editors " + UUID.randomUUID(), category()));
+        apply();
         UUID other = category();
         Map<String, Object> narrower = Map.of("itemTypeId", fixture.productTypeId(), "name", created.name(), "kind", "EDITOR",
                 "categoryIds", List.of(other));
 
-        RoleView replaced = webTestClient.put().uri("/api/admin/roles/" + created.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(narrower).exchange()
-                .expectStatus().isOk().expectBody(RoleView.class).returnResult().getResponseBody();
+        changesetId = startChangeset();
+        Map<String, Object> narrowerAsRead = new java.util.HashMap<>(narrower);
+        narrowerAsRead.put("version", read(created.id()).get("version"));
+        webTestClient.put().uri(roles() + "/" + created.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(narrowerAsRead).exchange().expectStatus().isOk();
+        apply();
+        RoleView replaced = live(created.id()).expectStatus().isOk().expectBody(RoleView.class).returnResult().getResponseBody();
         assertThat(replaced.categoryIds()).containsExactly(other);
         assertThat(replaced.links()).isEmpty();
 
-        webTestClient.delete().uri("/api/admin/roles/" + created.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+        changesetId = startChangeset();
+        webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(roles() + "/" + created.id())
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).bodyValue(Map.of("version", read(created.id()).get("version")))
                 .exchange().expectStatus().isNoContent();
-        webTestClient.get().uri("/api/admin/roles/" + created.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .exchange().expectStatus().isNotFound();
+        apply();
+        live(created.id()).expectStatus().isNotFound();
     }
 
     @Test
@@ -125,9 +136,9 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
         UUID user = userStore.createUser("Holder", "ra-" + UUID.randomUUID() + "@example.com", false).id();
         UUID group = userGroupStore.createUserGroup("ra-" + UUID.randomUUID()).id();
         userGroupStore.addUserToUserGroup(user, group);
-
         assign(direct.id(), "USER", user);
         assign(viaGroup.id(), "USER_GROUP", group);
+        apply();
 
         List<HeldRoleView> held = webTestClient.get().uri("/api/admin/roles/held?principalType=USER&principalId=" + user)
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange()
@@ -135,18 +146,16 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(held).extracting(HeldRoleView::roleId).contains(direct.id(), viaGroup.id()); // and whatever "everyone" holds
         assertThat(held).filteredOn(h -> h.roleId().equals(viaGroup.id())).extracting(h -> h.via().principalId()).containsExactly(group);
 
-        webTestClient.delete().uri("/api/admin/roles/" + direct.id() + "/assignments/USER/" + user)
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isNoContent();
-        webTestClient.delete().uri("/api/admin/roles/" + direct.id() + "/assignments/USER/" + user)
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isNotFound();
+        changesetId = startChangeset();
+        saveAssignments(direct.id(), List.of()).expectStatus().isOk();
+        assertThat(read(direct.id()).get("assignments")).asList().isEmpty();
     }
 
     @Test
-    void assigningToSomeoneWhoDoesntExist_isNotFound() {
+    void assigningToSomeoneWhoDoesntExist_isRefused() {
         RoleView role = create(editorBody("Editors " + UUID.randomUUID(), category()));
 
-        webTestClient.put().uri("/api/admin/roles/" + role.id() + "/assignments/USER/" + UUID.randomUUID())
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isNotFound();
+        saveAssignments(role.id(), List.of(Map.of("principalType", "USER", "principalId", UUID.randomUUID()))).expectStatus().isBadRequest();
     }
 
     @Test
@@ -154,11 +163,79 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
         String email = "ra-" + UUID.randomUUID() + "@example.com";
         userStore.createUser("Not admin", email, false);
 
-        post(editorBody("Editors " + UUID.randomUUID(), category()), email).expectStatus().isForbidden();
+        post(editorBody("Editors " + UUID.randomUUID(), category()), email).expectStatus().isNotFound();
     }
 
+    // Roles change only through a changeset.
+    @Test
+    void live_noLongerChangesRoles() {
+        webTestClient.post().uri("/api/admin/roles").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(editorBody("Live " + UUID.randomUUID(), category())).exchange()
+                .expectStatus().isEqualTo(405);
+    }
+
+    // --- Helpers ---
+
+    private UUID category() {
+        return accessService.createCategory("ra-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
+    }
+
+    private Map<String, Object> editorBody(String name, UUID category) {
+        return Map.of("itemTypeId", fixture.productTypeId(), "name", name, "kind", "EDITOR", "canDelete", true,
+                "categoryIds", List.of(category),
+                "properties", List.of(Map.of("propertyId", fixture.namePropertyId())),
+                "links", List.of(Map.of("perspectiveId", fixture.productPerspectiveId(), "canAdd", true, "canEdit", true,
+                        "canRemove", false, "properties", List.of(Map.of("propertyId", fixture.rolePropertyId())),
+                        "addProperties", List.of(Map.of("propertyId", fixture.rolePropertyId())))));
+    }
+
+    private String roles() {
+        return "/api/changesets/" + changesetId + "/roles";
+    }
+
+    @SuppressWarnings("unchecked")
+    private String startChangeset() {
+        return (String) webTestClient.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("name", "Role API test")).exchange().expectStatus().isCreated()
+                .expectBody(Map.class).returnResult().getResponseBody().get("id");
+    }
+
+    private void apply() {
+        webTestClient.post().uri("/api/changesets/" + changesetId + "/apply").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .exchange().expectStatus().isOk();
+    }
+
+    private WebTestClient.ResponseSpec post(Object body, String as) {
+        return webTestClient.post().uri(roles()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(as))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
+    }
+
+    private RoleView create(Object body) {
+        return post(body, ADMIN).expectStatus().isCreated().expectBody(RoleView.class).returnResult().getResponseBody();
+    }
+
+    private WebTestClient.ResponseSpec live(UUID roleId) {
+        return webTestClient.get().uri("/api/admin/roles/" + roleId).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange();
+    }
+
+    // Who holds the role is saved with the rest of it: the role as read, with its assignments replaced.
     private void assign(UUID roleId, String principalType, UUID principalId) {
-        webTestClient.put().uri("/api/admin/roles/" + roleId + "/assignments/" + principalType + "/" + principalId)
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isNoContent();
+        @SuppressWarnings("unchecked")
+        List<Object> held = new java.util.ArrayList<>((List<Object>) read(roleId).get("assignments"));
+        held.add(Map.of("principalType", principalType, "principalId", principalId));
+        saveAssignments(roleId, held).expectStatus().isOk();
+    }
+
+    private WebTestClient.ResponseSpec saveAssignments(UUID roleId, List<?> assignments) {
+        Map<String, Object> body = new java.util.HashMap<>(read(roleId));
+        body.put("assignments", assignments);
+        return webTestClient.put().uri(roles() + "/" + roleId).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> read(UUID roleId) {
+        return webTestClient.get().uri(roles() + "/" + roleId).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange()
+                .expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }
 }

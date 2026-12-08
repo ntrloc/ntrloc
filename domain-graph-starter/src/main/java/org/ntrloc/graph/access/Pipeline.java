@@ -81,6 +81,54 @@ public record Pipeline(
         }
     }
 
+    /**
+     * The outputs that lead nowhere -- Start, a block, or a Select's row with no route onward -- each as words
+     * naming it. Whatever leaves such an output is never applied, so a pipeline with any can't be saved; it isn't
+     * checked here, as pipelines saved before the rule must still load.
+     */
+    public List<String> outputsLeadingNowhere() {
+        Set<UUID> leading = new HashSet<>();
+        routes.stream().filter(r -> !r.inputPinIds().isEmpty()).forEach(r -> leading.add(r.outputPinId()));
+        List<String> loose = new ArrayList<>();
+        if (!leading.contains(start.id())) loose.add("Start");
+        for (CarrierBlock block : carrierBlocks) {
+            if (!leading.contains(block.id())) loose.add(kind(block) + " " + block.id());
+            if (block instanceof Select s) {
+                for (int i = 0; i < s.adds().size(); i++) {
+                    if (!leading.contains(s.adds().get(i).id())) loose.add("row " + (i + 1) + " of Select " + s.id());
+                }
+            }
+        }
+        return loose;
+    }
+
+    /** The categories the pipeline's blocks add, remove or set. */
+    public Set<UUID> categoryIds() {
+        Set<UUID> ids = new HashSet<>();
+        for (CarrierBlock block : carrierBlocks) {
+            switch (block) {
+                case AddCategories b -> ids.addAll(b.categoryIds());
+                case RemoveCategories b -> ids.addAll(b.categoryIds());
+                case SetCategories b -> ids.addAll(b.categoryIds());
+                case Select s -> s.adds().forEach(row -> ids.addAll(row.categoryIds()));
+                case Filter _, Start _, End _ -> { }
+            }
+        }
+        return ids;
+    }
+
+    private static String kind(CarrierBlock block) {
+        return switch (block) {
+            case AddCategories _ -> "Add";
+            case RemoveCategories _ -> "Remove";
+            case SetCategories _ -> "Set";
+            case Filter _ -> "Filter";
+            case Select _ -> "Select";
+            case Start _ -> "Start";
+            case End _ -> "End";
+        };
+    }
+
     // Every Gate this block owns -- its own, plus (for Select) each row's own, since a row's gate is
     // just as real a point of contact with the signal domain as any standalone AddCategories' is. Empty
     // for Start/End, which have no Gate at all.

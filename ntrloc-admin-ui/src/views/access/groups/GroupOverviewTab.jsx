@@ -11,6 +11,7 @@ import AddGroupDialog from './AddGroupDialog'
 import { useGroupOverviewViewModel } from './GroupOverviewViewModel'
 import ReconcileItems from './ReconcileItems'
 import { useGroupReconcile } from './useGroupReconcile'
+import { useChangesetChooser } from '../../../layout/useChangesetChooser'
 import '../AccessPanels.css'
 import './GroupOverviewTab.css'
 
@@ -22,11 +23,14 @@ function GroupOverviewTab(props) {
   const [adding, setAdding] = useState(false)
   const groupChanges = useGrantChanges().groups
   const reconcile = useGroupReconcile()
+  // Groups change only in a changeset: while live, each change first asks for one.
+  const chooser = useChangesetChooser('Groups')
+  const change = groupChanges.groupChange(vm.group.id) ?? { groupId: vm.group.id, version: vm.group.version }
   const items = (field) => (
     <ReconcileItems
       reasons={groupChanges.reasonsFor(vm.group.id, field)}
       working={reconcile.working}
-      onChoose={(reason, choice) => void reconcile.chooseForGroup(vm.group.id, reason, choice)}
+      onChoose={(reason, choice) => void reconcile.chooseForGroup(change, reason, choice)}
     />
   )
   const membershipItems = groupChanges.membershipReasons(vm.group.id)
@@ -34,6 +38,7 @@ function GroupOverviewTab(props) {
   return (
     <group-overview>
       <group-overview-fields>
+        {items(null)}
         <Input name="Name" editable={vm.editing} value={vm.name} onChange={(e) => vm.setName(e.target.value)} />
         {items('name')}
         {vm.isEveryone ? (
@@ -67,12 +72,12 @@ function GroupOverviewTab(props) {
             </>
           )}
           {!vm.editing && vm.canEdit && (
-            <Button variant="ghost-secondary" icon="edit" onClick={vm.startEdit}>
+            <Button variant="ghost-secondary" icon="edit" onClick={() => chooser.inChangesetOr(vm.startEdit)}>
               Edit
             </Button>
           )}
           {!vm.editing && (
-            <Button variant="ghost-secondary" icon="plus" onClick={() => setAdding(true)}>
+            <Button variant="ghost-secondary" icon="plus" onClick={() => chooser.inChangesetOr(() => setAdding(true))}>
               Add group
             </Button>
           )}
@@ -80,6 +85,7 @@ function GroupOverviewTab(props) {
         {adding && (
           <AddGroupDialog parent={props.detail.group} onCancel={() => setAdding(false)} onCreated={props.onCreated} />
         )}
+        {chooser.chooser}
         {vm.nameError && <p className="group-overview-message">{vm.nameError}</p>}
         {vm.error && <p className="group-overview-message group-overview-error">{vm.error}</p>}
       </group-overview-fields>
@@ -87,7 +93,12 @@ function GroupOverviewTab(props) {
       <section className="access-panel">
         <header>
           <h3>Members</h3>
-          {vm.canEdit && vm.joinableUsers.length > 0 && (
+          {vm.canEdit && vm.joinableUsers.length > 0 && !chooser.inChangeset && (
+            <Button variant="ghost-secondary" onClick={() => chooser.inChangesetOr(() => {})}>
+              Add member
+            </Button>
+          )}
+          {vm.canEdit && vm.joinableUsers.length > 0 && chooser.inChangeset && (
             <PopoverButton summary="Add member">
               {({ close }) => (
                 <OptionList
@@ -121,7 +132,7 @@ function GroupOverviewTab(props) {
                   <span className="access-muted">{member.email}</span>
                 </span>
                 {vm.canEdit && (
-                  <IconButton icon="x" label={`Remove ${member.displayName}`} onClick={() => void vm.removeMember(member.id)} />
+                  <IconButton icon="x" label={`Remove ${member.displayName}`} onClick={() => chooser.inChangesetOr(() => void vm.removeMember(member.id))} />
                 )}
               </li>
             ))}

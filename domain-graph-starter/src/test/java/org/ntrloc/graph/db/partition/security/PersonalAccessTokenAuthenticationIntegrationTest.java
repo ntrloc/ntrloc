@@ -57,7 +57,7 @@ class PersonalAccessTokenAuthenticationIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var issued = tokenService.issue(principal, "test-token", null);
 
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header("Authorization", "Bearer " + issued.rawToken())
                 .exchange()
                 .expectStatus().isOk();
@@ -65,7 +65,7 @@ class PersonalAccessTokenAuthenticationIntegrationTest {
 
     @Test
     void unknownTokenIsRejected() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header("Authorization", "Bearer " + "not-a-real-token")
                 .exchange()
                 .expectStatus().is4xxClientError();
@@ -79,7 +79,7 @@ class PersonalAccessTokenAuthenticationIntegrationTest {
 
         tokenService.revoke(principal, issued.id());
 
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header("Authorization", "Bearer " + issued.rawToken())
                 .exchange()
                 .expectStatus().is4xxClientError();
@@ -91,7 +91,7 @@ class PersonalAccessTokenAuthenticationIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         var issued = tokenService.issue(principal, "already-expired", -1);
 
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .header("Authorization", "Bearer " + issued.rawToken())
                 .exchange()
                 .expectStatus().is4xxClientError();
@@ -99,7 +99,7 @@ class PersonalAccessTokenAuthenticationIntegrationTest {
 
     @Test
     void noCredentialsAtAllIsRejected() {
-        webTestClient.get().uri("/api/schema")
+        webTestClient.get().uri("/api/schema/projection")
                 .exchange()
                 .expectStatus().is3xxRedirection();
     }

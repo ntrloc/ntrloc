@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAccessChanged } from '../../../global/viewmodel/useAccessChanged'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
+import { useShowing } from '../../../global/viewmodel/useShowing'
 import { fetchGroupDetail } from '../AccessDelegate'
 
 // One group's detail: the group, its direct members, and which tab is showing. The view is keyed on
@@ -10,23 +11,29 @@ export function useGroupDetailViewModel(groupId, initialTab) {
   const [detail, setDetail] = useState(null)
   const [status, setStatus] = useState('loading')
   const [tabKey, setTabKey] = useState(initialTab ?? 'overview')
-  const { draft, draftRevision } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { changeset, changesetRevision } = useWorkspace()
+  const draftId = changeset?.id ?? null
 
   const apply = useCallback((loaded) => {
     setDetail(loaded)
     setStatus('ready')
   }, [])
 
+  // Answers for a changeset the tab has since left are dropped (see useShowing).
+  const showing = useShowing(draftId)
+  const reload = useCallback(
+    () =>
+      fetchGroupDetail(draftId, groupId)
+        .then((loaded) => showing.current === draftId && apply(loaded))
+        .catch(() => showing.current === draftId && setStatus('error')),
+    [draftId, groupId, apply, showing],
+  )
+
   useEffect(() => {
-    fetchGroupDetail(draftId, groupId)
-      .then(apply)
-      .catch(() => setStatus('error'))
-  }, [draftId, draftRevision, groupId, apply])
+    void reload()
+  }, [reload, changesetRevision])
 
-  const reload = useCallback(() => fetchGroupDetail(draftId, groupId).then(apply), [draftId, groupId, apply])
-
-  useAccessChanged(() => void reload().catch(() => setStatus('error')))
+  useAccessChanged(() => void reload())
 
   return { status, detail, reload, tabKey, setTabKey }
 }

@@ -132,20 +132,6 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
     }
 
     @Test
-    void pipelinesWatching_excludesADisabledPipeline() {
-        Pipeline pipeline = buildStructurallyRichPipeline();
-        var created = store.createPipeline(fixture.productTypeId(), pipeline, new PipelineLayout(Map.of(), Map.of()));
-
-        try {
-            store.updatePipeline(created.id(), pipeline, false, new PipelineLayout(Map.of(), Map.of()));
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
-                    .doesNotContain(pipeline);
-        } finally {
-            store.deletePipeline(created.id());
-        }
-    }
-
-    @Test
     void updatePipeline_replacesTheWatchSetToMatchTheNewGraph() {
         // Starts watching only colorPropertyId; updated to a pipeline watching only
         // namePropertyId instead -- the old watch row must be gone, not just the new one added.
@@ -170,27 +156,12 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
             Pipeline namePipeline = new Pipeline(colorPipeline.id(), List.of(nameGate), List.of(nameAdd), start, end, List.of(
                     new Route(start.id(), List.of(nameAdd.id())),
                     new Route(nameAdd.id(), List.of(end.id()))));
-            store.updatePipeline(created.id(), namePipeline, true, new PipelineLayout(Map.of(), Map.of()));
+            store.updatePipeline(created.id(), namePipeline, new PipelineLayout(Map.of(), Map.of()));
 
             assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
                     .isEmpty();
             assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.namePropertyId())))
                     .contains(namePipeline);
-        } finally {
-            store.deletePipeline(created.id());
-        }
-    }
-
-    @Test
-    void getAllPipelines_includesDisabledOnes() {
-        Pipeline pipeline = buildStructurallyRichPipeline();
-        var created = store.createPipeline(fixture.productTypeId(), pipeline, new PipelineLayout(Map.of(), Map.of()));
-
-        try {
-            store.updatePipeline(created.id(), pipeline, false, new PipelineLayout(Map.of(), Map.of()));
-
-            assertThat(store.getAllPipelines()).extracting(CategoryDecisionPipelineStore.PipelineRow::id)
-                    .contains(created.id());
         } finally {
             store.deletePipeline(created.id());
         }

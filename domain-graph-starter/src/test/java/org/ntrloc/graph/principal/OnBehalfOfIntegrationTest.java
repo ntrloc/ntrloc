@@ -65,7 +65,7 @@ class OnBehalfOfIntegrationTest extends AbstractIntegrationTest {
     }
 
     private WebTestClient.RequestHeadersSpec<?> schemaAs(String email, Object onBehalfOf) {
-        var request = webTestClient.get().uri("/api/schema").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email));
+        var request = webTestClient.get().uri("/api/schema/projection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(email));
         return onBehalfOf == null ? request : request.header(ON_BEHALF_OF, onBehalfOf.toString());
     }
 

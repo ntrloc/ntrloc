@@ -18,6 +18,7 @@ import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.projection.CollectionProjectionSpec;
+import org.ntrloc.graph.projection.ProjectionResult;
 import org.ntrloc.graph.projection.LinkProjectionSpec;
 import org.ntrloc.graph.projection.ItemProjectionSpec;
 import org.ntrloc.graph.projection.Operator;
@@ -191,6 +192,59 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
                 new PropertyValuePredicate("name", Operator.EQUALS, name)), "http://binary", ADMIN);
 
         assertThat(result.items()).extracting(i -> i.itemId()).contains(productId);
+    }
+
+    // --- Collection projection, narrowed to categories ---
+
+    @Test
+    void collectionProjection_askingForACategory_returnsOnlyReadableItemsInIt() {
+        UUID trade = createProduct();
+        UUID education = createProduct();
+        UUID hidden = createProduct();
+        var principal = newUserInEveryoneUserGroup();
+        String tradeName = inNewCategory(trade);
+        String educationName = inNewCategory(education);
+        inNewCategory(hidden, tradeName + "-unread");
+        readCategoriesOf(trade, principal);
+        readCategoriesOf(education, principal);
+
+        assertThat(inCategories(principal, tradeName).items()).extracting(i -> i.itemId()).containsExactly(trade);
+        assertThat(inCategories(principal, tradeName, educationName).items()).extracting(i -> i.itemId())
+                .containsExactlyInAnyOrder(trade, education);
+        assertThat(inCategories(principal, tradeName + "-unread").items()).isEmpty();
+        assertThat(inCategories(principal, "no such category").items()).isEmpty();
+    }
+
+    @Test
+    void collectionProjection_askingForACategory_narrowsAnAdminsResultsToo() {
+        UUID trade = createProduct();
+        createProduct();
+        String tradeName = inNewCategory(trade);
+
+        assertThat(inCategories(ADMIN, tradeName).items()).extracting(i -> i.itemId()).containsExactly(trade);
+    }
+
+    private ProjectionResult inCategories(NtrlocPrincipal principal, String... names) {
+        return entityReadService.project(new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null, null, null, null, null,
+                null, null, null, null, null, null, List.of(names)), "http://binary", principal);
+    }
+
+    private String inNewCategory(UUID itemId) {
+        return inNewCategory(itemId, "irf-" + UUID.randomUUID());
+    }
+
+    private String inNewCategory(UUID itemId, String name) {
+        UUID typeId = registerReader.findItemTypeId(itemId).orElseThrow();
+        var category = categoryStore.createCategory(name, "test fixture", "ITEM_TYPE", typeId);
+        categoryAssignmentService.addItemCategory(itemId, category.id(), ADMIN, "test reason");
+        return name;
+    }
+
+    // A viewer role over the item's categories.
+    private void readCategoriesOf(UUID itemId, NtrlocPrincipal principal) {
+        UUID typeId = registerReader.findItemTypeId(itemId).orElseThrow();
+        Set<UUID> categoryIds = registerReader.getCategoryIdsForItem(itemId);
+        roles.viewer(typeId).categories(categoryIds.toArray(UUID[]::new)).grantToUser(principal.id());
     }
 
     // --- Single item projection ---

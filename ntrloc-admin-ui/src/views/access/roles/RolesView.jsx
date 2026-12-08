@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import Button from '../../../controls/button/Button'
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import Dialog from '../../../controls/dialog/Dialog'
@@ -13,6 +13,9 @@ import AccessList from '../AccessList'
 import { groupHierarchy } from '../permissions/grantModel'
 import { useControlledListValues } from '../../../global/model/ControlledListModel'
 import { useRolesViewModel } from './RolesViewModel'
+import { fetchRoleWarnings, fetchUnseen } from './RolesDelegate'
+import ModifiedDot from '../../../controls/modified-dot/ModifiedDot'
+import ChooseChangesetDialog from '../../../layout/ChooseChangesetDialog'
 import './RolesView.css'
 
 // The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
@@ -623,6 +626,8 @@ function draftOf(role) {
     assignees: new Set(role.assignees),
     links: linksOf(role),
     canDelete: Boolean(role.canDelete),
+    // The version editing started from: what saving is made against.
+    version: role.version ?? null,
   }
 }
 
@@ -672,7 +677,7 @@ function draftProblems(draft, kind, type) {
 // A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so
 // until it's saved (onCreated(id, error), the error if not everything landed) or cancelled (onCancelNew).
 function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null }) {
-  const { saveRole } = useContext(RolesContext)
+  const { saveRole, changesetId, askForChangeset } = useContext(RolesContext)
   const isNew = !role.id
   const [draft, setDraft] = useState(isNew ? draftOf(role) : null)
   const [saving, setSaving] = useState(false)
@@ -735,10 +740,10 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
           </roles-detail-actions>
         ) : (
           <roles-detail-actions>
-            <Button variant="ghost-secondary" icon="edit" onClick={() => setDraft(draftOf(role))}>
+            <Button variant="ghost-secondary" icon="edit" onClick={() => (changesetId ? setDraft(draftOf(role)) : askForChangeset())}>
               Edit
             </Button>
-            <Button variant="ghost-danger" icon="trash" onClick={() => setConfirmingDelete(true)}>
+            <Button variant="ghost-danger" icon="trash" onClick={() => (changesetId ? setConfirmingDelete(true) : askForChangeset())}>
               Delete
             </Button>
           </roles-detail-actions>
@@ -752,6 +757,24 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
       ))}
       {saveError && <p className="roles-error">{saveError}</p>}
 
+      {!editing && role.reconcile?.length > 0 && <RoleReconcile role={role} />}
+      {editing && !isNew && draft.version !== role.version && (
+        <roles-section>
+          <p className="roles-warnings roles-changed-meanwhile">
+            This role has changed in the changeset since you started editing it (someone else saved it, or another tab
+            did). Saving now would be refused.{' '}
+            <span className="roles-reconcile-choices">
+              <Button variant="ghost-secondary" onClick={() => setDraft(draftOf(role))}>
+                Take their changes
+              </Button>
+              <Button variant="ghost-secondary" onClick={() => setDraft((d) => ({ ...d, version: role.version }))}>
+                Keep mine
+              </Button>
+            </span>
+          </p>
+        </roles-section>
+      )}
+
       <roles-section>
         <h3>Assigned To</h3>
         {editing ? (
@@ -761,6 +784,8 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
         )}
         {editing && draft.assignees.size === 0 && <p className="roles-muted">Nobody will be assigned this role.</p>}
       </roles-section>
+
+      {!editing && <RoleWarnings role={role} />}
 
       {!creator && (
         <roles-section>
@@ -855,6 +880,115 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
   )
 }
 
+const SETTLE_LABELS = { KEEP: 'Keep changeset change', USE_LIVE: 'Preserve live change', ABANDON: 'Abandon changeset change' }
+
+// What the changeset's change to the role (or one of its assignments) needs before it can be applied, now that live
+// has moved: each with its choices.
+function RoleReconcile({ role }) {
+  const { settleRole, principals } = useContext(RolesContext)
+  const [error, setError] = useState(null)
+  return (
+    <roles-section>
+      <h3>Needs reconciling</h3>
+      <ul className="roles-warnings roles-reconcile">
+        {role.reconcile.map((item) => (
+          <li key={`${item.principalId ?? ''}|${item.reason.kind}`}>
+            {item.principalId && <strong>{principalName(principals, item.principalId)}: </strong>}
+            {item.reason.message}
+            <span className="roles-reconcile-choices">
+              {item.reason.choices.map((choice) => (
+                <Button
+                  key={choice}
+                  variant="ghost-secondary"
+                  onClick={() => settleRole(role, item, choice).catch((e) => setError(e.message))}
+                >
+                  {SETTLE_LABELS[choice]}
+                </Button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="roles-error">{error}</p>}
+    </roles-section>
+  )
+}
+
+// What the role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3), as the server finds it:
+// checked again whenever the roles change, since another role (a viewer's) can settle it.
+function RoleWarnings({ role }) {
+  const { changesetId } = useContext(RolesContext)
+  const [fetched, setFetched] = useState(null)
+  useEffect(() => {
+    if (!role.id) return undefined
+    let current = true
+    fetchRoleWarnings(changesetId, role.id)
+      .then((warnings) => current && setFetched({ role, warnings }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [role, changesetId])
+  const warnings = fetched?.role === role ? fetched.warnings : []
+  if (warnings.length === 0) return null
+  return (
+    <roles-section>
+      <h3>Warnings</h3>
+      <ul className="roles-warnings">
+        {warnings.map((w) => (
+          <li key={`${w.principalId}|${w.message}`}>
+            <strong>{who(w)}</strong> {w.message}.
+          </li>
+        ))}
+      </ul>
+    </roles-section>
+  )
+}
+
+// What of the type no one sees (docs/ntrloc-roles-plan.md D.1), checked again whenever the roles change.
+function UnseenNotice({ type, roles }) {
+  const { changesetId } = useContext(RolesContext)
+  const [fetched, setFetched] = useState(null)
+  useEffect(() => {
+    let current = true
+    fetchUnseen(changesetId, type.id)
+      .then((unseen) => current && setFetched({ type, roles, unseen }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [type, roles, changesetId])
+  const unseen = fetched?.type === type && fetched.roles === roles ? fetched.unseen : []
+  const nobody = unseen.filter((u) => !u.unheld)
+  const unheld = unseen.filter((u) => u.unheld)
+  if (unseen.length === 0) return null
+  return (
+    <ul className="roles-warnings roles-unseen">
+      {nobody.length > 0 && <li>No one sees {unseenWords(nobody)}: no viewer or editor role includes it.</li>}
+      {unheld.length > 0 && <li>No one sees {unseenWords(unheld)} yet: only roles no one is assigned include it.</li>}
+    </ul>
+  )
+}
+
+// "items in 'Education Product', the property owner, the link list 'cover'".
+function unseenWords(unseen) {
+  return unseen
+    .map((u) => {
+      if (u.kind === 'CATEGORY') return `items in '${u.name}'`
+      if (u.kind === 'PROPERTY') return `the property ${u.name}`
+      if (u.kind === 'LINK_LIST') return `the link list '${u.name}'`
+      return `the '${u.linkList}' link property ${u.name}`
+    })
+    .join(', ')
+}
+
+// "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)".
+function who({ principalType, principalName, affected, holders }) {
+  if (principalType === 'USER') return principalName
+  if (affected.length === holders) return holders === 1 ? `${affected[0]} (in ${principalName})` : `All ${holders} members of ${principalName}`
+  return `${affected.length} of ${holders} members of ${principalName} (${affected.join(', ')})`
+}
+
 // Deleting a role: asks first, saying who loses it, then deletes it straight away; shows why if the server refuses.
 function DeleteRoleDialog({ role, onCancel }) {
   const { principals, removeRole } = useContext(RolesContext)
@@ -905,7 +1039,7 @@ function DeleteRoleDialog({ role, onCancel }) {
 
 // `focusRoleId`, when given, is the role to open on.
 function KindPanel({ type, kind, roles, focusRoleId }) {
-  const { principals } = useContext(RolesContext)
+  const { principals, changesetId, askForChangeset } = useContext(RolesContext)
   const kindRoles = roles.filter((r) => r.itemType === type.id && r.kind === kind.key)
   const [selectedId, setSelectedId] = useState(focusRoleId ?? kindRoles[0]?.id ?? null)
   // A new role being set up, until it's saved or cancelled; then the error, if its save didn't all land.
@@ -936,7 +1070,7 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
     <roles-kind>
       <roles-list>
         <p className="roles-muted roles-blurb">{kind.blurb}</p>
-        <Button variant="ghost-secondary" icon="plus" disabled={creating} onClick={() => setCreating(true)}>
+        <Button variant="ghost-secondary" icon="plus" disabled={creating} onClick={() => (changesetId ? setCreating(true) : askForChangeset())}>
           New {kind.label.toLowerCase().replace(/s$/, '')} role
         </Button>
         {kindRoles.length === 0 && <p className="roles-muted">No {kind.label.toLowerCase()} yet.</p>}
@@ -953,7 +1087,10 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
                   setSelectedId(r.id)
                 }}
               >
-                <span className="roles-list-name">{r.name}</span>
+                <span className="roles-list-name">
+                  {r.name}
+                  {r.reconcile.length > 0 ? <ModifiedDot kind="reconcile" /> : r.changed && <ModifiedDot />}
+                </span>
                 <span className="roles-list-assignees">
                   {groupsFirst(principals, r.assignees)
                     .map((id) => principalName(principals, id))
@@ -971,12 +1108,14 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
 
 // `focus`, when given ({ itemTypeId, kind, roleId }), is a role to open on -- e.g. from a user's Roles tab.
 function RolesView({ focus }) {
-  const { status, itemTypes, principals, roles, users, groups, saveRole, removeRole } = useRolesViewModel()
+  const { status, itemTypes, principals, roles, users, groups, saveRole, removeRole, settleRole, changesetId } = useRolesViewModel()
   const [chosenTypeId, setChosenTypeId] = useState(focus?.itemTypeId ?? null)
   const [kindKey, setKindKey] = useState(focus?.kind ?? 'CREATOR')
+  // Asking which changeset to work in, before a change made while live.
+  const [choosing, setChoosing] = useState(false)
   const context = useMemo(
-    () => ({ principals, users, groups, saveRole, removeRole }),
-    [principals, users, groups, saveRole, removeRole],
+    () => ({ principals, users, groups, saveRole, removeRole, settleRole, changesetId, askForChangeset: () => setChoosing(true) }),
+    [principals, users, groups, saveRole, removeRole, settleRole, changesetId],
   )
 
   if (status === 'error') return <p className="access-view-error">Failed to load roles.</p>
@@ -989,6 +1128,7 @@ function RolesView({ focus }) {
 
   return (
     <RolesContext.Provider value={context}>
+      {choosing && <ChooseChangesetDialog what="Roles" onClose={() => setChoosing(false)} />}
       <access-view-split>
         <access-view-nav data-fit="">
           <AccessList
@@ -998,6 +1138,7 @@ function RolesView({ focus }) {
           />
         </access-view-nav>
         <access-view-content>
+          <UnseenNotice type={type} roles={roles} />
           <TabView
             key={typeId}
             sections={KINDS.map((k) => ({

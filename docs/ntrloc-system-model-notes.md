@@ -144,7 +144,7 @@ An admin looking at a state machine expects to see its processes; the synthetic 
 wherever the binding is stored. Reads may compose anything, so a synthetic model creates no dependency
 between partitions — only writes and consistency rules do.
 
-The code already has this shape: `SchemaStore` rows → `AdminSchemaView`; `RegisterRows` → projections.
+The code already has this shape: `SchemaStore` records → `AdminSchemaView`; `CollectionProjectionResult` → projections.
 It's also the shape proposed for the schema cache (rationalization §10 q11): the store keeps a raw
 snapshot; the service builds synthetic views from it.
 

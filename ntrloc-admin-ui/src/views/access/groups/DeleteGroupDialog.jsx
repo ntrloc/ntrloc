@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import Button from '../../../controls/button/Button'
 import Dialog from '../../../controls/dialog/Dialog'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { deleteGroup } from '../AccessDelegate'
 import './DeleteGroupDialog.css'
 
 // Asks before deleting a group, saying what goes with it: the roles it is assigned, and every subgroup below it with
 // theirs. Only a dialog that has listed subgroups asks the server to delete them (force); if some
-// appeared since, the server refuses and the dialog says so. In a draft, the draft deletes them; they
+// appeared since, the server refuses and the dialog says so. In a changeset, the draft deletes them; they
 // can be restored there until it's applied.
 function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
-  const { draft, reloadChanges, draftEdited } = useDraftMode()
+  const { changeset, changesetEdited } = useWorkspace()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(null)
 
@@ -18,10 +18,9 @@ function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
     setDeleting(true)
     setError(null)
     try {
-      await deleteGroup(draft?.id ?? null, group.id, subgroups.length > 0)
-      // In a draft the group stays listed, struck through, so everything showing it reads again.
-      if (draft) draftEdited()
-      else reloadChanges()
+      await deleteGroup(changeset.id, group, subgroups.length > 0)
+      // The group stays listed, struck through, so everything showing it reads again.
+      changesetEdited()
       onDeleted()
     } catch (e) {
       setError(e.message)
@@ -59,7 +58,7 @@ function DeleteGroupDialog({ group, subgroups, onCancel, onDeleted }) {
         </>
       )}
       <p className="delete-group-consequence">
-        {draft ? 'In this draft only: live is unchanged until the draft is applied, and you can restore it here.' : "This can't be undone."}
+        {changeset ? 'In this changeset only: live is unchanged until the changeset is applied, and you can restore it here.' : "This can't be undone."}
       </p>
       {error && (
         <p className="delete-group-error" role="alert">

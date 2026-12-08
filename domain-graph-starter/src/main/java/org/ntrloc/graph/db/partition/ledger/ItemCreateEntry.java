@@ -13,8 +13,21 @@ import java.util.UUID;
 // is just the starting point of the same three facets ItemUpdateEntry carries as deltas --
 // properties, state, and categories were never really three different kinds of "item change," just
 // three facets of one.
+//
+// conformance: the structural revision the item is created at (docs/ntrloc-schema-evolution-plan.md decision 13),
+// stamped by the coordinator as it prepares the entry; null until then.
 public record ItemCreateEntry(UUID itemId, UUID itemTypeId, Map<UUID, Object> properties,
-                               Map<UUID, UUID> initialStates, Set<CategoryAttribution> initialCategories) implements LedgerEntry {
+                               Map<UUID, UUID> initialStates, Set<CategoryAttribution> initialCategories,
+                               @org.springframework.lang.Nullable Conformance conformance) implements LedgerEntry {
+
+    public ItemCreateEntry(UUID itemId, UUID itemTypeId, Map<UUID, Object> properties, Map<UUID, UUID> initialStates,
+                           Set<CategoryAttribution> initialCategories) {
+        this(itemId, itemTypeId, properties, initialStates, initialCategories, null);
+    }
+
+    public ItemCreateEntry withConformance(Conformance newConformance) {
+        return new ItemCreateEntry(itemId, itemTypeId, properties, initialStates, initialCategories, newConformance);
+    }
 
     // Null-normalizing compact constructor -- every real construction site already passes Map.of()/
     // Set.of() for an empty facet, never null, but a ledger entry stored before initialCategories

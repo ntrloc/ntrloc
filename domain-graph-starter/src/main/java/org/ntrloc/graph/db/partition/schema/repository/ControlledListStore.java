@@ -113,7 +113,7 @@ public class ControlledListStore {
     }
 
     public List<ControlledList> getAllLists() {
-        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list ORDER BY name")
+        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE removal_id IS NULL ORDER BY name")
                 .query((rs, _) -> new ControlledList(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -122,7 +122,7 @@ public class ControlledListStore {
     }
 
     public Optional<ControlledList> getListById(UUID listId) {
-        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE id = :id")
+        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE id = :id AND removal_id IS NULL")
                 .param("id", listId)
                 .query((rs, _) -> new ControlledList(
                         rs.getObject("id", UUID.class),
@@ -134,7 +134,7 @@ public class ControlledListStore {
     // The list's row, locked until the transaction ends, so what's checked against it can't change
     // before the batch commits.
     public Optional<ControlledList> lockList(UUID listId) {
-        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE id = :id FOR UPDATE")
+        return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", listId)
                 .query((rs, _) -> new ControlledList(
                         rs.getObject("id", UUID.class),
@@ -148,7 +148,7 @@ public class ControlledListStore {
                 SELECT cl.id, cl.name, cl.value_type
                 FROM schema_controlled_list cl
                 JOIN schema_property sp ON sp.controlled_list_id = cl.id
-                WHERE sp.id = :propertyId
+                WHERE sp.id = :propertyId AND cl.removal_id IS NULL
                 """)
                 .param("propertyId", propertyId)
                 .query((rs, _) -> new ControlledList(
@@ -163,13 +163,13 @@ public class ControlledListStore {
                 .param("name", name).param("id", listId).update();
     }
 
-    // Delete the catalog row first: the schema_property.controlled_list_id FK is ON DELETE SET NULL,
-    // so this detaches every property using the list. Dropping the value table second means a
-    // failure in between leaves a harmless orphan table, never a property pointing at a list whose
-    // values are gone.
-    public void deleteList(UUID listId) {
-        jdbcClient.sql("DELETE FROM schema_controlled_list WHERE id = :id").param("id", listId).update();
-        jdbcClient.sql("DROP TABLE IF EXISTS " + tableNameFor(listId)).update();
+    // Marks the list removed (docs/ntrloc-schema-evolution-plan.md decision 48), keeping its values, and detaches every
+    // property still using it. A removed property keeps its reference.
+    public void removeList(UUID listId, UUID removal) {
+        jdbcClient.sql("UPDATE schema_controlled_list SET removal_id = :removal WHERE id = :id AND removal_id IS NULL")
+                .param("id", listId).param("removal", removal).update();
+        jdbcClient.sql("UPDATE schema_property SET controlled_list_id = NULL WHERE controlled_list_id = :id AND removal_id IS NULL")
+                .param("id", listId).update();
     }
 
     public void setPropertyControlledList(UUID propertyId, UUID listId) {
@@ -184,7 +184,7 @@ public class ControlledListStore {
                 .param("id", propertyId).update();
     }
 
-    private static String tableNameFor(UUID listId) {
+    static String tableNameFor(UUID listId) {
         return "schema_controlled_list_" + listId.toString().replace("-", "_");
     }
 }

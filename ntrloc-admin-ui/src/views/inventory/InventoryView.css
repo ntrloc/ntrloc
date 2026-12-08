@@ -395,3 +395,13 @@ inventory-canvas[data-linking] .inventory-node-menu {
 .inventory-link-end-name {
   color: var(--primary);
 }
+
+.inventory-read-only {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-style: italic;
+}

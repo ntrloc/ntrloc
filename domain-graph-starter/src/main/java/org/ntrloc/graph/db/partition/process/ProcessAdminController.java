@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.process;
 
+import org.flowable.common.engine.api.FlowableException;
+import org.springframework.web.server.ResponseStatusException;
 import org.flowable.bpmn.model.BpmnModel;
 import org.flowable.bpmn.model.DataSpec;
 import org.flowable.bpmn.model.IOSpecification;
@@ -38,9 +40,9 @@ import java.util.Map;
 @RequestMapping("/api/admin/process")
 public class ProcessAdminController {
 
-    public record ProcessDefinitionView(String id, String key, String name, int version, String deploymentId) {}
+    private static final String NO_SUCH_PROCESS = "No such process.";
 
-    public record DeployErrorResponse(String message) {}
+    public record ProcessDefinitionView(String id, String key, String name, int version, String deploymentId) {}
 
     public record ProcessInstanceView(String id, boolean ended) {}
 
@@ -117,9 +119,7 @@ public class ProcessAdminController {
             int attempts = 0;
             while (repositoryService.createProcessDefinitionQuery().processDefinitionKey(key).count() > 0) {
                 if (++attempts > 20) {
-                    return ResponseEntity.internalServerError()
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(new DeployErrorResponse("Could not allocate a unique process id."));
+                    throw new IllegalStateException("Could not allocate a unique process id.");
                 }
                 String nextKey = ShortIdGenerator.generate("p");
                 body = body.replace(key, nextKey);
@@ -134,10 +134,8 @@ public class ProcessAdminController {
                     .processDefinitionKey(key)
                     .singleResult();
             return ResponseEntity.ok(toView(definition));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to deploy process: " + e.getMessage()));
+        } catch (FlowableException | org.flowable.bpmn.exceptions.XMLException e) {
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be deployed. Check that it's valid BPMN.");
         }
     }
 
@@ -164,10 +162,8 @@ public class ProcessAdminController {
                     .processDefinitionKey(key)
                     .singleResult();
             return ResponseEntity.ok(toView(definition));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to deploy process: " + e.getMessage()));
+        } catch (FlowableException | org.flowable.bpmn.exceptions.XMLException e) {
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be deployed. Check that it's valid BPMN.");
         }
     }
 
@@ -181,11 +177,8 @@ public class ProcessAdminController {
     ResponseEntity<?> deleteDefinition(@PathVariable String key) {
         List<String> references = referenceScanner.processReferences(key);
         if (!references.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse(
-                            "Cannot delete process \"" + key + "\" -- still referenced by "
-                                    + String.join("; ", references) + "."));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot delete process \"" + key + "\" -- still referenced by "
+                                    + String.join("; ", references) + ".");
         }
         List<String> deploymentIds = repositoryService.createProcessDefinitionQuery()
                 .processDefinitionKey(key)
@@ -194,7 +187,7 @@ public class ProcessAdminController {
                 .distinct()
                 .toList();
         if (deploymentIds.isEmpty()) {
-            return ResponseEntity.notFound().build();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such process");
         }
         for (String deploymentId : deploymentIds) {
             repositoryService.deleteDeployment(deploymentId, true);
@@ -218,18 +211,12 @@ public class ProcessAdminController {
         List<String> missing;
         try {
             missing = missingRequiredVariables(id, variables);
-        } catch (RuntimeException e) {
-            // Same "clean 400, not a bare 500" contract as the try/catch below -- an unknown or
-            // otherwise bad definition id fails right here (repositoryService.getBpmnModel()),
-            // before ever reaching that block.
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to run process: " + e.getMessage()));
+        } catch (FlowableException e) {
+            // An unknown definition id fails here (repositoryService.getBpmnModel()), before the run below.
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be run.");
         }
         if (!missing.isEmpty()) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Missing required variable(s): " + String.join(", ", missing)));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing required variable(s): " + String.join(", ", missing));
         }
         // Set after copying the caller-supplied map, not merged into it -- this always overwrites
         // whatever the caller sent under this key with the real authenticated principal, so
@@ -243,10 +230,8 @@ public class ProcessAdminController {
         try {
             ProcessInstance instance = runtimeService.startProcessInstanceById(id, variables);
             return ResponseEntity.ok(new ProcessInstanceView(instance.getId(), instance.isEnded()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to run process: " + e.getMessage()));
+        } catch (FlowableException e) {
+            throw FlowableRefusals.refusal(e, NO_SUCH_PROCESS, "The process couldn't be run.");
         }
     }
 

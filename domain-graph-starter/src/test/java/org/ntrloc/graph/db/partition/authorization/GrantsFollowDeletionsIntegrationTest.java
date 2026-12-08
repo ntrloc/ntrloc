@@ -6,13 +6,6 @@ import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.db.partition.authorization.repository.Permission;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,13 +14,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user, a group or a
-// grant target goes, so do its role assignments and the grants compiled for it -- in the tables and in the
-// grant view permission checks read.
+// Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user or a group goes, so
+// do its role assignments and the grants compiled for it -- in the tables and in the grant view permission
+// checks read. (What a role names can't go while it does: RolesHoldOffSchemaChangesIntegrationTest.)
 class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -49,9 +43,6 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GrantStoreReader grants;
-
-    @Autowired
-    private SchemaService schemaService;
 
     @Autowired
     private CoordinatorTestDomainInitializer products;
@@ -83,9 +74,22 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(products.productTypeId()).categories(newCategory()).grantTo(principalType, principalId);
     }
 
-    private WebTestClient.ResponseSpec deleteGroup(UUID groupId, boolean force) {
-        return webTestClient.delete().uri("/api/admin/user-groups/" + groupId + (force ? "?force=true" : ""))
-                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange();
+    // Groups are deleted in live by applying a changeset that deletes them (docs/ntrloc-changesets-plan.md Phase 4): the
+    // changeset's delete answers with its status; a refused one leaves nothing to apply, and the changeset is discarded.
+    @SuppressWarnings("unchecked")
+    private int deleteGroup(UUID groupId, boolean force) {
+        String changeset = "/api/changesets/" + webTestClient.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("name", "Deleting")).exchange().expectStatus().isCreated().expectBody(Map.class).returnResult().getResponseBody().get("id");
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changeset + "/admin/user-groups")
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange().expectStatus().isOk().expectBodyList(Map.class)
+                .returnResult().getResponseBody();
+        String version = (String) groups.stream().filter(g -> g.get("id").equals(groupId.toString())).findFirst().orElseThrow().get("version");
+        int status = webTestClient.method(org.springframework.http.HttpMethod.DELETE).uri(changeset + "/admin/user-groups/" + groupId + "?force=" + force)
+                .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).bodyValue(Map.of("version", version)).exchange()
+                .returnResult(Void.class).getStatus().value();
+        webTestClient.post().uri(changeset + (status == 200 ? "/apply" : "/discard")).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .exchange().expectStatus().isOk();
+        return status;
     }
 
     @Test
@@ -94,7 +98,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         createsProducts("USER_GROUP", group);
         readsItems("USER_GROUP", group);
 
-        deleteGroup(group, false).expectStatus().isNoContent();
+        assertThat(deleteGroup(group, false)).isEqualTo(200);
 
         assertThat(grantRows(group)).isZero();
         assertThat(grants.getPermissions("USER_GROUP", group)).isEmpty();
@@ -106,7 +110,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         UUID child = userGroupStore.createUserGroup("child-" + UUID.randomUUID(), parent).id();
         createsProducts("USER_GROUP", child);
 
-        deleteGroup(parent, false).expectStatus().isEqualTo(409);
+        assertThat(deleteGroup(parent, false)).isEqualTo(409);
 
         assertThat(userGroupStore.findUserGroupById(parent)).isPresent();
         assertThat(grants.getPermissions("USER_GROUP", child)).contains(createProducts());
@@ -120,7 +124,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         createsProducts("USER_GROUP", parent);
         readsItems("USER_GROUP", grandchild);
 
-        deleteGroup(parent, true).expectStatus().isNoContent();
+        assertThat(deleteGroup(parent, true)).isEqualTo(200);
 
         assertThat(userGroupStore.findUserGroupById(child)).isEmpty();
         assertThat(userGroupStore.findUserGroupById(grandchild)).isEmpty();
@@ -138,26 +142,5 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(grantRows(user)).isZero();
         assertThat(grants.getPermissions("USER", user)).isEmpty();
-    }
-
-    @Test
-    void deletingAPropertyThatHasGrants_takesThemOutOfTheGrantView() {
-        String name = "deletable" + UUID.randomUUID().toString().substring(0, 8);
-        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, products.productTypeId(), name,
-                "deleted by this test", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID property = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(products.productTypeId()))
-                .flatMap(item -> item.properties().stream())
-                .filter(p -> p.name().equals(name))
-                .findFirst().orElseThrow().id();
-        UUID group = userGroupStore.createUserGroup("property-grants-" + UUID.randomUUID()).id();
-        UUID category = newCategory();
-        roles.viewer(products.productTypeId()).categories(category).properties(property).grantToGroup(group);
-        Permission readProperty = Permission.forCategory(category, Permission.AREA_PROPERTY, property, "read");
-        assertThat(grants.getPermissions("USER_GROUP", group)).contains(readProperty);
-
-        schemaService.applyMutations(List.of(new DeletePropertyDefinitionMutation(property)));
-
-        assertThat(grants.getPermissions("USER_GROUP", group)).doesNotContain(readProperty);
     }
 }

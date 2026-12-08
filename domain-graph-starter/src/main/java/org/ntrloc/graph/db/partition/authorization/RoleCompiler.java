@@ -1,6 +1,8 @@
 package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant.LinkListAccess;
 import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant.ReadWrite;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
@@ -27,6 +29,45 @@ import java.util.UUID;
  */
 @Component
 public class RoleCompiler {
+
+    /**
+     * The grants a set of roles and assignments make, in memory, as GrantStore keeps live's: a changeset's roles, read
+     * without writing anything (docs/ntrloc-changesets-plan.md step 5.3). Holding any role on a type makes it
+     * visible; a creator role allows create.
+     */
+    public GrantsView grantsView(List<Role> roles, List<Role.Assignment> assignments, AdminSchemaView schema) {
+        Map<UUID, List<Role.Assignment>> holders = new HashMap<>();
+        assignments.forEach(a -> holders.computeIfAbsent(a.roleId(), k -> new ArrayList<>()).add(a));
+        List<GrantStoreReader.ItemTypeGrantRecord> itemTypes = new ArrayList<>();
+        List<GrantStoreReader.CategoryGrantRecord> categories = new ArrayList<>();
+        List<GrantStoreReader.PropertyGrantRecord> properties = new ArrayList<>();
+        List<GrantStoreReader.PropertyGrantRecord> linkProperties = new ArrayList<>();
+        List<GrantStoreReader.LinkPerspectiveGrantRecord> linkLists = new ArrayList<>();
+        List<GrantStoreReader.CategoryScopedGrantRecord> transitions = new ArrayList<>();
+        List<GrantStoreReader.CategoryScopedGrantRecord> starts = new ArrayList<>();
+        for (Role role : roles) {
+            List<Role.Assignment> held = holders.getOrDefault(role.id(), List.of());
+            for (Role.Assignment a : held) {
+                itemTypes.add(new GrantStoreReader.ItemTypeGrantRecord(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_READ, role.itemTypeId()));
+                if (role.kind() == Kind.CREATOR) {
+                    itemTypes.add(new GrantStoreReader.ItemTypeGrantRecord(a.principalType(), a.principalId(), GrantStoreReader.ITEM_TYPE_CREATE, role.itemTypeId()));
+                }
+            }
+            for (CompiledGrant g : compile(role, held, schema)) {
+                String type = g.principalType();
+                UUID id = g.principalId();
+                UUID category = g.categoryId();
+                categories.add(new GrantStoreReader.CategoryGrantRecord(type, id, category, g.itemRead(), g.itemDelete()));
+                g.properties().forEach((p, rw) -> properties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
+                g.linkProperties().forEach((p, rw) -> linkProperties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
+                g.linkLists().forEach((p, l) -> linkLists.add(new GrantStoreReader.LinkPerspectiveGrantRecord(type, id, category, p, l.create(), l.read(), l.delete())));
+                g.transitionIds().forEach(t -> transitions.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, t)));
+                g.stateMachineStartIds().forEach(m -> starts.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, m)));
+            }
+        }
+        return new GrantsView(new GrantsView.Rows(itemTypes.stream().distinct().toList(), categories, properties, linkProperties, linkLists,
+                transitions, starts));
+    }
 
     public List<CompiledGrant> compile(Role role, List<Role.Assignment> holders, AdminSchemaView schema) {
         if (role.kind() == Kind.CREATOR || holders.isEmpty() || role.categoryIds().isEmpty()) return List.of();

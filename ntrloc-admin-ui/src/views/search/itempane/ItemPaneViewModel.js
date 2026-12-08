@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
-import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
+import { uploadBinary } from '../searchpane/SearchDelegate'
 
 // One ItemPaneModel per pane, created once and reused across re-renders -- same convention as
 // useSearchPaneViewModel. itemTypeName/itemId are fixed for the pane's lifetime (an ItemPane always
@@ -14,9 +14,8 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   const [model] = useState(() => new ItemPaneModel())
   const status = useSyncExternalStore(model.subscribe, model.getStatus)
   const item = useSyncExternalStore(model.subscribe, model.getItem)
-  const { getEditablePropertyGroups } = useUserSchemaModel()
-  const { draft } = useDraftMode()
-  const draftId = draft?.id ?? null
+  const { sandbox } = useWorkspace()
+  const draftId = sandbox?.id ?? null
 
   useEffect(() => {
     void model.load(itemTypeName, itemId, draftId)
@@ -26,14 +25,52 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
     status,
     item,
     groupedProperties: item ? groupProperties(item.properties) : [],
-    // Schema-driven (every property the type defines, not just ones this item happens to have a
-    // value for) merged with the item's own current values -- what editing needs that read-only
-    // display doesn't, see ItemTypeModel.getEditablePropertyGroups' own comment.
-    editableGroups: item ? mergeEditableGroups(getEditablePropertyGroups(itemTypeName), item.properties) : [],
     reload: () => model.load(itemTypeName, itemId, draftId),
     // Items aren't drafted yet, so a draft only reads them.
     writable: draftId === null,
   }
+}
+
+// A group of an item's (STRUCTURE) or a link's (LINK_TYPE) own revisions: one with gaps and what it defines.
+const ownAxis = (g) => g.axis === 'STRUCTURE' || g.axis === 'LINK_TYPE'
+
+// The revisions an edit may aim at (docs/ntrloc-schema-evolution-plan.md step 5.7, decision 38): the item's (or
+// link's) own, as it is, then each newer one -- reaching any of them is progress.
+export function editTargets(edit) {
+  if (!edit) return []
+  const newer = edit.toMeet.filter(ownAxis).map((g) => g.revision)
+  return newer.length === 0 ? [] : [edit.revision, ...newer]
+}
+
+// The form for an edit aimed at `target` (null: its own revision), as { path, leaves } groups merged with the values of
+// `item` -- an item, or a link (both carry edit and properties): each property as that revision defines it -- its own
+// definition, changed by what each newer revision up to the target defines differently -- leaving out properties only
+// revisions beyond the target have.
+export function editableGroupsFor(item, target) {
+  const edit = item?.edit
+  if (!edit) return []
+  const at = target ?? edit.revision
+  const changed = new Map()
+  edit.toMeet
+    .filter((g) => ownAxis(g) && g.revision <= at)
+    .sort((a, b) => a.revision - b.revision)
+    .forEach((g) => (g.defines ?? []).forEach((p) => changed.set(p.name, p)))
+  return mergeEditableGroups(editGroups(edit.properties, edit.groups, null, at, changed), item.properties)
+}
+
+// Leaves before subgroups at each level, each band alphabetical.
+function editGroups(properties, groups, path, at, changed) {
+  const leaves = [...properties]
+    .filter((p) => p.revision <= at)
+    .map((p) => changed.get(path ? `${path}.${p.name}` : p.name) ?? p)
+    .map((p) => ({ ...p, name: p.name.split('.').pop() }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ name: p.name, type: p.type, cardinality: p.cardinality, usage: p.usage, values: p.values ?? undefined, editable: p.editable }))
+  const result = leaves.length > 0 ? [{ path, leaves }] : []
+  for (const group of [...groups].sort((a, b) => a.name.localeCompare(b.name))) {
+    result.push(...editGroups(group.properties, group.groups, path ? `${path}.${group.name}` : group.name, at, changed))
+  }
+  return result
 }
 
 // Flattens a (possibly nested) properties object into an ordered list of { path, leaves } groups:
@@ -137,12 +174,17 @@ function draftValue(leaf) {
   // Every picker/input downstream (CheckboxOptionList's selectedValues, OptionList's value,
   // a plain text input) works against raw values, never a {value,label} wrapper -- see
   // ControlledListValue.js's own comment on why a labeled controlled list projects wrapped.
+  // A value held in another revision's shape (an edit towards a newer revision, docs/ntrloc-schema-evolution-plan.md
+  // step 5.7) starts in the field's shape: a list joined for a single value, a single value as a one-element list.
   const value = controlledListRawValue(leaf.value)
   if (leaf.cardinality !== 'SINGLE') {
-    if (hasList(leaf)) return Array.isArray(value) ? [...value] : []
-    return Array.isArray(value) ? value.join(', ') : ''
+    const values = Array.isArray(value) ? value : [value].filter((v) => v != null)
+    return hasList(leaf) ? [...values] : values.join(', ')
   }
+  if (Array.isArray(value)) return value.join(', ')
   if (leaf.type === 'BOOLEAN') return Boolean(value)
+  // A BINARY's draft is a newly chosen File; null leaves it as it is.
+  if (leaf.type === 'BINARY') return null
   return value ?? ''
 }
 
@@ -155,18 +197,26 @@ function draftValue(leaf) {
 export function buildPropertyDiff(editableGroups, draft) {
   const diff = {}
   for (const group of editableGroups) {
-    for (const leaf of group.leaves) {
-      if (!leaf.editable) continue
-      const key = leafKey(group.path, leaf.name)
-      const nextValue = toWireValue(leaf, draft[key])
-      // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
-      // comparing, or every labeled controlled-list field would always look "changed" against
-      // nextValue's bare wire shape even when the draft was never touched.
-      if (!valuesDiffer(controlledListRawValue(leaf.value), nextValue)) continue
-      setNestedValue(diff, group.path, leaf.name, nextValue)
+    for (const leaf of group.leaves.filter((l) => l.editable)) {
+      const value = changedValue(leaf, draft[leafKey(group.path, leaf.name)])
+      if (value !== NO_CHANGE) setNestedValue(diff, group.path, leaf.name, value)
     }
   }
   return diff
+}
+
+// null is a value (it clears the property), so "nothing to send" is its own marker.
+const NO_CHANGE = Symbol('no change')
+
+// What the leaf's draft value sends, or NO_CHANGE.
+function changedValue(leaf, draftValue) {
+  // A chosen file goes in as the File itself: uploaded on save, for the id it gets (see uploadFiles).
+  if (leaf.type === 'BINARY') return draftValue instanceof File ? draftValue : NO_CHANGE
+  const nextValue = toWireValue(leaf, draftValue)
+  // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
+  // comparing, or every labeled controlled-list field would always look "changed" against
+  // nextValue's bare wire shape even when the draft was never touched.
+  return valuesDiffer(controlledListRawValue(leaf.value), nextValue) ? nextValue : NO_CHANGE
 }
 
 function toWireValue(leaf, rawDraft) {
@@ -228,4 +278,21 @@ function setNestedValue(target, path, name, value) {
     node = node[segment]
   }
   node[name] = value
+}
+
+// The diff with each chosen File replaced by the id it's stored under (uploaded now, side by side).
+export async function uploadFiles(diff) {
+  const entries = await Promise.all(Object.entries(diff).map(async ([key, value]) => [key, await uploaded(value)]))
+  return Object.fromEntries(entries)
+}
+
+async function uploaded(value) {
+  if (value instanceof File) return uploadBinary(value)
+  if (value && typeof value === 'object' && !Array.isArray(value)) return uploadFiles(value)
+  return value
+}
+
+// A JSON.stringify replacer leaving chosen Files out: they have no id until they're uploaded.
+export function withoutFiles(_, value) {
+  return value instanceof File ? undefined : value
 }

@@ -4,8 +4,8 @@ import org.springframework.context.event.EventListener;
 import org.ntrloc.graph.events.DatabaseReplacedEvent;
 import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore;
 import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.KeyRole;
-import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.SamlKeyRow;
-import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.SamlProviderRow;
+import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.SamlKeyRecord;
+import org.ntrloc.graph.db.partition.security.repository.SamlProviderStore.SamlProviderRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -98,7 +98,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     }
 
     public List<SamlProvider> enabledProviders() {
-        return store.findAll().stream().filter(SamlProviderRow::enabled).map(SamlProviderService::providerOf).toList();
+        return store.findAll().stream().filter(SamlProviderRecord::enabled).map(SamlProviderService::providerOf).toList();
     }
 
     // Whether signing out of ntrloc can also sign this provider's user out of the IdP: the IdP's
@@ -111,7 +111,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     // How a sign-in through this provider finds the person's email and name; empty if it's
     // disabled or gone.
     public Optional<SamlProvider> enabledProvider(String registrationId) {
-        return store.find(registrationId).filter(SamlProviderRow::enabled).map(SamlProviderService::providerOf);
+        return store.find(registrationId).filter(SamlProviderRecord::enabled).map(SamlProviderService::providerOf);
     }
 
     @Transactional
@@ -225,7 +225,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     // disabled, deleted, or unreachable provider has no registration, so no one signs in through it.
     @Override
     public RelyingPartyRegistration findByRegistrationId(String registrationId) {
-        SamlProviderRow row = store.find(registrationId).filter(SamlProviderRow::enabled).orElse(null);
+        SamlProviderRecord row = store.find(registrationId).filter(SamlProviderRecord::enabled).orElse(null);
         if (row == null) {
             registrations.remove(registrationId);
             return null;
@@ -241,10 +241,10 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
             // any certificate it was given. Encryption is the IdP's choice.
             List<Saml2X509Credential> signing = new ArrayList<>();
             List<Saml2X509Credential> decryption = new ArrayList<>();
-            List<SamlKeyRow> keys = store.findKeys(registrationId).stream()
-                    .sorted(Comparator.comparing(SamlKeyRow::role))
+            List<SamlKeyRecord> keys = store.findKeys(registrationId).stream()
+                    .sorted(Comparator.comparing(SamlKeyRecord::role))
                     .toList();
-            for (SamlKeyRow key : keys) {
+            for (SamlKeyRecord key : keys) {
                 PrivateKey privateKey = SamlCertificates.privateKey(cipher.decrypt(key.privateKeyEncrypted()));
                 X509Certificate certificate = SamlCertificates.certificate(key.certificate());
                 if (key.role() != KeyRole.RETIRING) {
@@ -278,11 +278,11 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         }
     }
 
-    private SamlProviderRow requireProvider(String registrationId) {
+    private SamlProviderRecord requireProvider(String registrationId) {
         return store.find(registrationId).orElseThrow(() -> new NoSuchProviderException(registrationId));
     }
 
-    private Optional<SamlKeyRow> keyRow(String registrationId, KeyRole role) {
+    private Optional<SamlKeyRecord> keyRow(String registrationId, KeyRole role) {
         return store.findKeys(registrationId).stream().filter(key -> key.role() == role).findFirst();
     }
 
@@ -306,17 +306,17 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         return value == null ? "" : value.trim();
     }
 
-    private static SamlProviderRow rowOf(SamlProvider provider) {
-        return new SamlProviderRow(provider.registrationId(), provider.displayName(), provider.metadataUri(),
+    private static SamlProviderRecord rowOf(SamlProvider provider) {
+        return new SamlProviderRecord(provider.registrationId(), provider.displayName(), provider.metadataUri(),
                 provider.emailAttribute(), provider.displayNameAttribute(), provider.enabled(), 0, null);
     }
 
-    private static SamlProvider providerOf(SamlProviderRow row) {
+    private static SamlProvider providerOf(SamlProviderRecord row) {
         return new SamlProvider(row.registrationId(), row.displayName(), row.metadataUri(), row.emailAttribute(),
                 row.displayNameAttribute(), row.enabled());
     }
 
-    private StoredSamlProvider stored(SamlProviderRow row) {
+    private StoredSamlProvider stored(SamlProviderRecord row) {
         List<StoredKey> keys = store.findKeys(row.registrationId()).stream()
                 .map(key -> {
                     X509Certificate certificate = SamlCertificates.certificate(key.certificate());

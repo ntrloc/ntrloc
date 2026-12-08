@@ -75,6 +75,15 @@ item-pane-actions {
   color: var(--danger, #e05252);
 }
 
+.item-pane-save-warnings {
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--secondary-border);
+  border-radius: 6px;
+  background: var(--secondary-bg);
+  color: var(--text-h);
+}
+
 .item-pane-empty {
   color: var(--text);
   font-style: italic;
@@ -139,4 +148,46 @@ item-pane-actions {
   align-items: center;
   gap: 12px;
   margin-top: 12px;
+}
+
+.item-pane-read-only {
+  color: var(--text);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.item-pane-delete-blocked {
+  flex: none;
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.item-pane-conformance {
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--secondary-border);
+  border-radius: 6px;
+  background: var(--secondary-bg);
+  color: var(--text-h);
+}
+
+.item-pane-link-conformance {
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.item-pane-link-conformance ul,
+.item-pane-conformance ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* Above the edit form of an item behind its type's latest: which revision the edit aims at. */
+.item-pane-edit-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text);
 }

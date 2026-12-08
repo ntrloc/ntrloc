@@ -1,0 +1,11 @@
+/* A slim strip under the header, like the changeset's, saying how the sandbox's categories stand. */
+sandbox-category-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--text-h);
+  font-size: 13px;
+}

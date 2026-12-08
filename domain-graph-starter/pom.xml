@@ -121,6 +121,13 @@
             <artifactId>bcpkix-jdk18on</artifactId>
             <version>1.84</version>
         </dependency>
+        <!-- Not used directly: gRPC brings Guava's -android build, which OpenSAML can't run on (its predicates
+             aren't java.util.function ones). Declared here, at the root pom's managed -jre version, for the same
+             reason as HttpClient below. -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+        </dependency>
         <!-- OpenSAML brings HttpClient 5.3, but Spring Boot 4.1's HTTP client support needs 5.4+
              (TlsSocketStrategy) once HttpClient is on the classpath. Declared here, at the root pom's
              managed versions, so projects outside this build that use the starter get them too:
@@ -276,12 +283,6 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
             <version>3.2.3</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.google.guava</groupId>
-            <artifactId>guava</artifactId>
-            <version>33.5.0-jre</version>
         </dependency>
 
         <!-- Clustering (org.ntrloc.graph.cluster): lifted from domain-graph-starter, which is no

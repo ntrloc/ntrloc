@@ -69,3 +69,74 @@ operations-card-actions {
     --btn-padding: 7px 16px;
   }
 }
+
+/* Background work card */
+.background-work-empty {
+  margin: 16px 0 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+background-work-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+background-work-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+background-work-title {
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+background-work-bar {
+  display: block;
+  height: 6px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+    transition: width 0.3s ease;
+  }
+}
+
+background-work-detail {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.background-work-warning {
+  color: var(--secondary);
+}
+
+.background-work-error {
+  color: var(--danger);
+}
+
+background-work-failures {
+  display: block;
+  margin-top: 20px;
+
+  h4 {
+    margin: 0 0 4px;
+    color: var(--text-h);
+    font-size: 14px;
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    font-size: 13px;
+  }
+}

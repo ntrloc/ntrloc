@@ -38,7 +38,7 @@ public final class PredicateEvaluator {
             // Quantified over many instances, so never resolved to one value: SignalEvaluator
             // evaluates these itself, applying this method to each sub-predicate.
             case TotalityPredicate _, CountedPredicate _ ->
-                    throw new IllegalArgumentException("Evaluated by SignalEvaluator, not against a single value: " + predicate);
+                    throw new IllegalStateException("Evaluated by SignalEvaluator, not against a single value: " + predicate);
         };
     }
 

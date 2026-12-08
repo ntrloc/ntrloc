@@ -23,3 +23,13 @@ export async function saveChangeLogRetention(retentionDays) {
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to save the retention (${res.status})`))
   return res.json()
 }
+
+// { recalculations: [{ itemTypeId, itemTypeName, itemsTotal, itemsDone, itemsLeft, itemsChanged, requestedBy, startedAt,
+// progressedAt, stoppedReason, failures }], failures: [{ itemTypeId, itemTypeName, itemId, reason, failedAt }],
+// sandboxes: [{ sandboxId, sandboxName, types: [{ itemTypeId, itemTypeName, starting, itemsDone, itemsLeft }], itemsQueued,
+// startedAt, progressedAt, failures }] }
+export async function fetchBackgroundWork() {
+  const res = await fetch('/api/admin/operations/background-work', { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to load the background work (${res.status})`))
+  return res.json()
+}

@@ -28,20 +28,26 @@ public class SseEmitterRegistry<T> {
     private record Registration<T>(SseEmitter emitter, Predicate<T> filter) {}
 
     private final Function<T, SseEmitter.SseEventBuilder> toEvent;
+    private final java.util.function.Supplier<SseEmitter> emitters;
     private final List<Registration<T>> registrations = new CopyOnWriteArrayList<>();
-
-    public SseEmitterRegistry(Function<T, SseEmitter.SseEventBuilder> toEvent) {
-        this.toEvent = toEvent;
-    }
 
     // No timeout (0L): these streams are meant to stay open until the client disconnects, same as
     // the Flux-based versions they replace, which only ever completed on cancellation.
+    public SseEmitterRegistry(Function<T, SseEmitter.SseEventBuilder> toEvent) {
+        this(toEvent, () -> new SseEmitter(0L));
+    }
+
+    SseEmitterRegistry(Function<T, SseEmitter.SseEventBuilder> toEvent, java.util.function.Supplier<SseEmitter> emitters) {
+        this.toEvent = toEvent;
+        this.emitters = emitters;
+    }
+
     public SseEmitter register() {
         return register(event -> true);
     }
 
     public SseEmitter register(Predicate<T> filter) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = emitters.get();
         Registration<T> registration = new Registration<>(emitter, filter);
         registrations.add(registration);
         LOG.debug("SSE client connected ({} open)", registrations.size());
@@ -81,10 +87,15 @@ public class SseEmitterRegistry<T> {
     // admin UI open waits out the full graceful-shutdown timeout (30s) for them. A client's
     // EventSource sees the stream end and reconnects on its own.
     public void completeAll() {
-        for (Registration<T> registration : registrations) {
-            registration.emitter().complete();
+        List<Registration<T>> ending = List.copyOf(registrations);
+        registrations.removeAll(ending);
+        for (Registration<T> registration : ending) {
+            try {
+                registration.emitter().complete();
+            } catch (RuntimeException e) {
+                LOG.debug("An SSE connection had already ended", e);
+            }
         }
-        registrations.clear();
     }
 
     // For a shared heartbeat: a comment line is ignored by EventSource's message/named-event
@@ -102,8 +113,14 @@ public class SseEmitterRegistry<T> {
             return true;
         } catch (IOException | IllegalStateException e) {
             LOG.debug("Dropping a dead SSE connection", e);
-            registration.emitter().completeWithError(e);
             registrations.remove(registration);
+            // The container may have ended it already (its error handling ran first), and then refuses: either way
+            // it's gone, and the other connections still get the event.
+            try {
+                registration.emitter().completeWithError(e);
+            } catch (RuntimeException alreadyEnded) {
+                LOG.debug("The dead SSE connection had already ended", alreadyEnded);
+            }
             return false;
         }
     }

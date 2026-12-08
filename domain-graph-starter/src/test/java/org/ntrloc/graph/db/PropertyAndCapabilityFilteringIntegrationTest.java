@@ -16,7 +16,7 @@ import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRow;
+import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -133,7 +133,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     }
 
     private UUID categoryOnItem(UUID itemId, UUID itemTypeId) {
-        CategoryRow category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", itemTypeId);
+        CategoryRecord category = categoryStore.createCategory("pcf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", itemTypeId);
         categoryAssignmentService.addItemCategory(itemId, category.id(), ADMIN, "test reason");
         return category.id();
     }
@@ -241,6 +241,32 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     }
 
     // --- Item capability flags (edit / delete) ---
+    //
+    // A collection's items carry permissions (includePermissions); a single-item read says the same in its edit
+    // (docs/ntrloc-schema-evolution-plan.md step 5.7), checked at the end of this section.
+
+    // The product as a collection read with permissions lists it.
+    private java.util.Optional<org.ntrloc.graph.projection.ProjectedItem> listed(UUID productId, NtrlocPrincipal principal,
+                                                                                @org.springframework.lang.Nullable Map<String, LinkProjectionSpec> links) {
+        return entityReadService.project(new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null, null, null, null, null, null, 500,
+                links, true, false), "http://binary", principal).items().stream().filter(i -> i.itemId().equals(productId)).findFirst();
+    }
+
+    @Test
+    void aSingleItemRead_saysWhatMayBeEdited_inItsEdit() {
+        UUID productId = createProduct("Widget", "red");
+        var principal = newUserInEveryoneUserGroup();
+        productEditor(productId).properties(fixture.namePropertyId()).deletes().grantToUser(principal.id());
+
+        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, null, false), "http://binary", principal)
+                .orElseThrow();
+
+        assertThat(result.permissions()).isNull();
+        assertThat(result.edit().properties()).filteredOn(p -> p.name().equals("name")).singleElement()
+                .satisfies(p -> assertThat(p.editable()).isTrue());
+        assertThat(result.edit().properties()).filteredOn(p -> !p.name().equals("name")).allSatisfy(p -> assertThat(p.editable()).isFalse());
+        assertThat(result.edit().delete()).isTrue();
+    }
 
     @Test
     void editListReflectsPropertyWriteGrants() {
@@ -248,7 +274,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productEditor(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().edit()).isEqualTo(Map.of("scalars", List.of("name")));
         assertThat(result.get().permissions().delete()).isFalse();
@@ -260,7 +286,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productEditor(productId).deletes().grantToUser(principal.id());
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().delete()).isTrue();
     }
@@ -271,7 +297,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     void adminPermissions_fullyEnumeratedEditTreeAndDeleteTrue() {
         UUID productId = createProduct("Widget", "red");
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", ADMIN);
+        var result = listed(productId, ADMIN, null);
 
         assertThat(result.get().permissions().edit()).isEqualTo(
                 Map.of("scalars", List.of("*"), "groups", Map.of("dimensions", Map.of("scalars", List.of("*")))));
@@ -288,7 +314,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productEditor(productId).properties(fixture.dimensionsWidthPropertyId(), fixture.dimensionsHeightPropertyId()).grantToUser(principal.id());
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().edit()).isEqualTo(
                 Map.of("groups", Map.of("dimensions", Map.of("scalars", List.of("*")))));
@@ -303,7 +329,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         productEditor(productId).properties(fixture.dimensionsWidthPropertyId()).grantToUser(principal.id());
         // Deliberately not covering dimensions.height.
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().edit()).isEqualTo(
                 Map.of("groups", Map.of("dimensions", Map.of("scalars", List.of("width")))));
@@ -320,7 +346,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productEditor(productId).link(fixture.productPerspectiveId(), true, false).grantToUser(principal.id());
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().createLinks()).containsExactly("products");
     }
@@ -331,7 +357,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         var principal = newUserInEveryoneUserGroup();
         productViewer(productId).link(fixture.productPerspectiveId(), false, false).grantToUser(principal.id()); // reads links, adds none
 
-        var result = entityReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
+        var result = listed(productId, principal, null);
 
         assertThat(result.get().permissions().createLinks()).isNull();
     }
@@ -423,9 +449,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         productEditor(productId).deletes().link(fixture.productPerspectiveId(), false, true).grantToUser(principal.id()); // removes links
         contributorReadable(contributorId, principal); // the far item: read only
 
-        var result = entityReadService.project(
-                new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
-                "http://binary", principal);
+        var result = listed(productId, principal, Map.of("products", new LinkProjectionSpec(null)));
 
         var link = result.get().links().values().stream().flatMap(List::stream).findFirst().orElseThrow();
         assertThat(link.permissions().delete()).isTrue();
@@ -447,9 +471,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         productEditor(productId).link(fixture.productPerspectiveId(), false, false, fixture.rolePropertyId()).grantToUser(principal.id());
         contributorReadable(contributorId, principal);
 
-        var result = entityReadService.project(
-                new ItemProjectionSpec("CoordinatorTestProduct", productId, Map.of("products", new LinkProjectionSpec(null)), true, false),
-                "http://binary", principal);
+        var result = listed(productId, principal, Map.of("products", new LinkProjectionSpec(null)));
 
         var link = result.get().links().values().stream().flatMap(List::stream).findFirst().orElseThrow();
         // "role" is the only property the "author" link type has, so a full grant on it

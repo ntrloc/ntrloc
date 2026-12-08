@@ -76,14 +76,14 @@ class DecisionAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deployingInvalidXmlReturnsBadRequestNotAServerError() {
+    void deployingInvalidXml_isRefused_inTheAppsOwnWords() {
         webTestClient.post().uri("/api/admin/dmn/decisions/{key}/versions", "invalid-" + UUID.randomUUID())
                 .contentType(MediaType.APPLICATION_XML)
                 .bodyValue("not valid dmn xml at all")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.message").exists();
+                .jsonPath("$.message").isEqualTo("The decision table couldn't be deployed. Check that it's valid DMN.");
     }
 
     @Test

@@ -106,8 +106,8 @@ class ItemMutationApplier {
     private void applyDelete(DeleteItemDefinitionMutation m) {
         SchemaMutationValidation.requireItemTypeNotInUse(store, m.id());
         SchemaMutationValidation.requireNoSubtypes(store, m.id());
-        linkMutationApplier.deleteLinksTouching(m.id());
-        store.deleteItem(m.id());
-        eventPublisher.publishEvent(new SchemaChangeEvent.ItemTypeDeleted(m.id()));
+        UUID removal = UUID.randomUUID();
+        linkMutationApplier.removeLinksTouching(m.id(), removal);
+        store.removeItem(m.id(), removal);
     }
 }

@@ -74,13 +74,22 @@ public abstract class ChangeEntries {
     }
 
     protected void append(UUID scope, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before, Map<String, ?> after) {
+        append(scope, null, kind, elementKey, refs, before, after);
+    }
+
+    // schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else).
+    protected void append(UUID scope, Long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
+                          Map<String, ?> after) {
         NtrlocPrincipal actor = currentActor();
         String source = SOURCE.get();
         String scoped = scopeColumn == null ? "" : scopeColumn + ", ";
-        jdbcClient.sql("INSERT INTO " + table + " (" + scoped + "actor_id, actor_name, source, kind, element_key, refs, before, after)"
-                        + " VALUES (" + (scopeColumn == null ? "" : ":scope, ") + ":actorId, :actorName, :source, :kind, :elementKey,"
-                        + " CAST(:refs AS uuid[]), CAST(:before AS jsonb), CAST(:after AS jsonb))")
+        String revisionColumn = schemaRevision == null ? "" : ", schema_revision";
+        String revisionValue = schemaRevision == null ? "" : ", :schemaRevision";
+        jdbcClient.sql("INSERT INTO " + table + " (" + scoped + "actor_id, actor_name, source, kind, element_key, refs, before, after"
+                        + revisionColumn + ") VALUES (" + (scopeColumn == null ? "" : ":scope, ") + ":actorId, :actorName, :source, :kind, :elementKey,"
+                        + " CAST(:refs AS uuid[]), CAST(:before AS jsonb), CAST(:after AS jsonb)" + revisionValue + ")")
                 .param("scope", scope)
+                .param("schemaRevision", schemaRevision)
                 .param("actorId", actor == null ? null : actor.id())
                 .param("actorName", actor == null ? null : actor.displayName())
                 .param("source", actor == null && source == null ? "system" : source)
@@ -107,6 +116,20 @@ public abstract class ChangeEntries {
         return entries(" WHERE seq > :value", position);
     }
 
+    /** The position of the latest entry for one element; 0 when there are none. */
+    public long latestPositionFor(String elementKey) {
+        return jdbcClient.sql("SELECT COALESCE(MAX(seq), 0) FROM " + table + " WHERE element_key = :key").param("key", elementKey)
+                .query(Long.class).single();
+    }
+
+    /** One element's entries after `position`, oldest first. */
+    public List<Entry> entriesFor(String elementKey, long position) {
+        return jdbcClient.sql("SELECT " + ENTRY_COLUMNS + " FROM " + table + " l WHERE l.element_key = :key AND l.seq > :position ORDER BY l.seq")
+                .param("key", elementKey).param("position", position)
+                .query((rs, _) -> entry(rs))
+                .list();
+    }
+
     /** The columns an Entry is read from, for queries over a log's table (aliased `l`). */
     public static final String ENTRY_COLUMNS = "l.seq, l.at, l.actor_id, l.actor_name, l.source, l.kind, l.element_key,"
             + " l.refs::text AS refs, l.before::text AS before, l.after::text AS after";
@@ -126,7 +149,8 @@ public abstract class ChangeEntries {
                 map(rs.getString("before")), map(rs.getString("after")));
     }
 
-    private static NtrlocPrincipal currentActor() {
+    /** Who is making the current change, or null for the system. */
+    public static NtrlocPrincipal currentActor() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) return null;
         if (auth.getPrincipal() instanceof NtrlocPrincipal principal) return principal;

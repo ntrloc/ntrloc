@@ -1,0 +1,122 @@
+package org.ntrloc.graph.background;
+
+import org.ntrloc.graph.db.InUse;
+import org.ntrloc.graph.db.partition.register.ConformanceRegister;
+import org.ntrloc.graph.db.partition.register.ConformanceRegister.Behind;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.schema.StructuralRevisions;
+import org.ntrloc.graph.db.partition.schema.StructuralRevisionsMade;
+import org.ntrloc.graph.events.ClusterEventBroadcaster;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Promotion (docs/ntrloc-schema-evolution-plan.md step 2.4, decision 13): after an item type gets a new structural
+ * revision, its items behind it whose values already meet a later revision move up, in the conformance register only.
+ *
+ * A pass is a saved cursor over the type's items behind, worked a batch at a time by any node. A batch locks its pass
+ * (SKIP LOCKED) and its items' conformance rows, reads their committed values, judges each the way a write is judged,
+ * moves them with one update per revision reached, and moves the cursor, all in one transaction: a node that dies
+ * mid-batch leaves nothing done, and the next batch does it. Items that can't move yet stay where they are.
+ */
+@Service
+@Order(5)
+public class ConformancePromotions implements BackgroundTask {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ConformancePromotions.class);
+
+    private final ConformancePromotionStore store;
+    private final ConformanceRegister conformance;
+    private final RegisterStoreReader register;
+    private final StructuralRevisions revisions;
+    private final ClusterEventBroadcaster events;
+    private final TransactionTemplate batchTransaction;
+    private final int batchSize;
+    private final InUse inUse;
+
+    public ConformancePromotions(ConformancePromotionStore store, ConformanceRegister conformance, RegisterStoreReader register,
+                                 StructuralRevisions revisions, ClusterEventBroadcaster events, PlatformTransactionManager transactions,
+                                 @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize,
+                                 InUse inUse) {
+        this.store = store;
+        this.conformance = conformance;
+        this.register = register;
+        this.revisions = revisions;
+        this.events = events;
+        this.batchTransaction = new TransactionTemplate(transactions);
+        this.batchSize = batchSize;
+        this.inUse = inUse;
+    }
+
+    /** Starts a pass for each type, in the schema change's transaction: it begins once that commits. */
+    @EventListener
+    void onStructuralRevisionsMade(StructuralRevisionsMade made) {
+        made.itemTypeIds().forEach(type -> revisions.latest(type).ifPresent(latest -> store.start(type, latest.revision())));
+        announceAfterCommit();
+    }
+
+    public List<ConformancePromotionStore.Pass> passes() {
+        return store.passes();
+    }
+
+    @Override
+    public boolean workOneBatch() {
+        Boolean worked = batchTransaction.execute(_ -> {
+            Optional<ConformancePromotionStore.Cursor> claimed = store.claimNext();
+            if (claimed.isEmpty()) return false;
+            work(claimed.get());
+            return true;
+        });
+        return Boolean.TRUE.equals(worked);
+    }
+
+    private void work(ConformancePromotionStore.Cursor cursor) {
+        UUID type = cursor.itemTypeId();
+        List<Behind> batch = conformance.lockBehind(type, cursor.toRevision(), cursor.afterItemId(), batchSize);
+        if (batch.isEmpty()) {
+            store.finish(type);
+            return;
+        }
+        long judgedAt = revisions.currentSchemaRevision();
+        StructuralRevisions.Judge judge = revisions.judgeFor(type);
+        Map<UUID, Map<UUID, Object>> values = register.committedValues(type, batch.stream().map(Behind::itemId).toList());
+        Map<Integer, List<UUID>> movedTo = new HashMap<>();
+        for (Behind item : batch) {
+            int reached = judge.judge(item.revision(), values.getOrDefault(item.itemId(), Map.of())).revision();
+            if (reached > item.revision()) movedTo.computeIfAbsent(reached, _ -> new ArrayList<>()).add(item.itemId());
+        }
+        movedTo.forEach((revision, items) -> conformance.promote(items, revision, judgedAt));
+        int promoted = movedTo.values().stream().mapToInt(List::size).sum();
+        if (promoted > 0) inUse.touched(type);
+        store.advance(type, batch.getLast().itemId(), batch.size(), promoted);
+        if (batch.size() < batchSize) store.finish(type);
+    }
+
+    private void announceAfterCommit() {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    events.publish(CategoryRecalculations.BACKGROUND_WORK_CHANGED, "");
+                } catch (RuntimeException e) {
+                    LOG.warn("Couldn't tell browsers that background work changed", e);
+                }
+            }
+        });
+    }
+}

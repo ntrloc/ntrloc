@@ -1,5 +1,6 @@
 import Navbar from './Navbar'
 import DraftNoticeBar from './DraftNoticeBar'
+import SandboxCategoryNotice from './SandboxCategoryNotice'
 import Sidebar from './Sidebar'
 import Content from './Content'
 import './LayoutView.css'
@@ -9,6 +10,7 @@ function LayoutView({ extensions = [], children }) {
     <layout-view>
       <Navbar />
       <DraftNoticeBar />
+      <SandboxCategoryNotice />
       <layout-view-body>
         <Sidebar extensions={extensions} />
         <Content>{children}</Content>

@@ -145,11 +145,11 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aChangeMadeThroughTheApi_recordsWhoMadeIt() {
-        UUID g = group("api");
+        var user = userStore.createUser("Renamed", "renamed-" + UUID.randomUUID() + "@example.com", false);
         start = changeLog.latestPosition();
 
-        webTestClient.put().uri("/api/admin/user-groups/" + g).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
-                .bodyValue(Map.of("name", "via-api-" + g)).exchange().expectStatus().isOk();
+        webTestClient.put().uri("/api/admin/users/" + user.id()).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .bodyValue(Map.of("displayName", "Renamed again", "email", user.email(), "role", "USER")).exchange().expectStatus().isOk();
 
         assertThat(since()).singleElement().satisfies(e -> {
             assertThat(e.actorId()).isEqualTo(userStore.findUserByEmail(ADMIN).orElseThrow().id());
@@ -198,17 +198,16 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingACategory_isOneEntry_listingTheGrantsThatWentWithIt() {
-        UUID g = group("category-holder");
-        UUID category = accessService.createCategory("doomed-" + UUID.randomUUID(), "", "ITEM_TYPE", fixture.productTypeId()).id();
-        roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(g);
+    void deletingACategory_isOneEntry_namingIt() {
+        String name = "doomed-" + UUID.randomUUID();
+        UUID category = accessService.createCategory(name, "", "ITEM_TYPE", fixture.productTypeId()).id();
         start = changeLog.latestPosition();
 
         accessService.deleteCategory(category);
 
         assertThat(since()).singleElement().satisfies(e -> {
             assertThat(e.kind()).isEqualTo("category.deleted");
-            assertThat((List<?>) e.before().get("grants")).hasSize(1);
+            assertThat(e.before()).containsEntry("name", name);
         });
     }
 
@@ -226,20 +225,20 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void pruning_removesOldEntries_butNotWhatAnOpenDraftNeeds() {
+    void pruning_removesOldEntries_butNotWhatAnOpenChangesetNeeds() {
         retention.setRetentionDays(1);
         group("old-and-unneeded");
-        long draftStart = changeLog.latestPosition();
+        long changesetStart = changeLog.latestPosition();
         group("old-but-needed");
         jdbcClient.sql("UPDATE config_change_log SET at = now() - interval '2 days' WHERE seq > :start").param("start", start).update();
-        UUID draft = jdbcClient.sql("INSERT INTO draft (name, changelog_position) VALUES ('Pruning test', :position) RETURNING id")
-                .param("position", draftStart).query(UUID.class).single();
+        UUID changeset = jdbcClient.sql("INSERT INTO changeset (name, changelog_position) VALUES ('Pruning test', :position) RETURNING id")
+                .param("position", changesetStart).query(UUID.class).single();
         try {
             retention.prune();
 
-            assertThat(since()).extracting(Entry::seq).allMatch(seq -> seq > draftStart).isNotEmpty();
+            assertThat(since()).extracting(Entry::seq).allMatch(seq -> seq > changesetStart).isNotEmpty();
         } finally {
-            jdbcClient.sql("DELETE FROM draft WHERE id = :id").param("id", draft).update();
+            jdbcClient.sql("DELETE FROM changeset WHERE id = :id").param("id", changeset).update();
         }
     }
 
@@ -253,18 +252,18 @@ class ChangeLogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aNewDraft_startsAtTheLatestPosition() {
-        group("before-the-draft");
+    void aNewChangeset_startsAtTheLatestPosition() {
+        group("before-the-changeset");
         long position = changeLog.latestPosition();
         @SuppressWarnings("unchecked")
-        Map<String, Object> draft = webTestClient.post().uri("/api/drafts").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+        Map<String, Object> changeset = webTestClient.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
                 .bodyValue(Map.of("name", "Position test")).exchange().expectStatus().isCreated()
                 .expectBody(Map.class).returnResult().getResponseBody();
         try {
-            assertThat(jdbcClient.sql("SELECT changelog_position FROM draft WHERE id = :id").param("id", UUID.fromString((String) draft.get("id")))
+            assertThat(jdbcClient.sql("SELECT changelog_position FROM changeset WHERE id = :id").param("id", UUID.fromString((String) changeset.get("id")))
                     .query(Long.class).single()).isEqualTo(position);
         } finally {
-            webTestClient.post().uri("/api/drafts/" + draft.get("id") + "/discard").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+            webTestClient.post().uri("/api/changesets/" + changeset.get("id") + "/discard").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
                     .exchange().expectStatus().isOk();
         }
     }

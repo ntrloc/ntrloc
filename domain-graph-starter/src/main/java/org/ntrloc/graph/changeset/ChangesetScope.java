@@ -1,0 +1,19 @@
+package org.ntrloc.graph.changeset;
+
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.springframework.lang.Nullable;
+
+import java.util.UUID;
+
+/**
+ * Where a changeset request operates: an open changeset, the admin working in it, and where it was addressed from: a
+ * detached changeset from live (/api/changesets/{changesetId}/..., sandboxId null), an attached one through its
+ * sandbox (/api/sandbox/{sandboxId}/changeset/...). ChangesetScopeResolver makes one only for an admin and an open
+ * changeset, so holding one is proof of access (docs/ntrloc-system-model-notes.md §9.1).
+ */
+public record ChangesetScope(ChangesetRecord changeset, NtrlocPrincipal user, @Nullable UUID sandboxId) {
+
+    public UUID changesetId() {
+        return changeset.id();
+    }
+}

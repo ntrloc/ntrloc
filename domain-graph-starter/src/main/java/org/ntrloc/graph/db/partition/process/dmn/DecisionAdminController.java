@@ -1,5 +1,8 @@
 package org.ntrloc.graph.db.partition.process.dmn;
 
+import org.flowable.common.engine.api.FlowableException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.flowable.dmn.api.DmnDecision;
 import org.flowable.dmn.api.DmnDeployment;
 import org.flowable.dmn.api.DmnRepositoryService;
@@ -27,8 +30,6 @@ import java.util.List;
 public class DecisionAdminController {
 
     public record DecisionDefinitionView(String id, String key, String name, int version, String deploymentId) {}
-
-    public record DeployErrorResponse(String message) {}
 
     private final DmnRepositoryService dmnRepositoryService;
     public DecisionAdminController(DmnRepositoryService dmnRepositoryService) {
@@ -78,9 +79,7 @@ public class DecisionAdminController {
             int attempts = 0;
             while (dmnRepositoryService.createDecisionQuery().decisionKey(key).count() > 0) {
                 if (++attempts > 20) {
-                    return ResponseEntity.internalServerError()
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(new DeployErrorResponse("Could not allocate a unique decision key."));
+                    throw new IllegalStateException("Could not allocate a unique decision key.");
                 }
                 String nextKey = ShortIdGenerator.generate("d");
                 body = body.replace(key, nextKey);
@@ -95,10 +94,9 @@ public class DecisionAdminController {
                     .decisionKey(key)
                     .singleResult();
             return ResponseEntity.ok(toView(decision));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to deploy decision table: " + e.getMessage()));
+        } catch (FlowableException | org.flowable.dmn.xml.exception.DmnXMLException e) {
+            throw org.ntrloc.graph.db.partition.process.FlowableRefusals.refusal(e, "No such decision table.",
+                    "The decision table couldn't be deployed. Check that it's valid DMN.");
         }
     }
 
@@ -121,10 +119,9 @@ public class DecisionAdminController {
                     .decisionKey(key)
                     .singleResult();
             return ResponseEntity.ok(toView(decision));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new DeployErrorResponse("Failed to deploy decision table: " + e.getMessage()));
+        } catch (FlowableException | org.flowable.dmn.xml.exception.DmnXMLException e) {
+            throw org.ntrloc.graph.db.partition.process.FlowableRefusals.refusal(e, "No such decision table.",
+                    "The decision table couldn't be deployed. Check that it's valid DMN.");
         }
     }
 
@@ -139,7 +136,7 @@ public class DecisionAdminController {
                 .distinct()
                 .toList();
         if (deploymentIds.isEmpty()) {
-            return ResponseEntity.notFound().build();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such decision table");
         }
         deploymentIds.forEach(dmnRepositoryService::deleteDeployment);
         return ResponseEntity.noContent().build();

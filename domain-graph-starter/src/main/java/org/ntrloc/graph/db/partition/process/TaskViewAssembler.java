@@ -34,15 +34,15 @@ public class TaskViewAssembler {
     public List<TaskView> toViews(List<Task> tasks) {
         Set<UUID> assigneeIds = new HashSet<>();
         tasks.forEach(task -> parseUserId(task.getAssignee()).ifPresent(assigneeIds::add));
-        Map<UUID, UserStore.UserRow> users = userStore.findUsersByIds(assigneeIds).stream()
-                .collect(Collectors.toMap(UserStore.UserRow::id, Function.identity()));
+        Map<UUID, UserStore.UserRecord> users = userStore.findUsersByIds(assigneeIds).stream()
+                .collect(Collectors.toMap(UserStore.UserRecord::id, Function.identity()));
         return tasks.stream()
                 .map(task -> new TaskView(task.getId(), task.getName(), task.getProcessInstanceId(),
                         toAssigneeView(task.getAssignee(), users), task.getCreateTime()))
                 .toList();
     }
 
-    private static AssigneeView toAssigneeView(String assignee, Map<UUID, UserStore.UserRow> users) {
+    private static AssigneeView toAssigneeView(String assignee, Map<UUID, UserStore.UserRecord> users) {
         if (assignee == null) {
             return null;
         }

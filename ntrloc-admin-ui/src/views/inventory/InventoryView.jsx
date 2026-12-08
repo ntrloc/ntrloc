@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import Button from '../../controls/button/Button'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { guardActingForChange } from '../../global/viewmodel/actingFor'
 import SearchPaneControlsView from '../search/searchpane/SearchPaneControlsView'
 import SearchPaneResultsView from '../search/searchpane/SearchPaneResultsView'
 import { useSearchPaneViewModel } from '../search/searchpane/SearchPaneViewModel'
+import ChooseExistingDialog from './ChooseExistingDialog'
+import GuidancePanel from './GuidancePanel'
 import InventoryCanvas from './InventoryCanvas'
 import InventoryInspector from './InventoryInspector'
 import LinkInspector from './LinkInspector'
@@ -17,15 +20,22 @@ import './InventoryView.css'
 // An experiment: search on the left, drag results onto the canvas in the middle, and click a node to
 // see and edit its item in the inspector on the right, which collapses out of the way. New items and
 // links between nodes wait on the canvas until Save sends them all in one request.
+const READ_ONLY = "Items can't be changed in a sandbox."
+
 function InventoryView() {
   const { searchStatus, results, runSearch, pageable } = useSearchPaneViewModel()
   const canvas = useInventoryViewModel()
   const { getLinkOptions, getLinkEnds } = useUserSchemaModel()
+  // Items can't be written in a sandbox yet (docs/ntrloc-changesets-plan.md Phase 5): it shows them, read
+  // through the sandbox, but makes and links nothing.
+  const { inSandbox } = useWorkspace()
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [choosingType, setChoosingType] = useState(false)
   // Two nodes being linked, while asking which link: { from, to, options }.
   const [choosingLink, setChoosingLink] = useState(null)
   const [notice, setNotice] = useState(null)
+  // Choosing an existing item to link, as guidance offered: { from, link, itemType, categories }.
+  const [choosingExisting, setChoosingExisting] = useState(null)
 
   const nodeById = (id) => canvas.nodes.find((n) => n.itemId === id)
 
@@ -35,6 +45,10 @@ function InventoryView() {
   }
 
   function linkNodes(fromId, toId) {
+    if (inSandbox) {
+      setNotice(READ_ONLY)
+      return
+    }
     const from = nodeById(fromId)
     const to = nodeById(toId)
     const options = getLinkOptions(from.itemType, to.itemType)
@@ -100,21 +114,40 @@ function InventoryView() {
         perspectivesOf={perspectivesOf}
         onExpand={(node, perspective) => void expand(node, perspective)}
         toolbar={
-          <>
-            <Button variant="secondary" icon="plus" onClick={() => setChoosingType(true)}>
-              New item
-            </Button>
-            <Button disabled={canvas.pendingCount === 0 || canvas.saving} onClick={() => void canvas.save()}>
-              {canvas.saving ? 'Saving…' : `Save (${canvas.pendingCount})`}
-            </Button>
-            <Button
-              variant="ghost-secondary"
-              disabled={canvas.pendingCount === 0 || canvas.saving}
-              onClick={canvas.discardAll}
-            >
-              Discard
-            </Button>
-          </>
+          inSandbox ? (
+            <span className="inventory-read-only">{READ_ONLY}</span>
+          ) : (
+            <>
+              <Button variant="secondary" icon="plus" onClick={() => setChoosingType(true)}>
+                New item
+              </Button>
+              <Button disabled={canvas.pendingCount === 0 || canvas.saving} onClick={() => void canvas.save()}>
+                {canvas.saving ? 'Saving…' : `Save (${canvas.pendingCount})`}
+              </Button>
+              <Button
+                variant="ghost-secondary"
+                disabled={canvas.pendingCount === 0 || canvas.saving}
+                onClick={canvas.discardAll}
+              >
+                Discard
+              </Button>
+            </>
+          )
+        }
+        footer={
+          <GuidancePanel
+            guidance={canvas.guidance}
+            nodes={canvas.nodes}
+            onSelect={(id) => select('node', id)}
+            onSetValue={canvas.setNodeDraft}
+            onCreateLinked={(from, link, itemType) => {
+              canvas.addNewLinked(from.itemId, link, itemType)
+              setInspectorOpen(true)
+            }}
+            onChooseExisting={(from, link, way) =>
+              setChoosingExisting({ from, link, itemType: way.itemType, categories: way.filter?.categories ?? null })
+            }
+          />
         }
         banner={
           (canvas.errors || notice) && (
@@ -137,6 +170,17 @@ function InventoryView() {
             setChoosingType(false)
             canvas.addNewNode(itemType)
             setInspectorOpen(true)
+          }}
+        />
+      )}
+      {choosingExisting && (
+        <ChooseExistingDialog
+          itemType={choosingExisting.itemType}
+          categories={choosingExisting.categories}
+          onCancel={() => setChoosingExisting(null)}
+          onChoose={(item) => {
+            canvas.addExistingLinked(choosingExisting.from.itemId, choosingExisting.link, item)
+            setChoosingExisting(null)
           }}
         />
       )}
@@ -203,6 +247,7 @@ function InspectorBody({ canvas, nodeById }) {
         to={nodeById(selectedLink.to)}
         changed={canvas.isChanged(selectedLink)}
         onChange={canvas.setLinkDraft}
+        onTarget={canvas.setLinkTarget}
         onRemove={canvas.removeLink}
       />
     )

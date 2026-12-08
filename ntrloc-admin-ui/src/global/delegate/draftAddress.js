@@ -11,9 +11,36 @@ function requireId(value) {
   return encodeURIComponent(value)
 }
 
-/** The address of a draft's API: /api/drafts/{draftId}, followed by any further path segments. */
-export function draftAddress(draftId, ...segments) {
-  return [`/api/drafts/${requireId(draftId)}`, ...segments].join('/')
+// Which sandbox each open changeset is attached to, as last read (WorkspaceContext keeps it current). An attached
+// changeset is its sandbox's, and is addressed through it (docs/ntrloc-changesets-plan.md Phase 5).
+const attachedTo = new Map()
+
+/** Records where changesets are attached: [{ id, sandbox: { id } | null }]. */
+export function rememberAttachments(changesets) {
+  attachedTo.clear()
+  changesets.forEach((c) => c.sandbox && attachedTo.set(c.id, c.sandbox.id))
+}
+
+/** Records one changeset attached to a sandbox (or, with null, detached). */
+export function rememberAttachment(changesetId, sandboxId) {
+  if (sandboxId) attachedTo.set(changesetId, sandboxId)
+  else attachedTo.delete(changesetId)
+}
+
+/**
+ * The address of a changeset's API, followed by any further path segments: /api/changesets/{changesetId} while it's
+ * detached, /api/sandbox/{sandboxId}/changeset while it's attached to a sandbox.
+ */
+export function changesetAddress(changesetId, ...segments) {
+  requireId(changesetId)
+  const sandboxId = attachedTo.get(changesetId)
+  const base = sandboxId ? `/api/sandbox/${requireId(sandboxId)}/changeset` : `/api/changesets/${requireId(changesetId)}`
+  return [base, ...segments].join('/')
+}
+
+/** The address of a sandbox's API: /api/sandbox/{sandboxId}, followed by any further path segments. */
+export function sandboxAddress(sandboxId, ...segments) {
+  return [`/api/sandbox/${requireId(sandboxId)}`, ...segments].join('/')
 }
 
 /** A user (or other) id as a path segment. */

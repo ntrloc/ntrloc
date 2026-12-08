@@ -77,7 +77,7 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
                 .orElseThrow();
     }
 
-    private UserStore.UserRow createUser() {
+    private UserStore.UserRecord createUser() {
         return userStore.createUser("Test User", "user-" + UUID.randomUUID() + "@example.com", false);
     }
 
@@ -191,13 +191,13 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void claim_forAnUnknownTaskId_returnsBadRequestWithAMessage() {
+    void claim_forAnUnknownTaskId_isNotFound() {
         webTestClient.post().uri("/api/process/tasks/{id}/claim", "no-such-task")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .exchange()
-                .expectStatus().isBadRequest()
+                .expectStatus().isNotFound()
                 .expectBody()
-                .jsonPath("$.message").exists();
+                .jsonPath("$.message").isEqualTo("No such task.");
     }
 
     // --- Complete ---
@@ -227,14 +227,14 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void complete_forAnUnknownTaskId_returnsBadRequestWithAMessage() {
+    void complete_forAnUnknownTaskId_isNotFound() {
         webTestClient.post().uri("/api/process/tasks/{id}/complete", "no-such-task")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of())
                 .exchange()
-                .expectStatus().isBadRequest()
+                .expectStatus().isNotFound()
                 .expectBody()
-                .jsonPath("$.message").exists();
+                .jsonPath("$.message").isEqualTo("No such task.");
     }
 
     // --- Process groups ---

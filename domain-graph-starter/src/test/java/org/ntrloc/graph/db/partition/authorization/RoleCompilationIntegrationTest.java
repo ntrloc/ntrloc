@@ -46,6 +46,12 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
     private SchemaService schemaService;
 
     @Autowired
+    private RoleCompiler compiler;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader roleReader;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -120,6 +126,37 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
         assertThat(grants.getLinkPerspectiveCreateGrantsByCategory(user, Set.of()).get(category)).contains(fixture.productPerspectiveId());
         assertThat(grants.getLinkPropertyWriteGrantsByCategory(user, Set.of()).getOrDefault(category, Set.of()))
                 .doesNotContain(fixture.rolePropertyId());
+    }
+
+    // A changeset's roles are compiled in memory, never stored (docs/ntrloc-changesets-plan.md step 5.3): given live's
+    // roles, that gives exactly the grants live stores for them.
+    @Test
+    void compiledInMemory_liveRolesGiveTheGrantsLiveStores() {
+        UUID category = category(fixture.productTypeId());
+        UUID user = createUser();
+        UUID group = userGroupStore.createUserGroup("rc-" + UUID.randomUUID()).id();
+        Role editor = roleService.createRole(new Role(null, fixture.productTypeId(), "Editor " + UUID.randomUUID(), null, Kind.EDITOR, true,
+                Set.of(category), List.of(RoleProperty.property(fixture.namePropertyId())),
+                List.of(new RoleLink(fixture.productPerspectiveId(), true, true, false, Set.of(),
+                        List.of(RoleProperty.property(fixture.rolePropertyId())), List.of())),
+                Set.of(), Set.of()));
+        Role creator = roleService.createRole(new Role(null, fixture.productTypeId(), "Creator " + UUID.randomUUID(), null, Kind.CREATOR,
+                false, Set.of(), List.of(RoleProperty.property(fixture.namePropertyId())), List.of(), Set.of(), Set.of()));
+        roleService.assign(editor.id(), "USER", user);
+        roleService.assign(editor.id(), "USER_GROUP", group);
+        roleService.assign(creator.id(), "USER_GROUP", group);
+
+        var stored = grants.getGrantsView().rows();
+        var compiled = compiler.grantsView(roleReader.getAllRoles(), roleReader.getAllAssignments(), schemaService.getAdminSchema()).rows();
+
+        assertThat(compiled.itemTypeGrants()).containsExactlyInAnyOrderElementsOf(stored.itemTypeGrants());
+        assertThat(compiled.categoryGrants()).containsExactlyInAnyOrderElementsOf(stored.categoryGrants());
+        assertThat(compiled.propertyGrants()).containsExactlyInAnyOrderElementsOf(stored.propertyGrants());
+        assertThat(compiled.linkPropertyGrants()).containsExactlyInAnyOrderElementsOf(stored.linkPropertyGrants());
+        assertThat(compiled.linkPerspectiveGrants()).containsExactlyInAnyOrderElementsOf(stored.linkPerspectiveGrants());
+        assertThat(compiled.transitionGrants()).containsExactlyInAnyOrderElementsOf(stored.transitionGrants());
+        assertThat(compiled.stateMachineStartGrants()).containsExactlyInAnyOrderElementsOf(stored.stateMachineStartGrants());
+        assertThat(compiled.categoryGrants()).isNotEmpty();
     }
 
     @Test

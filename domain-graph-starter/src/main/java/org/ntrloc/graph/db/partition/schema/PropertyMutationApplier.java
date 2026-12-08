@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 // Applies property and property-group definition mutations -- split out of SchemaService (see its
 // own history). Every property and group has exactly one parent (an item type, trait, link type,
@@ -50,13 +51,13 @@ class PropertyMutationApplier {
                 }
                 store.updateProperty(m.id(), m.name(), m.description(), m.cardinality(), m.usage(), m.facetable());
             }
-            case DeletePropertyDefinitionMutation m -> store.deleteProperty(m.id());
+            case DeletePropertyDefinitionMutation m -> store.removeProperty(m.id(), UUID.randomUUID());
             case MovePropertyDefinitionMutation m -> applyMoveProperty(m);
             case AddPropertyGroupDefinitionMutation m -> applyAddGroup(m);
             case UpdatePropertyGroupDefinitionMutation m -> applyUpdateGroup(m);
             case DeletePropertyGroupDefinitionMutation m -> {
                 SchemaMutationValidation.requireGroupEmpty(store, m.id());
-                store.deleteGroup(m.id());
+                store.removeGroup(m.id(), UUID.randomUUID());
             }
             case MovePropertyGroupDefinitionMutation m -> applyMoveGroup(m);
             default -> {

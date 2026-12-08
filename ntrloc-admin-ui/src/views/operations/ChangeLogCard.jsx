@@ -8,7 +8,7 @@ function retentionText(days) {
 }
 
 // The live changelog (docs/ntrloc-system-model-notes.md §13.6): every change to users, groups,
-// memberships and grants. How long it keeps entries; entries an open draft still needs are kept
+// memberships and grants. How long it keeps entries; entries an open changeset still needs are kept
 // regardless.
 function ChangeLogCard() {
   const vm = useChangeLogCardViewModel()
@@ -29,8 +29,8 @@ function ChangeLogCard() {
         <h3>Changelog</h3>
       </operations-card-header>
       <p className="operations-hint">
-        Every change to users, groups, memberships and grants, with who made it and when. Drafts use it to tell what changed in
-        live; entries an open draft still needs are kept whatever the setting.
+        Every change to users, groups, memberships and grants, with who made it and when. Changesets use it to tell what changed in
+        live; entries an open changeset still needs are kept whatever the setting.
       </p>
       <operations-card-fields>
         <operations-card-field>

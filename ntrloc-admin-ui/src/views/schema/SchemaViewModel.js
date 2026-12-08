@@ -6,6 +6,7 @@ const SECTION_PATHS = {
   itemTypes: 'item-types',
   traits: 'traits',
   controlledLists: 'controlled-lists',
+  removed: 'removed',
 }
 
 // Guarded against paths outside /schema (e.g. /search) -- this hook keeps running even while the
@@ -13,13 +14,14 @@ const SECTION_PATHS = {
 // back from another top-level view doesn't unmount it; a stray /search or /schema/whatever-unknown
 // path should just mean nothing's selected, not garbage parsed out of an unrelated URL.
 function parseSchemaLocation(pathname) {
-  const none = { selectedItemTypeId: null, selectedTraitId: null, selectedControlledListId: null }
+  const none = { selectedItemTypeId: null, selectedTraitId: null, selectedControlledListId: null, selectedRemovalId: null }
   if (!pathname.startsWith('/schema')) return { ...none, activeSection: 'itemTypes' }
   const [segment, id] = pathname.slice('/schema'.length).replace(/^\//, '').split('/')
   if (segment === 'traits') return { ...none, activeSection: 'traits', selectedTraitId: id || null }
   if (segment === 'controlled-lists') {
     return { ...none, activeSection: 'controlledLists', selectedControlledListId: id || null }
   }
+  if (segment === 'removed') return { ...none, activeSection: 'removed', selectedRemovalId: id || null }
   return { ...none, activeSection: 'itemTypes', selectedItemTypeId: id || null }
 }
 
@@ -66,7 +68,9 @@ export function useSchemaViewModel() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [hasUnsavedChanges])
 
-  const { activeSection, selectedItemTypeId, selectedTraitId, selectedControlledListId } = parseSchemaLocation(location.pathname)
+  const { activeSection, selectedItemTypeId, selectedTraitId, selectedControlledListId, selectedRemovalId } = parseSchemaLocation(
+    location.pathname,
+  )
 
   function toggleStructureCard(key) {
     setCollapsedStructureCards((prev) => {
@@ -114,6 +118,17 @@ export function useSchemaViewModel() {
     closeControlledList: () => void navigate('/schema/controlled-lists', { replace: true }),
   }
 
+  function selectRemoval(removalId) {
+    void navigate(`/schema/removed/${removalId}`)
+  }
+
+  // Once restored, a removal is gone from the list; what came back is opened where it can be.
+  const removalNavigation = {
+    closeRemoval: () => void navigate('/schema/removed', { replace: true }),
+    selectItemType: (itemTypeId) => void navigate(`/schema/item-types/${itemTypeId}`, { replace: true }),
+    selectTrait: (traitId) => void navigate(`/schema/traits/${traitId}`, { replace: true }),
+  }
+
   // A new trait starts as a draft too, as a new item type does.
   function createTrait(name) {
     selectTrait(traitViewModels.createDraft(name))
@@ -144,6 +159,9 @@ export function useSchemaViewModel() {
     controlledListNavigation,
     controlledListViewModels,
     dirtyControlledListIds,
+    selectedRemovalId,
+    selectRemoval,
+    removalNavigation,
     itemTypeTabKey,
     setItemTypeTabKey,
     collapsedStructureCards,

@@ -97,6 +97,7 @@ export function useTraitDetailViewModel(traitViewModels, traitId, navigation) {
       ? null
       : {
           consequence: linksDeletedWith(structure.view.links),
+          restorable: true,
           confirm: async () => {
             await deleteDefinition({ type: 'DELETE_TRAIT', id: trait.id })
             navigation.closeTrait()

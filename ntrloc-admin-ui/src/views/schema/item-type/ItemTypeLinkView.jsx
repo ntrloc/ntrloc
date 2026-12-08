@@ -13,6 +13,17 @@ function formatCardinality({ min, max }) {
   return min === max ? `${max}` : `${min}-${max}`
 }
 
+// Limits that apply going forward (docs/ntrloc-schema-evolution-plan.md decision 20), on a line of their own: kept to
+// the arrows' width, so a long note never runs into the target's box.
+function LimitsNote({ cardinality, className }) {
+  const notes = [
+    cardinality.minimumOnCreate && 'minimum for new items only',
+    cardinality.maximumGoingForward && 'maximum for new links only',
+  ].filter(Boolean)
+  if (notes.length === 0) return null
+  return <span className={className ? `item-type-link-limits-note ${className}` : 'item-type-link-limits-note'}>{notes.join('; ')}</span>
+}
+
 // A perspective's name and cardinality, then -- when it has a description -- an (i) that shows it
 // on hover, and gives it to screen readers.
 function ArrowLabel({ perspective }) {
@@ -105,6 +116,7 @@ function ItemTypeLinkView({
           </span>
         )}
       </div>
+      <LimitsNote cardinality={link.cardinality} className="item-type-link-limits-note-top" />
       <div className="item-type-link-diagram">
         <div className="item-type-link-arrows">
           <div className="item-type-link-arrow item-type-link-arrow-forward" />
@@ -117,6 +129,7 @@ function ItemTypeLinkView({
             <>
               <div className="item-type-link-arrow item-type-link-arrow-backward" />
               <ArrowLabel perspective={link.reverse} />
+              <LimitsNote cardinality={link.reverse.cardinality} />
             </>
           )}
           {link.symmetric && (

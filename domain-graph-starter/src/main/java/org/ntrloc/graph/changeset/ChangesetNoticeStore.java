@@ -1,0 +1,55 @@
+package org.ntrloc.graph.changeset;
+
+import org.ntrloc.graph.db.partition.changelog.ChangeEntries;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.UUID;
+
+// What a changeset has to hear about from live (docs/ntrloc-system-model-notes.md §13.6): live's changelog
+// entries since the changeset started, the latest per element, less what it has acknowledged. Reads live's log
+// (changesets read live, never the reverse); acknowledgements are the changeset's own (changeset_notice_ack).
+// Written only by ChangesetAccessService.
+@Component
+public class ChangesetNoticeStore {
+
+    private static final String PARAM_CHANGESET_ID = "changesetId";
+
+    private final JdbcClient jdbcClient;
+
+    public ChangesetNoticeStore(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    public List<ChangesetNotice> open(UUID changesetId, long since) {
+        return jdbcClient.sql("SELECT DISTINCT ON (l.element_key) " + ChangeEntries.ENTRY_COLUMNS + ","
+                        + " COUNT(*) OVER (PARTITION BY l.element_key) AS changes"
+                        + " FROM config_change_log l"
+                        + " LEFT JOIN changeset_notice_ack a ON a.changeset_id = :changesetId AND a.element_key = l.element_key"
+                        + " WHERE l.seq > :since AND (a.seq IS NULL OR l.seq > a.seq)"
+                        + " ORDER BY l.element_key, l.seq DESC")
+                .param(PARAM_CHANGESET_ID, changesetId).param("since", since)
+                .query((rs, _) -> new ChangesetNotice(ChangeEntries.entry(rs), rs.getInt("changes")))
+                .list().stream()
+                .sorted((a, b) -> Long.compare(a.latest().seq(), b.latest().seq()))
+                .toList();
+    }
+
+    /** Acknowledges the element's changes up to `seq`; a later change opens it again. */
+    public void acknowledge(UUID changesetId, String elementKey, long seq, UUID by) {
+        jdbcClient.sql("""
+                INSERT INTO changeset_notice_ack (changeset_id, element_key, seq, acked_by) VALUES (:changesetId, :elementKey, :seq, :by)
+                ON CONFLICT (changeset_id, element_key) DO UPDATE SET seq = GREATEST(changeset_notice_ack.seq, EXCLUDED.seq),
+                    acked_by = EXCLUDED.acked_by, acked_at = now()
+                """).param(PARAM_CHANGESET_ID, changesetId).param("elementKey", elementKey).param("seq", seq).param("by", by).update();
+    }
+
+    /** Copies a changeset's acknowledgements into another (a clone). */
+    public void copy(UUID from, UUID to) {
+        jdbcClient.sql("""
+                INSERT INTO changeset_notice_ack (changeset_id, element_key, seq, acked_by, acked_at)
+                SELECT :to, element_key, seq, acked_by, acked_at FROM changeset_notice_ack WHERE changeset_id = :from
+                """).param("from", from).param("to", to).update();
+    }
+}

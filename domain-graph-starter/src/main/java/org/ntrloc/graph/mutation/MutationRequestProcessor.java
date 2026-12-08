@@ -1,9 +1,11 @@
 package org.ntrloc.graph.mutation;
 
+import org.ntrloc.graph.db.coordinator.ItemCardinality;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.RoleChecks;
+import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
@@ -71,6 +73,8 @@ public class MutationRequestProcessor {
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
     private final RoleChecks roleChecks;
     private final PipelineCategoryDecisionService pipelineDecisions;
+    private final MutationGuide guide;
+    private final ItemCardinality itemCardinality;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -80,7 +84,9 @@ public class MutationRequestProcessor {
                                      AccessService accessService,
                                      StateTransitionMutationAdvisor stateTransitionAdvisor,
                                      RoleChecks roleChecks,
-                                     PipelineCategoryDecisionService pipelineDecisions) {
+                                     PipelineCategoryDecisionService pipelineDecisions,
+                                     MutationGuide guide,
+                                     ItemCardinality itemCardinality) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -90,6 +96,8 @@ public class MutationRequestProcessor {
         this.stateTransitionAdvisor = stateTransitionAdvisor;
         this.roleChecks = roleChecks;
         this.pipelineDecisions = pipelineDecisions;
+        this.guide = guide;
+        this.itemCardinality = itemCardinality;
     }
 
     /**
@@ -108,7 +116,29 @@ public class MutationRequestProcessor {
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationResponse process(MutationRequest request, NtrlocPrincipal principal) {
-        RequestState state = new RequestState();
+        RequestState state = assemble(request, principal);
+        if (!state.errors.isEmpty()) {
+            throw new MutationValidationException(state.errors);
+        }
+
+        UUID transactionId = submit(state.entries, principal, request.commit() == null || request.commit());
+        return new MutationResponse(state.itemResults, state.linkResults, transactionId);
+    }
+
+    /**
+     * Everything process() would check, and nothing written: whether the request is ready, and if not, what's
+     * still needed to make it so (docs/ntrloc-conformance-discussion-notes.md §50).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("#principal != null")
+    public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
+        return guide.guide(assemble(request, principal), principal);
+    }
+
+    // Walks the whole request, resolving and checking everything, into the entries it would write and the
+    // errors that stop it.
+    private RequestState assemble(MutationRequest request, NtrlocPrincipal principal) {
+        RequestState state = new RequestState(principal);
 
         List<ItemMutation> items = request.items() == null ? List.of() : request.items();
         List<LinkMutation> links = request.links() == null ? List.of() : request.links();
@@ -136,14 +166,60 @@ public class MutationRequestProcessor {
         }
 
         checkLinkPerspectiveCardinality(state);
+        decideCategories(state);
+        state.grants = accessService.getUserGrants(principal);
+        state.farItems = farItems(state);
         checkCreatorRoles(principal, state);
+        return state;
+    }
 
-        if (!state.errors.isEmpty()) {
-            throw new MutationValidationException(state.errors);
+    // The categories each new item's pipelines give it, and an edited item's that change, decided here exactly as
+    // preparing the write will decide them (the same enrichment, over the same entries): what a link to a new item
+    // is judged by, and whether the user will still see what they've made or changed.
+    private void decideCategories(RequestState state) {
+        List<LedgerEntry> writes = state.entries.stream().filter(e -> e instanceof ItemCreateEntry || e instanceof ItemUpdateEntry).toList();
+        for (LedgerEntry entry : pipelineDecisions.enrichWithPipelineDecisions(writes)) {
+            switch (entry) {
+                case ItemCreateEntry e -> {
+                    Set<UUID> categories = new java.util.HashSet<>();
+                    e.initialCategories().forEach(c -> categories.add(c.categoryId()));
+                    state.decidedCategories.put(e.itemId(), categories);
+                }
+                case ItemUpdateEntry e when !e.categoriesAdded().isEmpty() || !e.categoriesRemoved().isEmpty() -> {
+                    Set<UUID> before = registerStore.getCategoryIdsForItem(e.itemId());
+                    Set<UUID> after = new java.util.HashSet<>(before);
+                    e.categoriesRemoved().forEach(c -> after.remove(c.categoryId()));
+                    e.categoriesAdded().forEach(c -> after.add(c.categoryId()));
+                    state.recategorized.put(e.itemId(), new Recategorized(registerStore.findItemTypeId(e.itemId()).orElse(null), before, after));
+                }
+                default -> { /* no change in categories */ }
+            }
         }
+    }
 
-        UUID transactionId = submit(state.entries, principal, request.commit() == null || request.commit());
-        return new MutationResponse(state.itemResults, state.linkResults, transactionId);
+    // A far item's categories and readability: an existing one's from the register; a new one's as decided above
+    // (and it's the creator's own, so not a question of reading).
+    private RoleChecks.FarItems farItems(RequestState state) {
+        var grants = state.grants;
+        NtrlocPrincipal principal = state.principal;
+        return new RoleChecks.FarItems() {
+            @Override
+            public Set<UUID> categoryIds(UUID itemId) {
+                Set<UUID> decided = state.decidedCategories.get(itemId);
+                return decided != null ? decided : registerStore.getCategoryIdsForItem(itemId);
+            }
+
+            @Override
+            public boolean readable(UUID itemId) {
+                return state.newItems.containsKey(itemId) || grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(itemId));
+            }
+
+            @Override
+            public boolean createdFromFarSide(UUID farItemId, UUID farPerspectiveId) {
+                NewItemInfo far = state.newItems.get(farItemId);
+                return far != null && roleChecks.createsLink(principal.id(), principal.groupIds(), far.itemTypeId(), farPerspectiveId);
+            }
+        };
     }
 
     // The one way into the coordinator for item and link changes: prepare, then commit unless the caller
@@ -262,7 +338,7 @@ public class MutationRequestProcessor {
         // Tracked regardless of refId -- checkLinkPerspectiveCardinality needs to know this item has
         // no pre-existing links (baseline zero) even when nothing in this request ever references it
         // by refId (e.g. it's simply missing a link its own minCardinality requires).
-        state.newItems.put(itemId, new NewItemInfo(path, itemTypeId.get()));
+        state.newItems.put(itemId, new NewItemInfo(path, itemTypeId.get(), m.refId()));
         if (m.refId() != null) {
             state.refIdToItemId.put(m.refId(), itemId);
             state.refIdToItemTypeId.put(m.refId(), itemTypeId.get());
@@ -283,7 +359,9 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
-        Map<UUID, Object> properties = propertyValidator.resolveItemPropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        Map<UUID, String> paths = new HashMap<>();
+        Map<UUID, Object> properties = propertyValidator.resolveItemUpdatePropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
+                errors, paths);
         // One editor role over one of the item's categories must include the whole edit, values and all
         // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
         if (!principal.isAdmin()) {
@@ -293,14 +371,10 @@ public class MutationRequestProcessor {
                 errors.add(new ValidationError(path + PROPERTIES_PATH_SUFFIX, "Not permitted to make this edit: " + String.join("; ", outcome.reasons())));
             }
         }
-        // The schema can require a property today that didn't exist, or wasn't REQUIRED, when this
-        // item was created -- see PropertyValidator.checkRequiredPropertiesById's comment. Checked against the
-        // item's own *resulting* state (current register row merged with this diff), not just the
-        // diff in isolation, so a mutation that never mentions the property at all still has to
-        // fail if the item would still be missing it afterward.
-        propertyValidator.checkRequiredItemPropertiesOnUpdate(itemTypeId.get(), m.itemId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
+        propertyValidator.checkItemWrite(m.itemId(), properties, paths, path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemUpdateEntry(m.itemId(), properties, Map.of(), Set.of(), Set.of(), Set.of()));
         state.itemResults.add(new ItemMutationResult(null, m.itemId(), MutationOperation.UPDATE));
+        state.edits.put(m.itemId(), new EditInfo(path, itemTypeId.get(), properties, registerStore.getCategoryIdsForItem(m.itemId())));
     }
 
     private void processItemDelete(ItemDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
@@ -364,12 +438,14 @@ public class MutationRequestProcessor {
             return;
         }
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
-        Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
+        Map<UUID, String> paths = new HashMap<>();
+        Map<UUID, Object> properties = propertyValidator.resolveLinkUpdatePropertyIds(linkTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
+                errors, paths);
         if (!properties.isEmpty() && endpoints.size() == 2) {
             linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpoints.get(0).itemId(), endpoints.get(0).perspectiveId(),
                     endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties), path, "change this link", errors);
         }
-        propertyValidator.checkRequiredLinkPropertiesOnUpdate(linkTypeId.get(), m.linkId(), properties, path + PROPERTIES_PATH_SUFFIX, errors);
+        propertyValidator.checkLinkWrite(m.linkId(), properties, paths, path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
         state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
@@ -421,29 +497,15 @@ public class MutationRequestProcessor {
     // links it's created with (docs/ntrloc-roles-plan.md B.2). Admins aren't limited by roles.
     private void checkCreatorRoles(NtrlocPrincipal principal, RequestState state) {
         if (principal.isAdmin() || state.newItems.isEmpty()) return;
-        var grants = accessService.getUserGrants(principal);
-        RoleChecks.FarItems farItems = new RoleChecks.FarItems() {
-            @Override
-            public Set<UUID> categoryIds(UUID itemId) {
-                return registerStore.getCategoryIdsForItem(itemId);
-            }
-
-            @Override
-            public boolean readable(UUID itemId) {
-                return grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(itemId));
-            }
-        };
         state.newItems.forEach((itemId, info) -> {
-            var proposal = new RoleChecks.Proposal(info.itemTypeId(), state.newItemProperties.getOrDefault(itemId, Map.of()),
-                    state.newItemLinks.getOrDefault(itemId, List.of()));
-            var outcome = roleChecks.check(principal.id(), principal.groupIds(), proposal, farItems);
+            var outcome = roleChecks.check(principal.id(), principal.groupIds(), state.proposal(itemId), state.farItems);
             if (!outcome.allowed()) {
                 state.errors.add(new ValidationError(info.path(), "Not permitted to create this item: " + String.join("; ", outcome.reasons())));
             }
         });
     }
 
-    private record LinkPerspectiveKey(UUID itemId, UUID perspectiveId) {}
+    record LinkPerspectiveKey(UUID itemId, UUID perspectiveId) {}
 
     // Everything process() accumulates while walking one request.
     //
@@ -451,7 +513,7 @@ public class MutationRequestProcessor {
     // item's minCardinality can only be met by link creates elsewhere in the same request. So
     // perspectiveDelta accumulates a net change per (item, perspective), and
     // checkLinkPerspectiveCardinality judges the totals at the end.
-    private static final class RequestState {
+    static final class RequestState {
         final List<ValidationError> errors = new ArrayList<>();
         final Map<String, UUID> refIdToItemId = new HashMap<>();
         final Map<String, UUID> refIdToItemTypeId = new HashMap<>();
@@ -465,10 +527,30 @@ public class MutationRequestProcessor {
         final Set<UUID> removedLinks = new java.util.HashSet<>();
         final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
         final Map<UUID, List<RoleChecks.ProposedLink>> newItemLinks = new HashMap<>();
+        final Map<UUID, Set<UUID>> decidedCategories = new HashMap<>();
+        final Map<UUID, Recategorized> recategorized = new HashMap<>();
+        final Map<UUID, EditInfo> edits = new java.util.LinkedHashMap<>();
+        final List<Shortfall> shortfalls = new ArrayList<>();
+        final NtrlocPrincipal principal;
+        UserGrantsView grants;
+        RoleChecks.FarItems farItems;
+
+        RequestState(NtrlocPrincipal principal) {
+            this.principal = principal;
+        }
+
+        RoleChecks.Proposal proposal(UUID newItemId) {
+            return new RoleChecks.Proposal(newItems.get(newItemId).itemTypeId(), newItemProperties.getOrDefault(newItemId, Map.of()),
+                    newItemLinks.getOrDefault(newItemId, List.of()));
+        }
+
+        int linkCount(UUID itemId, UUID perspectiveId) {
+            return perspectiveDelta.getOrDefault(new LinkPerspectiveKey(itemId, perspectiveId), 0);
+        }
 
         void proposedLink(LinkEndpoint newSide, LinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
             newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new RoleChecks.ProposedLink(
-                    newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, properties));
+                    newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, farSide.perspectiveId(), properties));
         }
 
         void recordLinkDelta(UUID itemId, UUID perspectiveId, String path, int change) {
@@ -480,7 +562,17 @@ public class MutationRequestProcessor {
 
     // Where checkLinkPerspectiveCardinality learns a new item's own type from, to enumerate its
     // perspectives in the second pass below -- see that method's own comment.
-    private record NewItemInfo(String path, UUID itemTypeId) {}
+    record NewItemInfo(String path, UUID itemTypeId, @org.springframework.lang.Nullable String refId) {}
+
+    // An existing item's edit: where it is in the request, its type, the property changes, and its categories now.
+    record EditInfo(String path, UUID itemTypeId, Map<UUID, Object> properties, Set<UUID> categoryIds) {}
+
+    // An existing item the request leaves with fewer links through a list than the schema requires (a delete of an
+    // item it links to, say): its type and categories, the count it's left with, and the error that says so.
+    record Shortfall(UUID itemId, UUID itemTypeId, Set<UUID> categoryIds, UUID perspectiveId, int count, int min, ValidationError error) {}
+
+    // An existing item's categories before and after the request, where it changes them.
+    record Recategorized(@org.springframework.lang.Nullable UUID itemTypeId, Set<UUID> before, Set<UUID> after) {}
 
     // Judged only once the whole request has been walked -- see RequestState's comment on why a
     // per-mutation check can't work for minCardinality. Two passes: the first judges every
@@ -488,25 +580,44 @@ public class MutationRequestProcessor {
     // new item's own perspective that nothing touched at all (zero link creates for it, so it never
     // becomes a perspectiveDelta key), which would otherwise slip past the first pass entirely.
     private void checkLinkPerspectiveCardinality(RequestState state) {
-        Map<LinkPerspectiveKey, Integer> perspectiveDelta = state.perspectiveDelta;
+        checkTouchedPerspectives(state);
+        checkNewItemsUntouchedPerspectives(state);
+    }
+
+    private void checkTouchedPerspectives(RequestState state) {
         Map<UUID, NewItemInfo> newItems = state.newItems;
-        List<ValidationError> errors = state.errors;
-        // A net-zero delta (e.g. one add and one remove against the same perspective in the same
-        // request) is skipped outright: nothing is actually changing for that pair, so this must
-        // stay silent even if its existing count already violates a bound tightened after the fact
-        // -- same forward-only philosophy as the required-property checks (a schema/data change only
-        // ever blocks a write that moves the needle, never retroactively flags one that doesn't).
-        perspectiveDelta.forEach((key, change) -> {
+        // A net-zero delta (one add and one remove on the same perspective) changes no count, so isn't judged. An
+        // existing item's count is judged by its own cardinality revision, with the latest maximum as a ratchet
+        // (ItemCardinality, docs/ntrloc-schema-evolution-plan.md step 4.4).
+        state.perspectiveDelta.forEach((key, change) -> {
             // An item deleted in this request has no links left to count.
             if (change == 0 || state.deletedItems.contains(key.itemId())) return;
-            PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElseThrow();
+            // A removed link type's perspectives have no limits left to judge (docs/ntrloc-schema-evolution-plan.md decision 44).
+            PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElse(null);
+            if (perspective == null) return;
             NewItemInfo newItem = newItems.get(key.itemId());
-            int existing = newItem != null ? 0 : registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
-            String path = newItem != null ? newItem.path() + ".links." + perspective.name() : state.lastLinkMutationPath.get(key);
-            reportCardinalityViolation(perspective, existing + change, path, errors);
+            if (newItem != null) {
+                reportCardinalityViolation(perspective, change, newItem.path() + ".links." + perspective.name(), state.errors);
+                return;
+            }
+            int existing = registerStore.countLinksForPerspective(key.itemId(), key.perspectiveId());
+            int count = existing + change;
+            String path = state.lastLinkMutationPath.get(key);
+            itemCardinality.judgeChange(key.itemId(), key.perspectiveId(), existing, count).ifPresent(refusal -> {
+                ValidationError error = cardinalityError(perspective.name(), refusal.belowMinimum(), refusal.limit(), count, path);
+                state.errors.add(error);
+                if (refusal.belowMinimum()) {
+                    registerStore.findItemTypeId(key.itemId()).ifPresent(typeId -> state.shortfalls.add(new Shortfall(key.itemId(), typeId,
+                            registerStore.getCategoryIdsForItem(key.itemId()), key.perspectiveId(), count, refusal.limit(), error)));
+                }
+            });
         });
+    }
 
-        newItems.forEach((itemId, info) -> {
+    private void checkNewItemsUntouchedPerspectives(RequestState state) {
+        Map<LinkPerspectiveKey, Integer> perspectiveDelta = state.perspectiveDelta;
+        List<ValidationError> errors = state.errors;
+        state.newItems.forEach((itemId, info) -> {
             for (PerspectiveLookup perspective : perspectivesFor(info.itemTypeId())) {
                 boolean required = perspective.view().minCardinality() > 0;
                 if (required && !perspectiveDelta.containsKey(new LinkPerspectiveKey(itemId, perspective.view().id()))) {
@@ -516,17 +627,19 @@ public class MutationRequestProcessor {
         });
     }
 
-    // minCardinality is NOT NULL at the schema level (0 means "no minimum"), but maxCardinality is
-    // genuinely nullable (no maximum at all).
+    // A new item's count, judged by the perspective's latest limits (its current definition): creates target the latest.
     private void reportCardinalityViolation(PerspectiveLookup perspective, int finalCount, String path, List<ValidationError> errors) {
         if (finalCount < perspective.view().minCardinality()) {
-            errors.add(new ValidationError(path, "Perspective '" + perspective.name() + "' requires a minimum of "
-                    + perspective.view().minCardinality() + " link(s), but found " + finalCount));
+            errors.add(cardinalityError(perspective.name(), true, perspective.view().minCardinality(), finalCount, path));
         }
         if (perspective.view().maxCardinality() != null && finalCount > perspective.view().maxCardinality()) {
-            errors.add(new ValidationError(path, "Perspective '" + perspective.name() + "' allows a maximum of "
-                    + perspective.view().maxCardinality() + " link(s), but found " + finalCount));
+            errors.add(cardinalityError(perspective.name(), false, perspective.view().maxCardinality(), finalCount, path));
         }
+    }
+
+    private static ValidationError cardinalityError(String perspectiveName, boolean belowMinimum, int limit, int count, String path) {
+        return new ValidationError(path, "Perspective '" + perspectiveName + (belowMinimum ? "' requires a minimum of " : "' allows a maximum of ")
+                + limit + " link(s), but found " + count);
     }
 
     // A perspective's name lives only as its own key in AdminItemDefinitionView.links() (a

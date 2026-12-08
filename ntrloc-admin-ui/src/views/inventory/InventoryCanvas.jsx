@@ -18,7 +18,7 @@ function handleDragOver(event) {
 //
 // The canvas pans and zooms like the other diagram editors: drag the background or scroll to pan,
 // ctrl/cmd + scroll (or pinch) to zoom around the pointer. `toolbar` floats over the top of the
-// canvas and stays put; `banner` sits under it.
+// canvas and stays put; `banner` sits under it; `footer` floats at the bottom.
 function InventoryCanvas({
   nodes,
   links,
@@ -31,6 +31,7 @@ function InventoryCanvas({
   onExpand,
   toolbar,
   banner,
+  footer,
 }) {
   const ref = useRef(null)
   const nodeElements = useRef(new Map())
@@ -147,6 +148,7 @@ function InventoryCanvas({
     <inventory-canvas data-linking={linking ? true : undefined}>
       <inventory-canvas-toolbar>{toolbar}</inventory-canvas-toolbar>
       {banner}
+      {footer}
       <inventory-canvas-surface
         ref={ref}
         onDragOver={handleDragOver}

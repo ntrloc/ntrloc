@@ -41,7 +41,16 @@ public final class PredicateEvaluator {
         };
     }
 
+    // A value held as a list matches when any element does; not equals, when none equals (decision 35).
     private static boolean compare(Object actual, Operator op, String expected) {
+        if (actual instanceof java.util.List<?> list) {
+            if (op == Operator.NOT_EQUALS) return list.stream().noneMatch(v -> v != null && compareOne(v, Operator.EQUALS, expected));
+            return list.stream().anyMatch(v -> v != null && compareOne(v, op, expected));
+        }
+        return compareOne(actual, op, expected);
+    }
+
+    private static boolean compareOne(Object actual, Operator op, String expected) {
         String actualStr = String.valueOf(actual);
         if (op == Operator.EQUALS) return actualStr.equals(expected);
         if (op == Operator.NOT_EQUALS) return !actualStr.equals(expected);

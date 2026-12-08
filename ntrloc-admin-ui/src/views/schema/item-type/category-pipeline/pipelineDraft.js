@@ -421,9 +421,11 @@ function testProblem(predicate, context, leafProblem) {
 }
 
 // What a carrier block still needs: categories, a condition in its "if", rows, something leading in.
-function blockProblems(pipeline, block, fedIds, conditionalIds) {
+function blockProblems(pipeline, block, fedIds, leadingIds, conditionalIds) {
   const hasIf = block.type === 'FILTER' || conditionalIds.has(block.id)
   return [
+    !leadingIds.has(block.id) && 'Connect its output to something.',
+    block.type === 'SELECT' && block.adds.some((r) => !leadingIds.has(r.id)) && "Connect each test's output to something.",
     block.categoryIds?.length === 0 && 'Choose at least one category.',
     hasIf && gatePinsOf(pipeline, block.id).length === 0 && 'Connect a condition to its "if".',
     block.type === 'SELECT' && block.adds.length === 0 && 'Add at least one row.',
@@ -438,8 +440,11 @@ export function nodeProblems(pipeline, leafProblem = () => null, conditionalIds 
   const problems = new Map()
   const add = (id, message) => problems.set(id, [...(problems.get(id) ?? []), message])
   const fedIds = new Set(pipeline.routes.flatMap((r) => r.inputPinIds))
+  // Every output must lead somewhere: what leaves a block unconnected is never applied.
+  const leadingIds = new Set(pipeline.routes.filter((r) => r.inputPinIds.length > 0).map((r) => r.outputPinId))
+  if (!leadingIds.has(pipeline.start.id)) add(pipeline.start.id, 'Connect Start to something.')
   for (const block of pipeline.carrierBlocks) {
-    for (const message of blockProblems(pipeline, block, fedIds, conditionalIds)) add(block.id, message)
+    for (const message of blockProblems(pipeline, block, fedIds, leadingIds, conditionalIds)) add(block.id, message)
   }
   for (const signal of pipeline.topLevelSignals ?? []) {
     const conditions = signal.type === 'CONDITION_GROUP' ? signal.conditions : [signal]

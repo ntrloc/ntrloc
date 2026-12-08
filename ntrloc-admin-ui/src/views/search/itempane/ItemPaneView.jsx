@@ -1,18 +1,37 @@
 import { useEffect, useState } from 'react'
+import { gapPhrase, standingPhrase } from './conformancePhrases'
+import Select from '../../../controls/select/Select'
 import PaneView from '../PaneView'
 import ItemPanePropertyGroupsView from './ItemPanePropertyGroupsView'
 import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
 import TabView from '../../../controls/tabview/TabView'
 import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import { flattenProperties } from '../flattenProperties'
-import { deleteItem, recalculateCategories, updateItem } from '../searchpane/SearchDelegate'
+import { deleteItems, recalculateCategories, updateItem, validateMutation } from '../searchpane/SearchDelegate'
+import { describe } from '../../inventory/describeRequirement'
 import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
-import { useItemPaneViewModel, buildDraft, buildPropertyDiff } from './ItemPaneViewModel'
+import {
+  useItemPaneViewModel,
+  buildDraft,
+  buildPropertyDiff,
+  editableGroupsFor,
+  editTargets,
+  uploadFiles,
+  withoutFiles,
+} from './ItemPaneViewModel'
 import './ItemPaneView.css'
 
+// What deleting asks, naming the items that can't be without this one and go with it.
+function deleteQuestion(label, alsoDelete) {
+  if (alsoDelete.length === 0) return `Delete "${label}"? This can't be undone.`
+  const names = alsoDelete.map((d) => '"' + d.label + '"').join(', ')
+  const pronoun = alsoDelete.length === 1 ? 'it' : 'they'
+  return `Delete "${label}"? ${names} can't be without it, so ${pronoun} will be deleted too. This can't be undone.`
+}
+
 function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized, onToggleMaximize }) {
-  const { status, item, groupedProperties, editableGroups, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
+  const { status, item, groupedProperties, reload, writable } = useItemPaneViewModel(itemTypeName, itemId)
   // "Photo: IMG_0988.JPG" -- the item type used to be shown as its own line in the content area;
   // folding it into the header leaves the content area free for just the tabs (see
   // ItemPaneContent) and matches how SearchResultItemView already pairs type + label.
@@ -27,7 +46,6 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
         <ItemPaneContent
           item={item}
           groupedProperties={groupedProperties}
-          editableGroups={editableGroups}
           onItemDeleted={onItemDeleted}
           onSaved={reload}
           writable={writable}
@@ -38,7 +56,7 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
 }
 
 // An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too.
-export function ItemPaneContent({ item, groupedProperties, editableGroups, onItemDeleted, onSaved, writable }) {
+export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSaved, writable }) {
   // File is the File trait's fixed group name, "content" its BINARY property -- every item with the
   // trait has this shape, so a file to preview is found in the item's own data, no schema lookup.
   const fileContent = item.properties?.File?.content
@@ -47,6 +65,10 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({})
+  // The revision an edit aims at (null: the item's own); its form takes that revision's definitions.
+  const [target, setTarget] = useState(null)
+  const targets = editTargets(item.edit)
+  const editableGroups = editableGroupsFor(item, target)
   const [saving, setSaving] = useState(false)
   const [saveErrors, setSaveErrors] = useState(null)
   // Matches sections' own first-entry rule below (Preview first when present) -- a lazy initializer
@@ -55,16 +77,61 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
   const linkEntries = Object.entries(item.links ?? {})
   const stateEntries = Object.entries(item.states ?? {})
 
+  // Checked (after a pause) whenever the edit changes: what saving it would mean for the user's sight of the
+  // item (docs/ntrloc-roles-plan.md E.2). An answer to an older edit is dropped.
+  const [checked, setChecked] = useState(null)
+  // A chosen file isn't checked (it has no id until it's uploaded), so it's left out here.
+  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft), withoutFiles) : null
+  useEffect(() => {
+    if (!diffKey || diffKey === '{}') return undefined
+    let current = true
+    const timer = setTimeout(() => {
+      validateMutation({ items: [{ type: 'UPDATE', itemId: item.itemId, properties: JSON.parse(diffKey) }], links: [] })
+        .then((result) => current && setChecked({ key: diffKey, warnings: result.warnings ?? [], requirements: result.requirements ?? [] }))
+        .catch(() => {})
+    }, 250)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [diffKey, item.itemId])
+  const warnings = checked?.key === diffKey ? checked.warnings : []
+  const needs = checked?.key === diffKey ? checked.requirements : []
+
+  // Whether deleting it would go through, checked when it's shown (docs/ntrloc-roles-plan.md E.3): as is, or
+  // along with the items that need it (where the user may delete them), or not at all.
+  const [deleteCheck, setDeleteCheck] = useState(null)
+  const mayDelete = writable && Boolean(item.edit?.delete)
+  useEffect(() => {
+    if (!mayDelete) return undefined
+    let current = true
+    validateMutation({ items: [{ type: 'DELETE', itemId: item.itemId }], links: [] })
+      .then((result) => current && setDeleteCheck({ item, result }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [mayDelete, item])
+  const deletion = deletionPlan(deleteCheck?.item === item ? deleteCheck.result : null, item)
+
   async function handleConfirmDelete() {
     setConfirmingDelete(false)
-    await deleteItem(item.itemId)
-    onItemDeleted?.(item.itemId)
+    const ids = [item.itemId, ...deletion.alsoDelete.map((d) => d.itemId)]
+    await deleteItems(ids)
+    ids.forEach((id) => onItemDeleted?.(id))
   }
 
   // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
   // land on a tab that isn't the one that just became editable.
+  function handleTargetChange(revision) {
+    const next = revision === item.edit.revision ? null : revision
+    setTarget(next)
+    setDraft(buildDraft(editableGroupsFor(item, next)))
+  }
+
   function handleEditClick() {
-    setDraft(buildDraft(editableGroups))
+    setTarget(null)
+    setDraft(buildDraft(editableGroupsFor(item, null)))
     setSaveErrors(null)
     setEditing(true)
     setActiveTabKey('properties')
@@ -88,7 +155,12 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
     }
     setSaving(true)
     setSaveErrors(null)
-    const result = await updateItem(item.itemId, diff)
+    let result
+    try {
+      result = await updateItem(item.itemId, await uploadFiles(diff))
+    } catch (e) {
+      result = { ok: false, errors: [{ path: '', message: e.message }] }
+    }
     setSaving(false)
     if (result.ok) {
       setEditing(false)
@@ -114,7 +186,12 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
       key: 'properties',
       label: 'Properties',
       view: editing ? (
-        <ItemPanePropertyGroupsEditView groups={editableGroups} draft={draft} onChange={handleFieldChange} />
+        <>
+          {targets.length > 0 && (
+            <EditTarget targets={targets} own={item.edit.revision} value={target ?? item.edit.revision} onChange={handleTargetChange} />
+          )}
+          <ItemPanePropertyGroupsEditView groups={editableGroups} draft={draft} onChange={handleFieldChange} />
+        </>
       ) : (
         <ItemPanePropertyGroupsView groups={groupedProperties} />
       ),
@@ -123,7 +200,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
     ...(stateEntries.length > 0
       ? [{ key: 'states', label: 'States', view: <ItemPaneStates stateEntries={stateEntries} /> }]
       : []),
-    { key: 'categories', label: 'Categories', view: <ItemPaneCategories item={item} onRecalculated={onSaved} /> },
+    { key: 'categories', label: 'Categories', view: <ItemPaneCategories item={item} writable={writable} onRecalculated={onSaved} /> },
   ]
 
   return (
@@ -133,7 +210,8 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           not edit -- doesn't pull the remaining button to the wrong side. */}
       <item-pane-actions>
         <div className="item-pane-actions-left">
-          {writable && !editing && item.permissions?.edit && (
+          {!writable && <span className="item-pane-read-only">Items can't be changed in a sandbox.</span>}
+          {writable && !editing && mayEdit(item.edit) && (
             <button type="button" className="item-pane-action-btn" title="Edit" onClick={handleEditClick}>
               <span aria-hidden="true">✎</span> Edit
             </button>
@@ -150,12 +228,12 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           )}
         </div>
         <div className="item-pane-actions-right">
-          {writable && item.permissions?.delete && (
+          {writable && item.edit?.delete && (
             <button
               type="button"
               className="item-pane-action-btn item-pane-action-delete"
               title="Delete"
-              disabled={editing}
+              disabled={editing || deletion.blocked !== null}
               onClick={() => setConfirmingDelete(true)}
             >
               <span aria-hidden="true">🗑</span> Delete
@@ -163,6 +241,31 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
           )}
         </div>
       </item-pane-actions>
+
+      {deletion.blocked && !editing && <p className="item-pane-delete-blocked">Can&apos;t be deleted: {deletion.blocked}.</p>}
+
+      <ItemPaneConformance conformance={item.conformance} toMeet={item.edit?.toMeet ?? []} />
+
+      {needs.length > 0 && (
+        <div className="item-pane-save-warnings">
+          {needs.map((r) => (
+            <div key={`${r.subject.item}|${r.subject.property ?? r.subject.link ?? ''}|${r.predicate.type}`}>
+              Can&apos;t save yet: {describe(r)}
+              {r.because?.length > 0 && ` (${r.because.join('; ')})`}.
+            </div>
+          ))}
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="item-pane-save-warnings">
+          {warnings.map((w) => (
+            <div key={w.subject.item}>
+              Saving this takes it out of your sight: {(w.because ?? []).join('; ')}.
+            </div>
+          ))}
+        </div>
+      )}
 
       {saveErrors && (
         <div className="item-pane-save-errors">
@@ -176,7 +279,7 @@ export function ItemPaneContent({ item, groupedProperties, editableGroups, onIte
 
       <ModalPopupView
         open={confirmingDelete}
-        message={`Delete "${item.displayLabel}"? This can't be undone.`}
+        message={deleteQuestion(item.displayLabel, deletion.alsoDelete)}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmingDelete(false)}
       />
@@ -197,6 +300,7 @@ function ItemPaneLinks({ linkEntries }) {
           {links.map((link) => (
             <div key={link.linkId} className="item-pane-link-target">
               <div className="item-pane-link-target-label">{link.item.displayLabel}</div>
+              <ItemPaneLinkConformance conformance={link.conformance} toMeet={link.edit?.toMeet ?? []} />
               {flattenProperties(link.item.properties).map(([path, value]) => (
                 <div key={path} className="item-pane-property">
                   <span className="item-pane-property-name">{path}</span>
@@ -227,8 +331,116 @@ function isPreviewableMimeType(mimeType) {
   return typeof mimeType === 'string' && mimeType.startsWith('image/')
 }
 
+function editTargetLabel(r, own, latest) {
+  if (r === own) return `at revision ${r} (as it is)`
+  return r === latest ? `towards revision ${r} (latest)` : `towards revision ${r}`
+}
+
 function ItemPanePreview({ url }) {
   return <img className="item-pane-preview-image" src={url} alt="" />
+}
+
+// Which revision an edit of an item (or link) behind aims at: as it is, or towards a newer one, whose definitions the form takes.
+export function EditTarget({ targets, own, value, onChange }) {
+  const latest = targets[targets.length - 1]
+  return (
+    <label className="item-pane-edit-target">
+      Edit
+      <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {targets.map((r) => (
+          <option key={r} value={r}>
+            {editTargetLabel(r, own, latest)}
+          </option>
+        ))}
+      </Select>
+    </label>
+  )
+}
+
+// Whether this reader may change anything on the item: some property in its edit is editable.
+function mayEdit(edit) {
+  const any = (properties, groups) => properties.some((p) => p.editable) || groups.some((g) => any(g.properties, g.groups))
+  return Boolean(edit) && any(edit.properties, edit.groups)
+}
+
+// Shown only for an item behind its type's latest revision, or behind on how many links it has
+// (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6, 5.7): for each newer revision, what it lacks for it (its
+// edit's toMeet). An edit that fills those gaps moves it up. No gaps listed: it already meets that revision and is
+// moved up shortly, or what it lacks is in properties this reader can't see.
+function ItemPaneConformance({ conformance, toMeet }) {
+  if (!conformance) return null
+  const structureBehind = conformance.revision < conformance.latest
+  const perspectives = conformance.perspectives ?? []
+  if (!structureBehind && perspectives.length === 0) return null
+  return (
+    <div className="item-pane-conformance" data-testid="item-pane-conformance">
+      {structureBehind && (
+        <>
+          <div>
+            At revision {conformance.revision} of its type; the latest is {conformance.latest}.
+          </div>
+          <RevisionGaps groups={toMeet.filter((g) => g.axis === 'STRUCTURE')} />
+        </>
+      )}
+      {perspectives.map((p) => {
+        const groups = toMeet.filter((g) => g.axis === 'LINK_COUNT' && g.perspective === p.perspective)
+        const phrases = groups.map((g) => ({ revision: g.revision, phrase: standingPhrase(g) })).filter((g) => g.phrase)
+        return (
+          <div key={p.perspective} data-perspective={p.perspective}>
+            Its {p.perspective} links are at revision {p.revision} of {p.latest}
+            {phrases.length === 1 && groups.length === 1 ? `: ${phrases[0].phrase}.` : '.'}
+            {groups.length > 1 && phrases.length > 0 && (
+              <ul>
+                {phrases.map((g) => (
+                  <li key={g.revision}>
+                    For revision {g.revision}: {g.phrase}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// One newer revision's gaps listed as they are; several, each under the revision it's for.
+function RevisionGaps({ groups }) {
+  const withGaps = groups.filter((g) => g.gaps.length > 0)
+  if (withGaps.length === 0) return null
+  if (groups.length === 1) return <GapList gaps={withGaps[0].gaps} />
+  return (
+    <ul>
+      {withGaps.map((g) => (
+        <li key={g.revision}>
+          For revision {g.revision}:
+          <GapList gaps={g.gaps} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function GapList({ gaps }) {
+  return (
+    <ul>
+      {gaps.map((gap) => (
+        <li key={`${gap.property}|${gap.kind}|${gap.index ?? ''}`}>{gapPhrase(gap)}</li>
+      ))}
+    </ul>
+  )
+}
+
+// A link behind its link type's latest revision (step 4.6) says so under its target, with what it lacks.
+export function ItemPaneLinkConformance({ conformance, toMeet }) {
+  if (!conformance) return null
+  return (
+    <div className="item-pane-link-conformance" data-testid="item-pane-link-conformance">
+      This link is at revision {conformance.revision} of its type; the latest is {conformance.latest}.
+      <RevisionGaps groups={toMeet} />
+    </div>
+  )
 }
 
 function ItemPaneStates({ stateEntries }) {
@@ -250,8 +462,8 @@ function ItemPaneStates({ stateEntries }) {
 
 // The item's categories; for an admin, a way to have its type's pipelines decide them again -- for an item
 // last changed before a pipeline existed or changed, which a pipeline otherwise leaves as it was.
-// onRecalculated() reloads the item once anything changed.
-function ItemPaneCategories({ item, onRecalculated }) {
+// onRecalculated() reloads the item once anything changed. Not in a sandbox (!writable): it would write live's.
+function ItemPaneCategories({ item, writable, onRecalculated }) {
   const { categories } = item
   const [isAdmin, setIsAdmin] = useState(false)
   const [note, setNote] = useState(null)
@@ -286,7 +498,7 @@ function ItemPaneCategories({ item, onRecalculated }) {
           categories.join(', ')
         )}
       </div>
-      {isAdmin && (
+      {isAdmin && writable && (
         <div className="item-pane-categories-recalculate">
           <button type="button" className="item-pane-action-btn" onClick={() => void recalculate()} disabled={busy}>
             {busy ? 'Recalculating…' : 'Recalculate categories'}
@@ -299,3 +511,30 @@ function ItemPaneCategories({ item, onRecalculated }) {
 }
 
 export default ItemPaneView
+
+// What deleting the item takes, from the server's check of it: `blocked`, why it can't be (null: it can);
+// `alsoDelete`, the items that need it and would go too ({ itemId, label }). Items it links to are named from its
+// own links; one the user can't see is a problem, not a requirement.
+function deletionPlan(result, item) {
+  if (!result || result.ready) return { blocked: null, alsoDelete: [] }
+  const labels = new Map(
+    Object.values(item.links ?? {})
+      .flat()
+      .map((l) => [l.item?.itemId, l.item?.displayLabel]),
+  )
+  const problems = result.problems ?? []
+  if (problems.length > 0) return { blocked: problems.map((p) => p.message).join('; '), alsoDelete: [] }
+  const requirements = result.requirements ?? []
+  const label = (r) => labels.get(r.subject.item) ?? `a ${r.subject.itemType}`
+  const stuck = requirements.find((r) => !(r.ways ?? []).some((w) => w.kind === 'DELETE'))
+  if (stuck) {
+    const other = (stuck.ways ?? []).find((w) => w.kind === 'EXISTING')
+    const instead = other ? `; link it to another ${other.itemType} first` : ''
+    return {
+      blocked: `"${label(stuck)}" needs it through '${stuck.subject.link}'${instead}`,
+      alsoDelete: [],
+    }
+  }
+  return { blocked: null, alsoDelete: requirements.map((r) => ({ itemId: r.subject.item, label: label(r) })) }
+}
+

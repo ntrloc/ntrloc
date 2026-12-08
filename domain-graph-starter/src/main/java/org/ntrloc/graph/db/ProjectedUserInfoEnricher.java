@@ -56,7 +56,7 @@ public class ProjectedUserInfoEnricher {
             return Map.of();
         }
         return userStore.findUsersByIds(userIds).stream()
-                .collect(Collectors.toMap(UserStore.UserRow::id,
+                .collect(Collectors.toMap(UserStore.UserRecord::id,
                         row -> new UserInfo(row.email())));
     }
 
@@ -93,6 +93,7 @@ public class ProjectedUserInfoEnricher {
     private ProjectedLink rewrite(ProjectedLink link, Map<UUID, UserInfo> userInfoById) {
         return new ProjectedLink(link.linkId(), link.properties(), rewrite(link.item(), userInfoById), link.permissions(),
                 link.createdDate(), link.createdByUserId(), userInfoById.get(link.createdByUserId()),
-                link.updatedDate(), link.updatedByUserId(), userInfoById.get(link.updatedByUserId()));
+                link.updatedDate(), link.updatedByUserId(), userInfoById.get(link.updatedByUserId()), link.conformance(), link.behind(),
+                link.edit());
     }
 }

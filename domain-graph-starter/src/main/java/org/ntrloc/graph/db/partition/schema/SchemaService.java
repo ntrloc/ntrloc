@@ -31,6 +31,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.ntrloc.graph.db.partition.schema.event.SchemaAppliedEvent;
+import org.ntrloc.graph.db.partition.schema.event.SchemaCacheRebuilt;
+import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -63,6 +65,7 @@ public class SchemaService {
     private final LinkMutationApplier linkMutationApplier;
     private final StateMutationApplier stateMutationApplier;
     private final ControlledListMutationApplier controlledListMutationApplier;
+    private final RestoreMutationApplier restoreMutationApplier;
     private final AccessService accessService;
     private final ClusterService clusterService;
     private final ITopic<String> schemaChangedTopic;
@@ -71,6 +74,10 @@ public class SchemaService {
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher events;
+    private final SchemaHistory history;
+    private final StructuralRevisions structuralRevisions;
+    private final Transitions transitions;
+    private final CardinalityRevisions cardinalityRevisions;
 
     // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
     // message-listener thread (a remote node's change arriving) as well as on whatever thread
@@ -83,9 +90,11 @@ public class SchemaService {
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
+                          RestoreMutationApplier restoreMutationApplier,
                           AccessService accessService, ClusterService clusterService,
                           ClusterEventBroadcaster clusterEventBroadcaster, TransactionTemplate transactionTemplate,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, SchemaHistory history, StructuralRevisions structuralRevisions,
+                          Transitions transitions, CardinalityRevisions cardinalityRevisions) {
         this.controlledListService = controlledListService;
         this.adminViewBuilder = adminViewBuilder;
         this.itemMutationApplier = itemMutationApplier;
@@ -94,11 +103,16 @@ public class SchemaService {
         this.linkMutationApplier = linkMutationApplier;
         this.stateMutationApplier = stateMutationApplier;
         this.controlledListMutationApplier = controlledListMutationApplier;
+        this.restoreMutationApplier = restoreMutationApplier;
         this.accessService = accessService;
         this.clusterService = clusterService;
         this.clusterEventBroadcaster = clusterEventBroadcaster;
         this.transactionTemplate = transactionTemplate;
         this.events = events;
+        this.history = history;
+        this.structuralRevisions = structuralRevisions;
+        this.transitions = transitions;
+        this.cardinalityRevisions = cardinalityRevisions;
         rebuildCache();
 
         this.schemaChangedTopic = clusterService.getTopic(SCHEMA_CHANGED_TOPIC);
@@ -117,6 +131,7 @@ public class SchemaService {
 
     private void rebuildCache() {
         cachedAdminSchema.set(adminViewBuilder.buildAdminSchema());
+        events.publishEvent(new SchemaCacheRebuilt());
     }
 
     // Returns one ControlledListMutationResult per controlled list the batch created: the caller's
@@ -124,16 +139,29 @@ public class SchemaService {
     // trait created earlier in it by its refId.
     //
     // The batch is all-or-nothing: one transaction covers every mutation, including the register
-    // tables, grants and pipelines the SchemaChangeEvent listeners create along the way. The cache
-    // is rebuilt (and other nodes told) only after that transaction commits.
+    // tables, grants and pipelines the SchemaChangeEvent listeners create along the way, and a
+    // SchemaApplyingEvent listener (roles, pipelines, guards or display labels that would no longer be valid) may
+    // still refuse it. What it changed goes into the live changelog in the same transaction (SchemaHistory), item
+    // types' and traits' structural revisions keep up with it (StructuralRevisions), and so do open transitions
+    // (Transitions). The cache is
+    // rebuilt (and other nodes told) only after that transaction commits.
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
+            var before = history.before();
             Map<String, UUID> refIdToListId = new HashMap<>();
             Map<String, UUID> refIdToEntityId = new HashMap<>();
             List<ControlledListMutationResult> applied = new ArrayList<>();
             for (DefinitionMutation mutation : mutations) {
                 applyMutation(mutation, refIdToListId, refIdToEntityId, applied);
             }
+            AdminSchemaView schema = adminViewBuilder.buildAdminSchema();
+            SchemaApplyingEvent applying = new SchemaApplyingEvent(cachedAdminSchema.get(), schema);
+            events.publishEvent(applying);
+            if (!applying.refusals().isEmpty()) throw new IllegalArgumentException(String.join(" ", applying.refusals()));
+            long schemaRevision = history.recordSince(before);
+            structuralRevisions.keepUp(schema, schemaRevision);
+            transitions.keepUp(schema);
+            cardinalityRevisions.keepUp(schema, schemaRevision);
             return applied;
         });
         refreshCache();
@@ -162,6 +190,7 @@ public class SchemaService {
         if (linkMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (stateMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (controlledListMutationApplier.apply(mutation, refIdToListId, results)) return;
+        if (restoreMutationApplier.apply(mutation)) return;
         if (mutation instanceof ReplaceControlledListMutation m) {
             var list = controlledListService.getListForProperty(m.propertyId())
                     .orElseThrow(() -> new IllegalArgumentException("No controlled list for property: " + m.propertyId()));

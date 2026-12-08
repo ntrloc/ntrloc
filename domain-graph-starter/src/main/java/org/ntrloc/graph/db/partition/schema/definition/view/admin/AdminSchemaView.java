@@ -1,8 +1,49 @@
 package org.ntrloc.graph.db.partition.schema.definition.view.admin;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
+// schemaRevision: the schema revision this is the schema at (docs/ntrloc-schema-evolution-plan.md step 1.2).
 public record AdminSchemaView(List<AdminItemDefinitionView> items, List<AdminTraitDefinitionView> traits,
                              List<AdminLinkView> links, List<PropertyTypeView> propertyTypes,
-                             List<AdminControlledListView> controlledLists) {
+                             List<AdminControlledListView> controlledLists, long schemaRevision) {
+
+    /** Every property of every item type, trait and link, groups included, by id. */
+    public Map<UUID, AdminPropertyDefinitionView> allProperties() {
+        Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
+        items.forEach(i -> collect(i.properties(), i.groups(), all));
+        traits.forEach(t -> collect(t.properties(), t.groups(), all));
+        links.forEach(l -> collect(l.properties(), l.groups(), all));
+        return all;
+    }
+
+    /** Every perspective of every item type and trait, by id (one declared on a trait or supertype is the same on each type). */
+    public Map<UUID, AdminItemLinkPerspectiveView> allPerspectives() {
+        Map<UUID, AdminItemLinkPerspectiveView> all = new HashMap<>();
+        items.forEach(i -> { if (i.links() != null) i.links().values().forEach(list -> list.forEach(p -> all.putIfAbsent(p.id(), p))); });
+        traits.forEach(t -> { if (t.links() != null) t.links().values().forEach(list -> list.forEach(p -> all.putIfAbsent(p.id(), p))); });
+        return all;
+    }
+
+    /** A link type's properties, groups included, by id. */
+    public static Map<UUID, AdminPropertyDefinitionView> properties(AdminLinkView link) {
+        Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
+        collect(link.properties(), link.groups(), all);
+        return all;
+    }
+
+    /** An item type's properties, groups included, by id. */
+    public static Map<UUID, AdminPropertyDefinitionView> properties(AdminItemDefinitionView item) {
+        Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
+        collect(item.properties(), item.groups(), all);
+        return all;
+    }
+
+    private static void collect(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
+                                Map<UUID, AdminPropertyDefinitionView> into) {
+        properties.forEach(p -> into.put(p.id(), p));
+        groups.forEach(g -> collect(g.properties(), g.groups(), into));
+    }
 }

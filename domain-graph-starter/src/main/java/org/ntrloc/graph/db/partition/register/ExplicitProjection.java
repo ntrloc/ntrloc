@@ -24,10 +24,12 @@ import java.util.UUID;
  * @param links              which links to return with each row, nested as deep as requested
  * @param linkAccess         which of those links the caller may see
  * @param count              whether to count the filtered rows; when it does and none match, no rows are read
+ * @param categories         where items' categories come from, for access and for each row's categories
  */
 public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
                                  List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
-                                 Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count) {
+                                 Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
+                                 CategorySource categories) {
 
     public ExplicitProjection {
         itemTypeIds = Set.copyOf(itemTypeIds);
@@ -37,24 +39,42 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         stateMachineFacets = List.copyOf(stateMachineFacets);
     }
 
+    /** Reading live's categories. */
+    public ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
+                              List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
+                              Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count) {
+        this(itemTypeIds, filter, access, termsFilters, termsFacets, stateMachineFacets, sort, page, links, linkAccess, count,
+                CategorySource.Live.INSTANCE);
+    }
+
     /** One item, by its business id, with no access condition on the item itself (the caller has already checked it). */
-    public static ExplicitProjection singleItem(UUID itemTypeId, UUID itemId, LinkSelection links, LinkAccess linkAccess) {
+    public static ExplicitProjection singleItem(UUID itemTypeId, UUID itemId, LinkSelection links, LinkAccess linkAccess,
+                                                CategorySource categories) {
         return new ExplicitProjection(Set.of(itemTypeId), new Condition.ItemIdIs(itemId), Access.Unrestricted.INSTANCE,
-                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false);
+                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false, categories);
     }
 
     /**
      * Which links to follow from a row: through these perspectives (null: every perspective), and from
      * each link's target, the nested selection keyed by the perspective it was reached through (none
-     * when absent).
+     * when absent). standings: also read where each link at this level stands against its link type's
+     * revisions (docs/ntrloc-schema-evolution-plan.md step 4.6), for a single-item projection's own links.
      */
-    public record LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested) {
+    public record LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested, boolean standings) {
         public static final LinkSelection NONE = new LinkSelection(Set.of(), Map.of());
         public static final LinkSelection ALL_DIRECT = new LinkSelection(null, Map.of());
 
         public LinkSelection {
             perspectiveIds = perspectiveIds == null ? null : Set.copyOf(perspectiveIds);
             nested = Map.copyOf(nested);
+        }
+
+        public LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested) {
+            this(perspectiveIds, nested, false);
+        }
+
+        public LinkSelection withStandings() {
+            return new LinkSelection(perspectiveIds, nested, true);
         }
 
         public boolean isNone() {
@@ -110,8 +130,12 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         /** The item has a stored value for this (non-binary) property. */
         record PropertyExists(UUID propertyId) implements Condition {}
 
-        /** The property's stored value, as text, compared with {@code value}. */
-        record PropertyCompare(UUID propertyId, Comparison comparison, String value) implements Condition {}
+        /**
+         * The property's stored value, as text, compared with {@code value}. {@code mayHoldList}: some item may hold it as
+         * a list (docs/ntrloc-schema-evolution-plan.md decision 35); then a list matches when any element does (not
+         * equals: when none equals).
+         */
+        record PropertyCompare(UUID propertyId, Comparison comparison, String value, boolean mayHoldList) implements Condition {}
 
         /** The item is currently in this state of this state machine. */
         record InState(UUID stateMachineId, UUID stateId) implements Condition {}

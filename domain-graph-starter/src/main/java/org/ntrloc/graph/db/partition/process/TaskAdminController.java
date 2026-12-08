@@ -1,5 +1,8 @@
 package org.ntrloc.graph.db.partition.process;
 
+import org.flowable.common.engine.api.FlowableException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.flowable.engine.TaskService;
 import org.flowable.task.api.Task;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -35,8 +38,6 @@ public class TaskAdminController {
     public record AssigneeView(String id, String displayName, String email) {}
 
     public record ProcessGroupView(String name) {}
-
-    public record TaskErrorResponse(String message) {}
 
     private final TaskService taskService;
     private final ProcessGroupStore groupStore;
@@ -89,10 +90,8 @@ public class TaskAdminController {
         try {
             taskService.claim(id, principal.id().toString());
             return ResponseEntity.ok(taskViews.toView(taskService.createTaskQuery().taskId(id).singleResult()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new TaskErrorResponse("Failed to claim task: " + e.getMessage()));
+        } catch (FlowableException e) {
+            throw FlowableRefusals.refusal(e, "No such task.", "The task couldn't be claimed.");
         }
     }
 
@@ -101,10 +100,8 @@ public class TaskAdminController {
         try {
             taskService.complete(id, variables == null ? Map.of() : variables);
             return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest()
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new TaskErrorResponse("Failed to complete task: " + e.getMessage()));
+        } catch (FlowableException e) {
+            throw FlowableRefusals.refusal(e, "No such task.", "The task couldn't be completed.");
         }
     }
 

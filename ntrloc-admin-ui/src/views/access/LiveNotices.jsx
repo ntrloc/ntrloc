@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Button from '../../controls/button/Button'
 import ModifiedDot from '../../controls/modified-dot/ModifiedDot'
-import { useDraftMode } from '../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { describeNotice, describeNoticeOrigin } from './permissions/grantModel'
 import { useGrantChanges } from './permissions/useGrantChanges'
 import './LiveNotices.css'
@@ -10,7 +10,7 @@ import './LiveNotices.css'
 // words with who made it, and Acknowledge (docs/ntrloc-system-model-notes.md §13.6). Each stays until
 // acknowledged, on its own; nothing here stops the draft being applied.
 function LiveNotices({ principal }) {
-  const { acknowledgeNotice } = useDraftMode()
+  const { acknowledgeNotice } = useWorkspace()
   const notices = useGrantChanges().noticesFor(principal)
   const [error, setError] = useState(null)
   const [working, setWorking] = useState(false)
@@ -32,7 +32,7 @@ function LiveNotices({ principal }) {
     <live-notices role="region" aria-label="Changed in live">
       <h3>
         <ModifiedDot kind="notice" />
-        Changed in live since this draft started
+        Changed in live since this changeset started
       </h3>
       <ul>
         {notices.map((notice) => (

@@ -2,10 +2,10 @@
 // collection or single-item projection over the graph, not a distinct "search" concept on the
 // backend. In a draft, projections read live's items with the user's draft grants. Projections and
 // mutations run on behalf of the user an admin is acting for, if any (actingFor).
-import { draftAddress } from '../../../global/delegate/draftAddress'
+import { sandboxAddress } from '../../../global/delegate/draftAddress'
 import { onBehalfOfHeaders } from '../../../global/viewmodel/actingFor'
 
-const projectionAddress = (draftId) => (draftId ? draftAddress(draftId, 'projection') : '/api/projection')
+const projectionAddress = (draftId) => (draftId ? sandboxAddress(draftId, 'projection') : '/api/projection')
 
 export async function fetchCollectionProjection(draftId, spec) {
   return postProjection(`${projectionAddress(draftId)}/collection`, spec)
@@ -39,6 +39,27 @@ export async function deleteItem(itemId) {
   return res.json()
 }
 
+// A file stored as a binary, for a BINARY property to name: resolves to its id.
+export async function uploadBinary(file) {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const res = await fetch('/api/binary/upload', { method: 'POST', credentials: 'same-origin', body })
+  if (!res.ok) throw new Error(`Failed to upload ${file.name} (${res.status})`)
+  return (await res.json()).id
+}
+
+// Several items deleted in one request: all or none.
+export async function deleteItems(itemIds) {
+  const res = await fetch('/api/mutation', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
+    body: JSON.stringify({ items: itemIds.map((itemId) => ({ type: 'DELETE', itemId })), links: [] }),
+  })
+  if (!res.ok) throw new Error(`Failed to delete (${res.status})`)
+  return res.json()
+}
+
 // An admin's request to recalculate an item's categories: its type's pipelines decide again from the item
 // as it is now. Always as the admin, never on anyone's behalf. Resolves to { added, removed }, by name.
 export async function recalculateCategories(itemId) {
@@ -66,6 +87,20 @@ export async function sendMutation(request) {
   }
   if (!res.ok) throw new Error(`Failed to save (${res.status})`)
   return { ok: true, response: await res.json() }
+}
+
+// The same request, checked and not executed (POST /api/mutation/validate): { ready, requirements, problems,
+// warnings } -- what it still needs, each a subject in the request and a predicate it must meet, with the ways to
+// meet it; and what the user won't see once it's saved.
+export async function validateMutation(request) {
+  const res = await fetch('/api/mutation/validate', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
+    body: JSON.stringify(request),
+  })
+  if (!res.ok) throw new Error(`Failed to check the changes (${res.status})`)
+  return res.json()
 }
 
 // An UPDATE mutation, same endpoint. `properties` is the diff ItemUpdateMutation itself expects --

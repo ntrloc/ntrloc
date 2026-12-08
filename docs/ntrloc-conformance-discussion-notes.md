@@ -8299,3 +8299,171 @@ other category decisions).
 that configuration matches intent; that check moves to the role editor, which shows what the role actually
 covers (categories, properties, link lists, values) next to the description. Generated sentences can come
 back later if descriptions drift in practice.
+
+## 50. Guided assembly of a mutation request (user, 2026-12-02)
+
+**Context:** roles plan C.4, gap 3. A Cover creator role whose `product` link list allows only Products in
+"Trade Product", and a user who may also create Products (Trade product creators: owner = Trade; Education
+product creators: owner = Education). Product's pipeline: owner = Trade → Trade Product; owner = Education →
+Education Product. A Cover needs exactly one Product.
+
+**User: what we're talking about, in general, is a "guided assembly" of the overall mutation request.**
+Expected to take a few passes.
+
+- The user starts to create a Cover. The UI can tell the conditions for creating it aren't met yet: no
+  Product is linked. The system can also tell the Product must be in "Trade Product".
+- The user decides: choose an existing Product, or create a new one.
+  - **Existing:** search for Products in "Trade Product" (plus other criteria, possibly), and choose one.
+  - **New** (if a role allows it): start creating a Product. However it's set up, it must *arrive* at
+    "Trade Product". A new, blank one won't; what the user really wants to know is what to do to *make* it
+    have that category.
+- **Guidance:** "this Product won't be a Trade Product yet, because its owner isn't Trade." The user sets
+  owner to Trade; the overall request's prerequisites are then met, and it can be executed.
+
+**Proposed (first pass):**
+
+- **The request is assembled step by step.** At each step, the system evaluates the request as assembled
+  so far and answers two questions: what's still unmet, and what would meet each requirement.
+- **Requirements come from three places:** the schema (Cover.product needs 1), the role (the far item in
+  "Trade Product"), and creator roles for each new item in the request.
+- **A link requirement has two routes:**
+  - **Existing far item:** a search filtered by what the role needs (category) and by what the user can
+    read. Projections have no category predicate today, so this needs one.
+  - **New far item:** a nested assembly with a target ("arrive at Trade Product"). Guidance comes from walking the far
+    type's pipeline backwards from the target, against the new item's values so far (§35). It's stated as
+    the changes still needed ("owner = Trade"), intersected with what the user's creator roles let them
+    set. If no role of theirs can reach the target, only the existing route is offered.
+- **Execution stays the authority:** the forward check at save (gap 3, option B) decides; guidance only
+  makes refusals rare.
+
+**Open for the next pass:** where the evaluation runs (a server-side "assess this request" call vs. the
+client working from the schema); the shape of a requirement; several paths to one category; nested
+requirements (the new Product's own required links); disclosure; whether category names are something a
+user may search on and see.
+
+**User (2026-12-02), second pass:**
+
+- Evaluation runs on the server, so API clients get the same guidance as the UI.
+- The shape is a "little language" for validating a proposed mutation, built on **subject/predicate**.
+- Every path to a category is mentioned, each expressed as the subjects/predicates that lead to it.
+- Assembly is a tree; start with the simpler variations.
+- Disclosing categories is unavoidable and fine. What matters is concrete guidance: *what do I need to set,
+  on which items, to complete this work*. "This new Product isn't a Trade Product" says what blocks the
+  work, not how to unblock it.
+- Endpoint: `/api/mutation/validate`.
+
+**Built (2026-12-02, first cut, stages 1–2 of the proposed staging):**
+
+- `POST /api/mutation/validate` takes the same body as `/api/mutation`, runs every check it runs, writes
+  nothing, and returns `{ready, requirements, problems}`.
+  - A requirement is a subject (`$refId` / item id / `$new`, item type, property or link list), a
+    predicate, the current value, `because`, and `ways`.
+  - Predicates are the pipeline's own (e.g. `STRING_EQUALS`) where a category asks for them. Otherwise
+    they're validation's: PRESENT, ABSENT, ONE_OF, LINK_COUNT, IN_CATEGORY, NOT_LINKED, READABLE,
+    ALLOWED_BY_ROLE.
+  - Ways are EXISTING (type + filter), NEW (type + steps on `$new`), STEPS (per role), or UNLINK.
+- A new item's categories are decided in the request by the same enrichment the write performs. This
+  closes C.4 gap 3: a Cover may link to a Product created with it, judged by the Product's decided
+  categories.
+- Backward walk (`CategoryPathFinder`): for each block adding a wanted category, the conditions on its
+  gate that read the item's own properties (gates ALL or ANY). Each is given a value that meets its
+  predicate and that one of the user's creator roles allows, and the path is kept only if the forward
+  evaluation confirms it. Traversal, state and NONE gates are skipped (no path offered, never a wrong one).
+- **Decided along the way (proposed, open to change):** a link between two new items is allowed by
+  either end's creator roles, as links between existing items are (B.4), and the other end isn't asked.
+  Before this, a Product creator role without the Product's own `cover` list refused the combined create.
+- Inventory (prototype): a "To finish" panel re-checks after each change. It has buttons for "Choose an
+  existing Product in Trade Product…", "Create a new Product", and "Set owner to Trade".
+
+**Noticed:**
+
+- With two creator roles that pre-fill different values (Trade vs Education), the create form takes one
+  of them arbitrarily: the new Product started as Education.
+- The existing-item picker filters client-side on the categories the user can see. A user without a
+  viewer role on Products sees none.
+
+**Second pass (2026-12-02):**
+
+- **Conflicting pre-fills are left blank (user).** When a user's creator roles pre-fill a property
+  differently, the create form starts it empty; roles that agree keep their value. Users don't know what
+  role names mean, so asking which role to create under was rejected.
+- A required single-valued list property with no value is now asked for as ONE_OF the values the user's
+  creator roles allow ("owner needs a value: Trade or Education"), with a Set button for each. A category's
+  own predicate on the same property (e.g. "set owner to Trade") still replaces it.
+- **Every output must lead somewhere (user, 2026-12-02).** Found when the guidance offered only "owner =
+  Trade": the Product pipeline's Education row wasn't routed to End, so no Product ever got Education
+  Product, and the forward check rightly dropped that path. A pipeline with an output going nowhere (Start,
+  a block, or a Select row) can't be saved: the editor marks the block and holds Save, and the server
+  refuses it (400, naming each). Pipelines saved before the rule still load.
+- **One choice, not one way per value (user, 2026-12-02).** Paths to the wanted categories that each set
+  the same one property, differing only in its value, are merged: one "Create a new Product, then set owner
+  to Trade or Education", and on the new item one requirement, ONE_OF those values (in the list's order),
+  with each category's reason. Paths that differ in more than that are still offered separately.
+- **"Choose an existing…" filters on the server (2026-12-02).** Collection projections take `categories`
+  (names): only items in at least one of them, of those the caller can read (read access intersected with
+  them; for an admin, just them). A name no category has matches nothing. Kept out of the predicate
+  language, which pipelines share, where a test on an item's own categories would be circular. The picker
+  sends the EXISTING way's categories and no longer filters in the browser.
+- **Warnings: what you won't see (E.1, E.2, 2026-12-02).** `validate` returns `warnings` alongside the
+  requirements, in the same language: a READABLE requirement on the item, its reasons and the ways that would
+  keep it in sight. They never affect `ready`. A new item is warned once its values are chosen; while they're
+  still asked for, only when no value the user could set would bring it into a category they read. Links in the
+  request that touch it are named ("nor its 'cover' link"). An edit that moves an item out of every category
+  the user reads is warned too; the Search item pane checks edits as they're typed.
+- **Concern (user, 2026-12-02), open, to think over; not reverted.** The E.1 warning's "to keep it in sight:
+  set owner to Trade" nudges a user toward the value they can see rather than the one that's true (they meant
+  Education). The temptation will be real and the data wrong. What the user actually asked for was the admin
+  side: catch it when roles are set up (D.3), e.g. "Local User may create Covers linked to Education Product
+  items but can't see Education Product", long before an end user meets it.
+- **Admin warnings (D.2, D.3, 2026-12-02).** The role editor now says, per assignment, what a creator or
+  editor role lets its holders reach but not see: links to far categories (or a far type) none of their roles
+  read, and new items whose categories, always or for some values, aren't theirs to read. Judged per person,
+  groups expanded to their members. This is the place the user wanted the Education case caught.
+- **D.1 (2026-12-02).** Each item type's Roles screen says what of it no one sees: items in a category, a
+  property, a link list, a link property, that no assigned viewer or editor role includes, and separately
+  what only unassigned roles include.
+- **Edits and deletes guided (E.3, 2026-12-02).** The same language covers existing items: a delete that
+  leaves another item short of a required link names it, with "link it another" or "delete it too" where the
+  user may (DELETE is a new way); a blocker the user can't see is stated, not guided. Edits a role doesn't allow
+  are guided per role like creates (UNCHANGED is a new predicate: leave it as it was).
+
+## 51. Versions within a changeset (user, 2026-12-03)
+
+Raised while building roles in changesets: the first cut gave the whole changeset one revision, checked on every
+write (first as a header, then moved into the path at the user's request). The user's view, for everything that can
+take part in a changeset, not just roles:
+
+1. **Changes are tracked per element**, so Alice changing one role and Bob adding another don't interfere or block
+   each other.
+2. **Others working in the changeset see a change as soon as it's saved.** If Alice and Bob edit the same role and
+   Alice saves first, Bob sees it at once and reconciles as needed.
+3. **Changesets need a version of their own,** for lineage: "changeset A is live", "changeset R is in flight and was
+   derived from A".
+4. **An element's version travels with its data.** Reading role R in a changeset says it's version V; saving sends V
+   back in the data saved. So the version isn't in the URL (nor a header): it's part of the payload.
+
+**Settled (user, 2026-12-03):**
+
+- **A role is one element, assignments included.** Splitting them lets a conflict pass unnoticed: Alice assigns
+  the role to a user while Bob adds a property, and the user gets a property neither of them meant them to have,
+  with nobody told. One version covers the role's definition and who holds it.
+- **Versions are opaque tokens**, issued by the server with the element's data and sent back with it on save.
+- **Changes to a changeset's elements must be synchronized (a mutex),** and across the cluster: Alice and Bob
+  may be on different ntrloc nodes.
+
+**How synchronization works (proposed):** the database every node shares is the mutex. A change to a changeset
+takes a row lock on the changeset for the length of its transaction (today's `holdForChange`, an `UPDATE` of the
+changeset row), so changes to one changeset are applied one at a time whichever node they arrive at; a lock held
+only while one change commits, not while someone edits. Inside it, the element's version is compared with the token
+sent, then the change is written. Whether changes conflict is the element's version's job; the lock only makes
+"compare, then write" one step. Caches of a changeset's view on other nodes are cleared through its cluster topic, as
+the group view's already are, and the same topic carries the "element changed" notices to browsers.
+
+**Built (2026-12-03):** roles in changesets carry an opaque version (`c<n>` once the changeset has changed the role,
+otherwise `l<seq>` from live's changelog), read with the role and sent back when it's saved whole, assignments
+included; a save against a version the role has moved on from is 409. `changeset_element` holds each element's version
+(migration V1_0_0_4); `holdForChange(scope, element, version)` takes the changeset's row lock, compares, writes, and
+after commit sends `changesetChanged` to admins, whose tabs in that changeset read it again; the Roles editor shows a
+role changed meanwhile, with "Take their changes" / "Keep mine". Groups and notices name an element too ("groups",
+"notices") but don't check versions yet. The changeset-wide revision still moves on every change; apply and discard
+don't check it yet (open: "apply what I reviewed").

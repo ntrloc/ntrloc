@@ -56,7 +56,7 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private record JobRow(String id, int retries, String exceptionMessage, String exceptionStackId) {}
+    private record JobRecord(String id, int retries, String exceptionMessage, String exceptionStackId) {}
 
     @Autowired
     private RepositoryService repositoryService;
@@ -84,11 +84,11 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
 
     // The process instance's job of this kind (TIMER while it waits to retry, DEADLETTER once out of
     // retries), or null while there's none.
-    private JobRow job(String instance, String kind) {
+    private JobRecord job(String instance, String kind) {
         return jdbcClient.sql("SELECT id, retries, exception_message, exception_stack_id FROM process_job"
                         + " WHERE process_instance_id = :instance AND job_kind = :kind")
                 .param("instance", instance).param("kind", kind)
-                .query((rs, _) -> new JobRow(rs.getString("id"), rs.getInt("retries"), rs.getString("exception_message"),
+                .query((rs, _) -> new JobRecord(rs.getString("id"), rs.getInt("retries"), rs.getString("exception_message"),
                         rs.getString("exception_stack_id")))
                 .optional().orElse(null);
     }
@@ -116,7 +116,7 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
     void aFailedJobIsRetried_withItsFailureRecorded() {
         String instance = startProcess();
 
-        JobRow retrying = await(() -> job(instance, "TIMER"));
+        JobRecord retrying = await(() -> job(instance, "TIMER"));
 
         assertThat(retrying.retries()).isPositive();
         assertThat(retrying.exceptionMessage()).isEqualTo(FAILURE);
@@ -129,7 +129,7 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
     void aJobOutOfRetries_isDeadLettered_withItsStackTrace_whichGoesWithIt() {
         String instance = startProcess();
 
-        JobRow dead = await(() -> job(instance, "DEADLETTER"));
+        JobRecord dead = await(() -> job(instance, "DEADLETTER"));
 
         assertThat(dead.retries()).isZero();
         assertThat(dead.exceptionMessage()).isEqualTo(FAILURE);

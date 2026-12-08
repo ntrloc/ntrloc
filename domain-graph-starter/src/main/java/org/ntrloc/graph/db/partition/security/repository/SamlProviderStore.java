@@ -22,12 +22,12 @@ public class SamlProviderStore {
 
     public enum KeyRole { ACTIVE, NEXT, RETIRING }
 
-    public record SamlProviderRow(String registrationId, String displayName, String metadataUri, String emailAttribute,
+    public record SamlProviderRecord(String registrationId, String displayName, String metadataUri, String emailAttribute,
                                   String displayNameAttribute, boolean enabled, long version, OffsetDateTime updatedAt) {}
 
-    public record SamlKeyRow(KeyRole role, String privateKeyEncrypted, String certificate, OffsetDateTime createdAt) {}
+    public record SamlKeyRecord(KeyRole role, String privateKeyEncrypted, String certificate, OffsetDateTime createdAt) {}
 
-    private static final RowMapper<SamlProviderRow> ROW = (rs, _) -> new SamlProviderRow(
+    private static final RowMapper<SamlProviderRecord> ROW = (rs, _) -> new SamlProviderRecord(
             rs.getString("registration_id"),
             rs.getString("display_name"),
             rs.getString("metadata_uri"),
@@ -37,7 +37,7 @@ public class SamlProviderStore {
             rs.getLong("version"),
             rs.getObject("updated_at", OffsetDateTime.class));
 
-    private static final RowMapper<SamlKeyRow> KEY_ROW = (rs, _) -> new SamlKeyRow(
+    private static final RowMapper<SamlKeyRecord> KEY_ROW = (rs, _) -> new SamlKeyRecord(
             KeyRole.valueOf(rs.getString(PARAM_ROLE)),
             rs.getString("private_key_encrypted"),
             rs.getString("certificate"),
@@ -49,18 +49,18 @@ public class SamlProviderStore {
         this.jdbcClient = jdbcClient;
     }
 
-    public List<SamlProviderRow> findAll() {
+    public List<SamlProviderRecord> findAll() {
         return jdbcClient.sql("SELECT * FROM security_saml_provider ORDER BY display_name").query(ROW).list();
     }
 
-    public Optional<SamlProviderRow> find(String registrationId) {
+    public Optional<SamlProviderRecord> find(String registrationId) {
         return jdbcClient.sql("SELECT * FROM security_saml_provider WHERE registration_id = :registrationId")
                 .param(PARAM_REGISTRATION_ID, registrationId)
                 .query(ROW)
                 .optional();
     }
 
-    public void insert(SamlProviderRow row, UUID updatedBy) {
+    public void insert(SamlProviderRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_saml_provider (registration_id, display_name, metadata_uri, email_attribute,
                             display_name_attribute, enabled, updated_by)
@@ -72,7 +72,7 @@ public class SamlProviderStore {
     }
 
     // version and updated_at come from the database.
-    public boolean update(SamlProviderRow row, UUID updatedBy) {
+    public boolean update(SamlProviderRecord row, UUID updatedBy) {
         return jdbcClient.sql("""
                         UPDATE security_saml_provider SET display_name = :displayName, metadata_uri = :metadataUri,
                             email_attribute = :emailAttribute, display_name_attribute = :displayNameAttribute,
@@ -91,7 +91,7 @@ public class SamlProviderStore {
 
     // --- Key pairs ---
 
-    public List<SamlKeyRow> findKeys(String registrationId) {
+    public List<SamlKeyRecord> findKeys(String registrationId) {
         return jdbcClient.sql("SELECT * FROM security_saml_provider_key WHERE provider_id = " + PROVIDER_ID
                         + " ORDER BY created_at")
                 .param(PARAM_REGISTRATION_ID, registrationId)
@@ -135,7 +135,7 @@ public class SamlProviderStore {
                 .update();
     }
 
-    private static Map<String, Object> params(SamlProviderRow row, UUID updatedBy) {
+    private static Map<String, Object> params(SamlProviderRecord row, UUID updatedBy) {
         Map<String, Object> params = new HashMap<>();
         params.put(PARAM_REGISTRATION_ID, row.registrationId());
         params.put("displayName", row.displayName());

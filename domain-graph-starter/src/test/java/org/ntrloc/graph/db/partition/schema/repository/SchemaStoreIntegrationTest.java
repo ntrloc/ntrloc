@@ -72,10 +72,10 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteTrait_removesIt() {
+    void removeTrait_takesItOutOfSight() {
         var trait = schemaStore.createTrait("Trait-" + UUID.randomUUID(), "a trait");
 
-        schemaStore.deleteTrait(trait.id());
+        schemaStore.removeTrait(trait.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getAllTraits()).doesNotContain(trait);
     }
@@ -88,7 +88,7 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
         schemaStore.implementTrait(item.id(), trait.id());
         assertThat(schemaStore.getTraitIdsByItem().get(item.id())).contains(trait.id());
 
-        schemaStore.removeTrait(item.id(), trait.id());
+        schemaStore.unimplementTrait(item.id(), trait.id());
         assertThat(schemaStore.getTraitIdsByItem().getOrDefault(item.id(), java.util.List.of())).doesNotContain(trait.id());
     }
 
@@ -118,11 +118,11 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteProperty_removesItFromItsParent() {
+    void removeProperty_takesItOutOfItsParent() {
         var item = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         var property = newProperty(itemRef(item.id()), "Prop-");
 
-        schemaStore.deleteProperty(property.id());
+        schemaStore.removeProperty(property.id(), UUID.randomUUID());
 
         assertThat(schemaStore.findProperty(property.id())).isEmpty();
         assertThat(schemaStore.getPropertiesByItem().getOrDefault(item.id(), java.util.List.of()))
@@ -175,12 +175,12 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingAnItem_cascadesToItsPropertiesAndGroups() {
+    void removingAnItem_takesItsPropertiesAndGroupsAlong() {
         var item = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         var group = schemaStore.createGroup(itemRef(item.id()), "group-" + UUID.randomUUID(), "d");
         var property = newProperty(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.GROUP, group.id()), "Prop-");
 
-        schemaStore.deleteItem(item.id());
+        schemaStore.removeItem(item.id(), UUID.randomUUID());
 
         assertThat(schemaStore.findGroup(group.id())).isEmpty();
         assertThat(schemaStore.findProperty(property.id())).isEmpty();
@@ -189,22 +189,22 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     // --- Links ---
 
     @Test
-    void deleteLink_removesIt() {
+    void removeLink_takesItOutOfSight() {
         UUID linkId = schemaStore.createLink();
 
-        schemaStore.deleteLink(linkId);
+        schemaStore.removeLink(linkId, UUID.randomUUID());
 
         assertThat(schemaStore.getAllLinkIds()).doesNotContain(linkId);
     }
 
     @Test
-    void deletingALink_cascadesToItsProperties() {
+    void removingALink_takesItsPropertiesAlong() {
         UUID linkId = schemaStore.createLink();
         var property = newProperty(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.LINK, linkId), "LinkProp-");
         assertThat(schemaStore.getPropertiesByLink().get(linkId))
                 .extracting(AdminPropertyDefinitionView::id).contains(property.id());
 
-        schemaStore.deleteLink(linkId);
+        schemaStore.removeLink(linkId, UUID.randomUUID());
 
         assertThat(schemaStore.findProperty(property.id())).isEmpty();
     }
@@ -215,9 +215,9 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     void updatePerspective_persistsChanges() {
         var entity = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         UUID linkId = schemaStore.createLink();
-        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", 0, 1);
+        var perspective = schemaStore.createPerspective(entity.id(), linkId, "original", "d", new SchemaStore.PerspectiveLimits(0, 1, false, false));
 
-        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", 1, 5);
+        var updated = schemaStore.updatePerspective(perspective.id(), "renamed", "updated", new SchemaStore.PerspectiveLimits(1, 5, false, false));
 
         assertThat(updated.name()).isEqualTo("renamed");
         assertThat(updated.description()).isEqualTo("updated");
@@ -241,14 +241,14 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteStateMachine_removesIt() {
+    void removeStateMachine_takesItOutOfSight() {
         var item = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         var machine = schemaStore.createStateMachine(item.id(), "original", "d");
 
-        schemaStore.deleteStateMachine(machine.id());
+        schemaStore.removeStateMachine(machine.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getStateMachinesByItem().getOrDefault(item.id(), java.util.List.of()))
-                .extracting(SchemaStore.StateMachineRow::id).doesNotContain(machine.id());
+                .extracting(SchemaStore.StateMachineRecord::id).doesNotContain(machine.id());
     }
 
     // --- States ---
@@ -270,15 +270,15 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteState_removesIt() {
+    void removeState_takesItOutOfSight() {
         var item = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         var machine = schemaStore.createStateMachine(item.id(), "machine", "d");
         var state = schemaStore.createState(machine.id(), "original", "d", SchemaStore.STATE_KIND_NORMAL, null, null);
 
-        schemaStore.deleteState(state.id());
+        schemaStore.removeState(state.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getStatesByStateMachine().getOrDefault(machine.id(), java.util.List.of()))
-                .extracting(SchemaStore.StateRow::id).doesNotContain(state.id());
+                .extracting(SchemaStore.StateRecord::id).doesNotContain(state.id());
     }
 
     // --- Transitions ---
@@ -301,17 +301,17 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deleteTransition_removesIt() {
+    void removeTransition_takesItOutOfSight() {
         var item = schemaStore.createItem("Item-" + UUID.randomUUID(), "d");
         var machine = schemaStore.createStateMachine(item.id(), "machine", "d");
         var from = schemaStore.createState(machine.id(), "from", "d", SchemaStore.STATE_KIND_NORMAL, null, null);
         var to = schemaStore.createState(machine.id(), "to", "d", SchemaStore.STATE_KIND_NORMAL, null, null);
         var transition = schemaStore.createTransition(from.id(), to.id(), "original", "d", null, null);
 
-        schemaStore.deleteTransition(transition.id());
+        schemaStore.removeTransition(transition.id(), UUID.randomUUID());
 
         assertThat(schemaStore.getTransitionsByFromState().getOrDefault(from.id(), java.util.List.of()))
-                .extracting(SchemaStore.TransitionRow::id).doesNotContain(transition.id());
+                .extracting(SchemaStore.TransitionRecord::id).doesNotContain(transition.id());
     }
 
     // --- Guard condition JSON helpers ---

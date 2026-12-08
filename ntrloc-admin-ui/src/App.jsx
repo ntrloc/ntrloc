@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import LayoutView from './layout/LayoutView'
-import { DraftModeProvider } from './global/viewmodel/DraftModeContext'
+import { WorkspaceProvider } from './global/viewmodel/WorkspaceContext'
 import SearchView from './views/search/SearchView'
 import SchemaView from './views/schema/SchemaView'
 import AccessView from './views/access/AccessView'
@@ -41,7 +41,7 @@ function App({ extensions = [] }) {
   const path = location.pathname
 
   return (
-    <DraftModeProvider>
+    <WorkspaceProvider>
       <LayoutView extensions={extensions}>
         <ViewGate active={path === '/' || path === '/search'}>
           <SearchView />
@@ -70,7 +70,7 @@ function App({ extensions = [] }) {
           </ViewGate>
         ))}
       </LayoutView>
-    </DraftModeProvider>
+    </WorkspaceProvider>
   )
 }
 

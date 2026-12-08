@@ -1,0 +1,40 @@
+item-type-revisions {
+  display: block;
+}
+
+.item-type-revisions-hint {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+item-type-revisions table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+item-type-revisions th,
+item-type-revisions td {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+}
+
+item-type-revisions td:last-child,
+item-type-revisions th:last-child {
+  text-align: right;
+}
+
+.item-type-revisions-latest {
+  color: var(--text);
+}
+
+.item-type-revisions-section {
+  margin-top: 16px;
+}
+
+.item-type-revisions-section h4 {
+  margin: 0 0 4px;
+  color: var(--text-h);
+  font-size: 13px;
+  font-weight: 600;
+}

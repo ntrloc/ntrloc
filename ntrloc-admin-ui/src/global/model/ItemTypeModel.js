@@ -129,9 +129,8 @@ function walkSchemaGroup(properties, groups, path) {
         cardinality: p.cardinality,
         usage: p.usage,
         controlledListId: p.controlledListId,
-        // A BINARY value is an uploaded blob's id plus server-computed metadata, not something a
-        // plain input can round-trip -- shown but not editable until there's a real upload flow.
-        editable: p.type !== 'BINARY',
+        // A BINARY value is set by choosing a file, uploaded when the item is saved.
+        editable: true,
       })),
     })
   }

@@ -1,22 +1,5 @@
 package org.ntrloc.graph.db.partition.register;
 
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Comparison;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Condition;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.LinkAccess;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.LinkSelection;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Page;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Sort;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.SortKey;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.StateMachineFacet;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFacet;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFilter;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.ValueType;
-import org.ntrloc.graph.db.partition.register.RegisterRows.Audit;
-import org.ntrloc.graph.db.partition.register.RegisterRows.Counts;
-import org.ntrloc.graph.db.partition.register.RegisterRows.ItemRow;
-import org.ntrloc.graph.db.partition.register.RegisterRows.LinkRow;
-import org.ntrloc.graph.db.partition.register.RegisterRows.ValueCount;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeListener;
 import org.springframework.context.event.EventListener;
@@ -27,27 +10,22 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 // The register's storage: SQL against the register's own tables, and nothing else. It knows the
 // physical layout (one properties table per item type, JSONB keyed by property id, the states
-// document's shape) and never the schema. Projections arrive as an ExplicitProjection already
-// resolved to ids (ProjectionEngine resolves them); writes arrive from the coordinator, the only
-// writer. Also the FactResolver category pipelines read current values through, and the keeper of each
-// type's table as the schema changes.
+// document's shape) and never the schema. Writes arrive from the coordinator, the only writer.
+// Also the FactResolver category pipelines read current values through, and the keeper of each
+// type's table as the schema changes. Projections are RegisterQueryExecutor's.
 @Component
 public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, SchemaChangeListener {
-
 
     private static final String STATE_CURRENT_STATE_ID = "currentStateId";
 
@@ -68,6 +46,12 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     private static final String COL_CREATED_BY = "created_by";
     private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
     private static final String COL_PERSPECTIVE_ID = "perspective_id";
+    private static final String COL_CATEGORY_ID = "category_id";
+    private static final String COL_BINARY_ID = "binary_id";
+    private static final String COL_PROPERTY_ID = "property_id";
+    private static final String COL_LINK_ID = "link_id";
+    private static final String PARAM_LIMIT = "limit";
+    private static final String PARAM_PROPERTY_ID = "propertyId";
 
     private final JdbcClient jdbcClient;
 
@@ -86,52 +70,6 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return "register_link_" + linkTypeId.toString().replace("-", "_");
     }
 
-    @Override
-    public RegisterRows query(ExplicitProjection projection) {
-        List<UUID> itemTypeIds = List.copyOf(projection.itemTypeIds());
-        SqlFragment where = whereClause(projection.filter(), projection.access());
-        SqlFragment allTermsFilters = termsFiltersClause(projection.termsFilters());
-
-        Counts counts = null;
-        if (projection.count()) {
-            long total = count(rows(itemTypeIds, where));
-            long faceted = projection.termsFilters().isEmpty() ? total : count(rows(itemTypeIds, combine(where, allTermsFilters)));
-            counts = new Counts(total, faceted);
-        }
-
-        // Disjunctive: a facet is narrowed by every terms filter except its own property's, so a client
-        // can see the other values it could switch to.
-        Map<String, List<ValueCount>> termsFacetCounts = new LinkedHashMap<>();
-        for (TermsFacet facet : projection.termsFacets()) {
-            List<TermsFilter> others = projection.termsFilters().stream().filter(f -> !f.propertyId().equals(facet.propertyId())).toList();
-            termsFacetCounts.put(facet.key(), termsFacet(rows(itemTypeIds, combine(where, termsFiltersClause(others))), facet.propertyId()));
-        }
-        Map<String, List<ValueCount>> stateMachineFacetCounts = new LinkedHashMap<>();
-        for (StateMachineFacet facet : projection.stateMachineFacets()) {
-            stateMachineFacetCounts.put(facet.key(), stateMachineFacet(rows(itemTypeIds, where), facet.stateMachineId()));
-        }
-
-        List<ItemRow> items = counts != null && counts.faceted() == 0 ? List.of()
-                : selectItems(rows(itemTypeIds, combine(where, allTermsFilters)), projection.sort(), projection.page());
-        return new RegisterRows(withDetails(items, projection.links(), projection.linkAccess()), counts, termsFacetCounts, stateMachineFacetCounts);
-    }
-
-    // Adds each row's categories, binary ids and selected links: one batched query apiece per level of
-    // rows, never one per row.
-    private List<ItemRow> withDetails(List<ItemRow> rows, LinkSelection links, LinkAccess linkAccess) {
-        if (rows.isEmpty()) return rows;
-        List<UUID> ids = rows.stream().map(ItemRow::registerItemId).distinct().toList();
-        Map<UUID, Set<UUID>> categoryIds = categoryIds(ids);
-        Map<UUID, Map<UUID, UUID>> binaryIds = binaryIds(ids);
-        Map<UUID, Map<UUID, List<LinkRow>>> linksBySource = links.isNone() ? Map.of() : links(ids, links, linkAccess);
-        return rows.stream()
-                .map(r -> new ItemRow(r.registerItemId(), r.itemId(), r.itemTypeId(), r.properties(), r.currentStateIds(), r.audit(),
-                        categoryIds.getOrDefault(r.registerItemId(), Set.of()),
-                        binaryIds.getOrDefault(r.registerItemId(), Map.of()),
-                        linksBySource.getOrDefault(r.registerItemId(), Map.of())))
-                .toList();
-    }
-
     /** Every category id assigned to this item, for the batched per-page lookup used to resolve mode-2 (property/capability) checks. */
     @Override
     public Set<UUID> getCategoryIdsForItem(UUID itemId) {
@@ -140,8 +78,67 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 JOIN register_item ri ON ri.id = rim.register_item_id
                 WHERE ri.item_id = :itemId AND ri.state = 'COMMITTED'
                 """)
-                .param("itemId", itemId)
-                .query((rs, _) -> rs.getObject("category_id", UUID.class))
+                .param(PARAM_ITEM_ID, itemId)
+                .query((rs, _) -> rs.getObject(COL_CATEGORY_ID, UUID.class))
+                .list());
+    }
+
+    @Override
+    public Map<UUID, Map<UUID, Object>> committedValues(UUID itemTypeId, java.util.Collection<UUID> itemIds) {
+        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        if (itemIds.isEmpty()) return values;
+        UUID[] ids = itemIds.toArray(UUID[]::new);
+        jdbcClient.sql("""
+                SELECT ri.item_id, rt.properties::text AS properties FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
+                """.formatted(tableNameFor(itemTypeId)))
+                .param("ids", ids)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject(COL_ITEM_ID, UUID.class),
+                        new HashMap<>(toUuidKeyedMap(parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES)))));
+        jdbcClient.sql("""
+                SELECT ri.item_id, bp.property_id, bp.binary_id FROM register_binary_property bp
+                JOIN register_item ri ON ri.id = bp.register_item_id WHERE ri.item_id = ANY(:ids) AND ri.state = 'COMMITTED'
+                """)
+                .param("ids", ids)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.computeIfAbsent(rs.getObject(COL_ITEM_ID, UUID.class),
+                        _ -> new HashMap<>()).put(rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getObject(COL_BINARY_ID, UUID.class).toString()));
+        return values;
+    }
+
+    @Override
+    public Map<UUID, Map<UUID, Object>> committedLinkValues(UUID linkTypeId, java.util.Collection<UUID> linkIds) {
+        Map<UUID, Map<UUID, Object>> values = new HashMap<>();
+        if (linkIds.isEmpty()) return values;
+        jdbcClient.sql("""
+                SELECT rl.link_id, rt.properties::text AS properties FROM register_link rl JOIN %s rt ON rt.register_link_id = rl.id
+                WHERE rl.link_id = ANY(:ids) AND rl.state = 'COMMITTED'
+                """.formatted(linkTableNameFor(linkTypeId)))
+                .param("ids", linkIds.toArray(UUID[]::new))
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> values.put(rs.getObject(COL_LINK_ID, UUID.class),
+                        new HashMap<>(toUuidKeyedMap(parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES)))));
+        return values;
+    }
+
+    @Override
+    public Map<UUID, UUID> binaryPropertyValues(UUID itemId) {
+        return jdbcClient.sql("""
+                SELECT bp.property_id, bp.binary_id FROM register_binary_property bp
+                JOIN register_item ri ON ri.id = bp.register_item_id
+                WHERE ri.item_id = :itemId AND ri.state = 'COMMITTED'
+                """).param(PARAM_ITEM_ID, itemId)
+                .query((rs, _) -> Map.entry(rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getObject(COL_BINARY_ID, UUID.class)))
+                .list().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    @Override
+    public Set<UUID> getCategoryIdsForItem(UUID itemId, CategorySource categories) {
+        if (!(categories instanceof CategorySource.Sandbox sandbox) || findItemTypeId(itemId).filter(sandbox::holds).isEmpty()) {
+            return getCategoryIdsForItem(itemId);
+        }
+        return Set.copyOf(jdbcClient.sql("SELECT category_id FROM sandbox_item_category WHERE sandbox_id = :sandboxId AND item_id = :itemId")
+                .param("sandboxId", sandbox.sandboxId())
+                .param(PARAM_ITEM_ID, itemId)
+                .query(UUID.class)
                 .list());
     }
 
@@ -157,454 +154,14 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 WHERE ri.item_id IN (:itemIds) AND ri.state = 'COMMITTED'
                 """)
                 .param("itemIds", itemIds)
-                .query((rs, _) -> Map.entry(rs.getObject("item_id", UUID.class), rs.getObject("category_id", UUID.class)))
+                .query((rs, _) -> Map.entry(rs.getObject(COL_ITEM_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
-    }
-
-    private Map<UUID, Set<UUID>> categoryIds(List<UUID> registerItemIds) {
-        return jdbcClient.sql("SELECT register_item_id, category_id FROM register_item_category WHERE register_item_id IN (:ids)")
-                .param("ids", registerItemIds)
-                .query((rs, _) -> Map.entry(rs.getObject("register_item_id", UUID.class), rs.getObject("category_id", UUID.class)))
-                .list().stream()
-                .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
-    }
-
-    private Map<UUID, Map<UUID, UUID>> binaryIds(List<UUID> registerItemIds) {
-        Map<UUID, Map<UUID, UUID>> result = new HashMap<>();
-        jdbcClient.sql("SELECT register_item_id, property_id, binary_id FROM register_binary_property WHERE register_item_id IN (:ids)")
-                .param("ids", registerItemIds)
-                .query((RowCallbackHandler) rs -> result.computeIfAbsent(rs.getObject("register_item_id", UUID.class), k -> new HashMap<>())
-                        .put(rs.getObject("property_id", UUID.class), rs.getObject("binary_id", UUID.class)));
-        return result;
-    }
-
-    private record LinkHeader(UUID sourceRegisterItemId, UUID perspectiveId, UUID registerLinkId, UUID linkId, UUID linkTypeId, Audit linkAudit,
-                              UUID targetRegisterItemId, UUID targetItemId, UUID targetItemTypeId, Audit targetAudit) {}
-
-    private record PropertiesAndStates(Map<UUID, Object> properties, Map<UUID, UUID> currentStateIds) {}
-
-    // The visible links from these source items through the selected perspectives, with each target's
-    // own row and, through each perspective the selection nests under, the target's own links.
-    private Map<UUID, Map<UUID, List<LinkRow>>> links(List<UUID> sourceIds, LinkSelection selection, LinkAccess access) {
-        SqlFragment visibility = linkVisibility(access);
-        Map<String, Object> params = new HashMap<>(visibility.params());
-        params.put("sourceIds", sourceIds);
-        String perspectiveFilter = "";
-        if (selection.perspectiveIds() != null) {
-            perspectiveFilter = "AND rilp_mine.perspective_id IN (:perspectiveIds)";
-            params.put("perspectiveIds", selection.perspectiveIds());
-        }
-        // Every row involved is COMMITTED -- the source, the link and the target -- stated for each
-        // rather than left to hold through how commits repoint perspective rows.
-        List<LinkHeader> headers = jdbcClient.sql("""
-                SELECT rilp_mine.register_item_id AS source_register_item_id, rilp_mine.perspective_id,
-                       rl.id AS register_link_id, rl.link_id, rl.link_definition_id,
-                       rl.created_date AS link_created_date, rl.created_by AS link_created_by,
-                       rl.updated_date AS link_updated_date, rl.updated_by AS link_updated_by,
-                       ri_other.id AS target_register_item_id, ri_other.item_id AS target_item_id, ri_other.item_type_id AS target_item_type_id,
-                       ri_other.created_date AS target_created_date, ri_other.created_by AS target_created_by,
-                       ri_other.updated_date AS target_updated_date, ri_other.updated_by AS target_updated_by
-                FROM register_item ri_mine
-                JOIN register_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
-                JOIN register_link                  rl         ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
-                JOIN register_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
-                JOIN register_item                  ri_other   ON ri_other.id = rilp_other.register_item_id AND ri_other.state = 'COMMITTED'
-                WHERE ri_mine.id IN (:sourceIds)
-                  AND ri_mine.state = 'COMMITTED'
-                  %s
-                  %s
-                """.formatted(perspectiveFilter, visibility.sql()))
-                .params(params)
-                .query((rs, _) -> new LinkHeader(
-                        rs.getObject("source_register_item_id", UUID.class), rs.getObject("perspective_id", UUID.class),
-                        rs.getObject("register_link_id", UUID.class), rs.getObject("link_id", UUID.class), rs.getObject("link_definition_id", UUID.class),
-                        new Audit(rs.getObject("link_created_date", OffsetDateTime.class), rs.getObject("link_created_by", UUID.class),
-                                rs.getObject("link_updated_date", OffsetDateTime.class), rs.getObject("link_updated_by", UUID.class)),
-                        rs.getObject("target_register_item_id", UUID.class), rs.getObject("target_item_id", UUID.class),
-                        rs.getObject("target_item_type_id", UUID.class),
-                        new Audit(rs.getObject("target_created_date", OffsetDateTime.class), rs.getObject("target_created_by", UUID.class),
-                                rs.getObject("target_updated_date", OffsetDateTime.class), rs.getObject("target_updated_by", UUID.class))))
-                .list();
-        if (headers.isEmpty()) return Map.of();
-
-        Map<UUID, PropertiesAndStates> targetRows = targetPropertiesAndStates(headers);
-        Map<UUID, Map<UUID, Object>> linkProperties = linkProperties(headers);
-        List<UUID> targetIds = headers.stream().map(LinkHeader::targetRegisterItemId).distinct().toList();
-        Map<UUID, Set<UUID>> targetCategoryIds = categoryIds(targetIds);
-        Map<UUID, Map<UUID, UUID>> targetBinaryIds = binaryIds(targetIds);
-
-        Map<UUID, Map<UUID, Map<UUID, List<LinkRow>>>> nestedByPerspective = new HashMap<>();
-        headers.stream().collect(Collectors.groupingBy(LinkHeader::perspectiveId)).forEach((perspectiveId, perspectiveHeaders) -> {
-            LinkSelection nested = selection.nested().get(perspectiveId);
-            if (nested != null && !nested.isNone()) {
-                nestedByPerspective.put(perspectiveId, links(
-                        perspectiveHeaders.stream().map(LinkHeader::targetRegisterItemId).distinct().toList(), nested, access));
-            }
-        });
-
-        Map<UUID, Map<UUID, List<LinkRow>>> result = new LinkedHashMap<>();
-        for (LinkHeader h : headers) {
-            PropertiesAndStates target = targetRows.getOrDefault(h.targetRegisterItemId(), new PropertiesAndStates(Map.of(), Map.of()));
-            ItemRow targetRow = new ItemRow(h.targetRegisterItemId(), h.targetItemId(), h.targetItemTypeId(),
-                    target.properties(), target.currentStateIds(), h.targetAudit(),
-                    targetCategoryIds.getOrDefault(h.targetRegisterItemId(), Set.of()),
-                    targetBinaryIds.getOrDefault(h.targetRegisterItemId(), Map.of()),
-                    nestedByPerspective.getOrDefault(h.perspectiveId(), Map.of()).getOrDefault(h.targetRegisterItemId(), Map.of()));
-            result.computeIfAbsent(h.sourceRegisterItemId(), k -> new LinkedHashMap<>())
-                    .computeIfAbsent(h.perspectiveId(), k -> new ArrayList<>())
-                    .add(new LinkRow(h.linkId(), h.registerLinkId(), h.linkTypeId(), h.perspectiveId(),
-                            linkProperties.getOrDefault(h.registerLinkId(), Map.of()), h.linkAudit(), targetRow));
-        }
-        return result;
-    }
-
-    // Each target's properties and states, one query per target item type (each its own table).
-    private Map<UUID, PropertiesAndStates> targetPropertiesAndStates(List<LinkHeader> headers) {
-        Map<UUID, PropertiesAndStates> result = new HashMap<>();
-        headers.stream().collect(Collectors.groupingBy(LinkHeader::targetItemTypeId,
-                        Collectors.mapping(LinkHeader::targetRegisterItemId, Collectors.toSet())))
-                .forEach((itemTypeId, ids) -> jdbcClient.sql(
-                                "SELECT register_item_id, properties::text AS properties, states::text AS states FROM "
-                                        + tableNameFor(itemTypeId) + " WHERE register_item_id IN (:ids)")
-                        .param("ids", ids)
-                        .query((RowCallbackHandler) rs -> result.put(rs.getObject("register_item_id", UUID.class), new PropertiesAndStates(
-                                propertiesById(rs.getString("properties")), currentStateIdsOf(rs.getString("states"))))));
-        return result;
-    }
-
-    // Each link's own properties, one query per link type (each its own table).
-    private Map<UUID, Map<UUID, Object>> linkProperties(List<LinkHeader> headers) {
-        Map<UUID, Map<UUID, Object>> result = new HashMap<>();
-        headers.stream().collect(Collectors.groupingBy(LinkHeader::linkTypeId,
-                        Collectors.mapping(LinkHeader::registerLinkId, Collectors.toSet())))
-                .forEach((linkTypeId, ids) -> jdbcClient.sql(
-                                "SELECT register_link_id, properties::text AS properties FROM " + linkTableNameFor(linkTypeId)
-                                        + " WHERE register_link_id IN (:ids)")
-                        .param("ids", ids)
-                        .query((RowCallbackHandler) rs -> result.put(rs.getObject("register_link_id", UUID.class),
-                                propertiesById(rs.getString("properties")))));
-        return result;
-    }
-
-    // LinkAccess as "AND ..." clauses over the link query's aliases: ri_mine (source item), rilp_mine
-    // (the perspective followed) and ri_other (target item).
-    private SqlFragment linkVisibility(LinkAccess access) {
-        return switch (access) {
-            case LinkAccess.Unrestricted _ -> SqlFragment.empty();
-            case LinkAccess.Granted g -> {
-                List<String> clauses = new ArrayList<>();
-                Map<String, Object> params = new HashMap<>();
-                List<String> pairs = new ArrayList<>();
-                g.readablePerspectiveIdsBySourceCategory().forEach((categoryId, perspectiveIds) -> perspectiveIds.forEach(perspectiveId -> {
-                    int i = pairs.size();
-                    pairs.add("(:linkReadCategory_" + i + ", :linkReadPerspective_" + i + ")");
-                    params.put("linkReadCategory_" + i, categoryId);
-                    params.put("linkReadPerspective_" + i, perspectiveId);
-                }));
-                clauses.add(pairs.isEmpty() ? "AND FALSE"
-                        : "AND EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = ri_mine.id"
-                                + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + String.join(", ", pairs) + "))");
-                if (g.readableTargetItemTypeIds().isEmpty()) {
-                    clauses.add("AND FALSE");
-                } else {
-                    clauses.add("AND ri_other.item_type_id IN (:readableTargetItemTypeIds)");
-                    params.put("readableTargetItemTypeIds", g.readableTargetItemTypeIds());
-                }
-                if (g.targetItemReadCategoryIds().isEmpty()) {
-                    clauses.add("AND FALSE");
-                } else {
-                    clauses.add("AND ri_other.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))");
-                    params.put("targetItemReadCategoryIds", g.targetItemReadCategoryIds());
-                }
-                yield new SqlFragment(String.join(" ", clauses), params);
-            }
-        };
-    }
-
-    // The committed rows of the given item types that pass rowFilter (written over ri and rt), as the
-    // text after FROM plus the aliases to read them through. One type reads its table directly; several
-    // are a UNION ALL of one branch per type (each its own table), read through "combined".
-    private record Rows(SqlFragment from, RowSource alias) {}
-
-    private Rows rows(List<UUID> itemTypeIds, SqlFragment rowFilter) {
-        if (itemTypeIds.size() == 1) {
-            Map<String, Object> params = new HashMap<>(rowFilter.params());
-            params.put("itemTypeId", itemTypeIds.getFirst());
-            return new Rows(new SqlFragment("""
-                    register_item ri
-                    JOIN %s rt ON rt.register_item_id = ri.id
-                    WHERE ri.item_type_id = :itemTypeId
-                      AND ri.state = 'COMMITTED'
-                      %s
-                    """.formatted(tableNameFor(itemTypeIds.getFirst()), rowFilter.sql()), params), RowSource.ITEM_ROW);
-        }
-        List<String> branches = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>(rowFilter.params());
-        for (int i = 0; i < itemTypeIds.size(); i++) {
-            String typeParam = "branchType_" + i;
-            params.put(typeParam, itemTypeIds.get(i));
-            branches.add("""
-                    SELECT ri.id AS register_item_id, ri.item_id, ri.item_type_id,
-                           rt.properties AS properties, rt.states AS states,
-                           ri.created_date AS created_date, ri.created_by AS created_by,
-                           ri.updated_date AS updated_date, ri.updated_by AS updated_by, ri.state AS visibility_state
-                    FROM register_item ri
-                    JOIN %s rt ON rt.register_item_id = ri.id
-                    WHERE ri.item_type_id = :%s
-                      AND ri.state = 'COMMITTED'
-                      %s
-                    """.formatted(tableNameFor(itemTypeIds.get(i)), typeParam, rowFilter.sql()));
-        }
-        return new Rows(new SqlFragment("(" + String.join(" UNION ALL ", branches) + ") combined", params), RowSource.COMBINED);
-    }
-
-    private List<ItemRow> selectItems(Rows rows, ExplicitProjection.Sort sort, @Nullable Page page) {
-        RowSource a = rows.alias();
-        SqlFragment orderBy = orderByClause(sort, a);
-        return jdbcClient.sql("""
-                SELECT %s AS register_item_id, %s AS item_id, %s AS item_type_id,
-                       %s::text AS properties, %s::text AS states,
-                       %screated_date AS created_date, %screated_by AS created_by,
-                       %supdated_date AS updated_date, %supdated_by AS updated_by
-                FROM %s
-                %s
-                %s
-                """.formatted(a.registerItemId, a.itemId, a.itemTypeId, a.properties, a.states,
-                        a.auditPrefix, a.auditPrefix, a.auditPrefix, a.auditPrefix,
-                        rows.from().sql(), orderBy.sql(), page == null ? "" : "LIMIT :limit OFFSET :offset"))
-                .params(rows.from().params())
-                .params(orderBy.params())
-                .params(page == null ? Map.of() : Map.of("limit", page.limit(), "offset", page.offset()))
-                .query((rs, _) -> new ItemRow(
-                        rs.getObject("register_item_id", UUID.class),
-                        rs.getObject("item_id", UUID.class),
-                        rs.getObject("item_type_id", UUID.class),
-                        propertiesById(rs.getString("properties")),
-                        currentStateIdsOf(rs.getString("states")),
-                        new Audit(rs.getObject("created_date", OffsetDateTime.class), rs.getObject("created_by", UUID.class),
-                                rs.getObject("updated_date", OffsetDateTime.class), rs.getObject("updated_by", UUID.class)),
-                        Set.of(), Map.of(), Map.of()))
-                .list();
-    }
-
-    private long count(Rows rows) {
-        return jdbcClient.sql("SELECT COUNT(*) FROM " + rows.from().sql())
-                .params(rows.from().params())
-                .query(Long.class)
-                .single();
-    }
-
-    private List<ValueCount> termsFacet(Rows rows, UUID propertyId) {
-        String value = rows.alias().properties + "->>'" + propertyId + "'";
-        return jdbcClient.sql("""
-                SELECT %1$s AS value, COUNT(*) AS count
-                FROM %2$s
-                GROUP BY %1$s
-                ORDER BY count DESC, value ASC NULLS LAST
-                """.formatted(value, rows.from().sql()))
-                .params(rows.from().params())
-                .query((rs, _) -> new ValueCount(rs.getString("value"), rs.getLong("count")))
-                .list();
-    }
-
-    private List<ValueCount> stateMachineFacet(Rows rows, UUID stateMachineId) {
-        String value = "(" + rows.alias().states + "::jsonb)->'" + stateMachineId + "'->>'" + STATE_CURRENT_STATE_ID + "'";
-        return jdbcClient.sql("""
-                SELECT %1$s AS value, COUNT(*) AS count
-                FROM %2$s
-                GROUP BY %1$s
-                """.formatted(value, rows.from().sql()))
-                .params(rows.from().params())
-                .query((rs, _) -> new ValueCount(rs.getString("value"), rs.getLong("count")))
-                .list();
-    }
-
-    // Every terms filter as "AND (...)" clauses over rt.
-    private SqlFragment termsFiltersClause(Collection<TermsFilter> filters) {
-        List<SqlFragment> clauses = new ArrayList<>();
-        int i = 0;
-        for (TermsFilter filter : filters) {
-            if (filter.values().isEmpty() && !filter.includeNull()) continue;
-            String value = "rt.properties->>'" + filter.propertyId() + "'";
-            List<String> alternatives = new ArrayList<>();
-            Map<String, Object> params = new HashMap<>();
-            if (!filter.values().isEmpty()) {
-                String param = "terms_" + i++;
-                alternatives.add(value + " IN (:" + param + ")");
-                params.put(param, filter.values());
-            }
-            if (filter.includeNull()) alternatives.add(value + " IS NULL");
-            clauses.add(new SqlFragment("AND (" + String.join(" OR ", alternatives) + ")", params));
-        }
-        return combine(clauses.toArray(SqlFragment[]::new));
-    }
-
-    private static SqlFragment combine(SqlFragment... fragments) {
-        List<String> sql = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>();
-        for (SqlFragment f : fragments) {
-            if (!f.sql().isBlank()) sql.add(f.sql());
-            params.putAll(f.params());
-        }
-        return new SqlFragment(String.join(" ", sql), params);
-    }
-
-    // The filter and access as "AND ..." clauses (or nothing), over the aliases ri (register_item) and
-    // rt (the item type's properties table).
-    private SqlFragment whereClause(Condition filter, Access access) {
-        List<String> clauses = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>();
-        if (filter != Condition.All.INSTANCE) {
-            SqlFragment condition = compile(filter, new AtomicInteger());
-            clauses.add("AND " + condition.sql());
-            params.putAll(condition.params());
-        }
-        switch (access) {
-            case Access.Unrestricted _ -> { /* no clause */ }
-            case Access.AnyCategory a when a.categoryIds().isEmpty() -> clauses.add("AND FALSE");
-            case Access.AnyCategory a -> {
-                clauses.add("AND ri.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:accessCategoryIds))");
-                params.put("accessCategoryIds", a.categoryIds());
-            }
-        }
-        return new SqlFragment(String.join(" ", clauses), params);
-    }
-
-    // A boolean SQL expression. An empty And is true and an empty Or is false, as in logic.
-    private SqlFragment compile(Condition condition, AtomicInteger paramCounter) {
-        return switch (condition) {
-            case Condition.All _ -> new SqlFragment("TRUE", Map.of());
-            case Condition.ItemIdIs c -> {
-                String param = "cond_" + paramCounter.getAndIncrement();
-                yield new SqlFragment("ri.item_id = :" + param, Map.of(param, c.itemId()));
-            }
-            case Condition.And c -> join(c.conditions(), " AND ", "TRUE", paramCounter);
-            case Condition.Or c -> join(c.conditions(), " OR ", "FALSE", paramCounter);
-            case Condition.Not c -> {
-                SqlFragment child = compile(c.condition(), paramCounter);
-                yield new SqlFragment("NOT (" + child.sql() + ")", child.params());
-            }
-            case Condition.PropertyExists c -> new SqlFragment("jsonb_exists(rt.properties::jsonb, '" + c.propertyId() + "')", Map.of());
-            case Condition.PropertyCompare c -> {
-                String param = "cond_" + paramCounter.getAndIncrement();
-                yield new SqlFragment("(rt.properties::jsonb)->>'" + c.propertyId() + "' " + sqlOperator(c.comparison()) + " :" + param,
-                        Map.of(param, c.value()));
-            }
-            case Condition.InState c -> new SqlFragment(
-                    "(rt.states::jsonb)->'" + c.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '" + c.stateId() + "'", Map.of());
-        };
-    }
-
-    private SqlFragment join(List<Condition> conditions, String operator, String whenEmpty, AtomicInteger paramCounter) {
-        if (conditions.isEmpty()) return new SqlFragment(whenEmpty, Map.of());
-        List<String> parts = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>();
-        for (Condition child : conditions) {
-            SqlFragment compiled = compile(child, paramCounter);
-            parts.add(compiled.sql());
-            params.putAll(compiled.params());
-        }
-        return new SqlFragment("(" + String.join(operator, parts) + ")", params);
-    }
-
-    private static String sqlOperator(Comparison comparison) {
-        return switch (comparison) {
-            case EQUALS -> "=";
-            case NOT_EQUALS -> "!=";
-            case LESS_THAN -> "<";
-            case LESS_THAN_OR_EQUAL -> "<=";
-            case GREATER_THAN -> ">";
-            case GREATER_THAN_OR_EQUAL -> ">=";
-            case LIKE_IGNORING_CASE -> "ILIKE";
-        };
-    }
-
-    // Which aliases a query's rows are read through: a single item type's register_item (ri) joined to
-    // its properties table (rt), or the cross-type UNION's "combined" columns.
-    private enum RowSource {
-        ITEM_ROW("ri.id", "ri.item_id", "ri.item_type_id", "rt.properties", "rt.states", "ri.state", "ri."),
-        COMBINED("combined.register_item_id", "combined.item_id", "combined.item_type_id", "combined.properties",
-                "combined.states", "combined.visibility_state", "combined.");
-
-        final String registerItemId, itemId, itemTypeId, properties, states, visibilityState, auditPrefix;
-
-        RowSource(String registerItemId, String itemId, String itemTypeId, String properties, String states, String visibilityState,
-                  String auditPrefix) {
-            this.registerItemId = registerItemId;
-            this.itemId = itemId;
-            this.itemTypeId = itemTypeId;
-            this.properties = properties;
-            this.states = states;
-            this.visibilityState = visibilityState;
-            this.auditPrefix = auditPrefix;
-        }
-    }
-
-    private SqlFragment orderByClause(Sort sort, RowSource source) {
-        Map<String, Object> params = new HashMap<>();
-        String expression = switch (sort.key()) {
-            case SortKey.Column c -> switch (c) {
-                case ITEM_ID -> source.itemId;
-                case CREATED_DATE -> source.auditPrefix + "created_date";
-                case CREATED_BY -> source.auditPrefix + "created_by";
-                case UPDATED_DATE -> source.auditPrefix + "updated_date";
-                case UPDATED_BY -> source.auditPrefix + "updated_by";
-                case VISIBILITY_STATE -> source.visibilityState;
-            };
-            case SortKey.ItemTypeName k -> {
-                StringBuilder cases = new StringBuilder("CASE " + source.itemTypeId);
-                int i = 0;
-                for (var entry : k.namesByItemTypeId().entrySet()) {
-                    cases.append(" WHEN :sortType_").append(i).append(" THEN :sortTypeName_").append(i);
-                    params.put("sortType_" + i, entry.getKey());
-                    params.put("sortTypeName_" + i, entry.getValue());
-                    i++;
-                }
-                yield cases.append(" END").toString();
-            }
-            case SortKey.Property k -> cast(source.properties + "->>'" + k.propertyId() + "'", k.type());
-            case SortKey.BinaryField k -> cast(k.fieldTextOfBinary().bind(
-                    "(SELECT rbp.binary_id FROM register_binary_property rbp WHERE rbp.register_item_id = " + source.registerItemId
-                            + " AND rbp.property_id = '" + k.propertyId() + "')"), k.type());
-        };
-        String direction = sort.descending() ? "DESC" : "ASC";
-        return new SqlFragment("ORDER BY " + expression + " " + direction + " NULLS LAST, " + source.itemId + " ASC", params);
-    }
-
-    // ->> always yields text, so an INTEGER would sort "1", "10", "2" uncast. NULLIF(_, '') keeps an
-    // empty string from failing the cast.
-    private static String cast(String text, ValueType type) {
-        return switch (type) {
-            case TEXT -> text;
-            case INTEGER -> "NULLIF(" + text + ", '')::bigint";
-            case DECIMAL -> "NULLIF(" + text + ", '')::double precision";
-            case DATE -> "NULLIF(" + text + ", '')::date";
-            case DATETIME -> "NULLIF(" + text + ", '')::timestamptz";
-            case BOOLEAN -> "NULLIF(" + text + ", '')::boolean";
-        };
-    }
-
-    private Map<UUID, Object> propertiesById(String json) {
-        Map<UUID, Object> result = new HashMap<>();
-        parseJson(json, "properties").forEach((id, value) -> result.put(UUID.fromString(id), value));
-        return result;
-    }
-
-    // The states document is {stateMachineId: {"currentStateId": stateId}}.
-    private Map<UUID, UUID> currentStateIdsOf(String json) {
-        Map<UUID, UUID> result = new HashMap<>();
-        parseJson(json, "states").forEach((stateMachineId, entry) -> {
-            if (entry instanceof Map<?, ?> m && m.get(STATE_CURRENT_STATE_ID) != null) {
-                result.put(UUID.fromString(stateMachineId), UUID.fromString(m.get(STATE_CURRENT_STATE_ID).toString()));
-            }
-        });
-        return result;
     }
 
     // A jsonb column always holds valid JSON, but not necessarily an object; fail loudly if not.
     @SuppressWarnings("unchecked")
-    private Map<String, Object> parseJson(String json, String column) {
+    static Map<String, Object> parseJson(ObjectMapper objectMapper, String json, String column) {
         if (json == null) return Map.of();
         try {
             return objectMapper.readValue(json, Map.class);
@@ -628,7 +185,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         initialStates.forEach((stateMachineId, stateId) -> states.put(stateMachineId.toString(), Map.of(STATE_CURRENT_STATE_ID, stateId.toString())));
 
         UUID registerItemId = insertItemRow(itemId, itemTypeId, keysToStrings(excludeKeys(properties, binaryPropertyIds)), states,
-                staging.transactionId(), RowAudit.created(staging));
+                staging.transactionId(), RecordAudit.created(staging));
         if (!binaryPropertyIds.isEmpty()) {
             insertBinaryProperties(registerItemId, toBinaryValues(filterKeys(properties, binaryPropertyIds)));
         }
@@ -669,9 +226,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 WHERE ri.item_id = :itemId AND ri.state = 'COMMITTED'
                 """.formatted(tableNameFor(itemTypeId)))
                 .param(PARAM_ITEM_ID, itemId)
-                .query((rs, _) -> new CurrentItemRowContent(
+                .query((rs, _) -> new CurrentItemRecord(
                         rs.getObject("current_register_item_id", UUID.class),
-                        parseJson(rs.getString(COL_PROPERTIES), "properties"), parseJson(rs.getString(COL_STATES), "states"),
+                        parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES), parseJson(objectMapper, rs.getString(COL_STATES), COL_STATES),
                         rs.getObject(COL_CREATED_DATE, OffsetDateTime.class), rs.getObject(COL_CREATED_BY, UUID.class)))
                 .single();
 
@@ -685,8 +242,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         stateChanges.forEach((stateMachineId, stateId) -> mergedStates.put(stateMachineId.toString(), Map.of(STATE_CURRENT_STATE_ID, stateId.toString())));
         stateMachinesEnded.forEach(stateMachineId -> mergedStates.remove(stateMachineId.toString()));
 
-        UUID registerItemId = insertItemRow(itemId, itemTypeId, mergedProperties, mergedStates, staging.transactionId(),
-                RowAudit.updated(current.createdDate(), current.createdBy(), staging));
+        UUID registerItemId = insertItemRow(itemId, itemTypeId, mergedProperties, mergedStates, staging.transactionId(), RecordAudit.updated(current.createdDate(), current.createdBy(), staging));
 
         // Binary properties live in their own table (register_binary_property), never in the jsonb
         // properties blob above -- same "fully re-materialize per version" shape as mergedProperties,
@@ -703,7 +259,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return registerItemId;
     }
 
-    private record CurrentItemRowContent(UUID registerItemId, Map<String, Object> properties, Map<String, Object> states,
+    private record CurrentItemRecord(UUID registerItemId, Map<String, Object> properties, Map<String, Object> states,
                                           OffsetDateTime createdDate, UUID createdBy) {}
 
     private Map<UUID, Object> filterKeys(Map<UUID, Object> map, Set<UUID> keys) {
@@ -735,7 +291,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         Map<UUID, UUID> result = new HashMap<>();
         jdbcClient.sql("SELECT property_id, binary_id FROM register_binary_property WHERE register_item_id = :registerItemId")
                 .param(PARAM_REGISTER_ITEM_ID, registerItemId)
-                .query((rs, _) -> Map.entry(rs.getObject("property_id", UUID.class), rs.getObject("binary_id", UUID.class)))
+                .query((rs, _) -> Map.entry(rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getObject(COL_BINARY_ID, UUID.class)))
                 .list()
                 .forEach(e -> result.put(e.getKey(), e.getValue()));
         return result;
@@ -745,15 +301,15 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         binaryIdsByPropertyId.forEach((propertyId, binaryId) ->
                 jdbcClient.sql("INSERT INTO register_binary_property (register_item_id, property_id, binary_id) VALUES (:registerItemId, :propertyId, :binaryId)")
                         .param(PARAM_REGISTER_ITEM_ID, registerItemId)
-                        .param("propertyId", propertyId)
+                        .param(PARAM_PROPERTY_ID, propertyId)
                         .param("binaryId", binaryId)
                         .update());
     }
 
-    // The audit columns describe the item, not this row version (see RowAudit). The nullable pair
+    // The audit columns describe the item, not this row version (see RecordAudit). The nullable pair
     // needs explicit ::timestamptz/::uuid casts, or the driver can't type a bound null.
-    private UUID insertItemRow(UUID itemId, UUID itemTypeId, Map<String, Object> properties, Map<String, Object> states, UUID transactionId,
-                                RowAudit audit) {
+    private UUID insertItemRow(UUID itemId, UUID itemTypeId, Map<String, Object> properties, Map<String, Object> states,
+                                UUID transactionId, RecordAudit audit) {
         UUID registerItemId = jdbcClient.sql("""
                 INSERT INTO register_item (item_id, item_type_id, state, transaction_id, created_date, created_by, updated_date, updated_by)
                 VALUES (:itemId, :itemTypeId, 'UNCOMMITTED', :transactionId, :createdDate, :createdBy, :updatedDate::timestamptz, :updatedBy::uuid)
@@ -777,6 +333,61 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .update();
 
         return registerItemId;
+    }
+
+    @Override
+    public List<UUID> itemIdsOfType(UUID itemTypeId, int limit) {
+        return jdbcClient.sql("""
+                SELECT item_id FROM register_item WHERE item_type_id = :itemTypeId AND state = 'COMMITTED' ORDER BY item_id LIMIT :limit
+                """)
+                .param(PARAM_ITEM_TYPE_ID, itemTypeId).param(PARAM_LIMIT, limit).query(UUID.class).list();
+    }
+
+    @Override
+    public long countItemsHolding(UUID itemTypeId, UUID propertyId, boolean binary) {
+        String sql = binary ? """
+                SELECT count(DISTINCT rbp.register_item_id) FROM register_binary_property rbp
+                JOIN register_item ri ON ri.id = rbp.register_item_id
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND rbp.property_id = :propertyId
+                """ : """
+                SELECT count(*) FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:propertyId AS text))
+                """.formatted(tableNameFor(itemTypeId));
+        return jdbcClient.sql(sql).param(PARAM_ITEM_TYPE_ID, itemTypeId).param(PARAM_PROPERTY_ID, binary ? propertyId : propertyId.toString())
+                .query(Long.class).single();
+    }
+
+    @Override
+    public long countLinksHolding(UUID linkTypeId, UUID propertyId) {
+        return jdbcClient.sql("""
+                SELECT count(*) FROM register_link rl JOIN %s rt ON rt.register_link_id = rl.id
+                WHERE rl.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:propertyId AS text))
+                """.formatted(linkTableNameFor(linkTypeId))).param(PARAM_PROPERTY_ID, propertyId.toString()).query(Long.class).single();
+    }
+
+    @Override
+    public long countLinksOfType(UUID linkTypeId) {
+        return jdbcClient.sql("SELECT count(*) FROM register_link WHERE link_definition_id = :linkTypeId AND state = 'COMMITTED'")
+                .param("linkTypeId", linkTypeId).query(Long.class).single();
+    }
+
+    @Override
+    public long countItemsByLinkCount(UUID itemTypeId, UUID perspectiveId, boolean above, int limit) {
+        return jdbcClient.sql("""
+                SELECT count(*) FROM register_item ri
+                WHERE ri.item_type_id = :itemTypeId AND ri.state = 'COMMITTED' AND (
+                    SELECT count(*) FROM register_item_link_perspective rilp JOIN register_link rl ON rl.id = rilp.register_link_id
+                    WHERE rilp.register_item_id = ri.id AND rl.state = 'COMMITTED' AND rilp.perspective_id = :perspectiveId
+                ) %s :limit
+                """.formatted(above ? ">" : "<"))
+                .param(PARAM_ITEM_TYPE_ID, itemTypeId).param(PARAM_PERSPECTIVE_ID, perspectiveId).param(PARAM_LIMIT, limit)
+                .query(Long.class).single();
+    }
+
+    @Override
+    public long countItemsOfType(UUID itemTypeId) {
+        return jdbcClient.sql("SELECT count(*) FROM register_item WHERE item_type_id = :itemTypeId AND state = 'COMMITTED'")
+                .param(PARAM_ITEM_TYPE_ID, itemTypeId).query(Long.class).single();
     }
 
     @Override
@@ -817,7 +428,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param(PARAM_ITEM_ID, itemId)
                 .query(String.class)
                 .single();
-        return parseJson(currentJson, "properties");
+        return parseJson(objectMapper, currentJson, COL_PROPERTIES);
     }
 
     /** This link's current committed properties, keyed by property id -- the link counterpart to currentPropertiesById. */
@@ -836,7 +447,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param(PARAM_LINK_ID, linkId)
                 .query(String.class)
                 .single();
-        return parseJson(currentJson, "properties");
+        return parseJson(objectMapper, currentJson, COL_PROPERTIES);
     }
 
     // Link counterpart to resolveMergedPropertiesById -- merges an update's property diff onto the
@@ -969,7 +580,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     @Override
     public UUID stageLinkCreate(UUID linkId, UUID linkTypeId, RegisterLinkEndpoint endpointA, RegisterLinkEndpoint endpointB,
                                  Map<UUID, Object> properties, StagingContext staging) {
-        UUID registerLinkId = insertLinkRow(linkId, linkTypeId, keysToStrings(properties), staging.transactionId(), RowAudit.created(staging));
+        UUID registerLinkId = insertLinkRow(linkId, linkTypeId, keysToStrings(properties), staging.transactionId(), RecordAudit.created(staging));
         insertPerspectiveRows(registerLinkId, List.of(endpointA, endpointB), staging.transactionId());
         return registerLinkId;
     }
@@ -1001,6 +612,24 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .single();
     }
 
+    @Override
+    public Map<UUID, Integer> countLinksForPerspective(Collection<UUID> itemIds, UUID perspectiveId) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (itemIds.isEmpty()) return counts;
+        jdbcClient.sql("""
+                SELECT ri.item_id, count(*) AS links FROM register_item_link_perspective rilp
+                JOIN register_link rl ON rl.id = rilp.register_link_id
+                JOIN register_item ri ON ri.id = rilp.register_item_id
+                WHERE ri.item_id = ANY(:itemIds) AND ri.state = 'COMMITTED'
+                  AND rl.state = 'COMMITTED' AND rilp.perspective_id = :perspectiveId
+                GROUP BY ri.item_id
+                """)
+                .param("itemIds", itemIds.toArray(UUID[]::new))
+                .param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getObject(COL_ITEM_ID, UUID.class), rs.getInt("links")));
+        return counts;
+    }
+
     // A link's two current endpoints, by (perspectiveId, itemId) -- what a LinkDeleteMutation needs
     // to know which perspective-cardinality counts it's about to lower, since the mutation itself
     // only ever carries the linkId. Mirrors the endpoint-lookup query stageLinkUpdate's own re-point
@@ -1028,7 +657,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 FROM register_link WHERE link_id = :linkId AND state = 'COMMITTED'
                 """)
                 .param(PARAM_LINK_ID, linkId)
-                .query((rs, _) -> new CurrentLinkRowContent(
+                .query((rs, _) -> new CurrentLinkRecord(
                         rs.getObject("current_register_link_id", UUID.class),
                         rs.getObject(COL_CREATED_DATE, OffsetDateTime.class), rs.getObject(COL_CREATED_BY, UUID.class)))
                 .single();
@@ -1039,12 +668,12 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         Map<String, Object> currentProperties = jdbcClient.sql("SELECT properties::text AS properties FROM %s WHERE register_link_id = :id"
                 .formatted(linkTableNameFor(linkTypeId)))
                 .param("id", currentRegisterLinkId)
-                .query((rs, _) -> parseJson(rs.getString(COL_PROPERTIES), "properties"))
+                .query((rs, _) -> parseJson(objectMapper, rs.getString(COL_PROPERTIES), COL_PROPERTIES))
                 .single();
 
         Map<String, Object> merged = mergeProperties(currentProperties, keysToStrings(propertiesDiff));
         UUID registerLinkId = insertLinkRow(linkId, linkTypeId, merged, staging.transactionId(),
-                RowAudit.updated(current.createdDate(), current.createdBy(), staging));
+                RecordAudit.updated(current.createdDate(), current.createdBy(), staging));
 
         // Endpoints don't change on an update (Section 8): re-resolve each one to whichever
         // register_item row currently represents it in this transaction, since an endpoint's
@@ -1065,24 +694,24 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return registerLinkId;
     }
 
-    private record CurrentLinkRowContent(UUID registerLinkId, OffsetDateTime createdDate, UUID createdBy) {}
+    private record CurrentLinkRecord(UUID registerLinkId, OffsetDateTime createdDate, UUID createdBy) {}
 
     // A row's audit columns. created* describe the item or link itself, so an update carries them
     // forward from the row it supersedes. updated* stay null until the first real update: the
     // creator hasn't also "updated" what they just created.
-    private record RowAudit(OffsetDateTime createdDate, UUID createdBy, @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedBy) {
+    private record RecordAudit(OffsetDateTime createdDate, UUID createdBy, @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedBy) {
 
-        static RowAudit created(StagingContext staging) {
-            return new RowAudit(staging.createdDate(), staging.actorUserId(), null, null);
+        static RecordAudit created(StagingContext staging) {
+            return new RecordAudit(staging.createdDate(), staging.actorUserId(), null, null);
         }
 
-        static RowAudit updated(OffsetDateTime createdDate, UUID createdBy, StagingContext staging) {
-            return new RowAudit(createdDate, createdBy, staging.createdDate(), staging.actorUserId());
+        static RecordAudit updated(OffsetDateTime createdDate, UUID createdBy, StagingContext staging) {
+            return new RecordAudit(createdDate, createdBy, staging.createdDate(), staging.actorUserId());
         }
     }
 
     // Same audit semantics and casts as insertItemRow.
-    private UUID insertLinkRow(UUID linkId, UUID linkTypeId, Map<String, Object> properties, UUID transactionId, RowAudit audit) {
+    private UUID insertLinkRow(UUID linkId, UUID linkTypeId, Map<String, Object> properties, UUID transactionId, RecordAudit audit) {
         UUID registerLinkId = jdbcClient.sql("""
                 INSERT INTO register_link (link_id, link_definition_id, state, transaction_id, created_date, created_by, updated_date, updated_by)
                 VALUES (:linkId, :linkTypeId, 'UNCOMMITTED', :transactionId, :createdDate, :createdBy, :updatedDate::timestamptz, :updatedBy::uuid)
@@ -1210,7 +839,6 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return currentStateIds(itemId).get(stateMachineId);
     }
 
-
     @Override
     public List<RegisterLinkedItem> findLinksForItem(UUID itemId) {
         return jdbcClient.sql("""
@@ -1224,7 +852,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 """)
                 .param(PARAM_ITEM_ID, itemId)
                 .query((rs, _) -> new RegisterLinkedItem(
-                        rs.getObject("link_id", UUID.class),
+                        rs.getObject(COL_LINK_ID, UUID.class),
                         rs.getObject("connected_item_id", UUID.class)))
                 .list();
     }
@@ -1302,7 +930,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 """.formatted(tableNameFor(itemTypeId)))
                 .param(PARAM_ITEM_ID, itemId)
                 .query(String.class).optional().orElse("{}");
-        Map<String, Object> byId = parseJson(statesJson, "states");
+        Map<String, Object> byId = parseJson(objectMapper, statesJson, COL_STATES);
         Map<UUID, UUID> result = new HashMap<>();
         byId.forEach((smId, entry) -> {
             if (entry instanceof Map<?, ?> m && m.get(STATE_CURRENT_STATE_ID) != null) {
@@ -1315,8 +943,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     // --- Schema change reactions ---
     //
     // Each item/link type gets its own physical properties table (see tableNameFor/
-    // linkTableNameFor), so that table has to be created the moment the type is defined and
-    // dropped the moment it's deleted -- otherwise projection queries against a type created
+    // linkTableNameFor), so that table has to be created the moment the type is defined (and is kept
+    // when the type is removed, with its data) -- otherwise projection queries against a type created
     // after boot fail with "relation does not exist", since the static V1_0_0_1__baseline.sql Flyway
     // migration only creates the shared register_* tables once, for whatever types already
     // existed when it ran. Traits have no register-side table of their own (their properties live
@@ -1327,11 +955,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     public void onSchemaChange(SchemaChangeEvent event) {
         switch (event) {
             case SchemaChangeEvent.ItemTypeCreated e -> createItemTypeTable(e.itemTypeId());
-            case SchemaChangeEvent.ItemTypeDeleted e -> dropItemTypeTable(e.itemTypeId());
             case SchemaChangeEvent.LinkTypeCreated e -> createLinkTypeTable(e.linkTypeId());
-            case SchemaChangeEvent.LinkTypeDeleted e -> dropLinkTypeTable(e.linkTypeId());
             // Traits have no register-side table of their own (see above).
-            case SchemaChangeEvent.TraitCreated _, SchemaChangeEvent.TraitDeleted _ -> { /* nothing */ }
+            case SchemaChangeEvent.TraitCreated _ -> { /* nothing */ }
         }
     }
 
@@ -1354,10 +980,6 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         jdbcClient.sql("CREATE INDEX ON %s USING GIN (states)".formatted(tableName)).update();
     }
 
-    public void dropItemTypeTable(UUID itemTypeId) {
-        jdbcClient.sql("DROP TABLE IF EXISTS " + tableNameFor(itemTypeId)).update();
-    }
-
     public void createLinkTypeTable(UUID linkTypeId) {
         String tableName = linkTableNameFor(linkTypeId);
         jdbcClient.sql("""
@@ -1367,9 +989,5 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 )
                 """.formatted(tableName)).update();
         jdbcClient.sql("CREATE INDEX ON %s USING GIN (properties)".formatted(tableName)).update();
-    }
-
-    public void dropLinkTypeTable(UUID linkTypeId) {
-        jdbcClient.sql("DROP TABLE IF EXISTS " + linkTableNameFor(linkTypeId)).update();
     }
 }

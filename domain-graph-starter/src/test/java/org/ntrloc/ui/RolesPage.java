@@ -337,6 +337,22 @@ class RolesPage {
 
     // --- Editing ---
 
+    /** The notice shown while editing a role that has since changed in the changeset; "" when there's none. */
+    String changedMeanwhile() {
+        return driver.findElements(By.cssSelector(".roles-changed-meanwhile")).stream().findFirst().map(WebElement::getText).orElse("");
+    }
+
+    RolesPage takeTheirChanges() {
+        detail().findElement(By.xpath(".//button[normalize-space()='Take their changes']")).click();
+        return this;
+    }
+
+    /** Presses Edit without waiting for editing to start (live asks for a changeset first). */
+    RolesPage pressEdit() {
+        detail().findElement(By.xpath(".//button[normalize-space()='Edit']")).click();
+        return this;
+    }
+
     RolesPage edit() {
         return headerButton("Edit");
     }
@@ -429,9 +445,9 @@ class RolesPage {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
     }
 
-    // A pointer press outside the popover closes it.
+    // A pointer press outside the popover closes it: on the role list's blurb, which a popover never covers.
     private RolesPage closePicker() {
-        driver.findElement(By.xpath("//roles-detail/roles-section/h3[normalize-space()='Assigned To']")).click();
+        driver.findElement(By.cssSelector("roles-list .roles-blurb")).click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         return this;
     }

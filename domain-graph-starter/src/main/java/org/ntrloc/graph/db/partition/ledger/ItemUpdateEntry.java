@@ -21,9 +21,22 @@ import java.util.UUID;
 // a state transition that also adjusts a property) shows up as one ledger row with multiple
 // populated facets, which is a much stronger and more legible signal of relatedness for an admin
 // reading the ledger than two separate rows correlated only by a shared transaction_id.
+//
+// conformance: a property write's conclusion about the item's structural revision (docs/ntrloc-schema-evolution-plan.md
+// decisions 12-13), stamped by the coordinator as it prepares the entry; null for an entry that writes no properties.
 public record ItemUpdateEntry(UUID itemId, Map<UUID, Object> properties, Map<UUID, UUID> stateChanges,
                                Set<UUID> stateMachinesEnded,
-                               Set<CategoryAttribution> categoriesAdded, Set<CategoryAttribution> categoriesRemoved) implements LedgerEntry {
+                               Set<CategoryAttribution> categoriesAdded, Set<CategoryAttribution> categoriesRemoved,
+                               @org.springframework.lang.Nullable Conformance conformance) implements LedgerEntry {
+
+    public ItemUpdateEntry(UUID itemId, Map<UUID, Object> properties, Map<UUID, UUID> stateChanges, Set<UUID> stateMachinesEnded,
+                           Set<CategoryAttribution> categoriesAdded, Set<CategoryAttribution> categoriesRemoved) {
+        this(itemId, properties, stateChanges, stateMachinesEnded, categoriesAdded, categoriesRemoved, null);
+    }
+
+    public ItemUpdateEntry withConformance(Conformance newConformance) {
+        return new ItemUpdateEntry(itemId, properties, stateChanges, stateMachinesEnded, categoriesAdded, categoriesRemoved, newConformance);
+    }
 
     // Same null-normalizing compact constructor as ItemCreateEntry, same reason: a stored ledger
     // payload missing one of these facets (predates categories being written at all, e.g.) would

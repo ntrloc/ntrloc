@@ -13,9 +13,6 @@ public interface GrantStoreWriter {
     /** Replaces every grant compiled from this role with these, in the caller's transaction. */
     void replaceRoleGrants(UUID roleId, List<CompiledGrant> grants);
 
-    /** Every grant made against this category -- before the category itself is deleted. */
-    void deleteGrantsForCategory(UUID categoryId);
-
     /** Reloads this node's view: rows went by a database cascade (a schema element or role deleted). */
     void reloadAfterCascade();
 

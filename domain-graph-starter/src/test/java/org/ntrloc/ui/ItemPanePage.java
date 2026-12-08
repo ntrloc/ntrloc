@@ -67,6 +67,11 @@ class ItemPanePage {
         }
     }
 
+    void close() {
+        pane.findElement(By.cssSelector("pane-view-header button[title='Close']")).click();
+        awaitClosed();
+    }
+
     void awaitClosed() {
         await().until(ExpectedConditions.stalenessOf(pane));
     }
@@ -118,6 +123,20 @@ class ItemPanePage {
 
     boolean canEdit() {
         return !pane.findElements(EDIT).isEmpty();
+    }
+
+    boolean canDelete() {
+        return !pane.findElements(By.cssSelector("item-pane-actions button[title='Delete']")).isEmpty();
+    }
+
+    /** Why the item can't be changed here (e.g. in a sandbox), or "" when it can. */
+    String readOnlyNote() {
+        return pane.findElements(By.cssSelector(".item-pane-read-only")).stream().map(ItemPanePage::text).findFirst().orElse("");
+    }
+
+    /** On the Categories tab: whether it offers to recalculate the item's categories (admins, in live). */
+    boolean canRecalculateCategories() {
+        return !pane.findElements(By.cssSelector(".item-pane-categories-recalculate button")).isEmpty();
     }
 
     boolean isEditing() {

@@ -60,12 +60,12 @@ public class ChangeLogRetention {
                 .single();
     }
 
-    /** Removes entries older than the retention period that no open draft needs; returns how many. */
+    /** Removes entries older than the retention period that no open changeset needs; returns how many. */
     public int prune() {
         return retentionDays().map(days -> jdbcClient.sql("""
                 DELETE FROM config_change_log
                 WHERE at < now() - make_interval(days => :days)
-                  AND seq <= COALESCE((SELECT MIN(changelog_position) FROM draft WHERE status = 'OPEN'), 9223372036854775807)
+                  AND seq <= COALESCE((SELECT MIN(changelog_position) FROM changeset WHERE status = 'OPEN'), 9223372036854775807)
                 """).param("days", days).update()).orElse(0);
     }
 }

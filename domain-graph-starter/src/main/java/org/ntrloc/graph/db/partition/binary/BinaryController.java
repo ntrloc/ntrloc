@@ -77,7 +77,7 @@ public class BinaryController {
 
         var result = binaryStore.retrieve(id);
         if (result.isEmpty()) {
-            return ResponseEntity.notFound().build();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such file");
         }
 
         var stream = result.get();

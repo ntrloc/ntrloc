@@ -12,6 +12,8 @@ const toDraft = (perspective) => ({
   description: perspective.description,
   min: String(perspective.minCardinality ?? 0),
   max: perspective.maxCardinality == null ? '' : String(perspective.maxCardinality),
+  minimumOnCreate: Boolean(perspective.minimumOnCreate),
+  maximumGoingForward: Boolean(perspective.maximumGoingForward),
 })
 
 const WHOLE_NUMBER = /^\d+$/
@@ -32,10 +34,18 @@ const toValues = (draft) => ({
   description: draft.description.trim(),
   minCardinality: Number(draft.min.trim()),
   maxCardinality: draft.max.trim() === '' ? null : Number(draft.max.trim()),
+  // Going forward only means something for a limit that's there.
+  minimumOnCreate: draft.minimumOnCreate && Number(draft.min.trim()) > 0,
+  maximumGoingForward: draft.maximumGoingForward && draft.max.trim() !== '',
 })
 
+// A minimum on create binds only items created from now on; a maximum going forward only stops links being added, so
+// items already over it keep theirs (docs/ntrloc-schema-evolution-plan.md decision 20). Each opens a transition.
 function DirectionFields({ heading, draft, onChange, autoFocus }) {
   const set = (key) => (e) => onChange({ ...draft, [key]: e.target.value })
+  const toggle = (key) => (on) => onChange({ ...draft, [key]: on })
+  const hasMin = WHOLE_NUMBER.test(draft.min.trim()) && Number(draft.min.trim()) > 0
+  const hasMax = draft.max.trim() !== ''
   return (
     <section className="link-edit-direction">
       <h3>{heading.charAt(0).toUpperCase() + heading.slice(1)}</h3>
@@ -44,6 +54,12 @@ function DirectionFields({ heading, draft, onChange, autoFocus }) {
         <Input name="Description" value={draft.description} onChange={set('description')} />
         <Input name="Minimum" inputMode="numeric" value={draft.min} onChange={set('min')} />
         <Input name="Maximum" inputMode="numeric" placeholder="Any" value={draft.max} onChange={set('max')} />
+        {hasMin && (
+          <Switch name="Minimum for new items only" on={draft.minimumOnCreate} onChange={toggle('minimumOnCreate')} />
+        )}
+        {hasMax && (
+          <Switch name="Maximum stops new links only" on={draft.maximumGoingForward} onChange={toggle('maximumGoingForward')} />
+        )}
       </property-edit-fields>
     </section>
   )

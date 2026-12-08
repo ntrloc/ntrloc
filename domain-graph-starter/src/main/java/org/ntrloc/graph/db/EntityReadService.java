@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db;
 
+import org.ntrloc.graph.db.partition.register.CategorySource;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.process.ProcessAccessible;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 // Entity Read (docs/ntrloc-architecture-rationalization.md §5): projections, always as someone, so always
@@ -37,14 +39,16 @@ public class EntityReadService {
     private final SchemaService schemaService;
     private final AccessService accessService;
     private final ProjectedUserInfoEnricher userInfoEnricher;
+    private final ItemEditReader edit;
 
     public EntityReadService(RegisterStoreReader registerStore, ProjectionEngine projectionEngine, SchemaService schemaService,
-                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher) {
+                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit) {
         this.registerStore = registerStore;
         this.projectionEngine = projectionEngine;
         this.schemaService = schemaService;
         this.accessService = accessService;
         this.userInfoEnricher = userInfoEnricher;
+        this.edit = edit;
     }
 
     // Polymorphic by default: itemTypeName resolves to itself plus every descendant (see
@@ -60,6 +64,12 @@ public class EntityReadService {
     /** As project(spec, binaryBaseUrl, principal), as the user these grants are for. */
     @PreAuthorize("#grants != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants) {
+        return project(spec, binaryBaseUrl, grants, CategorySource.Live.INSTANCE);
+    }
+
+    /** As project(spec, binaryBaseUrl, grants), with items' categories read from `categories` (a sandbox's). */
+    @PreAuthorize("#grants != null")
+    public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
         UUID rootItemTypeId = resolveItemTypeId(spec.itemTypeName());
         Set<UUID> allowedItemTypeIds = schemaService.resolveSupertypeInclusiveItemTypeIds(rootItemTypeId);
 
@@ -72,12 +82,27 @@ public class EntityReadService {
         // fetching the item's own (possibly large) properties than to fetch first and discard; see
         // ProjectionEngine.projectOne's own comment on why this lives here, not in a
         // query-level semi-join.
-        if (!grants.mayReadItem(() -> registerStore.getCategoryIdsForItem(spec.itemId()))) {
+        Supplier<Set<UUID>> categoryIds = memoized(() -> registerStore.getCategoryIdsForItem(spec.itemId(), categories));
+        if (!grants.mayReadItem(categoryIds)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + spec.itemTypeName());
         }
+        // Where the item and its links stand against their revisions, and what may be edited on them: single-item
+        // projections only (decisions 11, 40), always; their permissions are rendered for that and replaced by it.
         return userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
-                new RenderOptions(spec.links(), grants, Boolean.TRUE.equals(spec.includePermissions()),
-                        Boolean.TRUE.equals(spec.includeStates()), spec.properties())));
+                new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories, true)))
+                .map(item -> edit.annotate(item, grants, categoryIds));
+    }
+
+    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
+        return new Supplier<>() {
+            private T value;
+
+            @Override
+            public T get() {
+                if (value == null) value = supplier.get();
+                return value;
+            }
+        };
     }
 
     @PreAuthorize("#principal != null")
@@ -88,6 +113,12 @@ public class EntityReadService {
     /** As project(spec, binaryBaseUrl, principal), as the user these grants are for. */
     @PreAuthorize("#grants != null")
     public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants) {
+        return project(spec, binaryBaseUrl, grants, CategorySource.Live.INSTANCE);
+    }
+
+    /** As project(spec, binaryBaseUrl, grants), with items' categories read from `categories` (a sandbox's). */
+    @PreAuthorize("#grants != null")
+    public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
         Set<UUID> itemTypeIds = resolveItemTypeIds(spec);
 
         // A *partial* drop (some branches unreadable, at least one isn't) proceeds silently --
@@ -111,8 +142,8 @@ public class EntityReadService {
         // proven single-table path unchanged -- projectAcrossTypes only engages once polymorphism
         // is actually in play, not on every request.
         return userInfoEnricher.enrich(readableItemTypeIds.size() == 1
-                ? projectionEngine.project(readableItemTypeIds.iterator().next(), spec, binaryBaseUrl, grants)
-                : projectionEngine.projectAcrossTypes(readableItemTypeIds, spec, binaryBaseUrl, grants));
+                ? projectionEngine.project(readableItemTypeIds.iterator().next(), spec, binaryBaseUrl, grants, categories)
+                : projectionEngine.projectAcrossTypes(readableItemTypeIds, spec, binaryBaseUrl, grants, categories));
     }
 
     // Exactly one of itemTypeName/traitName must be set; resolves to the set of concrete item-type

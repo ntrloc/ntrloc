@@ -1,6 +1,8 @@
-// Every call the Access screens make for users, groups and membership (/api/admin/users,
-// /api/admin/user-groups); groups and membership at /api/drafts/{id}/admin/... in a draft.
-import { draftAddress } from '../../global/delegate/draftAddress'
+// Every call the Access screens make for users, groups and membership. Users are live's (/api/admin/users). Groups
+// and memberships are read in live (/api/admin/user-groups) or as a changeset has them (/api/changesets/{id}/admin/...),
+// and change only in a changeset (docs/ntrloc-changesets-plan.md Phase 4): a group is one element, its members
+// included, so every change to it sends the version it was read at (`group.version`) and answers with the new one.
+import { changesetAddress } from '../../global/delegate/draftAddress'
 
 async function readErrorMessage(res, fallback) {
   const body = await res.json().catch(() => null)
@@ -32,7 +34,7 @@ export async function fetchUsers() {
 
 // Groups and memberships: each call takes the draft to work in (its id), or null for live. Users
 // themselves are always live.
-const groupsBase = (draftId) => (draftId ? draftAddress(draftId, 'admin') : '/api/admin')
+const groupsBase = (draftId) => (draftId ? changesetAddress(draftId, 'admin') : '/api/admin')
 
 // One user, with what the Info / Tokens tab shows alongside: their tokens and the groups they're
 // directly in (in the draft, if any).
@@ -70,8 +72,8 @@ export function revokeToken(userId, tokenId) {
 
 const byName = (groups) => groups.sort((a, b) => a.name.localeCompare(b.name))
 
-// The groups, each { id, name, memberCount, parentIds }. In a draft, the live groups it deletes are
-// included too, marked deleted: true, where live has them, so they can be shown and restored.
+// The groups, each { id, name, memberCount, parentIds, version? } (version in a changeset). In a changeset, the live
+// groups it deletes are included too, marked deleted: true, where live has them, so they can be shown and restored.
 export async function fetchGroups(draftId) {
   if (!draftId) return byName(await get('/api/admin/user-groups', 'fetch groups'))
   const [groups, deleted] = await Promise.all([
@@ -91,34 +93,38 @@ export async function fetchGroupDetail(draftId, groupId) {
   return { group, members: members.sort((a, b) => a.displayName.localeCompare(b.displayName)) }
 }
 
-export function renameGroup(draftId, groupId, name) {
-  return request('PUT', `${groupsBase(draftId)}/user-groups/${groupId}`, 'rename the group', { name })
+// Saves the group's name and parent together, against its version. Returns it with its new version.
+export function saveGroup(changesetId, group, { name, parentId }) {
+  return request('PUT', `${groupsBase(changesetId)}/user-groups/${group.id}`, 'save the group', {
+    name,
+    parentUserGroupId: parentId,
+    version: group.version,
+  })
 }
 
-// A new group under parentId. Returns it as { id, name, memberCount, parentIds }.
-export function createGroup(draftId, name, parentId) {
-  return request('POST', `${groupsBase(draftId)}/user-groups`, 'create the group', { name, parentUserGroupId: parentId })
+// A new group under parentId. Returns it as { id, name, memberCount, parentIds, version }.
+export function createGroup(changesetId, name, parentId) {
+  return request('POST', `${groupsBase(changesetId)}/user-groups`, 'create the group', { name, parentUserGroupId: parentId })
 }
 
 // A group with subgroups is refused unless force is true, which deletes them too. Grants go with them.
-export function deleteGroup(draftId, groupId, force) {
-  return request('DELETE', `${groupsBase(draftId)}/user-groups/${groupId}${force ? '?force=true' : ''}`, 'delete the group')
+export function deleteGroup(changesetId, group, force) {
+  return request('DELETE', `${groupsBase(changesetId)}/user-groups/${group.id}${force ? '?force=true' : ''}`, 'delete the group', {
+    version: group.version,
+  })
 }
 
-// Brings back a group the draft deletes (drafts only).
-export function restoreGroup(draftId, groupId) {
-  return request('POST', `${groupsBase(draftId)}/user-groups/${groupId}/restore`, 'restore the group')
+// Brings back a group the changeset deletes.
+export function restoreGroup(changesetId, group) {
+  return request('POST', `${groupsBase(changesetId)}/user-groups/${group.id}/restore`, 'restore the group', { version: group.version })
 }
 
-// One parent, replacing the old one.
-export function setGroupParent(draftId, groupId, parentId) {
-  return request('PUT', `${groupsBase(draftId)}/user-groups/${groupId}/parent`, "change the group's parent", { parentUserGroupId: parentId })
+export function addUserToGroup(changesetId, userId, group) {
+  return request('POST', `${groupsBase(changesetId)}/user-groups/${group.id}/members`, 'add to the group', { userId, version: group.version })
 }
 
-export function addUserToGroup(draftId, userId, groupId) {
-  return request('POST', `${groupsBase(draftId)}/user-groups/${groupId}/members`, 'add to the group', { userId })
-}
-
-export function removeUserFromGroup(draftId, userId, groupId) {
-  return request('DELETE', `${groupsBase(draftId)}/user-groups/${groupId}/members/${userId}`, 'remove from the group')
+export function removeUserFromGroup(changesetId, userId, group) {
+  return request('DELETE', `${groupsBase(changesetId)}/user-groups/${group.id}/members/${userId}`, 'remove from the group', {
+    version: group.version,
+  })
 }

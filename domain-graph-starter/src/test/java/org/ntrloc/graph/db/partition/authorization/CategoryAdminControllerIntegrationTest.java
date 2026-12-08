@@ -4,21 +4,21 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.CategoryAdminController.CategoryView;
-import org.ntrloc.graph.db.partition.authorization.CategoryAdminController.CreateCategoryRequest;
-import org.ntrloc.graph.db.partition.authorization.CategoryAdminController.UpdateCategoryRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The category admin API, as the Categories editor uses it: create, rename, list, delete -- and the
-// requests it turns away.
+// Categories in live are read here and changed only through a changeset (ChangesetCategoriesIntegrationTest): there's
+// nothing here to change one with.
 class CategoryAdminControllerIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String ADMIN = "root@example.com";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -26,54 +26,35 @@ class CategoryAdminControllerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
+    @Autowired
+    private AccessService accessService;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader categories;
+
     @Test
-    void aCategory_canBeCreatedRenamedListedAndDeleted() {
-        CategoryView created = send(HttpMethod.POST, "/api/admin/categories",
-                new CreateCategoryRequest("Restricted", "Few may see it", "ITEM_TYPE", fixture.productTypeId()))
-                .expectStatus().isOk().expectBody(CategoryView.class).returnResult().getResponseBody();
-        assertThat(created.name()).isEqualTo("Restricted");
-        assertThat(created.scopeId()).isEqualTo(fixture.productTypeId());
+    void liveCategories_areListed() {
+        var category = accessService.createCategory("Listed", "Shown here", "ITEM_TYPE", fixture.productTypeId());
 
-        CategoryView renamed = send(HttpMethod.PUT, "/api/admin/categories/" + created.id(),
-                new UpdateCategoryRequest("Confidential", "Fewer still"))
-                .expectStatus().isOk().expectBody(CategoryView.class).returnResult().getResponseBody();
-        assertThat(renamed).isEqualTo(new CategoryView(created.id(), "Confidential", "Fewer still", "ITEM_TYPE", fixture.productTypeId()));
-        assertThat(listed()).contains(renamed);
+        List<CategoryView> listed = webTestClient.get().uri("/api/admin/categories").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
+                .exchange().expectStatus().isOk().expectBodyList(CategoryView.class).returnResult().getResponseBody();
 
-        send(HttpMethod.DELETE, "/api/admin/categories/" + created.id(), null).expectStatus().isNoContent();
-        assertThat(listed()).extracting(CategoryView::id).doesNotContain(created.id());
+        assertThat(listed).contains(new CategoryView(category.id(), "Listed", "Shown here", "ITEM_TYPE", fixture.productTypeId()));
     }
 
     @Test
-    void aNewCategory_needsAName_aKnownScopeKind_andAScope() {
-        assertRefused(HttpMethod.POST, "/api/admin/categories",
-                new CreateCategoryRequest(" ", null, "ITEM_TYPE", fixture.productTypeId()), 400);
-        assertRefused(HttpMethod.POST, "/api/admin/categories",
-                new CreateCategoryRequest("Restricted", null, "PROPERTY", fixture.productTypeId()), 400);
-        assertRefused(HttpMethod.POST, "/api/admin/categories",
-                new CreateCategoryRequest("Restricted", null, "ITEM_TYPE", null), 400);
-    }
+    void liveCategories_cantBeChangedHere() {
+        var category = accessService.createCategory("Fixed", null, "ITEM_TYPE", fixture.productTypeId());
 
-    @Test
-    void renaming_needsAName_andACategoryThatStillExists() {
-        assertRefused(HttpMethod.PUT, "/api/admin/categories/" + UUID.randomUUID(),
-                new UpdateCategoryRequest("", null), 400);
-        assertRefused(HttpMethod.PUT, "/api/admin/categories/" + UUID.randomUUID(),
-                new UpdateCategoryRequest("Confidential", null), 404);
+        send(HttpMethod.POST, "/api/admin/categories", Map.of("name", "New", "scopeKind", "ITEM_TYPE", "scopeId", fixture.productTypeId()))
+                .expectStatus().isEqualTo(405);
+        send(HttpMethod.PUT, "/api/admin/categories/" + category.id(), Map.of("name", "Renamed")).expectStatus().isNotFound();
+        send(HttpMethod.DELETE, "/api/admin/categories/" + category.id(), null).expectStatus().isNotFound();
+        assertThat(categories.getCategoryNames(java.util.Set.of(category.id()))).containsEntry(category.id(), "Fixed");
     }
 
     private WebTestClient.ResponseSpec send(HttpMethod method, String uri, Object body) {
-        var request = webTestClient.method(method).uri(uri).header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"));
+        var request = webTestClient.method(method).uri(uri).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN));
         return body == null ? request.exchange() : request.bodyValue(body).exchange();
-    }
-
-    // Each refused request differs from an accepted one in a single field, so the status says which rule turned it away.
-    private void assertRefused(HttpMethod method, String uri, Object body, int status) {
-        send(method, uri, body).expectStatus().isEqualTo(status);
-    }
-
-    private List<CategoryView> listed() {
-        return webTestClient.get().uri("/api/admin/categories").header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
-                .exchange().expectStatus().isOk().expectBodyList(CategoryView.class).returnResult().getResponseBody();
     }
 }

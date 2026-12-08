@@ -33,15 +33,15 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
     // work per the design doc's own sequencing.
 
     @Override
-    public CategoryRow createCategory(String name, String description, String scopeKind, UUID scopeId) {
-        UUID id = jdbcClient.sql("""
-                INSERT INTO authorization_category (name, description, scope_kind, scope_id)
-                VALUES (:name, :description, :scopeKind, :scopeId) RETURNING id
+    public CategoryRecord createCategory(UUID id, String name, String description, String scopeKind, UUID scopeId) {
+        UUID created = jdbcClient.sql("""
+                INSERT INTO authorization_category (id, name, description, scope_kind, scope_id)
+                VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :name, :description, :scopeKind, :scopeId) RETURNING id
                 """)
-                .param("name", name).param(COL_DESCRIPTION, description)
+                .param("id", id).param("name", name).param(COL_DESCRIPTION, description)
                 .param("scopeKind", scopeKind).param("scopeId", scopeId)
                 .query(UUID.class).single();
-        return new CategoryRow(id, name, description, scopeKind, scopeId);
+        return new CategoryRecord(created, name, description, scopeKind, scopeId);
     }
 
     // Name/description only -- scope is immutable after creation (see the design doc: scope is
@@ -50,28 +50,28 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
     // name/description, so nothing to rebuild there.
     // Empty when there's no such category -- e.g. someone else deleted it meanwhile.
     @Override
-    public Optional<CategoryRow> updateCategory(UUID id, String name, String description) {
+    public Optional<CategoryRecord> updateCategory(UUID id, String name, String description) {
         return jdbcClient.sql("""
                 UPDATE authorization_category SET name = :name, description = :description
                 WHERE id = :id RETURNING id, name, description, scope_kind, scope_id
                 """)
                 .param("id", id).param("name", name).param(COL_DESCRIPTION, description)
-                .query((rs, _) -> new CategoryRow(
+                .query((rs, _) -> new CategoryRecord(
                         rs.getObject("id", UUID.class), rs.getString("name"), rs.getString(COL_DESCRIPTION),
                         rs.getString("scope_kind"), rs.getObject("scope_id", UUID.class)))
                 .optional();
     }
 
-    // Its grants must already be gone (GrantStoreWriter.deleteGrantsForCategory).
+    // No role may name it any more (AccessService), so it has no grants.
     @Override
     public void deleteCategory(UUID id) {
         jdbcClient.sql("DELETE FROM authorization_category WHERE id = :id").param("id", id).update();
     }
 
     @Override
-    public List<CategoryRow> getAllCategories() {
+    public List<CategoryRecord> getAllCategories() {
         return jdbcClient.sql("SELECT id, name, description, scope_kind, scope_id FROM authorization_category ORDER BY name")
-                .query((rs, _) -> new CategoryRow(
+                .query((rs, _) -> new CategoryRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
                         rs.getString(COL_DESCRIPTION),

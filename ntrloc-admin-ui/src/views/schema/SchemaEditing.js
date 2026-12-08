@@ -29,6 +29,8 @@ function perspectiveFields(perspective) {
     description: perspective.description ?? '',
     minCardinality: perspective.cardinality.min,
     maxCardinality: perspective.cardinality.max ?? null,
+    minimumOnCreate: Boolean(perspective.cardinality.minimumOnCreate),
+    maximumGoingForward: Boolean(perspective.cardinality.maximumGoingForward),
   }
 }
 
@@ -37,9 +39,17 @@ const samePerspective = (a, b) => Object.keys(a).every((key) => a[key] === b[key
 // A perspective as it should be shown, with any pending edits.
 function withPerspectiveChange(perspective, change) {
   if (!change) return perspective
-  const { name, description, minCardinality, maxCardinality } = change.values
-  return { ...perspective, name, description, cardinality: { min: minCardinality, max: maxCardinality }, edited: true }
+  const { name, description } = change.values
+  return { ...perspective, name, description, cardinality: cardinalityOfValues(change.values), edited: true }
 }
+
+// The limits as shown, from the link editor's values.
+const cardinalityOfValues = (values) => ({
+  min: values.minCardinality,
+  max: values.maxCardinality,
+  minimumOnCreate: Boolean(values.minimumOnCreate),
+  maximumGoingForward: Boolean(values.maximumGoingForward),
+})
 
 // The properties an item type declares itself, by id -- the ones it can edit or delete. Inherited
 // ones, and everything under an inherited group, belong to a trait or supertype.
@@ -163,6 +173,8 @@ const perspectiveCreateSpec = (itemId, values) => ({
   description: values.description || null,
   minCardinality: values.minCardinality,
   maxCardinality: values.maxCardinality,
+  minimumOnCreate: Boolean(values.minimumOnCreate),
+  maximumGoingForward: Boolean(values.maximumGoingForward),
 })
 
 // A new link, with anything new on it, as one mutation. `owner` names this item type or trait:
@@ -187,7 +199,7 @@ function newLinkDetails(link, target) {
     id,
     name: values.name,
     description: values.description,
-    cardinality: { min: values.minCardinality, max: values.maxCardinality },
+    cardinality: cardinalityOfValues(values),
     edited: true,
   })
   return {
@@ -721,7 +733,14 @@ function perspectiveConflictsFor(vm, state, savedPerspectives) {
   })
 }
 
-const BLANK_PERSPECTIVE = { name: '', description: '', minCardinality: 0, maxCardinality: null }
+const BLANK_PERSPECTIVE = {
+  name: '',
+  description: '',
+  minCardinality: 0,
+  maxCardinality: null,
+  minimumOnCreate: false,
+  maximumGoingForward: false,
+}
 
 // The link editor's starting point, or null when it's closed: a fresh link, a new one already
 // added, or both directions of a saved one with any pending edits. Only a new link's target can be

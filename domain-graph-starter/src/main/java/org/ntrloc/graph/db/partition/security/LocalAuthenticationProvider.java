@@ -42,10 +42,10 @@ public class LocalAuthenticationProvider implements AuthenticationProvider {
         String password = String.valueOf(authentication.getCredentials());
 
         Optional<NtrlocPrincipal> principal = principals.byEmail(email);
-        Optional<UserStore.LocalCredentialsRow> credentials =
+        Optional<UserStore.LocalCredentialsRecord> credentials =
                 principal.flatMap(p -> store.findCredentialsByUserId(p.id()));
         boolean passwordMatches = passwordEncoder.matches(password,
-                credentials.map(UserStore.LocalCredentialsRow::passwordHash).orElse(unknownUserHash));
+                credentials.map(UserStore.LocalCredentialsRecord::passwordHash).orElse(unknownUserHash));
 
         if (credentials.isEmpty() || !credentials.get().active() || !passwordMatches) {
             throw new BadCredentialsException("Bad credentials");

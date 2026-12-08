@@ -175,7 +175,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(reviewerAdminItem.links().get("reviewedTrait").get(0).targets())
                 .extracting(t -> t.kind()).contains("trait");
 
-        var calculatedItem = userSchemaService.getSchema(ADMIN).items().stream()
+        var calculatedItem = userSchemaService.getProjectionSchema(ADMIN).items().stream()
                 .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow();
         assertThat(calculatedItem.properties()).extracting(p -> p.name()).contains("inheritedProp");
         assertThat(calculatedItem.links()).containsKey("reviewers");
@@ -253,7 +253,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     // Read straight from the database: the cached admin schema isn't rebuilt after a failed batch,
     // so it would show the old state whether or not the batch was rolled back.
     private Set<String> storedItemNames() {
-        return schemaStore.getAllItems().stream().map(SchemaStore.ItemRow::name).collect(Collectors.toSet());
+        return schemaStore.getAllItems().stream().map(SchemaStore.ItemRecord::name).collect(Collectors.toSet());
     }
 
     private static CreateLinkDefinitionMutation linkToAnUnknownItemType() {
@@ -1146,7 +1146,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(car.properties()).filteredOn(p -> p.name().equals("doors"))
                 .allSatisfy(p -> assertThat(p.definedIn()).isNull());
 
-        var calculatedCar = userSchemaService.getSchema(ADMIN).items().stream()
+        var calculatedCar = userSchemaService.getProjectionSchema(ADMIN).items().stream()
                 .filter(i -> i.name().equals(carName)).findFirst().orElseThrow();
         assertThat(calculatedCar.properties()).extracting(p -> p.name()).contains("wheels", "doors");
         assertThat(calculatedCar.supertype()).isEqualTo(vehicleName);
@@ -1735,7 +1735,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     private static final org.ntrloc.graph.principal.NtrlocPrincipal ADMIN =
             org.ntrloc.graph.principal.TestPrincipals.of(UUID.randomUUID(), "Test Admin", null, java.util.Set.of(), true);
 
-    // --- Schema-view filtering by item-type:read permission (SchemaService.getSchema) ---
+    // --- Schema-view filtering by item-type:read permission (UserSchemaService.getProjectionSchema) ---
     //
     // A user not added to the default "everyone" group (which auto-grants item-type:read on every
     // item type, existing or future -- see DefaultUserGroupInitializer.onItemTypeCreated) starts
@@ -1752,7 +1752,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         roles.typeVisibleTo(visibleTypeId, "USER", user.id());
 
-        var visibleNames = userSchemaService.getSchema(principal).items().stream().map(i -> i.name()).toList();
+        var visibleNames = userSchemaService.getProjectionSchema(principal).items().stream().map(i -> i.name()).toList();
         assertThat(visibleNames).contains(visibleTypeName);
         assertThat(visibleNames).doesNotContain(hiddenTypeName);
     }

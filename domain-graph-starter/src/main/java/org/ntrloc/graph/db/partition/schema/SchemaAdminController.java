@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.springframework.web.server.ResponseStatusException;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
@@ -31,17 +32,25 @@ public class SchemaAdminController {
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final SchemaChangeBroadcaster broadcaster;
+    private final SchemaRemovals removals;
 
     public SchemaAdminController(SchemaService schemaService, ControlledListService controlledListService,
-                                  SchemaChangeBroadcaster broadcaster) {
+                                  SchemaChangeBroadcaster broadcaster, SchemaRemovals removals) {
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
         this.broadcaster = broadcaster;
+        this.removals = removals;
     }
 
     @GetMapping
     ResponseEntity<AdminSchemaView> getAdminSchema() {
         return ResponseEntity.ok(schemaService.getAdminSchema());
+    }
+
+    // What's been removed and can be restored (a RESTORE mutation), with its history.
+    @GetMapping("/removals")
+    ResponseEntity<List<SchemaRemovals.Removal>> getRemovals() {
+        return ResponseEntity.ok(removals.all());
     }
 
     // A trivial "something changed" signal, not a data channel -- every connected client just
@@ -58,7 +67,7 @@ public class SchemaAdminController {
         return controlledListService.getListById(listId)
                 .map(list -> ResponseEntity.ok(new ControlledListResponse(list.id(), list.name(), list.valueType(),
                         controlledListService.getValues(list.id(), list.valueType()))))
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such controlled list"));
     }
 
     @GetMapping("/properties/{propertyId}/controlled-list")
@@ -68,7 +77,7 @@ public class SchemaAdminController {
                     var values = controlledListService.getValues(list.id(), list.valueType());
                     return ResponseEntity.ok(new ControlledListResponse(list.id(), list.name(), list.valueType(), values));
                 })
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such controlled list"));
     }
 
     @PostMapping("/mutations")

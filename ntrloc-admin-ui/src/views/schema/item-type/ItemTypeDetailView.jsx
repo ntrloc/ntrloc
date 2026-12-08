@@ -7,6 +7,8 @@ import TabView from '../../../controls/tabview/TabView'
 import PropertyTreeView from '../PropertyTreeView'
 import ItemTypeOverviewView from './ItemTypeOverviewView'
 import ItemTypeLinksView from './ItemTypeLinksView'
+import ItemTypeRevisionsView from './ItemTypeRevisionsView'
+import ItemTypeTransitionsView from './ItemTypeTransitionsView'
 import ItemTypeStateMachinesView from './state-machine/ItemTypeStateMachinesView'
 import AccessCategoriesView from './AccessCategoriesView'
 import EditMessages from '../EditMessages'
@@ -80,6 +82,16 @@ function ItemTypeDetailView({
           }
         />
       ),
+    },
+    {
+      key: 'revisions',
+      label: 'Revisions',
+      view: <ItemTypeRevisionsView itemTypeId={itemType.id} />,
+    },
+    {
+      key: 'transitions',
+      label: 'Transitions',
+      view: <ItemTypeTransitionsView itemTypeId={itemType.id} />,
     },
   ]
 

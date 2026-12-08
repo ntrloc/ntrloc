@@ -1,0 +1,144 @@
+package org.ntrloc.graph.background;
+
+import org.ntrloc.graph.errors.FailureReasons;
+import org.ntrloc.graph.events.ClusterEventBroadcaster;
+import org.ntrloc.graph.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.principal.InternalPrincipalResolver;
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Recalculating a type's existing items in live after its pipeline changes (docs/ntrloc-changesets-plan.md step 5.6).
+ *
+ * A pass is a saved cursor, worked a batch at a time by any node. A batch locks its pass (SKIP LOCKED, so nodes share
+ * passes rather than wait), recalculates each item through the mutation processor in its own transaction, then moves
+ * the cursor. An item's recalculation commits before the cursor moves, so a node that dies mid-batch leaves items the
+ * next batch does again: harmless, since recalculating an item twice writes nothing the second time. Items changed
+ * during a pass are categorized on write, as always. An item that can't be recalculated is recorded and skipped.
+ */
+@Service
+@Order(0)
+public class CategoryRecalculations implements BackgroundTask {
+
+    /** Sent to admins after a batch or a new pass commits; the Background work card reads again. */
+    public static final String BACKGROUND_WORK_CHANGED = "backgroundWorkChanged";
+
+    private static final Logger LOG = LoggerFactory.getLogger(CategoryRecalculations.class);
+
+    private final CategoryRecalculationStore store;
+    private final MutationRequestProcessor processor;
+    private final InternalPrincipalResolver principals;
+    private final ClusterEventBroadcaster events;
+    private final TransactionTemplate batchTransaction;
+    private final TransactionTemplate itemTransaction;
+    private final int batchSize;
+
+    public CategoryRecalculations(CategoryRecalculationStore store, MutationRequestProcessor processor, InternalPrincipalResolver principals,
+                                  ClusterEventBroadcaster events, PlatformTransactionManager transactions,
+                                  @Value("${ntrloc.background.batch-size:50}") int batchSize) {
+        this.store = store;
+        this.batchSize = batchSize;
+        this.processor = processor;
+        this.principals = principals;
+        this.events = events;
+        this.batchTransaction = new TransactionTemplate(transactions);
+        this.itemTransaction = new TransactionTemplate(transactions);
+        this.itemTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** Starts (or restarts) the type's pass, in the caller's transaction: it begins once the pipeline change commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void start(UUID itemTypeId, UUID requestedBy) {
+        store.start(itemTypeId, requestedBy);
+        announceAfterCommit();
+    }
+
+    public List<CategoryRecalculationStore.Pass> passes() {
+        return store.passes();
+    }
+
+    public List<CategoryRecalculationStore.Failure> failures() {
+        return store.failures();
+    }
+
+    /** Works one batch of whichever pass is free; false when there was none. */
+    @Override
+    public boolean workOneBatch() {
+        Boolean worked = batchTransaction.execute(_ -> {
+            Optional<CategoryRecalculationStore.Cursor> claimed = store.claimNext();
+            if (claimed.isEmpty()) return false;
+            work(claimed.get());
+            return true;
+        });
+        return Boolean.TRUE.equals(worked);
+    }
+
+    private void work(CategoryRecalculationStore.Cursor cursor) {
+        UUID itemTypeId = cursor.itemTypeId();
+        Optional<NtrlocPrincipal> requester = Optional.ofNullable(cursor.requestedBy()).flatMap(principals::byId);
+        if (requester.isEmpty()) {
+            store.stop(itemTypeId, "The admin whose change started it no longer exists");
+            return;
+        }
+        List<UUID> items = store.itemsAfter(itemTypeId, cursor.afterItemId(), batchSize);
+        if (items.isEmpty()) {
+            store.finish(itemTypeId);
+            return;
+        }
+        int changed = 0;
+        for (UUID itemId : items) {
+            if (recalculate(itemTypeId, itemId, requester.get())) changed++;
+        }
+        store.advance(itemTypeId, items.getLast(), items.size(), changed);
+        if (items.size() < batchSize) store.finish(itemTypeId);
+    }
+
+    // As the admin whose change started the pass, so the ledger and changelog say who.
+    private boolean recalculate(UUID itemTypeId, UUID itemId, NtrlocPrincipal requester) {
+        SecurityContext previous = SecurityContextHolder.getContext();
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requester, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            return Boolean.TRUE.equals(itemTransaction.execute(_ -> processor.recalculateCategories(itemId, requester).isPresent()));
+        } catch (RuntimeException e) {
+            String reference = FailureReasons.reference();
+            LOG.warn("Couldn't recalculate the categories of item {} (reference {})", itemId, reference, e);
+            store.recordFailure(itemTypeId, itemId, FailureReasons.reason(e, "Its categories couldn't be recalculated.", reference));
+            return false;
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+    }
+
+    private void announceAfterCommit() {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    events.publish(BACKGROUND_WORK_CHANGED, "");
+                } catch (RuntimeException e) {
+                    LOG.warn("Couldn't tell browsers that background work changed", e);
+                }
+            }
+        });
+    }
+}

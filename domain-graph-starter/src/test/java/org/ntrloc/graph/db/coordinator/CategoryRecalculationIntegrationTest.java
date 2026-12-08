@@ -124,7 +124,7 @@ class CategoryRecalculationIntegrationTest extends AbstractIntegrationTest {
         UUID item = createProduct("red");
         assertThat(registerStore.getCategoryIdsForItem(item)).contains(red);
         // Edited (the same pipeline, as the editor saves it): now it wants blue.
-        pipelineStore.updatePipeline(pipelineId, colorIs("blue", red, pipelineOf(pipelineId)), true, noLayout());
+        pipelineStore.updatePipeline(pipelineId, colorIs("blue", red, pipelineOf(pipelineId)), noLayout());
 
         var recalculation = processor.recalculateCategories(item, admin);
 

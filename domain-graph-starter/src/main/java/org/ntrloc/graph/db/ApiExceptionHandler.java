@@ -1,42 +1,59 @@
 package org.ntrloc.graph.db;
 
+import jakarta.servlet.http.HttpServletRequest;
+import org.ntrloc.graph.db.partition.authorization.RoleValidator;
+import org.ntrloc.graph.db.partition.authorization.RoleValidator.InvalidRoleException;
 import org.ntrloc.graph.db.partition.schema.SchemaConflictException;
-import org.ntrloc.graph.mutation.MutationErrorResponse;
+import org.ntrloc.graph.errors.ErrorResponses;
 import org.ntrloc.graph.mutation.MutationValidationException;
+import org.ntrloc.graph.mutation.ValidationError;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-// App-wide: without this, an IllegalArgumentException thrown by any mutation-validation guard
-// (SchemaMutationValidation and friends) reaches the browser as a bare "Request failed: 500" with
-// no message -- server.error.include-message defaults to "never" and nothing here previously set
-// it or handled the exception, so the message never left the server. IllegalArgumentException is
-// this app's existing vocabulary for "the request is invalid, here's why" (not a bug, not a 500),
-// so it maps to 400 with the message in the body, matching what every admin-ui fetch() caller
-// already expects (see e.g. schema-service.js: `error.message || 'Request failed: ' + status`).
+import java.util.Map;
+
+// App-wide refusals, answered through ErrorResponses like every other error. IllegalArgumentException is this app's
+// vocabulary for "the request is invalid, here's why" (400, its message the reason), when the app threw it. A mutation's rejection and a
+// role's problems carry their list too, which the admin UI shows field by field; their message is the list's, joined.
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    public record ErrorResponse(String message) {}
+    private final ErrorResponses responses;
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
+    public ApiExceptionHandler(ErrorResponses responses) {
+        this.responses = responses;
     }
+
+    // Only one this app threw: its message is the app's own words. One from a library (or the JDK) would show the
+    // library's, so it's a server error, logged and not shown.
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<Object> handleIllegalArgument(IllegalArgumentException e, HttpServletRequest request) {
+        return ErrorResponses.thrownByThisApp(e)
+                ? responses.render(request, HttpStatus.BAD_REQUEST, e.getMessage(), Map.of(), e)
+                : responses.render(request, HttpStatus.INTERNAL_SERVER_ERROR, null, Map.of(), e);
+    }
+
 
     @ExceptionHandler(SchemaConflictException.class)
-    ResponseEntity<ErrorResponse> handleSchemaConflict(SchemaConflictException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
+    ResponseEntity<Object> handleSchemaConflict(SchemaConflictException e, HttpServletRequest request) {
+        return responses.render(request, HttpStatus.CONFLICT, e.getMessage(), Map.of(), e);
     }
 
-    // Catches MutationValidationException for every caller that doesn't already handle it locally
-    // (MutationController does, inline) -- in particular EntityWriteService.startStateMachine/
-    // executeTransition via ItemController, which have no catch block of their own. Keeps every
-    // mutation rejection (validation or permission) on the one 400 + MutationErrorResponse shape,
-    // rather than a permission denial alone surfacing as a bare 500.
+    // Every caller that doesn't handle it itself, e.g. EntityWriteService.startStateMachine/executeTransition via
+    // ItemController: a rejection (validation or permission) is a 400 with its errors, never a bare 500.
     @ExceptionHandler(MutationValidationException.class)
-    ResponseEntity<MutationErrorResponse> handleMutationValidation(MutationValidationException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MutationErrorResponse(e.errors()));
+    ResponseEntity<Object> handleMutationValidation(MutationValidationException e, HttpServletRequest request) {
+        return responses.render(request, HttpStatus.BAD_REQUEST, joined(e.errors().stream().map(ValidationError::message).toList()), Map.of("errors", e.errors()), e);
+    }
+
+    @ExceptionHandler(InvalidRoleException.class)
+    ResponseEntity<Object> handleInvalidRole(InvalidRoleException e, HttpServletRequest request) {
+        return responses.render(request, HttpStatus.BAD_REQUEST, joined(e.problems().stream().map(RoleValidator.Problem::message).toList()), Map.of("problems", e.problems()), e);
+    }
+
+    private static String joined(java.util.List<String> messages) {
+        return String.join("; ", messages);
     }
 }

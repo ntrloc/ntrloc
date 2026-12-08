@@ -1,6 +1,39 @@
 package org.ntrloc.graph.cluster;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
+import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.ntrloc.graph.access.AddCategories;
+import org.ntrloc.graph.access.End;
+import org.ntrloc.graph.access.Gate;
+import org.ntrloc.graph.access.Pipeline;
+import org.ntrloc.graph.access.PipelineLayout;
+import org.ntrloc.graph.access.Route;
+import org.ntrloc.graph.access.Start;
+import org.ntrloc.graph.background.BackgroundWorker;
+import org.ntrloc.graph.background.CategoryRecalculationStore;
+import org.ntrloc.graph.background.ConformancePromotionStore;
+import org.ntrloc.graph.background.ConformancePromotions;
+import org.ntrloc.graph.db.partition.register.ConformanceRegister;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.PipelineService;
+import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.Set;
 import com.hazelcast.core.HazelcastInstance;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,7 +44,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.TestDatabases;
+import org.ntrloc.graph.background.LinkConformancePromotionStore;
+import org.ntrloc.graph.background.LinkConformancePromotions;
+import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
+import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.PersonalAccessTokenService;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
@@ -23,7 +63,6 @@ import org.ntrloc.graph.security.SamlProviderService.SamlProvider;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -139,16 +178,16 @@ class ClusterIntegrationTest {
             UUID carol = nodeA.getBean(UserStore.class).findUserByEmail("carol@example.com").orElseThrow().id();
             UUID publicDoc = itemTypeId("AclTestPublicDoc");
             String carolsToken = tokenFor("carol@example.com");
-            assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
+            assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc");
 
             UUID role = publicDocViewersRole(publicDoc);
-            changeAssignment(a.put(), role, carol);
+            changeAssignment(true, role, carol);
             try {
-                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
+                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
-                changeAssignment(a.method(HttpMethod.DELETE), role, carol);
+                changeAssignment(false, role, carol);
             }
-            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
+            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
 
         @Test
@@ -158,15 +197,15 @@ class ClusterIntegrationTest {
             UUID viewers = nodeA.getBean(UserGroupStore.class).findUserGroupByName("viewers").orElseThrow().id();
             String carolsToken = tokenFor("carol@example.com");
             // Carol is now cached on node B, without viewers, whose grants include AclTestPublicDoc.
-            assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc");
+            assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc");
 
             nodeA.getBean(UserService.class).addMember(carol, viewers);
             try {
-                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).contains("AclTestPublicDoc"));
+                await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).contains("AclTestPublicDoc"));
             } finally {
                 nodeA.getBean(UserService.class).removeMember(carol, viewers);
             }
-            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema", carolsToken)).doesNotContain("AclTestPublicDoc"));
+            await().atMost(PROPAGATION).untilAsserted(() -> assertThat(schemaAs(b, "/api/schema/projection", carolsToken)).doesNotContain("AclTestPublicDoc"));
         }
 
         @Test
@@ -396,6 +435,271 @@ class ClusterIntegrationTest {
             }
         }
 
+        // A third node works a category recalculation alone (the others' workers stopped) and dies midway: once items
+        // past its saved cursor have committed, the database ends its connections at once, as a killed pod's are, and
+        // its batch rolls back. The others go on from the saved cursor, and every item ends as an uninterrupted pass
+        // leaves it: categorized once (docs/ntrloc-changesets-plan.md step 5.6).
+        @Test
+        @DisplayName("a category recalculation a crashed node was working is finished by the others")
+        void aRecalculationSurvivesANodeCrash() throws Exception {
+            String itemType = "RecalcTest-" + UUID.randomUUID();
+            createItemType(a, itemType);
+            UUID itemTypeId = itemTypeId(itemType);
+            UUID category = nodeA.getBean(AccessService.class).createCategory("Recalc " + UUID.randomUUID(), null, "ITEM_TYPE", itemTypeId).id();
+            UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
+            // Enough items that the crashing node is still under way when it's caught mid-batch, however warm the JVM is
+            // (all nodes share it, and earlier tests warm it up).
+            List<UUID> items = createItems(itemTypeId, 3000, root);
+            List<BackgroundWorker> others = List.of(nodeA.getBean(BackgroundWorker.class), nodeB.getBean(BackgroundWorker.class));
+            others.forEach(BackgroundWorker::stop);
+            int hazelcastPortC = freePort();
+            ConfigurableApplicationContext nodeC = startNode(hazelcastPortC, members + ",127.0.0.1:" + hazelcastPortC, false,
+                    "--ntrloc.background.batch-size=50", "--ntrloc.background.poll=PT0.2S",
+                    "--spring.datasource.hikari.data-source-properties.ApplicationName=" + CRASHING_NODE);
+            CategoryRecalculationStore passes = nodeA.getBean(CategoryRecalculationStore.class);
+            try {
+                assertThat(nodeA.getBean(PipelineService.class).save(itemTypeId, addsAlways(category),
+                        new PipelineLayout(Map.of(), Map.of()), root)).isPresent();
+                await().atMost(PROPAGATION).until(() -> passOf(passes, itemTypeId).map(p -> p.itemsDone() >= 50).orElse(false));
+                await().atMost(PROPAGATION).pollInterval(Duration.ofMillis(5))
+                        .until(() -> isMidBatch(itemTypeId) && categorized(itemTypeId, category) > passOf(passes, itemTypeId).orElseThrow().itemsDone());
+
+                cutConnections(CRASHING_NODE);
+                nodeC.getBean(ClusterService.class).getHazelcastInstance().getLifecycleService().terminate();
+                nodeC.getBean(javax.sql.DataSource.class).unwrap(HikariDataSource.class).close();
+
+                CategoryRecalculationStore.Pass left = passOf(passes, itemTypeId).orElseThrow();
+                assertThat(left.itemsLeft()).as("items the crashed node left").isPositive();
+                assertThat(categorized(itemTypeId, category)).as("items done past the saved cursor: the crash came mid-batch")
+                        .isGreaterThan(left.itemsDone());
+            } finally {
+                nodeC.close();
+                others.forEach(BackgroundWorker::start);
+            }
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> passOf(passes, itemTypeId).isEmpty());
+            RegisterStoreReader register = nodeA.getBean(RegisterStoreReader.class);
+            LedgerStoreReader ledger = nodeA.getBean(LedgerStoreReader.class);
+            assertThat(items).allSatisfy(item -> {
+                assertThat(register.getCategoryIdsForItem(item)).containsExactly(category);
+                assertThat(ledger.readItemStream(item)).as("the item's entries: created, then categorized once").hasSize(2);
+            });
+            assertThat(passes.failures()).isEmpty();
+        }
+
+        // A third node works a promotion alone and dies partway (docs/ntrloc-schema-evolution-plan.md step 2.4). A batch
+        // is one transaction, so nothing past the saved cursor was promoted; the others go on from there, and every
+        // item ends where its values put it.
+        @Test
+        @DisplayName("a promotion a crashed node was working is finished by the others")
+        void aPromotionSurvivesANodeCrash() throws Exception {
+            SchemaService schema = nodeA.getBean(SchemaService.class);
+            String itemType = "PromotionTest-" + UUID.randomUUID();
+            schema.applyMutations(List.of(new CreateItemDefinitionMutation(itemType, "d", List.of(new CreatePropertyDefinitionMutation(
+                    "notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), null, false, null)));
+            UUID itemTypeId = itemTypeId(itemType);
+            UUID notes = schema.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow()
+                    .properties().getFirst().id();
+            UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
+            List<UUID> withNotes = createItems(itemTypeId, 1500, root, Map.of(notes, "Signed"));
+            List<UUID> withoutNotes = createItems(itemTypeId, 1500, root, Map.of());
+            List<BackgroundWorker> others = List.of(nodeA.getBean(BackgroundWorker.class), nodeB.getBean(BackgroundWorker.class));
+            others.forEach(BackgroundWorker::stop);
+            int hazelcastPortC = freePort();
+            ConfigurableApplicationContext nodeC = startNode(hazelcastPortC, members + ",127.0.0.1:" + hazelcastPortC, false,
+                    "--ntrloc.background.promotion-batch-size=50", "--ntrloc.background.poll=PT0.2S",
+                    "--spring.datasource.hikari.data-source-properties.ApplicationName=" + CRASHING_NODE);
+            ConformancePromotions promotions = nodeA.getBean(ConformancePromotions.class);
+            List<UUID> all = Stream.concat(withNotes.stream(), withoutNotes.stream()).sorted(IN_THE_DATABASES_ORDER).toList();
+            try (var _ = holdRow("register_item_conformance", "item_id", all.get(all.size() / 2))) {
+                schema.applyMutations(List.of(new UpdatePropertyDefinitionMutation(notes, "notes", "d", PropertyCardinality.SINGLE,
+                        PropertyUsage.REQUIRED, false)));
+                await().atMost(PROPAGATION).until(() -> promotionOf(promotions, itemTypeId).map(p -> p.itemsChecked() >= 100).orElse(false));
+
+                cutConnections(CRASHING_NODE);
+                nodeC.getBean(ClusterService.class).getHazelcastInstance().getLifecycleService().terminate();
+                nodeC.getBean(javax.sql.DataSource.class).unwrap(HikariDataSource.class).close();
+
+                ConformancePromotionStore.Pass left = promotionOf(promotions, itemTypeId).orElseThrow();
+                assertThat(left.itemsLeft()).as("items the crashed node left").isPositive();
+                assertThat(atRevision(itemTypeId, 2)).as("promoted: exactly those up to the saved cursor").isEqualTo(left.itemsPromoted());
+            } finally {
+                nodeC.close();
+                others.forEach(BackgroundWorker::start);
+            }
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> promotionOf(promotions, itemTypeId).isEmpty());
+            ConformanceRegister conformance = nodeA.getBean(ConformanceRegister.class);
+            assertThat(withNotes).allSatisfy(item -> assertThat(conformance.current(item).orElseThrow().revision()).isEqualTo(2));
+            assertThat(withoutNotes).allSatisfy(item -> assertThat(conformance.current(item).orElseThrow().revision()).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("a link promotion a crashed node was working is finished by the others")
+        void aLinkPromotionSurvivesANodeCrash() throws Exception {
+            SchemaService schema = nodeA.getBean(SchemaService.class);
+            String product = "LinkPromotionProduct-" + UUID.randomUUID();
+            String contributor = "LinkPromotionContributor-" + UUID.randomUUID();
+            schema.applyMutations(List.of(new CreateItemDefinitionMutation(product, "d", List.of(), null, false, null),
+                    new CreateItemDefinitionMutation(contributor, "d", List.of(), null, false, null)));
+            schema.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(new CreatePropertyDefinitionMutation(
+                    "role", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), List.of(
+                    new CreatePerspectiveDefinitionMutation(itemTypeId(product), "contributors", "d", 0, null),
+                    new CreatePerspectiveDefinitionMutation(itemTypeId(contributor), "products", "d", 0, null)), List.of())));
+            var contributors = schema.getAdminSchema().items().stream().filter(t -> t.name().equals(product)).findFirst().orElseThrow()
+                    .links().get("contributors").getFirst();
+            UUID linkTypeId = contributors.linkId();
+            UUID products = schema.getAdminSchema().items().stream().filter(t -> t.name().equals(contributor)).findFirst().orElseThrow()
+                    .links().get("products").getFirst().id();
+            UUID role = schema.getAdminSchema().links().stream().filter(l -> l.id().equals(linkTypeId)).findFirst().orElseThrow()
+                    .properties().getFirst().id();
+            UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
+            List<UUID> withRole = createLinks(linkTypeId, itemTypeId(product), contributors.id(), itemTypeId(contributor), products, 1500, root,
+                    Map.of(role, "author"));
+            List<UUID> withoutRole = createLinks(linkTypeId, itemTypeId(product), contributors.id(), itemTypeId(contributor), products, 1500, root,
+                    Map.of());
+            List<BackgroundWorker> others = List.of(nodeA.getBean(BackgroundWorker.class), nodeB.getBean(BackgroundWorker.class));
+            others.forEach(BackgroundWorker::stop);
+            int hazelcastPortC = freePort();
+            ConfigurableApplicationContext nodeC = startNode(hazelcastPortC, members + ",127.0.0.1:" + hazelcastPortC, false,
+                    "--ntrloc.background.promotion-batch-size=50", "--ntrloc.background.poll=PT0.2S",
+                    "--spring.datasource.hikari.data-source-properties.ApplicationName=" + CRASHING_NODE);
+            LinkConformancePromotions promotions = nodeA.getBean(LinkConformancePromotions.class);
+            List<UUID> all = Stream.concat(withRole.stream(), withoutRole.stream()).sorted(IN_THE_DATABASES_ORDER).toList();
+            try (var _ = holdRow("register_link_conformance", "link_id", all.get(all.size() / 2))) {
+                schema.applyMutations(List.of(new UpdatePropertyDefinitionMutation(role, "role", "d", PropertyCardinality.SINGLE,
+                        PropertyUsage.REQUIRED, false)));
+                await().atMost(PROPAGATION).until(() -> linkPromotionOf(promotions, linkTypeId).map(p -> p.linksChecked() >= 100).orElse(false));
+
+                cutConnections(CRASHING_NODE);
+                nodeC.getBean(ClusterService.class).getHazelcastInstance().getLifecycleService().terminate();
+                nodeC.getBean(javax.sql.DataSource.class).unwrap(HikariDataSource.class).close();
+
+                LinkConformancePromotionStore.Pass left = linkPromotionOf(promotions, linkTypeId).orElseThrow();
+                assertThat(left.linksLeft()).as("links the crashed node left").isPositive();
+                assertThat(linksAtRevision(linkTypeId, 2)).as("promoted: exactly those up to the saved cursor").isEqualTo(left.linksPromoted());
+            } finally {
+                nodeC.close();
+                others.forEach(BackgroundWorker::start);
+            }
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> linkPromotionOf(promotions, linkTypeId).isEmpty());
+            LinkConformanceRegister conformance = nodeA.getBean(LinkConformanceRegister.class);
+            assertThat(withRole).allSatisfy(link -> assertThat(conformance.current(link).orElseThrow().revision()).isEqualTo(2));
+            assertThat(withoutRole).allSatisfy(link -> assertThat(conformance.current(link).orElseThrow().revision()).isEqualTo(1));
+        }
+
+        private long linksAtRevision(UUID linkTypeId, int revision) {
+            return nodeA.getBean(JdbcClient.class).sql("SELECT COUNT(*) FROM register_link_conformance WHERE link_type_id = :type AND revision = :revision")
+                    .param("type", linkTypeId).param("revision", revision).query(Long.class).single();
+        }
+
+        private static Optional<LinkConformancePromotionStore.Pass> linkPromotionOf(LinkConformancePromotions promotions, UUID linkTypeId) {
+            return promotions.passes().stream().filter(p -> p.linkTypeId().equals(linkTypeId)).findFirst();
+        }
+
+        // Each link between a new item of each type, all in one transaction.
+        private List<UUID> createLinks(UUID linkTypeId, UUID typeA, UUID perspectiveA, UUID typeB, UUID perspectiveB, int count, UUID by,
+                                       Map<UUID, Object> properties) {
+            List<LedgerEntry> entries = new java.util.ArrayList<>();
+            List<UUID> links = new java.util.ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                UUID a = UUID.randomUUID();
+                UUID b = UUID.randomUUID();
+                UUID link = UUID.randomUUID();
+                entries.add(new ItemCreateEntry(a, typeA, Map.of(), Map.of(), Set.of()));
+                entries.add(new ItemCreateEntry(b, typeB, Map.of(), Map.of(), Set.of()));
+                entries.add(new LinkCreateEntry(link, linkTypeId, new LinkEndpoint(perspectiveA, a), new LinkEndpoint(perspectiveB, b), properties));
+                links.add(link);
+            }
+            LedgerRegisterCoordinator coordinator = nodeA.getBean(LedgerRegisterCoordinator.class);
+            UUID txn = UUID.randomUUID();
+            coordinator.prepare(entries, txn, by, OffsetDateTime.now());
+            coordinator.commit(txn, UUID.randomUUID());
+            return links;
+        }
+
+        private long atRevision(UUID itemTypeId, int revision) {
+            return nodeA.getBean(JdbcClient.class).sql(
+                            "SELECT COUNT(*) FROM register_item_conformance WHERE item_type_id = :type AND structural_revision = :revision")
+                    .param("type", itemTypeId).param("revision", revision).query(Long.class).single();
+        }
+
+        private static Optional<ConformancePromotionStore.Pass> promotionOf(ConformancePromotions promotions, UUID itemTypeId) {
+            return promotions.passes().stream().filter(p -> p.itemTypeId().equals(itemTypeId)).findFirst();
+        }
+
+        // The database ends every connection of the named node, as when its pod is killed.
+        // Postgres orders uuids byte by byte; UUID.compareTo compares signed halves.
+        private static final java.util.Comparator<UUID> IN_THE_DATABASES_ORDER = java.util.Comparator.comparing(UUID::toString);
+
+        // Holds one row locked, as a write in flight would, until closed: a pass working in id order stops there, with the
+        // batches before it committed, so the crash comes mid-pass however fast the batches go.
+        private AutoCloseable holdRow(String table, String idColumn, UUID id) throws java.sql.SQLException {
+            java.sql.Connection connection = nodeA.getBean(javax.sql.DataSource.class).getConnection();
+            connection.setAutoCommit(false);
+            try (var lock = connection.prepareStatement("SELECT 1 FROM " + table + " WHERE " + idColumn + " = ? FOR UPDATE")) {
+                lock.setObject(1, id);
+                lock.executeQuery().close();
+            }
+            return () -> {
+                connection.rollback();
+                connection.close();
+            };
+        }
+
+        private void cutConnections(String node) {
+            nodeA.getBean(JdbcClient.class).sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = :node")
+                    .param("node", node).query((rs, _) -> rs.getBoolean(1)).list();
+        }
+
+        // A batch holds its pass's row lock until it commits.
+        private boolean isMidBatch(UUID itemTypeId) {
+            try {
+                new TransactionTemplate(nodeA.getBean(PlatformTransactionManager.class)).executeWithoutResult(_ ->
+                        nodeA.getBean(JdbcClient.class).sql("SELECT 1 FROM category_recalculation WHERE item_type_id = :type FOR UPDATE NOWAIT")
+                                .param("type", itemTypeId).query(Integer.class).list());
+                return false;
+            } catch (UncategorizedSQLException e) {
+                if ("55P03".equals(e.getSQLException().getSQLState())) return true; // lock_not_available
+                throw e;
+            }
+        }
+
+        private long categorized(UUID itemTypeId, UUID category) {
+            return nodeA.getBean(JdbcClient.class).sql("""
+                    SELECT COUNT(*) FROM register_item_category c JOIN register_item ri ON ri.id = c.register_item_id
+                    WHERE ri.item_type_id = :type AND c.category_id = :category
+                    """).param("type", itemTypeId).param("category", category).query(Long.class).single();
+        }
+
+        private static Optional<CategoryRecalculationStore.Pass> passOf(CategoryRecalculationStore passes, UUID itemTypeId) {
+            return passes.passes().stream().filter(p -> p.itemTypeId().equals(itemTypeId)).findFirst();
+        }
+
+        private List<UUID> createItems(UUID itemTypeId, int count, UUID by) {
+            return createItems(itemTypeId, count, by, Map.of());
+        }
+
+        private List<UUID> createItems(UUID itemTypeId, int count, UUID by, Map<UUID, Object> properties) {
+            List<LedgerEntry> creates = IntStream.range(0, count)
+                    .<LedgerEntry>mapToObj(_ -> new ItemCreateEntry(UUID.randomUUID(), itemTypeId, properties, Map.of(), Set.of())).toList();
+            LedgerRegisterCoordinator coordinator = nodeA.getBean(LedgerRegisterCoordinator.class);
+            UUID txn = UUID.randomUUID();
+            coordinator.prepare(creates, txn, by, OffsetDateTime.now());
+            coordinator.commit(txn, UUID.randomUUID());
+            return creates.stream().map(e -> ((ItemCreateEntry) e).itemId()).toList();
+        }
+
+        // Start -> Add(category) -> End: every item gets it.
+        private static Pipeline addsAlways(UUID category) {
+            AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(category));
+            Start start = new Start(UUID.randomUUID());
+            End end = new End(UUID.randomUUID());
+            return new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end,
+                    List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
+        }
+
         // The cookie carries the session ID base64-encoded; Hazelcast keys the session by the ID.
         private boolean heldBy(HazelcastInstance node, String sessionCookie) {
             String sessionId = new String(Base64.getDecoder().decode(sessionCookie), StandardCharsets.UTF_8);
@@ -403,8 +707,10 @@ class ClusterIntegrationTest {
         }
     }
 
-    private static ConfigurableApplicationContext startNode(int hazelcastPort, String members, boolean seed) {
-        return new SpringApplicationBuilder(TestApplication.class).run(
+    private static final String CRASHING_NODE = "ntrloc-crashing-node";
+
+    private static ConfigurableApplicationContext startNode(int hazelcastPort, String members, boolean seed, String... more) {
+        return new SpringApplicationBuilder(TestApplication.class).run(Stream.concat(Stream.of(
                 "--server.port=0",
                 "--spring.datasource.url=" + DATABASE,
                 "--spring.datasource.username=" + TestDatabases.username(),
@@ -414,7 +720,7 @@ class ClusterIntegrationTest {
                 "--cluster.strategy=tcp-ip",
                 "--cluster.port=" + hazelcastPort,
                 "--cluster.tcp-ip.members=" + members,
-                "--cluster.tcp-ip.interface=127.0.0.1");
+                "--cluster.tcp-ip.interface=127.0.0.1"), Stream.of(more)).toArray(String[]::new));
     }
 
     private static int freePort() throws IOException {
@@ -466,11 +772,27 @@ class ClusterIntegrationTest {
         return UUID.fromString((String) roles.getFirst().get("id"));
     }
 
-    private void changeAssignment(WebTestClient.RequestBodyUriSpec request, UUID roleId, UUID userId) {
-        request.uri("/api/admin/roles/{roleId}/assignments/USER/{userId}", roleId, userId)
+    // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one made, applied, on node a.
+    @SuppressWarnings("unchecked")
+    private void changeAssignment(boolean assign, UUID roleId, UUID userId) {
+        String changesetId = (String) a.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, rootToken)
+                .bodyValue(Map.of("name", "Cluster assignment")).exchange().expectStatus().isCreated()
+                .expectBody(Map.class).returnResult().getResponseBody().get("id");
+        // Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
+        Map<String, Object> role = new java.util.HashMap<>(a.get().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
+                .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
+                .expectBody(Map.class).returnResult().getResponseBody());
+        List<Map<String, Object>> held = new java.util.ArrayList<>((List<Map<String, Object>>) role.get("assignments"));
+        held.removeIf(h -> "USER".equals(h.get("principalType")) && userId.toString().equals(h.get("principalId")));
+        if (assign) held.add(Map.of("principalType", "USER", "principalId", userId.toString()));
+        role.put("assignments", held);
+        a.put().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken)
+                .bodyValue(role)
                 .exchange()
-                .expectStatus().isNoContent();
+                .expectStatus().isOk();
+        a.post().uri("/api/changesets/{changesetId}/apply", changesetId).header(HttpHeaders.AUTHORIZATION, rootToken)
+                .exchange().expectStatus().isOk();
     }
 
     private static String schemaAs(WebTestClient node, String path, String token) {

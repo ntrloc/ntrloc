@@ -2,7 +2,8 @@
 <Configuration status="WARN">
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level %logger{36} - %msg%n"/>
+            <!-- trace_id and span_id: the request's (OpenTelemetry's log4j context data), the same ids its error page shows. -->
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level %notEmpty{[trace=%X{trace_id} span=%X{span_id}] }%logger{36} - %msg%n"/>
         </Console>
         <OpenTelemetry name="OpenTelemetryAppender"/>
     </Appenders>

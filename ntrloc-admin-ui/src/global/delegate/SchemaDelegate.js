@@ -28,3 +28,10 @@ export async function applySchemaMutations(mutations) {
   }
   logInfo(`Schema saved (${res.status})`)
 }
+
+// Each removal from the schema not restored since, with what it took along and its element's history.
+export async function fetchSchemaRemovals() {
+  const res = await fetch('/api/admin/schema/removals', { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`Failed to fetch removals (${res.status})`)
+  return res.json()
+}

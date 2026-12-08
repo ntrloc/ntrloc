@@ -1,6 +1,6 @@
 import './ModifiedDot.css'
 
-export const MODIFIED_LABEL = 'Changed in this draft'
+export const MODIFIED_LABEL = 'Changed in this changeset'
 export const RECONCILE_LABEL = 'Needs reconciling with live'
 export const NOTICE_LABEL = 'Changed in live'
 

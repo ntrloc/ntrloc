@@ -1,0 +1,13 @@
+package org.ntrloc.graph.db.partition.schema.definition.view.user;
+
+import org.springframework.lang.Nullable;
+
+import java.util.List;
+
+/**
+ * One end of a link the caller can read, as the item type they read it from calls it. {@code targets}: the item types
+ * at the far end they can read; {@code reverse}: what the far end calls the link.
+ */
+public record ProjectionLinkView(@Nullable String description, List<String> targets, String reverse, List<ProjectionPropertyView> properties,
+                                 List<ProjectionPropertyGroupView> groups) {
+}

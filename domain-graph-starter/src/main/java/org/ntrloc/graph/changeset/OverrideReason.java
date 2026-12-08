@@ -1,0 +1,11 @@
+package org.ntrloc.graph.changeset;
+
+import java.util.List;
+
+/** Something to settle about an override before the changeset can be applied: what (kind), in words, and the choices. */
+public record OverrideReason(String kind, String message, List<OverrideResolution> choices) {
+
+    static OverrideReason of(Enum<?> kind, String message, OverrideResolution... choices) {
+        return new OverrideReason(kind.name(), message, List.of(choices));
+    }
+}

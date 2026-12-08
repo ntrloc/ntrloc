@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useDraftMode } from '../../../global/viewmodel/useDraftMode'
+import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { revokeToken, updateUser } from '../AccessDelegate'
 
 // The Info / Tokens tab's state and edits. Who a user is (name, email, admin, password, tokens) is
 // never drafted, so in draft mode it's read-only (docs/ntrloc-system-model-notes.md §8.7, §11).
 
 export function useUserOverviewViewModel({ detail, reload, onUserChanged }) {
-  const { inDraft } = useDraftMode()
+  const { inChangeset } = useWorkspace()
   const { user, tokens } = detail
 
   const [editing, setEditing] = useState(false)
@@ -58,8 +58,8 @@ export function useUserOverviewViewModel({ detail, reload, onUserChanged }) {
   return {
     user,
     tokens,
-    identityEditable: !inDraft,
-    inDraft,
+    identityEditable: !inChangeset,
+    inChangeset,
     editing,
     form,
     setField: (field, value) => setForm((current) => ({ ...current, [field]: value })),

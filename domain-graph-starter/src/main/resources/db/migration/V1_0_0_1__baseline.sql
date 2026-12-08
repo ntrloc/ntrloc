@@ -31,27 +31,33 @@
 -- resolved at projection time (RegisterPartitionManager), not baked in here.
 CREATE TABLE schema_item (
     id                         UUID PRIMARY KEY DEFAULT uuidv7(),
-    name                       TEXT NOT NULL UNIQUE,
+    name                       TEXT NOT NULL,
     description                TEXT,
     supertype_id               UUID REFERENCES schema_item(id),
     abstract                   BOOLEAN NOT NULL DEFAULT FALSE,
-    display_label_pattern      TEXT
+    display_label_pattern      TEXT,
+    removal_id                 UUID
 );
+CREATE UNIQUE INDEX schema_item_name ON schema_item (name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_trait (
     id          UUID PRIMARY KEY DEFAULT uuidv7(),
-    name        TEXT NOT NULL UNIQUE,
-    description TEXT
+    name        TEXT NOT NULL,
+    description TEXT,
+    removal_id  UUID
 );
+CREATE UNIQUE INDEX schema_trait_name ON schema_trait (name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_link (
-    id UUID PRIMARY KEY DEFAULT uuidv7()
+    id         UUID PRIMARY KEY DEFAULT uuidv7(),
+    removal_id UUID
 );
 
 CREATE TABLE schema_controlled_list (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
     name       TEXT NOT NULL,
-    value_type TEXT NOT NULL
+    value_type TEXT NOT NULL,
+    removal_id UUID
 );
 
 -- A property group is purely structural: it carries a name and a place in the tree (paths, name
@@ -68,6 +74,7 @@ CREATE TABLE schema_property_group (
     parent_trait_id UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
     parent_link_id  UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
     parent_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    removal_id      UUID,
     CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
 );
 CREATE INDEX schema_property_group_item_idx  ON schema_property_group (parent_item_id)  WHERE parent_item_id  IS NOT NULL;
@@ -98,6 +105,7 @@ CREATE TABLE schema_property (
     parent_trait_id    UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
     parent_link_id     UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
     parent_group_id    UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    removal_id         UUID,
     CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
 );
 -- "Which properties use this controlled list" runs on every admin-schema rebuild, and the FK's
@@ -125,8 +133,9 @@ CREATE TABLE schema_state_machine (
     -- How its diagram is drawn: where its states sit and how its transitions run, as the editor saved
     -- them. Never read by anything that runs the machine.
     layout             JSONB,
-    UNIQUE (item_definition_id, name)
+    removal_id         UUID
 );
+CREATE UNIQUE INDEX schema_state_machine_name ON schema_state_machine (item_definition_id, name) WHERE removal_id IS NULL;
 
 -- Every machine owns exactly one START and one END state (kind = 'START' / 'END'), created with the
 -- machine and undeletable. NORMAL states are the user-defined ones. START has at most one outgoing
@@ -140,8 +149,9 @@ CREATE TABLE schema_state (
     kind                      TEXT NOT NULL DEFAULT 'NORMAL' CHECK (kind IN ('NORMAL', 'START', 'END')),
     entry_process_id          TEXT,
     exit_process_id           TEXT,
-    UNIQUE (state_machine_id, name)
+    removal_id                UUID
 );
+CREATE UNIQUE INDEX schema_state_name ON schema_state (state_machine_id, name) WHERE removal_id IS NULL;
 
 CREATE TABLE schema_state_transition (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -151,8 +161,9 @@ CREATE TABLE schema_state_transition (
     description     TEXT,
     process_id      TEXT,
     guard_condition JSONB,
-    UNIQUE (from_state_id, to_state_id)
+    removal_id      UUID
 );
+CREATE UNIQUE INDEX schema_state_transition_ends ON schema_state_transition (from_state_id, to_state_id) WHERE removal_id IS NULL;
 
 -- entity_id has no FK constraint here -- it's deliberately polymorphic, holding either a
 -- schema_item.id or a schema_trait.id (the two tables share no common parent to reference now that
@@ -171,8 +182,86 @@ CREATE TABLE schema_entity_link_perspective (
     name                TEXT NOT NULL,
     description         TEXT,
     minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
-    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality)
+    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality),
+    -- Going-forward limits (docs/ntrloc-schema-evolution-plan.md decision 20): the minimum binds new items only, the
+    -- maximum only stops links being added. Each opens a transition.
+    minimum_on_create     BOOLEAN NOT NULL DEFAULT false,
+    maximum_going_forward BOOLEAN NOT NULL DEFAULT false,
+    removal_id            UUID
 );
+
+-- The schema revision (docs/ntrloc-schema-evolution-plan.md step 1.2): one per applied batch of schema changes, UTC
+-- milliseconds, strictly increasing (the later of now and the last one plus a millisecond, under a lock). Every
+-- request is interpreted in one. The schema starts at one.
+CREATE TABLE schema_revision (
+    revision BIGINT PRIMARY KEY,
+    made_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO schema_revision (revision) VALUES ((extract(epoch FROM clock_timestamp()) * 1000)::bigint);
+
+-- Structural revisions (docs/ntrloc-schema-evolution-plan.md step 2.1): for each item type, trait and link type (step
+-- 4.1), revisions 1, 2, 3, ..., each a complete copy of its property definitions (inherited ones included) as items
+-- and links are judged by them. A
+-- new revision is made only by a change that could leave existing items not conforming; any other change updates the
+-- latest revision's copy in place. schema_revision: the schema revision that made it (or last updated its copy).
+CREATE TABLE schema_structural_revision (
+    item_type_id    UUID REFERENCES schema_item (id) ON DELETE CASCADE,
+    trait_id        UUID REFERENCES schema_trait (id) ON DELETE CASCADE,
+    link_type_id    UUID REFERENCES schema_link (id) ON DELETE CASCADE,
+    revision        INT NOT NULL,
+    schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
+    properties      JSONB NOT NULL,
+    CHECK (num_nonnulls(item_type_id, trait_id, link_type_id) = 1),
+    UNIQUE (item_type_id, revision),
+    UNIQUE (trait_id, revision),
+    UNIQUE (link_type_id, revision)
+);
+
+-- Cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.3, decision 23): for each perspective, revisions
+-- 1, 2, 3, ..., each its minimum and maximum (NULL: no limit) as an item's link count there is judged by them. A
+-- raised minimum or a lowered maximum makes the next; any other change updates the latest in place. A perspective a
+-- trait or supertype declares has one set, shared by every type that has it.
+CREATE TABLE schema_cardinality_revision (
+    perspective_id  UUID   NOT NULL REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    revision        INT    NOT NULL,
+    schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
+    min_cardinality INT    NOT NULL,
+    max_cardinality INT,
+    min_on_create     BOOLEAN NOT NULL DEFAULT false,
+    max_going_forward BOOLEAN NOT NULL DEFAULT false,
+    PRIMARY KEY (perspective_id, revision)
+);
+
+-- Open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): a property set required on create (heading
+-- for required) or deprecated (heading for removal), or a perspective's minimum on create or maximum going forward
+-- (heading for all items), and since when. Kept with the schema; ends when the setting does.
+CREATE TABLE schema_transition (
+    id             UUID PRIMARY KEY DEFAULT uuidv7(),
+    property_id    UUID REFERENCES schema_property (id) ON DELETE CASCADE,
+    perspective_id UUID REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    kind           TEXT        NOT NULL,
+    opened_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(property_id, perspective_id) = 1),
+    UNIQUE NULLS NOT DISTINCT (property_id, perspective_id, kind)
+);
+
+-- Removal and restore (docs/ntrloc-schema-evolution-plan.md decisions 44, 47, 48): nothing is deleted from the schema.
+-- A removal sets removal_id on the element and on everything that goes with it (one removal), and appends one entry
+-- per element here; a restore appends again. An element's current status is its latest entry (removal_id on its row
+-- mirrors it). Never pruned. Ids are never reused, since the rows stay.
+CREATE TABLE schema_element_status (
+    seq             BIGSERIAL PRIMARY KEY,
+    kind            TEXT        NOT NULL,
+    element_id      UUID        NOT NULL,
+    status          TEXT        NOT NULL CHECK (status IN ('REMOVED', 'RESTORED')),
+    removal_id      UUID        NOT NULL,
+    at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor_id        UUID,
+    actor_name      TEXT,
+    schema_revision BIGINT      NOT NULL REFERENCES schema_revision (revision)
+);
+CREATE INDEX schema_element_status_element_idx ON schema_element_status (element_id, seq);
+CREATE INDEX schema_element_status_removal_idx ON schema_element_status (removal_id);
 
 -- === security_* (SecurityInitializer) ===
 
@@ -197,9 +286,9 @@ CREATE UNIQUE INDEX security_user_email_lower_idx ON security_user (lower(email)
 -- creates (DefaultUserGroupInitializer). The partial unique index allows only one group without a
 -- parent; cycles are refused by UserStore.setParent. A group's members get its grants and those of
 -- every group above it. Changes to groups and memberships are recorded in config_change_log, which is
--- also how a draft tells that a group it depends on has changed (docs/ntrloc-system-model-notes.md §13.3).
--- The name check can be deferred to commit, so applying a draft can swap names or reuse a deleted
--- group's name (DraftUserService.applyGroupChanges).
+-- also how a changeset tells that a group it depends on has changed (docs/ntrloc-system-model-notes.md §13.3).
+-- The name check can be deferred to commit, so applying a changeset can swap names or reuse a deleted
+-- group's name (ChangesetUserService.applyGroupChanges).
 CREATE TABLE security_user_group (
     id        UUID PRIMARY KEY DEFAULT uuidv7(),
     name      TEXT NOT NULL,
@@ -334,7 +423,6 @@ CREATE TABLE authorization_category (
 CREATE TABLE category_decision_pipeline (
     id            UUID PRIMARY KEY DEFAULT uuidv7(),
     item_type_id  UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
-    enabled       BOOLEAN NOT NULL DEFAULT TRUE,
     pipeline      JSONB NOT NULL,
     -- The pipeline's own diagram (org.ntrloc.graph.access.PipelineLayout) -- see that class's own
     -- comment for why this is a separate column, not folded into `pipeline` itself. Never read by
@@ -439,7 +527,9 @@ CREATE TABLE category_grant_state_machine_start (
 -- === authorization_role* (docs/ntrloc-roles-plan.md A.1) ===
 -- Roles are what admins author; grants are compiled from them. One item type per role. The kind decides
 -- what a row means (viewer: read; editor: write; creator: may set), so one shape serves all three; the
--- per-kind rules are RoleService's, not the database's.
+-- per-kind rules are RoleService's, not the database's. Deleting the item type takes its roles with it; anything
+-- else a role names (category, property, group, link list, transition, state machine) can't be removed while it
+-- does -- RoleService refuses the change with reasons, and these deferred keys catch whatever it misses at commit.
 CREATE TABLE authorization_role (
     id           UUID PRIMARY KEY DEFAULT uuidv7(),
     item_type_id UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
@@ -453,7 +543,7 @@ CREATE TABLE authorization_role (
 -- The role's categories (viewer and editor roles): items carrying any of these categories.
 CREATE TABLE authorization_role_category (
     role_id   UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    category_id UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES authorization_category(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, category_id)
 );
 
@@ -463,7 +553,7 @@ CREATE TABLE authorization_role_category (
 CREATE TABLE authorization_role_link (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
+    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) DEFERRABLE INITIALLY DEFERRED,
     can_add        BOOLEAN NOT NULL DEFAULT FALSE,
     can_edit       BOOLEAN NOT NULL DEFAULT FALSE,
     can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -473,7 +563,7 @@ CREATE TABLE authorization_role_link (
 -- The categories the item at the other end of an included link list must carry (any of them).
 CREATE TABLE authorization_role_link_category (
     role_link_id UUID NOT NULL REFERENCES authorization_role_link(id) ON DELETE CASCADE,
-    category_id    UUID NOT NULL REFERENCES authorization_category(id) ON DELETE CASCADE,
+    category_id    UUID NOT NULL REFERENCES authorization_category(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_link_id, category_id)
 );
 
@@ -486,8 +576,8 @@ CREATE TABLE authorization_role_property (
     role_id           UUID REFERENCES authorization_role(id) ON DELETE CASCADE,
     role_link_id      UUID REFERENCES authorization_role_link(id) ON DELETE CASCADE,
     on_add            BOOLEAN NOT NULL DEFAULT FALSE,
-    property_id       UUID REFERENCES schema_property(id) ON DELETE CASCADE,
-    property_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
+    property_id       UUID REFERENCES schema_property(id) DEFERRABLE INITIALLY DEFERRED,
+    property_group_id UUID REFERENCES schema_property_group(id) DEFERRABLE INITIALLY DEFERRED,
     prefill           JSONB,
     CHECK (num_nonnulls(role_id, role_link_id) = 1),
     CHECK (num_nonnulls(property_id, property_group_id) = 1),
@@ -506,13 +596,13 @@ CREATE TABLE authorization_role_allowed_value (
 
 CREATE TABLE authorization_role_transition (
     role_id       UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    transition_id UUID NOT NULL REFERENCES schema_state_transition(id) ON DELETE CASCADE,
+    transition_id UUID NOT NULL REFERENCES schema_state_transition(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, transition_id)
 );
 
 CREATE TABLE authorization_role_state_machine_start (
     role_id          UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) ON DELETE CASCADE,
+    state_machine_id UUID NOT NULL REFERENCES schema_state_machine(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_id, state_machine_id)
 );
 
@@ -620,6 +710,45 @@ CREATE TABLE register_binary_property (
 );
 CREATE INDEX register_binary_property_item_idx ON register_binary_property (register_item_id);
 
+-- A pass walks its type's items in item id order.
+CREATE INDEX register_item_type_item_idx ON register_item (item_type_id, item_id) WHERE state = 'COMMITTED';
+
+-- The conformance register (docs/ntrloc-schema-evolution-plan.md decisions 13, 23): each item's current structural
+-- revision, its cardinality revision per perspective (perspective id to revision; a perspective missing hasn't been
+-- judged yet), and the schema revision they were judged against. Written as writes post, and by promotion.
+CREATE TABLE register_item_conformance (
+    item_id             UUID PRIMARY KEY,
+    item_type_id        UUID   NOT NULL,
+    structural_revision INT    NOT NULL,
+    cardinality         JSONB  NOT NULL DEFAULT '{}',
+    judged_at           BIGINT NOT NULL REFERENCES schema_revision (revision)
+);
+
+CREATE INDEX register_item_conformance_type_revision ON register_item_conformance (item_type_id, structural_revision);
+
+-- The link conformance register (docs/ntrloc-schema-evolution-plan.md decision 24): each link's revision -- the newest
+-- revision of its link type its property values meet -- and the schema revision that was judged against. Kept as
+-- items' is: written when a link create or property write posts, and by promotion.
+CREATE TABLE register_link_conformance (
+    link_id      UUID PRIMARY KEY,
+    link_type_id UUID   NOT NULL,
+    revision     INT    NOT NULL,
+    judged_at    BIGINT NOT NULL REFERENCES schema_revision (revision)
+);
+
+CREATE INDEX register_link_conformance_type_revision ON register_link_conformance (link_type_id, revision);
+
+-- What's in use across the whole inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32), per item
+-- type or link type: the structural revisions some item or link is at, and the latest; each property's cardinalities
+-- in those revisions (property id to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or link still holds.
+-- Kept by InUse after the writes, promotions and schema changes that can change it.
+CREATE TABLE register_in_use (
+    owner_id        UUID   PRIMARY KEY,
+    revisions       INT[]  NOT NULL,
+    cardinalities   JSONB  NOT NULL,
+    deprecated_held UUID[] NOT NULL
+);
+
 -- === binary_content (BinaryInitializer) ===
 
 -- Uniqueness is a compound (sha256, md5, length) key, not sha256 alone: the storage layer
@@ -711,6 +840,8 @@ CREATE TABLE ledger_entry (
 );
 CREATE INDEX ledger_entry_target_idx ON ledger_entry (target_type, target_id, sequence_number);
 CREATE INDEX ledger_entry_transaction_idx ON ledger_entry (transaction_id);
+-- Sandboxes read live's ledger from where they got to. Without this, each read scans the whole ledger.
+CREATE INDEX ledger_entry_sequence_idx ON ledger_entry (sequence_number);
 
 -- === process_* (ProcessPersistenceInitializer) ===
 -- ntrloc's own custom Flowable persistence layer (shadow tables for the BPMN engine), not
@@ -934,13 +1065,13 @@ CREATE TABLE decision_historic_execution (
 CREATE INDEX decision_hist_exec_def_idx ON decision_historic_execution (decision_definition_id);
 CREATE INDEX decision_hist_exec_inst_idx ON decision_historic_execution (instance_id);
 
--- === draft_* (drafts, docs/ntrloc-drafts-plan.md) ===
+-- === changeset_* and sandbox* (docs/ntrloc-changesets-plan.md) ===
 
--- The draft registry (docs/ntrloc-system-model-notes.md §11).
--- Drafts are live data and never drafted themselves. How many drafts may be open at once is the
--- service's rule, not the schema's. A user who is deleted leaves their drafts behind, unattributed.
-
-CREATE TABLE draft (
+-- The changeset registry (docs/ntrloc-system-model-notes.md §11). A changeset holds changes to configuration --
+-- groups, memberships, roles -- out of live until it's applied; it's for admins, and shared. Changesets are live data
+-- and never held in a changeset themselves. How many may be open at once is the service's rule, not the schema's. A
+-- user who is deleted leaves their changesets behind, unattributed.
+CREATE TABLE changeset (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
     name       TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'APPLIED', 'DISCARDED')),
@@ -948,56 +1079,225 @@ CREATE TABLE draft (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     closed_by  UUID REFERENCES security_user(id) ON DELETE SET NULL,
     closed_at  TIMESTAMPTZ,
-    -- The live changelog's latest entry when the draft started: live changes after it are the draft's to
+    -- The live changelog's latest entry when the changeset started: live changes after it are the changeset's to
     -- hear about (docs/ntrloc-system-model-notes.md §13.6).
     changelog_position BIGINT NOT NULL DEFAULT 0,
+    -- Moved on by every change to what it holds; its row lock serializes those changes across nodes.
+    revision   BIGINT NOT NULL DEFAULT 0,
     CHECK ((status = 'OPEN') = (closed_at IS NULL))
 );
 
-CREATE INDEX draft_status_idx ON draft (status);
+CREATE INDEX changeset_status_idx ON changeset (status);
 
--- Non-admins invited to work in a draft. Admins reach every draft and are never listed here.
-CREATE TABLE draft_participant (
-    draft_id UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    user_id  UUID NOT NULL REFERENCES security_user(id) ON DELETE CASCADE,
-    added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (draft_id, user_id)
+-- Versions per element within a changeset (docs/ntrloc-conformance-discussion-notes.md §51): one row per element the
+-- changeset has changed (element_key, e.g. role:<id>), its version moved on by every change to it. A change names the
+-- version it was made against, and is refused if the element has moved on since; changes to different elements never
+-- clash. Read and compared under the changeset's row lock, so "compare, then write" is one step on any node.
+CREATE TABLE changeset_element (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    element_key  TEXT NOT NULL,
+    version      BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, element_key)
 );
 
-CREATE INDEX draft_participant_user_idx ON draft_participant (user_id);
-
--- A draft's group changes (docs/ntrloc-drafts-plan.md step 2.4): one row per group the draft touches.
--- created: the draft makes the group (its id is kept on apply), with its name and parent; deleted: the
--- draft removes a live group. Otherwise name and parent_id are what the draft sets (NULL = unchanged),
--- base_name and base_parent_id live's values when they were set, which conflicts compare against. A
--- rename or move of a group the draft deletes is kept, hidden, so restoring it brings them back.
--- deleted_touches: for a deleted live group, how many of live's changes to it (renamed, moved, members)
--- there were since the draft started, when it was deleted or the delete last kept; more now is a conflict.
-CREATE TABLE draft_group_change (
-    draft_id       UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    group_id       UUID NOT NULL,
-    created        BOOLEAN NOT NULL DEFAULT FALSE,
-    deleted        BOOLEAN NOT NULL DEFAULT FALSE,
-    name           TEXT,
-    base_name      TEXT,
-    parent_id      UUID,
-    base_parent_id UUID,
+-- A changeset's group changes: one row per group it touches. created: the changeset makes the group (its id is kept
+-- on apply), with its name and parent; deleted: it removes a live group. Otherwise name and parent_id are what it
+-- sets (NULL = unchanged), base_name and base_parent_id live's values when they were set, which conflicts compare
+-- against. A rename or move of a group it deletes is kept, hidden, so restoring it brings them back.
+-- deleted_touches: for a deleted live group, how many of live's changes to it (renamed, moved, members) there were
+-- since the changeset started, when it was deleted or the delete last kept; more now is a conflict.
+CREATE TABLE changeset_group_change (
+    changeset_id    UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    group_id        UUID NOT NULL,
+    created         BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted         BOOLEAN NOT NULL DEFAULT FALSE,
+    name            TEXT,
+    base_name       TEXT,
+    parent_id       UUID,
+    base_parent_id  UUID,
     deleted_touches INTEGER,
-    PRIMARY KEY (draft_id, group_id),
+    PRIMARY KEY (changeset_id, group_id),
     CHECK (NOT (created AND deleted)),
     CHECK (deleted = (deleted_touches IS NOT NULL)),
     CHECK (NOT created OR (name IS NOT NULL AND parent_id IS NOT NULL))
 );
 
--- A draft's membership changes: the value it sets and live's when it was set, as for grants.
-CREATE TABLE draft_membership_change (
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    user_id     UUID NOT NULL,
-    group_id    UUID NOT NULL,
-    member      BOOLEAN NOT NULL,
-    base_member BOOLEAN NOT NULL,
-    PRIMARY KEY (draft_id, user_id, group_id),
+-- A changeset's membership changes: the value it sets and live's when it was set.
+CREATE TABLE changeset_membership_change (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    user_id      UUID NOT NULL,
+    group_id     UUID NOT NULL,
+    member       BOOLEAN NOT NULL,
+    base_member  BOOLEAN NOT NULL,
+    PRIMARY KEY (changeset_id, user_id, group_id),
     CHECK (member <> base_member)
+);
+
+-- A changeset's group bases, for reconciling a group whole against live: for each live group a changeset
+-- touches -- renames, moves, deletes, or changes the members of -- the live changelog's position when it first did (or
+-- last reconciled it). Any live change to the group after it (renamed, moved, a member added or removed) is a conflict.
+CREATE TABLE changeset_group_base (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    group_id      UUID NOT NULL,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, group_id)
+);
+
+-- A changeset's role overrides: one row per role it touches, holding the whole role as the changeset has it
+-- (role, as JSON) or deleted. created: the changeset makes the role (its id is kept on apply). base_position:
+-- the live changelog's position when the override was made or last reconciled; live changes to the role after
+-- it are a conflict. item_type_id is the role's, kept here so the changeset's roles of a type are found
+-- without reading every override.
+CREATE TABLE changeset_role (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    role_id       UUID NOT NULL,
+    item_type_id  UUID NOT NULL,
+    created       BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted       BOOLEAN NOT NULL DEFAULT FALSE,
+    role          JSONB,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, role_id),
+    CHECK (NOT (created AND deleted)),
+    CHECK (deleted = (role IS NULL))
+);
+
+-- A changeset's assignment changes: the value it sets and live's when it was set, as for memberships.
+CREATE TABLE changeset_role_assignment (
+    changeset_id   UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    role_id        UUID NOT NULL,
+    principal_type TEXT NOT NULL CHECK (principal_type IN ('USER', 'USER_GROUP')),
+    principal_id   UUID NOT NULL,
+    assigned       BOOLEAN NOT NULL,
+    base_assigned  BOOLEAN NOT NULL,
+    PRIMARY KEY (changeset_id, role_id, principal_type, principal_id),
+    CHECK (assigned <> base_assigned)
+);
+
+-- A changeset's category overrides: one row per category it touches, holding the category whole as the changeset has
+-- it (name, description, scope) or deleted. created: the changeset makes it (its id is kept on apply). base_position:
+-- the live changelog's position when the override was made or last reconciled; live changes to the category after it
+-- are a conflict.
+CREATE TABLE changeset_category (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    category_id   UUID NOT NULL,
+    created       BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted       BOOLEAN NOT NULL DEFAULT FALSE,
+    name          TEXT,
+    description   TEXT,
+    scope_kind    TEXT CHECK (scope_kind IN ('ITEM_TYPE', 'TRAIT', 'LINK_PERSPECTIVE')),
+    scope_id      UUID,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, category_id),
+    CHECK (NOT (created AND deleted)),
+    CHECK (deleted = (name IS NULL)),
+    CHECK (deleted OR (scope_kind IS NOT NULL AND scope_id IS NOT NULL))
+);
+
+-- A changeset's pipeline overrides: one row per item type whose pipeline it changes, holding the pipeline whole (its
+-- graph and layout). Every item type has a pipeline, so a changeset changes one, never makes or
+-- deletes one. base_position as for categories.
+CREATE TABLE changeset_pipeline (
+    changeset_id  UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    item_type_id  UUID NOT NULL,
+    pipeline      JSONB NOT NULL,
+    layout        JSONB NOT NULL,
+    base_position BIGINT NOT NULL,
+    PRIMARY KEY (changeset_id, item_type_id)
+);
+
+-- The sandbox registry: environments overlaying live, where invited users work. A sandbox is live data, never held
+-- in a changeset. changeset_id: the changeset shown in it (NULL: none, live as it is); a sandbox whose changeset is
+-- applied or discarded is over (the service's rule). A user who is deleted leaves their sandboxes behind,
+-- unattributed.
+CREATE TABLE sandbox (
+    id           UUID PRIMARY KEY DEFAULT uuidv7(),
+    name         TEXT NOT NULL,
+    changeset_id UUID REFERENCES changeset(id) ON DELETE SET NULL,
+    status       TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+    created_by   UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    closed_by    UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    closed_at    TIMESTAMPTZ,
+    CHECK ((status = 'OPEN') = (closed_at IS NULL))
+);
+
+CREATE INDEX sandbox_status_idx ON sandbox (status);
+CREATE INDEX sandbox_changeset_idx ON sandbox (changeset_id);
+
+-- Non-admins invited to work in a sandbox. Admins reach every sandbox and are never listed here.
+CREATE TABLE sandbox_participant (
+    sandbox_id UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL REFERENCES security_user(id) ON DELETE CASCADE,
+    added_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, user_id)
+);
+
+CREATE INDEX sandbox_participant_user_idx ON sandbox_participant (user_id);
+
+-- A changeset is attached to at most one open sandbox, which owns it (docs/ntrloc-changesets-plan.md Phase 5).
+CREATE UNIQUE INDEX sandbox_attached_changeset_idx ON sandbox (changeset_id) WHERE status = 'OPEN';
+
+-- Item categories in a sandbox (docs/ntrloc-changesets-plan.md step 5.7). Live's register is never written: for each
+-- item type whose pipeline the sandbox's changeset changes, the sandbox holds every item's categories itself, and reads
+-- of that type use them in place of register_item_category. Other types read live's.
+
+-- Per open sandbox with a changeset: how far it has read live's ledger (ledger_entry.sequence_number), and when a
+-- worker last looked at it (workers take the one looked at longest ago).
+CREATE TABLE sandbox_category_sync (
+    sandbox_id      UUID PRIMARY KEY REFERENCES sandbox(id) ON DELETE CASCADE,
+    ledger_position BIGINT NOT NULL,
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at   TIMESTAMPTZ,
+    checked_at      TIMESTAMPTZ
+);
+
+-- A type the sandbox holds categories for, and the pipeline it holds them under. The row and the copy of live's
+-- categories it starts from are written together, so a type is read from the sandbox only once it's complete. A pass
+-- corrects the copy under the pipeline: after_item_id is its cursor (NULL: from the first item), pass_done when it's
+-- through. A new pipeline restarts the pass.
+CREATE TABLE sandbox_category_type (
+    sandbox_id    UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id  UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
+    pipeline      JSONB NOT NULL,
+    after_item_id UUID,
+    pass_done     BOOLEAN NOT NULL DEFAULT FALSE,
+    items_total   BIGINT NOT NULL,
+    items_done    BIGINT NOT NULL DEFAULT 0,
+    items_changed BIGINT NOT NULL DEFAULT 0,
+    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at TIMESTAMPTZ,
+    PRIMARY KEY (sandbox_id, item_type_id)
+);
+
+-- The items' categories of the types a sandbox holds. By item_id, which stays put when live rewrites an item's
+-- register row. No foreign key to categories: the changeset may create them.
+CREATE TABLE sandbox_item_category (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id UUID NOT NULL,
+    item_id      UUID NOT NULL,
+    category_id  UUID NOT NULL,
+    PRIMARY KEY (sandbox_id, item_id, category_id)
+);
+CREATE INDEX sandbox_item_category_category_idx ON sandbox_item_category (sandbox_id, category_id, item_id);
+CREATE INDEX sandbox_item_category_type_idx ON sandbox_item_category (sandbox_id, item_type_id);
+
+-- Items live changed since, to work out again: one entry per sandbox and item, however often it changed.
+CREATE TABLE sandbox_category_queue (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_id      UUID NOT NULL,
+    item_type_id UUID NOT NULL,
+    queued_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, item_id)
+);
+
+-- Items a sandbox couldn't work out, skipped so the rest go on; cleared when its type's pipeline changes again.
+CREATE TABLE sandbox_category_failure (
+    sandbox_id   UUID NOT NULL REFERENCES sandbox(id) ON DELETE CASCADE,
+    item_type_id UUID NOT NULL,
+    item_id      UUID NOT NULL,
+    reason       TEXT NOT NULL,
+    failed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, item_id)
 );
 
 -- === config_change_log: the live changelog (docs/ntrloc-system-model-notes.md §13.6) ===
@@ -1017,7 +1317,9 @@ CREATE TABLE config_change_log (
     element_key TEXT NOT NULL,
     refs        UUID[] NOT NULL,
     before      JSONB,
-    after       JSONB
+    after       JSONB,
+    -- The schema revision a schema change belongs to; NULL for every other kind of change.
+    schema_revision BIGINT REFERENCES schema_revision (revision)
 );
 CREATE INDEX config_change_log_element_idx ON config_change_log (element_key, seq);
 CREATE INDEX config_change_log_refs_idx ON config_change_log USING GIN (refs);
@@ -1029,31 +1331,110 @@ CREATE TABLE operations_setting (
     value TEXT NOT NULL
 );
 
--- The draft changelog: who changed what in a draft, and when (docs/ntrloc-system-model-notes.md §13.6).
--- The same shape as config_change_log, scoped to its draft, in a table of its own so draft activity never
+-- The changeset changelog: who changed what in a changeset, and when (docs/ntrloc-system-model-notes.md §13.6).
+-- The same shape as config_change_log, scoped to its changeset, in a table of its own so changeset activity never
 -- adds rows or contention to live's log.
-CREATE TABLE draft_change_log (
-    seq         BIGSERIAL PRIMARY KEY,
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-    actor_id    UUID,
-    actor_name  TEXT,
-    source      TEXT,
-    kind        TEXT NOT NULL,
-    element_key TEXT NOT NULL,
-    refs        UUID[] NOT NULL,
-    before      JSONB,
-    after       JSONB
+CREATE TABLE changeset_change_log (
+    seq          BIGSERIAL PRIMARY KEY,
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor_id     UUID,
+    actor_name   TEXT,
+    source       TEXT,
+    kind         TEXT NOT NULL,
+    element_key  TEXT NOT NULL,
+    refs         UUID[] NOT NULL,
+    before       JSONB,
+    after        JSONB
 );
-CREATE INDEX draft_change_log_draft_idx ON draft_change_log (draft_id, seq);
+CREATE INDEX changeset_change_log_changeset_idx ON changeset_change_log (changeset_id, seq);
 
--- Live changes a draft has acknowledged (docs/ntrloc-system-model-notes.md §13.6): per element, the latest
+-- Live changes a changeset has acknowledged (docs/ntrloc-system-model-notes.md §13.6): per element, the latest
 -- entry acknowledged. A later entry for the same element opens it again.
-CREATE TABLE draft_notice_ack (
-    draft_id    UUID NOT NULL REFERENCES draft(id) ON DELETE CASCADE,
-    element_key TEXT NOT NULL,
-    seq         BIGINT NOT NULL,
-    acked_by    UUID REFERENCES security_user(id) ON DELETE SET NULL,
-    acked_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (draft_id, element_key)
+CREATE TABLE changeset_notice_ack (
+    changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
+    element_key  TEXT NOT NULL,
+    seq          BIGINT NOT NULL,
+    acked_by     UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    acked_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (changeset_id, element_key)
+);
+
+-- === category_recalculation* (background work) ===
+
+-- Recalculating a type's existing items in live after its pipeline changes (docs/ntrloc-changesets-plan.md step 5.6):
+-- one durable cursor per type, worked in short batches by any node. after_item_id: the last item done (NULL: none
+-- yet). requested_by: the admin whose change started it, whom its ledger entries are attributed to. stopped_reason:
+-- set when the pass can't go on (the pass stays listed, untouched, until the pipeline changes again). A finished
+-- pass is deleted.
+CREATE TABLE category_recalculation (
+    item_type_id   UUID PRIMARY KEY REFERENCES schema_item(id) ON DELETE CASCADE,
+    after_item_id  UUID,
+    items_total    BIGINT NOT NULL,
+    items_done     BIGINT NOT NULL DEFAULT 0,
+    items_changed  BIGINT NOT NULL DEFAULT 0,
+    requested_by   UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ,
+    stopped_reason TEXT
+);
+
+-- Items a pass couldn't recalculate, skipped so the pass goes on; cleared when the type's pipeline changes again.
+CREATE TABLE category_recalculation_failure (
+    item_type_id UUID NOT NULL REFERENCES schema_item(id) ON DELETE CASCADE,
+    item_id      UUID NOT NULL,
+    reason       TEXT NOT NULL,
+    failed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (item_type_id, item_id)
+);
+
+-- Promotion passes (step 2.4): after an item type's new structural revision, its items behind it are judged again, a
+-- batch at a time from a saved cursor, and moved up in the conformance register when their values now meet a later
+-- revision. Operational state only; a pass is deleted when it finishes.
+CREATE TABLE conformance_promotion (
+    item_type_id   UUID PRIMARY KEY REFERENCES schema_item (id) ON DELETE CASCADE,
+    to_revision    INT         NOT NULL,
+    after_item_id  UUID,
+    items_behind   BIGINT      NOT NULL,
+    items_checked  BIGINT      NOT NULL DEFAULT 0,
+    items_promoted BIGINT      NOT NULL DEFAULT 0,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ
+);
+
+-- Link promotion passes (step 4.2): conformance_promotion's counterpart for links. After a link type's new revision,
+-- its links behind it are judged again a batch at a time from a saved cursor, and moved up when their values now meet
+-- a later revision. Deleted when it finishes.
+CREATE TABLE link_conformance_promotion (
+    link_type_id  UUID PRIMARY KEY REFERENCES schema_link (id) ON DELETE CASCADE,
+    to_revision   INT         NOT NULL,
+    after_link_id UUID,
+    links_behind  BIGINT      NOT NULL,
+    links_checked BIGINT      NOT NULL DEFAULT 0,
+    links_promoted BIGINT     NOT NULL DEFAULT 0,
+    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at TIMESTAMPTZ
+);
+
+-- Cardinality promotion passes (step 4.4): after a perspective's new cardinality revision, the items behind it are
+-- judged again by their link counts a batch at a time from a saved cursor. Deleted when it finishes.
+CREATE TABLE cardinality_promotion (
+    perspective_id UUID PRIMARY KEY REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    to_revision    INT         NOT NULL,
+    after_item_id  UUID,
+    items_behind   BIGINT      NOT NULL,
+    items_checked  BIGINT      NOT NULL DEFAULT 0,
+    items_promoted BIGINT      NOT NULL DEFAULT 0,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    progressed_at  TIMESTAMPTZ
+);
+
+-- A daily count per open transition and the item type or link type it reaches (steps 3.4, 4.5): items or links still
+-- standing in its way on that UTC day. The trend, and the stalled flag, read these.
+CREATE TABLE transition_sample (
+    transition_id UUID   NOT NULL REFERENCES schema_transition (id) ON DELETE CASCADE,
+    scope_id      UUID   NOT NULL,
+    sampled_on    DATE   NOT NULL,
+    remaining     BIGINT NOT NULL,
+    PRIMARY KEY (transition_id, scope_id, sampled_on)
 );

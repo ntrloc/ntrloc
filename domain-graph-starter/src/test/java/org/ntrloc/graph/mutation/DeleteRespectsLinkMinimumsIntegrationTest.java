@@ -70,8 +70,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
         productId = create(product);
         otherProductId = create(product);
         var created = processor.process(new MutationRequest(List.of(new ItemCreateMutation("c", cover, Map.of())), List.of(
-                new LinkCreateMutation(new LinkEndpointReference("product", new NewItemReference("c")),
-                        new LinkEndpointReference("cover", new ExistingItemReference(productId)), Map.of()))), admin);
+                new LinkCreateMutation(new NewItemReference("c"), "product", new ExistingItemReference(productId), Map.of()))), admin);
         coverId = created.items().getFirst().itemId();
         linkId = created.links().getFirst().linkId();
     }
@@ -110,8 +109,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
     @Test
     void relinkingTheCoverInTheSameRequest_resolvesItToo() {
         process(List.of(new ItemDeleteMutation(productId)), List.of(new LinkCreateMutation(
-                new LinkEndpointReference("product", new ExistingItemReference(coverId)),
-                new LinkEndpointReference("cover", new ExistingItemReference(otherProductId)), Map.of())));
+                new ExistingItemReference(coverId), "product", new ExistingItemReference(otherProductId), Map.of())));
 
         assertThat(registerStore.findItemTypeId(productId)).isEmpty();
         assertThat(registerStore.findLinksForItem(coverId)).extracting(RegisterStoreReader.RegisterLinkedItem::connectedItemId)

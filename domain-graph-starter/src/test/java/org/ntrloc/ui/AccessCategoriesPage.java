@@ -60,6 +60,16 @@ class AccessCategoriesPage {
         return awaitDialog();
     }
 
+    /** Presses + New Category, whatever it opens (in live, the changeset chooser). */
+    void pressNewCategory() {
+        view().findElement(By.xpath(".//button[normalize-space()='+ New Category']")).click();
+    }
+
+    /** Presses the pipeline's Edit, whatever it opens (in live, the changeset chooser). */
+    void pressEditPipeline() {
+        driver.findElement(By.xpath("//category-pipeline-toolbar//button[normalize-space(.)='Edit']")).click();
+    }
+
     AccessCategoriesPage openEditCategoryDialog(String categoryName) {
         categoryRow(categoryName).findElement(By.xpath(".//button[.='Edit']")).click();
         return awaitDialog();

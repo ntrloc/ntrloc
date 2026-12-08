@@ -110,8 +110,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
     }
 
     private LinkCreateMutation link(UUID productId, Map<String, Object> properties) {
-        return new LinkCreateMutation(new LinkEndpointReference("products", new ExistingItemReference(ada)),
-                new LinkEndpointReference("contributors", new ExistingItemReference(productId)), properties);
+        return new LinkCreateMutation(new ExistingItemReference(ada), "products", new ExistingItemReference(productId), properties);
     }
 
     private MutationResponse as(NtrlocPrincipal principal, LinkMutation mutation) {

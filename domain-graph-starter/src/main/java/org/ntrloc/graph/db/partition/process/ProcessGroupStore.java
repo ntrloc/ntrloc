@@ -13,7 +13,7 @@ import java.util.UUID;
 @Component
 public class ProcessGroupStore {
 
-    public record ProcessGroupRow(UUID id, String name) {}
+    public record ProcessGroupRecord(UUID id, String name) {}
 
     private final JdbcClient jdbcClient;
 
@@ -21,9 +21,9 @@ public class ProcessGroupStore {
         this.jdbcClient = jdbcClient;
     }
 
-    public List<ProcessGroupRow> listGroups() {
+    public List<ProcessGroupRecord> listGroups() {
         return jdbcClient.sql("SELECT id, name FROM process_group ORDER BY name")
-                .query((rs, _) -> new ProcessGroupRow(rs.getObject("id", UUID.class), rs.getString("name")))
+                .query((rs, _) -> new ProcessGroupRecord(rs.getObject("id", UUID.class), rs.getString("name")))
                 .list();
     }
 
@@ -40,11 +40,11 @@ public class ProcessGroupStore {
                 .list());
     }
 
-    public ProcessGroupRow createGroup(String name) {
+    public ProcessGroupRecord createGroup(String name) {
         UUID id = jdbcClient.sql("INSERT INTO process_group (name) VALUES (:name) RETURNING id")
                 .param("name", name)
                 .query(UUID.class).single();
-        return new ProcessGroupRow(id, name);
+        return new ProcessGroupRecord(id, name);
     }
 
     public void addUserToGroup(UUID userId, UUID groupId) {

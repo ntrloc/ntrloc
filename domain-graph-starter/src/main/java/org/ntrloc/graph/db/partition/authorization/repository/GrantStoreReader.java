@@ -18,17 +18,17 @@ public interface GrantStoreReader {
 
 
     // Raw grant rows, one per grantee.
-    record ItemTypeGrantRow(String principalType, UUID principalId, String permission, UUID itemTypeId) {}
+    record ItemTypeGrantRecord(String principalType, UUID principalId, String permission, UUID itemTypeId) {}
 
-    record CategoryGrantRow(String principalType, UUID principalId, UUID categoryId, boolean itemCanRead, boolean itemCanDelete) {}
+    record CategoryGrantRecord(String principalType, UUID principalId, UUID categoryId, boolean itemCanRead, boolean itemCanDelete) {}
 
-    record PropertyGrantRow(String principalType, UUID principalId, UUID categoryId, UUID propertyId, boolean canRead, boolean canWrite) {}
+    record PropertyGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID propertyId, boolean canRead, boolean canWrite) {}
 
-    record LinkPerspectiveGrantRow(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
+    record LinkPerspectiveGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
 
     // The two existence-only grant kinds (transition:execute, state-machine:start): targetId is a
     // transition id or a state-machine id respectively.
-    record CategoryScopedGrantRow(String principalType, UUID principalId, UUID categoryId, UUID targetId) {}
+    record CategoryScopedGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID targetId) {}
 
 
 
@@ -76,7 +76,7 @@ public interface GrantStoreReader {
     // --- Admin listings ---
 
     /** Type visibility and create, as rows: derived from roles (any role makes its type visible; a creator role allows create). */
-    List<ItemTypeGrantRow> getAllItemTypeGrants();
+    List<ItemTypeGrantRecord> getAllItemTypeGrants();
 
-    List<CategoryGrantRow> getAllCategoryGrants();
+    List<CategoryGrantRecord> getAllCategoryGrants();
 }
