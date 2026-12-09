@@ -36,6 +36,10 @@ CREATE TABLE schema_item (
     supertype_id               UUID REFERENCES schema_item(id),
     abstract                   BOOLEAN NOT NULL DEFAULT FALSE,
     display_label_pattern      TEXT,
+    -- The binary property (the type's own, or inherited) whose value represents an item of this type visually -- a
+    -- cover's image, a barcode's -- as display_label_pattern does in words. Null: none, or the nearest supertype's.
+    -- Set with SET_DISPLAY_BINARY; projections return its value as displayBinary.
+    display_binary_property_id UUID,
     removal_id                 UUID
 );
 CREATE UNIQUE INDEX schema_item_name ON schema_item (name) WHERE removal_id IS NULL;

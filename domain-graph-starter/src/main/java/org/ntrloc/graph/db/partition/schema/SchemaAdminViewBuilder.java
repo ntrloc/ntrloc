@@ -101,7 +101,7 @@ class SchemaAdminViewBuilder {
             return new AdminItemDefinitionView(item.id(), item.name(), item.description(), traitRefs, allContents.properties(), allContents.groups(), allLinks,
                     contentResolver.sortableFieldsFor(allContents), contentResolver.projectableFieldsFor(allContents),
                     stateMachineViews.isEmpty() ? null : stateMachineViews,
-                    item.supertypeId(), item.abstractType(), item.displayLabelPattern());
+                    item.supertypeId(), item.abstractType(), item.displayLabelPattern(), item.displayBinaryPropertyId());
         }).toList();
 
         var traitViews = traits.stream().map(trait -> {

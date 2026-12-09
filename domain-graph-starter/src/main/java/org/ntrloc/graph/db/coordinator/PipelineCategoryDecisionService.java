@@ -148,7 +148,7 @@ public class PipelineCategoryDecisionService {
         if (toAdd.isEmpty()) return e;
         Set<CategoryAttribution> merged = new HashSet<>(e.initialCategories());
         merged.addAll(toAdd);
-        return new ItemCreateEntry(e.itemId(), e.itemTypeId(), e.properties(), e.initialStates(), merged);
+        return e.withInitialCategories(merged);
     }
 
     private ItemUpdateEntry enrichUpdate(ItemUpdateEntry e) {

@@ -6,6 +6,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.process.ProcessAccessible;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.projection.CollectionProjectionSpec;
 import org.ntrloc.graph.projection.ItemProjectionSpec;
@@ -40,9 +41,16 @@ public class EntityReadService {
     private final AccessService accessService;
     private final ProjectedUserInfoEnricher userInfoEnricher;
     private final ItemEditReader edit;
+    private final ProxyProjection proxies;
+    private final DisplayBinaries displayBinaries;
+    private final PeeringOrigins origins;
 
     public EntityReadService(RegisterStoreReader registerStore, ProjectionEngine projectionEngine, SchemaService schemaService,
-                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit) {
+                             AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit,
+                             ProxyProjection proxies, DisplayBinaries displayBinaries, PeeringOrigins origins) {
+        this.origins = origins;
+        this.proxies = proxies;
+        this.displayBinaries = displayBinaries;
         this.registerStore = registerStore;
         this.projectionEngine = projectionEngine;
         this.schemaService = schemaService;
@@ -70,11 +78,25 @@ public class EntityReadService {
     /** As project(spec, binaryBaseUrl, grants), with items' categories read from `categories` (a sandbox's). */
     @PreAuthorize("#grants != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
+        boolean displayBinary = Boolean.TRUE.equals(spec.includeDisplayBinary());
         UUID rootItemTypeId = resolveItemTypeId(spec.itemTypeName());
         Set<UUID> allowedItemTypeIds = schemaService.resolveSupertypeInclusiveItemTypeIds(rootItemTypeId);
 
         Optional<UUID> actualItemTypeId = registerStore.findItemTypeId(spec.itemId());
-        if (actualItemTypeId.isEmpty() || !allowedItemTypeIds.contains(actualItemTypeId.get())) {
+        if (actualItemTypeId.isEmpty()) {
+            // Not held here: an item of a referenced type never is, nor one of a placeholder type its source didn't send.
+            // Either is read at its source, with the links asked for on it (peering, §11.12).
+            for (UUID typeId : allowedItemTypeIds) {
+                requireReadAccess(grants, typeId, spec.itemTypeName());
+                Optional<ProjectedItem> reached = proxies.reach(typeId, spec.itemTypeName(), spec.itemId(), grants, displayBinary, spec.links());
+                if (reached.isPresent()) {
+                    return (displayBinary ? displayBinaries.add(reached, DisplayBinaries.Widening.NONE) : reached)
+                            .map(item -> edit.annotate(item, grants, Set::of));
+                }
+            }
+            return Optional.empty();
+        }
+        if (!allowedItemTypeIds.contains(actualItemTypeId.get())) {
             return Optional.empty();
         }
         requireReadAccess(grants, actualItemTypeId.get(), spec.itemTypeName());
@@ -88,9 +110,13 @@ public class EntityReadService {
         }
         // Where the item and its links stand against their revisions, and what may be edited on them: single-item
         // projections only (decisions 11, 40), always; their permissions are rendered for that and replaced by it.
-        return userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
-                new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()), spec.properties(), categories, true)))
-                .map(item -> edit.annotate(item, grants, categoryIds));
+        // Proxies are filled in after user info (whose pass rebuilds items) and before edit annotation (which keeps them).
+        // A display binary, when asked for, is worked out last: from what was projected, widened to load its property.
+        DisplayBinaries.Widening widening = displayBinary ? displayBinaries.widen(spec.properties()) : DisplayBinaries.Widening.NONE;
+        Optional<ProjectedItem> projected = proxies.resolve(userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
+                new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()),
+                        displayBinary ? widening.properties() : spec.properties(), categories, true))), grants, spec.links(), displayBinary);
+        return (displayBinary ? displayBinaries.add(projected, widening) : projected).map(item -> edit.annotate(item, grants, categoryIds));
     }
 
     private static <T> Supplier<T> memoized(Supplier<T> supplier) {
@@ -141,9 +167,26 @@ public class EntityReadService {
         // The common case (a type with no descendants, queried by name) goes through the existing,
         // proven single-table path unchanged -- projectAcrossTypes only engages once polymorphism
         // is actually in play, not on every request.
-        return userInfoEnricher.enrich(readableItemTypeIds.size() == 1
-                ? projectionEngine.project(readableItemTypeIds.iterator().next(), spec, binaryBaseUrl, grants, categories)
-                : projectionEngine.projectAcrossTypes(readableItemTypeIds, spec, binaryBaseUrl, grants, categories));
+        // A type lent to this domain as a referenced or placeholder type has its values at its source, so it's searched
+        // there (peering, §11.12). A search spanning such a type and others can't be answered yet.
+        boolean displayBinary = Boolean.TRUE.equals(spec.includeDisplayBinary());
+        Set<UUID> lent = readableItemTypeIds.stream().filter(origins::isForeignType).collect(Collectors.toSet());
+        if (!lent.isEmpty()) {
+            if (readableItemTypeIds.size() > 1) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "A search can't yet span a type lent by another domain and other types");
+            }
+            ProjectionResult found = proxies.search(lent.iterator().next(), spec, grants, displayBinary);
+            return displayBinary ? displayBinaries.add(found, DisplayBinaries.Widening.NONE) : found;
+        }
+
+        // A display binary, when asked for, is worked out last: from what was projected, widened to load its property.
+        DisplayBinaries.Widening widening = displayBinary ? displayBinaries.widen(spec.properties()) : DisplayBinaries.Widening.NONE;
+        CollectionProjectionSpec loaded = widening.added().isEmpty() ? spec : spec.withProperties(widening.properties());
+        ProjectionResult projected = proxies.resolve(userInfoEnricher.enrich(readableItemTypeIds.size() == 1
+                ? projectionEngine.project(readableItemTypeIds.iterator().next(), loaded, binaryBaseUrl, grants, categories)
+                : projectionEngine.projectAcrossTypes(readableItemTypeIds, loaded, binaryBaseUrl, grants, categories)), grants, spec.links(), displayBinary);
+        return displayBinary ? displayBinaries.add(projected, widening) : projected;
     }
 
     // Exactly one of itemTypeName/traitName must be set; resolves to the set of concrete item-type

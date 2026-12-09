@@ -3,6 +3,7 @@ package org.ntrloc.graph.db.partition.schema;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.RestoreDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore;
+import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore.Orphan;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaRestoreStore.Removed;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
@@ -28,10 +29,20 @@ class RestoreMutationApplier {
 
     private final SchemaRestoreStore restores;
     private final SchemaStore store;
+    private final PeeringOrigins peeringOrigins;
 
-    RestoreMutationApplier(SchemaRestoreStore restores, SchemaStore store) {
+    RestoreMutationApplier(SchemaRestoreStore restores, SchemaStore store, PeeringOrigins peeringOrigins) {
         this.restores = restores;
         this.store = store;
+        this.peeringOrigins = peeringOrigins;
+    }
+
+    /**
+     * Whether a removed element can be restored on its own. A lent item type can't: it was another domain's definition,
+     * removed when the relationship it came over ended, and comes back only by being lent again (org.ntrloc.graph.peering).
+     */
+    boolean restorable(String kind, UUID id) {
+        return RESTORABLE.contains(kind) && !("item-type".equals(kind) && peeringOrigins.isForeignType(id));
     }
 
     boolean apply(DefinitionMutation mutation) {
@@ -41,6 +52,9 @@ class RestoreMutationApplier {
                 .orElseThrow(() -> new IllegalArgumentException("Nothing removed has the id " + m.id()));
         if (!RESTORABLE.contains(element.kind())) {
             throw new IllegalArgumentException("A " + element.kind().replace('-', ' ') + " comes back only with what it was removed with");
+        }
+        if (!restorable(element.kind(), element.id())) {
+            throw new IllegalArgumentException("The item type '" + element.name() + "' was lent by another domain; it comes back only by being lent again");
         }
         Map<UUID, Removed> coming = removed.stream().filter(r -> r.removalId().equals(element.removalId()))
                 .collect(Collectors.toMap(Removed::id, Function.identity()));

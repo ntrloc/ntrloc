@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { displayImageUrl } from '../../global/model/DisplayImage'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import {
@@ -14,8 +15,8 @@ import { fetchItemProjection, sendMutation, validateMutation } from '../search/s
 // What's on the Inventory canvas, and the changes waiting to be saved there, all together in one
 // mutation request (save).
 //
-// A node is { itemId, itemType, displayLabel, x, y }: an item appears once, so dropping it again moves
-// it. A node for an item not created yet has `isNew`, a made-up id (also its refId in the request)
+// A node is { itemId, itemType, displayLabel, image, x, y }: an item appears once, so dropping it again moves
+// it. `image` is the url of its display binary, when that's an image a browser can show (displayImageUrl), else null. A node for an item not created yet has `isNew`, a made-up id (also its refId in the request)
 // and `draft`, its properties as filled in so far.
 //
 // A link is { id, from, to, fromType, fromName, toName, draft, saved, properties, edit, conformance, target }: from
@@ -62,7 +63,9 @@ export function useInventoryViewModel() {
 
   // Leaves the selection alone: only a click changes what's inspected.
   function dropItem(item, x, y) {
-    setNodes((current) => [...current.filter((n) => n.itemId !== item.itemId), { ...item, x, y }])
+    const { itemId, itemType, displayLabel, displayBinary } = item
+    const node = { itemId, itemType, displayLabel, image: displayImageUrl(displayBinary), x, y }
+    setNodes((current) => [...current.filter((n) => n.itemId !== item.itemId), node])
   }
 
   // A node for a new item of this type, below the New item button, each a step down and right of
@@ -114,19 +117,29 @@ export function useInventoryViewModel() {
       itemId: node.itemId,
       links: { [perspective.name]: { links: null } },
       properties: [],
+      // Each node found shows its display binary's thumbnail, when it has one.
+      includeDisplayBinary: true,
     })
     const found = (item?.links?.[perspective.name] ?? []).filter((l) => l.item)
     setNodes((current) => {
       const onCanvas = new Set(current.map((n) => n.itemId))
+      // Stacked down a column to its right, below whatever is in that column already (an earlier expand's), a node
+      // with an image taking the room its thumbnail needs.
+      const x = node.x + 340
+      const placed = current.filter((n) => Math.abs(n.x - x) < 200)
+      let y = node.y
       const added = found
         .filter((l) => !onCanvas.has(l.item.itemId) && onCanvas.add(l.item.itemId))
-        .map((l, i) => ({
-          itemId: l.item.itemId,
-          itemType: l.item.itemType,
-          displayLabel: l.item.displayLabel,
-          x: node.x + 340,
-          y: node.y + i * 72,
-        }))
+        .map((l) => {
+          const image = displayImageUrl(l.item.displayBinary)
+          for (let clash = placed.find((n) => overlaps(n, y, image)); clash; clash = placed.find((n) => overlaps(n, y, image))) {
+            y = clash.y + nodeHeight(clash)
+          }
+          const added = { itemId: l.item.itemId, itemType: l.item.itemType, displayLabel: l.item.displayLabel, image, x, y }
+          placed.push(added)
+          y += nodeHeight(added)
+          return added
+        })
       return [...current, ...added]
     })
     setLinks((current) => {
@@ -175,10 +188,25 @@ export function useInventoryViewModel() {
     setNodes((current) => current.map((n) => (n.itemId === itemId ? { ...n, x, y } : n)))
   }, [])
 
-  const relabelNode = useCallback((itemId, displayLabel) => {
+  // Room a node takes up when placed, its gap below included: taller with a thumbnail (InventoryView.css).
+  const nodeHeight = (n) => (n.image ? 213 : 72)
+  const overlaps = (n, y, image) => y < n.y + nodeHeight(n) && n.y < y + nodeHeight({ image })
+
+  // Display binaries that couldn't be loaded (the source is down, the file is gone): their nodes show none, rather
+  // than a broken image, and a later read of the item doesn't bring them back.
+  const failedImages = useRef(new Set())
+  const dropImage = useCallback((itemId, url) => {
+    failedImages.current.add(url)
+    setNodes((current) => current.map((n) => (n.itemId === itemId && n.image === url ? { ...n, image: null } : n)))
+  }, [])
+
+  // An item read again (the inspector's load, or after a save): its label and display binary as they are now.
+  const relabelNode = useCallback((itemId, displayLabel, displayBinary) => {
+    const url = displayImageUrl(displayBinary)
+    const image = failedImages.current.has(url) ? null : url
     setNodes((current) =>
-      current.some((n) => n.itemId === itemId && n.displayLabel !== displayLabel)
-        ? current.map((n) => (n.itemId === itemId ? { ...n, displayLabel } : n))
+      current.some((n) => n.itemId === itemId && (n.displayLabel !== displayLabel || n.image !== image))
+        ? current.map((n) => (n.itemId === itemId ? { ...n, displayLabel, image } : n))
         : current,
     )
   }, [])
@@ -300,8 +328,8 @@ export function useInventoryViewModel() {
       setNodes((current) =>
         current.map((n) => {
           if (!n.isNew) return n
-          const { itemId, itemType, displayLabel, x, y } = n
-          return { itemId: real(itemId), itemType, displayLabel, x, y }
+          const { itemId, itemType, displayLabel, image, x, y } = n
+          return { itemId: real(itemId), itemType, displayLabel, image, x, y }
         }),
       )
       setLinks((current) =>
@@ -372,6 +400,7 @@ export function useInventoryViewModel() {
     setLinkTarget,
     moveNode,
     relabelNode,
+    dropImage,
     removeNode,
     removeLink,
     isChanged,

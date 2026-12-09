@@ -21,6 +21,12 @@ dialog-view {
   box-shadow: var(--shadow);
 }
 
+/* For a form with more across than a few fields, such as a row of choices per item. */
+dialog-view[data-size='medium'] {
+  width: min(800px, calc(100vw - 40px));
+  box-sizing: border-box;
+}
+
 dialog-view[data-size='large'] {
   width: min(1400px, calc(100vw - 80px));
   height: calc(100vh - 80px);

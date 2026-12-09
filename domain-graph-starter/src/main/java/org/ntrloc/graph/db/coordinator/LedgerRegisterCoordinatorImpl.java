@@ -21,6 +21,7 @@ import org.ntrloc.graph.db.partition.register.RegisterStoreWriter;
 import org.ntrloc.graph.db.partition.register.StagingContext;
 import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.peering.PeeringCommitObserver;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -58,6 +59,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final InUse inUse;
     private final ItemCardinality itemCardinality;
     private final TransactionTemplate preview;
+    private final List<PeeringCommitObserver> peeringObservers;
 
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
@@ -69,7 +71,8 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions,
                                           ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
                                           LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
-                                          ItemCardinality itemCardinality, InUse inUse, PlatformTransactionManager transactions) {
+                                          ItemCardinality itemCardinality, InUse inUse, PlatformTransactionManager transactions,
+                                          List<PeeringCommitObserver> peeringObservers) {
         this.ledgerReader = ledgerReader;
         this.ledgerWriter = ledgerWriter;
         this.registerReader = registerReader;
@@ -88,6 +91,8 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.inUse = inUse;
         this.preview = new TransactionTemplate(transactions);
         this.preview.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+        // Empty unless a peering implementation is installed (org.ntrloc.graph.peering).
+        this.peeringObservers = List.copyOf(peeringObservers);
     }
 
     // Each create and property write carries its conclusion about the item's or link's revision
@@ -249,6 +254,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         applyCategories(entries);
 
         ledgerWriter.commit(transactionId, commitId);
+
+        // Peering, last: observers see the change as committed, and whatever they write (an outbox row) is in this
+        // same transaction, so it commits or rolls back with the change. Proxies never pass through here (they're
+        // the journal's, JournalRegisterCoordinator), so observers only ever hear of this domain's own changes.
+        peeringObservers.forEach(observer -> observer.committed(transactionId, commitId, entries));
     }
 
     // Binary attachments are reconciled here and in deleteItems, at commit -- never at prepare, so an

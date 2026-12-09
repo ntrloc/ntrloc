@@ -12,9 +12,10 @@ function InventoryInspector({ node, onRelabel, onDeleted }) {
   )
 
   const label = item?.displayLabel
+  const displayBinary = item?.displayBinary
   useEffect(() => {
-    if (label !== undefined) onRelabel(node.itemId, label)
-  }, [label, node.itemId, onRelabel])
+    if (label !== undefined) onRelabel(node.itemId, label, displayBinary)
+  }, [label, displayBinary, node.itemId, onRelabel])
 
   if (status === 'loading' && !item) return <p className="inventory-inspector-message">Loading…</p>
   if (status === 'notFound') return <p className="inventory-inspector-message">Item not found.</p>

@@ -21,6 +21,10 @@ function toItemTypeDetail(adminSchema, itemTypeId) {
     description: item.description,
     abstractType: item.abstractType,
     displayLabelPattern: item.displayLabelPattern,
+    // Which binary property shows an item of this type (a canvas node's thumbnail): one of its own or inherited
+    // top-level binary properties, or null for none.
+    displayBinaryPropertyId: item.displayBinaryPropertyId ?? null,
+    binaryProperties: item.properties.filter((p) => p.type === 'BINARY').map((p) => ({ id: p.id, name: p.name })),
     supertype: supertype ? { id: supertype.id, name: supertype.name } : null,
     traits: item.traits.map((trait) => ({ id: trait.id, name: trait.name })),
   }

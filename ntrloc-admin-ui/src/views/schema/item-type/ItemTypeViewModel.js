@@ -10,6 +10,7 @@ const OVERVIEW_LABELS = {
   name: 'Item type name',
   description: 'Description',
   displayLabelPattern: 'Display label',
+  displayBinaryPropertyId: 'Display binary',
   abstractType: 'Abstract type',
   supertypeId: 'Parent type',
 }
@@ -38,7 +39,8 @@ function createMutations(draftId, fields, state) {
 
 
 // The item type's own fields and traits as mutations, to follow its structure's (see
-// contentMutations). Trait removals go before and additions after, so a name freed up by one can be
+// contentMutations). The display binary has its own SET_DISPLAY_BINARY, after the structure's mutations, so it can
+// name a binary property whose rename or move is in the same save. Trait removals go before and additions after, so a name freed up by one can be
 // taken by another in the same save. UPDATE_ITEM replaces every Overview field at once, so it's sent
 // whole, after EXPECT_ITEM: the server rejects the batch if those fields no longer hold what this
 // editor last saw, rather than overwriting someone else's change made since.
@@ -57,7 +59,8 @@ function overviewMutations(itemTypeId, saved, fields, state) {
     abstractType: saved.abstractType,
     displayLabelPattern: saved.displayLabelPattern || null,
   }
-  const overviewChanged = Object.keys(state.fieldChanges).length > 0
+  const overviewChanged = Object.keys(state.fieldChanges).some((key) => key !== 'displayBinaryPropertyId')
+  const displayBinaryChanged = (fields.displayBinaryPropertyId || null) !== (saved.displayBinaryPropertyId || null)
   return [
     ...[...state.removedTraitIds]
       .filter((traitId) => saved.traitIds.includes(traitId))
@@ -71,6 +74,9 @@ function overviewMutations(itemTypeId, saved, fields, state) {
     ...[...state.addedTraitIds]
       .filter((traitId) => !saved.traitIds.includes(traitId))
       .map((traitId) => ({ type: 'IMPLEMENT_TRAIT', itemId: itemTypeId, traitId })),
+    ...(displayBinaryChanged
+      ? [{ type: 'SET_DISPLAY_BINARY', itemTypeId, propertyId: fields.displayBinaryPropertyId || null }]
+      : []),
   ]
 }
 
@@ -83,6 +89,8 @@ const draftItemType = (draft) => ({
   supertype: null,
   traits: [],
   displayLabelPattern: '',
+  displayBinaryPropertyId: null,
+  binaryProperties: [],
 })
 
 // `navigation` ({ selectItemType, closeItemType }) moves on once a draft is saved (to the item type
@@ -106,6 +114,7 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
     supertypeId: itemType.supertype?.id ?? null,
     traitIds: itemType.traits.map((trait) => trait.id),
     displayLabelPattern: itemType.displayLabelPattern ?? '',
+    displayBinaryPropertyId: itemType.displayBinaryPropertyId ?? '',
   }
   const fields = { ...saved }
   for (const [key, change] of Object.entries(state.fieldChanges)) fields[key] = change.value
@@ -118,8 +127,15 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
   const supertypeOptions = getSupertypeCandidates(itemType.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))
   const supertypeName = (id) => supertypeOptions.find((opt) => opt.value === id)?.label ?? 'None'
   // How a saved Overview value reads in a conflict message.
+  // A draft's binary properties aren't saved yet, so it can't name one: its display binary is chosen once it's saved.
+  const displayBinaryOptions = [
+    { value: '', label: 'None' },
+    ...sortByName(itemType.binaryProperties).map((property) => ({ value: property.id, label: property.name })),
+  ]
+  const displayBinaryName = (id) => displayBinaryOptions.find((opt) => opt.value === (id || ''))?.label ?? 'None'
   const shownValue = (key, value) => {
     if (key === 'supertypeId') return supertypeName(value)
+    if (key === 'displayBinaryPropertyId') return displayBinaryName(value)
     if (key === 'abstractType') return value ? 'Yes' : 'No'
     return value || '(blank)'
   }
@@ -190,6 +206,10 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
       setAbstractType: setField('abstractType'),
       setTraitIds: (traitIds) => vm.setTraitIds(traitIds, saved.traitIds),
       setDisplayLabelPattern: setField('displayLabelPattern'),
+      displayBinaryOptions,
+      displayBinarySummary: displayBinaryName(fields.displayBinaryPropertyId),
+      canSetDisplayBinary: !draft && itemType.binaryProperties.length > 0,
+      setDisplayBinaryPropertyId: setField('displayBinaryPropertyId'),
       // OptionList keys its rows by value, so "None" is '' there rather than null.
       supertypeValue: fields.supertypeId ?? '',
       setSupertypeValue: (value) => setField('supertypeId')(value || null),

@@ -38,4 +38,19 @@ class BinaryMetadataExtractionTriggerTest {
                 BinaryMetadataExtractionTrigger.PROCESS_KEY,
                 Map.of(BinaryMetadataExtractionTrigger.BINARY_CONTENT_ID_VARIABLE, binaryContentId.toString()));
     }
+
+    @Test
+    void binaryContentReusedEvent_startsTheExtractionProcessToo() {
+        RuntimeService runtimeService = mock(RuntimeService.class);
+        when(runtimeService.startProcessInstanceByKey(eq(BinaryMetadataExtractionTrigger.PROCESS_KEY), anyMap()))
+                .thenReturn(mock(ProcessInstance.class));
+        BinaryMetadataExtractionTrigger trigger = new BinaryMetadataExtractionTrigger(runtimeService);
+        UUID binaryContentId = UUID.randomUUID();
+
+        trigger.onBinaryContentEvent(new BinaryContentEvent.Reused(binaryContentId));
+
+        verify(runtimeService).startProcessInstanceByKey(
+                BinaryMetadataExtractionTrigger.PROCESS_KEY,
+                Map.of(BinaryMetadataExtractionTrigger.BINARY_CONTENT_ID_VARIABLE, binaryContentId.toString()));
+    }
 }

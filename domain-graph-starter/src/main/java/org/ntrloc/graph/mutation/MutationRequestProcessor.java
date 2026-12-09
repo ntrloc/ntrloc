@@ -1,5 +1,7 @@
 package org.ntrloc.graph.mutation;
 
+import org.ntrloc.graph.peering.ForeignOrigin;
+import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.db.coordinator.ItemCardinality;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.coordinator.PipelineCategoryDecisionService;
@@ -75,6 +77,7 @@ public class MutationRequestProcessor {
     private final PipelineCategoryDecisionService pipelineDecisions;
     private final MutationGuide guide;
     private final ItemCardinality itemCardinality;
+    private final PeeringOrigins peeringOrigins;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -86,7 +89,8 @@ public class MutationRequestProcessor {
                                      RoleChecks roleChecks,
                                      PipelineCategoryDecisionService pipelineDecisions,
                                      MutationGuide guide,
-                                     ItemCardinality itemCardinality) {
+                                     ItemCardinality itemCardinality,
+                                     PeeringOrigins peeringOrigins) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -98,6 +102,7 @@ public class MutationRequestProcessor {
         this.pipelineDecisions = pipelineDecisions;
         this.guide = guide;
         this.itemCardinality = itemCardinality;
+        this.peeringOrigins = peeringOrigins;
     }
 
     /**
@@ -259,6 +264,10 @@ public class MutationRequestProcessor {
         UUID itemId = request.itemId();
         UUID itemTypeId = registerStore.findItemTypeId(itemId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item: " + itemId));
+        Optional<ForeignOrigin> proxyOf = readOnlyItemOrigin(itemId);
+        if (proxyOf.isPresent()) {
+            throw new MutationValidationException(List.of(new ValidationError("itemId", proxyIsReadOnly(proxyOf.get()))));
+        }
         AdminStateMachineView machine = findStateMachine(itemTypeId, request.stateMachineName())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown state machine"));
         AdminTransitionView transition = request.isStart()
@@ -322,6 +331,22 @@ public class MutationRequestProcessor {
         return new AbortResponse(transactionId);
     }
 
+    // Peering (org.ntrloc.graph.peering): a proxy and a lent item type are another domain's. No one writes them through
+    // here, ever: proxies come and go only through the journal (ProxyReceiver -> JournalRegisterCoordinator), never the
+    // ledger. Links to proxies are this domain's own facts and aren't touched by this. With no peering implementation
+    // installed nothing is foreign, so these are always empty.
+    private Optional<ForeignOrigin> readOnlyTypeOrigin(UUID itemTypeId) {
+        return peeringOrigins.typeOrigin(itemTypeId);
+    }
+
+    private Optional<ForeignOrigin> readOnlyItemOrigin(UUID itemId) {
+        return peeringOrigins.itemOrigin(itemId);
+    }
+
+    private static String proxyIsReadOnly(ForeignOrigin origin) {
+        return "This item is a proxy for an item from source '" + origin.source() + "' and can't be changed here";
+    }
+
     private void processItemCreate(ItemCreateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<ValidationError> errors = state.errors;
         Optional<UUID> itemTypeId = findItemTypeIdByName(m.itemTypeName());
@@ -332,6 +357,12 @@ public class MutationRequestProcessor {
         // Permission before anything else about the request (§5.3): without it nothing else is relevant.
         if (!accessService.getUserGrants(principal).mayCreateItemType(itemTypeId.get())) {
             errors.add(new ValidationError(path + ITEM_TYPE_NAME_PATH_SUFFIX, "Not permitted to create items of type: " + m.itemTypeName()));
+            return;
+        }
+        Optional<ForeignOrigin> lentFrom = readOnlyTypeOrigin(itemTypeId.get());
+        if (lentFrom.isPresent()) {
+            errors.add(new ValidationError(path + ITEM_TYPE_NAME_PATH_SUFFIX, "Items of type " + m.itemTypeName()
+                    + " are lent by another domain (source '" + lentFrom.get().source() + "') and can't be created here"));
             return;
         }
         if (isAbstractItemType(itemTypeId.get())) {
@@ -363,6 +394,11 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ".itemId", "Unknown item: " + m.itemId()));
             return;
         }
+        Optional<ForeignOrigin> proxyOf = readOnlyItemOrigin(m.itemId());
+        if (proxyOf.isPresent()) {
+            errors.add(new ValidationError(path + ".itemId", proxyIsReadOnly(proxyOf.get())));
+            return;
+        }
         Map<UUID, String> paths = new HashMap<>();
         Map<UUID, Object> properties = propertyValidator.resolveItemUpdatePropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
                 errors, paths);
@@ -382,6 +418,11 @@ public class MutationRequestProcessor {
     }
 
     private void processItemDelete(ItemDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
+        Optional<ForeignOrigin> proxyOf = readOnlyItemOrigin(m.itemId());
+        if (proxyOf.isPresent()) {
+            state.errors.add(new ValidationError(path, proxyIsReadOnly(proxyOf.get())));
+            return;
+        }
         if (!canDeleteItem(principal, m.itemId())) {
             state.errors.add(new ValidationError(path, "Not permitted to delete this item"));
             return;

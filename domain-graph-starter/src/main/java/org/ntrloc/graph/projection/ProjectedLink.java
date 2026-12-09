@@ -50,6 +50,11 @@ public record ProjectedLink(UUID linkId, Map<String, Object> properties, Project
                 updatedByUserId, updatedBy, newConformance, behind, newEdit);
     }
 
+    public ProjectedLink withItem(ProjectedItem newItem) {
+        return new ProjectedLink(linkId, properties, newItem, permissions, createdDate, createdByUserId, createdBy, updatedDate,
+                updatedByUserId, updatedBy, conformance, behind, edit);
+    }
+
     ProjectedLink withoutPermissions() {
         return new ProjectedLink(linkId, properties, item.withoutPermissions(), null, createdDate, createdByUserId, createdBy, updatedDate,
                 updatedByUserId, updatedBy, conformance, behind, edit);

@@ -98,13 +98,15 @@ public class BinaryStore {
     // check would otherwise need to provide. No @Transactional wraps this method (or anything that
     // calls it), so this single INSERT is already its own committed statement by the time the
     // publishEvent below runs -- "after the creating transaction has committed" needs nothing extra.
-    private record InsertResult(UUID id, boolean inserted) {}
+    // A dedup hit on content with no extracted metadata yet publishes BinaryContentEvent.Reused instead, so uploading the
+    // same file again gives it another chance at extraction.
+    private record InsertResult(UUID id, boolean inserted, boolean extracted) {}
 
     private static final String INSERT_BINARY_CONTENT_SQL = """
             INSERT INTO binary_content (sha256, md5, mime_type, length, metadata)
             VALUES (:sha256, :md5, :mimeType, :length, :metadata::jsonb)
             ON CONFLICT (sha256, md5, length) DO UPDATE SET sha256 = EXCLUDED.sha256
-            RETURNING id, (xmax = 0) AS inserted
+            RETURNING id, (xmax = 0) AS inserted, (metadata -> 'metadata' IS NOT NULL) AS extracted
             """;
 
     private UUID insert(BinaryContentInfo info) {
@@ -114,10 +116,13 @@ public class BinaryStore {
                 .param("mimeType", info.getMimeType())
                 .param(COL_LENGTH, info.getLength())
                 .param(COL_METADATA, metadataJson(info))
-                .query((rs, _) -> new InsertResult(rs.getObject("id", UUID.class), rs.getBoolean("inserted")))
+                .query((rs, _) -> new InsertResult(rs.getObject("id", UUID.class), rs.getBoolean("inserted"),
+                        rs.getBoolean("extracted")))
                 .single();
         if (result.inserted()) {
             eventPublisher.publishEvent(new BinaryContentEvent.Created(result.id()));
+        } else if (!result.extracted()) {
+            eventPublisher.publishEvent(new BinaryContentEvent.Reused(result.id()));
         }
         return result.id();
     }

@@ -148,6 +148,14 @@
             <artifactId>httpcore5-h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Same reasoning as the HttpClient declarations above: httpclient5 5.6.x declares
+             slf4j-api 1.7.36, which (being nearest) otherwise wins in projects outside this build
+             over the 2.x Logback needs, failing startup with "LoggerFactory is not a Logback
+             LoggerContext". Declared here, at the root pom's managed version, so it's nearer still. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
 
         <!-- SpEL evaluation of item-type display-label patterns (RegisterPartitionManager). Both
              were already transitively resolved at this exact version via

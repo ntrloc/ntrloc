@@ -27,7 +27,12 @@ import java.util.stream.Collectors;
 @Component
 public class SchemaStore {
 
-    public record ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {}
+    public record ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern,
+                             @org.springframework.lang.Nullable UUID displayBinaryPropertyId) {
+        public ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {
+            this(id, name, description, supertypeId, abstractType, displayLabelPattern, null);
+        }
+    }
 
     public record TraitRecord(UUID id, String name, String description) {}
 
@@ -75,21 +80,22 @@ public class SchemaStore {
     // --- Items ---
 
     public Set<ItemRecord> getAllItems() {
-        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE removal_id IS NULL")
+        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_property_id FROM schema_item WHERE removal_id IS NULL")
                 .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
                         rs.getString(PARAM_DESCRIPTION),
                         rs.getObject("supertype_id", UUID.class),
                         rs.getBoolean("abstract"),
-                        rs.getString("display_label_pattern")))
+                        rs.getString("display_label_pattern"),
+                        rs.getObject("display_binary_property_id", UUID.class)))
                 .list());
     }
 
     // Locks the row until the transaction ends, so nothing else can change it between a caller's
     // check and its own writes.
     public Optional<ItemRecord> lockItem(UUID id) {
-        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
+        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_property_id FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
                 .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
@@ -97,7 +103,8 @@ public class SchemaStore {
                         rs.getString(PARAM_DESCRIPTION),
                         rs.getObject("supertype_id", UUID.class),
                         rs.getBoolean("abstract"),
-                        rs.getString("display_label_pattern")))
+                        rs.getString("display_label_pattern"),
+                        rs.getObject("display_binary_property_id", UUID.class)))
                 .optional();
     }
 
@@ -121,6 +128,11 @@ public class SchemaStore {
 
     // Convenience overload for the common case (no supertype, not abstract) -- keeps every
     // existing caller that predates inheritance compiling unchanged.
+    public void setDisplayBinary(UUID itemTypeId, @org.springframework.lang.Nullable UUID propertyId) {
+        jdbcClient.sql("UPDATE schema_item SET display_binary_property_id = :propertyId WHERE id = :id")
+                .param("id", itemTypeId).param("propertyId", propertyId).update();
+    }
+
     public void updateItem(UUID id, String name, String description) {
         updateItem(id, name, description, null, false, null);
     }

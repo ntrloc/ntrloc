@@ -89,6 +89,8 @@ export class SearchModel {
         sortDirection: this.#sortDirection,
         filter: this.#filter,
         includePermissions: true,
+        // A result dragged onto the inventory canvas brings its display binary with it, for the node's thumbnail.
+        includeDisplayBinary: true,
       })
       this.#items = raw.items.map(toSearchResultItemModel)
       this.#totalCount = raw.totalCount

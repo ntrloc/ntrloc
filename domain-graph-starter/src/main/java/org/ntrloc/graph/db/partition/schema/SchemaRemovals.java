@@ -32,10 +32,12 @@ public class SchemaRemovals {
 
     private final SchemaRestoreStore restores;
     private final SchemaElementStatusStore statuses;
+    private final RestoreMutationApplier restoreApplier;
 
-    public SchemaRemovals(SchemaRestoreStore restores, SchemaElementStatusStore statuses) {
+    public SchemaRemovals(SchemaRestoreStore restores, SchemaElementStatusStore statuses, RestoreMutationApplier restoreApplier) {
         this.restores = restores;
         this.statuses = statuses;
+        this.restoreApplier = restoreApplier;
     }
 
     /** Every removal not restored since, newest first. */
@@ -48,7 +50,7 @@ public class SchemaRemovals {
                     List<Removed> taken = e.getValue().stream().sorted(byKind).toList();
                     Removed root = taken.getFirst();
                     Entry entry = entries.get(e.getKey());
-                    return new Removal(e.getKey(), element(root), RestoreMutationApplier.RESTORABLE.contains(root.kind()), entry.at(),
+                    return new Removal(e.getKey(), element(root), restoreApplier.restorable(root.kind(), root.id()), entry.at(),
                             entry.actorName(), entry.schemaRevision(), taken.subList(1, taken.size()).stream().map(SchemaRemovals::element).toList(),
                             statuses.history(root.id()));
                 })

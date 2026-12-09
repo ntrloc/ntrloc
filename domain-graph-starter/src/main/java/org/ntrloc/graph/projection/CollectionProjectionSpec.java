@@ -45,8 +45,26 @@ public record CollectionProjectionSpec(
         @Nullable Boolean includeStates,
         // Only items in at least one of these categories (by name), of those the caller can read. A name no
         // category has matches nothing. Null: no such restriction.
-        @Nullable List<String> categories
+        @Nullable List<String> categories,
+        // See ProjectionSpec's own comment.
+        @Nullable Boolean includeDisplayBinary
 ) implements ProjectionSpec {
+    // The canonical shape before includeDisplayBinary was added: none is returned.
+    public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
+            @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
+            @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
+            @Nullable Integer offset, @Nullable Integer limit, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates,
+            @Nullable List<String> categories) {
+        this(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters, stateMachineFacets, offset, limit, links,
+                properties, includePermissions, includeStates, categories, null);
+    }
+
+    /** This spec, asking for these properties instead. */
+    public CollectionProjectionSpec withProperties(@Nullable List<String> properties) {
+        return new CollectionProjectionSpec(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters,
+                stateMachineFacets, offset, limit, links, properties, includePermissions, includeStates, categories, includeDisplayBinary);
+    }
 
     public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
             @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,

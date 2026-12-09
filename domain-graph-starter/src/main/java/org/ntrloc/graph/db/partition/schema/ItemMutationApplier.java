@@ -5,6 +5,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefini
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ExpectItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.SetDisplayBinaryMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.event.SchemaChangeEvent;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
@@ -48,6 +49,10 @@ class ItemMutationApplier {
             case UpdateItemDefinitionMutation m -> applyUpdate(m);
             case DeleteItemDefinitionMutation m -> applyDelete(m);
             case ExpectItemDefinitionMutation m -> applyExpect(m);
+            case SetDisplayBinaryMutation m -> {
+                SchemaMutationValidation.requireKnownItem(store, m.itemTypeId());
+                store.setDisplayBinary(m.itemTypeId(), m.propertyId()); // checked against the result: DisplayBinaryCheck
+            }
             default -> {
                 return false;
             }

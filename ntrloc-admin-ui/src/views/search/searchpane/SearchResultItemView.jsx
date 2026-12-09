@@ -21,8 +21,8 @@ function SearchResultItemView({ item, onOpen, onDelete, draggable = false }) {
       onDragStart={
         draggable
           ? (event) => {
-              const { itemId, itemType, displayLabel } = item
-              event.dataTransfer.setData(ITEM_DRAG_TYPE, JSON.stringify({ itemId, itemType, displayLabel }))
+              const { itemId, itemType, displayLabel, displayBinary } = item
+              event.dataTransfer.setData(ITEM_DRAG_TYPE, JSON.stringify({ itemId, itemType, displayLabel, displayBinary }))
               event.dataTransfer.effectAllowed = 'copy'
             }
           : undefined

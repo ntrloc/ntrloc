@@ -12,6 +12,7 @@ import org.springframework.context.PayloadApplicationEvent;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -54,27 +55,53 @@ class BinaryContentEventPublishingIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void store_forIdenticalContentTwice_publishesTheEventOnlyOnce() throws Exception {
-        List<BinaryContentEvent.Created> events = recordCreatedEvents();
+    void store_forIdenticalContentTwice_publishesCreatedOnce_thenReusedWhileItHasNoExtractedMetadata() throws Exception {
+        List<BinaryContentEvent> events = recordEvents();
         byte[] content = ("dedup event publish test " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-        binaryStore.store(new ByteArrayInputStream(content));
+        UUID id = binaryStore.store(new ByteArrayInputStream(content));
         binaryStore.store(new ByteArrayInputStream(content));
 
-        assertThat(events).hasSize(1);
+        assertThat(events).containsExactly(new BinaryContentEvent.Created(id), new BinaryContentEvent.Reused(id));
+    }
+
+    @Test
+    void store_forIdenticalContent_publishesNothingOnceItsMetadataIsExtracted() throws Exception {
+        byte[] content = ("extracted dedup test " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
+        UUID id = binaryStore.store(new ByteArrayInputStream(content));
+        binaryStore.updateMetadata(id, Map.of("format", "TEST"), Map.of());
+        List<BinaryContentEvent> events = recordEvents();
+
+        assertThat(binaryStore.store(new ByteArrayInputStream(content))).isEqualTo(id);
+
+        assertThat(events).isEmpty();
     }
 
     // A fresh listener/list per test, scoped to only that test's own store() calls -- not a shared
     // field -- so there's no baseline to subtract and no risk of one test's events leaking into
     // another's count.
     private List<BinaryContentEvent.Created> recordCreatedEvents() {
-        List<BinaryContentEvent.Created> events = new CopyOnWriteArrayList<>();
+        List<BinaryContentEvent.Created> created = new CopyOnWriteArrayList<>();
         applicationContext.addApplicationListener(new ApplicationListener<ApplicationEvent>() {
             @Override
             public void onApplicationEvent(ApplicationEvent event) {
                 if (event instanceof PayloadApplicationEvent<?> payloadEvent
-                        && payloadEvent.getPayload() instanceof BinaryContentEvent.Created created) {
-                    events.add(created);
+                        && payloadEvent.getPayload() instanceof BinaryContentEvent.Created c) {
+                    created.add(c);
+                }
+            }
+        });
+        return created;
+    }
+
+    private List<BinaryContentEvent> recordEvents() {
+        List<BinaryContentEvent> events = new CopyOnWriteArrayList<>();
+        applicationContext.addApplicationListener(new ApplicationListener<ApplicationEvent>() {
+            @Override
+            public void onApplicationEvent(ApplicationEvent event) {
+                if (event instanceof PayloadApplicationEvent<?> payloadEvent
+                        && payloadEvent.getPayload() instanceof BinaryContentEvent e) {
+                    events.add(e);
                 }
             }
         });

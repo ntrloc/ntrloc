@@ -31,4 +31,8 @@ public sealed interface ProjectionSpec permits ItemProjectionSpec, CollectionPro
     @Nullable Boolean includePermissions();
 
     @Nullable Boolean includeStates();
+    // True: every projected item, at the top or reached through links, carries its displayBinary (SetDisplayBinaryMutation),
+    // even when properties() leaves its property out. Anything else (null included): none is worked out at all, so a
+    // projection that doesn't show images doesn't pay for them.
+    @Nullable Boolean includeDisplayBinary();
 }

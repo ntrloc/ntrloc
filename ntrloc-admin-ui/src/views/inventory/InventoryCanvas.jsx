@@ -25,6 +25,7 @@ function InventoryCanvas({
   selection,
   onDropItem,
   onMoveNode,
+  onImageError,
   onSelect,
   onLinkNodes,
   perspectivesOf,
@@ -209,6 +210,16 @@ function InventoryCanvas({
               style={{ left: node.x, top: node.y }}
               onPointerDown={(event) => handleNodePointerDown(event, node)}
             >
+              {node.image && (
+                <img
+                  className="inventory-node-image"
+                  src={node.image}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  onError={() => onImageError(node.itemId, node.image)}
+                />
+              )}
               <span className="inventory-node-label">{node.displayLabel}</span>
               <span className="inventory-node-type">{node.itemType}</span>
               <div className="inventory-node-menu">

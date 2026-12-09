@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = UpdateItemDefinitionMutation.class,           name = "UPDATE_ITEM"),
         @JsonSubTypes.Type(value = DeleteItemDefinitionMutation.class,           name = "DELETE_ITEM"),
         @JsonSubTypes.Type(value = ExpectItemDefinitionMutation.class,           name = "EXPECT_ITEM"),
+        @JsonSubTypes.Type(value = SetDisplayBinaryMutation.class,               name = "SET_DISPLAY_BINARY"),
         @JsonSubTypes.Type(value = CreateTraitDefinitionMutation.class,          name = "CREATE_TRAIT"),
         @JsonSubTypes.Type(value = DeleteTraitDefinitionMutation.class,          name = "DELETE_TRAIT"),
         @JsonSubTypes.Type(value = UpdateTraitDefinitionMutation.class,          name = "UPDATE_TRAIT"),
@@ -46,6 +47,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 })
 public sealed interface DefinitionMutation
         permits CreateItemDefinitionMutation, UpdateItemDefinitionMutation, DeleteItemDefinitionMutation, ExpectItemDefinitionMutation,
+                SetDisplayBinaryMutation,
                 CreateTraitDefinitionMutation, UpdateTraitDefinitionMutation, ExpectTraitDefinitionMutation, DeleteTraitDefinitionMutation,
                 ImplementTraitMutation, RemoveTraitMutation,
                 AddPropertyDefinitionMutation, AddPropertyGroupDefinitionMutation, UpdatePropertyGroupDefinitionMutation, DeletePropertyGroupDefinitionMutation, MovePropertyGroupDefinitionMutation,

@@ -1,5 +1,11 @@
 package org.ntrloc.graph;
 
+import org.ntrloc.graph.db.coordinator.JournalRegisterCoordinator;
+import org.ntrloc.graph.db.coordinator.JournalRegisterCoordinatorImpl;
+import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
+import org.ntrloc.graph.peering.NoPeeringAutoConfiguration;
+import org.ntrloc.graph.peering.PeeringOriginWriter;
+import org.ntrloc.graph.peering.ProxyReceiver;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -71,13 +77,24 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 @AnalyzeClasses(packages = "org.ntrloc.graph", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureRulesTest {
 
-    // Rule 2/7: the coordinator keeps the ledger and register consistent, so it alone writes them.
+    // Rule 2/7: the coordinators keep the register consistent with what it's materialized from -- the ledger (this
+    // domain's own facts) and the peering journal (proxies, held on loan) -- so they alone write them. The journal's
+    // store is the peering implementation's; the starter's only implementation is the no-peering default, which refuses.
     @ArchTest
-    static final ArchRule onlyTheCoordinatorWritesTheLedgerAndRegister = noClasses()
-            .that().doNotBelongToAnyOf(LedgerRegisterCoordinatorImpl.class, RegisterStore.class, LedgerStore.class,
-                    RegisterStoreWriter.class, LedgerStoreWriter.class)
-            .should().dependOnClassesThat().belongToAnyOf(RegisterStoreWriter.class, LedgerStoreWriter.class)
-            .because("only the ledger/register coordinator may write the ledger or the register");
+    static final ArchRule onlyTheCoordinatorsWriteTheLedgerJournalAndRegister = noClasses()
+            .that().doNotBelongToAnyOf(LedgerRegisterCoordinatorImpl.class, JournalRegisterCoordinatorImpl.class, RegisterStore.class,
+                    LedgerStore.class, RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class,
+                    NoPeeringAutoConfiguration.class, NoPeeringAutoConfiguration.NoJournal.class)
+            .should().dependOnClassesThat().belongToAnyOf(RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class)
+            .because("only the ledger/register and journal/register coordinators may write the ledger, the journal or the register");
+
+    // The ledger side's twin is the journal side's: no proxy write goes anywhere but through ProxyReceiver.
+    @ArchTest
+    static final ArchRule onlyTheProxyReceiverCallsTheJournalCoordinator = noClasses()
+            .that().resideOutsideOfPackage("org.ntrloc.graph.db.coordinator..")
+            .and().doNotBelongToAnyOf(ProxyReceiver.class)
+            .should().dependOnClassesThat().belongToAnyOf(JournalRegisterCoordinator.class)
+            .because("every proxy write goes through ProxyReceiver");
 
     // §5.2: one write path. Item and link changes, transitions included, go through MutationRequestProcessor.
     // ManualCategoryAssignmentService is a known second path (§8), allowed here so the exception stays visible.
@@ -105,15 +122,18 @@ class ArchitectureRulesTest {
     @ArchTest
     static final ArchRule storesAreUsedThroughTheirInterfaces = noClasses()
             .that().resideOutsideOfPackages("org.ntrloc.graph.db.partition.register..", "org.ntrloc.graph.db.partition.ledger..",
+                    "org.ntrloc.graph.db.partition.journal..", "org.ntrloc.graph.peering..",
                     "org.ntrloc.graph.db.partition.authorization.repository..")
-            .should().dependOnClassesThat().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, CategoryStore.class, RoleStore.class)
+            .should().dependOnClassesThat().belongToAnyOf(RegisterStore.class, LedgerStore.class,
+                    GrantStore.class, CategoryStore.class, RoleStore.class)
             .because("stores are used through their <Name>StoreReader / <Name>StoreWriter interfaces");
 
     // Rule 5: the read side can be called by anything, so it never depends on the write side.
     @ArchTest
     static final ArchRule readsNeverDependOnWrites = noClasses()
             .that().belongToAnyOf(EntityReadService.class).or().resideInAPackage("org.ntrloc.graph.projection..")
-            .should().dependOnClassesThat().belongToAnyOf(EntityWriteService.class, RegisterStoreWriter.class, LedgerStoreWriter.class)
+            .should().dependOnClassesThat().belongToAnyOf(EntityWriteService.class, RegisterStoreWriter.class, LedgerStoreWriter.class,
+                    JournalStoreWriter.class, PeeringOriginWriter.class)
             .orShould().dependOnClassesThat().resideInAnyPackage("org.ntrloc.graph.mutation..", "org.ntrloc.graph.db.coordinator..")
             .because("reads never depend on writes");
 
@@ -121,7 +141,8 @@ class ArchitectureRulesTest {
     // the one way in (a store keeps its tables in step with the schema), which is a notification, not a call.
     @ArchTest
     static final ArchRule storesDoNotDependOnServices = noClasses()
-            .that().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class, CategoryStore.class, RoleStore.class)
+            .that().belongToAnyOf(RegisterStore.class, LedgerStore.class, GrantStore.class,
+                    CategoryStore.class, RoleStore.class)
             .should().dependOnClassesThat(serviceLayer())
             .because("stores never depend on services");
 
@@ -199,7 +220,8 @@ class ArchitectureRulesTest {
             new SingleWriter(org.ntrloc.graph.changeset.ChangesetPipelineStoreWriter.class, org.ntrloc.graph.changeset.ChangesetPipelineService.class),
             new SingleWriter(org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStoreWriter.class,
                     org.ntrloc.graph.db.partition.authorization.PipelineService.class),
-            new SingleWriter(org.ntrloc.graph.sandbox.SandboxCategoryStore.class, org.ntrloc.graph.sandbox.SandboxCategories.class));
+            new SingleWriter(org.ntrloc.graph.sandbox.SandboxCategoryStore.class, org.ntrloc.graph.sandbox.SandboxCategories.class),
+            new SingleWriter(PeeringOriginWriter.class, JournalRegisterCoordinatorImpl.class));
 
     // §8.6: each store has exactly one service that writes it (a service may own several stores).
     @ArchTest

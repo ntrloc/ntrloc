@@ -116,6 +116,7 @@ function InventoryView() {
         selection={selection}
         onDropItem={canvas.dropItem}
         onMoveNode={canvas.moveNode}
+        onImageError={canvas.dropImage}
         onSelect={select}
         onLinkNodes={linkNodes}
         perspectivesOf={perspectivesOf}

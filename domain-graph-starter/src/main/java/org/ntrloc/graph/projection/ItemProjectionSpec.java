@@ -13,20 +13,26 @@ public record ItemProjectionSpec(String itemTypeName, UUID itemId,
                                   // these.
                                   @Nullable List<String> properties,
                                   @Nullable Boolean includePermissions,
-                                  @Nullable Boolean includeStates) implements ProjectionSpec {
+                                  @Nullable Boolean includeStates,
+                                  @Nullable Boolean includeDisplayBinary) implements ProjectionSpec {
+    // The canonical shape before includeDisplayBinary was added: none is returned.
+    public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates) {
+        this(itemTypeName, itemId, links, properties, includePermissions, includeStates, null);
+    }
 
     // Preserves the pre-existing 5-arg call shape (this was the canonical constructor before
     // properties was added) -- defaults to null (every property, unchanged).
     public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links,
             @Nullable Boolean includePermissions, @Nullable Boolean includeStates) {
-        this(itemTypeName, itemId, links, null, includePermissions, includeStates);
+        this(itemTypeName, itemId, links, null, includePermissions, includeStates, null);
     }
 
     public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links) {
-        this(itemTypeName, itemId, links, null, null, null);
+        this(itemTypeName, itemId, links, null, null, null, null);
     }
 
     public ItemProjectionSpec(String itemTypeName, UUID itemId) {
-        this(itemTypeName, itemId, null, null, null, null);
+        this(itemTypeName, itemId, null, null, null, null, null);
     }
 }

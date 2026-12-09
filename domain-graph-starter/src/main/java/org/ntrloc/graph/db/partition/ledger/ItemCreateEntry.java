@@ -16,6 +16,9 @@ import java.util.UUID;
 //
 // conformance: the structural revision the item is created at (docs/ntrloc-schema-evolution-plan.md decision 13),
 // stamped by the coordinator as it prepares the entry; null until then.
+//
+// Rebuild through the with* methods, never the constructor from accessors: a field added here is then carried
+// along rather than silently dropped.
 public record ItemCreateEntry(UUID itemId, UUID itemTypeId, Map<UUID, Object> properties,
                                Map<UUID, UUID> initialStates, Set<CategoryAttribution> initialCategories,
                                @org.springframework.lang.Nullable Conformance conformance) implements LedgerEntry {
@@ -27,6 +30,9 @@ public record ItemCreateEntry(UUID itemId, UUID itemTypeId, Map<UUID, Object> pr
 
     public ItemCreateEntry withConformance(Conformance newConformance) {
         return new ItemCreateEntry(itemId, itemTypeId, properties, initialStates, initialCategories, newConformance);
+    }
+    public ItemCreateEntry withInitialCategories(Set<CategoryAttribution> newInitialCategories) {
+        return new ItemCreateEntry(itemId, itemTypeId, properties, initialStates, newInitialCategories, conformance);
     }
 
     // Null-normalizing compact constructor -- every real construction site already passes Map.of()/

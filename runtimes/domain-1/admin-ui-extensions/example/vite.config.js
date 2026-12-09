@@ -3,7 +3,8 @@ import { defineConfig } from 'vite'
 // Builds straight into this module's own target/classes/static/ -- no manual copy step, and
 // nothing generated is ever checked into src/. react is externalized (resolved via window.React at
 // runtime, set by the core admin UI's own bootstrap before this script loads) so the extension
-// doesn't bundle its own copy of React. manifest.json lives in public/ and is copied verbatim by
+// doesn't bundle its own copy of React; '@ntrloc/admin-ui' likewise resolves to window.NtrlocAdminUI, the core admin UI's
+// own controls (see ntrloc-admin-ui/src/extension-api.js). manifest.json lives in public/ and is copied verbatim by
 // Vite alongside bundle.js -- see AdminUiExtensionScanner in domain-graph-starter for the classpath
 // convention (classpath*:/static/admin-ui-extensions/<key>/{manifest.json,bundle.js}) this satisfies.
 export default defineConfig({
@@ -17,9 +18,9 @@ export default defineConfig({
       fileName: () => 'bundle.js',
     },
     rollupOptions: {
-      external: ['react'],
+      external: ['react', '@ntrloc/admin-ui'],
       output: {
-        globals: { react: 'React' },
+        globals: { react: 'React', '@ntrloc/admin-ui': 'NtrlocAdminUI' },
       },
     },
   },
