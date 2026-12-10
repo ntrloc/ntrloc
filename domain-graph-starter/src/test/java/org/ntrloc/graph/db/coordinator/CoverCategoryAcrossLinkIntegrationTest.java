@@ -182,6 +182,28 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
+    // The Cover is edited in the same request that embargoes its Product: its category goes into its own entry, the one
+    // the edit makes, not a second one.
+    @Test
+    void aCoverEditedWhileItsProductIsEmbargoed_getsTheCategoryInItsOwnEntry() {
+        MutationResponse made = coverWithNewProduct(false);
+        UUID productId = itemId(made, "p");
+        UUID coverId = itemId(made, "c");
+
+        MutationResponse both = submit(new MutationRequest(List.of(
+                new ItemUpdateMutation(coverId, Map.of("title", "Renamed")),
+                new ItemUpdateMutation(productId, Map.of("embargoed", true))), List.of()));
+
+        assertThat(ledger.readTransaction(both.transactionId()))
+                .filteredOn(entry -> entry instanceof ItemUpdateEntry e && e.itemId().equals(coverId))
+                .singleElement()
+                .isInstanceOfSatisfying(ItemUpdateEntry.class, e -> {
+                    assertThat(e.properties()).containsValue("Renamed");
+                    assertThat(e.categoriesAdded()).extracting(c -> c.categoryId()).containsExactly(embargoedCover);
+                });
+        assertThat(registerStore.getCategoryIdsForItem(coverId)).containsExactly(embargoedCover);
+    }
+
     @Test
     void liftingTheEmbargo_takesTheCategoryOffItsCover() {
         MutationResponse made = coverWithNewProduct(true);

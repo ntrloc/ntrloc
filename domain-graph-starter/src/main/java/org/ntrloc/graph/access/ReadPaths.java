@@ -87,7 +87,7 @@ public final class ReadPaths {
                     onLink = true;
                     step = s.next();
                 }
-                default -> {
+                case null, default -> {
                     return onLink;
                 }
             }
@@ -117,6 +117,10 @@ public final class ReadPaths {
                 }
                 case StepToStateMachine s -> {
                     return new ReadPath(perspectives, s.stateMachineId());
+                }
+                // A step with no next (null) ends on what it reached, as Self does.
+                case null -> {
+                    return new ReadPath(perspectives, null);
                 }
                 case Self _ -> {
                     return new ReadPath(perspectives, null);

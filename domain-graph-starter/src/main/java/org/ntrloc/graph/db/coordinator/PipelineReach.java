@@ -40,13 +40,16 @@ class PipelineReach {
         this.schemaService = schemaService;
     }
 
+    // What a transaction changes that a pipeline can read: facts of items and of links, by id, and the ends of the
+    // links it makes or removes.
+    private record Changes(Map<UUID, Set<UUID>> factsByItem, Map<UUID, Set<UUID>> factsByLink, List<RegisterLinkEndpoint> linkEnds) {}
+
     /** linkEnds: each end of every link the entries make or remove, as the item and its perspective. */
     Set<UUID> itemsReached(List<LedgerEntry> entries, List<RegisterLinkEndpoint> linkEnds) {
-        Map<UUID, Set<UUID>> factsByItem = changedFacts(entries);
-        Map<UUID, Set<UUID>> factsByLink = changedLinkFacts(entries);
+        Changes changes = new Changes(changedFacts(entries), changedLinkFacts(entries), linkEnds);
         Set<UUID> watched = new HashSet<>();
-        factsByItem.values().forEach(watched::addAll);
-        factsByLink.values().forEach(watched::addAll);
+        changes.factsByItem().values().forEach(watched::addAll);
+        changes.factsByLink().values().forEach(watched::addAll);
         linkEnds.forEach(end -> watched.add(end.perspectiveId()));
         List<Pipeline> pipelines = pipelineSource.pipelinesWatchingAny(watched);
         if (pipelines.isEmpty()) return Set.of();
@@ -55,28 +58,45 @@ class PipelineReach {
         Set<UUID> reached = new LinkedHashSet<>();
         for (Pipeline pipeline : pipelines) {
             for (ReadPath path : ReadPaths.derive(pipeline)) {
-                List<UUID> steps = path.perspectives();
-                if (path.onLink()) {
-                    // A property of a link on the path's last step: from the item on the link's near end.
-                    UUID last = steps.getLast();
-                    factsByLink.forEach((linkId, facts) -> {
-                        if (!facts.contains(path.fact())) return;
-                        register.findLinkEndpoints(linkId).stream().filter(end -> end.perspectiveId().equals(last))
-                                .forEach(end -> reached.addAll(back(end.itemId(), steps.subList(0, steps.size() - 1), farEnd)));
-                    });
-                } else {
-                    factsByItem.forEach((itemId, facts) -> {
-                        if (!steps.isEmpty() && path.fact() != null && facts.contains(path.fact())) {
-                            reached.addAll(back(itemId, steps, farEnd));
-                        }
-                    });
-                }
-                // A link made or removed on the path: the item at that step, and back from it to the start.
-                for (RegisterLinkEndpoint end : linkEnds) {
-                    for (int i = 0; i < steps.size(); i++) {
-                        if (steps.get(i).equals(end.perspectiveId())) reached.addAll(back(end.itemId(), steps.subList(0, i), farEnd));
-                    }
-                }
+                if (path.onLink()) reached.addAll(fromLinkFacts(path, changes, farEnd));
+                else reached.addAll(fromItemFacts(path, changes, farEnd));
+                reached.addAll(fromLinkEnds(path, changes, farEnd));
+            }
+        }
+        return reached;
+    }
+
+    // A changed property of a link on the path's last step: from the item on the link's near end.
+    private Set<UUID> fromLinkFacts(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
+        List<UUID> steps = path.perspectives();
+        UUID last = steps.getLast();
+        Set<UUID> reached = new HashSet<>();
+        changes.factsByLink().forEach((linkId, facts) -> {
+            if (!facts.contains(path.fact())) return;
+            register.findLinkEndpoints(linkId).stream().filter(end -> end.perspectiveId().equals(last))
+                    .forEach(end -> reached.addAll(back(end.itemId(), steps.subList(0, steps.size() - 1), farEnd)));
+        });
+        return reached;
+    }
+
+    // A changed fact of an item at the path's end: back from that item to the start.
+    private Set<UUID> fromItemFacts(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
+        List<UUID> steps = path.perspectives();
+        if (steps.isEmpty() || path.fact() == null) return Set.of();
+        Set<UUID> reached = new HashSet<>();
+        changes.factsByItem().forEach((itemId, facts) -> {
+            if (facts.contains(path.fact())) reached.addAll(back(itemId, steps, farEnd));
+        });
+        return reached;
+    }
+
+    // A link made or removed on the path: the item at that step, and back from it to the start.
+    private Set<UUID> fromLinkEnds(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
+        List<UUID> steps = path.perspectives();
+        Set<UUID> reached = new HashSet<>();
+        for (RegisterLinkEndpoint end : changes.linkEnds()) {
+            for (int i = 0; i < steps.size(); i++) {
+                if (steps.get(i).equals(end.perspectiveId())) reached.addAll(back(end.itemId(), steps.subList(0, i), farEnd));
             }
         }
         return reached;

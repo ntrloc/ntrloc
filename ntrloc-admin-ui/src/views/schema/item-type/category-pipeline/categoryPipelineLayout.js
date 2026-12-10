@@ -911,20 +911,7 @@ function placeCarrierNodePins(node, rect, label, { outputPinPositions, inputPinP
     gateAnchors.set(node.id, ifPort)
     outputPinPositions.set(node.id, outputPoint(rect, node))
   } else if (label?.rows) {
-    if (label.conditional) {
-      const { input, ifPort } = conditionalPortLayout(rect)
-      inputPinPositions.set(node.id, input)
-      gateAnchors.set(node.id, ifPort)
-    } else {
-      inputPinPositions.set(node.id, inputPoint(rect, node))
-    }
-    const { rows } = selectRowLayout(rect, label.rows, label.subjectLabel)
-    if (!label.separateOutputs) outputPinPositions.set(node.id, outputPoint(rect, node))
-    for (const row of rows) {
-      if (label.separateOutputs) outputPinPositions.set(row.id, { x: rect.x + rect.width - STRIP_WIDTH / 2, y: row.midY })
-      // (Otherwise) has no gate: it passes items on when no row matched.
-      if (!row.otherwise) gateAnchors.set(row.id, { x: rect.x + STRIP_WIDTH, y: row.midY })
-    }
+    placeSelectPins(node, rect, label, { outputPinPositions, inputPinPositions, gateAnchors })
   } else if (label?.conditional) {
     const { input, ifPort } = conditionalPortLayout(rect)
     inputPinPositions.set(node.id, input)
@@ -934,6 +921,25 @@ function placeCarrierNodePins(node, rect, label, { outputPinPositions, inputPinP
     // An unconditional block has no "if": nothing to connect a condition to.
     inputPinPositions.set(node.id, inputPoint(rect, node))
     outputPinPositions.set(node.id, outputPoint(rect, node))
+  }
+}
+
+// A Select: its input (over its "if" when conditional), and one output for the block or one per row, each row with
+// its gate.
+function placeSelectPins(node, rect, label, { outputPinPositions, inputPinPositions, gateAnchors }) {
+  if (label.conditional) {
+    const { input, ifPort } = conditionalPortLayout(rect)
+    inputPinPositions.set(node.id, input)
+    gateAnchors.set(node.id, ifPort)
+  } else {
+    inputPinPositions.set(node.id, inputPoint(rect, node))
+  }
+  const { rows } = selectRowLayout(rect, label.rows, label.subjectLabel)
+  if (!label.separateOutputs) outputPinPositions.set(node.id, outputPoint(rect, node))
+  for (const row of rows) {
+    if (label.separateOutputs) outputPinPositions.set(row.id, { x: rect.x + rect.width - STRIP_WIDTH / 2, y: row.midY })
+    // (Otherwise) has no gate: it passes items on when no row matched.
+    if (!row.otherwise) gateAnchors.set(row.id, { x: rect.x + STRIP_WIDTH, y: row.midY })
   }
 }
 

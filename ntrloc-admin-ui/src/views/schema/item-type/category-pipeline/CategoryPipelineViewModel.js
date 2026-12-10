@@ -126,20 +126,26 @@ function blockLabel(block, ctx) {
 function pinDescriptionsOf(schema, itemTypeId, pipeline) {
   const descriptions = new Map()
   for (const signal of pipeline.topLevelSignals ?? []) {
-    if (signal.type === 'CONDITION_GROUP') {
-      const subject = describeConditionSubject(schema, itemTypeId, signal.subject).path.join('.')
-      for (const c of signal.conditions) {
-        const pill = describeTestPill(schema, itemTypeId, c, signal.subject)
-        descriptions.set(c.id, pill ? [subject, pill.lead, pill.text].filter(Boolean).join(' ') : '')
-      }
-    } else {
-      const box = describeCondition(schema, itemTypeId, signal)
-      // Nothing until it has a test: a subject alone doesn't say when it holds.
-      descriptions.set(signal.id, box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : '')
-    }
+    if (signal.type === 'CONDITION_GROUP') describeGroupPins(schema, itemTypeId, signal, descriptions)
+    else descriptions.set(signal.id, describeConditionPin(schema, itemTypeId, signal))
     if (signal.otherwiseId) descriptions.set(signal.otherwiseId, 'Otherwise')
   }
   return descriptions
+}
+
+// A group's conditions: its shared subject, then each one's test.
+function describeGroupPins(schema, itemTypeId, group, descriptions) {
+  const subject = describeConditionSubject(schema, itemTypeId, group.subject).path.join('.')
+  for (const c of group.conditions) {
+    const pill = describeTestPill(schema, itemTypeId, c, group.subject)
+    descriptions.set(c.id, pill ? [subject, pill.lead, pill.text].filter(Boolean).join(' ') : '')
+  }
+}
+
+// A lone condition -- nothing until it has a test: a subject alone doesn't say when it holds.
+function describeConditionPin(schema, itemTypeId, condition) {
+  const box = describeCondition(schema, itemTypeId, condition)
+  return box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : ''
 }
 
 // A standalone signal node's own text -- a ConditionGroup's shared subject plus each member's own

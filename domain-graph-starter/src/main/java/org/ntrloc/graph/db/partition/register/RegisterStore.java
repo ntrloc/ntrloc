@@ -52,6 +52,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     private static final String COL_BINARY_ID = "binary_id";
     private static final String COL_PROPERTY_ID = "property_id";
     private static final String COL_LINK_ID = "link_id";
+    private static final String COL_CONNECTED_ITEM_ID = "connected_item_id";
     private static final String PARAM_LIMIT = "limit";
     private static final String PARAM_PROPERTY_ID = "propertyId";
 
@@ -865,7 +866,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param("ids", itemIds.toArray(UUID[]::new))
                 .param(PARAM_PERSPECTIVE_ID, linkPerspectiveId)
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> linked.computeIfAbsent(rs.getObject(COL_ITEM_ID, UUID.class),
-                        _ -> new java.util.ArrayList<>()).add(rs.getObject("connected_item_id", UUID.class)));
+                        _ -> new java.util.ArrayList<>()).add(rs.getObject(COL_CONNECTED_ITEM_ID, UUID.class)));
         return linked;
     }
 
@@ -883,7 +884,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 """)
                 .param(PARAM_ITEM_ID, itemId)
                 .param(PARAM_PERSPECTIVE_ID, linkPerspectiveId)
-                .query((rs, _) -> new LinkRef(rs.getObject(COL_LINK_ID, UUID.class), rs.getObject("connected_item_id", UUID.class)))
+                .query((rs, _) -> new LinkRef(rs.getObject(COL_LINK_ID, UUID.class), rs.getObject(COL_CONNECTED_ITEM_ID, UUID.class)))
                 .list();
     }
 
@@ -918,7 +919,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .param(PARAM_ITEM_ID, itemId)
                 .query((rs, _) -> new RegisterLinkedItem(
                         rs.getObject(COL_LINK_ID, UUID.class),
-                        rs.getObject("connected_item_id", UUID.class)))
+                        rs.getObject(COL_CONNECTED_ITEM_ID, UUID.class)))
                 .list();
     }
 

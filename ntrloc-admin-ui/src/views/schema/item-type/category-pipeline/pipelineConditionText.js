@@ -45,18 +45,7 @@ export function describeConditionSubject(schema, itemTypeId, context, onLink = n
   if (!context || context.type === 'SELF') {
     return { path: [], itemTypeId, terminal: onLink ? { kind: 'link', link: onLink } : { kind: 'self' } }
   }
-  if (onLink) {
-    if (context.type === 'STEP_TO_PROPERTY') {
-      const name = linkPropertiesOf(schema, onLink.linkId).find((p) => p.id === context.propertyId)?.name ?? context.propertyId
-      return { path: [name], itemTypeId, terminal: { kind: 'property', name, link: onLink } }
-    }
-    // Through the link to its far item, its target: what's read there is the target's.
-    if (context.type === 'STEP_TO_ITEM') {
-      const rest = describeConditionSubject(schema, onLink.targetItemTypeId, context.next)
-      return { ...rest, terminal: { ...rest.terminal, target: true } }
-    }
-    return { path: [], itemTypeId, terminal: { kind: 'unknown' } }
-  }
+  if (onLink) return describeFromLink(schema, itemTypeId, context, onLink)
   if (context.type === 'STEP_TO_PROPERTY') {
     const name = resolvePropertyName(schema, itemTypeId, context.propertyId)
     const rest = describeConditionSubject(schema, itemTypeId, context.next)
@@ -76,6 +65,20 @@ export function describeConditionSubject(schema, itemTypeId, context, onLink = n
   if (context.type === 'STEP_TO_STATE_MACHINE') {
     const machine = resolveStateMachine(schema, itemTypeId, context.stateMachineId)
     return { path: [], itemTypeId, terminal: { kind: 'stateMachine', machine } }
+  }
+  return { path: [], itemTypeId, terminal: { kind: 'unknown' } }
+}
+
+// Standing on a link: one of its own properties, or -- through it to its far item, its target -- what's read there,
+// which is the target's.
+function describeFromLink(schema, itemTypeId, context, link) {
+  if (context.type === 'STEP_TO_PROPERTY') {
+    const name = linkPropertiesOf(schema, link.linkId).find((p) => p.id === context.propertyId)?.name ?? context.propertyId
+    return { path: [name], itemTypeId, terminal: { kind: 'property', name, link } }
+  }
+  if (context.type === 'STEP_TO_ITEM') {
+    const rest = describeConditionSubject(schema, link.targetItemTypeId, context.next)
+    return { ...rest, terminal: { ...rest.terminal, target: true } }
   }
   return { path: [], itemTypeId, terminal: { kind: 'unknown' } }
 }

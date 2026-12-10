@@ -11,7 +11,6 @@ import Button from './controls/button/Button'
 import ChevronIcon from './controls/chevron-icon/ChevronIcon'
 import CollapsibleCard from './controls/collapsible-card/CollapsibleCard'
 import CollapsiblePanel from './controls/collapsible-panel/CollapsiblePanel'
-import { useCollapsiblePanel } from './controls/collapsible-panel/useCollapsiblePanel'
 import Dialog from './controls/dialog/Dialog'
 import FieldLabel from './controls/field-label/FieldLabel'
 import Filter from './controls/filter/Filter'
@@ -26,11 +25,6 @@ import PopoverButton from './controls/popover-button/PopoverButton'
 import Select from './controls/select/Select'
 import Switch from './controls/switch/Switch'
 import TabView from './controls/tabview/TabView'
-import { fetchMe } from './global/delegate/AccountDelegate'
-import { onAccessChanged, onSchemaChanged } from './global/delegate/ClusterEventDelegate'
-import { logInfo } from './global/log'
-import { useDelayedLoading } from './global/viewmodel/useDelayedLoading'
-import { useShowing } from './global/viewmodel/useShowing'
 
 // 1: the first published surface.
 export const VERSION = 1
@@ -56,13 +50,14 @@ export {
   Select,
   Switch,
   TabView,
-  // Hooks
-  useCollapsiblePanel,
-  useDelayedLoading,
-  useShowing,
-  // Services
-  fetchMe,
-  logInfo,
-  onAccessChanged,
-  onSchemaChanged,
 }
+
+// Hooks
+export { useCollapsiblePanel } from './controls/collapsible-panel/useCollapsiblePanel'
+export { useDelayedLoading } from './global/viewmodel/useDelayedLoading'
+export { useShowing } from './global/viewmodel/useShowing'
+
+// Services
+export { fetchMe } from './global/delegate/AccountDelegate'
+export { onAccessChanged, onSchemaChanged } from './global/delegate/ClusterEventDelegate'
+export { logInfo } from './global/log'

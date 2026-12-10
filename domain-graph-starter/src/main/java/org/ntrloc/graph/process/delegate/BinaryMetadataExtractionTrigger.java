@@ -7,7 +7,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
-import java.util.UUID;
 
 // Translates "a binary was genuinely just created" (or "uploaded again, still unextracted": BinaryContentEvent.Reused)
 // into "start the extraction process" -- the one
@@ -31,11 +30,8 @@ public class BinaryMetadataExtractionTrigger implements BinaryContentListener {
     @Override
     @EventListener
     public void onBinaryContentEvent(BinaryContentEvent event) {
-        UUID binaryContentId = switch (event) {
-            case BinaryContentEvent.Created e -> e.binaryContentId();
-            case BinaryContentEvent.Reused e -> e.binaryContentId();
-        };
+        // Created and Reused alike: content to extract metadata from.
         runtimeService.startProcessInstanceByKey(PROCESS_KEY,
-                Map.of(BINARY_CONTENT_ID_VARIABLE, binaryContentId.toString()));
+                Map.of(BINARY_CONTENT_ID_VARIABLE, event.binaryContentId().toString()));
     }
 }

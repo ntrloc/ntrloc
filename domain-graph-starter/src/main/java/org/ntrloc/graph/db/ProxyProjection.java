@@ -127,7 +127,7 @@ public class ProxyProjection {
         }
     }
 
-    // Only the properties a projection asked for (null: all), by their top-level names.
+    // Only the properties a projection asked for -- every one, when it named none -- by their top-level names.
     private static ProjectedItem asked(ProjectedItem item, @Nullable List<String> requested) {
         if (requested == null) return item;
         Map<String, Object> properties = new LinkedHashMap<>();

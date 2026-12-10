@@ -190,4 +190,32 @@ class ContextResolverTest {
                 new StepToItem(perspectiveId, false, new StepToProperty(name, false, new Self()))), rootId, Map.of(), facts))
                 .extracting(ContextResolver.Instance::value).containsExactly("Smith");
     }
+
+    @Test
+    void resolveInstances_aLinkStepWithoutEach_overSeveralLinks_isNotSupported() {
+        InMemoryFactResolver facts = new InMemoryFactResolver()
+                .link(rootId, perspectiveId, UUID.randomUUID()).link(rootId, perspectiveId, UUID.randomUUID());
+
+        assertThatThrownBy(() -> ContextResolver.resolveInstances(new StepToLink(perspectiveId, false, new Self()), rootId, Map.of(), facts))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    // A link has properties of its own and a far item, but no state machines.
+    @Test
+    void resolveInstances_aStateMachineOnALink_isNotSupported() {
+        InMemoryFactResolver facts = new InMemoryFactResolver().link(rootId, perspectiveId, UUID.randomUUID());
+        Context onLink = new StepToLink(perspectiveId, false, new StepToStateMachine(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> ContextResolver.resolveInstances(onLink, rootId, Map.of(), facts))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    // With no resolver, a link read says so, as every other read past the item's own properties does.
+    @Test
+    void withNoFactResolver_linkReadsAreNotSupported() {
+        FactResolver none = FactResolver.unsupported();
+
+        assertThatThrownBy(() -> none.linksOf(rootId, perspectiveId)).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> none.propertiesOfLink(UUID.randomUUID())).isInstanceOf(UnsupportedOperationException.class);
+    }
 }

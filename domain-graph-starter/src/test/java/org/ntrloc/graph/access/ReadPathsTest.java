@@ -103,6 +103,29 @@ class ReadPathsTest {
                 new ReadPath(List.of(contributors), owner));
     }
 
+    // A chain whose last step has no next stands on what it reached, as one ending in Self does.
+    @Test
+    void aStepWithNoNext_endsOnWhatItReached() {
+        Condition linked = new Condition(UUID.randomUUID(), new StepToItem(product, false, null), new ExistsPredicate(null));
+        Condition counted = new Condition(UUID.randomUUID(), null, new CountedPredicate(new StepToLink(contributors, true, null),
+                new StringEqualsPredicate(property(owner), "Smith"), new NumberPredicate(null, ComparisonOperator.GREATER_THAN, 0, null)));
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(linked, counted)))).containsExactlyInAnyOrder(
+                new ReadPath(List.of(product), null),
+                new ReadPath(List.of(contributors), null),
+                new ReadPath(List.of(contributors), owner, true));
+    }
+
+    @Test
+    void aGroupOfTests_readsWhatEachOfItsTestsReads() {
+        Predicate both = new TotalityPredicate(null, Quantity.ALL, List.of(
+                new StringEqualsPredicate(property(owner), "Clubs"),
+                new IsTruePredicate(new StepToItem(product, false, property(embargoed)))));
+        Condition c = new Condition(UUID.randomUUID(), null, both);
+
+        assertThat(ReadPaths.derive(readingOnly(List.of(c)))).contains(new ReadPath(List.of(), owner), new ReadPath(List.of(product), embargoed));
+    }
+
     @Test
     void aLinkCount_readsTheLinkedItemsThemselves() {
         Condition c = new Condition(UUID.randomUUID(), new StepToItem(contributors, true, new Self()),

@@ -2,6 +2,7 @@ package org.ntrloc.graph.access;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // Evaluates one specific signal pin (a Condition's own id, whether it sits standalone at the
@@ -42,24 +43,31 @@ public final class SignalEvaluator {
                                        Map<UUID, Object> selfProperties, UUID selfId, FactResolver facts) {
         ContextResolver.Scope self = ContextResolver.atItem(selfId, selfProperties, facts);
         for (SignalBlock block : topLevelSignals) {
-            switch (block) {
-                case Condition c -> {
-                    if (c.id().equals(pinId)) return evaluateCondition(c, null, self, selfId, facts);
-                    if (pinId.equals(c.otherwiseId())) return !evaluateCondition(c, null, self, selfId, facts);
-                }
-                case ConditionGroup g -> {
-                    if (pinId.equals(g.otherwiseId())) {
-                        return g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), self, selfId, facts));
-                    }
-                    for (Condition c : g.conditions()) {
-                        // A member condition with no subject of its own inherits the group's -- the same
-                        // DRY/inheritance relationship a predicate has with whatever contains it.
-                        if (c.id().equals(pinId)) return evaluateCondition(c, g.subject(), self, selfId, facts);
-                    }
-                }
-            }
+            Optional<Boolean> value = switch (block) {
+                case Condition c -> conditionPin(c, pinId, self, selfId, facts);
+                case ConditionGroup g -> groupPin(g, pinId, self, selfId, facts);
+            };
+            if (value.isPresent()) return value.get();
         }
         throw new IllegalArgumentException("No signal pin found for id " + pinId);
+    }
+
+    // The value of pinId if it's this condition's (its own, or its otherwise); empty if it isn't.
+    private static Optional<Boolean> conditionPin(Condition c, UUID pinId, ContextResolver.Scope self, UUID selfId, FactResolver facts) {
+        if (c.id().equals(pinId)) return Optional.of(evaluateCondition(c, null, self, selfId, facts));
+        if (pinId.equals(c.otherwiseId())) return Optional.of(!evaluateCondition(c, null, self, selfId, facts));
+        return Optional.empty();
+    }
+
+    // The value of pinId if it's this group's (one of its conditions', or its otherwise); empty if it isn't. A member
+    // condition with no subject of its own inherits the group's -- the same DRY/inheritance relationship a predicate
+    // has with whatever contains it.
+    private static Optional<Boolean> groupPin(ConditionGroup g, UUID pinId, ContextResolver.Scope self, UUID selfId, FactResolver facts) {
+        if (pinId.equals(g.otherwiseId())) {
+            return Optional.of(g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), self, selfId, facts)));
+        }
+        return g.conditions().stream().filter(c -> c.id().equals(pinId)).findFirst()
+                .map(c -> evaluateCondition(c, g.subject(), self, selfId, facts));
     }
 
     // inherited is the subject a standalone condition has nothing to inherit from (null), or the

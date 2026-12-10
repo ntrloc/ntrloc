@@ -34,6 +34,7 @@ import org.ntrloc.graph.access.SetCategories;
 import org.ntrloc.graph.access.Start;
 import org.ntrloc.graph.access.StateEqualsPredicate;
 import org.ntrloc.graph.access.StepToItem;
+import org.ntrloc.graph.access.StepToLink;
 import org.ntrloc.graph.access.StepToProperty;
 import org.ntrloc.graph.access.StepToStateMachine;
 import org.ntrloc.graph.access.StringEqualsPredicate;
@@ -451,6 +452,86 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         page.cancelLayout();
     }
 
+    // --- Counting conditions, link properties, otherwise ---
+
+    @Test
+    void aCountingCondition_countsTheLinkedItemsThatPassItsTest() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Linked items, for each: contributors (" + REVIEWER_TYPE + ")")
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill")
+                .chooseHowMany("at least")
+                .typeHowMany(2);
+        assertThat(page.howMany()).isEqualTo("at least");
+        assertThat(page.diagramTexts()).contains("count", "linked item: contributors", "property: name", "= bill", "at least 2 match");
+        page.saveLayout();
+
+        Condition saved = (Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst();
+        assertThat(saved.predicate()).isEqualTo(new CountedPredicate(new StepToItem(contributorsOf(type), true, new Self()),
+                new StringEqualsPredicate(propertyStep(reviewerName()), "bill"),
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN_OR_EQUAL, 2, null)));
+    }
+
+    // "All of them" counts the links that fail, wanting none.
+    @Test
+    void countingLinks_testsEachLinksOwnProperty() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Links, for each: contributors (their properties)")
+                .chooseInDetails("Reads", "Link property: role")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("Author")
+                .chooseHowMany("all of them");
+        assertThat(page.diagramTexts()).contains("link: contributors", "link property: role", "= Author", "all match");
+        page.saveLayout();
+
+        Condition saved = (Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst();
+        assertThat(saved.predicate()).isEqualTo(new CountedPredicate(new StepToLink(contributorsOf(type), true, new Self()),
+                new StringEqualsPredicate(propertyStep(roleOf(type)), "Author"),
+                new NumberPredicate(null, ComparisonOperator.EQUALS, 0, null), CountedPredicate.Counts.FAILING));
+    }
+
+    @Test
+    void countingLinks_canReadEachLinksTarget() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Links, for each: contributors (their properties)")
+                .chooseInDetails("Reads", "Its " + REVIEWER_TYPE)
+                .chooseInDetails("Reads", 1, "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill");
+        assertThat(page.diagramTexts()).contains("link: contributors", "target property: name", "= bill");
+        page.saveLayout();
+
+        CountedPredicate saved = (CountedPredicate) ((Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst()).predicate();
+        assertThat(saved.subPredicate()).isEqualTo(new StringEqualsPredicate(
+                new StepToItem(contributorsOf(type), false, propertyStep(reviewerName())), "bill"));
+    }
+
+    @Test
+    void aConditionsOtherwiseSwitch_givesItAnOtherwisePin() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Condition", 0.3, 0.8)
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill")
+                .toggleSwitch("Otherwise");
+        assertThat(page.diagramTexts()).contains("name = bill", "(Otherwise)");
+        page.saveLayout();
+
+        assertThat(((Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst()).otherwiseId()).isNotNull();
+    }
+
     @Test
     void deletingAConditionDisconnectsIt_andDeletingABlockTakesItsConnections() {
         String type = createScratchTypeWithAddBlock();
@@ -573,6 +654,29 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id())))));
         return name;
+    }
+
+    /** As createScratchTypeWithAddBlock, linked to any number of reviewers ("contributors"), each link with a role. */
+    private String createScratchTypeWithContributors() {
+        String name = createScratchTypeWithAddBlock();
+        schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(property("role", PropertyType.STRING)), List.of(
+                new CreatePerspectiveDefinitionMutation(testData.itemType(name).id(), "contributors", "UI test", 0, null),
+                new CreatePerspectiveDefinitionMutation(testData.itemType(REVIEWER_TYPE).id(), "credits-" + tag, "UI test", 0, null)), List.of())));
+        return name;
+    }
+
+    private UUID contributorsOf(String itemTypeName) {
+        return testData.itemType(itemTypeName).links().get("contributors").get(0).id();
+    }
+
+    private UUID roleOf(String itemTypeName) {
+        UUID linkId = testData.itemType(itemTypeName).links().get("contributors").get(0).linkId();
+        return schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+                .properties().getFirst().id();
+    }
+
+    private UUID reviewerName() {
+        return UiTestData.propertyId(testData.itemType(REVIEWER_TYPE), "name");
     }
 
     // Every item type is created with a pass-through pipeline, and may only have one.

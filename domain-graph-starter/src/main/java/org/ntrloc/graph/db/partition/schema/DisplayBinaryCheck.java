@@ -25,14 +25,7 @@ class DisplayBinaryCheck {
         List<String> inUse = new ArrayList<>();
         List<String> invalid = new ArrayList<>();
         for (AdminItemDefinitionView type : event.schema().items()) {
-            if (type.displayBinaryPropertyId() == null) continue;
-            if (removed.containsKey(type.displayBinaryPropertyId())) {
-                inUse.add(type.name() + "'s is '" + removed.get(type.displayBinaryPropertyId()).name() + "'");
-                continue;
-            }
-            boolean binary = type.properties().stream()
-                    .anyMatch(p -> p.id().equals(type.displayBinaryPropertyId()) && p instanceof AdminBinaryPropertyDefinitionView);
-            if (!binary) invalid.add(type.name());
+            if (type.displayBinaryPropertyId() != null) check(type, removed, inUse, invalid);
         }
         if (!inUse.isEmpty()) {
             event.refuse("Display binaries still use what this change removes; change them first: " + String.join("; ", inUse) + ".");
@@ -40,6 +33,19 @@ class DisplayBinaryCheck {
         if (!invalid.isEmpty()) {
             event.refuse("A display binary must be one of the item type's own (or inherited) top-level binary properties: "
                     + String.join(", ", invalid) + ".");
+        }
+    }
+
+    // A type's display binary: one this change removes is still in use; one that isn't the type's binary property is
+    // invalid.
+    private static void check(AdminItemDefinitionView type, Map<java.util.UUID, AdminPropertyDefinitionView> removed,
+                              List<String> inUse, List<String> invalid) {
+        AdminPropertyDefinitionView gone = removed.get(type.displayBinaryPropertyId());
+        if (gone != null) {
+            inUse.add(type.name() + "'s is '" + gone.name() + "'");
+        } else if (type.properties().stream().noneMatch(p -> p.id().equals(type.displayBinaryPropertyId())
+                && p instanceof AdminBinaryPropertyDefinitionView)) {
+            invalid.add(type.name());
         }
     }
 }

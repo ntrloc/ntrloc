@@ -9,6 +9,8 @@ import java.util.UUID;
 // about the bytes, computed once per sha256/md5/length regardless of how many items point at them.
 public sealed interface BinaryContentEvent {
 
+    UUID binaryContentId();
+
     record Created(UUID binaryContentId) implements BinaryContentEvent {}
 
     // Published when an upload matches content that is already stored but has no extracted metadata yet: its bytes came

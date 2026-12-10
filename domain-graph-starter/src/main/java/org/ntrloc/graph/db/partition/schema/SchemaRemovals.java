@@ -50,7 +50,7 @@ public class SchemaRemovals {
                     List<Removed> taken = e.getValue().stream().sorted(byKind).toList();
                     Removed root = taken.getFirst();
                     Entry entry = entries.get(e.getKey());
-                    return new Removal(e.getKey(), element(root), restoreApplier.restorable(root.kind(), root.id()), entry.at(),
+                    return new Removal(e.getKey(), element(root), restoreApplier.canRestore(root.kind(), root.id()), entry.at(),
                             entry.actorName(), entry.schemaRevision(), taken.subList(1, taken.size()).stream().map(SchemaRemovals::element).toList(),
                             statuses.history(root.id()));
                 })
