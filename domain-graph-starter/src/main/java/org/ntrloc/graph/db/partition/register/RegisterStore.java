@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 @Component
 public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, SchemaChangeListener {
 
+    private static final String PARAM_NEW_ID = "newId";
+
     private static final String STATE_CURRENT_STATE_ID = "currentStateId";
 
     private static final String PARAM_ITEM_ID = "itemId";
@@ -49,7 +51,6 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
     private static final String COL_PERSPECTIVE_ID = "perspective_id";
     private static final String COL_CATEGORY_ID = "category_id";
-    private static final String COL_PROPERTY_ID = "property_id";
     private static final String COL_LINK_ID = "link_id";
     private static final String COL_CONNECTED_ITEM_ID = "connected_item_id";
     private static final String PARAM_LIMIT = "limit";
@@ -452,13 +453,13 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         // register_item_item_link_perspective (no cascade on that side) blocks the delete.
         if (oldRegisterItemId.isPresent()) {
             jdbcClient.sql("UPDATE register_item_item_link_perspective SET register_item_id = :newId WHERE register_item_id = :oldId")
-                    .param("newId", stagedRegisterItemId)
+                    .param(PARAM_NEW_ID, stagedRegisterItemId)
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
 
             // So do the item's binary links (docs/ntrloc-binary-space-plan.md §5.3), committed and staged.
             jdbcClient.sql("UPDATE register_item_binary_link SET register_item_id = :newId WHERE register_item_id = :oldId")
-                    .param("newId", stagedRegisterItemId)
+                    .param(PARAM_NEW_ID, stagedRegisterItemId)
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
 
@@ -467,7 +468,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
             // forgot to carry something forward" bug class as the states carry-forward fix, just via
             // an FK cascade instead of a missing field.
             jdbcClient.sql("UPDATE register_item_category SET register_item_id = :newId WHERE register_item_id = :oldId")
-                    .param("newId", stagedRegisterItemId)
+                    .param(PARAM_NEW_ID, stagedRegisterItemId)
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
 

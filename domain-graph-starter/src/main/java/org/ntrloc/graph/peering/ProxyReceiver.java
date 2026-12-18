@@ -73,9 +73,9 @@ public class ProxyReceiver {
         UUID typeId = existing.get();
         boolean live = schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
         if (!live) return journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn (§11.13), now lent again
-        // Lent again as something else (§11.13): a referenced type now sent as placeholders. The reverse comes as a
-        // withdrawal, which removes its proxies first.
-        if (kind == LentKind.PLACEHOLDER && origins.isReferenced(typeId)) journal.changeKind(typeId, kind);
+        // Lent again as something else (§11.13): a referenced type now sent as placeholders or copies. Anything else
+        // comes as a withdrawal first, which removes its proxies.
+        if (kind != LentKind.REFERENCED && origins.isReferenced(typeId)) journal.changeKind(typeId, kind);
         return typeId;
     }
 
@@ -128,13 +128,17 @@ public class ProxyReceiver {
 
     /**
      * The local proxy for a foreign item, made if it isn't here yet. itemTypeId must be a type lent by the item's
-     * own domain. properties: by the lent type's local property ids; empty for an empty proxy.
+     * own domain. properties: by the lent type's local property ids; empty for an empty proxy, and only for one unless
+     * the type is held as copies (MATERIALIZED).
      */
     public UUID receive(ForeignOrigin origin, UUID itemTypeId, Map<UUID, Object> properties, NtrlocPrincipal receiver) {
         ForeignOrigin typeOrigin = origins.typeOrigin(itemTypeId)
                 .orElseThrow(() -> new IllegalArgumentException("Item type " + itemTypeId + " isn't lent by any domain"));
         if (origins.isReferenced(itemTypeId)) {
             throw new IllegalArgumentException("Item type " + itemTypeId + " is referenced: its items are never held here");
+        }
+        if (!properties.isEmpty() && !origins.isMaterialized(itemTypeId)) {
+            throw new IllegalArgumentException("Item type " + itemTypeId + " isn't held as copies: its items' values are never held here");
         }
         if (!typeOrigin.source().equals(origin.source())) {
             throw new IllegalArgumentException("Item type " + itemTypeId + " is lent from source '" + typeOrigin.source()
@@ -144,8 +148,13 @@ public class ProxyReceiver {
                 .orElseGet(() -> journal.receive(new ProxyReceived(origin, itemTypeId, properties), receiver.id()));
     }
 
-    /** New values for some of a proxy's properties, by local property id. */
+    /** New values for some of a proxy's properties, by local property id. Only for a copy (its type MATERIALIZED). */
     public void update(ForeignOrigin origin, Map<UUID, Object> properties, NtrlocPrincipal receiver) {
+        UUID proxy = origins.localItemId(origin).orElseThrow(() -> new IllegalArgumentException("No proxy for " + origin));
+        UUID itemTypeId = registerStore.findItemTypeId(proxy).orElseThrow();
+        if (!origins.isMaterialized(itemTypeId)) {
+            throw new IllegalArgumentException("Item type " + itemTypeId + " isn't held as copies: its items' values are never held here");
+        }
         journal.update(new ProxyUpdated(origin, properties), receiver.id());
     }
 

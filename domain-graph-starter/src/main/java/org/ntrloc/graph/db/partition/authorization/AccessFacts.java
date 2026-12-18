@@ -29,6 +29,7 @@ public class AccessFacts {
 
     private static final String ITEMS_IN = " items in ";
     private static final String QUOTE_LINKS = "' links";
+    private static final String SEES_A = "sees a ";
     private static final String QUOTE_BINARIES = "' binaries";
 
     /** What a fact is about. */
@@ -151,12 +152,12 @@ public class AccessFacts {
             case EDITS -> "edits " + typeName + ITEMS_IN + category;
             case DELETES -> "deletes " + typeName + ITEMS_IN + category;
             case CREATES -> "creates " + typeName + " items";
-            case READS_PROPERTY -> "sees a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
+            case READS_PROPERTY -> SEES_A + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
             case WRITES_PROPERTY -> "edits a " + typeName + "'s '" + propertyName(type, f.propertyId()) + "'";
-            case SEES_LINKS -> "sees a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case SEES_LINKS -> SEES_A + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
             case ADDS_LINKS -> "adds a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
             case REMOVES_LINKS -> "removes a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
-            case SEES_BINARIES -> "sees a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
+            case SEES_BINARIES -> SEES_A + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
             case ATTACHES_BINARIES -> "attaches a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
             case DETACHES_BINARIES -> "detaches a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
         };

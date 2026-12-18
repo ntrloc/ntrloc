@@ -44,6 +44,8 @@ import java.util.stream.Collectors;
 @Component
 public class RegisterQueryExecutor {
 
+    private static final String RT_PROPERTIES = "rt.properties";
+
     private static final String STATE_CURRENT_STATE_ID = "currentStateId";
     private static final String PARAM_ITEM_TYPE_ID = "itemTypeId";
     private static final String COL_ITEM_ID = "item_id";
@@ -53,7 +55,6 @@ public class RegisterQueryExecutor {
     private static final String COL_CREATED_BY = "created_by";
     private static final String COL_PERSPECTIVE_ID = "perspective_id";
     private static final String COL_CATEGORY_ID = "category_id";
-    private static final String COL_PROPERTY_ID = "property_id";
     private static final String COL_LINK_ID = "link_id";
     private static final String COL_REGISTER_ITEM_ID = "register_item_id";
     private static final String PARAM_HELD_ITEM_TYPE_IDS = "heldItemTypeIds";
@@ -492,10 +493,10 @@ public class RegisterQueryExecutor {
                 SqlFragment child = compile(c.condition(), paramCounter);
                 yield new SqlFragment("NOT (" + child.sql() + ")", child.params());
             }
-            case Condition.PropertyExists c -> JsonbProperties.exists("rt.properties", c.propertyId());
-            case Condition.PropertyCompare c when c.mayHoldList() -> JsonbProperties.compareMaybeList("rt.properties", c.propertyId(),
+            case Condition.PropertyExists c -> JsonbProperties.exists(RT_PROPERTIES, c.propertyId());
+            case Condition.PropertyCompare c when c.mayHoldList() -> JsonbProperties.compareMaybeList(RT_PROPERTIES, c.propertyId(),
                     c.comparison(), PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value());
-            case Condition.PropertyCompare c -> JsonbProperties.compare("rt.properties", c.propertyId(), c.comparison(),
+            case Condition.PropertyCompare c -> JsonbProperties.compare(RT_PROPERTIES, c.propertyId(), c.comparison(),
                     PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), ValueType.TEXT);
             case Condition.InState c -> new SqlFragment(
                     "(rt.states::jsonb)->'" + c.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '" + c.stateId() + "'", Map.of());
@@ -511,7 +512,7 @@ public class RegisterQueryExecutor {
     // Which aliases a query's rows are read through: a single item type's register_item (ri) joined to
     // its properties table (rt), or the cross-type UNION's "combined" columns.
     private enum Columns {
-        SINGLE_TYPE("ri.id", "ri.item_id", "ri.item_type_id", "rt.properties", "rt.states", "ri.state", "ri."),
+        SINGLE_TYPE("ri.id", "ri.item_id", "ri.item_type_id", RT_PROPERTIES, "rt.states", "ri.state", "ri."),
         COMBINED("combined.register_item_id", "combined.item_id", "combined.item_type_id", "combined.properties",
                 "combined.states", "combined.visibility_state", "combined.");
 

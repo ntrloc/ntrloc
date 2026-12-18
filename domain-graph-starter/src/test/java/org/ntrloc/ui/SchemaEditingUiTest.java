@@ -20,6 +20,8 @@ import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyGroupDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
@@ -29,6 +31,8 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.ExistingControll
 import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminControlledListView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
@@ -878,5 +882,67 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         AdminItemDefinitionView itemType = testData.itemType(itemTypeName);
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(itemType.id(), itemType.name(), description,
                 itemType.supertypeId(), itemType.abstractType(), displayLabelPattern)));
+    }
+
+    @Test
+    void aNewBinaryLinkIsSavedWithItsLimitsWhatItAcceptsAndItsProperties() {
+        schema.edit().newBinaryLink();
+        assertThat(schema.propertyEditorTitle()).isEqualTo("New binary link");
+        schema.typeInPropertyEditor("Name", "cover").typeInPropertyEditor("Description", "The front of the book")
+                .chooseInPropertyEditor("Accepts", "image").typeInPropertyEditor("Maximum", "1").applyPropertyEditor();
+        schema.newLinkProperty("cover").typeInPropertyEditor("Name", "caption").applyPropertyEditor();
+        schema.save();
+
+        AdminBinaryLinkPerspectiveView cover = testData.itemType(bookType).binaryLinks().get("cover");
+        assertThat(cover.description()).isEqualTo("The front of the book");
+        assertThat(cover.accepts()).isEqualTo("image");
+        assertThat(cover.minCardinality()).isZero();
+        assertThat(cover.maxCardinality()).isEqualTo(1);
+        assertThat(binaryLinkProperties(cover)).containsExactly("caption");
+    }
+
+    @Test
+    void theBinaryLinkEditorSaysWhatsWrongWithItsLimits() {
+        schema.edit().newBinaryLink();
+        assertThat(schema.propertyEditorCanApply()).as("it needs a name").isFalse();
+
+        schema.typeInPropertyEditor("Name", "scans").typeInPropertyEditor("Minimum", "a few");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its minimum must be a whole number.");
+        schema.typeInPropertyEditor("Minimum", "2").typeInPropertyEditor("Maximum", "1");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its maximum can't be less than its minimum.");
+        schema.typeInPropertyEditor("Maximum", "0");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its maximum must be blank (any) or at least 1.");
+        assertThat(schema.propertyEditorCanApply()).isFalse();
+
+        schema.typeInPropertyEditor("Maximum", "");
+        assertThat(schema.propertyEditorError()).isEmpty();
+        assertThat(schema.propertyEditorCanApply()).isTrue();
+        schema.cancelPropertyEditor().cancel();
+        assertThat(testData.itemType(bookType).binaryLinks()).isEmpty();
+    }
+
+    @Test
+    void aSavedBinaryLinkIsEditedGivenAPropertyAndThenDeleted() {
+        schemaService.applyMutations(List.of(new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(
+                testData.itemType(bookType).id(), null, "scans", "UI test fixture", 0, null, null), List.of(), List.of())));
+        schema.awaitLinkCard("scans");
+
+        schema.edit().editBinaryLink("scans").typeInPropertyEditor("Maximum", "5").applyPropertyEditor();
+        schema.expandLink("scans").newLinkProperty("scans").typeInPropertyEditor("Name", "page")
+                .chooseInPropertyEditor("Type", "Integer").applyPropertyEditor();
+        schema.save();
+        AdminBinaryLinkPerspectiveView scans = testData.itemType(bookType).binaryLinks().get("scans");
+        assertThat(scans.maxCardinality()).isEqualTo(5);
+        assertThat(binaryLinkProperties(scans)).containsExactly("page");
+
+        schema.edit().toggleDeleteLink("scans");
+        assertThat(schema.linkMarkedForDelete("scans")).isTrue();
+        schema.save();
+        assertThat(testData.itemType(bookType).binaryLinks()).isEmpty();
+    }
+
+    private List<String> binaryLinkProperties(AdminBinaryLinkPerspectiveView perspective) {
+        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst()
+                .map(AdminBinaryLinkView::properties).orElseThrow().stream().map(AdminPropertyDefinitionView::name).toList();
     }
 }

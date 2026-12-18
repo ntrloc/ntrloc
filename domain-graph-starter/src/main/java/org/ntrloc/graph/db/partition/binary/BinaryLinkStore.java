@@ -19,6 +19,9 @@ import java.util.UUID;
 @DependsOnDatabaseInitialization
 class BinaryLinkStore implements BinaryLinkStoreReader, BinaryLinkStoreWriter, BinaryLinkTables {
 
+    private static final String PARAM_BINARY_ID = "binaryId";
+    private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
+
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
@@ -52,7 +55,7 @@ class BinaryLinkStore implements BinaryLinkStoreReader, BinaryLinkStoreWriter, B
                     INSERT INTO register_binary_binary_link_perspective (register_binary_link_id, perspective_id, register_binary_id)
                     VALUES (:linkId, :perspectiveId, :binaryId)
                     """)
-                    .param("linkId", id).param("perspectiveId", end.perspectiveId()).param("binaryId", end.binaryId())
+                    .param("linkId", id).param(PARAM_PERSPECTIVE_ID, end.perspectiveId()).param(PARAM_BINARY_ID, end.binaryId())
                     .update();
         }
         Map<String, Object> json = new LinkedHashMap<>();
@@ -76,7 +79,7 @@ class BinaryLinkStore implements BinaryLinkStoreReader, BinaryLinkStoreWriter, B
                     SELECT register_binary_link_id FROM register_binary_binary_link_perspective
                     WHERE register_binary_id = :binaryId AND perspective_id = :perspectiveId)
                 """)
-                .param("binaryId", binaryId).param("perspectiveId", perspectiveId)
+                .param(PARAM_BINARY_ID, binaryId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                 .update();
     }
 
@@ -112,7 +115,7 @@ class BinaryLinkStore implements BinaryLinkStoreReader, BinaryLinkStoreWriter, B
                         WHERE mine.register_binary_id = :binaryId AND mine.perspective_id = :perspectiveId
                         ORDER BY rbl.id
                         """.formatted(linkTableName(linkTypeId)))
-                .param("binaryId", binaryId).param("perspectiveId", perspectiveId)
+                .param(PARAM_BINARY_ID, binaryId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                 .query((rs, _) -> new StoredLink(rs.getObject("id", UUID.class), rs.getObject("other_id", UUID.class),
                         properties(rs.getString("properties")), rs.getObject("created_at", OffsetDateTime.class).toInstant()))
                 .list();
@@ -124,7 +127,7 @@ class BinaryLinkStore implements BinaryLinkStoreReader, BinaryLinkStoreWriter, B
                         SELECT count(*) FROM register_binary_binary_link_perspective
                         WHERE register_binary_id = :binaryId AND perspective_id = :perspectiveId
                         """)
-                .param("binaryId", binaryId).param("perspectiveId", perspectiveId)
+                .param(PARAM_BINARY_ID, binaryId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                 .query(Integer.class).single();
     }
 

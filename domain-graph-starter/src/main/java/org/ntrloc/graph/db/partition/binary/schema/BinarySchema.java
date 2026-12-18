@@ -166,10 +166,10 @@ public final class BinarySchema {
                 if (wildcard != null) return wildcard;
             }
         }
-        return unknown();
+        return fallbackType();
     }
 
-    public BinaryType unknown() {
+    public BinaryType fallbackType() {
         return type(UNKNOWN).orElseThrow(() -> new IllegalStateException("The fallback binary type '" + UNKNOWN + "' isn't registered"));
     }
 }

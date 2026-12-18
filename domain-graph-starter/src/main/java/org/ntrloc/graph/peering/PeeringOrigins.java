@@ -29,6 +29,11 @@ public interface PeeringOrigins {
         return kind(itemTypeId).filter(LentKind.REFERENCED::equals).isPresent();
     }
 
+    /** A lent type whose items are held here as copies (MATERIALIZED): read and searched here, like a local type's. */
+    default boolean isMaterialized(UUID itemTypeId) {
+        return kind(itemTypeId).filter(LentKind.MATERIALIZED::equals).isPresent();
+    }
+
     Optional<ForeignOrigin> itemOrigin(UUID itemId);
 
     default boolean isProxy(UUID itemId) {

@@ -44,6 +44,9 @@ import org.springframework.stereotype.Component;
 // (so its own links here still work), anything else marked REACHED (its id is the source's). One hop: links asked for
 // beyond what comes back aren't followed.
 //
+// Copies (§11.12, a materialized type's items) are held here with their values: they're read as they are, marked HELD,
+// and never looked up. Their links to lent types aren't followed yet.
+//
 // An item not held here (of a referenced type, or of a placeholder type the source never sent) is read on its own at
 // its source (reach), with the links asked for on it. A collection projection over a referenced or placeholder type is
 // run at its source (search): its values are there, not here.
@@ -144,7 +147,7 @@ public class ProxyProjection {
      */
     ProjectedItem inLocalTerms(String source, ProxyResolver.ReachedItem found, boolean displayBinary, Map<String, UUID> types) {
         UUID localType = types.get(found.itemType());
-        Optional<UUID> proxy = localType != null && origins.kind(localType).filter(LentKind.PLACEHOLDER::equals).isPresent()
+        Optional<UUID> proxy = localType != null && origins.kind(localType).filter(k -> k != LentKind.REFERENCED).isPresent()
                 ? origins.localItemId(new ForeignOrigin(source, found.id())) : Optional.empty();
         Map<String, List<ProjectedLink>> links = new LinkedHashMap<>();
         found.links().forEach((perspective, list) -> links.put(perspective, list.stream()
@@ -172,14 +175,22 @@ public class ProxyProjection {
     private Lookup lookUp(List<ProjectedItem> items, UserGrantsView grants, @Nullable Map<String, LinkProjectionSpec> links, boolean displayBinary) {
         Map<UUID, Set<String>> asked = new HashMap<>(); // every item in the tree -> the links asked for on it
         items.forEach(item -> collect(item, links, asked));
-        Map<UUID, ForeignOrigin> proxies = origins.itemOrigins(asked.keySet());
-        if (proxies.isEmpty()) return new Lookup(Map.of(), Map.of(), Set.of(), Map.of(), displayBinary, this, Map.of());
+        Map<UUID, ForeignOrigin> proxies = new HashMap<>(origins.itemOrigins(asked.keySet()));
+        if (proxies.isEmpty()) return new Lookup(Map.of(), Set.of(), Map.of(), Set.of(), Map.of(), displayBinary, this, Map.of());
+        Map<UUID, String> typeOf = new HashMap<>();
+        items.forEach(item -> typesOf(item, typeOf));
+        // Copies are read as they're held: not looked up.
+        Map<String, UUID> types = typesByName();
+        Set<UUID> held = new HashSet<>();
+        proxies.keySet().forEach(id -> {
+            UUID type = types.get(typeOf.get(id));
+            if (type != null && origins.isMaterialized(type)) held.add(id);
+        });
+        proxies.keySet().removeAll(held);
 
         // Of the links asked for on each proxy, those leading to a lent type: of a lent link type, followed at the source.
         Map<String, Boolean> lent = new HashMap<>();
         Map<UUID, Set<String>> forwarded = new HashMap<>();
-        Map<UUID, String> typeOf = new HashMap<>();
-        items.forEach(item -> typesOf(item, typeOf));
         proxies.keySet().forEach(id -> forwarded.put(id, new TreeSet<>(asked.get(id).stream()
                 .filter(p -> leadsToLentType(typeOf.get(id), p, lent)).toList())));
 
@@ -205,7 +216,7 @@ public class ProxyProjection {
                 }
             });
         }
-        return new Lookup(proxies, resolved, tried, forwarded, displayBinary, this, typesByName());
+        return new Lookup(proxies, held, resolved, tried, forwarded, displayBinary, this, types);
     }
 
     private static void collect(ProjectedItem item, @Nullable Map<String, LinkProjectionSpec> links, Map<UUID, Set<String>> acc) {
@@ -235,18 +246,19 @@ public class ProxyProjection {
         });
     }
 
-    private record Lookup(Map<UUID, ForeignOrigin> proxies, Map<UUID, ProxyResolver.ResolvedItem> resolved, Set<UUID> tried,
+    private record Lookup(Map<UUID, ForeignOrigin> proxies, Set<UUID> held, Map<UUID, ProxyResolver.ResolvedItem> resolved, Set<UUID> tried,
                           Map<UUID, Set<String>> forwarded, boolean displayBinary, ProxyProjection projection, Map<String, UUID> types) {
 
         boolean isEmpty() {
-            return proxies.isEmpty();
+            return proxies.isEmpty() && held.isEmpty();
         }
 
         ProjectedItem rewrite(ProjectedItem item, @Nullable Map<String, LinkProjectionSpec> spec) {
-            if (proxies.isEmpty()) return item;
+            if (isEmpty()) return item;
             Map<String, List<ProjectedLink>> links = new LinkedHashMap<>();
             item.links().forEach((name, list) -> links.put(name,
                     list.stream().map(link -> link.withItem(rewrite(link.item(), childSpec(spec, name)))).toList()));
+            if (held.contains(item.itemId())) return item.asProxy(item.properties(), item.displayLabel(), links, ProjectedProxy.HELD);
             if (!proxies.containsKey(item.itemId())) return item.withLinks(links);
 
             ProxyResolver.ResolvedItem found = resolved.get(item.itemId());

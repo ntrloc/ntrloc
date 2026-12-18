@@ -16,6 +16,9 @@ import java.util.UUID;
 @DependsOnDatabaseInitialization
 public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
 
+    private static final String TARGET_ITEM_LINK = "ITEM_LINK";
+    private static final String TARGET_BINARY_LINK = "BINARY_LINK";
+
     private static final String COL_PAYLOAD = "payload";
     private static final String PARAM_TRANSACTION_ID = "transactionId";
 
@@ -91,7 +94,7 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
 
     @Override
     public List<LedgerEntry> readLinkStream(UUID linkId) {
-        return readStream("ITEM_LINK", linkId);
+        return readStream(TARGET_ITEM_LINK, linkId);
     }
 
     @Override
@@ -141,12 +144,12 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
             case ItemCreateEntry e -> new TargetRef("ITEM", e.itemId());
             case ItemUpdateEntry e -> new TargetRef("ITEM", e.itemId());
             case ItemDeleteEntry e -> new TargetRef("ITEM", e.itemId());
-            case ItemLinkCreateEntry e -> new TargetRef("ITEM_LINK", e.linkId());
-            case ItemLinkUpdateEntry e -> new TargetRef("ITEM_LINK", e.linkId());
-            case ItemLinkDeleteEntry e -> new TargetRef("ITEM_LINK", e.linkId());
-            case BinaryLinkCreateEntry e -> new TargetRef("BINARY_LINK", e.linkId());
-            case BinaryLinkUpdateEntry e -> new TargetRef("BINARY_LINK", e.linkId());
-            case BinaryLinkDeleteEntry e -> new TargetRef("BINARY_LINK", e.linkId());
+            case ItemLinkCreateEntry e -> new TargetRef(TARGET_ITEM_LINK, e.linkId());
+            case ItemLinkUpdateEntry e -> new TargetRef(TARGET_ITEM_LINK, e.linkId());
+            case ItemLinkDeleteEntry e -> new TargetRef(TARGET_ITEM_LINK, e.linkId());
+            case BinaryLinkCreateEntry e -> new TargetRef(TARGET_BINARY_LINK, e.linkId());
+            case BinaryLinkUpdateEntry e -> new TargetRef(TARGET_BINARY_LINK, e.linkId());
+            case BinaryLinkDeleteEntry e -> new TargetRef(TARGET_BINARY_LINK, e.linkId());
         };
     }
 

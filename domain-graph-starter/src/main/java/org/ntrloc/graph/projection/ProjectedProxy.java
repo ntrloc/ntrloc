@@ -15,11 +15,14 @@ public record ProjectedProxy(Status status) {
         /** Not looked up: nothing here can resolve proxies, or not for this caller yet. */
         NOT_RESOLVED,
         /** Not held here at all: reached at the source through a proxy's link (§11.10). Its id is the source's. */
-        REACHED
+        REACHED,
+        /** A copy held here (its type is materialized): its values are as its source last sent them, read here. */
+        HELD
     }
 
     public static final ProjectedProxy RESOLVED = new ProjectedProxy(Status.RESOLVED);
     public static final ProjectedProxy UNAVAILABLE = new ProjectedProxy(Status.UNAVAILABLE);
     public static final ProjectedProxy NOT_RESOLVED = new ProjectedProxy(Status.NOT_RESOLVED);
     public static final ProjectedProxy REACHED = new ProjectedProxy(Status.REACHED);
+    public static final ProjectedProxy HELD = new ProjectedProxy(Status.HELD);
 }

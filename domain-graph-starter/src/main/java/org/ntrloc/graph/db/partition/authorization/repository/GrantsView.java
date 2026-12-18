@@ -24,11 +24,14 @@ import java.util.UUID;
 // So group-membership changes need no rebuild, and a grant change on one group never touches its members.
 public final class GrantsView {
 
+    private static final String OP_CREATE = "create";
+    private static final String OP_DELETE = "delete";
+
     private static final String PRINCIPAL_USER = "USER";
     private static final String PRINCIPAL_GROUP = "USER_GROUP";
 
     // item-type grant permission -> the grants API's op.
-    private static final Map<String, String> PERMISSION_OPS = Map.of(GrantStoreReader.ITEM_TYPE_READ, "read", GrantStoreReader.ITEM_TYPE_CREATE, "create");
+    private static final Map<String, String> PERMISSION_OPS = Map.of(GrantStoreReader.ITEM_TYPE_READ, "read", GrantStoreReader.ITEM_TYPE_CREATE, OP_CREATE);
 
     private record PrincipalKey(String principalType, UUID principalId) {}
 
@@ -77,22 +80,30 @@ public final class GrantsView {
         }
         indexPropertyGrants(rows.propertyGrants(), propertyReadGrants, propertyWriteGrants);
         indexPropertyGrants(rows.linkPropertyGrants(), linkPropertyReadGrants, linkPropertyWriteGrants);
-        for (var row : rows.linkPerspectiveGrants()) {
+        indexLinkPerspectiveGrants(rows.linkPerspectiveGrants());
+        indexBinaryLinkGrants(rows.binaryLinkGrants());
+        indexPropertyGrants(rows.binaryLinkPropertyGrants(), binaryLinkPropertyReadGrants, binaryLinkPropertyWriteGrants);
+        indexExistenceGrants(rows.transitionGrants(), transitionExecuteGrants);
+        indexExistenceGrants(rows.stateMachineStartGrants(), stateMachineStartGrants);
+        indexPermissions(rows);
+    }
+
+    private void indexLinkPerspectiveGrants(List<LinkPerspectiveGrantRecord> rows) {
+        for (var row : rows) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
             if (row.canCreate()) addToNestedSet(linkPerspectiveCreateGrants, key, row.categoryId(), row.perspectiveId());
             if (row.canRead()) addToNestedSet(linkPerspectiveReadGrants, key, row.categoryId(), row.perspectiveId());
             if (row.canDelete()) addToNestedSet(linkPerspectiveDeleteGrants, key, row.categoryId(), row.perspectiveId());
         }
-        for (var row : rows.binaryLinkGrants()) {
+    }
+
+    private void indexBinaryLinkGrants(List<BinaryLinkGrantRecord> rows) {
+        for (var row : rows) {
             var key = new PrincipalKey(row.principalType(), row.principalId());
             if (row.canCreate()) addToNestedSet(binaryLinkCreateGrants, key, row.categoryId(), row.perspectiveId());
             if (row.canRead()) addToNestedSet(binaryLinkReadGrants, key, row.categoryId(), row.perspectiveId());
             if (row.canDelete()) addToNestedSet(binaryLinkDeleteGrants, key, row.categoryId(), row.perspectiveId());
         }
-        indexPropertyGrants(rows.binaryLinkPropertyGrants(), binaryLinkPropertyReadGrants, binaryLinkPropertyWriteGrants);
-        indexExistenceGrants(rows.transitionGrants(), transitionExecuteGrants);
-        indexExistenceGrants(rows.stateMachineStartGrants(), stateMachineStartGrants);
-        indexPermissions(rows);
     }
 
     private void indexPermissions(Rows rows) {
@@ -106,8 +117,8 @@ public final class GrantsView {
         indexPerspectivePermissions(rows.linkPerspectiveGrants());
         for (var row : rows.binaryLinkGrants()) {
             if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "read"));
-            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "create"));
-            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "delete"));
+            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), OP_CREATE));
+            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), OP_DELETE));
         }
         indexPropertyPermissions(rows.binaryLinkPropertyGrants(), Permission.AREA_BINARY_LINK_PROPERTY);
         for (var row : rows.transitionGrants()) {
@@ -121,15 +132,15 @@ public final class GrantsView {
     private void indexItemPermissions(List<CategoryGrantRecord> rows) {
         for (var row : rows) {
             if (row.itemCanRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "read"));
-            if (row.itemCanDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, "delete"));
+            if (row.itemCanDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_ITEM, null, OP_DELETE));
         }
     }
 
     private void indexPerspectivePermissions(List<LinkPerspectiveGrantRecord> rows) {
         for (var row : rows) {
             if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "read"));
-            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "create"));
-            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), "delete"));
+            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), OP_CREATE));
+            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_PERSPECTIVE, row.perspectiveId(), OP_DELETE));
         }
     }
 

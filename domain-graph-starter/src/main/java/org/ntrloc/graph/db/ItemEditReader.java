@@ -11,7 +11,6 @@ import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Problem;
 import org.ntrloc.graph.db.partition.schema.StructuralRevisions;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -99,27 +98,9 @@ class ItemEditReader {
         toMeet.addAll(linkCounts.toMeet());
         Contents contents = contents(type.properties(), type.groups(), definitions, readable, editTree, item.properties(), lists);
         ItemEdit edit = new ItemEdit(own, contents.properties(), contents.groups(), linkCounts.links(),
-                binaryLinks(schema, type, grants, categoryIds), permissions != null && permissions.delete(), toMeet);
+                ItemBinaryLinkEdit.read(schema, type, grants, categoryIds), permissions != null && permissions.delete(), toMeet);
         ProjectedConformance summary = new ProjectedConformance(own, latest, linkCounts.standings());
         return item.forEditing(links, summary, edit);
-    }
-
-    // Each binary link the reader may see on the item, with what they may do with it.
-    private static Map<String, ItemEdit.BinaryLink> binaryLinks(AdminSchemaView schema, AdminItemDefinitionView type, UserGrantsView grants,
-                                                                Supplier<Set<UUID>> categoryIds) {
-        Map<UUID, AdminBinaryLinkView> linkTypes = schema.binaryLinks().stream().collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l));
-        Map<String, ItemEdit.BinaryLink> result = new LinkedHashMap<>();
-        type.binaryLinks().forEach((name, perspective) -> {
-            if (!grants.mayReadBinaryLink(categoryIds, perspective.id())) return;
-            Map<UUID, String> pathOf = new LinkedHashMap<>();
-            AdminBinaryLinkView linkType = linkTypes.get(perspective.linkId());
-            if (linkType != null) paths(linkType.properties(), linkType.groups(), "", pathOf);
-            List<String> writable = pathOf.entrySet().stream()
-                    .filter(e -> grants.mayWriteBinaryLinkProperty(categoryIds, e.getKey())).map(Map.Entry::getValue).sorted().toList();
-            result.put(name, new ItemEdit.BinaryLink(grants.mayCreateBinaryLink(categoryIds, perspective.id()),
-                    grants.mayDeleteBinaryLink(categoryIds, perspective.id()), writable));
-        });
-        return result;
     }
 
     // Each link with its own revision and edit: its link properties at its revision, whether it may be removed, and per
@@ -199,7 +180,7 @@ class ItemEditReader {
     }
 
     // Every property's dot path within its owner's groups, by id.
-    private static void paths(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, String prefix,
+    static void paths(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, String prefix,
                               Map<UUID, String> pathOf) {
         properties.forEach(p -> pathOf.put(p.id(), prefix + p.name()));
         groups.forEach(g -> paths(g.properties(), g.groups(), prefix + g.name() + ".", pathOf));

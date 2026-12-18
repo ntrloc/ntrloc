@@ -25,6 +25,10 @@ import java.util.stream.Collectors;
 @Component
 public class SchemaStore {
 
+    private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
+    private static final String PARAM_ENTITY_ID = "entityId";
+    private static final String COL_ENTITY_ID = "entity_id";
+
     public record ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern,
                              @org.springframework.lang.Nullable UUID displayBinaryPerspectiveId) {
         public ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {
@@ -135,7 +139,7 @@ public class SchemaStore {
     // existing caller that predates inheritance compiling unchanged.
     public void setDisplayBinary(UUID itemTypeId, @org.springframework.lang.Nullable UUID perspectiveId) {
         jdbcClient.sql("UPDATE schema_item SET display_binary_perspective_id = :perspectiveId WHERE id = :id")
-                .param("id", itemTypeId).param("perspectiveId", perspectiveId).update();
+                .param("id", itemTypeId).param(PARAM_PERSPECTIVE_ID, perspectiveId).update();
     }
 
     public void updateItem(UUID id, String name, String description) {
@@ -471,7 +475,7 @@ public class SchemaStore {
     // leave these links dangling.
     public List<UUID> linkIdsTouching(UUID entityId) {
         return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_item_item_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
-                .param("entityId", entityId)
+                .param(PARAM_ENTITY_ID, entityId)
                 .query(UUID.class).list();
     }
 
@@ -495,7 +499,7 @@ public class SchemaStore {
                     minimum_on_create, maximum_going_forward)
                 VALUES (:entityId, :linkId, :name, :description, :minCardinality, :maxCardinality, :minimumOnCreate, :maximumGoingForward) RETURNING *
                 """)
-                .param("entityId", entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
+                .param(PARAM_ENTITY_ID, entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("minCardinality", limits.min()).param("maxCardinality", limits.max())
                 .param("minimumOnCreate", limits.minimumOnCreate()).param("maximumGoingForward", limits.maximumGoingForward())
                 .query(this::mapPerspective)
@@ -524,14 +528,14 @@ public class SchemaStore {
 
     public Map<UUID, List<PerspectiveRecord>> getPerspectivesByEntity() {
         return jdbcClient.sql("SELECT * FROM schema_item_item_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
-                .query((rs, n) -> Map.entry(rs.getObject("entity_id", UUID.class), mapPerspective(rs, n)))
+                .query((rs, n) -> Map.entry(rs.getObject(COL_ENTITY_ID, UUID.class), mapPerspective(rs, n)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
     public List<PerspectiveRecord> findInversePerspectives(UUID linkId, UUID perspectiveId) {
         return jdbcClient.sql("SELECT * FROM schema_item_item_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId AND removal_id IS NULL")
-                .param(PARAM_LINK_ID, linkId).param("perspectiveId", perspectiveId)
+                .param(PARAM_LINK_ID, linkId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                 .query(this::mapPerspective)
                 .list();
     }
@@ -548,7 +552,7 @@ public class SchemaStore {
 
     public List<UUID> binaryLinkIdsTouching(UUID entityId) {
         return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_item_binary_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
-                .param("entityId", entityId).query(UUID.class).list();
+                .param(PARAM_ENTITY_ID, entityId).query(UUID.class).list();
     }
 
     public void removeBinaryLink(UUID id, UUID removal) {
@@ -566,7 +570,7 @@ public class SchemaStore {
                     maximum_cardinality, accepts_id)
                 VALUES (:entityId, :linkId, :name, :description, :min, :max, :acceptsId) RETURNING *
                 """)
-                .param("entityId", entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
+                .param(PARAM_ENTITY_ID, entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("min", min).param("max", max).param("acceptsId", acceptsId)
                 .query((rs, _) -> mapBinaryLinkPerspective(rs))
                 .single();
@@ -605,7 +609,7 @@ public class SchemaStore {
         return jdbcClient.sql("""
                 SELECT COALESCE(max(held), 0) FROM (SELECT count(*) AS held FROM register_item_binary_link
                 WHERE perspective_id = :perspectiveId AND state = 'COMMITTED' GROUP BY register_item_id) h
-                """).param("perspectiveId", perspectiveId).query(Integer.class).single();
+                """).param(PARAM_PERSPECTIVE_ID, perspectiveId).query(Integer.class).single();
     }
 
     /** How many items of these types hold fewer than min binaries through the perspective (null: one not created yet). */
@@ -616,7 +620,7 @@ public class SchemaStore {
                 WHERE ri.state = 'COMMITTED' AND ri.item_type_id = ANY(:types)
                   AND (SELECT count(*) FROM register_item_binary_link l
                        WHERE l.register_item_id = ri.id AND l.perspective_id = :perspectiveId::uuid AND l.state = 'COMMITTED') < :min
-                """).param("types", itemTypeIds.toArray(UUID[]::new)).param("perspectiveId", perspectiveId).param("min", min)
+                """).param("types", itemTypeIds.toArray(UUID[]::new)).param(PARAM_PERSPECTIVE_ID, perspectiveId).param("min", min)
                 .query(Long.class).single();
     }
 
@@ -625,11 +629,11 @@ public class SchemaStore {
         return Set.copyOf(jdbcClient.sql("""
                 SELECT DISTINCT rb.binary_type_id FROM register_item_binary_link l JOIN register_binary rb ON rb.id = l.binary_id
                 WHERE l.perspective_id = :perspectiveId AND l.state = 'COMMITTED'
-                """).param("perspectiveId", perspectiveId).query(UUID.class).list());
+                """).param(PARAM_PERSPECTIVE_ID, perspectiveId).query(UUID.class).list());
     }
 
     private static BinaryLinkPerspectiveRecord mapBinaryLinkPerspective(ResultSet rs) throws SQLException {
-        return new BinaryLinkPerspectiveRecord(rs.getObject("id", UUID.class), rs.getObject("entity_id", UUID.class),
+        return new BinaryLinkPerspectiveRecord(rs.getObject("id", UUID.class), rs.getObject(COL_ENTITY_ID, UUID.class),
                 rs.getObject("link_definition_id", UUID.class), rs.getString("name"), rs.getString(PARAM_DESCRIPTION),
                 rs.getInt("minimum_cardinality"), rs.getObject("maximum_cardinality", Integer.class), rs.getObject("accepts_id", UUID.class));
     }
@@ -839,7 +843,7 @@ public class SchemaStore {
     private PerspectiveRecord mapPerspective(ResultSet rs, int n) throws SQLException {
         return new PerspectiveRecord(
                 rs.getObject("id", UUID.class),
-                rs.getObject("entity_id", UUID.class),
+                rs.getObject(COL_ENTITY_ID, UUID.class),
                 rs.getObject("link_definition_id", UUID.class),
                 rs.getString("name"),
                 rs.getString(PARAM_DESCRIPTION),

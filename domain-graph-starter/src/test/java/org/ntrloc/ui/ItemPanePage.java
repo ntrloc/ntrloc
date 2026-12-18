@@ -26,6 +26,8 @@ class ItemPanePage {
     private static final By TITLE = By.cssSelector(".pane-view-title");
     private static final By EDIT = By.cssSelector("item-pane-actions button[title='Edit']");
     private static final By SAVE = By.cssSelector("item-pane-actions button[title='Save']");
+    // What a binary link holds (or "None"), and while editing what's added to it; not the row to attach more from.
+    private static final By HELD = By.cssSelector(".item-pane-link-target:not(.item-pane-binary-attach)");
     private static final By SAVE_ERRORS = By.cssSelector(".item-pane-save-errors > div");
 
     private final WebDriver driver;
@@ -211,6 +213,89 @@ class ItemPanePage {
         WebElement dialog = await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("modal-popup-view")));
         dialog.findElement(By.xpath(".//button[normalize-space()='" + (confirm ? "OK" : "Cancel") + "']")).click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("modal-popup-view")));
+    }
+
+    /** The Binaries tab's binary links, by name, in order. */
+    List<String> binaryLinks() {
+        return pane.findElements(By.cssSelector("[data-binary-link]")).stream().map(link -> link.getDomAttribute("data-binary-link")).toList();
+    }
+
+    /**
+     * What a binary link holds, each as its summary ("image/png · 1.2 KB", or a file waiting to be uploaded: its name), or
+     * "None".
+     */
+    List<String> heldThrough(String binaryLink) {
+        return binaryLink(binaryLink).findElements(HELD).stream()
+                .map(target -> target.findElements(By.cssSelector(".item-pane-link-target-label, .item-pane-binary-summary .item-pane-binary-detail"))
+                        .stream().findFirst().map(ItemPanePage::text).orElse(text(target)))
+                .toList();
+    }
+
+    /** The link properties of the binary held at this position, name to value, as read when not editing. */
+    Map<String, String> linkProperties(String binaryLink, int position) {
+        Map<String, String> properties = new LinkedHashMap<>();
+        held(binaryLink, position).findElements(By.cssSelector("[data-link-properties] .item-pane-property")).forEach(row -> properties.put(
+                text(row.findElement(By.className("item-pane-property-name"))), text(row.findElement(By.className("item-pane-property-value")))));
+        return properties;
+    }
+
+    ItemPanePage toggleDetach(String binaryLink, int position) {
+        held(binaryLink, position).findElement(By.cssSelector(
+                "button[aria-label='Detach this binary'], button[aria-label='Keep this binary']")).click();
+        return this;
+    }
+
+    boolean markedForDetach(String binaryLink, int position) {
+        return held(binaryLink, position).getDomAttribute("data-removed") != null;
+    }
+
+    /** Replaces a link property's value for the binary at this position (held, then added), while editing. */
+    ItemPanePage typeLinkProperty(String binaryLink, int position, String name, String value) {
+        WebElement field = held(binaryLink, position)
+                .findElement(By.xpath(".//input-control[span[@class='input-control-name'][.='" + name + "']]//input"));
+        field.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.BACK_SPACE);
+        field.sendKeys(value);
+        return this;
+    }
+
+    /** The stored binaries offered to attach through a binary link, as their summaries, closing the list again. */
+    List<String> storedBinariesOffered(String binaryLink) {
+        WebElement picker = openStoredBinaryPicker(binaryLink);
+        List<String> offered = picker.findElements(By.cssSelector(".item-pane-binary-picker-option")).stream().map(ItemPanePage::text).toList();
+        picker.findElement(By.xpath("./button")).click();
+        return offered;
+    }
+
+    /** Picks the stored binary offered at this position to attach through a binary link. */
+    ItemPanePage chooseStoredBinary(String binaryLink, int position) {
+        openStoredBinaryPicker(binaryLink).findElements(By.cssSelector(".item-pane-binary-picker-option")).get(position).click();
+        return this;
+    }
+
+    /** Chooses a file to attach through a binary link; it's uploaded when the item is saved. */
+    ItemPanePage attachFile(String binaryLink, java.nio.file.Path file) {
+        binaryLink(binaryLink).findElement(By.cssSelector("input[type='file']")).sendKeys(file.toAbsolutePath().toString());
+        return this;
+    }
+
+    boolean canAttach(String binaryLink) {
+        return !binaryLink(binaryLink).findElements(By.cssSelector("input[type='file']")).isEmpty();
+    }
+
+    private WebElement openStoredBinaryPicker(String binaryLink) {
+        WebElement picker = binaryLink(binaryLink).findElement(By.xpath(".//popover-button[button[normalize-space()='Choose a stored binary']]"));
+        picker.findElement(By.xpath("./button")).click();
+        await().until(d -> picker.findElements(By.xpath(".//*[.='Loading…']")).isEmpty()
+                && !picker.findElements(By.cssSelector(".item-pane-binary-picker")).isEmpty());
+        return picker;
+    }
+
+    private WebElement binaryLink(String name) {
+        return pane.findElement(By.cssSelector("[data-binary-link='" + name + "']"));
+    }
+
+    private WebElement held(String binaryLink, int position) {
+        return binaryLink(binaryLink).findElements(HELD).get(position);
     }
 
     private WebElement group(String groupPath) {

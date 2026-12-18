@@ -790,6 +790,13 @@ Each phase ends with the full test suite green and item behavior unchanged. Phas
 
   Existing scenarios within ±11% of the previous run. The reader's page without binaries showed +16% (8.70 → 10.08 ms)
   against a page with binaries that got faster (12.46 → 10.48): run-to-run noise between two single runs, to watch.
+- **Sonar cleanup, 2026-12-18:** the pushed branch's 66 issues and 78.8% new-code coverage (gate 80%). Fixed: a possible
+  NPE reading a system binary's provenance, duplicated literals, complexity splits (`BinaryAssembly` out of
+  `BinaryProjectionEngine`, `ItemBinaryLinkEdit` out of `ItemEditReader`), and `RoleChecks.checkBinaryLinkChange` now
+  takes a `ProposedBinaryLinkChange`, as `checkLinkChange` takes a `ProposedLinkChange`. Left open on purpose: the two
+  `<track>` warnings on the inspector's video/audio, until captions are loaded with binary–binary links. New UI tests:
+  `ItemPaneBinariesUiTest` and binary-link editing in `SchemaEditingUiTest`; the canvas binaries stay untested while
+  they're a prototype. Refactors only, so no benchmark.
 ---
 
 ## 8. Standing rules

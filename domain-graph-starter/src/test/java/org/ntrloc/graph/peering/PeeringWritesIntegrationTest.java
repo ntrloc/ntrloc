@@ -113,7 +113,8 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
                 new CreatePerspectiveDefinitionMutation(shelfTypeId, HOLDS, "d", 0, null),
                 new CreatePerspectiveDefinitionMutation(productTypeId, "heldOn", "d", 0, null)))));
-        originWriter.recordTypeOrigin(productTypeId, new ForeignOrigin("product", UUID.randomUUID()));
+        // Held as copies, so its proxies may carry values (placeholdersRefuseValues: a placeholder type's may not).
+        originWriter.recordTypeOrigin(productTypeId, new ForeignOrigin("product", UUID.randomUUID()), LentKind.MATERIALIZED);
         observer.start();
     }
 
@@ -407,6 +408,23 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(origins.kind(type)).contains(LentKind.PLACEHOLDER);
         assertThat(receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), type, Map.of(), admin)).isNotNull();
+    }
+
+    @Test
+    void placeholdersRefuseValues_onlyCopiesHoldThem() {
+        String source = "relationship-" + UUID.randomUUID();
+        ForeignOrigin typeOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        var definition = new CreateItemDefinitionMutation("Lent-" + UUID.randomUUID().toString().substring(0, 8), "lent",
+                List.of(new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE,
+                        PropertyUsage.OPTIONAL, false)), null, false, null);
+        UUID type = receiver.receiveLentType(typeOrigin, definition, LentKind.PLACEHOLDER);
+        UUID name = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(type)).findFirst().orElseThrow()
+                .properties().getFirst().id();
+        ForeignOrigin origin = new ForeignOrigin(source, UUID.randomUUID());
+
+        assertThatThrownBy(() -> receiver.receive(origin, type, Map.of(name, "Widget"), admin)).hasMessageContaining("isn't held as copies");
+        receiver.receive(origin, type, Map.of(), admin);
+        assertThatThrownBy(() -> receiver.update(origin, Map.of(name, "Widget"), admin)).hasMessageContaining("isn't held as copies");
     }
 
     private record Lent(UUID id, String name, String perspective) {

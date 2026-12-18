@@ -26,13 +26,35 @@ import './InventoryView.css'
 // links between nodes wait on the canvas until Save sends them all in one request.
 const READ_ONLY = "Items can't be changed in a sandbox."
 
+// Each binary type's binary links, by type name, fetched as its first node comes onto the canvas.
+function useBinaryPerspectives(nodes) {
+  const [perspectives, setPerspectives] = useState({})
+  const requested = useRef(new Set())
+  const typesKey = [...new Set(nodes.filter((n) => n.kind === 'binary').map((n) => n.binary.binaryType))].join('|')
+  useEffect(() => {
+    const unrequested = typesKey.split('|').filter((type) => type && !requested.current.has(type))
+    for (const type of unrequested) {
+      requested.current.add(type)
+      fetchBinaryTypePerspectives(type)
+        .then((found) => setPerspectives((current) => ({ ...current, [type]: found })))
+        .catch(() => requested.current.delete(type))
+    }
+  }, [typesKey])
+  return perspectives
+}
+
+function saveLabel(canvas) {
+  if (canvas.saving) return 'Saving…'
+  if (canvas.uploading) return 'Uploading…'
+  return `Save (${canvas.pendingCount})`
+}
+
 function InventoryView() {
   const { searchStatus, results, runSearch, pageable } = useSearchPaneViewModel()
   const canvas = useInventoryViewModel()
   const { getLinkOptions, getLinkEnds } = useUserSchemaModel()
   const { getBinaryLinks } = useItemTypeModel()
-  // Each binary type's binary links, by type name, fetched as its first node comes onto the canvas.
-  const [binaryPerspectives, setBinaryPerspectives] = useState({})
+  const binaryPerspectives = useBinaryPerspectives(canvas.nodes)
   // Items can't be written in a sandbox yet (docs/ntrloc-changesets-plan.md Phase 5): it shows them, read
   // through the sandbox, but makes and links nothing.
   const { inSandbox } = useWorkspace()
@@ -45,21 +67,6 @@ function InventoryView() {
   const [choosingExisting, setChoosingExisting] = useState(null)
 
   const nodeById = (id) => canvas.nodes.find((n) => n.id === id)
-
-  const requestedTypes = useRef(new Set())
-  const binaryTypesOnCanvas = [
-    ...new Set(canvas.nodes.filter((n) => n.kind === 'binary').map((n) => n.binary.binaryType)),
-  ]
-  const typesKey = binaryTypesOnCanvas.join('|')
-  useEffect(() => {
-    for (const type of typesKey ? typesKey.split('|') : []) {
-      if (requestedTypes.current.has(type)) continue
-      requestedTypes.current.add(type)
-      fetchBinaryTypePerspectives(type)
-        .then((found) => setBinaryPerspectives((current) => ({ ...current, [type]: found })))
-        .catch(() => requestedTypes.current.delete(type))
-    }
-  }, [typesKey])
 
   function select(kind, id) {
     canvas.select(kind, id)
@@ -195,7 +202,7 @@ function InventoryView() {
                 disabled={canvas.pendingCount === 0 || canvas.saving || canvas.uploading}
                 onClick={() => void canvas.save()}
               >
-                {canvas.saving ? 'Saving…' : canvas.uploading ? 'Uploading…' : `Save (${canvas.pendingCount})`}
+                {saveLabel(canvas)}
               </Button>
               <Button
                 variant="ghost-secondary"

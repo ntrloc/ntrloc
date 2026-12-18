@@ -10,17 +10,19 @@ import java.util.function.Function;
  */
 public final class BinaryAddresses {
 
+    private static final String CONTENT = "/content";
+
     private BinaryAddresses() {
     }
 
     /** The binary the item holds through this binary link. */
     public static String held(String base, UUID itemId, UUID linkId) {
-        return base + "/api/items/" + itemId + "/binary-links/" + linkId + "/content";
+        return link(base, itemId, linkId) + CONTENT;
     }
 
     /** A binary reached from the one the item holds through this binary link, through binary–binary links. */
     public static String reached(String base, UUID itemId, UUID linkId, UUID binaryId) {
-        return base + "/api/items/" + itemId + "/binary-links/" + linkId + "/binaries/" + binaryId + "/content";
+        return link(base, itemId, linkId) + "/binaries/" + binaryId + CONTENT;
     }
 
     /** Addresses for the binary held through this link (`rootId`) and everything reached from it. */
@@ -30,6 +32,10 @@ public final class BinaryAddresses {
 
     /** An upload, as its uploader fetches it. */
     public static String upload(String base, UUID binaryId) {
-        return base + "/api/binary/uploads/" + binaryId + "/content";
+        return base + "/api/binary/uploads/" + binaryId + CONTENT;
+    }
+
+    private static String link(String base, UUID itemId, UUID linkId) {
+        return base + "/api/items/" + itemId + "/binary-links/" + linkId;
     }
 }

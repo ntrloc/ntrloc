@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 public class RoleValidator {
 
     private static final String PATH_TRANSITIONS = "transitions";
+    private static final String INCLUDED_TWICE = "included more than once";
     private static final String PATH_ALLOWED_VALUES = ".allowedValues";
     private static final String PATH_ADD_PROPERTIES = ".addProperties";
     private static final String PATH_PROPERTIES = ".properties";
@@ -194,7 +195,7 @@ public class RoleValidator {
             RoleProperty roleProperty = roleProperties.get(i);
             String at = path + "[" + i + "]";
             UUID id = roleProperty.propertyId() != null ? roleProperty.propertyId() : roleProperty.propertyGroupId();
-            if (!seen.add(id)) problems.add(new Problem(at, "included more than once"));
+            if (!seen.add(id)) problems.add(new Problem(at, INCLUDED_TWICE));
 
             if (roleProperty.propertyGroupId() != null) checkGroup(roleProperty, contents, at, problems);
             else checkProperty(kind, roleProperty, contents, at, problems);
@@ -289,7 +290,7 @@ public class RoleValidator {
         for (int i = 0; i < role.links().size(); i++) {
             RoleLink link = role.links().get(i);
             String at = "links[" + i + "]";
-            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "included more than once"));
+            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, INCLUDED_TWICE));
             AdminItemLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
             if (perspective == null) {
                 problems.add(new Problem(at, "no such link list on this item type"));
@@ -366,7 +367,7 @@ public class RoleValidator {
         for (int i = 0; i < role.binaryLinks().size(); i++) {
             RoleBinaryLink link = role.binaryLinks().get(i);
             String at = "binaryLinks[" + i + "]";
-            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "included more than once"));
+            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, INCLUDED_TWICE));
             AdminBinaryLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
             if (perspective == null) {
                 problems.add(new Problem(at, "no such binary link on this item type"));

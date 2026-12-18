@@ -243,38 +243,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
             insertProperty(new PropertyOwner(roleId, null, null), false, property);
         }
         for (RoleLink link : role.links()) {
-            UUID linkId = jdbcClient.sql("""
-                    INSERT INTO authorization_role_item_item_link (role_id, perspective_id, can_add, can_edit, can_remove)
-                    VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
-                    """)
-                    .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
-                    .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
-                    .query(UUID.class).single();
-            for (UUID category : link.farCategoryIds()) {
-                jdbcClient.sql("INSERT INTO authorization_role_item_item_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
-                        .param("linkId", linkId).param("categoryId", category).update();
-            }
-            for (RoleProperty property : link.properties()) {
-                insertProperty(new PropertyOwner(null, linkId, null), false, property);
-            }
-            for (RoleProperty property : link.addProperties()) {
-                insertProperty(new PropertyOwner(null, linkId, null), true, property);
-            }
+            insertLink(roleId, link);
         }
         for (RoleBinaryLink link : role.binaryLinks()) {
-            UUID linkId = jdbcClient.sql("""
-                    INSERT INTO authorization_role_item_binary_link (role_id, perspective_id, can_add, can_edit, can_remove)
-                    VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
-                    """)
-                    .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
-                    .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
-                    .query(UUID.class).single();
-            for (RoleProperty property : link.properties()) {
-                insertProperty(new PropertyOwner(null, null, linkId), false, property);
-            }
-            for (RoleProperty property : link.addProperties()) {
-                insertProperty(new PropertyOwner(null, null, linkId), true, property);
-            }
+            insertBinaryLink(roleId, link);
         }
         for (UUID transition : role.transitionIds()) {
             jdbcClient.sql("INSERT INTO authorization_role_transition (role_id, transition_id) VALUES (:roleId, :id)")
@@ -283,6 +255,42 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         for (UUID stateMachine : role.stateMachineStartIds()) {
             jdbcClient.sql("INSERT INTO authorization_role_state_machine_start (role_id, state_machine_id) VALUES (:roleId, :id)")
                     .param(ROLE_ID, roleId).param("id", stateMachine).update();
+        }
+    }
+
+    private void insertLink(UUID roleId, RoleLink link) {
+        UUID linkId = jdbcClient.sql("""
+                INSERT INTO authorization_role_item_item_link (role_id, perspective_id, can_add, can_edit, can_remove)
+                VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
+                """)
+                .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
+                .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
+                .query(UUID.class).single();
+        for (UUID category : link.farCategoryIds()) {
+            jdbcClient.sql("INSERT INTO authorization_role_item_item_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
+                    .param("linkId", linkId).param("categoryId", category).update();
+        }
+        for (RoleProperty property : link.properties()) {
+            insertProperty(new PropertyOwner(null, linkId, null), false, property);
+        }
+        for (RoleProperty property : link.addProperties()) {
+            insertProperty(new PropertyOwner(null, linkId, null), true, property);
+        }
+    }
+
+    private void insertBinaryLink(UUID roleId, RoleBinaryLink link) {
+        UUID linkId = jdbcClient.sql("""
+                INSERT INTO authorization_role_item_binary_link (role_id, perspective_id, can_add, can_edit, can_remove)
+                VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
+                """)
+                .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
+                .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
+                .query(UUID.class).single();
+        for (RoleProperty property : link.properties()) {
+            insertProperty(new PropertyOwner(null, null, linkId), false, property);
+        }
+        for (RoleProperty property : link.addProperties()) {
+            insertProperty(new PropertyOwner(null, null, linkId), true, property);
         }
     }
 

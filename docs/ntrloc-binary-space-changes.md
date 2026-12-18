@@ -19,6 +19,7 @@ binaries, such as the DAM and peering modules. Full plan, decisions and progress
   `SetDisplayBinaryMutation(itemTypeId, perspectiveId)`.
 - **No built-in filename.** A binary link that wants one declares `filename` as an ordinary link property. Nothing fills
   it in automatically.
+- `BinarySchema.fallbackType()` (was `unknown()`) is the binary type for what isn't recognized.
 - **Discovered binary properties** are counted on the binaries, per binary type, at extraction; never from an item's
   side.
 
@@ -108,6 +109,8 @@ binaries, such as the DAM and peering modules. Full plan, decisions and progress
 - This replaces the old `BinaryAttachmentEvent` (`Attached`/`Detached`), which `BinaryAttachmentReconciler` fired.
 
 ## Roles and grants
+- `RoleChecks.checkBinaryLinkChange(userId, groupIds, ProposedBinaryLinkChange, itemCategoryIds)`: the change is one
+  record, `(change, itemId, itemTypeId, perspectiveId, linkTypeId, properties)`.
 - Roles carry `binaryLinks`, one per perspective: see, attach and detach, plus reading and writing link properties.
 - `UserGrantsView` provides `mayReadBinaryLink`, `mayCreateBinaryLink`, `mayDeleteBinaryLink`,
   `mayRead/WriteBinaryLinkProperty` and `binaryLinkReadThrough()`.

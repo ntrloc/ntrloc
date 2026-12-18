@@ -98,13 +98,13 @@ public final class SignalEvaluator {
             case TotalityPredicate t -> evaluateQuantity(t.quantity(), t.subPredicates(),
                     sub -> evaluatePredicate(sub, subject, scope, selfId, facts));
             case CountedPredicate cp -> evaluateCountedPredicate(cp, subject, scope, selfId, facts);
-            default -> evaluateAgainstSingleValue(predicate, subject, scope, selfId, facts);
+            default -> evaluateAgainstSingleValue(predicate, subject, scope, selfId);
         };
     }
 
     // Every other predicate kind tests exactly one resolved value -- see PredicateEvaluator.
     private static boolean evaluateAgainstSingleValue(Predicate predicate, Context subject, ContextResolver.Scope scope,
-                                                      UUID selfId, FactResolver facts) {
+                                                      UUID selfId) {
         List<ContextResolver.Instance> instances = scope.resolve(subject);
         if (instances.size() > 1) {
             // An each-containing subject outside a CountedPredicate has nowhere to put more than one

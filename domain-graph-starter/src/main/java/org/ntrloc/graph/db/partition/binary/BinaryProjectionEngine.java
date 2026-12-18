@@ -1,6 +1,5 @@
 package org.ntrloc.graph.db.partition.binary;
 
-import org.ntrloc.graph.db.partition.binary.BinaryProjectionRecords.BinaryLinkProjectionRecord;
 import org.ntrloc.graph.db.partition.binary.BinaryProjectionRecords.BinaryProjectionRecord;
 import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.Condition;
 import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.LinkLevel;
@@ -32,7 +31,6 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +51,6 @@ class BinaryProjectionEngine {
     private static final int DEFAULT_LIMIT = 50;
     private static final int MAX_LIMIT = 500;
     private static final String CREATED_AT = "createdAt";
-    // The groups of what extraction found, beside the declared properties (ProjectedBinary.properties).
-    private static final List<String> GROUPS = List.of(ProjectedBinary.EXTRACTED, ProjectedBinary.CALCULATED);
 
     private final BinarySchemaService schemaService;
     private final BinaryQueryExecutor executor;
@@ -101,7 +97,7 @@ class BinaryProjectionEngine {
                 page, links);
 
         BinaryProjectionRecords records = executor.project(explicit);
-        Assembly assembly = new Assembly(schema, store.getBinaries(allIds(records.binaries())));
+        BinaryAssembly assembly = new BinaryAssembly(schema, store.getBinaries(allIds(records.binaries())));
         return new BinaryProjectionResult(records.binaries().stream()
                 .map(r -> assembly.binary(r, spec.properties(), spec.links()))
                 .toList(), records.total());
@@ -201,15 +197,15 @@ class BinaryProjectionEngine {
         Set<String> names = declared.stream().map(BinaryPropertyDefinition::name).collect(Collectors.toSet());
         for (String path : selection) {
             String first = path.split("\\.", 2)[0];
-            if (GROUPS.contains(first) || names.contains(path)) continue;
-            throw new IllegalArgumentException("'" + path + "' is neither a property declared here nor in " + GROUPS);
+            if (BinaryAssembly.GROUPS.contains(first) || names.contains(path)) continue;
+            throw new IllegalArgumentException("'" + path + "' is neither a property declared here nor in " + BinaryAssembly.GROUPS);
         }
     }
 
     private static void checkValue(String value, ValueType type, String propertyName) {
         try {
             switch (type) {
-                case TEXT -> { }
+                case TEXT -> { /* any text is valid */ }
                 case INTEGER -> Long.parseLong(value);
                 case DECIMAL -> Double.parseDouble(value);
                 case DATE -> LocalDate.parse(value);
@@ -248,81 +244,8 @@ class BinaryProjectionEngine {
         return ids;
     }
 
-    private static void collectIds(BinaryProjectionRecord record, Set<UUID> into) {
-        into.add(record.binaryId());
-        record.links().values().forEach(links -> links.forEach(link -> collectIds(link.target(), into)));
-    }
-
-    // Turns records into projected binaries: names for ids, the binary's own facts, and the properties asked for.
-    private record Assembly(BinarySchema schema, Map<UUID, BinaryRecord> binaries) {
-
-        ProjectedBinary binary(BinaryProjectionRecord record, @Nullable List<String> selection,
-                               @Nullable Map<String, BinaryLinkProjectionSpec> requestedLinks) {
-            BinaryRecord binary = binaries.get(record.binaryId());
-            Map<String, Object> properties = new LinkedHashMap<>();
-            schema.properties().stream()
-                    .filter(p -> record.properties().containsKey(p.id()))
-                    .filter(p -> selection == null || selection.contains(p.name()))
-                    .forEach(p -> properties.put(p.name(), record.properties().get(p.id())));
-            Map<String, Object> fields = binary.metadata() == null ? Map.of() : binary.metadata();
-            for (String group : GROUPS) {
-                Map<String, Object> found = selection == null ? asMap(fields.get(group)) : selected(fields, group, selection);
-                if (!found.isEmpty()) properties.put(group, found);
-            }
-
-            Map<String, List<ProjectedBinaryLink>> links = new LinkedHashMap<>();
-            record.links().forEach((name, followed) -> {
-                BinaryLinkProjectionSpec level = requestedLinks == null ? null : requestedLinks.get(name);
-                links.put(name, followed.stream()
-                        .map(link -> link(link, level == null ? null : level.properties(), level == null ? null : level.links()))
-                        .toList());
-            });
-            return new ProjectedBinary(record.binaryId(), schema.type(record.binaryTypeId()).map(BinaryType::name).orElse(BinarySchema.UNKNOWN),
-                    binary.mimeType(), binary.length(), new ProjectedBinary.Hash(binary.sha256(), binary.md5()), null,
-                    ProjectedBinaryProvenance.of(binary.provenance()), binary.createdAt(), properties, links);
-        }
-
-        private ProjectedBinaryLink link(BinaryLinkProjectionRecord link, @Nullable List<String> selection,
-                                         @Nullable Map<String, BinaryLinkProjectionSpec> nested) {
-            Map<String, Object> properties = new LinkedHashMap<>();
-            schema.linkType(link.linkTypeId()).ifPresent(linkType -> schema.propertiesOf(linkType).stream()
-                    .filter(p -> link.properties().containsKey(p.id()))
-                    .forEach(p -> properties.put(p.name(), link.properties().get(p.id()))));
-            return new ProjectedBinaryLink(link.linkId(), properties, link.createdAt(),
-                    binary(link.target(), selection, nested == null ? Map.of() : nested));
-        }
-
-        // What the selection names in one group of the fields: the whole group, or each path in it, nested as found.
-        private static Map<String, Object> selected(Map<String, Object> fields, String group, List<String> selection) {
-            if (selection.contains(group)) return asMap(fields.get(group));
-            Map<String, Object> found = new LinkedHashMap<>();
-            // Shorter paths first, so a path inside one selected whole finds it there.
-            for (String path : selection.stream().sorted(Comparator.comparingInt(String::length)).toList()) {
-                if (!path.startsWith(group + ".")) continue;
-                String[] segments = path.substring(group.length() + 1).split("\\.");
-                Object value = fields.get(group);
-                for (String segment : segments) value = value instanceof Map<?, ?> map ? map.get(segment) : null;
-                if (value != null) put(found, segments, value);
-            }
-            return found;
-        }
-
-        // Into the tree at the path, copying what's on the way; what's there already stays.
-        private static void put(Map<String, Object> into, String[] segments, Object value) {
-            Map<String, Object> node = into;
-            for (int i = 0; i < segments.length - 1; i++) {
-                Object child = node.get(segments[i]);
-                if (child != null && !(child instanceof Map<?, ?>)) return;
-                Map<String, Object> copy = new LinkedHashMap<>(asMap(child));
-                node.put(segments[i], copy);
-                node = copy;
-            }
-            node.merge(segments[segments.length - 1], value, (old, _) -> old);
-        }
-
-        @SuppressWarnings("unchecked")
-        private static Map<String, Object> asMap(@Nullable Object value) {
-            return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
-        }
+    private static void collectIds(BinaryProjectionRecord projected, Set<UUID> into) {
+        into.add(projected.binaryId());
+        projected.links().values().forEach(links -> links.forEach(link -> collectIds(link.target(), into)));
     }
 }

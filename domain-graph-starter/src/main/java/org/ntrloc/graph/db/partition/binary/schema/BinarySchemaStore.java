@@ -20,6 +20,8 @@ import java.util.UUID;
 @Component
 class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWriter {
 
+    private static final String DESCRIPTION = "description";
+
     private static final long LOCK_KEY = 0x62696e5f74797065L; // "bin_type"
 
     private final JdbcClient jdbcClient;
@@ -42,13 +44,13 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
         List<BinaryType> types = jdbcClient.sql("SELECT id, name, description, supertype_id, abstract FROM schema_binary_type ORDER BY name")
                 .query((rs, _) -> {
                     UUID id = rs.getObject("id", UUID.class);
-                    return new BinaryType(id, rs.getString("name"), rs.getString("description"),
+                    return new BinaryType(id, rs.getString("name"), rs.getString(DESCRIPTION),
                             rs.getObject("supertype_id", UUID.class), rs.getBoolean("abstract"),
                             traitIdsByType.getOrDefault(id, List.of()), mimeTypesByType.getOrDefault(id, List.of()));
                 })
                 .list();
         List<BinaryTrait> traits = jdbcClient.sql("SELECT id, name, description FROM schema_binary_trait ORDER BY name")
-                .query((rs, _) -> new BinaryTrait(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("description")))
+                .query((rs, _) -> new BinaryTrait(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString(DESCRIPTION)))
                 .list();
         Map<UUID, List<BinaryLinkPerspective>> perspectivesByLink = new LinkedHashMap<>();
         jdbcClient.sql("SELECT id FROM schema_binary_binary_link ORDER BY id")
@@ -59,7 +61,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                         """)
                 .query((RowCallbackHandler) rs -> perspectivesByLink.get(rs.getObject("link_definition_id", UUID.class))
                         .add(new BinaryLinkPerspective(rs.getObject("id", UUID.class), rs.getObject("link_definition_id", UUID.class),
-                                rs.getObject("entity_id", UUID.class), rs.getString("name"), rs.getString("description"),
+                                rs.getObject("entity_id", UUID.class), rs.getString("name"), rs.getString(DESCRIPTION),
                                 rs.getInt("minimum_cardinality"), rs.getObject("maximum_cardinality", Integer.class))));
         List<BinaryLinkType> linkTypes = perspectivesByLink.entrySet().stream()
                 .map(e -> new BinaryLinkType(e.getKey(), e.getValue()))
@@ -69,7 +71,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                         FROM schema_binary_property ORDER BY name
                         """)
                 .query((rs, _) -> new BinaryPropertyDefinition(rs.getObject("id", UUID.class), rs.getString("name"),
-                        rs.getString("description"), PropertyType.valueOf(rs.getString("type")),
+                        rs.getString(DESCRIPTION), PropertyType.valueOf(rs.getString("type")),
                         PropertyUsage.valueOf(rs.getString("usage")), rs.getObject("parent_type_id", UUID.class),
                         rs.getObject("parent_trait_id", UUID.class), rs.getObject("parent_link_id", UUID.class)))
                 .list();
@@ -88,7 +90,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                         ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description
                         RETURNING id
                         """)
-                .param("name", name).param("description", description)
+                .param("name", name).param(DESCRIPTION, description)
                 .query(UUID.class).single();
     }
 
@@ -99,7 +101,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                         ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description, abstract = EXCLUDED.abstract
                         RETURNING id
                         """)
-                .param("name", name).param("description", description).param("abstract", isAbstract)
+                .param("name", name).param(DESCRIPTION, description).param("abstract", isAbstract)
                 .query(UUID.class).single();
     }
 
@@ -151,7 +153,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                             minimum_cardinality = EXCLUDED.minimum_cardinality, maximum_cardinality = EXCLUDED.maximum_cardinality
                         RETURNING id
                         """)
-                .param("linkId", linkId).param("entityId", entityId).param("name", name).param("description", description)
+                .param("linkId", linkId).param("entityId", entityId).param("name", name).param(DESCRIPTION, description)
                 .param("min", minCardinality).param("max", maxCardinality)
                 .query(UUID.class).single();
     }
@@ -171,7 +173,7 @@ class BinarySchemaStore implements BinarySchemaStoreReader, BinarySchemaStoreWri
                         DO UPDATE SET description = EXCLUDED.description, type = EXCLUDED.type, usage = EXCLUDED.usage
                         RETURNING id
                         """.formatted(column))
-                .param("name", name).param("description", description).param("type", type.name())
+                .param("name", name).param(DESCRIPTION, description).param("type", type.name())
                 .param("usage", usage.name()).param("parentId", parent.id())
                 .query(UUID.class).single();
     }

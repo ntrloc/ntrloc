@@ -31,6 +31,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkRegisterWriter {
 
+    private static final String PARAM_PERSPECTIVE_ID = "perspectiveId";
+    private static final String PARAM_BINARY_ID = "binaryId";
+    private static final String PARAM_TYPES = "types";
+    private static final String COL_LINK_ID = "link_id";
+    private static final String COL_ITEM_ID = "item_id";
+
     private static final String PARAM_LINK_ID = "linkId";
     private static final String PARAM_TRANSACTION_ID = "transactionId";
 
@@ -81,7 +87,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
         String order = key + (query.sort().descending() ? " DESC" : " ASC") + " NULLS LAST, l.link_id ASC";
         Map<String, Object> params = new HashMap<>(filter.params());
         params.put("itemIds", query.itemIds().toArray(UUID[]::new));
-        params.put("perspectiveId", query.perspectiveId());
+        params.put(PARAM_PERSPECTIVE_ID, query.perspectiveId());
         String limit = "";
         if (query.limit() != null) {
             limit = " WHERE found.position <= :limit";
@@ -100,7 +106,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                         ORDER BY found.item_id, found.position
                         """.formatted(order, tableNameFor(query.linkTypeId()), filter.sql(), limit))
                 .params(params)
-                .query((rs, _) -> record(rs, byId(rs.getString("properties"))))
+                .query((rs, _) -> linkRecord(rs, byId(rs.getString("properties"))))
                 .list();
     }
 
@@ -113,8 +119,8 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                 FROM register_item_binary_link l JOIN register_item ri ON ri.id = l.register_item_id
                 WHERE l.state = 'COMMITTED' AND l.binary_id = :binaryId AND ri.item_type_id = ANY(:types)""");
         Map<String, Object> params = new HashMap<>();
-        params.put("binaryId", query.binaryId());
-        params.put("types", query.itemTypeIds().toArray(UUID[]::new));
+        params.put(PARAM_BINARY_ID, query.binaryId());
+        params.put(PARAM_TYPES, query.itemTypeIds().toArray(UUID[]::new));
         if (query.perspectiveIds() != null) {
             where.append(" AND l.perspective_id = ANY(:perspectiveIds)");
             params.put("perspectiveIds", query.perspectiveIds().toArray(UUID[]::new));
@@ -127,7 +133,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
         List<LinkedItemsQuery.LinkedItem> items = jdbcClient.sql("SELECT l.link_id, ri.item_id, ri.item_type_id, l.perspective_id " + where
                         + " ORDER BY l.created_date, l.link_id LIMIT :limit OFFSET :offset")
                 .params(params)
-                .query((rs, _) -> new LinkedItemsQuery.LinkedItem(rs.getObject("link_id", UUID.class), rs.getObject("item_id", UUID.class),
+                .query((rs, _) -> new LinkedItemsQuery.LinkedItem(rs.getObject(COL_LINK_ID, UUID.class), rs.getObject(COL_ITEM_ID, UUID.class),
                         rs.getObject("item_type_id", UUID.class), rs.getObject("perspective_id", UUID.class)))
                 .list();
         return new LinkedItemsQuery.Page(items, total);
@@ -188,7 +194,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                      FROM register_item_binary_link l JOIN register_item ri ON ri.id = l.register_item_id
                      JOIN register_binary b ON b.id = l.binary_id
                      WHERE l.state = 'COMMITTED' AND ri.item_type_id = ANY(:types)""");
-            params.put("types", query.itemTypeIds().toArray(UUID[]::new));
+            params.put(PARAM_TYPES, query.itemTypeIds().toArray(UUID[]::new));
             held.append(typed).append(heldAfter);
             if (query.readable() != null) held.append(readableThrough(query.readable(), params));
             held.append(" ORDER BY l.created_date DESC, l.id DESC LIMIT :chunk)");
@@ -201,19 +207,19 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
         params.put("uploadedBy", query.uploadedBy());
         return jdbcClient.sql("SELECT * FROM (" + String.join(" UNION ALL ", sources) + ") c ORDER BY at DESC, key DESC LIMIT :chunk")
                 .params(params)
-                .query((rs, _) -> new Candidate(rs.getObject("binary_id", UUID.class), rs.getObject("item_id", UUID.class),
-                        rs.getObject("link_id", UUID.class), rs.getObject("at", OffsetDateTime.class), rs.getObject("key", UUID.class)))
+                .query((rs, _) -> new Candidate(rs.getObject("binary_id", UUID.class), rs.getObject(COL_ITEM_ID, UUID.class),
+                        rs.getObject(COL_LINK_ID, UUID.class), rs.getObject("at", OffsetDateTime.class), rs.getObject("key", UUID.class)))
                 .list();
     }
 
     @Override
     public boolean mayAttach(UUID binaryId, Set<UUID> itemTypeIds, @Nullable Map<UUID, Set<UUID>> readable, UUID uploadedBy) {
         Map<String, Object> params = new HashMap<>();
-        params.put("binaryId", binaryId);
+        params.put(PARAM_BINARY_ID, binaryId);
         params.put("uploadedBy", uploadedBy);
         String held = "FALSE";
         if (!itemTypeIds.isEmpty() && (readable == null || !readable.isEmpty())) {
-            params.put("types", itemTypeIds.toArray(UUID[]::new));
+            params.put(PARAM_TYPES, itemTypeIds.toArray(UUID[]::new));
             held = """
                     EXISTS (SELECT 1 FROM register_item_binary_link l JOIN register_item ri ON ri.id = l.register_item_id
                             WHERE l.state = 'COMMITTED' AND l.binary_id = :binaryId AND ri.item_type_id = ANY(:types)"""
@@ -268,8 +274,8 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                 WHERE l.state = 'COMMITTED' AND l.perspective_id = :perspectiveId AND ri.item_id = ANY(:itemIds)
                 GROUP BY ri.item_id
                 """)
-                .param("perspectiveId", perspectiveId).param("itemIds", itemIds.toArray(UUID[]::new))
-                .query((RowCallbackHandler) rs -> counts.put(rs.getObject("item_id", UUID.class), rs.getInt("links")));
+                .param(PARAM_PERSPECTIVE_ID, perspectiveId).param("itemIds", itemIds.toArray(UUID[]::new))
+                .query((RowCallbackHandler) rs -> counts.put(rs.getObject(COL_ITEM_ID, UUID.class), rs.getInt("links")));
         return counts;
     }
 
@@ -281,13 +287,13 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                 WHERE l.state = 'COMMITTED' AND %s ORDER BY l.created_date, l.link_id
                 """.formatted(condition))
                 .params(params)
-                .query((rs, _) -> record(rs, propertiesOf(rs.getObject("link_definition_id", UUID.class), rs.getObject("id", UUID.class))))
+                .query((rs, _) -> linkRecord(rs, propertiesOf(rs.getObject("link_definition_id", UUID.class), rs.getObject("id", UUID.class))))
                 .list();
     }
 
-    private static BinaryLinkRegisterRecord record(ResultSet rs, Map<UUID, Object> properties) throws SQLException {
-        return new BinaryLinkRegisterRecord(rs.getObject("link_id", UUID.class), rs.getObject("link_definition_id", UUID.class),
-                rs.getObject("perspective_id", UUID.class), rs.getObject("item_id", UUID.class), rs.getObject("binary_id", UUID.class),
+    private static BinaryLinkRegisterRecord linkRecord(ResultSet rs, Map<UUID, Object> properties) throws SQLException {
+        return new BinaryLinkRegisterRecord(rs.getObject(COL_LINK_ID, UUID.class), rs.getObject("link_definition_id", UUID.class),
+                rs.getObject("perspective_id", UUID.class), rs.getObject(COL_ITEM_ID, UUID.class), rs.getObject("binary_id", UUID.class),
                 properties, rs.getObject("created_date", OffsetDateTime.class), rs.getObject("created_by", UUID.class));
     }
 
@@ -338,8 +344,8 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                 ORDER BY ri.state DESC LIMIT 1
                 RETURNING id
                 """)
-                .param(PARAM_LINK_ID, link.linkId()).param("linkTypeId", link.linkTypeId()).param("perspectiveId", link.perspectiveId())
-                .param("binaryId", link.binaryId()).param(PARAM_TRANSACTION_ID, staging.transactionId())
+                .param(PARAM_LINK_ID, link.linkId()).param("linkTypeId", link.linkTypeId()).param(PARAM_PERSPECTIVE_ID, link.perspectiveId())
+                .param(PARAM_BINARY_ID, link.binaryId()).param(PARAM_TRANSACTION_ID, staging.transactionId())
                 .param("createdDate", createdDate).param("createdBy", createdBy)
                 .param("updatedDate", updatedDate).param("updatedBy", updatedBy).param("itemId", link.itemId())
                 .query(UUID.class).single();

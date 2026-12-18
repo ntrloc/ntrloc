@@ -10,6 +10,7 @@ import org.openqa.selenium.UnexpectedAlertBehaviour;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.logging.LogType;
+import org.openqa.selenium.remote.LocalFileDetector;
 import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
@@ -98,7 +99,10 @@ public final class UiBrowser {
         // can end with unsaved edits -- leaving the page then asks "Leave site?", which nobody's there
         // to answer.
         options.setUnhandledPromptBehaviour(UnexpectedAlertBehaviour.ACCEPT);
-        driver = new RemoteWebDriver(BROWSER.getSeleniumAddress(), options);
+        RemoteWebDriver remote = new RemoteWebDriver(BROWSER.getSeleniumAddress(), options);
+        // A file chosen in a file input is on this machine; the browser's container gets a copy.
+        remote.setFileDetector(new LocalFileDetector());
+        driver = remote;
     }
 
     public WebDriver driver() {

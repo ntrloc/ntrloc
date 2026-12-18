@@ -243,7 +243,7 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
 
     private BinaryProvenance provenance(String origin, UUID createdBy, String productionJson, UUID madeFrom) {
         if (ORIGIN_PERSON.equals(origin)) return new BinaryProvenance.UploadedBy(createdBy);
-        Map<String, Object> production = parseMetadata(productionJson);
+        Map<String, Object> production = asMap(parseMetadata(productionJson));
         return new BinaryProvenance.MadeBySystem((String) production.get("tool"), (String) production.get("version"),
                 (String) production.get("profile"), asMap(production.get("parameters")), madeFrom);
     }

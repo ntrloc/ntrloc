@@ -194,9 +194,11 @@ public class EntityReadService {
         // proven single-table path unchanged -- projectAcrossTypes only engages once polymorphism
         // is actually in play, not on every request.
         // A type lent to this domain as a referenced or placeholder type has its values at its source, so it's searched
-        // there (peering, §11.12). A search spanning such a type and others can't be answered yet.
+        // there (peering, §11.12). A search spanning such a type and others can't be answered yet. A materialized type's
+        // copies are held here, so it's searched here, as a local type is.
         boolean displayBinary = Boolean.TRUE.equals(spec.includeDisplayBinary());
-        Set<UUID> lent = readableItemTypeIds.stream().filter(origins::isForeignType).collect(Collectors.toSet());
+        Set<UUID> lent = readableItemTypeIds.stream().filter(id -> origins.isForeignType(id) && !origins.isMaterialized(id))
+                .collect(Collectors.toSet());
         if (!lent.isEmpty()) {
             if (readableItemTypeIds.size() > 1) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

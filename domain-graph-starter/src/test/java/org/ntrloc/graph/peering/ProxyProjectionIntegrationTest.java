@@ -304,6 +304,27 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
         assertThat(product(proxy).proxy()).isEqualTo(ProjectedProxy.UNAVAILABLE);
     }
 
+    @Test
+    void aCopy_isReadAsItsHeld_markedHeld_neverAskedOfItsSource_andSearchedHere() {
+        String copies = "Copied-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID copiedTypeId = receiver.receiveLentType(new ForeignOrigin(source, UUID.randomUUID()),
+                new CreateItemDefinitionMutation(copies, "materialized", List.of(
+                        new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
+                        null, false, null), LentKind.MATERIALIZED);
+        UUID name = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(copiedTypeId)).findFirst().orElseThrow()
+                .properties().getFirst().id();
+        UUID copy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), copiedTypeId, Map.of(name, "Widget"), admin);
+
+        ProjectedItem read = reads.project(new ItemProjectionSpec(copies, copy), "http://binary", admin).orElseThrow();
+        var found = reads.project(new CollectionProjectionSpec(copies, null, null, null, null, null, null, null, null, null, null), "http://binary", admin);
+
+        assertThat(read.properties()).containsEntry("name", "Widget");
+        assertThat(read.proxy()).isEqualTo(ProjectedProxy.HELD);
+        assertThat(found.items()).extracting(ProjectedItem::itemId).containsExactly(copy);
+        assertThat(found.items()).extracting(ProjectedItem::proxy).containsExactly(ProjectedProxy.HELD);
+        assertThat(resolver.calls(source)).isZero();
+    }
+
     private ProjectedItem product(UUID proxy) {
         return reads.project(new ItemProjectionSpec(productType, proxy), "http://binary", admin).orElseThrow();
     }

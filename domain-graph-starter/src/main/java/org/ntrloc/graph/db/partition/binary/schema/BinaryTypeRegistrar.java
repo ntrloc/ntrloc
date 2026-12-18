@@ -37,6 +37,9 @@ import java.util.regex.Pattern;
 @DependsOnDatabaseInitialization
 class BinaryTypeRegistrar implements SmartInitializingSingleton {
 
+    private static final String TRAIT_QUOTE = "trait '";
+    private static final String BINARY_TYPE_QUOTE = "binary type '";
+
     private static final Pattern MIME_TYPE = Pattern.compile("[a-z0-9][a-z0-9!#$&^_.+-]*/([a-z0-9][a-z0-9!#$&^_.+-]*|\\*)");
 
     private final List<BinaryTypeDeclarations> declarations;
@@ -136,12 +139,12 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         Map<String, Trait> traitsByName = new HashMap<>();
 
         for (Trait trait : traits) {
-            if (traitsByName.put(trait.name(), trait) != null) problems.add("trait '" + trait.name() + "' is declared twice");
-            checkPropertyNames("trait '" + trait.name() + "'", trait.properties(), problems);
+            if (traitsByName.put(trait.name(), trait) != null) problems.add(TRAIT_QUOTE + trait.name() + "' is declared twice");
+            checkPropertyNames(TRAIT_QUOTE + trait.name() + "'", trait.properties(), problems);
         }
         for (Type type : types) {
-            if (typesByName.put(type.name(), type) != null) problems.add("binary type '" + type.name() + "' is declared twice");
-            checkPropertyNames("binary type '" + type.name() + "'", type.properties(), problems);
+            if (typesByName.put(type.name(), type) != null) problems.add(BINARY_TYPE_QUOTE + type.name() + "' is declared twice");
+            checkPropertyNames(BINARY_TYPE_QUOTE + type.name() + "'", type.properties(), problems);
         }
         if (!typesByName.containsKey(BinarySchema.UNKNOWN)) {
             problems.add("the fallback binary type '" + BinarySchema.UNKNOWN + "' isn't declared");
@@ -149,32 +152,16 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
 
         Map<String, String> claimedBy = new HashMap<>();
         for (Type type : types) {
-            String what = "binary type '" + type.name() + "'";
-            if (type.supertype() != null && !typesByName.containsKey(type.supertype())) {
-                problems.add(what + " has an undeclared supertype '" + type.supertype() + "'");
-            }
-            type.traits().stream().filter(t -> !traitsByName.containsKey(t))
-                    .forEach(t -> problems.add(what + " has an undeclared trait '" + t + "'"));
-            if (type.isAbstract() && !type.mimeTypes().isEmpty()) {
-                problems.add(what + " is abstract, so it can't be recognized by mime types");
-            }
-            for (String mime : type.mimeTypes()) {
-                if (!MIME_TYPE.matcher(mime).matches()) {
-                    problems.add(what + " claims '" + mime + "', which isn't a lower-case mime type or type/* wildcard");
-                }
-                String other = claimedBy.put(mime, type.name());
-                if (other != null && !other.equals(type.name())) {
-                    problems.add("'" + mime + "' is claimed by both '" + other + "' and '" + type.name() + "'");
-                }
-            }
+            checkType(type, typesByName, traitsByName, problems);
+            checkMimeTypes(type, claimedBy, problems);
         }
 
         for (Type type : types) {
             if (inCycle(type, typesByName)) {
-                problems.add("binary type '" + type.name() + "' is its own supertype, directly or through others");
-                continue;
+                problems.add(BINARY_TYPE_QUOTE + type.name() + "' is its own supertype, directly or through others");
+            } else {
+                checkInheritedPropertyNames(type, typesByName, traitsByName, problems);
             }
-            checkInheritedPropertyNames(type, typesByName, traitsByName, problems);
         }
 
         checkLinks(links, typesByName, traitsByName, problems);
@@ -184,6 +171,31 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
 
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Binary type declarations are invalid: " + String.join("; ", problems));
+        }
+    }
+
+    private static void checkType(Type type, Map<String, Type> typesByName, Map<String, Trait> traitsByName, List<String> problems) {
+        String what = BINARY_TYPE_QUOTE + type.name() + "'";
+        if (type.supertype() != null && !typesByName.containsKey(type.supertype())) {
+            problems.add(what + " has an undeclared supertype '" + type.supertype() + "'");
+        }
+        type.traits().stream().filter(t -> !traitsByName.containsKey(t))
+                .forEach(t -> problems.add(what + " has an undeclared trait '" + t + "'"));
+        if (type.isAbstract() && !type.mimeTypes().isEmpty()) {
+            problems.add(what + " is abstract, so it can't be recognized by mime types");
+        }
+    }
+
+    // Each mime type is well formed and claimed by one type only.
+    private static void checkMimeTypes(Type type, Map<String, String> claimedBy, List<String> problems) {
+        for (String mime : type.mimeTypes()) {
+            if (!MIME_TYPE.matcher(mime).matches()) {
+                problems.add(BINARY_TYPE_QUOTE + type.name() + "' claims '" + mime + "', which isn't a lower-case mime type or type/* wildcard");
+            }
+            String other = claimedBy.put(mime, type.name());
+            if (other != null && !other.equals(type.name())) {
+                problems.add("'" + mime + "' is claimed by both '" + other + "' and '" + type.name() + "'");
+            }
         }
     }
 
@@ -207,17 +219,7 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
             if (link.perspectives().isEmpty() || link.perspectives().size() > 2) {
                 problems.add(what + " must have one perspective (symmetric) or two");
             }
-            for (Perspective p : link.perspectives()) {
-                if (!typesByName.containsKey(p.on()) && !traitsByName.containsKey(p.on())) {
-                    problems.add("perspective '" + p.name() + "' is on '" + p.on() + "', which isn't a declared binary type or trait");
-                }
-                if (!perspectivesSeen.add(p.on() + "\u0000" + p.name())) {
-                    problems.add("'" + p.on() + "' has perspective '" + p.name() + "' twice");
-                }
-                if (p.minCardinality() < 0 || (p.maxCardinality() != null && p.maxCardinality() < p.minCardinality())) {
-                    problems.add("perspective '" + p.name() + "' on '" + p.on() + "' has an impossible cardinality");
-                }
-            }
+            link.perspectives().forEach(p -> checkPerspective(p, typesByName, traitsByName, perspectivesSeen, problems));
             if (link.perspectives().size() == 2 && link.perspectives().get(0).name().equals(link.perspectives().get(1).name())
                     && link.perspectives().get(0).on().equals(link.perspectives().get(1).on())) {
                 problems.add(what + " has the same perspective twice: a symmetric link has one");
@@ -229,35 +231,43 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         }
     }
 
+    private static void checkPerspective(Perspective p, Map<String, Type> typesByName, Map<String, Trait> traitsByName,
+                                         Set<String> perspectivesSeen, List<String> problems) {
+        if (!typesByName.containsKey(p.on()) && !traitsByName.containsKey(p.on())) {
+            problems.add("perspective '" + p.name() + "' is on '" + p.on() + "', which isn't a declared binary type or trait");
+        }
+        if (!perspectivesSeen.add(p.on() + "\u0000" + p.name())) {
+            problems.add("'" + p.on() + "' has perspective '" + p.name() + "' twice");
+        }
+        if (p.minCardinality() < 0 || (p.maxCardinality() != null && p.maxCardinality() < p.minCardinality())) {
+            problems.add("perspective '" + p.name() + "' on '" + p.on() + "' has an impossible cardinality");
+        }
+    }
+
     // A binary sees links through its type's and supertypes' perspectives and its traits'; no two may share a name,
     // or a name with one of its properties.
     private static void checkInheritedPerspectiveNames(Type type, Map<String, Type> typesByName, Map<String, Trait> traitsByName,
                                                        List<Link> links, List<String> problems) {
         Set<String> has = new HashSet<>();
+        Set<String> properties = new HashSet<>();
         for (Type t = type; t != null; t = t.supertype() == null ? null : typesByName.get(t.supertype())) {
             has.add(t.name());
             has.addAll(t.traits());
-        }
-        Set<String> properties = new HashSet<>();
-        for (Type t = type; t != null; t = t.supertype() == null ? null : typesByName.get(t.supertype())) {
             t.properties().forEach(p -> properties.add(p.name()));
             t.traits().stream().map(traitsByName::get).filter(java.util.Objects::nonNull)
                     .forEach(trait -> trait.properties().forEach(p -> properties.add(p.name())));
         }
         Map<String, String> seenOn = new HashMap<>();
-        for (Link link : links) {
-            for (Perspective p : link.perspectives()) {
-                if (!has.contains(p.on())) continue;
-                String other = seenOn.putIfAbsent(p.name(), p.on());
-                if (other != null && !other.equals(p.on())) {
-                    problems.add("binary type '" + type.name() + "' gets perspective '" + p.name() + "' from both '" + other
-                            + "' and '" + p.on() + "'");
-                }
-                if (properties.contains(p.name())) {
-                    problems.add("binary type '" + type.name() + "' has both a property and a perspective named '" + p.name() + "'");
-                }
+        links.stream().flatMap(link -> link.perspectives().stream()).filter(p -> has.contains(p.on())).forEach(p -> {
+            String other = seenOn.putIfAbsent(p.name(), p.on());
+            if (other != null && !other.equals(p.on())) {
+                problems.add(BINARY_TYPE_QUOTE + type.name() + "' gets perspective '" + p.name() + "' from both '" + other
+                        + "' and '" + p.on() + "'");
             }
-        }
+            if (properties.contains(p.name())) {
+                problems.add(BINARY_TYPE_QUOTE + type.name() + "' has both a property and a perspective named '" + p.name() + "'");
+            }
+        });
     }
 
     private static boolean inCycle(Type type, Map<String, Type> typesByName) {
@@ -274,12 +284,12 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         Map<String, String> declaredBy = new HashMap<>();
         Set<String> traitsSeen = new HashSet<>();
         for (Type t = type; t != null; t = t.supertype() == null ? null : typesByName.get(t.supertype())) {
-            String source = "binary type '" + t.name() + "'";
+            String source = BINARY_TYPE_QUOTE + t.name() + "'";
             t.properties().forEach(p -> noteProperty(type, p.name(), source, declaredBy, problems));
             for (String traitName : t.traits()) {
                 Trait trait = traitsByName.get(traitName);
                 if (trait == null || !traitsSeen.add(traitName)) continue;
-                trait.properties().forEach(p -> noteProperty(type, p.name(), "trait '" + traitName + "'", declaredBy, problems));
+                trait.properties().forEach(p -> noteProperty(type, p.name(), TRAIT_QUOTE + traitName + "'", declaredBy, problems));
             }
         }
     }
@@ -290,7 +300,7 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         }
         String other = declaredBy.putIfAbsent(property, source);
         if (other != null && !other.equals(source)) {
-            problems.add("binary type '" + type.name() + "' gets property '" + property + "' from both " + other + " and " + source);
+            problems.add(BINARY_TYPE_QUOTE + type.name() + "' gets property '" + property + "' from both " + other + " and " + source);
         }
     }
 }
