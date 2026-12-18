@@ -27,13 +27,15 @@ class TraitMutationApplier {
     private final ApplicationEventPublisher eventPublisher;
     private final PropertyMutationApplier propertyMutationApplier;
     private final LinkMutationApplier linkMutationApplier;
+    private final BinaryLinkMutationApplier binaryLinkMutationApplier;
 
     TraitMutationApplier(SchemaStore store, ApplicationEventPublisher eventPublisher, PropertyMutationApplier propertyMutationApplier,
-                        LinkMutationApplier linkMutationApplier) {
+                        LinkMutationApplier linkMutationApplier, BinaryLinkMutationApplier binaryLinkMutationApplier) {
         this.store = store;
         this.eventPublisher = eventPublisher;
         this.propertyMutationApplier = propertyMutationApplier;
         this.linkMutationApplier = linkMutationApplier;
+        this.binaryLinkMutationApplier = binaryLinkMutationApplier;
     }
 
     // refIdToEntityId: a created trait's id, by its refId, for later mutations in the batch.
@@ -54,6 +56,7 @@ class TraitMutationApplier {
                 SchemaMutationValidation.requireTraitNotInUse(store, m.id());
                 UUID removal = UUID.randomUUID();
                 linkMutationApplier.removeLinksTouching(m.id(), removal);
+                binaryLinkMutationApplier.removeBinaryLinksTouching(m.id(), removal);
                 store.removeTrait(m.id(), removal);
             }
             case ImplementTraitMutation m -> {

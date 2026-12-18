@@ -36,20 +36,24 @@ public class RoleAdminController {
     public record LinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove, Set<UUID> farCategoryIds,
                            List<PropertyBody> properties, List<PropertyBody> addProperties) {}
 
+    /** A binary link (its item end's perspective) the role includes; as a LinkBody, without far categories. */
+    public record BinaryLinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove,
+                                 List<PropertyBody> properties, List<PropertyBody> addProperties) {}
+
     /**
      * A role as saved, whole: in a changeset, with who holds it ({@code assignments}) and the version it was read at
      * ({@code version}, from RoleView; none for a new role).
      */
     public record RoleBody(UUID itemTypeId, String name, String description, Kind kind, Boolean canDelete, Set<UUID> categoryIds,
-                           List<PropertyBody> properties, List<LinkBody> links, Set<UUID> transitionIds, Set<UUID> stateMachineStartIds,
-                           List<AssignmentView> assignments, String version) {}
+                           List<PropertyBody> properties, List<LinkBody> links, List<BinaryLinkBody> binaryLinks,
+                           Set<UUID> transitionIds, Set<UUID> stateMachineStartIds, List<AssignmentView> assignments, String version) {}
 
     public record AssignmentView(String principalType, UUID principalId) {}
 
     /** A role and who holds it; in a changeset, with its version there (an opaque token, sent back when saving it). */
     public record RoleView(UUID id, UUID itemTypeId, String name, String description, Kind kind, boolean canDelete,
-                           Set<UUID> categoryIds, List<PropertyBody> properties, List<LinkBody> links, Set<UUID> transitionIds,
-                           Set<UUID> stateMachineStartIds, List<AssignmentView> assignments, String version) {}
+                           Set<UUID> categoryIds, List<PropertyBody> properties, List<LinkBody> links, List<BinaryLinkBody> binaryLinks,
+                           Set<UUID> transitionIds, Set<UUID> stateMachineStartIds, List<AssignmentView> assignments, String version) {}
 
     /** A role a principal holds: directly ({@code via} is the principal itself) or through a group. */
     public record HeldRoleView(UUID roleId, String name, UUID itemTypeId, Kind kind, AssignmentView via) {}

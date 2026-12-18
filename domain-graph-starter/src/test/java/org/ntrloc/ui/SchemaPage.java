@@ -244,7 +244,7 @@ class SchemaPage {
         return settled(() -> text(card(title).findElement(By.tagName("collapsible-card-body"))));
     }
 
-    /** The buttons in a Structure card's title bar by accessible name, e.g. "New link" while editing. */
+    /** The buttons in a Structure card's title bar by accessible name, e.g. "New item link" while editing. */
     List<String> cardActions(String title) {
         return card(title).findElements(By.cssSelector("collapsible-card-actions button")).stream()
                 .map(button -> button.getDomAttribute("aria-label") != null ? button.getDomAttribute("aria-label") : text(button))
@@ -754,12 +754,12 @@ class SchemaPage {
 
     /** Opens the link editor from a link's edit button. */
     SchemaPage editLink(String perspectiveName) {
-        return openEditor(linkCard(perspectiveName).findElement(By.cssSelector("button[aria-label='Edit link " + perspectiveName + "']")));
+        return openEditor(linkCard(perspectiveName).findElement(By.cssSelector("button[aria-label='Edit item link " + perspectiveName + "']")));
     }
 
     /** Opens the link editor for a new link, from the Links card's title bar. */
     SchemaPage newLink() {
-        return openEditor(card("Links").findElement(By.cssSelector("collapsible-card-actions button[aria-label='New link']")));
+        return openEditor(card("Item links").findElement(By.cssSelector("collapsible-card-actions button[aria-label='New item link']")));
     }
 
     /**

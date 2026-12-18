@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
@@ -11,6 +12,8 @@ import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -22,6 +25,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefi
 import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.register.InUseRegister;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateItemTypeView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyGroupView;
@@ -48,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -178,8 +183,30 @@ public class UserSchemaService {
                     }
                 }));
             }
+            Map<String, CreateBinaryLinkView> binaryLinks = new TreeMap<>();
+            type.binaryLinks().forEach((name, perspective) -> {
+                CreateBinaryLinkView link = createBinaryLink(perspective, creators);
+                if (link != null) binaryLinks.put(name, link);
+            });
             Shown<CreatePropertyView, CreatePropertyGroupView> contents = createContents(type.properties(), type.groups(), creation);
-            return new CreateItemTypeView(type.name(), type.description(), supertypeName(type), contents.properties(), contents.groups(), links);
+            return new CreateItemTypeView(type.name(), type.description(), supertypeName(type), contents.properties(), contents.groups(), links,
+                    binaryLinks);
+        }
+
+        // A binary link the user may fill when creating: a required one, or one a creator role includes.
+        @Nullable
+        private CreateBinaryLinkView createBinaryLink(AdminBinaryLinkPerspectiveView perspective, List<Role> creators) {
+            List<RoleBinaryLink> roleLinks = creators.stream().flatMap(r -> r.binaryLinks().stream())
+                    .filter(c -> c.perspectiveId().equals(perspective.id())).toList();
+            int min = perspective.minCardinality() == null ? 0 : perspective.minCardinality();
+            if (!grants.isAdmin() && min == 0 && roleLinks.isEmpty()) return null;
+            AdminBinaryLinkView linkType = admin.binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst().orElse(null);
+            List<AdminPropertyDefinitionView> properties = linkType == null ? List.of() : linkType.properties();
+            List<AdminPropertyGroupView> groups = linkType == null ? List.of() : linkType.groups();
+            Creation creation = creation(roleLinks.stream().map(RoleBinaryLink::properties).toList(), properties, groups);
+            Shown<CreatePropertyView, CreatePropertyGroupView> contents = createContents(properties, groups, creation);
+            return new CreateBinaryLinkView(perspective.description(), perspective.accepts(), min, perspective.maxCardinality(),
+                    contents.properties(), contents.groups());
         }
 
         @Nullable
@@ -377,7 +404,7 @@ public class UserSchemaService {
         }
 
         // The type's sortable fields over what's shown: the system ones, and those of a property shown that no item may
-        // hold as a list (decision 35; a binary property's metadata fields go with it).
+        // hold as a list (decision 35).
         private List<SortableFieldView> sortable(AdminItemDefinitionView type, Shown<ProjectionPropertyView, ProjectionPropertyGroupView> shown) {
             List<String> shownPaths = new ArrayList<>();
             collectPaths(shown.properties(), shown.groups(), "", shownPaths);

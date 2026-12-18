@@ -19,7 +19,7 @@ import java.util.UUID;
 // perspectives on the same entity) and a symmetric "sibling" link (one perspective, which both
 // siblings share). See LinkMutationApplier and
 // SchemaMutationValidation.requireConsistentPerspectiveTarget for what makes both possible now
-// that schema_entity_link_perspective's old UNIQUE(entity_id, link_definition_id) is gone.
+// that schema_item_item_link_perspective's old UNIQUE(entity_id, link_definition_id) is gone.
 @Component
 @ConditionalOnProperty(prefix = "graph.security", name = "seed-test-data", havingValue = "true")
 public class SelfLinkTestDomainInitializer implements DomainInitializer, ApplicationRunner {

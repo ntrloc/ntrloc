@@ -97,7 +97,7 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
     void aNewLink_isAtItsTypesLatest_andGoesWhenItsDeleted() {
         requireRole();
         MutationResponse linked = linked(Map.of("role", "author"));
-        UUID link = linked.links().getFirst().linkId();
+        UUID link = linked.itemLinks().getFirst().linkId();
 
         assertThat(revision(link)).isEqualTo(2);
 
@@ -135,7 +135,7 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> update(link, Map.of("credit", "cover art")))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors()).singleElement().satisfies(error -> {
-                    assertThat(error.path()).isEqualTo("links[0].properties.credit");
+                    assertThat(error.path()).isEqualTo("itemLinks[0].properties.credit");
                     assertThat(error.message()).isEqualTo("'credit' isn't part of this link's revision 1; it can be set once the link meets"
                             + " revision 2, which needs: 'role' is required");
                 }));
@@ -169,23 +169,23 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void addLinkProperty(String name, PropertyUsage usage) {
-        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.LINK, linkType, name, "d", PropertyType.STRING,
+        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM_LINK, linkType, name, "d", PropertyType.STRING,
                 PropertyCardinality.SINGLE, usage, false, null)));
     }
 
     private UUID link(Map<String, Object> properties) {
-        return linked(properties).links().getFirst().linkId();
+        return linked(properties).itemLinks().getFirst().linkId();
     }
 
     // A new product and contributor, linked.
     private MutationResponse linked(Map<String, Object> properties) {
         return processor.process(new MutationRequest(List.of(
                 new ItemCreateMutation("p", product, Map.of()), new ItemCreateMutation("c", contributor, Map.of())), List.of(
-                new LinkCreateMutation(new NewItemReference("p"), "contributors", new NewItemReference("c"), properties))), admin);
+                new ItemLinkCreateMutation(new NewItemReference("p"), "contributors", new NewItemReference("c"), properties))), admin);
     }
 
     private void update(UUID link, Map<String, Object> properties) {
-        processor.process(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(link, properties))), admin);
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkUpdateMutation(link, properties))), admin);
     }
 
     private int revision(UUID link) {

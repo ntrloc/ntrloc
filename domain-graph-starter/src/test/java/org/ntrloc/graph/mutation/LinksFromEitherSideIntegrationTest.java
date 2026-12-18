@@ -109,19 +109,19 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         return id;
     }
 
-    private LinkCreateMutation link(UUID productId, Map<String, Object> properties) {
-        return new LinkCreateMutation(new ExistingItemReference(ada), "products", new ExistingItemReference(productId), properties);
+    private ItemLinkCreateMutation link(UUID productId, Map<String, Object> properties) {
+        return new ItemLinkCreateMutation(new ExistingItemReference(ada), "products", new ExistingItemReference(productId), properties);
     }
 
-    private MutationResponse as(NtrlocPrincipal principal, LinkMutation mutation) {
+    private MutationResponse as(NtrlocPrincipal principal, ItemLinkMutation mutation) {
         return processor.process(new MutationRequest(List.of(), List.of(mutation)), principal);
     }
 
     private UUID linkedByAdmin(UUID productId) {
-        return as(admin, link(productId, Map.of())).links().getFirst().linkId();
+        return as(admin, link(productId, Map.of())).itemLinks().getFirst().linkId();
     }
 
-    private void refused(LinkMutation mutation, String reason) {
+    private void refused(ItemLinkMutation mutation, String reason) {
         assertThatThrownBy(() -> as(user, mutation)).isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.message().startsWith("Not permitted to") && err.message().contains(reason)));
@@ -140,8 +140,8 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         roles.editor(contributorTypeId).categories(authors).link(contributorProducts, true, true).grantToUser(user.id());
         seesProducts(trade);
 
-        UUID linkId = as(user, link(tradeBook, Map.of())).links().getFirst().linkId();
-        assertThat(as(user, new LinkDeleteMutation(linkId)).links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
+        UUID linkId = as(user, link(tradeBook, Map.of())).itemLinks().getFirst().linkId();
+        assertThat(as(user, new ItemLinkDeleteMutation(linkId)).itemLinks()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
     @Test
@@ -149,7 +149,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         roles.editor(productTypeId).categories(trade).link(productContributors, true, false).grantToUser(user.id());
         seesContributors();
 
-        assertThat(as(user, link(tradeBook, Map.of())).links()).hasSize(1);
+        assertThat(as(user, link(tradeBook, Map.of())).itemLinks()).hasSize(1);
     }
 
     @Test
@@ -157,7 +157,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         roles.editor(contributorTypeId).categories(authors).link(contributorProducts, true, false, Set.of(trade)).grantToUser(user.id());
         seesProducts(trade, education);
 
-        assertThat(as(user, link(tradeBook, Map.of())).links()).hasSize(1);
+        assertThat(as(user, link(tradeBook, Map.of())).itemLinks()).hasSize(1);
         refused(link(educationBook, Map.of()), "isn't in a category this role links to");
     }
 
@@ -174,7 +174,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         seesProducts(trade);
 
         refused(link(tradeBook, Map.of()), "this role doesn't add these links");
-        assertThat(as(user, new LinkDeleteMutation(linkedByAdmin(tradeBook))).links()).hasSize(1);
+        assertThat(as(user, new ItemLinkDeleteMutation(linkedByAdmin(tradeBook))).itemLinks()).hasSize(1);
     }
 
     @Test
@@ -186,8 +186,8 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
 
         // One role adds but doesn't set "role"; the other sets "role" but doesn't add: neither does both.
         refused(link(tradeBook, Map.of("role", "author")), "none of your roles allows this link change on its own");
-        UUID linkId = as(user, link(tradeBook, Map.of())).links().getFirst().linkId();
-        assertThat(as(user, new LinkUpdateMutation(linkId, Map.of("role", "author"))).links()).hasSize(1);
+        UUID linkId = as(user, link(tradeBook, Map.of())).itemLinks().getFirst().linkId();
+        assertThat(as(user, new ItemLinkUpdateMutation(linkId, Map.of("role", "author"))).itemLinks()).hasSize(1);
     }
 
     // An editor may set a link property when adding a link without being able to change it afterwards...
@@ -197,8 +197,8 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
                 List.of(), List.of(RoleProperty.property(role)))).grantToUser(user.id());
         seesProducts(trade);
 
-        UUID linkId = as(user, link(tradeBook, Map.of("role", "author"))).links().getFirst().linkId();
-        refused(new LinkUpdateMutation(linkId, Map.of("role", "editor")), "this role doesn't edit these links");
+        UUID linkId = as(user, link(tradeBook, Map.of("role", "author"))).itemLinks().getFirst().linkId();
+        refused(new ItemLinkUpdateMutation(linkId, Map.of("role", "editor")), "this role doesn't edit these links");
     }
 
     // ...and change it on existing links without being able to add any.
@@ -209,7 +209,7 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         seesProducts(trade);
 
         refused(link(tradeBook, Map.of()), "this role doesn't add these links");
-        assertThat(as(user, new LinkUpdateMutation(linkedByAdmin(tradeBook), Map.of("role", "editor"))).links()).hasSize(1);
+        assertThat(as(user, new ItemLinkUpdateMutation(linkedByAdmin(tradeBook), Map.of("role", "editor"))).itemLinks()).hasSize(1);
     }
 
     // The Collection/Photograph case (notes §35.3): if only one side's roles include the link list, the other

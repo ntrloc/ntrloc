@@ -43,8 +43,8 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemMutation;
 import org.ntrloc.graph.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.NewItemReference;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,10 +217,10 @@ class FanOutWriteBenchmark {
         Set<UUID> covers = new LinkedHashSet<>();
         for (int start = 0; start < count; start += BATCH_SIZE) {
             List<ItemMutation> items = new ArrayList<>();
-            List<LinkMutation> links = new ArrayList<>();
+            List<ItemLinkMutation> links = new ArrayList<>();
             for (int i = start; i < Math.min(start + BATCH_SIZE, count); i++) {
                 items.add(new ItemCreateMutation("c" + i, COVER, Map.of("title", "Cover " + i)));
-                links.add(new LinkCreateMutation(new NewItemReference("c" + i), "product", new ExistingItemReference(product), Map.of()));
+                links.add(new ItemLinkCreateMutation(new NewItemReference("c" + i), "product", new ExistingItemReference(product), Map.of()));
             }
             for (JsonNode item : http.post(adminToken, "/api/mutation", new MutationRequest(items, links)).get("items")) {
                 covers.add(UUID.fromString(item.get("itemId").asString()));

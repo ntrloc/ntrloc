@@ -457,7 +457,7 @@ const schemaViewModel = {
           }
           if (!processedLinkIds.has(p.linkId) && p.link.isDirty) {
             processedLinkIds.add(p.linkId);
-            collectPropertyMutations(p.link.properties, 'LINK', p.linkId, ops);
+            collectPropertyMutations(p.link.properties, 'ITEM_LINK', p.linkId, ops);
           }
         }
       }

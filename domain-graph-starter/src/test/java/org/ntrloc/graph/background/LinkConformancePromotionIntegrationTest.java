@@ -7,9 +7,9 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
@@ -129,7 +129,7 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
     void aWriteJudgedBeforeARevision_thatPostsAfterAPromotion_doesntPutTheLinkBack() {
         UUID link = link(Map.of(role, "author"));
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkUpdateEntry(link, Map.of(role, "editor"))), txn, root(), OffsetDateTime.now());
+        coordinator.prepare(List.of(new ItemLinkUpdateEntry(link, Map.of(role, "editor"))), txn, root(), OffsetDateTime.now());
 
         requireRole();
         await().atMost(PASS).until(() -> revision(link) == 2);
@@ -142,7 +142,7 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
     void aWriteJudgedBeforeARevision_thatPostsAfterAPromotion_endsWhereItsValuesPutIt() {
         UUID link = link(Map.of(role, "author"));
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkUpdateEntry(link, Collections.singletonMap(role, null))), txn, root(), OffsetDateTime.now());
+        coordinator.prepare(List.of(new ItemLinkUpdateEntry(link, Collections.singletonMap(role, null))), txn, root(), OffsetDateTime.now());
 
         requireRole();
         await().atMost(PASS).until(() -> revision(link) == 2);
@@ -165,7 +165,7 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
         UUID link = UUID.randomUUID();
         List<LedgerEntry> entries = List.of(new ItemCreateEntry(product, productType, Map.of(), Map.of(), Set.of()),
                 new ItemCreateEntry(contributor, contributorType, Map.of(), Map.of(), Set.of()),
-                new LinkCreateEntry(link, linkType, new LinkEndpoint(contributors, product), new LinkEndpoint(products, contributor), properties));
+                new ItemLinkCreateEntry(link, linkType, new ItemLinkEndpoint(contributors, product), new ItemLinkEndpoint(products, contributor), properties));
         UUID txn = UUID.randomUUID();
         coordinator.prepare(entries, txn, root(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());

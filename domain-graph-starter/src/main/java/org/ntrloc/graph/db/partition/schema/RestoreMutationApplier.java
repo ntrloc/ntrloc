@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 @Component
 class RestoreMutationApplier {
 
-    static final Set<String> RESTORABLE = Set.of("item-type", "trait", "link", "property-group", "property");
+    static final Set<String> RESTORABLE = Set.of("item-type", "trait", "link", "binary-link", "property-group", "property");
 
     private final SchemaRestoreStore restores;
     private final SchemaStore store;

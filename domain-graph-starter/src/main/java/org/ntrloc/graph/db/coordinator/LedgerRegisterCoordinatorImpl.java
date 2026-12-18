@@ -2,6 +2,9 @@ package org.ntrloc.graph.db.coordinator;
 
 import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.Conformance;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
@@ -9,19 +12,24 @@ import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreWriter;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterRecord;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterWriter;
 import org.ntrloc.graph.db.partition.register.ConformanceRegister;
 import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.register.RegisterStoreWriter;
 import org.ntrloc.graph.db.partition.register.StagingContext;
+import org.ntrloc.graph.db.partition.register.event.ItemBinaryLinkEvent;
 import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.peering.PeeringCommitObserver;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,6 +46,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Component
 public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator {
@@ -49,7 +58,6 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final ItemDeleteCascadeExpander cascadeExpander;
     private final NoOpMutationFilter noOpMutationFilter;
     private final PipelineCategoryDecisionService pipelineCategoryDecisionService;
-    private final BinaryAttachmentReconciler binaryAttachmentReconciler;
     private final SchemaService schemaService;
     private final org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions;
     private final ItemRevisions itemRevisions;
@@ -60,19 +68,22 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final ItemCardinality itemCardinality;
     private final TransactionTemplate preview;
     private final List<PeeringCommitObserver> peeringObservers;
+    private final BinaryLinkRegisterWriter binaryLinks;
+    private final BinaryLinkRegisterReader binaryLinkReader;
+    private final ApplicationEventPublisher events;
 
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
                                           ItemDeleteCascadeExpander cascadeExpander,
                                           NoOpMutationFilter noOpMutationFilter,
                                           PipelineCategoryDecisionService pipelineCategoryDecisionService,
-                                          BinaryAttachmentReconciler binaryAttachmentReconciler,
                                           SchemaService schemaService,
                                           org.ntrloc.graph.db.partition.schema.StructuralRevisions structuralRevisions,
                                           ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
                                           LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
                                           ItemCardinality itemCardinality, InUse inUse, PlatformTransactionManager transactions,
-                                          List<PeeringCommitObserver> peeringObservers) {
+                                          List<PeeringCommitObserver> peeringObservers, BinaryLinkRegisterWriter binaryLinks,
+                                          BinaryLinkRegisterReader binaryLinkReader, ApplicationEventPublisher events) {
         this.ledgerReader = ledgerReader;
         this.ledgerWriter = ledgerWriter;
         this.registerReader = registerReader;
@@ -80,7 +91,6 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.cascadeExpander = cascadeExpander;
         this.noOpMutationFilter = noOpMutationFilter;
         this.pipelineCategoryDecisionService = pipelineCategoryDecisionService;
-        this.binaryAttachmentReconciler = binaryAttachmentReconciler;
         this.schemaService = schemaService;
         this.structuralRevisions = structuralRevisions;
         this.itemRevisions = itemRevisions;
@@ -93,6 +103,9 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.preview.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         // Empty unless a peering implementation is installed (org.ntrloc.graph.peering).
         this.peeringObservers = List.copyOf(peeringObservers);
+        this.binaryLinks = binaryLinks;
+        this.binaryLinkReader = binaryLinkReader;
+        this.events = events;
     }
 
     // Each create and property write carries its conclusion about the item's or link's revision
@@ -106,9 +119,9 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                     type -> structuralRevisions.latest(type).map(Latest::revision).orElse(1)), judgedAt));
             case ItemUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
                     e.withConformance(itemRevisions.conclude(e.itemId(), e.properties()));
-            case LinkCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.linkTypeId(),
+            case ItemLinkCreateEntry e when e.conformance() == null -> e.withConformance(new Conformance(latest.computeIfAbsent(e.linkTypeId(),
                     type -> structuralRevisions.latest(type).map(Latest::revision).orElse(1)), judgedAt));
-            case LinkUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
+            case ItemLinkUpdateEntry e when e.conformance() == null && !e.properties().isEmpty() ->
                     e.withConformance(linkRevisions.conclude(e.linkId(), e.properties()));
             default -> entry;
         }).toList();
@@ -197,12 +210,13 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
             }
             for (LedgerEntry entry : entries) {
                 switch (entry) {
-                    case LinkCreateEntry e -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
-                    case LinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
+                    case ItemLinkCreateEntry e -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
+                    case ItemLinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.commitLink(e.linkId(), transactionId, previewCommitId);
                     default -> { /* items above, deletes below */ }
                 }
             }
-            entries.stream().filter(LinkDeleteEntry.class::isInstance).map(LinkDeleteEntry.class::cast).forEach(e -> registerWriter.deleteLink(e.linkId()));
+            entries.stream().filter(ItemLinkDeleteEntry.class::isInstance).map(ItemLinkDeleteEntry.class::cast).forEach(e -> registerWriter.deleteLink(e.linkId()));
+            entries.stream().filter(BinaryLinkDeleteEntry.class::isInstance).map(BinaryLinkDeleteEntry.class::cast).forEach(e -> binaryLinks.delete(e.linkId()));
             entries.stream().filter(ItemDeleteEntry.class::isInstance).map(ItemDeleteEntry.class::cast).forEach(e -> registerWriter.deleteItem(e.itemId()));
             List<LedgerEntry> decided = pipelineCategoryDecisionService.enrichWithPipelineDecisions(entries, linkEnds);
             status.setRollbackOnly();
@@ -213,20 +227,22 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private void stage(List<LedgerEntry> expanded, StagingContext staging) {
         for (LedgerEntry entry : expanded) {
             switch (entry) {
-                case ItemCreateEntry e -> registerWriter.stageItemCreate(e.itemId(), e.itemTypeId(), e.properties(), e.initialStates(),
-                        schemaService.binaryPropertyIdsForItemType(e.itemTypeId()), staging);
+                case ItemCreateEntry e -> registerWriter.stageItemCreate(e.itemId(), e.itemTypeId(), e.properties(), e.initialStates(), staging);
                 case ItemUpdateEntry e when hasRegisterEffect(e) -> registerWriter.stageItemChange(e.itemId(), e.properties(),
-                        e.stateChanges(), e.stateMachinesEnded(), binaryPropertyIdsForItem(e.itemId()), staging);
+                        e.stateChanges(), e.stateMachinesEnded(), staging);
                 default -> { /* handled in another phase */ }
             }
         }
         for (LedgerEntry entry : expanded) {
             switch (entry) {
-                case LinkCreateEntry e -> {
+                case ItemLinkCreateEntry e -> {
                     registerWriter.stageLinkCreate(e.linkId(), e.linkTypeId(),
                             toRegisterEndpoint(e.endpointA()), toRegisterEndpoint(e.endpointB()), e.properties(), staging);
                 }
-                case LinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.stageLinkUpdate(e.linkId(), e.properties(), staging);
+                case ItemLinkUpdateEntry e when !e.properties().isEmpty() -> registerWriter.stageLinkUpdate(e.linkId(), e.properties(), staging);
+                case BinaryLinkCreateEntry e -> binaryLinks.stageCreate(e.linkId(), e.linkTypeId(), e.perspectiveId(), e.itemId(), e.binaryId(),
+                        e.properties(), staging);
+                case BinaryLinkUpdateEntry e when !e.properties().isEmpty() -> binaryLinks.stageUpdate(e.linkId(), e.properties(), staging);
                 default -> { /* handled in another phase */ }
             }
         }
@@ -238,10 +254,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         List<LedgerEntry> entries = ledgerReader.readTransaction(transactionId);
 
         ItemCardinality.Changed countsChanged = linkCountsChanged(entries);
+        List<ItemBinaryLinkEvent> detached = detached(entries);
         commitItems(entries, transactionId, commitId);
         commitLinks(entries, transactionId, commitId);
         // Link deletes before item deletes: a perspective row's FK to register_item has no
-        // cascade, so a still-linked item can't be deleted until its links are gone first.
+        // cascade, so a still-linked item can't be deleted until its links are gone first. The same goes for binary links.
         deleteLinks(entries);
         deleteItems(entries);
         itemCardinality.post(countsChanged);
@@ -249,7 +266,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // committed form (a fresh create's row, or an update's swapped-in row). Only categoryId
         // crosses into the register -- ruleId/ruleVersion/reason are attribution, a ledger-only
         // concern (the register only ever needs "is this category currently applied," never why).
-        // Items only -- categories never apply to links (see LinkCreateEntry/LinkUpdateEntry's own
+        // Items only -- categories never apply to links (see ItemLinkCreateEntry/ItemLinkUpdateEntry's own
         // comments).
         applyCategories(entries);
 
@@ -259,19 +276,41 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // same transaction, so it commits or rolls back with the change. Proxies never pass through here (they're
         // the journal's, JournalRegisterCoordinator), so observers only ever hear of this domain's own changes.
         peeringObservers.forEach(observer -> observer.committed(transactionId, commitId, entries));
+        attached(entries).forEach(events::publishEvent);
+        detached.forEach(events::publishEvent);
     }
 
-    // Binary attachments are reconciled here and in deleteItems, at commit -- never at prepare, so an
-    // aborted transaction leaves the binary dynamic-property counts untouched.
+    // Deleted for each item–binary link the transaction deletes (ItemBinaryLinkEvent), read while it and its item are there.
+    private List<ItemBinaryLinkEvent> detached(List<LedgerEntry> entries) {
+        List<BinaryLinkRegisterRecord> links = entries.stream().filter(BinaryLinkDeleteEntry.class::isInstance)
+                .map(e -> ((BinaryLinkDeleteEntry) e).linkId()).map(binaryLinkReader::find).flatMap(Optional::stream).toList();
+        if (links.isEmpty()) return List.of();
+        Map<UUID, UUID> typeOf = registerReader.itemTypeIds(links.stream().map(BinaryLinkRegisterRecord::itemId).collect(Collectors.toSet()));
+        return links.stream().<ItemBinaryLinkEvent>map(l -> new ItemBinaryLinkEvent.Deleted(l.itemId(), typeOf.get(l.itemId()),
+                l.perspectiveId(), l.linkId(), l.binaryId())).toList();
+    }
+
+    // Created for each item–binary link the transaction committed (ItemBinaryLinkEvent).
+    private List<ItemBinaryLinkEvent> attached(List<LedgerEntry> entries) {
+        List<BinaryLinkCreateEntry> created = entries.stream().filter(BinaryLinkCreateEntry.class::isInstance)
+                .map(BinaryLinkCreateEntry.class::cast).toList();
+        if (created.isEmpty()) return List.of();
+        Map<UUID, UUID> typeOf = registerReader.itemTypeIds(created.stream().map(BinaryLinkCreateEntry::itemId).collect(Collectors.toSet()));
+        // An item deleted in the same transaction took its new link with it: nothing was attached.
+        return created.stream().filter(e -> typeOf.containsKey(e.itemId()))
+                .<ItemBinaryLinkEvent>map(e -> new ItemBinaryLinkEvent.Created(e.itemId(), typeOf.get(e.itemId()),
+                        e.perspectiveId(), e.linkId(), e.binaryId())).toList();
+    }
+
     private void commitItems(List<LedgerEntry> entries, UUID transactionId, UUID commitId) {
         for (LedgerEntry entry : entries) {
             switch (entry) {
                 case ItemCreateEntry e -> {
-                    binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
+                    registerWriter.commitItem(e.itemId(), transactionId, commitId);
                     if (e.conformance() != null) postConformance(e.itemId(), e.itemTypeId(), e.conformance());
                 }
                 case ItemUpdateEntry e when hasRegisterEffect(e) -> {
-                    binaryAttachmentReconciler.reconcile(registerWriter.commitItem(e.itemId(), transactionId, commitId));
+                    registerWriter.commitItem(e.itemId(), transactionId, commitId);
                     if (e.conformance() != null) postConformance(e.itemId(), registerReader.findItemTypeId(e.itemId()).orElseThrow(), e.conformance());
                 }
                 default -> { /* handled in another phase */ }
@@ -282,14 +321,16 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private void commitLinks(List<LedgerEntry> entries, UUID transactionId, UUID commitId) {
         for (LedgerEntry entry : entries) {
             switch (entry) {
-                case LinkCreateEntry e -> {
+                case ItemLinkCreateEntry e -> {
                     registerWriter.commitLink(e.linkId(), transactionId, commitId);
                     if (e.conformance() != null) postLinkConformance(e.linkId(), e.linkTypeId(), e.conformance());
                 }
-                case LinkUpdateEntry e when !e.properties().isEmpty() -> {
+                case ItemLinkUpdateEntry e when !e.properties().isEmpty() -> {
                     registerWriter.commitLink(e.linkId(), transactionId, commitId);
                     if (e.conformance() != null) postLinkConformance(e.linkId(), registerReader.findLinkTypeId(e.linkId()).orElseThrow(), e.conformance());
                 }
+                case BinaryLinkCreateEntry e -> binaryLinks.commit(e.linkId(), transactionId, commitId);
+                case BinaryLinkUpdateEntry e when !e.properties().isEmpty() -> binaryLinks.commit(e.linkId(), transactionId, commitId);
                 default -> { /* handled in another phase */ }
             }
         }
@@ -305,11 +346,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
             switch (entry) {
                 case ItemCreateEntry e -> unlinked.put(e.itemId(),
                         new HashSet<>(CardinalityRevisions.perspectivesOf(schemaService.getAdminSchema(), e.itemTypeId())));
-                case LinkCreateEntry e -> {
+                case ItemLinkCreateEntry e -> {
                     changed.computeIfAbsent(e.endpointA().itemId(), _ -> new HashSet<>()).add(e.endpointA().perspectiveId());
                     changed.computeIfAbsent(e.endpointB().itemId(), _ -> new HashSet<>()).add(e.endpointB().perspectiveId());
                 }
-                case LinkDeleteEntry e -> registerReader.findLinkEndpoints(e.linkId()).forEach(end ->
+                case ItemLinkDeleteEntry e -> registerReader.findLinkEndpoints(e.linkId()).forEach(end ->
                         changed.computeIfAbsent(end.itemId(), _ -> new HashSet<>()).add(end.perspectiveId()));
                 case ItemDeleteEntry e -> deletedItems.add(e.itemId());
                 default -> { /* no link count changes */ }
@@ -323,17 +364,18 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
 
     private void deleteLinks(List<LedgerEntry> entries) {
         for (LedgerEntry entry : entries) {
-            if (entry instanceof LinkDeleteEntry e) {
+            if (entry instanceof ItemLinkDeleteEntry e) {
                 registerWriter.deleteLink(e.linkId());
                 linkConformanceRegister.delete(e.linkId()).ifPresent(inUse::touched);
             }
+            if (entry instanceof BinaryLinkDeleteEntry e) binaryLinks.delete(e.linkId());
         }
     }
 
     private void deleteItems(List<LedgerEntry> entries) {
         for (LedgerEntry entry : entries) {
             if (entry instanceof ItemDeleteEntry e) {
-                binaryAttachmentReconciler.reconcile(registerWriter.deleteItem(e.itemId()));
+                registerWriter.deleteItem(e.itemId());
                 conformanceRegister.delete(e.itemId()).ifPresent(inUse::touched);
             }
         }
@@ -355,6 +397,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void abort(UUID transactionId) {
+        binaryLinks.abort(transactionId);
         registerWriter.abort(transactionId);
         ledgerWriter.abort(transactionId);
     }
@@ -366,11 +409,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         return !e.properties().isEmpty() || !e.stateChanges().isEmpty() || !e.stateMachinesEnded().isEmpty();
     }
 
-    private Set<UUID> binaryPropertyIdsForItem(UUID itemId) {
-        return schemaService.binaryPropertyIdsForItemType(registerReader.findItemTypeId(itemId).orElseThrow());
-    }
-
-    private RegisterLinkEndpoint toRegisterEndpoint(LinkEndpoint endpoint) {
+    private RegisterLinkEndpoint toRegisterEndpoint(ItemLinkEndpoint endpoint) {
         return new RegisterLinkEndpoint(endpoint.perspectiveId(), endpoint.itemId());
     }
 }

@@ -30,9 +30,9 @@ function ItemTypeOverviewView({ overview, editable }) {
           {({ close }) => (
             <OptionList
               options={overview.displayBinaryOptions}
-              value={fields.displayBinaryPropertyId}
+              value={fields.displayBinaryPerspectiveId}
               onChange={(value) => {
-                overview.setDisplayBinaryPropertyId(value)
+                overview.setDisplayBinaryPerspectiveId(value)
                 close()
               }}
             />

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.AllowedValue;
@@ -11,6 +12,8 @@ import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
@@ -24,6 +27,7 @@ import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateItemTypeView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreateLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.user.CreatePropertyView;
@@ -130,6 +134,12 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
 
     private UUID groupOf(String typeName, String name) {
         return type(typeName).groups().stream().filter(g -> g.name().equals(name)).findFirst().orElseThrow().id();
+    }
+
+    private UUID binaryLinkProperty(String typeName, String perspective, String name) {
+        UUID linkId = type(typeName).binaryLinks().get(perspective).linkId();
+        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+                .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 
     private UUID perspective(String typeName, String name) {
@@ -266,6 +276,35 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         assertThat(createNamed(toProduct.properties(), "active").required()).isTrue();
 
         assertThat(schema.items()).extracting(CreateItemTypeView::name).doesNotContain(product);
+    }
+
+    @Test
+    void aCreator_isToldWhichBinaryLinksTheyMayFill_theRequiredOnesAndThoseTheirRolesInclude() {
+        schemaService.applyMutations(List.of(
+                new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(type(cover).id(), null, "front", "d", 1, 1, null),
+                        List.of(property("caption", PropertyUsage.REQUIRED), optional("credit")), List.of()),
+                new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(type(cover).id(), null, "back", "d", 0, 2, null),
+                        List.of(optional("credit")), List.of()),
+                new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(type(cover).id(), null, "proofs", "d", 0, null, null),
+                        List.of(), List.of())));
+        String author = newUser();
+        roles.creator(type(cover).id())
+                .binaryLink(RoleBinaryLink.of(type(cover).binaryLinks().get("back").id(),
+                        List.of(RoleProperty.property(binaryLinkProperty(cover, "back", "credit")))))
+                .grantToUser(idOf(author));
+
+        CreateItemTypeView covers = typeIn(createOf(author), cover);
+
+        assertThat(covers.binaryLinks()).containsOnlyKeys("front", "back");
+        // The required one, with only its required property.
+        CreateBinaryLinkView front = covers.binaryLinks().get("front");
+        assertThat(front.min()).isEqualTo(1);
+        assertThat(front.max()).isEqualTo(1);
+        assertThat(createNamesOf(front.properties())).containsExactly("caption");
+        assertThat(createNamesOf(covers.binaryLinks().get("back").properties())).containsExactly("credit");
+        assertThat(covers.binaryLinks().get("back").max()).isEqualTo(2);
+
+        assertThat(typeIn(createOf("root@example.com"), cover).binaryLinks()).containsOnlyKeys("front", "back", "proofs");
     }
 
     @Test

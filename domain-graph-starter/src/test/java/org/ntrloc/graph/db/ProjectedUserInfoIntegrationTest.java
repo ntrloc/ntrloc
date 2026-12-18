@@ -7,8 +7,8 @@ import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -131,9 +131,9 @@ class ProjectedUserInfoIntegrationTest extends AbstractIntegrationTest {
 
         UUID linkId = UUID.randomUUID();
         UUID linkTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of(fixture.rolePropertyId(), "Author"))), linkTxn, linkCreator.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 

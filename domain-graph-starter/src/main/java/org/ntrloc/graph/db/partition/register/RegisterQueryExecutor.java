@@ -1,17 +1,18 @@
 package org.ntrloc.graph.db.partition.register;
 
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Comparison;
+import org.ntrloc.graph.db.partition.query.JsonbProperties;
+import org.ntrloc.graph.db.partition.query.SqlFragment;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Condition;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.LinkAccess;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.LinkSelection;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Page;
+import org.ntrloc.graph.db.partition.query.Page;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Sort;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.SortKey;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.StateMachineFacet;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFacet;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFilter;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.ValueType;
+import org.ntrloc.graph.db.partition.query.ValueType;
 import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.Audit;
 import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.Counts;
 import org.ntrloc.graph.db.partition.register.CollectionProjectionResult.ItemProjectionResult;
@@ -52,7 +53,6 @@ public class RegisterQueryExecutor {
     private static final String COL_CREATED_BY = "created_by";
     private static final String COL_PERSPECTIVE_ID = "perspective_id";
     private static final String COL_CATEGORY_ID = "category_id";
-    private static final String COL_BINARY_ID = "binary_id";
     private static final String COL_PROPERTY_ID = "property_id";
     private static final String COL_LINK_ID = "link_id";
     private static final String COL_REGISTER_ITEM_ID = "register_item_id";
@@ -100,18 +100,16 @@ public class RegisterQueryExecutor {
                 stateMachineFacetCounts);
     }
 
-    // Adds each item's categories, binary ids and selected links: one batched query apiece per level of
+    // Adds each item's categories and selected links: one batched query apiece per level of
     // items, never one per item.
     private List<ItemProjectionResult> withDetails(List<ItemProjectionResult> items, LinkSelection links, LinkAccess linkAccess, CategorySource categories) {
         if (items.isEmpty()) return items;
         List<UUID> ids = items.stream().map(ItemProjectionResult::registerItemId).distinct().toList();
         Map<UUID, Set<UUID>> categoryIds = categoryIds(ids, categories);
-        Map<UUID, Map<UUID, UUID>> binaryIds = binaryIds(ids);
         Map<UUID, Map<UUID, List<LinkProjectionResult>>> linksBySource = links.isNone() ? Map.of() : links(ids, links, linkAccess, categories);
         return items.stream()
                 .map(r -> new ItemProjectionResult(r.registerItemId(), r.itemId(), r.itemTypeId(), r.properties(), r.currentStateIds(), r.audit(),
                         categoryIds.getOrDefault(r.registerItemId(), Set.of()),
-                        binaryIds.getOrDefault(r.registerItemId(), Map.of()),
                         linksBySource.getOrDefault(r.registerItemId(), Map.of())))
                 .toList();
     }
@@ -141,15 +139,6 @@ public class RegisterQueryExecutor {
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
     }
 
-    private Map<UUID, Map<UUID, UUID>> binaryIds(List<UUID> registerItemIds) {
-        Map<UUID, Map<UUID, UUID>> result = new HashMap<>();
-        jdbcClient.sql("SELECT register_item_id, property_id, binary_id FROM register_binary_property WHERE register_item_id IN (:ids)")
-                .param("ids", registerItemIds)
-                .query((RowCallbackHandler) rs -> result.computeIfAbsent(rs.getObject(COL_REGISTER_ITEM_ID, UUID.class), k -> new HashMap<>())
-                        .put(rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getObject(COL_BINARY_ID, UUID.class)));
-        return result;
-    }
-
     private record LinkHeader(UUID sourceRegisterItemId, UUID perspectiveId, UUID registerLinkId, UUID linkId, UUID linkTypeId, Audit linkAudit,
                               UUID targetRegisterItemId, UUID targetItemId, UUID targetItemTypeId, Audit targetAudit,
                               @Nullable LinkStanding standing) {}
@@ -172,7 +161,7 @@ public class RegisterQueryExecutor {
                        , rlc.revision AS link_revision,
                        (SELECT MAX(sr.revision) FROM schema_structural_revision sr WHERE sr.link_type_id = rl.link_definition_id) AS link_latest
                 """ : "";
-        String standingJoin = selection.standings() ? "LEFT JOIN register_link_conformance rlc ON rlc.link_id = rl.link_id" : "";
+        String standingJoin = selection.standings() ? "LEFT JOIN register_item_item_link_conformance rlc ON rlc.link_id = rl.link_id" : "";
         // Every row involved is COMMITTED -- the source, the link and the target -- stated for each
         // rather than left to hold through how commits repoint perspective rows.
         List<LinkHeader> headers = jdbcClient.sql("""
@@ -185,9 +174,9 @@ public class RegisterQueryExecutor {
                        ri_other.updated_date AS target_updated_date, ri_other.updated_by AS target_updated_by
                        %s
                 FROM register_item ri_mine
-                JOIN register_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
-                JOIN register_link                  rl         ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
-                JOIN register_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
+                JOIN register_item_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
+                JOIN register_item_item_link                  rl         ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
+                JOIN register_item_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
                 JOIN register_item                  ri_other   ON ri_other.id = rilp_other.register_item_id AND ri_other.state = 'COMMITTED'
                 %s
                 WHERE ri_mine.id IN (:sourceIds)
@@ -213,7 +202,6 @@ public class RegisterQueryExecutor {
         Map<UUID, Map<UUID, Object>> linkProperties = linkProperties(headers);
         List<UUID> targetIds = headers.stream().map(LinkHeader::targetRegisterItemId).distinct().toList();
         Map<UUID, Set<UUID>> targetCategoryIds = categoryIds(targetIds, categories);
-        Map<UUID, Map<UUID, UUID>> targetBinaryIds = binaryIds(targetIds);
 
         Map<UUID, Map<UUID, Map<UUID, List<LinkProjectionResult>>>> nestedByPerspective = new HashMap<>();
         headers.stream().collect(Collectors.groupingBy(LinkHeader::perspectiveId)).forEach((perspectiveId, perspectiveHeaders) -> {
@@ -230,7 +218,6 @@ public class RegisterQueryExecutor {
             ItemProjectionResult targetRow = new ItemProjectionResult(h.targetRegisterItemId(), h.targetItemId(), h.targetItemTypeId(),
                     target.properties(), target.currentStateIds(), h.targetAudit(),
                     targetCategoryIds.getOrDefault(h.targetRegisterItemId(), Set.of()),
-                    targetBinaryIds.getOrDefault(h.targetRegisterItemId(), Map.of()),
                     nestedByPerspective.getOrDefault(h.perspectiveId(), Map.of()).getOrDefault(h.targetRegisterItemId(), Map.of()));
             result.computeIfAbsent(h.sourceRegisterItemId(), k -> new LinkedHashMap<>())
                     .computeIfAbsent(h.perspectiveId(), k -> new ArrayList<>())
@@ -401,7 +388,7 @@ public class RegisterQueryExecutor {
                         currentStateIdsOf(rs.getString(COL_STATES)),
                         new Audit(rs.getObject(COL_CREATED_DATE, OffsetDateTime.class), rs.getObject(COL_CREATED_BY, UUID.class),
                                 rs.getObject("updated_date", OffsetDateTime.class), rs.getObject("updated_by", UUID.class)),
-                        Set.of(), Map.of(), Map.of()))
+                        Set.of(), Map.of()))
                 .list();
     }
 
@@ -505,49 +492,20 @@ public class RegisterQueryExecutor {
                 SqlFragment child = compile(c.condition(), paramCounter);
                 yield new SqlFragment("NOT (" + child.sql() + ")", child.params());
             }
-            case Condition.PropertyExists c -> new SqlFragment("jsonb_exists(rt.properties::jsonb, '" + c.propertyId() + "')", Map.of());
-            case Condition.PropertyCompare c when c.mayHoldList() -> {
-                String param = PARAM_COND_PREFIX + paramCounter.getAndIncrement();
-                String value = "(rt.properties::jsonb)->'" + c.propertyId() + "'";
-                String elements = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(" + value + ") e(v) WHERE e.v ";
-                String inList = c.comparison() == Comparison.NOT_EQUALS ? "NOT " + elements + "= :" + param + ")"
-                        : elements + sqlOperator(c.comparison()) + " :" + param + ")";
-                yield new SqlFragment("CASE WHEN jsonb_typeof(" + value + ") = 'array' THEN " + inList
-                        + " ELSE (rt.properties::jsonb)->>'" + c.propertyId() + "' " + sqlOperator(c.comparison()) + " :" + param + " END",
-                        Map.of(param, c.value()));
-            }
-            case Condition.PropertyCompare c -> {
-                String param = PARAM_COND_PREFIX + paramCounter.getAndIncrement();
-                yield new SqlFragment("(rt.properties::jsonb)->>'" + c.propertyId() + "' " + sqlOperator(c.comparison()) + " :" + param,
-                        Map.of(param, c.value()));
-            }
+            case Condition.PropertyExists c -> JsonbProperties.exists("rt.properties", c.propertyId());
+            case Condition.PropertyCompare c when c.mayHoldList() -> JsonbProperties.compareMaybeList("rt.properties", c.propertyId(),
+                    c.comparison(), PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value());
+            case Condition.PropertyCompare c -> JsonbProperties.compare("rt.properties", c.propertyId(), c.comparison(),
+                    PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), ValueType.TEXT);
             case Condition.InState c -> new SqlFragment(
                     "(rt.states::jsonb)->'" + c.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '" + c.stateId() + "'", Map.of());
         };
     }
 
     private SqlFragment join(List<Condition> conditions, String operator, String whenEmpty, AtomicInteger paramCounter) {
-        if (conditions.isEmpty()) return new SqlFragment(whenEmpty, Map.of());
-        List<String> parts = new ArrayList<>();
-        Map<String, Object> params = new HashMap<>();
-        for (Condition child : conditions) {
-            SqlFragment compiled = compile(child, paramCounter);
-            parts.add(compiled.sql());
-            params.putAll(compiled.params());
-        }
-        return new SqlFragment("(" + String.join(operator, parts) + ")", params);
-    }
-
-    private static String sqlOperator(Comparison comparison) {
-        return switch (comparison) {
-            case EQUALS -> "=";
-            case NOT_EQUALS -> "!=";
-            case LESS_THAN -> "<";
-            case LESS_THAN_OR_EQUAL -> "<=";
-            case GREATER_THAN -> ">";
-            case GREATER_THAN_OR_EQUAL -> ">=";
-            case LIKE_IGNORING_CASE -> "ILIKE";
-        };
+        List<SqlFragment> parts = new ArrayList<>();
+        for (Condition child : conditions) parts.add(compile(child, paramCounter));
+        return JsonbProperties.join(parts, operator, whenEmpty);
     }
 
     // Which aliases a query's rows are read through: a single item type's register_item (ri) joined to
@@ -599,30 +557,10 @@ public class RegisterQueryExecutor {
                 }
                 yield cases.append(" END").toString();
             }
-            case SortKey.Property k -> cast(source.properties + "->>'" + k.propertyId() + "'", k.type());
-            case SortKey.BinaryField k -> cast(k.fieldTextOfBinary().bind(
-                    "(SELECT rbp.binary_id FROM register_binary_property rbp WHERE rbp.register_item_id = " + source.registerItemId
-                            + " AND rbp.property_id = '" + k.propertyId() + "')"), k.type());
+            case SortKey.Property k -> JsonbProperties.cast(source.properties + "->>'" + k.propertyId() + "'", k.type());
         };
         String direction = sort.descending() ? "DESC" : "ASC";
         return new SqlFragment("ORDER BY " + expression + " " + direction + " NULLS LAST, " + source.itemId + " ASC", params);
-    }
-
-    // ->> always yields text, so an INTEGER would sort "1", "10", "2" uncast. NULLIF(_, '') keeps an
-    // empty string from failing the cast.
-    private static String cast(String text, ValueType type) {
-        return switch (type) {
-            case TEXT -> text;
-            case INTEGER -> nullIfEmpty(text) + "::bigint";
-            case DECIMAL -> nullIfEmpty(text) + "::double precision";
-            case DATE -> nullIfEmpty(text) + "::date";
-            case DATETIME -> nullIfEmpty(text) + "::timestamptz";
-            case BOOLEAN -> nullIfEmpty(text) + "::boolean";
-        };
-    }
-
-    private static String nullIfEmpty(String text) {
-        return "NULLIF(" + text + ", '')";
     }
 
     private Map<UUID, Object> propertiesById(String json) {

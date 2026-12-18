@@ -14,7 +14,16 @@ public record ItemProjectionSpec(String itemTypeName, UUID itemId,
                                   @Nullable List<String> properties,
                                   @Nullable Boolean includePermissions,
                                   @Nullable Boolean includeStates,
-                                  @Nullable Boolean includeDisplayBinary) implements ProjectionSpec {
+                                  @Nullable Boolean includeDisplayBinary,
+                                  // The binaries the item holds, by binary link name (docs/ntrloc-binary-space-plan.md §5.3).
+                                  // Null: every binary link, one hop (ItemBinaryLinkProjectionSpec.ALL); non-null, only these.
+                                  @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries) implements ProjectionSpec {
+
+    public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates,
+            @Nullable Boolean includeDisplayBinary) {
+        this(itemTypeName, itemId, links, properties, includePermissions, includeStates, includeDisplayBinary, null);
+    }
     // The canonical shape before includeDisplayBinary was added: none is returned.
     public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links,
             @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates) {

@@ -395,7 +395,7 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
           <span className="roles-link-name">{list.name}</span> <span className="roles-muted">→ {list.target}</span>
           {list.description && <span className="roles-muted roles-link-description">{list.description}</span>}
         </roles-link-title>
-        {!viewer && included && (
+        {!viewer && included && !list.binary && (
           <roles-link-categories title={`Only links to ${list.target} items in these categories`}>
             <span className="roles-muted">Categories</span>
             {current.farCategories.size > 0 ? (
@@ -493,13 +493,13 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
   )
 }
 
-// A role's links: every link list of the type, each a LinkBlock. `links` is what the role grants, by link list id
-// (the draft's while editing); onChange(listId, grant) changes one.
-function LinkGrants({ role, type, links, editing = false, onChange = off }) {
+// A role's links, or its binary links (`binary`): every such list of the type, each a LinkBlock. `links` is what the
+// role grants, by list id (the draft's while editing); onChange(listId, grant) changes one.
+function LinkGrants({ role, type, links, binary = false, editing = false, onChange = off }) {
   return (
     <roles-section>
-      <h3>Links</h3>
-      {type.linkLists.map((list) => (
+      <h3>{binary ? 'Binary links' : 'Links'}</h3>
+      {(binary ? type.binaryLinkLists : type.linkLists).map((list) => (
         <LinkBlock
           key={list.id}
           role={role}
@@ -586,10 +586,10 @@ function propertyName(type, id) {
   return nodeName(type.properties, id)
 }
 
-// What a role grants on each link list it includes, by link list id (LinkGrants' `links`).
-const linksOf = (role) =>
+// What a role grants on each link list (or binary link list) it includes, by list id (LinkGrants' `links`).
+const linksOf = (grants) =>
   Object.fromEntries(
-    role.links.map((l) => [
+    grants.map((l) => [
       l.id,
       {
         add: l.add,
@@ -612,9 +612,9 @@ const selectedOf = (role) => Object.fromEntries(role.properties.map((c) => [c.id
 const availableOf = (role) => Object.fromEntries(role.properties.filter((c) => c.allowed).map((c) => [c.id, c.allowed]))
 
 // While editing, what the role will be: { name, description, assignees, categories, properties, available,
-// selected, links, canDelete } -- assignees, categories and properties Sets of ids (properties: of the properties
-// and property groups it grants), available and selected each property's available (allowed) and Selected
-// (pre-filled) values by id, links what it grants on each link list (linksOf).
+// selected, links, binaryLinks, canDelete } -- assignees, categories and properties Sets of ids (properties: of the
+// properties and property groups it grants), available and selected each property's available (allowed) and Selected
+// (pre-filled) values by id, links and binaryLinks what it grants on each link list and binary link list (linksOf).
 function draftOf(role) {
   return {
     name: role.name,
@@ -624,7 +624,8 @@ function draftOf(role) {
     available: availableOf(role),
     selected: selectedOf(role),
     assignees: new Set(role.assignees),
-    links: linksOf(role),
+    links: linksOf(role.links),
+    binaryLinks: linksOf(role.binaryLinks),
     canDelete: Boolean(role.canDelete),
     // The version editing started from: what saving is made against.
     version: role.version ?? null,
@@ -642,6 +643,7 @@ const blankRole = (type, kind) => ({
   categories: [],
   properties: [],
   links: [],
+  binaryLinks: [],
   canDelete: false,
 })
 
@@ -661,17 +663,25 @@ function draftProblems(draft, kind, type) {
       `${kind === 'EDITOR' ? 'An editor' : 'A viewer'} role needs at least one category.`,
     // A selected (pre-filled) value must be one of the available values.
     ...unavailableSelections(draft.properties, draft.selected, draft.available, (id) => propertyName(type, id)),
-    ...type.linkLists.flatMap((l) => {
-      const grant = draft.links[l.id]
+    ...linkProblems(type.linkLists, draft.links),
+    ...linkProblems(type.binaryLinkLists, draft.binaryLinks),
+  ].filter(Boolean)
+}
+
+// The same for the grants on link lists (or binary link lists): selected values must be available, and editing links
+// needs something to change.
+function linkProblems(lists, grants) {
+  return [
+    ...lists.flatMap((l) => {
+      const grant = grants[l.id]
       return grant
         ? unavailableSelections(grant.properties, grant.selected, grant.available, (id) => `${l.name} ${nodeName(l.properties, id)}`)
         : []
     }),
-    // Editing links needs something to change.
-    ...type.linkLists
-      .filter((l) => draft.links[l.id]?.edit && draft.links[l.id].properties.size === 0)
+    ...lists
+      .filter((l) => grants[l.id]?.edit && grants[l.id].properties.size === 0)
       .map((l) => `${l.name}: Edit is on, but none of its properties can be changed.`),
-  ].filter(Boolean)
+  ]
 }
 
 // A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so
@@ -842,7 +852,7 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
         <LinkGrants
           role={role}
           type={type}
-          links={editing ? draft.links : linksOf(role)}
+          links={editing ? draft.links : linksOf(role.links)}
           editing={editing}
           onChange={(id, grant) =>
             setDraft((d) => {
@@ -850,6 +860,24 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
               if (grant) links[id] = grant
               else delete links[id]
               return { ...d, links }
+            })
+          }
+        />
+      )}
+
+      {type.binaryLinkLists.length > 0 && (
+        <LinkGrants
+          role={role}
+          type={type}
+          binary
+          links={editing ? draft.binaryLinks : linksOf(role.binaryLinks)}
+          editing={editing}
+          onChange={(id, grant) =>
+            setDraft((d) => {
+              const binaryLinks = { ...d.binaryLinks }
+              if (grant) binaryLinks[id] = grant
+              else delete binaryLinks[id]
+              return { ...d, binaryLinks }
             })
           }
         />
@@ -977,6 +1005,8 @@ function unseenWords(unseen) {
       if (u.kind === 'CATEGORY') return `items in '${u.name}'`
       if (u.kind === 'PROPERTY') return `the property ${u.name}`
       if (u.kind === 'LINK_LIST') return `the link list '${u.name}'`
+      if (u.kind === 'BINARY_LINK') return `the binary link '${u.name}'`
+      if (u.kind === 'BINARY_LINK_PROPERTY') return `the '${u.linkList}' binary link property ${u.name}`
       return `the '${u.linkList}' link property ${u.name}`
     })
     .join(', ')

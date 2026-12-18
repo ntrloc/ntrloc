@@ -76,6 +76,19 @@ final class SchemaMutationValidation {
         return new Namespace("a link perspective", declared, declared);
     }
 
+    // Item–binary link perspectives are a namespace of their own, apart from properties and item link perspectives.
+    private static Namespace binaryLinkPerspectiveNames(SchemaStore store) {
+        Map<UUID, List<SchemaStore.BinaryLinkPerspectiveRecord>> byEntity = store.getBinaryLinkPerspectivesByEntity();
+        Function<UUID, List<OwnedName>> declared = entityId -> byEntity.getOrDefault(entityId, List.of()).stream()
+                .map(p -> new OwnedName(p.name(), p.id()))
+                .toList();
+        return new Namespace("a binary link perspective", declared, declared);
+    }
+
+    private static List<Namespace> namespaces(SchemaStore store) {
+        return List.of(propertyNames(store), perspectiveNames(store), binaryLinkPerspectiveNames(store));
+    }
+
     private static List<OwnedName> owned(Set<String> names, UUID owner) {
         return names.stream().map(name -> new OwnedName(name, owner)).toList();
     }
@@ -171,7 +184,8 @@ final class SchemaMutationValidation {
         boolean known = switch (parent.kind()) {
             case ITEM -> store.getAllItems().stream().anyMatch(i -> i.id().equals(parent.ownerId()));
             case TRAIT -> store.getAllTraits().stream().anyMatch(t -> t.id().equals(parent.ownerId()));
-            case LINK -> store.getAllLinkIds().contains(parent.ownerId());
+            case ITEM_LINK -> store.getAllLinkIds().contains(parent.ownerId());
+            case BINARY_LINK -> store.getAllBinaryLinkIds().contains(parent.ownerId());
             case GROUP -> store.findGroup(parent.ownerId()).isPresent();
         };
         if (!known) {
@@ -196,11 +210,11 @@ final class SchemaMutationValidation {
         }
     }
 
-    // Implementing a trait puts its properties, groups and perspectives into the item type's
+    // Implementing a trait puts its properties, groups and perspectives of both kinds into the item type's
     // namespaces, so none of their names can already be taken there or anywhere in its supertype
     // chain in either direction.
     static void requireTraitMembersAvailable(SchemaStore store, UUID itemId, UUID traitId) {
-        for (Namespace namespace : List.of(propertyNames(store), perspectiveNames(store))) {
+        for (Namespace namespace : namespaces(store)) {
             requireAvailableAcrossChain(store, namespace, itemId, namespace.declaredByTrait().apply(traitId));
         }
     }
@@ -212,6 +226,7 @@ final class SchemaMutationValidation {
     static void requireNamesAvailableForNewItemType(SchemaStore store, UUID supertypeId, Set<String> ownNames, List<UUID> traitIds) {
         requireNewLevelAvailable(store, propertyNames(store), owned(ownNames, new UUID(0, 0)), traitIds, supertypeId);
         requireNewLevelAvailable(store, perspectiveNames(store), List.of(), traitIds, supertypeId);
+        requireNewLevelAvailable(store, binaryLinkPerspectiveNames(store), List.of(), traitIds, supertypeId);
     }
 
     private static void requireNewLevelAvailable(SchemaStore store, Namespace namespace, List<OwnedName> own,
@@ -237,7 +252,7 @@ final class SchemaMutationValidation {
         List<UUID> moving = new ArrayList<>();
         moving.add(itemId);
         moving.addAll(descendantsOf(supertypeById, itemId));
-        for (Namespace namespace : List.of(propertyNames(store), perspectiveNames(store))) {
+        for (Namespace namespace : namespaces(store)) {
             for (UUID member : moving) {
                 List<OwnedName> names = levelOf(namespace, traitIdsByItem, member);
                 for (UUID ancestor : chainFrom(supertypeById, proposedSupertypeId)) {
@@ -254,7 +269,15 @@ final class SchemaMutationValidation {
     // owner: the perspective being renamed, or (for one not created yet) anything no existing perspective
     // is, such as its new link's id.
     static void requirePerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID owner) {
-        Namespace namespace = perspectiveNames(store);
+        requireNameAvailableIn(store, perspectiveNames(store), entityId, name, owner);
+    }
+
+    // The same for the item end of an item–binary link, in that namespace.
+    static void requireBinaryLinkPerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID owner) {
+        requireNameAvailableIn(store, binaryLinkPerspectiveNames(store), entityId, name, owner);
+    }
+
+    private static void requireNameAvailableIn(SchemaStore store, Namespace namespace, UUID entityId, String name, UUID owner) {
         List<OwnedName> added = List.of(new OwnedName(name, owner));
         boolean isItemType = store.getAllItems().stream().anyMatch(item -> item.id().equals(entityId));
         if (isItemType) {
@@ -272,7 +295,7 @@ final class SchemaMutationValidation {
         });
         Map<UUID, UUID> supertypeById = supertypeById(store);
         Map<UUID, List<UUID>> traitIdsByItem = store.getTraitIdsByItem();
-        for (Namespace namespace : List.of(propertyNames(store), perspectiveNames(store))) {
+        for (Namespace namespace : namespaces(store)) {
             for (SchemaStore.ItemRecord item : store.getAllItems()) {
                 Map<String, Set<UUID>> owners = new HashMap<>();
                 for (UUID level : chainFrom(supertypeById, item.id())) {
@@ -289,6 +312,17 @@ final class SchemaMutationValidation {
     }
 
     // startId and every supertype above it.
+    // The item types that have what's declared on entityId (an item type or trait): it and its subtypes, or the trait's
+    // implementers and their subtypes.
+    static Set<UUID> itemTypesHaving(SchemaStore store, UUID entityId) {
+        Map<UUID, UUID> supertypeById = supertypeById(store);
+        Set<UUID> declaring = new HashSet<>(implementersOf(store, entityId));
+        if (store.getAllItems().stream().anyMatch(i -> i.id().equals(entityId))) declaring.add(entityId);
+        Set<UUID> having = new HashSet<>(declaring);
+        declaring.forEach(id -> having.addAll(descendantsOf(supertypeById, id)));
+        return having;
+    }
+
     private static List<UUID> chainFrom(Map<UUID, UUID> supertypeById, UUID startId) {
         List<UUID> chain = new ArrayList<>();
         chain.add(startId);
@@ -298,7 +332,7 @@ final class SchemaMutationValidation {
 
     // Despite the parameter name (CreatePerspectiveDefinitionMutation.itemId(), inherited here),
     // a perspective can target either an item type or a trait -- schema_item.id and
-    // schema_trait.id are both valid values for schema_entity_link_perspective.entity_id (see
+    // schema_trait.id are both valid values for schema_item_item_link_perspective.entity_id (see
     // that column's own comment in V1_0_0_1__baseline.sql -- it's deliberately polymorphic and has no
     // FK constraint of its own, so this is the only place a bad id gets caught at all). Checking
     // only getAllItems() meant any perspective whose target was actually a trait (e.g. Pack ->
@@ -418,7 +452,7 @@ final class SchemaMutationValidation {
     // yet" is a normal, transient step in the real workflow, not an invalid state -- it just means
     // isTermsFacetable won't actually treat it as facetable until the list catches up. What this
     // rejects is only the combinations that could never be valid regardless of sequencing:
-    // LIST/SET cardinality, or a type that can never carry a controlled list or be BOOLEAN (BINARY).
+    // LIST/SET cardinality, or a type that can't carry a controlled list and isn't BOOLEAN.
     private static boolean facetableType(PropertyType type) {
         return type == PropertyType.BOOLEAN || ControlledListValues.SUPPORTED_TYPES.contains(type);
     }

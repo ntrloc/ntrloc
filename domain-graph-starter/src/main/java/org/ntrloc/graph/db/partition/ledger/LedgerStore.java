@@ -91,7 +91,7 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
 
     @Override
     public List<LedgerEntry> readLinkStream(UUID linkId) {
-        return readStream("LINK", linkId);
+        return readStream("ITEM_LINK", linkId);
     }
 
     @Override
@@ -141,9 +141,12 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
             case ItemCreateEntry e -> new TargetRef("ITEM", e.itemId());
             case ItemUpdateEntry e -> new TargetRef("ITEM", e.itemId());
             case ItemDeleteEntry e -> new TargetRef("ITEM", e.itemId());
-            case LinkCreateEntry e -> new TargetRef("LINK", e.linkId());
-            case LinkUpdateEntry e -> new TargetRef("LINK", e.linkId());
-            case LinkDeleteEntry e -> new TargetRef("LINK", e.linkId());
+            case ItemLinkCreateEntry e -> new TargetRef("ITEM_LINK", e.linkId());
+            case ItemLinkUpdateEntry e -> new TargetRef("ITEM_LINK", e.linkId());
+            case ItemLinkDeleteEntry e -> new TargetRef("ITEM_LINK", e.linkId());
+            case BinaryLinkCreateEntry e -> new TargetRef("BINARY_LINK", e.linkId());
+            case BinaryLinkUpdateEntry e -> new TargetRef("BINARY_LINK", e.linkId());
+            case BinaryLinkDeleteEntry e -> new TargetRef("BINARY_LINK", e.linkId());
         };
     }
 
@@ -152,9 +155,12 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
             case ItemCreateEntry _ -> "ITEM_CREATE";
             case ItemUpdateEntry _ -> "ITEM_UPDATE";
             case ItemDeleteEntry _ -> "ITEM_DELETE";
-            case LinkCreateEntry _ -> "LINK_CREATE";
-            case LinkUpdateEntry _ -> "LINK_UPDATE";
-            case LinkDeleteEntry _ -> "LINK_DELETE";
+            case ItemLinkCreateEntry _ -> "ITEM_LINK_CREATE";
+            case ItemLinkUpdateEntry _ -> "ITEM_LINK_UPDATE";
+            case ItemLinkDeleteEntry _ -> "ITEM_LINK_DELETE";
+            case BinaryLinkCreateEntry _ -> "BINARY_LINK_CREATE";
+            case BinaryLinkUpdateEntry _ -> "BINARY_LINK_UPDATE";
+            case BinaryLinkDeleteEntry _ -> "BINARY_LINK_DELETE";
         };
     }
 

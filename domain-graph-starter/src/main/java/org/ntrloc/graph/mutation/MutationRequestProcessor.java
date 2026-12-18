@@ -12,10 +12,10 @@ import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -70,7 +70,7 @@ public class MutationRequestProcessor {
     private final RegisterStoreReader registerStore;
     private final SchemaService schemaService;
     private final PropertyValidator propertyValidator;
-    private final LinkEndpointResolver linkEndpointResolver;
+    private final ItemLinkEndpointResolver linkEndpointResolver;
     private final AccessService accessService;
     private final StateTransitionMutationAdvisor stateTransitionAdvisor;
     private final RoleChecks roleChecks;
@@ -78,19 +78,21 @@ public class MutationRequestProcessor {
     private final MutationGuide guide;
     private final ItemCardinality itemCardinality;
     private final PeeringOrigins peeringOrigins;
+    private final BinaryLinkMutations binaryLinkMutations;
 
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
                                      SchemaService schemaService,
                                      PropertyValidator propertyValidator,
-                                     LinkEndpointResolver linkEndpointResolver,
+                                     ItemLinkEndpointResolver linkEndpointResolver,
                                      AccessService accessService,
                                      StateTransitionMutationAdvisor stateTransitionAdvisor,
                                      RoleChecks roleChecks,
                                      PipelineCategoryDecisionService pipelineDecisions,
                                      MutationGuide guide,
                                      ItemCardinality itemCardinality,
-                                     PeeringOrigins peeringOrigins) {
+                                     PeeringOrigins peeringOrigins,
+                                     BinaryLinkMutations binaryLinkMutations) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -103,6 +105,7 @@ public class MutationRequestProcessor {
         this.guide = guide;
         this.itemCardinality = itemCardinality;
         this.peeringOrigins = peeringOrigins;
+        this.binaryLinkMutations = binaryLinkMutations;
     }
 
     /**
@@ -127,7 +130,7 @@ public class MutationRequestProcessor {
         }
 
         UUID transactionId = submit(state.entries, principal, request.commit() == null || request.commit());
-        return new MutationResponse(state.itemResults, state.linkResults, transactionId);
+        return new MutationResponse(state.itemResults, state.linkResults, state.binaryLinkResults, transactionId);
     }
 
     /**
@@ -149,7 +152,7 @@ public class MutationRequestProcessor {
         RequestState state = new RequestState(principal);
 
         List<ItemMutation> items = request.items() == null ? List.of() : request.items();
-        List<LinkMutation> links = request.links() == null ? List.of() : request.links();
+        List<ItemLinkMutation> links = request.itemLinks() == null ? List.of() : request.itemLinks();
 
         // Items before links: link endpoint resolution needs new (refId) references already
         // assigned real ids and known types.
@@ -164,16 +167,17 @@ public class MutationRequestProcessor {
         }
 
         for (int i = 0; i < links.size(); i++) {
-            String path = "links[%d]".formatted(i);
-            LinkMutation link = links.get(i);
+            String path = "itemLinks[%d]".formatted(i);
+            ItemLinkMutation link = links.get(i);
             switch (link) {
-                case LinkCreateMutation m -> processLinkCreate(m, path, principal, state);
-                case LinkUpdateMutation m -> processLinkUpdate(m, path, principal, state);
-                case LinkDeleteMutation m -> processLinkDelete(m, path, principal, state);
+                case ItemLinkCreateMutation m -> processLinkCreate(m, path, principal, state);
+                case ItemLinkUpdateMutation m -> processLinkUpdate(m, path, principal, state);
+                case ItemLinkDeleteMutation m -> processLinkDelete(m, path, principal, state);
             }
         }
 
         checkLinkPerspectiveCardinality(state);
+        binaryLinkMutations.process(request.binaryLinks() == null ? List.of() : request.binaryLinks(), state);
         if (guiding || (!principal.isAdmin() && !state.newItems.isEmpty())) decideCategories(state, guiding);
         state.grants = accessService.getUserGrants(principal);
         state.farItems = farItems(state);
@@ -296,7 +300,7 @@ public class MutationRequestProcessor {
 
         UUID transactionId = submit(List.of(new ItemUpdateEntry(itemId, Map.of(), changes.stateChanges(), changes.stateMachinesEnded(),
                 Set.of(), Set.of())), principal, true);
-        return new MutationResponse(List.of(new ItemMutationResult(null, itemId, MutationOperation.UPDATE)), List.of(), transactionId);
+        return new MutationResponse(List.of(new ItemMutationResult(null, itemId, MutationOperation.UPDATE)), List.of(), List.of(), transactionId);
     }
 
     private Optional<AdminStateMachineView> findStateMachine(UUID itemTypeId, String stateMachineName) {
@@ -446,16 +450,16 @@ public class MutationRequestProcessor {
         return accessService.getUserGrants(principal).mayDeleteItem(() -> registerStore.getCategoryIdsForItem(itemId));
     }
 
-    private void processLinkCreate(LinkCreateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
+    private void processLinkCreate(ItemLinkCreateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<ValidationError> errors = state.errors;
-        Optional<LinkEndpointResolver.ResolvedLink> resolved =
+        Optional<ItemLinkEndpointResolver.ResolvedLink> resolved =
                 linkEndpointResolver.resolve(m, path, state.refIdToItemId, state.refIdToItemTypeId, errors);
         if (resolved.isEmpty()) return;
 
         UUID linkId = UUID.randomUUID();
         UUID linkTypeId = resolved.get().linkTypeId();
-        LinkEndpoint endpointA = resolved.get().first();
-        LinkEndpoint endpointB = resolved.get().second();
+        ItemLinkEndpoint endpointA = resolved.get().first();
+        ItemLinkEndpoint endpointB = resolved.get().second();
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         boolean aIsNew = state.newItems.containsKey(endpointA.itemId());
         boolean bIsNew = state.newItems.containsKey(endpointB.itemId());
@@ -471,11 +475,11 @@ public class MutationRequestProcessor {
         state.recordLinkDelta(endpointA.itemId(), endpointA.perspectiveId(), path, +1);
         state.recordLinkDelta(endpointB.itemId(), endpointB.perspectiveId(), path, +1);
         propertyValidator.checkRequiredLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
-        state.entries.add(new LinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
-        state.linkResults.add(new LinkMutationResult(linkId, MutationOperation.CREATE));
+        state.entries.add(new ItemLinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
+        state.linkResults.add(new ItemLinkMutationResult(linkId, MutationOperation.CREATE));
     }
 
-    private void processLinkUpdate(LinkUpdateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
+    private void processLinkUpdate(ItemLinkUpdateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<ValidationError> errors = state.errors;
         Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
         if (linkTypeId.isEmpty()) {
@@ -491,13 +495,13 @@ public class MutationRequestProcessor {
                     endpoints.get(1).itemId(), endpoints.get(1).perspectiveId(), linkTypeId.get(), properties), path, "change this link", errors);
         }
         propertyValidator.checkLinkWrite(m.linkId(), properties, paths, path + PROPERTIES_PATH_SUFFIX, errors);
-        state.entries.add(new LinkUpdateEntry(m.linkId(), properties));
-        state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.UPDATE));
+        state.entries.add(new ItemLinkUpdateEntry(m.linkId(), properties));
+        state.linkResults.add(new ItemLinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
 
     // An update never changes endpoints (Section 8 -- see stageLinkUpdate's own comment), so unlike
     // create/delete there is no perspective-cardinality delta to record here.
-    private void processLinkDelete(LinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
+    private void processLinkDelete(ItemLinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
         Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
         if (endpoints.size() == 2 && linkTypeId.isPresent()
@@ -511,8 +515,8 @@ public class MutationRequestProcessor {
                 state.recordLinkDelta(endpoint.itemId(), endpoint.perspectiveId(), path, -1);
             }
         }
-        state.entries.add(new LinkDeleteEntry(m.linkId()));
-        state.linkResults.add(new LinkMutationResult(m.linkId(), MutationOperation.DELETE));
+        state.entries.add(new ItemLinkDeleteEntry(m.linkId()));
+        state.linkResults.add(new ItemLinkMutationResult(m.linkId(), MutationOperation.DELETE));
     }
 
     // A change to a link between two existing items, each end an item and its perspective.
@@ -564,7 +568,12 @@ public class MutationRequestProcessor {
         final Map<String, UUID> refIdToItemTypeId = new HashMap<>();
         final List<LedgerEntry> entries = new ArrayList<>();
         final List<ItemMutationResult> itemResults = new ArrayList<>();
-        final List<LinkMutationResult> linkResults = new ArrayList<>();
+        final List<ItemLinkMutationResult> linkResults = new ArrayList<>();
+        final List<BinaryLinkMutationResult> binaryLinkResults = new ArrayList<>();
+        final Map<UUID, List<RoleChecks.ProposedBinaryLink>> newItemBinaryLinks = new HashMap<>();
+        final Map<BinaryLinkMutations.Holding, Integer> binaryLinkDelta = new HashMap<>();
+        final Map<BinaryLinkMutations.Holding, String> binaryLinkPaths = new HashMap<>();
+        final Set<UUID> removedBinaryLinks = new java.util.HashSet<>();
         final Map<UUID, NewItemInfo> newItems = new HashMap<>();
         final Map<LinkPerspectiveKey, Integer> perspectiveDelta = new HashMap<>();
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
@@ -586,14 +595,19 @@ public class MutationRequestProcessor {
 
         RoleChecks.Proposal proposal(UUID newItemId) {
             return new RoleChecks.Proposal(newItems.get(newItemId).itemTypeId(), newItemProperties.getOrDefault(newItemId, Map.of()),
-                    newItemLinks.getOrDefault(newItemId, List.of()));
+                    newItemLinks.getOrDefault(newItemId, List.of()), newItemBinaryLinks.getOrDefault(newItemId, List.of()));
+        }
+
+        void recordBinaryLinkDelta(BinaryLinkMutations.Holding holding, String path, int change) {
+            binaryLinkDelta.merge(holding, change, Integer::sum);
+            binaryLinkPaths.put(holding, path);
         }
 
         int linkCount(UUID itemId, UUID perspectiveId) {
             return perspectiveDelta.getOrDefault(new LinkPerspectiveKey(itemId, perspectiveId), 0);
         }
 
-        void proposedLink(LinkEndpoint newSide, LinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
+        void proposedLink(ItemLinkEndpoint newSide, ItemLinkEndpoint farSide, boolean farIsNew, UUID linkTypeId, Map<UUID, Object> properties) {
             newItemLinks.computeIfAbsent(newSide.itemId(), k -> new ArrayList<>()).add(new RoleChecks.ProposedLink(
                     newSide.perspectiveId(), linkTypeId, farSide.itemId(), farIsNew, farSide.perspectiveId(), properties));
         }

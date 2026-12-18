@@ -7,7 +7,7 @@ import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
 import TabView from '../../../controls/tabview/TabView'
 import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import { flattenProperties } from '../flattenProperties'
-import { deleteItems, recalculateCategories, updateItem, validateMutation } from '../searchpane/SearchDelegate'
+import { deleteItems, recalculateCategories, sendMutation, uploadBinary, validateMutation } from '../searchpane/SearchDelegate'
 import { describe } from '../../inventory/describeRequirement'
 import { fetchMe } from '../../../global/delegate/AccountDelegate'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
@@ -17,9 +17,17 @@ import {
   buildPropertyDiff,
   editableGroupsFor,
   editTargets,
-  uploadFiles,
-  withoutFiles,
 } from './ItemPaneViewModel'
+import ItemPaneBinaries from './ItemPaneBinaries'
+import {
+  binaryDraftOf,
+  binaryLinkGroups,
+  binaryLinkMutations,
+  binaryLinkRights,
+  hasBinaryChanges,
+  mayEditBinaries,
+} from './ItemPaneBinariesModel'
+import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
 import './ItemPaneView.css'
 
 // What deleting asks, naming the items that can't be without this one and go with it.
@@ -55,12 +63,14 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
   )
 }
 
-// An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too.
-export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSaved, writable }) {
-  // File is the File trait's fixed group name, "content" its BINARY property -- every item with the
-  // trait has this shape, so a file to preview is found in the item's own data, no schema lookup.
-  const fileContent = item.properties?.File?.content
-  const canPreview = Boolean(fileContent?.url) && isPreviewableMimeType(fileContent?.mimeType)
+// An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too, without
+// the Binaries tab (`showBinaries`): there its binaries are nodes on the canvas.
+export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSaved, writable, showBinaries = true }) {
+  // The first binary the item holds that a browser can show, through any of its binary links.
+  const previewable = Object.values(item.binaries ?? {})
+    .flat()
+    .find((binary) => binary?.url && isPreviewableMimeType(binary.mimeType))
+  const canPreview = Boolean(previewable)
 
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -71,6 +81,12 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   const editableGroups = editableGroupsFor(item, target)
   const [saving, setSaving] = useState(false)
   const [saveErrors, setSaveErrors] = useState(null)
+  // The item type's binary links, and what an edit changes on them (ItemPaneBinaries).
+  const { getBinaryLinks, getEditableBinaryLinkPropertyGroups } = useItemTypeModel()
+  const binaryLinks = showBinaries ? getBinaryLinks(item.itemType) : []
+  // A binary link's property groups, editable where the reader's rights on this item say.
+  const binaryGroupsOf = (link) => binaryLinkGroups(getEditableBinaryLinkPropertyGroups(link.linkId), binaryLinkRights(item, link))
+  const [binaryDraft, setBinaryDraft] = useState({ held: {}, added: [] })
   // Matches sections' own first-entry rule below (Preview first when present) -- a lazy initializer
   // since canPreview is already known by the time this mounts, not something to react to afterward.
   const [activeTabKey, setActiveTabKey] = useState(() => (canPreview ? 'preview' : 'properties'))
@@ -81,12 +97,12 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   // item (docs/ntrloc-roles-plan.md E.2). An answer to an older edit is dropped.
   const [checked, setChecked] = useState(null)
   // A chosen file isn't checked (it has no id until it's uploaded), so it's left out here.
-  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft), withoutFiles) : null
+  const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft)) : null
   useEffect(() => {
     if (!diffKey || diffKey === '{}') return undefined
     let current = true
     const timer = setTimeout(() => {
-      validateMutation({ items: [{ type: 'UPDATE', itemId: item.itemId, properties: JSON.parse(diffKey) }], links: [] })
+      validateMutation({ items: [{ type: 'UPDATE', itemId: item.itemId, properties: JSON.parse(diffKey) }], itemLinks: [] })
         .then((result) => current && setChecked({ key: diffKey, warnings: result.warnings ?? [], requirements: result.requirements ?? [] }))
         .catch(() => {})
     }, 250)
@@ -105,7 +121,7 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   useEffect(() => {
     if (!mayDelete) return undefined
     let current = true
-    validateMutation({ items: [{ type: 'DELETE', itemId: item.itemId }], links: [] })
+    validateMutation({ items: [{ type: 'DELETE', itemId: item.itemId }], itemLinks: [] })
       .then((result) => current && setDeleteCheck({ item, result }))
       .catch(() => {})
     return () => {
@@ -121,8 +137,6 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
     ids.forEach((id) => onItemDeleted?.(id))
   }
 
-  // Jumps to the Properties tab too -- Edit is otherwise easy to click from Links/Categories/etc and
-  // land on a tab that isn't the one that just became editable.
   function handleTargetChange(revision) {
     const next = revision === item.edit.revision ? null : revision
     setTarget(next)
@@ -132,14 +146,18 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   function handleEditClick() {
     setTarget(null)
     setDraft(buildDraft(editableGroupsFor(item, null)))
+    setBinaryDraft(binaryDraftOf(item, binaryLinks, binaryGroupsOf))
     setSaveErrors(null)
     setEditing(true)
-    setActiveTabKey('properties')
+    // Straight to what just became editable -- the item's properties, or else its binaries -- rather than staying on
+    // Linked items or Categories.
+    setActiveTabKey(mayEdit(item.edit) || !showBinaries || !mayEditBinaries(item.edit) ? 'properties' : 'binaries')
   }
 
   function handleCancelClick() {
     setEditing(false)
     setDraft({})
+    setBinaryDraft({ held: {}, added: [] })
     setSaveErrors(null)
   }
 
@@ -149,7 +167,8 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
 
   async function handleSaveClick() {
     const diff = buildPropertyDiff(editableGroups, draft)
-    if (Object.keys(diff).length === 0) {
+    const binariesChanged = hasBinaryChanges(item, binaryLinks, binaryDraft, binaryGroupsOf)
+    if (Object.keys(diff).length === 0 && !binariesChanged) {
       setEditing(false)
       return
     }
@@ -157,7 +176,15 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
     setSaveErrors(null)
     let result
     try {
-      result = await updateItem(item.itemId, await uploadFiles(diff))
+      // The item's own changes and its binary links' go out as one request; files are uploaded first, for their ids.
+      const binaryLinkChanges = binariesChanged
+        ? await binaryLinkMutations(item, binaryLinks, binaryDraft, binaryGroupsOf, uploadBinary)
+        : []
+      result = await sendMutation({
+        items: Object.keys(diff).length > 0 ? [{ type: 'UPDATE', itemId: item.itemId, properties: diff }] : [],
+        itemLinks: [],
+        binaryLinks: binaryLinkChanges,
+      })
     } catch (e) {
       result = { ok: false, errors: [{ path: '', message: e.message }] }
     }
@@ -181,7 +208,7 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   // ItemPanePropertyGroupsEditView, fed editableGroups (schema-driven -- every property the type
   // defines, not just the ones groupedProperties' data-only walk happens to find set) instead.
   const sections = [
-    ...(canPreview ? [{ key: 'preview', label: 'Preview', view: <ItemPanePreview url={fileContent.url} />, padding: 0 }] : []),
+    ...(canPreview ? [{ key: 'preview', label: 'Preview', view: <ItemPanePreview url={previewable.url} />, padding: 0 }] : []),
     {
       key: 'properties',
       label: 'Properties',
@@ -196,7 +223,25 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
         <ItemPanePropertyGroupsView groups={groupedProperties} />
       ),
     },
-    { key: 'links', label: 'Links', view: <ItemPaneLinks linkEntries={linkEntries} /> },
+    { key: 'links', label: 'Linked items', view: <ItemPaneLinks linkEntries={linkEntries} /> },
+    ...(binaryLinks.length > 0
+      ? [
+          {
+            key: 'binaries',
+            label: 'Binaries',
+            view: (
+              <ItemPaneBinaries
+                item={item}
+                binaryLinks={binaryLinks}
+                editing={editing}
+                binaryDraft={binaryDraft}
+                onChange={setBinaryDraft}
+                groupsOf={binaryGroupsOf}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(stateEntries.length > 0
       ? [{ key: 'states', label: 'States', view: <ItemPaneStates stateEntries={stateEntries} /> }]
       : []),
@@ -211,7 +256,7 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
       <item-pane-actions>
         <div className="item-pane-actions-left">
           {!writable && <span className="item-pane-read-only">Items can't be changed in a sandbox.</span>}
-          {writable && !editing && mayEdit(item.edit) && (
+          {writable && !editing && (mayEdit(item.edit) || (showBinaries && mayEditBinaries(item.edit))) && (
             <button type="button" className="item-pane-action-btn" title="Edit" onClick={handleEditClick}>
               <span aria-hidden="true">✎</span> Edit
             </button>
@@ -289,7 +334,7 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
 
 function ItemPaneLinks({ linkEntries }) {
   if (linkEntries.length === 0) {
-    return <div className="item-pane-empty">No links.</div>
+    return <div className="item-pane-empty">No linked items.</div>
   }
 
   return (

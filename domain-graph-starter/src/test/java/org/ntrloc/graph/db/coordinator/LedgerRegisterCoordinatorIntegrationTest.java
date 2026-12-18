@@ -7,9 +7,9 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -57,7 +57,7 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemCreateEntry(itemId, fixture.productTypeId(), Map.of(fixture.namePropertyId(), "Widget"), Map.of(), Set.of())), txn, actor.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
 
-        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId).orElseThrow();
         assertThat(projected.properties()).containsEntry("name", "Widget");
     }
 
@@ -77,7 +77,7 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemUpdateEntry(itemId, diff, Map.of(), Set.of(), Set.of(), Set.of())), updateTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(updateTxn, UUID.randomUUID());
 
-        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId).orElseThrow();
         assertThat(projected.properties()).containsEntry("name", "Widget Pro");
         assertThat(projected.properties()).doesNotContainKey("color");
 
@@ -98,7 +98,7 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemDeleteEntry(itemId)), deleteTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(deleteTxn, UUID.randomUUID());
 
-        assertThat(projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary")).isEmpty();
+        assertThat(projectionEngine.projectOne(fixture.productTypeId(), itemId)).isEmpty();
     }
 
     @Test
@@ -115,15 +115,15 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        LinkCreateEntry linkCreate = new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        ItemLinkCreateEntry linkCreate = new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of(fixture.rolePropertyId(), "author"));
         coordinator.prepare(List.of(linkCreate), linkTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 
-        var product = projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary").orElseThrow();
-        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(fixture.productTypeId(), productId).orElseThrow();
+        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId).orElseThrow();
 
         assertThat(product.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(contributorId) && link.properties().get("role").equals("author"));
@@ -146,16 +146,16 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of(fixture.rolePropertyId(), "author"))), linkCreateTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkCreateTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkUpdateEntry(linkId, Map.of(fixture.rolePropertyId(), "editor"))), linkUpdateTxn, actor.id(), OffsetDateTime.now());
+        coordinator.prepare(List.of(new ItemLinkUpdateEntry(linkId, Map.of(fixture.rolePropertyId(), "editor"))), linkUpdateTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkUpdateTxn, UUID.randomUUID());
 
-        var product = projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(fixture.productTypeId(), productId).orElseThrow();
         assertThat(product.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(contributorId) && link.properties().get("role").equals("editor"));
     }
@@ -175,21 +175,21 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), linkTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 
         // Only the ItemDeleteEntry is submitted -- the coordinator must discover productId's
         // existing link itself, delete it (before deleting productId, since the FK from
-        // register_item_link_perspective to register_item has no cascade), and leave
+        // register_item_item_link_perspective to register_item has no cascade), and leave
         // contributorId as a normal surviving item with no dangling link.
         coordinator.prepare(List.of(new ItemDeleteEntry(productId)), cascadeTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(cascadeTxn, UUID.randomUUID());
 
-        assertThat(projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary")).isEmpty();
-        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId, "http://binary").orElseThrow();
+        assertThat(projectionEngine.projectOne(fixture.productTypeId(), productId)).isEmpty();
+        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId).orElseThrow();
         assertThat(contributor.links().values().stream().flatMap(List::stream)).isEmpty();
     }
 
@@ -208,9 +208,9 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), linkTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 
@@ -220,8 +220,8 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemDeleteEntry(productId), new ItemDeleteEntry(contributorId)), cascadeTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(cascadeTxn, UUID.randomUUID());
 
-        assertThat(projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary")).isEmpty();
-        assertThat(projectionEngine.projectOne(fixture.contributorTypeId(), contributorId, "http://binary")).isEmpty();
+        assertThat(projectionEngine.projectOne(fixture.productTypeId(), productId)).isEmpty();
+        assertThat(projectionEngine.projectOne(fixture.contributorTypeId(), contributorId)).isEmpty();
     }
 
     @Test
@@ -239,9 +239,9 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), linkTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 
@@ -251,12 +251,12 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemUpdateEntry(productId, Map.of(fixture.namePropertyId(), "Widget Pro"), Map.of(), Set.of(), Set.of(), Set.of())), updateTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(updateTxn, UUID.randomUUID());
 
-        var product = projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(fixture.productTypeId(), productId).orElseThrow();
         assertThat(product.properties()).containsEntry("name", "Widget Pro");
         assertThat(product.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(contributorId));
 
-        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId, "http://binary").orElseThrow();
+        var contributor = projectionEngine.projectOne(fixture.contributorTypeId(), contributorId).orElseThrow();
         assertThat(contributor.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(productId));
     }
@@ -269,7 +269,7 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemCreateEntry(itemId, fixture.productTypeId(), Map.of(fixture.namePropertyId(), "Ghost"), Map.of(), Set.of())), txn, actor.id(), OffsetDateTime.now());
         coordinator.abort(txn);
 
-        assertThat(projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary")).isEmpty();
+        assertThat(projectionEngine.projectOne(fixture.productTypeId(), itemId)).isEmpty();
 
         Long staged = jdbcClient.sql("SELECT COUNT(*) FROM register_item WHERE item_id = :itemId")
                 .param("itemId", itemId).query(Long.class).single();
@@ -299,9 +299,9 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         ), itemsTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(itemsTxn, UUID.randomUUID());
 
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), linkTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(linkTxn, UUID.randomUUID());
 
@@ -311,7 +311,7 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
                 Map.of(fixture.contributorNamePropertyId(), "Ada (should not be visible)"), Map.of(), Set.of(), Set.of(), Set.of())),
                 staleUpdateTxn, actor.id(), OffsetDateTime.now());
 
-        var product = projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(fixture.productTypeId(), productId).orElseThrow();
         var contributorLinks = product.links().values().stream().flatMap(List::stream).toList();
 
         assertThat(contributorLinks).hasSize(1);

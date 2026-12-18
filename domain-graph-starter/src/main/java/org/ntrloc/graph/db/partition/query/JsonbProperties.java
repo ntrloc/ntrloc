@@ -1,0 +1,95 @@
+package org.ntrloc.graph.db.partition.query;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * SQL over a register's {@code properties} document: JSONB keyed by property id, as both the item and the binary
+ * registers store them. Each register compiles its own conditions and builds its own queries; this is the part
+ * they share (docs/ntrloc-binary-space-plan.md §5.1).
+ */
+public final class JsonbProperties {
+
+    private JsonbProperties() {
+    }
+
+    /** The property's stored value, as text: NULL when absent. */
+    public static String text(String propertiesColumn, UUID propertyId) {
+        return "(" + propertiesColumn + "::jsonb)->>'" + propertyId + "'";
+    }
+
+    /** Whether the document has a value for the property. */
+    public static SqlFragment exists(String propertiesColumn, UUID propertyId) {
+        return new SqlFragment("jsonb_exists(" + propertiesColumn + "::jsonb, '" + propertyId + "')", Map.of());
+    }
+
+    /**
+     * The property's stored value compared with {@code value}, bound as {@code param}, both as {@code type}: text, or
+     * cast (so 9 is less than 10).
+     */
+    public static SqlFragment compare(String propertiesColumn, UUID propertyId, Comparison comparison, String param, String value,
+                                      ValueType type) {
+        String bound = type == ValueType.TEXT ? ":" + param : "CAST(:" + param + " AS " + sqlType(type) + ")";
+        return new SqlFragment(cast(text(propertiesColumn, propertyId), type) + " " + sqlOperator(comparison) + " " + bound,
+                Map.of(param, value));
+    }
+
+    /**
+     * The property's stored value compared as text with {@code value}, bound as {@code param}, where it may be held as a
+     * list: then a list matches when any element does (for not equals: when none equals).
+     */
+    public static SqlFragment compareMaybeList(String propertiesColumn, UUID propertyId, Comparison comparison, String param,
+                                               String value) {
+        String json = "(" + propertiesColumn + "::jsonb)->'" + propertyId + "'";
+        String elements = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(" + json + ") e(v) WHERE e.v ";
+        String inList = comparison == Comparison.NOT_EQUALS ? "NOT " + elements + "= :" + param + ")"
+                : elements + sqlOperator(comparison) + " :" + param + ")";
+        return new SqlFragment("CASE WHEN jsonb_typeof(" + json + ") = 'array' THEN " + inList
+                + " ELSE " + text(propertiesColumn, propertyId) + " " + sqlOperator(comparison) + " :" + param + " END",
+                Map.of(param, value));
+    }
+
+    /** These joined with AND or OR. Empty: true for AND, false for OR, as in logic. */
+    public static SqlFragment join(List<SqlFragment> parts, String operator, String whenEmpty) {
+        if (parts.isEmpty()) return new SqlFragment(whenEmpty, Map.of());
+        List<String> sql = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+        for (SqlFragment part : parts) {
+            sql.add(part.sql());
+            params.putAll(part.params());
+        }
+        return new SqlFragment("(" + String.join(operator, sql) + ")", params);
+    }
+
+    public static String sqlOperator(Comparison comparison) {
+        return switch (comparison) {
+            case EQUALS -> "=";
+            case NOT_EQUALS -> "!=";
+            case LESS_THAN -> "<";
+            case LESS_THAN_OR_EQUAL -> "<=";
+            case GREATER_THAN -> ">";
+            case GREATER_THAN_OR_EQUAL -> ">=";
+            case LIKE_IGNORING_CASE -> "ILIKE";
+        };
+    }
+
+    // ->> always yields text, so an INTEGER would sort "1", "10", "2" uncast. NULLIF(_, '') keeps an
+    // empty string from failing the cast.
+    public static String cast(String text, ValueType type) {
+        return type == ValueType.TEXT ? text : "NULLIF(" + text + ", '')::" + sqlType(type);
+    }
+
+    private static String sqlType(ValueType type) {
+        return switch (type) {
+            case TEXT -> "text";
+            case INTEGER -> "bigint";
+            case DECIMAL -> "double precision";
+            case DATE -> "date";
+            case DATETIME -> "timestamptz";
+            case BOOLEAN -> "boolean";
+        };
+    }
+}

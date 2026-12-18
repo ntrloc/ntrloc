@@ -1,5 +1,7 @@
 package org.ntrloc.graph.db.partition.schema;
 
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchemaService;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaRevisionStore;
 import org.ntrloc.graph.db.partition.schema.SchemaContentResolver.Contents;
 import org.ntrloc.graph.db.partition.schema.SchemaContentResolver.OwnerContents;
@@ -7,6 +9,8 @@ import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.view.DefinedInView;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminControlledListView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
@@ -50,13 +54,15 @@ class SchemaAdminViewBuilder {
     private final ControlledListStore controlledListStore;
     private final SchemaContentResolver contentResolver;
     private final SchemaRevisionStore revisions;
+    private final BinarySchemaService binarySchema;
 
     SchemaAdminViewBuilder(SchemaStore store, ControlledListStore controlledListStore, SchemaContentResolver contentResolver,
-                           SchemaRevisionStore revisions) {
+                           SchemaRevisionStore revisions, BinarySchemaService binarySchema) {
         this.store = store;
         this.controlledListStore = controlledListStore;
         this.contentResolver = contentResolver;
         this.revisions = revisions;
+        this.binarySchema = binarySchema;
     }
 
     AdminSchemaView buildAdminSchema() {
@@ -75,6 +81,7 @@ class SchemaAdminViewBuilder {
 
         var ownerContents        = contentResolver.loadOwnerContents();
         var perspectivesByEntity = store.getPerspectivesByEntity();
+        var binaryLinksByEntity  = binaryLinkViewsByEntity();
         var traitIdsByItem       = store.getTraitIdsByItem();
         var stateMachinesByItem    = store.getStateMachinesByItem();
         var statesByStateMachine   = store.getStatesByStateMachine();
@@ -98,16 +105,20 @@ class SchemaAdminViewBuilder {
             // Own state machines + full supertype chain's state machines (additive, no override)
             var stateMachineViews = effectiveStateMachinesAdmin(item, itemById, stateMachinesByItem, statesByStateMachine, transitionsByFromState);
 
+            var binaryLinks = effectiveBinaryLinks(item, itemById, binaryLinksByEntity, traitIdsByItem, traitById);
+
             return new AdminItemDefinitionView(item.id(), item.name(), item.description(), traitRefs, allContents.properties(), allContents.groups(), allLinks,
+                    binaryLinks,
                     contentResolver.sortableFieldsFor(allContents), contentResolver.projectableFieldsFor(allContents),
                     stateMachineViews.isEmpty() ? null : stateMachineViews,
-                    item.supertypeId(), item.abstractType(), item.displayLabelPattern(), item.displayBinaryPropertyId());
+                    item.supertypeId(), item.abstractType(), item.displayLabelPattern(), item.displayBinaryPerspectiveId());
         }).toList();
 
         var traitViews = traits.stream().map(trait -> {
             var contents = ownerContents.byTrait().getOrDefault(trait.id(), Contents.EMPTY);
             var links = buildPerspectiveAdminViews(trait.id(), perspectivesByEntity, entityNameMap, itemEntityIds, null);
             return new AdminTraitDefinitionView(trait.id(), trait.name(), trait.description(), contents.properties(), contents.groups(), links,
+                    binaryLinksByEntity.getOrDefault(trait.id(), Map.of()),
                     contentResolver.sortableFieldsFor(contents), contentResolver.projectableFieldsFor(contents));
         }).toList();
 
@@ -118,13 +129,20 @@ class SchemaAdminViewBuilder {
                 })
                 .toList();
 
+        var binaryLinkViews = store.getAllBinaryLinkIds().stream()
+                .map(id -> {
+                    var contents = ownerContents.byBinaryLink().getOrDefault(id, Contents.EMPTY);
+                    return new AdminBinaryLinkView(id, contents.properties(), contents.groups());
+                })
+                .toList();
+
         List<PropertyTypeView> propertyTypes = Arrays.stream(PropertyType.values())
                 .map(type -> new PropertyTypeView(type, type.validCardinalities()))
                 .toList();
 
         var controlledLists = buildControlledListViews(ownerContents, entityNameMap);
 
-        return new AdminSchemaView(itemViews, traitViews, linkViews, propertyTypes, controlledLists, revisions.current());
+        return new AdminSchemaView(itemViews, traitViews, linkViews, binaryLinkViews, propertyTypes, controlledLists, revisions.current());
     }
 
     // controlledListStore.getAllLists() + a valueCount per list + the reverse "which properties
@@ -138,7 +156,7 @@ class SchemaAdminViewBuilder {
         ownerContents.byTrait().forEach((ownerId, contents) -> collectListUsage(contents,
                 new ListOwner(entityNameMap.getOrDefault(ownerId, "(trait)"), ownerId, PropertyContainerKind.TRAIT), usageByListId));
         ownerContents.byLink().forEach((ownerId, contents) -> collectListUsage(contents,
-                new ListOwner("(link property)", ownerId, PropertyContainerKind.LINK), usageByListId));
+                new ListOwner("(link property)", ownerId, PropertyContainerKind.ITEM_LINK), usageByListId));
 
         return controlledListStore.getAllLists().stream()
                 .map(list -> new AdminControlledListView(list.id(), list.name(), list.valueType(),
@@ -164,6 +182,41 @@ class SchemaAdminViewBuilder {
         for (AdminPropertyGroupView g : groups) {
             collectListUsage(g.properties(), g.groups(), owner, out);
         }
+    }
+
+    // Each item type's or trait's own binary link perspectives, by name (definedIn unset).
+    private Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> binaryLinkViewsByEntity() {
+        BinarySchema schema = binarySchema.schema();
+        Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> byEntity = new HashMap<>();
+        store.getBinaryLinkPerspectivesByEntity().forEach((entityId, perspectives) -> perspectives.forEach(p ->
+                byEntity.computeIfAbsent(entityId, k -> new LinkedHashMap<>()).put(p.name(), new AdminBinaryLinkPerspectiveView(
+                        p.id(), p.linkId(), p.acceptsId() == null ? null : schema.entityName(p.acceptsId()).orElse(p.acceptsId().toString()), p.description(),
+                        p.minCardinality(), p.maxCardinality(), null))));
+        return byEntity;
+    }
+
+    // An item type's binary links: its own, its traits' (tagged with the trait), then its supertype chain's (its own tagged
+    // with the supertype they come from), as its item links are.
+    private Map<String, AdminBinaryLinkPerspectiveView> effectiveBinaryLinks(
+            ItemRecord item, Map<UUID, ItemRecord> itemById, Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> byEntity,
+            Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRecord> traitById) {
+        var result = new LinkedHashMap<>(byEntity.getOrDefault(item.id(), Map.of()));
+        for (UUID traitId : traitIdsByItem.getOrDefault(item.id(), List.of())) {
+            var fromTrait = new DefinedInView(SchemaContentResolver.ENTITY_KIND_TRAIT, traitById.get(traitId).name());
+            byEntity.getOrDefault(traitId, Map.of()).forEach((name, p) -> result.put(name, definedIn(p, fromTrait)));
+        }
+        var supertype = item.supertypeId() == null ? null : itemById.get(item.supertypeId());
+        if (supertype != null) {
+            var fromSupertype = new DefinedInView(SchemaContentResolver.ENTITY_KIND_SUPERTYPE, supertype.name());
+            effectiveBinaryLinks(supertype, itemById, byEntity, traitIdsByItem, traitById)
+                    .forEach((name, p) -> result.put(name, p.definedIn() == null ? definedIn(p, fromSupertype) : p));
+        }
+        return result;
+    }
+
+    private static AdminBinaryLinkPerspectiveView definedIn(AdminBinaryLinkPerspectiveView p, DefinedInView definedIn) {
+        return new AdminBinaryLinkPerspectiveView(p.id(), p.linkId(), p.accepts(), p.description(), p.minCardinality(), p.maxCardinality(),
+                definedIn);
     }
 
     private Map<String, List<AdminItemLinkPerspectiveView>> ownAndTraitLinksAdmin(

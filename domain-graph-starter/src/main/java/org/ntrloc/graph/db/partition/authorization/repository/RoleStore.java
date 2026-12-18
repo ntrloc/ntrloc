@@ -1,6 +1,7 @@
 package org.ntrloc.graph.db.partition.authorization.repository;
 
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Assignment;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import com.hazelcast.topic.ITopic;
@@ -226,7 +227,8 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     // Links (and with them their categories and properties) and the role's own properties cascade from
     // these deletes; allowed values cascade from the properties.
     private void deleteChildren(UUID roleId) {
-        for (String table : List.of("authorization_role_category", "authorization_role_link", "authorization_role_property",
+        for (String table : List.of("authorization_role_category", "authorization_role_item_item_link",
+                "authorization_role_item_binary_link", "authorization_role_property",
                 "authorization_role_transition", "authorization_role_state_machine_start")) {
             jdbcClient.sql("DELETE FROM " + table + " WHERE role_id = :roleId").param(ROLE_ID, roleId).update();
         }
@@ -238,25 +240,40 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                     .param(ROLE_ID, roleId).param("categoryId", category).update();
         }
         for (RoleProperty property : role.properties()) {
-            insertProperty(roleId, null, false, property);
+            insertProperty(new PropertyOwner(roleId, null, null), false, property);
         }
         for (RoleLink link : role.links()) {
             UUID linkId = jdbcClient.sql("""
-                    INSERT INTO authorization_role_link (role_id, perspective_id, can_add, can_edit, can_remove)
+                    INSERT INTO authorization_role_item_item_link (role_id, perspective_id, can_add, can_edit, can_remove)
                     VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
                     """)
                     .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
                     .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
                     .query(UUID.class).single();
             for (UUID category : link.farCategoryIds()) {
-                jdbcClient.sql("INSERT INTO authorization_role_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
+                jdbcClient.sql("INSERT INTO authorization_role_item_item_link_category (role_link_id, category_id) VALUES (:linkId, :categoryId)")
                         .param("linkId", linkId).param("categoryId", category).update();
             }
             for (RoleProperty property : link.properties()) {
-                insertProperty(null, linkId, false, property);
+                insertProperty(new PropertyOwner(null, linkId, null), false, property);
             }
             for (RoleProperty property : link.addProperties()) {
-                insertProperty(null, linkId, true, property);
+                insertProperty(new PropertyOwner(null, linkId, null), true, property);
+            }
+        }
+        for (RoleBinaryLink link : role.binaryLinks()) {
+            UUID linkId = jdbcClient.sql("""
+                    INSERT INTO authorization_role_item_binary_link (role_id, perspective_id, can_add, can_edit, can_remove)
+                    VALUES (:roleId, :perspectiveId, :canAdd, :canEdit, :canRemove) RETURNING id
+                    """)
+                    .param(ROLE_ID, roleId).param("perspectiveId", link.perspectiveId())
+                    .param("canAdd", link.canAdd()).param("canEdit", link.canEdit()).param("canRemove", link.canRemove())
+                    .query(UUID.class).single();
+            for (RoleProperty property : link.properties()) {
+                insertProperty(new PropertyOwner(null, null, linkId), false, property);
+            }
+            for (RoleProperty property : link.addProperties()) {
+                insertProperty(new PropertyOwner(null, null, linkId), true, property);
             }
         }
         for (UUID transition : role.transitionIds()) {
@@ -269,12 +286,16 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         }
     }
 
-    private void insertProperty(UUID roleId, UUID roleLinkId, boolean onAdd, RoleProperty property) {
+    // What a role property is under: the role itself, one of its item links, or one of its binary links (one of the three).
+    private record PropertyOwner(UUID roleId, UUID roleLinkId, UUID roleBinaryLinkId) {}
+
+    private void insertProperty(PropertyOwner owner, boolean onAdd, RoleProperty property) {
         UUID id = jdbcClient.sql("""
-                INSERT INTO authorization_role_property (role_id, role_link_id, on_add, property_id, property_group_id, prefill)
-                VALUES (:roleId, :roleLinkId, :onAdd, :propertyId, :propertyGroupId, CAST(:prefill AS jsonb)) RETURNING id
+                INSERT INTO authorization_role_property (role_id, role_link_id, role_binary_link_id, on_add, property_id, property_group_id, prefill)
+                VALUES (:roleId, :roleLinkId, :roleBinaryLinkId, :onAdd, :propertyId, :propertyGroupId, CAST(:prefill AS jsonb)) RETURNING id
                 """)
-                .param(ROLE_ID, roleId).param("roleLinkId", roleLinkId).param("onAdd", onAdd)
+                .param(ROLE_ID, owner.roleId()).param("roleLinkId", owner.roleLinkId()).param("roleBinaryLinkId", owner.roleBinaryLinkId())
+                .param("onAdd", onAdd)
                 .param("propertyId", property.propertyId()).param("propertyGroupId", property.propertyGroupId())
                 .param("prefill", property.prefillJson())
                 .query(UUID.class).single();
@@ -331,7 +352,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
     private record LinkRecord(UUID id, UUID roleId, UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove) {}
 
-    private record PropertyRecord(UUID id, UUID roleId, UUID roleLinkId, boolean onAdd, UUID propertyId, UUID propertyGroupId,
+    private record PropertyRecord(UUID id, UUID roleId, UUID roleLinkId, UUID roleBinaryLinkId, boolean onAdd, UUID propertyId, UUID propertyGroupId,
                                String prefill) {}
 
     // One query per table, each restricted to the selected roles by the same condition on authorization_role.
@@ -360,37 +381,58 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
                 rs -> add(starts, rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("state_machine_id", UUID.class)));
 
         List<LinkRecord> links = new ArrayList<>();
-        query("SELECT id, role_id, perspective_id, can_add, can_edit, can_remove FROM authorization_role_link WHERE role_id IN (" + roles
+        query("SELECT id, role_id, perspective_id, can_add, can_edit, can_remove FROM authorization_role_item_item_link WHERE role_id IN (" + roles
                 + ") ORDER BY id", value, rs -> links.add(new LinkRecord(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
                 rs.getObject("perspective_id", UUID.class), rs.getBoolean("can_add"), rs.getBoolean("can_edit"),
                 rs.getBoolean("can_remove"))));
-        String linkIds = "SELECT l.id FROM authorization_role_link l WHERE l.role_id IN (" + roles + ")";
+        String linkIds = "SELECT l.id FROM authorization_role_item_item_link l WHERE l.role_id IN (" + roles + ")";
+
+        List<LinkRecord> binaryLinks = new ArrayList<>();
+        query("SELECT id, role_id, perspective_id, can_add, can_edit, can_remove FROM authorization_role_item_binary_link WHERE role_id IN ("
+                + roles + ") ORDER BY id", value, rs -> binaryLinks.add(new LinkRecord(rs.getObject("id", UUID.class),
+                rs.getObject(COL_ROLE_ID, UUID.class), rs.getObject("perspective_id", UUID.class), rs.getBoolean("can_add"),
+                rs.getBoolean("can_edit"), rs.getBoolean("can_remove"))));
+        String binaryLinkIds = "SELECT b.id FROM authorization_role_item_binary_link b WHERE b.role_id IN (" + roles + ")";
+        String ownedByTheseRoles = " p.role_id IN (" + roles + ") OR p.role_link_id IN (" + linkIds + ") OR p.role_binary_link_id IN ("
+                + binaryLinkIds + ")";
 
         Map<UUID, Set<UUID>> farCategories = new HashMap<>();
-        query("SELECT role_link_id, category_id FROM authorization_role_link_category WHERE role_link_id IN (" + linkIds + ")", value,
+        query("SELECT role_link_id, category_id FROM authorization_role_item_item_link_category WHERE role_link_id IN (" + linkIds + ")", value,
                 rs -> add(farCategories, rs.getObject("role_link_id", UUID.class), rs.getObject("category_id", UUID.class)));
 
         List<PropertyRecord> properties = new ArrayList<>();
-        query("SELECT id, role_id, role_link_id, on_add, property_id, property_group_id, prefill::text AS prefill"
-                + " FROM authorization_role_property WHERE role_id IN (" + roles + ") OR role_link_id IN (" + linkIds + ") ORDER BY id", value,
+        query("SELECT p.id, p.role_id, p.role_link_id, p.role_binary_link_id, p.on_add, p.property_id, p.property_group_id,"
+                + " p.prefill::text AS prefill FROM authorization_role_property p WHERE" + ownedByTheseRoles + " ORDER BY p.id", value,
                 rs -> properties.add(new PropertyRecord(rs.getObject("id", UUID.class), rs.getObject(COL_ROLE_ID, UUID.class),
-                        rs.getObject("role_link_id", UUID.class), rs.getBoolean("on_add"), rs.getObject("property_id", UUID.class),
+                        rs.getObject("role_link_id", UUID.class), rs.getObject("role_binary_link_id", UUID.class), rs.getBoolean("on_add"), rs.getObject("property_id", UUID.class),
                         rs.getObject("property_group_id", UUID.class), rs.getString("prefill"))));
 
         Map<UUID, Set<String>> allowedValues = new HashMap<>();
         query("SELECT v.role_property_id, v.value FROM authorization_role_allowed_value v JOIN authorization_role_property p"
-                + " ON p.id = v.role_property_id WHERE p.role_id IN (" + roles + ") OR p.role_link_id IN (" + linkIds + ")", value,
+                + " ON p.id = v.role_property_id WHERE" + ownedByTheseRoles, value,
                 rs -> allowedValues.computeIfAbsent(rs.getObject("role_property_id", UUID.class), _ -> new HashSet<>())
                         .add(rs.getString(PARAM_VALUE)));
 
         Map<UUID, List<RoleProperty>> propertiesByRole = new HashMap<>();
         Map<UUID, List<RoleProperty>> propertiesByLink = new HashMap<>();
         Map<UUID, List<RoleProperty>> addPropertiesByLink = new HashMap<>();
+        Map<UUID, List<RoleProperty>> propertiesByBinaryLink = new HashMap<>();
+        Map<UUID, List<RoleProperty>> addPropertiesByBinaryLink = new HashMap<>();
         for (PropertyRecord row : properties) {
             RoleProperty roleProperty = new RoleProperty(row.propertyId(), row.propertyGroupId(),
                     allowedValues.getOrDefault(row.id(), Set.of()), row.prefill());
             if (row.roleId() != null) propertiesByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(roleProperty);
-            else (row.onAdd() ? addPropertiesByLink : propertiesByLink).computeIfAbsent(row.roleLinkId(), _ -> new ArrayList<>()).add(roleProperty);
+            else if (row.roleLinkId() != null) (row.onAdd() ? addPropertiesByLink : propertiesByLink)
+                    .computeIfAbsent(row.roleLinkId(), _ -> new ArrayList<>()).add(roleProperty);
+            else (row.onAdd() ? addPropertiesByBinaryLink : propertiesByBinaryLink)
+                    .computeIfAbsent(row.roleBinaryLinkId(), _ -> new ArrayList<>()).add(roleProperty);
+        }
+
+        Map<UUID, List<RoleBinaryLink>> binaryLinksByRole = new HashMap<>();
+        for (LinkRecord row : binaryLinks) {
+            binaryLinksByRole.computeIfAbsent(row.roleId(), _ -> new ArrayList<>()).add(new RoleBinaryLink(row.perspectiveId(), row.canAdd(),
+                    row.canEdit(), row.canRemove(), propertiesByBinaryLink.getOrDefault(row.id(), List.of()),
+                    addPropertiesByBinaryLink.getOrDefault(row.id(), List.of())));
         }
 
         Map<UUID, List<RoleLink>> linksByRole = new HashMap<>();
@@ -404,7 +446,8 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         for (Header h : headers.values()) {
             result.add(new Role(h.id(), h.itemTypeId(), h.name(), h.description(), h.kind(), h.canDelete(),
                     categories.getOrDefault(h.id(), Set.of()), propertiesByRole.getOrDefault(h.id(), List.of()),
-                    linksByRole.getOrDefault(h.id(), List.of()), transitions.getOrDefault(h.id(), Set.of()),
+                    linksByRole.getOrDefault(h.id(), List.of()), binaryLinksByRole.getOrDefault(h.id(), List.of()),
+                    transitions.getOrDefault(h.id(), Set.of()),
                     starts.getOrDefault(h.id(), Set.of())));
         }
         return result;

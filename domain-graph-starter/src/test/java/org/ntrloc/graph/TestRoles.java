@@ -4,6 +4,7 @@ import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.RoleService;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.springframework.stereotype.Component;
@@ -58,6 +59,7 @@ public class TestRoles {
         private final Set<UUID> categories = new LinkedHashSet<>();
         private final List<RoleProperty> properties = new ArrayList<>();
         private final List<RoleLink> links = new ArrayList<>();
+        private final List<RoleBinaryLink> binaryLinks = new ArrayList<>();
         private final Set<UUID> transitions = new LinkedHashSet<>();
         private final Set<UUID> starts = new LinkedHashSet<>();
         private boolean deletes;
@@ -114,6 +116,11 @@ public class TestRoles {
             return this;
         }
 
+        public Builder binaryLink(RoleBinaryLink link) {
+            binaryLinks.add(link);
+            return this;
+        }
+
         public Builder deletes() {
             deletes = true;
             return this;
@@ -131,7 +138,7 @@ public class TestRoles {
 
         public Role create() {
             return roleService.createRole(new Role(null, itemTypeId, kind.name().toLowerCase() + " " + UUID.randomUUID(), null, kind,
-                    deletes, categories, properties, links, transitions, starts));
+                    deletes, categories, properties, links, binaryLinks, transitions, starts));
         }
 
         public Role grantTo(String principalType, UUID principalId) {

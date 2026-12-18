@@ -1,0 +1,17 @@
+package org.ntrloc.graph.projection;
+
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import org.ntrloc.graph.db.partition.binary.ProjectedBinary;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * A binary an item holds through one of its binary links (docs/ntrloc-binary-space-plan.md §5.3): the binary as Binary Read
+ * projects it, its fields at the top, and beside them `link`, the link it's held through.
+ */
+public record ProjectedItemBinaryLink(@JsonUnwrapped ProjectedBinary binary, Link link) {
+
+    /** The link's id and its properties the caller may read, by name. */
+    public record Link(UUID linkId, Map<String, Object> properties) {}
+}

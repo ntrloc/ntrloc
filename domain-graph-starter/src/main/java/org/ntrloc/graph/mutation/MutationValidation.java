@@ -20,10 +20,15 @@ public record MutationValidation(boolean ready, List<Requirement> requirements, 
 
     /**
      * Where in the request: an item ({@code $refId} for one created in it, or an existing item's id), its type, and
-     * one of its properties or link lists (neither: the item as a whole).
+     * one of its properties, link lists or binary links (none: the item as a whole); a property with a link list or binary
+     * link is that link's.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Subject(String item, String itemType, @Nullable String property, @Nullable String link) {
+    public record Subject(String item, String itemType, @Nullable String property, @Nullable String link, @Nullable String binaryLink) {
+
+        Subject(String item, String itemType, @Nullable String property, @Nullable String link) {
+            this(item, itemType, property, link, null);
+        }
 
         static Subject item(String item, String itemType) {
             return new Subject(item, itemType, null, null);
@@ -35,6 +40,10 @@ public record MutationValidation(boolean ready, List<Requirement> requirements, 
 
         static Subject link(String item, String itemType, String link) {
             return new Subject(item, itemType, null, link);
+        }
+
+        static Subject binaryLink(String item, String itemType, String binaryLink, @Nullable String property) {
+            return new Subject(item, itemType, property, null, binaryLink);
         }
     }
 

@@ -154,7 +154,7 @@ class RequiredOnCreateIntegrationTest extends AbstractIntegrationTest {
         UUID linkId = link(book, author, Map.of("role", "author"));
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkUpdateMutation(linkId, Collections.singletonMap("role", null)))), admin))
+                new ItemLinkUpdateMutation(linkId, Collections.singletonMap("role", null)))), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).containsExactly("'role' can't be cleared once set"));
     }
@@ -184,8 +184,8 @@ class RequiredOnCreateIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID link(UUID book, UUID author, Map<String, Object> properties) {
-        return processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).links().getFirst().linkId();
+        return processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
+                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).itemLinks().getFirst().linkId();
     }
 
     private int revision(UUID item) {

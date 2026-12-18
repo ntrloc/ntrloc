@@ -2,164 +2,134 @@ package org.ntrloc.graph.db;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
-import org.ntrloc.graph.db.partition.binary.BinaryStore;
+import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
+import org.ntrloc.graph.db.partition.binary.BinaryReadService;
+import org.ntrloc.graph.db.partition.register.BinaryLinkQuery;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterRecord;
+import org.ntrloc.graph.db.partition.register.CategorySource;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.projection.DisplayBinary;
 import org.ntrloc.graph.projection.ProjectedItem;
 import org.ntrloc.graph.projection.ProjectedLink;
 import org.ntrloc.graph.projection.ProjectionResult;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
-// An item's display binary (SetDisplayBinaryMutation): its type's display binary property -- its own setting, or its
-// nearest supertype's -- read off the item's projected properties, for every item in a projection, at the top or
-// reached through links. Worked out only for a projection that asks (ProjectionSpec.includeDisplayBinary). Taken from
-// what was projected, so it follows the same read grants (a binary the caller can't read was never projected), and, for
-// items held in another domain, the values their source gave (with urls pointing through this domain). Runs after
-// proxies are resolved. A projection asking for only some top-level properties is widened (widen) to load display
-// binary properties it left out, which are taken back out of what it returns; one asking for only parts of a display
-// binary property (say its length) gets its mime type looked up, since its slice may not hold one. An item held in
-// another domain whose type here sets none keeps the one its source named (ProxyResolver's displayBinary), since a lent
-// type's copy here doesn't carry the setting.
+/**
+ * An item's display binary (SetDisplayBinaryMutation): the binary it holds through its type's display binary link -- its
+ * own setting, or its nearest supertype's -- for every item in a projection that asks, at the top or reached through
+ * links. Shown only where the caller may read that binary link on one of the item's categories. An item held in another
+ * domain keeps the display binary its source sent.
+ */
 @Component
 public class DisplayBinaries {
 
     private final SchemaService schemaService;
-    private final BinaryStore binaryStore;
+    private final RegisterStoreReader registerStore;
+    private final BinaryLinkRegisterReader binaryLinks;
+    private final BinaryReadService binaryRead;
 
-    public DisplayBinaries(SchemaService schemaService, BinaryStore binaryStore) {
+    public DisplayBinaries(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
+                           BinaryReadService binaryRead) {
         this.schemaService = schemaService;
-        this.binaryStore = binaryStore;
+        this.registerStore = registerStore;
+        this.binaryLinks = binaryLinks;
+        this.binaryRead = binaryRead;
     }
 
-    /**
-     * What a projection asking for these top-level properties must load to find its display binaries (null: everything,
-     * so nothing to add), and which of them it added: add takes those back out of what it returns.
-     */
-    public record Widening(@Nullable List<String> properties, Set<String> added) {
-        public static final Widening NONE = new Widening(null, Set.of());
+    public Optional<ProjectedItem> add(Optional<ProjectedItem> item, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
+        return item.map(found -> add(List.of(found), grants, categories, binaryBaseUrl).getFirst());
     }
 
-    public Widening widen(@Nullable List<String> requested) {
-        if (requested == null) return Widening.NONE;
+    public ProjectionResult add(ProjectionResult result, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
+        return new ProjectionResult(add(result.items(), grants, categories, binaryBaseUrl), result.totalCount(), result.facetedCount(),
+                result.facets(), result.stateMachineFacets());
+    }
+
+    private List<ProjectedItem> add(List<ProjectedItem> items, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
         AdminSchemaView schema = schemaService.getAdminSchema();
-        Set<String> added = new LinkedHashSet<>();
-        schema.items().forEach(type -> propertyName(schema, type.name())
-                .filter(name -> requested.stream().noneMatch(r -> r.equals(name) || r.startsWith(name + ".")))
-                .ifPresent(added::add));
-        if (added.isEmpty()) return new Widening(requested, Set.of());
-        List<String> properties = new ArrayList<>(requested);
-        properties.addAll(added);
-        return new Widening(properties, added);
+        Map<UUID, List<UUID>> holdersByPerspective = new HashMap<>();
+        Map<UUID, UUID> linkTypeByPerspective = new HashMap<>();
+        Map<String, Optional<AdminBinaryLinkPerspectiveView>> byType = new HashMap<>();
+        forEachOwn(items, item -> byType.computeIfAbsent(item.itemType(), type -> perspective(schema, type)).ifPresent(perspective -> {
+            holdersByPerspective.computeIfAbsent(perspective.id(), k -> new ArrayList<>()).add(item.itemId());
+            linkTypeByPerspective.put(perspective.id(), perspective.linkId());
+        }));
+        Map<UUID, DisplayBinary> shown = holdersByPerspective.isEmpty() ? Map.of()
+                : displayBinaries(holdersByPerspective, linkTypeByPerspective, grants, categories, binaryBaseUrl);
+        return items.stream().map(item -> withDisplayBinary(item, shown)).toList();
     }
 
-    public Optional<ProjectedItem> add(Optional<ProjectedItem> item, Widening widening) {
-        Map<String, Optional<String>> byType = new HashMap<>();
-        AdminSchemaView schema = schemaService.getAdminSchema();
-        return item.map(found -> add(found, schema, byType)).map(found -> withMimeTypes(List.of(found)).getFirst())
-                .map(found -> narrowed(found, widening));
-    }
-
-    public ProjectionResult add(ProjectionResult result, Widening widening) {
-        Map<String, Optional<String>> byType = new HashMap<>();
-        AdminSchemaView schema = schemaService.getAdminSchema();
-        List<ProjectedItem> items = withMimeTypes(result.items().stream().map(item -> add(item, schema, byType)).toList());
-        return new ProjectionResult(items.stream().map(item -> narrowed(item, widening)).toList(),
-                result.totalCount(), result.facetedCount(), result.facets(), result.stateMachineFacets());
-    }
-
-    // Takes out what widen added. Only from a top-level item held here: properties() narrows nothing else, and an item
-    // held in another domain carries what its source lent whatever was asked.
-    private static ProjectedItem narrowed(ProjectedItem item, Widening widening) {
-        if (widening.added().isEmpty() || item.proxy() != null || widening.added().stream().noneMatch(item.properties()::containsKey)) return item;
-        Map<String, Object> properties = new LinkedHashMap<>(item.properties());
-        properties.keySet().removeAll(widening.added());
-        return item.withProperties(properties);
-    }
-
-    // A display binary read off a slice of its property (one asking for, say, only its length) may have no mime type;
-    // those held here get theirs from the binary store, in one lookup.
-    private List<ProjectedItem> withMimeTypes(List<ProjectedItem> items) {
-        Set<UUID> missing = new HashSet<>();
-        items.forEach(item -> missingMimeTypes(item, missing));
-        if (missing.isEmpty()) return items;
-        Map<UUID, String> mimeTypes = new HashMap<>();
-        binaryStore.getBinaryProperties(missing).forEach((id, binary) -> {
-            if (binary.mimeType() != null) mimeTypes.put(id, binary.mimeType());
-        });
-        return mimeTypes.isEmpty() ? items : items.stream().map(item -> withMimeTypes(item, mimeTypes)).toList();
-    }
-
-    private static void missingMimeTypes(ProjectedItem item, Set<UUID> acc) {
-        DisplayBinary display = item.displayBinary();
-        if (display != null && display.mimeType() == null && item.proxy() == null) {
-            try {
-                acc.add(UUID.fromString(display.id()));
-            } catch (IllegalArgumentException ignored) {
-                // not an id this domain's binary store could know
+    // The binary each holder holds through its display binary link, where the caller may read that link: one query per
+    // display binary link, and one lookup of the binaries' mime types.
+    private Map<UUID, DisplayBinary> displayBinaries(Map<UUID, List<UUID>> holdersByPerspective, Map<UUID, UUID> linkTypeByPerspective,
+                                                     UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
+        Map<UUID, Set<UUID>> categoriesByItem = grants.isAdmin() ? Map.of()
+                : categoriesOf(holdersByPerspective.values().stream().flatMap(List::stream).collect(java.util.stream.Collectors.toSet()), categories);
+        List<BinaryLinkRegisterRecord> found = new ArrayList<>();
+        holdersByPerspective.forEach((perspectiveId, holders) -> {
+            List<UUID> readable = holders.stream()
+                    .filter(id -> grants.mayReadBinaryLink(() -> categoriesByItem.getOrDefault(id, Set.of()), perspectiveId))
+                    .distinct().toList();
+            if (!readable.isEmpty()) {
+                found.addAll(binaryLinks.follow(new BinaryLinkQuery(readable, perspectiveId, linkTypeByPerspective.get(perspectiveId),
+                        BinaryLinkQuery.Condition.All.INSTANCE, BinaryLinkQuery.Sort.DEFAULT, 1)));
             }
+        });
+        if (found.isEmpty()) return Map.of();
+        Map<UUID, String> mimeTypes = new HashMap<>();
+        binaryRead.binaries(found.stream().map(BinaryLinkRegisterRecord::binaryId).collect(java.util.stream.Collectors.toSet()))
+                .forEach((id, binary) -> mimeTypes.put(id, binary.mimeType()));
+        Map<UUID, DisplayBinary> byItem = new HashMap<>();
+        found.forEach(link -> byItem.put(link.itemId(), new DisplayBinary(link.binaryId().toString(), mimeTypes.get(link.binaryId()),
+                BinaryAddresses.held(binaryBaseUrl, link.itemId(), link.linkId()))));
+        return byItem;
+    }
+
+    private Map<UUID, Set<UUID>> categoriesOf(Set<UUID> itemIds, CategorySource categories) {
+        if (categories == CategorySource.Live.INSTANCE) return registerStore.getCategoryIdsForItems(itemIds);
+        Map<UUID, Set<UUID>> byItem = new HashMap<>();
+        itemIds.forEach(id -> byItem.put(id, registerStore.getCategoryIdsForItem(id, categories)));
+        return byItem;
+    }
+
+    // Every item held here, at the top or reached through links.
+    private static void forEachOwn(List<ProjectedItem> items, Consumer<ProjectedItem> action) {
+        for (ProjectedItem item : items) {
+            if (item.proxy() == null) action.accept(item);
+            item.links().values().forEach(list -> forEachOwn(list.stream().map(ProjectedLink::item).toList(), action));
         }
-        item.links().values().forEach(list -> list.forEach(link -> missingMimeTypes(link.item(), acc)));
     }
 
-    private static ProjectedItem withMimeTypes(ProjectedItem item, Map<UUID, String> mimeTypes) {
+    private static ProjectedItem withDisplayBinary(ProjectedItem item, Map<UUID, DisplayBinary> shown) {
         Map<String, List<ProjectedLink>> links = new LinkedHashMap<>();
-        item.links().forEach((name, list) -> links.put(name, list.stream().map(link -> link.withItem(withMimeTypes(link.item(), mimeTypes))).toList()));
-        DisplayBinary display = item.displayBinary();
-        if (display != null && display.mimeType() == null && item.proxy() == null) {
-            String mimeType = mimeTypes.get(UUID.fromString(display.id()));
-            if (mimeType != null) display = new DisplayBinary(display.id(), mimeType, display.url());
-        }
-        return item.withDisplayBinary(display, links);
+        item.links().forEach((name, list) -> links.put(name, list.stream().map(link -> link.withItem(withDisplayBinary(link.item(), shown))).toList()));
+        return item.withDisplayBinary(item.proxy() == null ? shown.get(item.itemId()) : item.displayBinary(), links);
     }
 
-    private ProjectedItem add(ProjectedItem item, AdminSchemaView schema, Map<String, Optional<String>> byType) {
-        Map<String, List<ProjectedLink>> links = new LinkedHashMap<>();
-        item.links().forEach((name, list) -> links.put(name, list.stream().map(link -> link.withItem(add(link.item(), schema, byType))).toList()));
-        DisplayBinary display = byType.computeIfAbsent(item.itemType(), type -> propertyName(schema, type))
-                .map(name -> binaryOf(item.properties().get(name))).orElse(item.proxy() == null ? null : item.displayBinary());
-        return item.withDisplayBinary(display, links);
-    }
-
-    /** The display binary given by the named property's value among these, if it holds one. */
-    public static @Nullable DisplayBinary of(Map<String, Object> properties, @Nullable String propertyName) {
-        return propertyName == null ? null : binaryOf(properties.get(propertyName));
-    }
-
-    /** The type's display binary property, by name: its own setting, or its nearest supertype's. */
-    public Optional<String> propertyName(String typeName) {
-        return propertyName(schemaService.getAdminSchema(), typeName);
-    }
-
-    private static Optional<String> propertyName(AdminSchemaView schema, String typeName) {
+    /** The type's display binary link: its own setting, or its nearest supertype's, as the type sees it. */
+    private static Optional<AdminBinaryLinkPerspectiveView> perspective(AdminSchemaView schema, String typeName) {
         Map<UUID, AdminItemDefinitionView> byId = new HashMap<>();
         schema.items().forEach(t -> byId.put(t.id(), t));
         AdminItemDefinitionView type = schema.items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElse(null);
         AdminItemDefinitionView owner = type;
-        while (owner != null && owner.displayBinaryPropertyId() == null) {
+        while (owner != null && owner.displayBinaryPerspectiveId() == null) {
             owner = owner.supertypeId() == null ? null : byId.get(owner.supertypeId());
         }
         if (type == null || owner == null) return Optional.empty();
-        UUID propertyId = owner.displayBinaryPropertyId();
-        return type.properties().stream().filter(p -> p.id().equals(propertyId)).map(p -> p.name()).findFirst();
-    }
-
-    private static @Nullable DisplayBinary binaryOf(@Nullable Object value) {
-        if (value instanceof List<?> list) return list.isEmpty() ? null : binaryOf(list.getFirst());
-        if (value instanceof Map<?, ?> map && map.get("id") instanceof String id && map.get("url") instanceof String url) {
-            return new DisplayBinary(id, map.get("mimeType") instanceof String mimeType ? mimeType : null, url);
-        }
-        return null;
+        UUID perspectiveId = owner.displayBinaryPerspectiveId();
+        return type.binaryLinks().values().stream().filter(p -> p.id().equals(perspectiveId)).findFirst();
     }
 }

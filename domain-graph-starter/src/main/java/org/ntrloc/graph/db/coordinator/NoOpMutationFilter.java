@@ -1,16 +1,19 @@
 package org.ntrloc.graph.db.coordinator;
 
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkUpdateEntry;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
 import org.springframework.stereotype.Component;
 
@@ -41,13 +44,12 @@ public class NoOpMutationFilter {
 
     private final RegisterStoreReader registerStore;
     private final SchemaStore schemaStore;
-    private final SchemaService schemaService;
+    private final BinaryLinkRegisterReader binaryLinks;
 
-    public NoOpMutationFilter(RegisterStoreReader registerStore, SchemaStore schemaStore,
-                              SchemaService schemaService) {
+    public NoOpMutationFilter(RegisterStoreReader registerStore, SchemaStore schemaStore, BinaryLinkRegisterReader binaryLinks) {
         this.registerStore = registerStore;
         this.schemaStore = schemaStore;
-        this.schemaService = schemaService;
+        this.binaryLinks = binaryLinks;
     }
 
     public List<LedgerEntry> filter(List<LedgerEntry> entries) {
@@ -61,9 +63,12 @@ public class NoOpMutationFilter {
     private LedgerEntry filterEntry(LedgerEntry entry) {
         return switch (entry) {
             case ItemUpdateEntry e -> filterItemUpdate(e);
-            case LinkCreateEntry e -> filterLinkCreate(e);
-            case LinkUpdateEntry e -> filterLinkUpdate(e);
-            case LinkDeleteEntry e -> filterLinkDelete(e);
+            case ItemLinkCreateEntry e -> filterLinkCreate(e);
+            case ItemLinkUpdateEntry e -> filterLinkUpdate(e);
+            case ItemLinkDeleteEntry e -> filterLinkDelete(e);
+            case BinaryLinkCreateEntry e -> filterBinaryLinkCreate(e);
+            case BinaryLinkUpdateEntry e -> filterBinaryLinkUpdate(e);
+            case BinaryLinkDeleteEntry e -> binaryLinks.find(e.linkId()).isPresent() ? e : null;
             // Never a no-op: a create always makes something, a delete always removes it.
             case ItemCreateEntry _, ItemDeleteEntry _ -> entry;
         };
@@ -75,8 +80,7 @@ public class NoOpMutationFilter {
 
         Map<UUID, Object> properties = e.properties().isEmpty()
                 ? Map.of()
-                : dropNoOpProperties(e.properties(), registerStore.currentPropertiesById(e.itemId(), itemTypeId),
-                        schemaService.binaryPropertyIdsForItemType(itemTypeId));
+                : dropNoOpProperties(e.properties(), registerStore.currentPropertiesById(e.itemId(), itemTypeId));
 
         Map<UUID, UUID> stateChanges = Map.of();
         Set<UUID> stateMachinesEnded = Set.of();
@@ -93,21 +97,10 @@ public class NoOpMutationFilter {
         return new ItemUpdateEntry(e.itemId(), properties, stateChanges, stateMachinesEnded, e.categoriesAdded(), e.categoriesRemoved());
     }
 
-    private static final Set<UUID> NO_BINARY_PROPERTIES = Set.of();
-
     private Map<UUID, Object> dropNoOpProperties(Map<UUID, Object> diff, Map<UUID, Object> current) {
-        return dropNoOpProperties(diff, current, NO_BINARY_PROPERTIES);
-    }
-
-    // BINARY-typed properties are never stored in the properties JSONB `current` is read from
-    // (see SchemaService.binaryPropertyIdsForItemType) -- "current" would always look like null
-    // for one regardless of whether a binary is actually attached, which would make clearing an
-    // already-set attachment look identical to a no-op. Always pass those through unfiltered
-    // rather than risk silently swallowing a real change.
-    private Map<UUID, Object> dropNoOpProperties(Map<UUID, Object> diff, Map<UUID, Object> current, Set<UUID> binaryPropertyIds) {
         Map<UUID, Object> result = new HashMap<>();
         diff.forEach((propertyId, newValue) -> {
-            if (binaryPropertyIds.contains(propertyId) || !Objects.equals(newValue, current.get(propertyId))) {
+            if (!Objects.equals(newValue, current.get(propertyId))) {
                 result.put(propertyId, newValue);
             }
         });
@@ -135,7 +128,7 @@ public class NoOpMutationFilter {
     // to-1 (maxCardinality == 1): a link already present between this exact pair is the desired
     // state already, a no-op. to-many (null/unbounded, or > 1): never a no-op -- a second link to
     // the same target is a legitimate, distinct link, not a duplicate of the first.
-    private LinkCreateEntry filterLinkCreate(LinkCreateEntry e) {
+    private ItemLinkCreateEntry filterLinkCreate(ItemLinkCreateEntry e) {
         Integer maxCardinality = schemaStore.findPerspectiveById(e.endpointA().perspectiveId()).maxCardinality();
         if (maxCardinality == null || maxCardinality != 1) return e;
         boolean alreadyLinked = registerStore.findExistingLinkId(
@@ -143,21 +136,38 @@ public class NoOpMutationFilter {
         return alreadyLinked ? null : e;
     }
 
-    private LinkUpdateEntry filterLinkUpdate(LinkUpdateEntry e) {
+    private ItemLinkUpdateEntry filterLinkUpdate(ItemLinkUpdateEntry e) {
         if (e.properties().isEmpty()) return null;
         UUID linkTypeId = registerStore.findLinkTypeId(e.linkId()).orElse(null);
         if (linkTypeId == null) return e; // defensive only -- an update always targets an existing link
 
         Map<UUID, Object> properties = dropNoOpProperties(e.properties(),
                 registerStore.currentLinkPropertiesById(e.linkId(), linkTypeId));
-        return properties.isEmpty() ? null : new LinkUpdateEntry(e.linkId(), properties);
+        return properties.isEmpty() ? null : new ItemLinkUpdateEntry(e.linkId(), properties);
     }
 
-    private LinkDeleteEntry filterLinkDelete(LinkDeleteEntry e) {
+    private ItemLinkDeleteEntry filterLinkDelete(ItemLinkDeleteEntry e) {
         return registerStore.linkExists(e.linkId()) ? e : null;
     }
 
-    private RegisterLinkEndpoint toRegisterEndpoint(LinkEndpoint endpoint) {
+    // As an item link's: through a binary link holding at most one, the item already holding this binary is a no-op.
+    private BinaryLinkCreateEntry filterBinaryLinkCreate(BinaryLinkCreateEntry e) {
+        Integer maxCardinality = schemaStore.findBinaryLinkPerspective(e.perspectiveId()).map(SchemaStore.BinaryLinkPerspectiveRecord::maxCardinality)
+                .orElse(null);
+        if (maxCardinality == null || maxCardinality != 1) return e;
+        boolean alreadyHeld = binaryLinks.ofItem(e.itemId()).stream()
+                .anyMatch(l -> l.perspectiveId().equals(e.perspectiveId()) && l.binaryId().equals(e.binaryId()));
+        return alreadyHeld ? null : e;
+    }
+
+    private BinaryLinkUpdateEntry filterBinaryLinkUpdate(BinaryLinkUpdateEntry e) {
+        if (e.properties().isEmpty()) return null;
+        Map<UUID, Object> current = binaryLinks.find(e.linkId()).map(l -> l.properties()).orElse(Map.of());
+        Map<UUID, Object> properties = dropNoOpProperties(e.properties(), current);
+        return properties.isEmpty() ? null : new BinaryLinkUpdateEntry(e.linkId(), properties);
+    }
+
+    private RegisterLinkEndpoint toRegisterEndpoint(ItemLinkEndpoint endpoint) {
         return new RegisterLinkEndpoint(endpoint.perspectiveId(), endpoint.itemId());
     }
 }

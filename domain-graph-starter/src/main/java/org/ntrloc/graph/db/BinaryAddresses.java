@@ -1,0 +1,35 @@
+package org.ntrloc.graph.db;
+
+import java.util.UUID;
+import java.util.function.Function;
+
+/**
+ * Where a binary's content is fetched (docs/ntrloc-binary-space-plan.md §10, 6d): through the item holding it and the
+ * binary link it's held through, so the item's and the link's rights apply; and, for an upload no item holds yet, as
+ * its uploader's upload. Each starts with the base the projection was asked from.
+ */
+public final class BinaryAddresses {
+
+    private BinaryAddresses() {
+    }
+
+    /** The binary the item holds through this binary link. */
+    public static String held(String base, UUID itemId, UUID linkId) {
+        return base + "/api/items/" + itemId + "/binary-links/" + linkId + "/content";
+    }
+
+    /** A binary reached from the one the item holds through this binary link, through binary–binary links. */
+    public static String reached(String base, UUID itemId, UUID linkId, UUID binaryId) {
+        return base + "/api/items/" + itemId + "/binary-links/" + linkId + "/binaries/" + binaryId + "/content";
+    }
+
+    /** Addresses for the binary held through this link (`rootId`) and everything reached from it. */
+    public static Function<UUID, String> through(String base, UUID itemId, UUID linkId, UUID rootId) {
+        return binaryId -> binaryId.equals(rootId) ? held(base, itemId, linkId) : reached(base, itemId, linkId, binaryId);
+    }
+
+    /** An upload, as its uploader fetches it. */
+    public static String upload(String base, UUID binaryId) {
+        return base + "/api/binary/uploads/" + binaryId + "/content";
+    }
+}

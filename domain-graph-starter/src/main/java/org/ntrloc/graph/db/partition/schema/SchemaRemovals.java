@@ -27,8 +27,8 @@ public class SchemaRemovals {
                           List<Element> alsoRemoved, List<Entry> history) {}
 
     // The element a removal was of: the first of these kinds among what it took.
-    private static final List<String> ORDER = List.of("item-type", "trait", "link", "state-machine", "controlled-list", "state",
-            "property-group", "property", "transition", "perspective");
+    private static final List<String> ORDER = List.of("item-type", "trait", "link", "binary-link", "state-machine", "controlled-list", "state",
+            "property-group", "property", "transition", "perspective", "binary-link-perspective");
 
     private final SchemaRestoreStore restores;
     private final SchemaElementStatusStore statuses;

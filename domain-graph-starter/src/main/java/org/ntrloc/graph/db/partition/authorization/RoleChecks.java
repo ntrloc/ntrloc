@@ -7,6 +7,8 @@ import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.authorization.repository.RoleStoreReader;
 import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -47,8 +49,19 @@ public class RoleChecks {
     public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, UUID farPerspectiveId,
                                Map<UUID, Object> properties) {}
 
-    /** The item proposed: its type, properties (by id) and links. */
-    public record Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links) {}
+    /** A binary the new item is created holding, through its binary link's perspective, with the link's properties. */
+    public record ProposedBinaryLink(UUID perspectiveId, UUID linkTypeId, Map<UUID, Object> properties) {}
+
+    /** The item proposed: its type, properties (by id), links and binary links. */
+    public record Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links, List<ProposedBinaryLink> binaryLinks) {
+        public Proposal {
+            binaryLinks = binaryLinks == null ? List.of() : List.copyOf(binaryLinks);
+        }
+
+        public Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links) {
+            this(itemTypeId, properties, links, List.of());
+        }
+    }
 
     /**
      * Facts about other items the check needs, from wherever the caller has them: a far item's categories (for
@@ -205,6 +218,12 @@ public class RoleChecks {
         /** A link to an item in none of the role's far categories; for a new far item, as decided for it in this request. */
         record FarItemNotInCategories(UUID perspectiveId, UUID farItemId, boolean farItemIsNew, Set<UUID> farCategoryIds)
                 implements CreateProblem {}
+
+        /** A binary held through a binary link the role doesn't attach through when creating. */
+        record BinaryLinkNotPermitted(UUID perspectiveId) implements CreateProblem {}
+
+        /** A binary link property the role doesn't let the creator set, or a value outside its allowed values (allowedValues). */
+        record BinaryLinkPropertyNotSettable(UUID propertyId, UUID perspectiveId, Set<String> allowedValues) implements CreateProblem {}
     }
 
     /** One held creator role, and what it finds wrong with the proposal (nothing: it allows it). */
@@ -280,7 +299,73 @@ public class RoleChecks {
             linkProblems(link, perspectives.get(perspectiveId), linksByPerspective.get(perspectiveId), linkTypes.get(link.linkTypeId()),
                     farItems, problems);
         }
+        binaryLinkProblems(role, proposal, type, schema, problems);
         return problems;
+    }
+
+    // Each binary the new item is created holding: through a binary link the role includes (or the schema requires), with
+    // only the link properties the role sets (required ones implied), as for item links.
+    private static void binaryLinkProblems(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema,
+                                           List<CreateProblem> problems) {
+        for (ProposedBinaryLink link : proposal.binaryLinks()) {
+            AdminBinaryLinkPerspectiveView perspective = type.binaryLinks().values().stream()
+                    .filter(p -> p.id().equals(link.perspectiveId())).findFirst().orElse(null);
+            Role.RoleBinaryLink roleLink = role.binaryLinks().stream()
+                    .filter(l -> l.perspectiveId().equals(link.perspectiveId())).findFirst().orElse(null);
+            boolean required = perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
+            if (roleLink == null && !required) {
+                problems.add(new CreateProblem.BinaryLinkNotPermitted(link.perspectiveId()));
+                continue;
+            }
+            AdminBinaryLinkView linkType = schema.binaryLinks().stream().filter(l -> l.id().equals(link.linkTypeId())).findFirst().orElse(null);
+            if (linkType == null) continue;
+            List<RoleProperty> roleProperties = roleLink == null ? List.of() : roleLink.properties();
+            List<CreateProblem> propertyProblems = new ArrayList<>();
+            propertyProblems(roleProperties, link.properties(), RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                    RolePropertyLeaves.leaves(roleProperties, linkType.properties(), linkType.groups()), true, null, propertyProblems);
+            for (CreateProblem p : propertyProblems) {
+                problems.add(switch (p) {
+                    case CreateProblem.NotSettable n -> new CreateProblem.BinaryLinkPropertyNotSettable(n.propertyId(), link.perspectiveId(), Set.of());
+                    case CreateProblem.NotAllowed n -> new CreateProblem.BinaryLinkPropertyNotSettable(n.propertyId(), link.perspectiveId(),
+                            n.allowedValues());
+                    default -> p;
+                });
+            }
+        }
+    }
+
+    /**
+     * A change to an existing item's binary link (docs/ntrloc-binary-space-plan.md §5.3), as for an item link from the
+     * item's side: one editor role over one of the item's categories, including the binary link, adding, editing or
+     * removing as asked, with every link property set included and within its allowed values (required ones implied
+     * for an add).
+     */
+    public Outcome checkBinaryLinkChange(UUID userId, Set<UUID> groupIds, LinkChange change, UUID itemTypeId, Set<UUID> itemCategoryIds,
+                                         UUID perspectiveId, UUID linkTypeId, Map<UUID, Object> properties) {
+        AdminBinaryLinkView linkType = schemaService.getAdminSchema().binaryLinks().stream()
+                .filter(l -> l.id().equals(linkTypeId)).findFirst().orElse(null);
+        List<Role> considered = new ArrayList<>();
+        List<String> closest = null;
+        for (Role role : heldRoles(userId, groupIds, itemTypeId, Kind.EDITOR)) {
+            if (role.categoryIds().stream().noneMatch(itemCategoryIds::contains)) continue;
+            Role.RoleBinaryLink roleLink = role.binaryLinks().stream().filter(l -> l.perspectiveId().equals(perspectiveId)).findFirst().orElse(null);
+            if (roleLink == null) continue;
+            considered.add(role);
+            List<String> reasons = new ArrayList<>();
+            if (change == LinkChange.ADD && !roleLink.canAdd()) reasons.add("this role doesn't attach binaries through it");
+            if (change == LinkChange.UPDATE && !roleLink.canEdit()) reasons.add("this role doesn't edit these binary links");
+            if (change == LinkChange.REMOVE && !roleLink.canRemove()) reasons.add("this role doesn't detach binaries from it");
+            if (linkType != null && change != LinkChange.REMOVE) {
+                boolean adding = change == LinkChange.ADD;
+                List<RoleProperty> roleProperties = adding ? roleLink.addProperties() : roleLink.properties();
+                checkProperties(roleProperties, properties, RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()),
+                        RolePropertyLeaves.leaves(roleProperties, linkType.properties(), linkType.groups()), "link ", adding, reasons);
+            }
+            if (reasons.isEmpty()) return Outcome.allow();
+            if (closest == null || reasons.size() < closest.size()) closest = reasons;
+        }
+        if (considered.isEmpty()) return new Outcome(false, List.of("you hold no role that changes this item's binaries"));
+        return closest(considered, closest, "binary link change");
     }
 
     private static void linkProblems(ProposedLink link, AdminItemLinkPerspectiveView perspective, RoleLink roleLink,
@@ -319,6 +404,8 @@ public class RoleChecks {
             RolePropertyLeaves.allLeaves(type.properties(), type.groups()).forEach((id, p) -> properties.put(id, p.name()));
             schema.links().forEach(l -> RolePropertyLeaves.allLeaves(l.properties(), l.groups()).forEach((id, p) -> properties.put(id, p.name())));
             if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> perspectives.put(p.id(), name)));
+            type.binaryLinks().forEach((name, p) -> perspectives.put(p.id(), name));
+            schema.binaryLinks().forEach(l -> RolePropertyLeaves.allLeaves(l.properties(), l.groups()).forEach((id, p) -> properties.put(id, p.name())));
         }
 
         String describe(CreateProblem problem) {
@@ -329,6 +416,11 @@ public class RoleChecks {
                 case CreateProblem.LinkNotPermitted p -> "links through '" + list(p.perspectiveId()) + "' aren't permitted when creating";
                 case CreateProblem.FarItemUnreadable p -> "you can't see the item linked through '" + list(p.perspectiveId()) + "'";
                 case CreateProblem.FarItemNotInCategories p -> "the item linked through '" + list(p.perspectiveId()) + "' isn't in a category this role links to";
+                case CreateProblem.BinaryLinkNotPermitted p -> "binaries through '" + list(p.perspectiveId()) + "' aren't permitted when creating";
+                case CreateProblem.BinaryLinkPropertyNotSettable p -> p.allowedValues().isEmpty()
+                        ? "'" + list(p.perspectiveId()) + "' binary link property '" + properties.get(p.propertyId()) + "' can't be set when creating"
+                        : "'" + list(p.perspectiveId()) + "' binary link property '" + properties.get(p.propertyId()) + "' must be one of "
+                                + new java.util.TreeSet<>(p.allowedValues());
             };
         }
 

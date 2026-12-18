@@ -26,8 +26,8 @@ import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -274,17 +274,17 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<UUID> linkContributors(UUID aProduct, int count, Map<String, Object> properties) {
-        List<LinkMutation> links = new ArrayList<>();
+        List<ItemLinkMutation> links = new ArrayList<>();
         for (int i = 0; i < count; i++) links.add(linkOf(aProduct, create(contributor), properties));
-        return processor.process(new MutationRequest(List.of(), links), admin()).links().stream().map(l -> l.linkId()).toList();
+        return processor.process(new MutationRequest(List.of(), links), admin()).itemLinks().stream().map(l -> l.linkId()).toList();
     }
 
     private UUID link(UUID aProduct, UUID aContributor, Map<String, Object> properties) {
-        return processor.process(new MutationRequest(List.of(), List.of(linkOf(aProduct, aContributor, properties))), admin()).links().getFirst().linkId();
+        return processor.process(new MutationRequest(List.of(), List.of(linkOf(aProduct, aContributor, properties))), admin()).itemLinks().getFirst().linkId();
     }
 
-    private static LinkCreateMutation linkOf(UUID aProduct, UUID aContributor, Map<String, Object> properties) {
-        return new LinkCreateMutation(new ExistingItemReference(aProduct), "contributors", new ExistingItemReference(aContributor), properties);
+    private static ItemLinkCreateMutation linkOf(UUID aProduct, UUID aContributor, Map<String, Object> properties) {
+        return new ItemLinkCreateMutation(new ExistingItemReference(aProduct), "contributors", new ExistingItemReference(aContributor), properties);
     }
 
     private ProjectedItem read(UUID item, NtrlocPrincipal principal) {

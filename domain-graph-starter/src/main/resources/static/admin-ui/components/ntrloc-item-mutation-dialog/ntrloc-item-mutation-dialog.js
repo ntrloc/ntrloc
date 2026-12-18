@@ -134,9 +134,7 @@ injectStyles('ntrloc-item-mutation-dialog-styles', `
   }
 `);
 
-// Which PropertyType values a value can even be entered/submitted for here -- BINARY is rejected
-// outright by MutationRequestProcessor.validatePropertyValue ("binary properties cannot be set
-// via mutation"), so it's never offered. Cardinality is filtered separately (see
+// Which PropertyType values a value can be entered for here. Cardinality is filtered separately (see
 // addableProperties/createProperties below): only SINGLE-cardinality properties are offered in
 // this first cut -- LIST/SET would need a multi-value editor this dialog doesn't have yet, not a
 // fundamental backend limit.

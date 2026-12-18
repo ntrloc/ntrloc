@@ -7,10 +7,7 @@ import org.ntrloc.graph.cluster.ClusterService;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ReplaceControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
@@ -63,6 +60,7 @@ public class SchemaService {
     private final TraitMutationApplier traitMutationApplier;
     private final PropertyMutationApplier propertyMutationApplier;
     private final LinkMutationApplier linkMutationApplier;
+    private final BinaryLinkMutationApplier binaryLinkMutationApplier;
     private final StateMutationApplier stateMutationApplier;
     private final ControlledListMutationApplier controlledListMutationApplier;
     private final RestoreMutationApplier restoreMutationApplier;
@@ -89,6 +87,7 @@ public class SchemaService {
     public SchemaService(ControlledListService controlledListService, SchemaAdminViewBuilder adminViewBuilder,
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
+                          BinaryLinkMutationApplier binaryLinkMutationApplier,
                           StateMutationApplier stateMutationApplier, ControlledListMutationApplier controlledListMutationApplier,
                           RestoreMutationApplier restoreMutationApplier,
                           AccessService accessService, ClusterService clusterService,
@@ -101,6 +100,7 @@ public class SchemaService {
         this.traitMutationApplier = traitMutationApplier;
         this.propertyMutationApplier = propertyMutationApplier;
         this.linkMutationApplier = linkMutationApplier;
+        this.binaryLinkMutationApplier = binaryLinkMutationApplier;
         this.stateMutationApplier = stateMutationApplier;
         this.controlledListMutationApplier = controlledListMutationApplier;
         this.restoreMutationApplier = restoreMutationApplier;
@@ -188,6 +188,7 @@ public class SchemaService {
         if (traitMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (propertyMutationApplier.apply(mutation)) return;
         if (linkMutationApplier.apply(mutation, refIdToEntityId)) return;
+        if (binaryLinkMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (stateMutationApplier.apply(mutation, refIdToEntityId)) return;
         if (controlledListMutationApplier.apply(mutation, refIdToListId, results)) return;
         if (restoreMutationApplier.apply(mutation)) return;
@@ -229,26 +230,6 @@ public class SchemaService {
                         .map(AdminStateView::id)
                         .findFirst())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state: " + stateName));
-    }
-
-    /** This item type's own BINARY-typed properties, at any group depth. The register keeps them out of the properties JSONB. */
-    public Set<UUID> binaryPropertyIdsForItemType(UUID itemTypeId) {
-        return getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
-                .map(item -> binaryPropertyIds(item.properties(), item.groups()))
-                .orElse(Set.of());
-    }
-
-    private static Set<UUID> binaryPropertyIds(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
-        Set<UUID> result = new HashSet<>();
-        for (AdminPropertyDefinitionView p : properties) {
-            if (p.type() == PropertyType.BINARY) result.add(p.id());
-        }
-        for (AdminPropertyGroupView g : groups) {
-            result.addAll(binaryPropertyIds(g.properties(), g.groups()));
-        }
-        return result;
     }
 
     // Root plus every transitive descendant -- the "polymorphic by default" resolution a

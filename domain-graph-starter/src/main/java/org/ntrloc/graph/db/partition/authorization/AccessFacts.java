@@ -29,6 +29,7 @@ public class AccessFacts {
 
     private static final String ITEMS_IN = " items in ";
     private static final String QUOTE_LINKS = "' links";
+    private static final String QUOTE_BINARIES = "' binaries";
 
     /** What a fact is about. */
     public enum What {
@@ -49,7 +50,13 @@ public class AccessFacts {
         /** Adds links to a link list. */
         ADDS_LINKS,
         /** Removes links from a link list. */
-        REMOVES_LINKS
+        REMOVES_LINKS,
+        /** Sees the binaries the type's items hold through a binary link. */
+        SEES_BINARIES,
+        /** Attaches binaries through a binary link. */
+        ATTACHES_BINARIES,
+        /** Detaches binaries from a binary link. */
+        DETACHES_BINARIES
     }
 
     /** One thing a holder may do. Only the ids its kind is about are set. */
@@ -98,6 +105,11 @@ public class AccessFacts {
             if (editor) facts.add(new Fact(What.WRITES_PROPERTY, t, null, property, null));
         }
         addLinkFacts(role, t, editor, facts);
+        for (Role.RoleBinaryLink link : role.binaryLinks()) {
+            facts.add(new Fact(What.SEES_BINARIES, t, null, null, link.perspectiveId()));
+            if (editor && link.canAdd()) facts.add(new Fact(What.ATTACHES_BINARIES, t, null, null, link.perspectiveId()));
+            if (editor && link.canRemove()) facts.add(new Fact(What.DETACHES_BINARIES, t, null, null, link.perspectiveId()));
+        }
     }
 
     private static void addCategoryFacts(Role role, UUID t, boolean editor, Set<Fact> facts) {
@@ -144,6 +156,9 @@ public class AccessFacts {
             case SEES_LINKS -> "sees a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
             case ADDS_LINKS -> "adds a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
             case REMOVES_LINKS -> "removes a " + typeName + "'s '" + listName(type, f.perspectiveId()) + QUOTE_LINKS;
+            case SEES_BINARIES -> "sees a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
+            case ATTACHES_BINARIES -> "attaches a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
+            case DETACHES_BINARIES -> "detaches a " + typeName + "'s '" + binaryLinkName(type, f.perspectiveId()) + QUOTE_BINARIES;
         };
     }
 
@@ -156,6 +171,12 @@ public class AccessFacts {
         if (type == null) return "?";
         AdminPropertyDefinitionView p = RolePropertyLeaves.allLeaves(type.properties(), type.groups()).get(propertyId);
         return p == null ? "?" : p.name();
+    }
+
+    private static String binaryLinkName(@Nullable AdminItemDefinitionView type, UUID perspectiveId) {
+        if (type == null) return "?";
+        return type.binaryLinks().entrySet().stream().filter(e -> e.getValue().id().equals(perspectiveId))
+                .map(Map.Entry::getKey).findFirst().orElse("?");
     }
 
     private static String listName(@Nullable AdminItemDefinitionView type, UUID perspectiveId) {

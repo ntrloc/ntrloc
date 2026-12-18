@@ -50,7 +50,7 @@ class LinkMutationApplier {
 
     private void applyCreate(CreateLinkDefinitionMutation m, Map<String, UUID> refIdToEntityId) {
         UUID linkId = store.createLink();
-        propertyMutationApplier.createContents(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.LINK, linkId),
+        propertyMutationApplier.createContents(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.ITEM_LINK, linkId),
                 m.properties(), m.groups(), "this link type");
         var perspectives = m.perspectives();
         List<UUID> itemIds = perspectives.stream().map(p -> resolveItemId(p, refIdToEntityId)).toList();

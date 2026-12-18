@@ -28,29 +28,38 @@ public class SchemaRestoreStore {
     /** A name used twice where it must be used once. */
     public record Duplicate(String name, String where) {}
 
-    private static final Map<String, String> TABLES = Map.of(
-            "item-type", "schema_item",
-            "trait", "schema_trait",
-            "link", "schema_link",
-            "perspective", "schema_entity_link_perspective",
-            "property-group", "schema_property_group",
-            PROPERTY, "schema_property",
-            "controlled-list", "schema_controlled_list",
-            "state-machine", "schema_state_machine",
-            "state", "schema_state",
-            "transition", "schema_state_transition");
+    private static final Map<String, String> TABLES = Map.ofEntries(
+            Map.entry("item-type", "schema_item"),
+            Map.entry("trait", "schema_trait"),
+            Map.entry("link", "schema_item_item_link"),
+            Map.entry("perspective", "schema_item_item_link_perspective"),
+            Map.entry("binary-link", "schema_item_binary_link"),
+            Map.entry("binary-link-perspective", "schema_item_binary_link_perspective"),
+            Map.entry("property-group", "schema_property_group"),
+            Map.entry(PROPERTY, "schema_property"),
+            Map.entry("controlled-list", "schema_controlled_list"),
+            Map.entry("state-machine", "schema_state_machine"),
+            Map.entry("state", "schema_state"),
+            Map.entry("transition", "schema_state_transition"));
 
-    private static final List<String> NAMED = List.of("item-type", "trait", "perspective", "property-group", PROPERTY);
+    private static final List<String> NAMED = List.of("item-type", "trait", "perspective", "binary-link-perspective", "property-group", PROPERTY);
 
     private static final String LINK_NAME = """
             (SELECT string_agg(COALESCE(ei.name, et.name) || '.' || lp.name, ' / ' ORDER BY lp.name)
-             FROM schema_entity_link_perspective lp
+             FROM schema_item_item_link_perspective lp
+             LEFT JOIN schema_item ei ON ei.id = lp.entity_id LEFT JOIN schema_trait et ON et.id = lp.entity_id
+             WHERE lp.link_definition_id = %s)""";
+
+    private static final String BINARY_LINK_NAME = """
+            (SELECT COALESCE(ei.name, et.name) || '.' || lp.name
+             FROM schema_item_binary_link_perspective lp
              LEFT JOIN schema_item ei ON ei.id = lp.entity_id LEFT JOIN schema_trait et ON et.id = lp.entity_id
              WHERE lp.link_definition_id = %s)""";
 
     private static final String CONTAINER_NAME = """
             COALESCE((SELECT name FROM schema_item WHERE id = c.parent_item_id), (SELECT name FROM schema_trait WHERE id = c.parent_trait_id),
-                     (SELECT name FROM schema_property_group WHERE id = c.parent_group_id), %s)""".formatted(LINK_NAME.formatted("c.parent_link_id"));
+                     (SELECT name FROM schema_property_group WHERE id = c.parent_group_id), %s, %s)"""
+            .formatted(LINK_NAME.formatted("c.parent_link_id"), BINARY_LINK_NAME.formatted("c.parent_binary_link_id"));
 
     private static final String ENTITY_NAME = "COALESCE((SELECT name FROM schema_item WHERE id = c.entity_id), (SELECT name FROM schema_trait WHERE id = c.entity_id))";
 
@@ -65,8 +74,11 @@ public class SchemaRestoreStore {
         return jdbcClient.sql("""
                 SELECT 'item-type' AS kind, id, name, NULL AS parent, removal_id FROM schema_item WHERE removal_id IS NOT NULL
                 UNION ALL SELECT 'trait', id, name, NULL, removal_id FROM schema_trait WHERE removal_id IS NOT NULL
-                UNION ALL SELECT 'link', c.id, %s, NULL, removal_id FROM schema_link c WHERE removal_id IS NOT NULL
-                UNION ALL SELECT 'perspective', id, name, %s, removal_id FROM schema_entity_link_perspective c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'link', c.id, %s, NULL, removal_id FROM schema_item_item_link c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'perspective', id, name, %s, removal_id FROM schema_item_item_link_perspective c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'binary-link', c.id, %s, NULL, removal_id FROM schema_item_binary_link c WHERE removal_id IS NOT NULL
+                UNION ALL SELECT 'binary-link-perspective', id, name, %s, removal_id FROM schema_item_binary_link_perspective c
+                    WHERE removal_id IS NOT NULL
                 UNION ALL SELECT 'property-group', id, name, %s, removal_id FROM schema_property_group c WHERE removal_id IS NOT NULL
                 UNION ALL SELECT 'property', id, name, %s, removal_id FROM schema_property c WHERE removal_id IS NOT NULL
                 UNION ALL SELECT 'controlled-list', id, name, NULL, removal_id FROM schema_controlled_list WHERE removal_id IS NOT NULL
@@ -77,7 +89,8 @@ public class SchemaRestoreStore {
                 UNION ALL SELECT 'transition', c.id, c.name, m.name, c.removal_id FROM schema_state_transition c
                     JOIN schema_state s ON s.id = c.from_state_id JOIN schema_state_machine m ON m.id = s.state_machine_id
                     WHERE c.removal_id IS NOT NULL
-                """.formatted(LINK_NAME.formatted("c.id"), ENTITY_NAME, CONTAINER_NAME, CONTAINER_NAME))
+                """.formatted(LINK_NAME.formatted("c.id"), ENTITY_NAME, BINARY_LINK_NAME.formatted("c.id"), ENTITY_NAME, CONTAINER_NAME,
+                        CONTAINER_NAME))
                 .query((rs, _) -> new Removed(rs.getString("kind"), rs.getObject("id", UUID.class), rs.getString("name"),
                         rs.getString("parent"), rs.getObject("removal_id", UUID.class)))
                 .list();
@@ -98,8 +111,13 @@ public class SchemaRestoreStore {
     public void restoreElement(String kind, UUID id, UUID removal) {
         jdbcClient.sql(UPDATE + TABLES.get(kind) + " SET removal_id = NULL WHERE id = :id AND removal_id = :removal")
                 .param("id", id).param(REMOVAL, removal).update();
-        if (kind.equals("link")) {
-            jdbcClient.sql("UPDATE schema_entity_link_perspective SET removal_id = NULL WHERE link_definition_id = :id AND removal_id = :removal")
+        String perspectives = switch (kind) {
+            case "link" -> "schema_item_item_link_perspective";
+            case "binary-link" -> "schema_item_binary_link_perspective";
+            default -> null;
+        };
+        if (perspectives != null) {
+            jdbcClient.sql(UPDATE + perspectives + " SET removal_id = NULL WHERE link_definition_id = :id AND removal_id = :removal")
                     .param("id", id).param(REMOVAL, removal).update();
         }
     }
@@ -128,8 +146,16 @@ public class SchemaRestoreStore {
                 UNION ALL SELECT 'link perspective', c.name,
                     CASE WHEN l.id IS NOT NULL THEN 'link type' WHEN i.id IS NOT NULL THEN 'item type' ELSE 'trait' END,
                     COALESCE(%3$s, i.name, t.name)
-                    FROM schema_entity_link_perspective c
-                    LEFT JOIN schema_link l ON l.id = c.link_definition_id AND l.removal_id IS NOT NULL
+                    FROM schema_item_item_link_perspective c
+                    LEFT JOIN schema_item_item_link l ON l.id = c.link_definition_id AND l.removal_id IS NOT NULL
+                    LEFT JOIN schema_item i ON i.id = c.entity_id AND i.removal_id IS NOT NULL
+                    LEFT JOIN schema_trait t ON t.id = c.entity_id AND t.removal_id IS NOT NULL
+                    WHERE c.removal_id IS NULL AND COALESCE(l.id, i.id, t.id) IS NOT NULL
+                UNION ALL SELECT 'binary link perspective', c.name,
+                    CASE WHEN l.id IS NOT NULL THEN 'binary link type' WHEN i.id IS NOT NULL THEN 'item type' ELSE 'trait' END,
+                    COALESCE(%4$s, i.name, t.name)
+                    FROM schema_item_binary_link_perspective c
+                    LEFT JOIN schema_item_binary_link l ON l.id = c.link_definition_id AND l.removal_id IS NOT NULL
                     LEFT JOIN schema_item i ON i.id = c.entity_id AND i.removal_id IS NOT NULL
                     LEFT JOIN schema_trait t ON t.id = c.entity_id AND t.removal_id IS NOT NULL
                     WHERE c.removal_id IS NULL AND COALESCE(l.id, i.id, t.id) IS NOT NULL
@@ -144,7 +170,7 @@ public class SchemaRestoreStore {
                 UNION ALL SELECT 'transition', c.name, 'state', s.name FROM schema_state_transition c
                     JOIN schema_state s ON s.id IN (c.from_state_id, c.to_state_id) AND s.removal_id IS NOT NULL WHERE c.removal_id IS NULL
                 """.formatted(containedOrphans("schema_property", PROPERTY), containedOrphans("schema_property_group", "property group"),
-                        LINK_NAME.formatted("l.id")))
+                        LINK_NAME.formatted("l.id"), BINARY_LINK_NAME.formatted("l.id")))
                 .query((rs, _) -> new Orphan(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
                 .list();
     }
@@ -152,28 +178,37 @@ public class SchemaRestoreStore {
     private static String containedOrphans(String table, String kind) {
         return """
                 '%s', c.name,
-                    CASE WHEN i.id IS NOT NULL THEN 'item type' WHEN t.id IS NOT NULL THEN 'trait' WHEN g.id IS NOT NULL THEN 'property group' ELSE 'link type' END,
-                    COALESCE(i.name, t.name, g.name, %s)
+                    CASE WHEN i.id IS NOT NULL THEN 'item type' WHEN t.id IS NOT NULL THEN 'trait' WHEN g.id IS NOT NULL THEN 'property group'
+                         WHEN l.id IS NOT NULL THEN 'link type' ELSE 'binary link type' END,
+                    COALESCE(i.name, t.name, g.name, %s, %s)
                     FROM %s c
                     LEFT JOIN schema_item i ON i.id = c.parent_item_id AND i.removal_id IS NOT NULL
                     LEFT JOIN schema_trait t ON t.id = c.parent_trait_id AND t.removal_id IS NOT NULL
                     LEFT JOIN schema_property_group g ON g.id = c.parent_group_id AND g.removal_id IS NOT NULL
-                    LEFT JOIN schema_link l ON l.id = c.parent_link_id AND l.removal_id IS NOT NULL
-                    WHERE c.removal_id IS NULL AND COALESCE(i.id, t.id, g.id, l.id) IS NOT NULL""".formatted(kind, LINK_NAME.formatted("l.id"), table);
+                    LEFT JOIN schema_item_item_link l ON l.id = c.parent_link_id AND l.removal_id IS NOT NULL
+                    LEFT JOIN schema_item_binary_link bl ON bl.id = c.parent_binary_link_id AND bl.removal_id IS NOT NULL
+                    WHERE c.removal_id IS NULL AND COALESCE(i.id, t.id, g.id, l.id, bl.id) IS NOT NULL"""
+                .formatted(kind, LINK_NAME.formatted("l.id"), BINARY_LINK_NAME.formatted("bl.id"), table);
     }
 
-    /** Names live siblings share: properties and groups under one parent, perspectives on one item type or trait. */
+    /** Names live siblings share: properties and groups under one parent, perspectives of each kind on one item type or trait. */
     public List<Duplicate> duplicateSiblingNames() {
         return jdbcClient.sql("""
                 SELECT c.name, MIN(%s) AS parent FROM (
-                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_group_id FROM schema_property WHERE removal_id IS NULL
+                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id, parent_group_id
+                    FROM schema_property WHERE removal_id IS NULL
                     UNION ALL
-                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_group_id FROM schema_property_group WHERE removal_id IS NULL
-                ) c GROUP BY c.name, COALESCE(c.parent_item_id, c.parent_trait_id, c.parent_link_id, c.parent_group_id) HAVING count(*) > 1
+                    SELECT name, parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id, parent_group_id
+                    FROM schema_property_group WHERE removal_id IS NULL
+                ) c GROUP BY c.name, COALESCE(c.parent_item_id, c.parent_trait_id, c.parent_link_id, c.parent_binary_link_id, c.parent_group_id)
+                HAVING count(*) > 1
                 UNION ALL
-                SELECT c.name, MIN(%s) FROM schema_entity_link_perspective c WHERE c.removal_id IS NULL
+                SELECT c.name, MIN(%s) FROM schema_item_item_link_perspective c WHERE c.removal_id IS NULL
                 GROUP BY c.name, c.entity_id HAVING count(*) > 1
-                """.formatted(CONTAINER_NAME, ENTITY_NAME))
+                UNION ALL
+                SELECT c.name, MIN(%s) FROM schema_item_binary_link_perspective c WHERE c.removal_id IS NULL
+                GROUP BY c.name, c.entity_id HAVING count(*) > 1
+                """.formatted(CONTAINER_NAME, ENTITY_NAME, ENTITY_NAME))
                 .query((rs, _) -> new Duplicate(rs.getString(1), rs.getString(2)))
                 .list();
     }

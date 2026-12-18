@@ -1,6 +1,5 @@
 package org.ntrloc.graph.cluster;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,8 +45,8 @@ import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.TestDatabases;
 import org.ntrloc.graph.background.LinkConformancePromotionStore;
 import org.ntrloc.graph.background.LinkConformancePromotions;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.LinkConformanceRegister;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
@@ -566,7 +565,7 @@ class ClusterIntegrationTest {
                     "--spring.datasource.hikari.data-source-properties.ApplicationName=" + CRASHING_NODE);
             LinkConformancePromotions promotions = nodeA.getBean(LinkConformancePromotions.class);
             List<UUID> all = Stream.concat(withRole.stream(), withoutRole.stream()).sorted(IN_THE_DATABASES_ORDER).toList();
-            try (var _ = holdRow("register_link_conformance", "link_id", all.get(all.size() / 2))) {
+            try (var _ = holdRow("register_item_item_link_conformance", "link_id", all.get(all.size() / 2))) {
                 schema.applyMutations(List.of(new UpdatePropertyDefinitionMutation(role, "role", "d", PropertyCardinality.SINGLE,
                         PropertyUsage.REQUIRED, false)));
                 await().atMost(PROPAGATION).until(() -> linkPromotionOf(promotions, linkTypeId).map(p -> p.linksChecked() >= 100).orElse(false));
@@ -590,7 +589,7 @@ class ClusterIntegrationTest {
         }
 
         private long linksAtRevision(UUID linkTypeId, int revision) {
-            return nodeA.getBean(JdbcClient.class).sql("SELECT COUNT(*) FROM register_link_conformance WHERE link_type_id = :type AND revision = :revision")
+            return nodeA.getBean(JdbcClient.class).sql("SELECT COUNT(*) FROM register_item_item_link_conformance WHERE link_type_id = :type AND revision = :revision")
                     .param("type", linkTypeId).param("revision", revision).query(Long.class).single();
         }
 
@@ -609,7 +608,7 @@ class ClusterIntegrationTest {
                 UUID link = UUID.randomUUID();
                 entries.add(new ItemCreateEntry(a, typeA, Map.of(), Map.of(), Set.of()));
                 entries.add(new ItemCreateEntry(b, typeB, Map.of(), Map.of(), Set.of()));
-                entries.add(new LinkCreateEntry(link, linkTypeId, new LinkEndpoint(perspectiveA, a), new LinkEndpoint(perspectiveB, b), properties));
+                entries.add(new ItemLinkCreateEntry(link, linkTypeId, new ItemLinkEndpoint(perspectiveA, a), new ItemLinkEndpoint(perspectiveB, b), properties));
                 links.add(link);
             }
             LedgerRegisterCoordinator coordinator = nodeA.getBean(LedgerRegisterCoordinator.class);

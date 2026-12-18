@@ -14,7 +14,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Each link's current revision of its link type (table register_link_conformance; docs/ntrloc-schema-evolution-plan.md
+ * Each link's current revision of its link type (table register_item_item_link_conformance; docs/ntrloc-schema-evolution-plan.md
  * decision 24). Written as link writes post, and by promotion; kept as ConformanceRegister keeps items'.
  */
 @Component
@@ -32,7 +32,7 @@ public class LinkConformanceRegister {
     }
 
     public Optional<Conformance> current(UUID linkId) {
-        return jdbcClient.sql("SELECT revision, judged_at FROM register_link_conformance WHERE link_id = :linkId")
+        return jdbcClient.sql("SELECT revision, judged_at FROM register_item_item_link_conformance WHERE link_id = :linkId")
                 .param(LINK_ID, linkId)
                 .query((rs, _) -> new Conformance(rs.getInt(REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
@@ -40,7 +40,7 @@ public class LinkConformanceRegister {
 
     /** As current, holding the row until the transaction ends: a posting and a promotion never interleave on one link. */
     public Optional<Conformance> lock(UUID linkId) {
-        return jdbcClient.sql("SELECT revision, judged_at FROM register_link_conformance WHERE link_id = :linkId FOR UPDATE")
+        return jdbcClient.sql("SELECT revision, judged_at FROM register_item_item_link_conformance WHERE link_id = :linkId FOR UPDATE")
                 .param(LINK_ID, linkId)
                 .query((rs, _) -> new Conformance(rs.getInt(REVISION), rs.getLong(COL_JUDGED_AT)))
                 .optional();
@@ -48,7 +48,7 @@ public class LinkConformanceRegister {
 
     public void put(UUID linkId, UUID linkTypeId, Conformance conformance) {
         jdbcClient.sql("""
-                INSERT INTO register_link_conformance (link_id, link_type_id, revision, judged_at)
+                INSERT INTO register_item_item_link_conformance (link_id, link_type_id, revision, judged_at)
                 VALUES (:linkId, :linkTypeId, :revision, :judgedAt)
                 ON CONFLICT (link_id) DO UPDATE SET revision = EXCLUDED.revision, judged_at = EXCLUDED.judged_at
                 """)
@@ -63,7 +63,7 @@ public class LinkConformanceRegister {
     /** As ConformanceRegister.lockBehind, for the type's links. */
     public List<Behind> lockBehind(UUID linkTypeId, int revision, @Nullable UUID afterLinkId, int limit) {
         return jdbcClient.sql("""
-                SELECT link_id, revision FROM register_link_conformance
+                SELECT link_id, revision FROM register_item_item_link_conformance
                 WHERE link_type_id = :type AND revision < :revision AND (CAST(:after AS UUID) IS NULL OR link_id > :after)
                 ORDER BY link_id LIMIT :limit FOR UPDATE
                 """).param("type", linkTypeId).param(REVISION, revision).param("after", afterLinkId).param("limit", limit)
@@ -74,7 +74,7 @@ public class LinkConformanceRegister {
     /** Moves these links to `revision`, judged against schema revision `judgedAt`. */
     public void promote(Collection<UUID> linkIds, int revision, long judgedAt) {
         if (linkIds.isEmpty()) return;
-        jdbcClient.sql("UPDATE register_link_conformance SET revision = :revision, judged_at = :judgedAt WHERE link_id = ANY(:ids)")
+        jdbcClient.sql("UPDATE register_item_item_link_conformance SET revision = :revision, judged_at = :judgedAt WHERE link_id = ANY(:ids)")
                 .param(REVISION, revision).param(JUDGED_AT, judgedAt).param("ids", linkIds.toArray(UUID[]::new))
                 .update();
     }
@@ -82,7 +82,7 @@ public class LinkConformanceRegister {
     /** Each of the link type's revisions that has links, with how many. */
     public Map<Integer, Long> countsByRevision(UUID linkTypeId) {
         Map<Integer, Long> counts = new TreeMap<>();
-        jdbcClient.sql("SELECT revision, COUNT(*) AS links FROM register_link_conformance WHERE link_type_id = :type GROUP BY revision")
+        jdbcClient.sql("SELECT revision, COUNT(*) AS links FROM register_item_item_link_conformance WHERE link_type_id = :type GROUP BY revision")
                 .param("type", linkTypeId)
                 .query((RowCallbackHandler) rs -> counts.put(rs.getInt(REVISION), rs.getLong("links")));
         return counts;
@@ -90,7 +90,7 @@ public class LinkConformanceRegister {
 
     /** Returns the link's type, if it had a row. */
     public Optional<UUID> delete(UUID linkId) {
-        return jdbcClient.sql("DELETE FROM register_link_conformance WHERE link_id = :linkId RETURNING link_type_id").param(LINK_ID, linkId)
+        return jdbcClient.sql("DELETE FROM register_item_item_link_conformance WHERE link_id = :linkId RETURNING link_type_id").param(LINK_ID, linkId)
                 .query(UUID.class).optional();
     }
 }

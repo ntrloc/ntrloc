@@ -8,6 +8,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.CompiledGrant.Read
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,8 @@ public class RoleCompiler {
         List<GrantStoreReader.PropertyGrantRecord> properties = new ArrayList<>();
         List<GrantStoreReader.PropertyGrantRecord> linkProperties = new ArrayList<>();
         List<GrantStoreReader.LinkPerspectiveGrantRecord> linkLists = new ArrayList<>();
+        List<GrantStoreReader.BinaryLinkGrantRecord> binaryLinks = new ArrayList<>();
+        List<GrantStoreReader.PropertyGrantRecord> binaryLinkProperties = new ArrayList<>();
         List<GrantStoreReader.CategoryScopedGrantRecord> transitions = new ArrayList<>();
         List<GrantStoreReader.CategoryScopedGrantRecord> starts = new ArrayList<>();
         for (Role role : roles) {
@@ -61,12 +64,14 @@ public class RoleCompiler {
                 g.properties().forEach((p, rw) -> properties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
                 g.linkProperties().forEach((p, rw) -> linkProperties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
                 g.linkLists().forEach((p, l) -> linkLists.add(new GrantStoreReader.LinkPerspectiveGrantRecord(type, id, category, p, l.create(), l.read(), l.delete())));
+                g.binaryLinks().forEach((p, l) -> binaryLinks.add(new GrantStoreReader.BinaryLinkGrantRecord(type, id, category, p, l.create(), l.read(), l.delete())));
+                g.binaryLinkProperties().forEach((p, rw) -> binaryLinkProperties.add(new GrantStoreReader.PropertyGrantRecord(type, id, category, p, rw.read(), rw.write())));
                 g.transitionIds().forEach(t -> transitions.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, t)));
                 g.stateMachineStartIds().forEach(m -> starts.add(new GrantStoreReader.CategoryScopedGrantRecord(type, id, category, m)));
             }
         }
         return new GrantsView(new GrantsView.Rows(itemTypes.stream().distinct().toList(), categories, properties, linkProperties, linkLists,
-                transitions, starts));
+                binaryLinks, binaryLinkProperties, transitions, starts));
     }
 
     public List<CompiledGrant> compile(Role role, List<Role.Assignment> holders, AdminSchemaView schema) {
@@ -82,16 +87,40 @@ public class RoleCompiler {
         Map<UUID, LinkListAccess> linkLists = new HashMap<>();
         Map<UUID, ReadWrite> linkProperties = new HashMap<>();
         compileLinks(role, type, schema, linkLists, linkProperties);
+        Map<UUID, LinkListAccess> binaryLinks = new HashMap<>();
+        Map<UUID, ReadWrite> binaryLinkProperties = new HashMap<>();
+        compileBinaryLinks(role, type, schema, binaryLinks, binaryLinkProperties);
 
         List<CompiledGrant> grants = new ArrayList<>();
         for (UUID categoryId : role.categoryIds()) {
             for (Role.Assignment holder : holders) {
                 grants.add(new CompiledGrant(categoryId, holder.principalType(), holder.principalId(), true, editor && role.canDelete(),
-                        properties, linkProperties, linkLists,
+                        properties, linkProperties, linkLists, binaryLinkProperties, binaryLinks,
                         editor ? role.transitionIds() : Set.of(), editor ? role.stateMachineStartIds() : Set.of()));
             }
         }
         return grants;
+    }
+
+    // Each binary link the role includes, and the binary link properties it reads or writes, as for item links.
+    private static void compileBinaryLinks(Role role, AdminItemDefinitionView type, AdminSchemaView schema,
+                                           Map<UUID, LinkListAccess> binaryLinks, Map<UUID, ReadWrite> binaryLinkProperties) {
+        boolean editor = role.kind() == Kind.EDITOR;
+        Map<UUID, AdminBinaryLinkView> linkTypes = new HashMap<>();
+        schema.binaryLinks().forEach(l -> linkTypes.put(l.id(), l));
+        Map<UUID, UUID> linkTypeOfPerspective = new HashMap<>();
+        type.binaryLinks().values().forEach(p -> linkTypeOfPerspective.put(p.id(), p.linkId()));
+        for (Role.RoleBinaryLink link : role.binaryLinks()) {
+            binaryLinks.put(link.perspectiveId(), new LinkListAccess(editor && link.canAdd(), true, editor && link.canRemove()));
+            AdminBinaryLinkView linkType = linkTypes.get(linkTypeOfPerspective.get(link.perspectiveId()));
+            if (linkType == null) continue;
+            for (UUID propertyId : RolePropertyLeaves.leaves(link.addProperties(), linkType.properties(), linkType.groups())) {
+                binaryLinkProperties.merge(propertyId, new ReadWrite(true, false), ReadWrite::or);
+            }
+            for (UUID propertyId : RolePropertyLeaves.leaves(link.properties(), linkType.properties(), linkType.groups())) {
+                binaryLinkProperties.merge(propertyId, new ReadWrite(true, editor && link.canEdit()), ReadWrite::or);
+            }
+        }
     }
 
     // Each link list the role includes, and the link properties it reads or writes.

@@ -391,8 +391,8 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return new ItemCreateMutation("product", product, properties);
     }
 
-    private static LinkCreateMutation coverToProduct() {
-        return new LinkCreateMutation(new NewItemReference("cover"), "product", new NewItemReference("product"), Map.of());
+    private static ItemLinkCreateMutation coverToProduct() {
+        return new ItemLinkCreateMutation(new NewItemReference("cover"), "product", new NewItemReference("product"), Map.of());
     }
 
     private MutationValidation validate(NtrlocPrincipal principal, Object... parts) {
@@ -401,10 +401,10 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
 
     private static MutationRequest request(Object... parts) {
         List<ItemMutation> items = new ArrayList<>();
-        List<LinkMutation> links = new ArrayList<>();
+        List<ItemLinkMutation> links = new ArrayList<>();
         for (Object part : parts) {
             if (part instanceof ItemMutation item) items.add(item);
-            else links.add((LinkMutation) part);
+            else links.add((ItemLinkMutation) part);
         }
         return new MutationRequest(items, links);
     }

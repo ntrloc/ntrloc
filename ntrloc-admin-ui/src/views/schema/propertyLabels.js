@@ -8,7 +8,6 @@ export const TYPE_LABELS = {
   DATE: 'Date',
   DATETIME: 'Date/Time',
   BOOLEAN: 'Boolean',
-  BINARY: 'Binary',
 }
 
 export const CARDINALITY_LABELS = {
@@ -35,7 +34,7 @@ export const CONTROLLED_LIST_TYPES = ['STRING', 'INTEGER', 'DECIMAL', 'DATE', 'D
 
 // Mirrors PropertyType.validCardinalities on the server.
 export function validCardinalities(type) {
-  return type === 'BOOLEAN' || type === 'BINARY' ? ['SINGLE'] : ['SINGLE', 'LIST', 'SET']
+  return type === 'BOOLEAN' ? ['SINGLE'] : ['SINGLE', 'LIST', 'SET']
 }
 
 // A single-glance summary in place of separate Type/Cardinality/Usage columns -- a prior granular,

@@ -6,7 +6,7 @@ import org.ntrloc.graph.access.ReadPaths;
 import org.ntrloc.graph.access.ReadPaths.ReadPath;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -121,7 +121,7 @@ class PipelineReach {
     private static Map<UUID, Set<UUID>> changedLinkFacts(List<LedgerEntry> entries) {
         Map<UUID, Set<UUID>> facts = new HashMap<>();
         for (LedgerEntry entry : entries) {
-            if (entry instanceof LinkUpdateEntry e && !e.properties().isEmpty()) {
+            if (entry instanceof ItemLinkUpdateEntry e && !e.properties().isEmpty()) {
                 facts.computeIfAbsent(e.linkId(), _ -> new HashSet<>()).addAll(e.properties().keySet());
             }
         }

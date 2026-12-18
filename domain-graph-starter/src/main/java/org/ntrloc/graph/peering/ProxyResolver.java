@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.ntrloc.graph.projection.CollectionProjectionSpec;
+import org.ntrloc.graph.projection.DisplayBinary;
 import org.springframework.lang.Nullable;
 
 /**
@@ -31,7 +32,7 @@ public interface ProxyResolver {
     /**
      * A collection projection over a type lent by this source (by its id there), run at the source (§11.12): spec's
      * filter, sort, paging and properties, which may only name lent properties. displayBinary: whether each item's
-     * display binary is asked for; if so, its property comes with the rest. No links followed. Throws as resolve does;
+     * display binary is asked for; if so, each comes with its item. No links followed. Throws as resolve does;
      * IllegalArgumentException, with the source's reason, if the source refuses the search as asked (a filter on a
      * property it doesn't lend, say).
      */
@@ -42,11 +43,11 @@ public interface ProxyResolver {
     }
 
     /**
-     * An item as its source has it: property values by property name, its display label there, links followed, and the
-     * name of its display binary property there (one of the properties given), if its type has one.
+     * An item as its source has it: property values by property name, its display label there, links followed, and its
+     * display binary, if it has one, with a url through this domain.
      */
     record ResolvedItem(Map<String, Object> properties, String displayLabel, Map<String, List<ResolvedLink>> links,
-                        @Nullable String displayBinary) {
+                        @Nullable DisplayBinary displayBinary) {
         public ResolvedItem {
             links = links == null ? Map.of() : links;
         }
@@ -66,16 +67,16 @@ public interface ProxyResolver {
 
     /**
      * An item as the source has it, by its id there: its type's name here (a lent type), values, label, its display
-     * binary property's name, as ResolvedItem's, and links followed from it (reach only). The projection puts it in local
+     * binary, as ResolvedItem's, and links followed from it (reach only). The projection puts it in local
      * terms: as the proxy held here for it, if there is one, or else as a REACHED item.
      */
-    record ReachedItem(UUID id, String itemType, Map<String, Object> properties, String displayLabel, @Nullable String displayBinary,
+    record ReachedItem(UUID id, String itemType, Map<String, Object> properties, String displayLabel, @Nullable DisplayBinary displayBinary,
                        Map<String, List<ResolvedLink>> links) {
         public ReachedItem {
             links = links == null ? Map.of() : links;
         }
 
-        public ReachedItem(UUID id, String itemType, Map<String, Object> properties, String displayLabel, @Nullable String displayBinary) {
+        public ReachedItem(UUID id, String itemType, Map<String, Object> properties, String displayLabel, @Nullable DisplayBinary displayBinary) {
             this(id, itemType, properties, displayLabel, displayBinary, Map.of());
         }
 

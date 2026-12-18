@@ -7,15 +7,16 @@ import java.util.UUID;
 
 // schemaRevision: the schema revision this is the schema at (docs/ntrloc-schema-evolution-plan.md step 1.2).
 public record AdminSchemaView(List<AdminItemDefinitionView> items, List<AdminTraitDefinitionView> traits,
-                             List<AdminLinkView> links, List<PropertyTypeView> propertyTypes,
+                             List<AdminLinkView> links, List<AdminBinaryLinkView> binaryLinks, List<PropertyTypeView> propertyTypes,
                              List<AdminControlledListView> controlledLists, long schemaRevision) {
 
-    /** Every property of every item type, trait and link, groups included, by id. */
+    /** Every property of every item type, trait, item link and binary link, groups included, by id. */
     public Map<UUID, AdminPropertyDefinitionView> allProperties() {
         Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
         items.forEach(i -> collect(i.properties(), i.groups(), all));
         traits.forEach(t -> collect(t.properties(), t.groups(), all));
         links.forEach(l -> collect(l.properties(), l.groups(), all));
+        binaryLinks.forEach(l -> collect(l.properties(), l.groups(), all));
         return all;
     }
 
@@ -29,6 +30,13 @@ public record AdminSchemaView(List<AdminItemDefinitionView> items, List<AdminTra
 
     /** A link type's properties, groups included, by id. */
     public static Map<UUID, AdminPropertyDefinitionView> properties(AdminLinkView link) {
+        Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
+        collect(link.properties(), link.groups(), all);
+        return all;
+    }
+
+    /** A binary link type's properties, groups included, by id. */
+    public static Map<UUID, AdminPropertyDefinitionView> properties(AdminBinaryLinkView link) {
         Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
         collect(link.properties(), link.groups(), all);
         return all;

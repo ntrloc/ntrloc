@@ -2,7 +2,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
-import { uploadBinary } from '../searchpane/SearchDelegate'
 
 // One ItemPaneModel per pane, created once and reused across re-renders -- same convention as
 // useSearchPaneViewModel. itemTypeName/itemId are fixed for the pane's lifetime (an ItemPane always
@@ -183,14 +182,11 @@ function draftValue(leaf) {
   }
   if (Array.isArray(value)) return value.join(', ')
   if (leaf.type === 'BOOLEAN') return Boolean(value)
-  // A BINARY's draft is a newly chosen File; null leaves it as it is.
-  if (leaf.type === 'BINARY') return null
   return value ?? ''
 }
 
-// Builds the nested properties diff ItemUpdateMutation expects (see SearchDelegate.updateItem's own
-// comment): only leaves whose draft value actually differs from the item's current value, nested
-// back into the same group shape the server's own resolveGroupValue walks. A field emptied back to
+// Builds the nested properties diff ItemUpdateMutation expects: only leaves whose draft value actually
+// differs from the item's current value, nested back into the same group shape the server's own resolveGroupValue walks. A field emptied back to
 // nothing sends null (the protocol's own "clear this property" sentinel) when the property
 // currently has a value, and is left out entirely when it was already unset -- there is no
 // meaningful change to report in that case.
@@ -210,8 +206,6 @@ const NO_CHANGE = Symbol('no change')
 
 // What the leaf's draft value sends, or NO_CHANGE.
 function changedValue(leaf, draftValue) {
-  // A chosen file goes in as the File itself: uploaded on save, for the id it gets (see uploadFiles).
-  if (leaf.type === 'BINARY') return draftValue instanceof File ? draftValue : NO_CHANGE
   const nextValue = toWireValue(leaf, draftValue)
   // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before
   // comparing, or every labeled controlled-list field would always look "changed" against
@@ -278,21 +272,4 @@ function setNestedValue(target, path, name, value) {
     node = node[segment]
   }
   node[name] = value
-}
-
-// The diff with each chosen File replaced by the id it's stored under (uploaded now, side by side).
-export async function uploadFiles(diff) {
-  const entries = await Promise.all(Object.entries(diff).map(async ([key, value]) => [key, await uploaded(value)]))
-  return Object.fromEntries(entries)
-}
-
-async function uploaded(value) {
-  if (value instanceof File) return uploadBinary(value)
-  if (value && typeof value === 'object' && !Array.isArray(value)) return uploadFiles(value)
-  return value
-}
-
-// A JSON.stringify replacer leaving chosen Files out: they have no id until they're uploaded.
-export function withoutFiles(_, value) {
-  return value instanceof File ? undefined : value
 }

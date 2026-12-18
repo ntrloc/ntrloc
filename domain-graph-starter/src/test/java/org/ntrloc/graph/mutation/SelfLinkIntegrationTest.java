@@ -26,7 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers the family-tree scenario that motivated dropping schema_entity_link_perspective's old
+// Covers the family-tree scenario that motivated dropping schema_item_item_link_perspective's old
 // UNIQUE(entity_id, link_definition_id): Alice is the mother of Bob and Charlie (a self-link with two
 // differently-named perspectives on Person), and Bob and Charlie are siblings of each other (a
 // symmetric self-link: one perspective on Person, which both siblings share). Also covers
@@ -72,7 +72,7 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<UUID> linkedItemIds(UUID personId, String perspectiveName) {
-        var projected = projectionEngine.projectOne(fixture.personTypeId(), personId, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(fixture.personTypeId(), personId).orElseThrow();
         return projected.links().getOrDefault(perspectiveName, List.of()).stream()
                 .map(link -> link.item().itemId())
                 .toList();
@@ -85,13 +85,13 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
         UUID charlie = createPerson();
 
         processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(alice), "children", new ExistingItemReference(bob),
                         Map.of()),
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(alice), "children", new ExistingItemReference(charlie),
                         Map.of()),
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(bob), "sibling", new ExistingItemReference(charlie),
                         Map.of()))), SOME_PRINCIPAL);
 

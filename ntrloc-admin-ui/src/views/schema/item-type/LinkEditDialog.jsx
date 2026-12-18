@@ -95,7 +95,7 @@ function LinkEditDialog({ isNew = false, sourceName, sourceId, symmetric: initia
 
   return (
     <Dialog
-      title={isNew && !forward.name ? 'New link' : `Edit link ${forward.name}`}
+      title={isNew && !forward.name ? 'New item link' : `Edit item link ${forward.name}`}
       onCancel={onCancel}
       actions={
         <>

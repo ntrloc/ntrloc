@@ -9,14 +9,12 @@ import java.util.UUID;
 
 import org.ntrloc.graph.db.coordinator.ItemRevisions;
 import org.ntrloc.graph.db.coordinator.LinkRevisions;
-import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.PropertyValues;
 import org.ntrloc.graph.db.partition.schema.StructuralDefinitions.Kind;
 import org.ntrloc.graph.db.partition.schema.StructuralRevisions.Judgement;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
@@ -32,15 +30,13 @@ class PropertyValidator {
     private static final String QUOTE = "'";
 
     private final SchemaService schemaService;
-    private final BinaryStore binaryStore;
     private final ControlledListService controlledListService;
     private final ItemRevisions itemRevisions;
     private final LinkRevisions linkRevisions;
 
-    PropertyValidator(SchemaService schemaService, BinaryStore binaryStore, ControlledListService controlledListService, ItemRevisions itemRevisions,
+    PropertyValidator(SchemaService schemaService, ControlledListService controlledListService, ItemRevisions itemRevisions,
                       LinkRevisions linkRevisions) {
         this.schemaService = schemaService;
-        this.binaryStore = binaryStore;
         this.controlledListService = controlledListService;
         this.itemRevisions = itemRevisions;
         this.linkRevisions = linkRevisions;
@@ -86,6 +82,24 @@ class PropertyValidator {
     Map<UUID, Object> resolveLinkUpdatePropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path,
                                                    List<ValidationError> errors, Map<UUID, String> paths) {
         return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors, false, paths);
+    }
+
+    private PropertyScope binaryLinkScope(UUID linkTypeId) {
+        return schemaService.getAdminSchema().binaryLinks().stream()
+                .filter(link -> link.id().equals(linkTypeId))
+                .findFirst()
+                .map(link -> PropertyScope.of(link.properties(), link.groups()))
+                .orElse(PropertyScope.of(List.of(), List.of()));
+    }
+
+    // An item–binary link's properties, checked against its type as it is now: these links have no revisions yet, so a
+    // change is judged as a create is.
+    Map<UUID, Object> resolveBinaryLinkPropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
+        return resolvePropertyIds(propertiesByName, binaryLinkScope(linkTypeId), path, errors, true, new HashMap<>());
+    }
+
+    void checkRequiredBinaryLinkProperties(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
+        checkRequiredProperties(binaryLinkScope(linkTypeId), propertiesByName, path, errors);
     }
 
     // Create only, never called for an update -- an update's own payload is a partial diff (a key
@@ -176,7 +190,6 @@ class PropertyValidator {
     private void resolveLeaf(String path, AdminPropertyDefinitionView property, Object value, Map<UUID, Object> byId, List<ValidationError> errors,
                              boolean checkValues) {
         if (!checkValues) {
-            if (value != null && property.type() == PropertyType.BINARY) validateBinaryValue(path, property, value, errors);
             byId.put(property.id(), value);
             return;
         }
@@ -219,10 +232,6 @@ class PropertyValidator {
     }
 
     private void validatePropertyValue(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
-        if (property.type() == PropertyType.BINARY) {
-            validateBinaryValue(path, property, value, errors);
-            return;
-        }
         if (property.cardinality() == PropertyCardinality.SINGLE) {
             validateScalar(path, property, value, errors);
             return;
@@ -244,29 +253,8 @@ class PropertyValidator {
         }
     }
 
-    // A binary property's value is the id an earlier POST /api/binary/upload returned, not literal
-    // content -- so validation here means confirming that id actually names stored binary content,
-    // not type-checking a value the way validateScalar does for every other property type.
-    private void validateBinaryValue(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
-        if (!(value instanceof String s)) {
-            errors.add(new ValidationError(path, QUOTE + property.name() + "' expects a binary id but got: " + describeValue(value)));
-            return;
-        }
-        UUID binaryId;
-        try {
-            binaryId = UUID.fromString(s);
-        } catch (IllegalArgumentException _) {
-            errors.add(new ValidationError(path, QUOTE + property.name() + "' is not a valid binary id: " + s));
-            return;
-        }
-        if (binaryStore.getBinaryProperty(binaryId).isEmpty()) {
-            errors.add(new ValidationError(path, QUOTE + property.name() + "' references a binary that does not exist: " + s));
-        }
-    }
-
     private void validateScalar(String path, AdminPropertyDefinitionView property, Object value, List<ValidationError> errors) {
-        boolean valid = property.type() != PropertyType.BINARY && PropertyValues.matches(property.type(), value);
-        if (!valid) {
+        if (!PropertyValues.matches(property.type(), value)) {
             errors.add(new ValidationError(path,
                     QUOTE + property.name() + "' expects a " + property.type() + " value but got: " + describeValue(value)));
             return;

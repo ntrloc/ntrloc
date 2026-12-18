@@ -12,21 +12,21 @@ import java.util.UUID;
 public interface RegisterStoreWriter {
 
     UUID stageItemCreate(UUID itemId, UUID itemTypeId, Map<UUID, Object> properties, Map<UUID, UUID> initialStates,
-                         Set<UUID> binaryPropertyIds, StagingContext staging);
+                         StagingContext staging);
 
     UUID stageItemChange(UUID itemId, Map<UUID, Object> propertiesDiff, Map<UUID, UUID> stateChanges,
-                         Set<UUID> stateMachinesEnded, Set<UUID> binaryPropertyIds, StagingContext staging);
+                         Set<UUID> stateMachinesEnded, StagingContext staging);
 
     UUID stageLinkCreate(UUID linkId, UUID linkTypeId, RegisterLinkEndpoint endpointA, RegisterLinkEndpoint endpointB,
                          Map<UUID, Object> properties, StagingContext staging);
 
     UUID stageLinkUpdate(UUID linkId, Map<UUID, Object> propertiesDiff, StagingContext staging);
 
-    BinaryValueChange commitItem(UUID itemId, UUID transactionId, UUID commitId);
+    void commitItem(UUID itemId, UUID transactionId, UUID commitId);
 
     void commitLink(UUID linkId, UUID transactionId, UUID commitId);
 
-    BinaryValueChange deleteItem(UUID itemId);
+    void deleteItem(UUID itemId);
 
     void deleteLink(UUID linkId);
 

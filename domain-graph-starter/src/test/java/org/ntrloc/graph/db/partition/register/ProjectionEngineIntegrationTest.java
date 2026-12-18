@@ -10,11 +10,10 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemDeleteMutation;
 import org.ntrloc.graph.mutation.ItemMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationResponse;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
-import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation;
@@ -43,9 +42,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -88,9 +84,6 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcClient jdbcClient;
-
-    @Autowired
-    private BinaryStore binaryStore;
 
     @Autowired
     private UserStore userStore;
@@ -207,36 +200,6 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         return response.items().get(0).itemId();
     }
 
-    private UUID storeBinary(byte[] content) {
-        try {
-            return binaryStore.store(new ByteArrayInputStream(content));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    // Sets attachment to a binary of exactly contentLength bytes -- exists so
-    // ProjectionEngine.toSort's binary-metadata-path resolution
-    // (File.content.metadata.length, here "attachment.metadata.length") has real, distinguishable
-    // content to sort/filter on. Content is filler bytes; only its length matters to these tests.
-    private UUID createBookWithAttachment(String title, int contentLength) {
-        Map<String, Object> properties = new HashMap<>();
-        properties.put("testCategory", category);
-        properties.put("title", title);
-        if (contentLength >= 0) {
-            properties.put("attachment", storeBinary(new byte[contentLength]).toString());
-        }
-
-        MutationResponse response = webTestClient.post().uri("/api/mutation")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new MutationRequest(List.of(new ItemCreateMutation(null, BOOK_TYPE, properties)), List.of()))
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(MutationResponse.class)
-                .returnResult().getResponseBody();
-        return response.items().get(0).itemId();
-    }
-
     // Moves an item to a named state by staging an ItemUpdateEntry with only its stateChanges facet
     // through the coordinator -- exactly what the retired EntityManager.setItemState stub did
     // internally. The real transition entry points are covered by StateMachineExecutionIntegrationTest;
@@ -257,7 +220,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         var scopedSpec = new CollectionProjectionSpec(spec.itemTypeName(), spec.traitName(), spec.sortField(), spec.sortDirection(),
                 combinedFilter, spec.facets(), spec.facetFilters(), spec.stateMachineFacets(), spec.offset(), spec.limit(), spec.links(),
                 spec.properties(), spec.includePermissions(), spec.includeStates());
-        var result = projectionEngine.project(fixture.bookTypeId(), scopedSpec, "http://binary");
+        var result = projectionEngine.project(fixture.bookTypeId(), scopedSpec);
         return new ProjectedItemsAndFacets(result);
     }
 
@@ -452,71 +415,6 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         var spec = new CollectionProjectionSpec(BOOK_TYPE, "dimensions.widthCm", "ASC");
 
         assertThat(project(spec).titles()).containsExactly("Foundation", "Neuromancer", "Dune");
-    }
-
-    // --- Sorting by a binary property's intrinsic attributes (ProjectionEngine.toSort) ---
-    //
-    // The sort field path is "attachment.length" -- the same path a client would walk in the
-    // projected response to find the same value (content.length, see
-    // ProjectionEngine.assembleBinaryValue), not a shorter stand-in for it.
-
-    @Test
-    void sortField_onBinaryContentLength_sortsByAttachmentSizeAscending() {
-        createBookWithAttachment("Dune", 300);
-        createBookWithAttachment("Foundation", 100);
-        createBookWithAttachment("Neuromancer", 200);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, "attachment.length", "ASC");
-
-        assertThat(project(spec).titles()).containsExactly("Foundation", "Neuromancer", "Dune");
-    }
-
-    @Test
-    void sortField_onBinaryContentLength_sortsByAttachmentSizeDescending() {
-        createBookWithAttachment("Dune", 300);
-        createBookWithAttachment("Foundation", 100);
-        createBookWithAttachment("Neuromancer", 200);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, "attachment.length", "DESC");
-
-        assertThat(project(spec).titles()).containsExactly("Dune", "Neuromancer", "Foundation");
-    }
-
-    @Test
-    void sortField_onBinaryContentLength_itemsWithNoAttachmentSortLast() {
-        createBookWithAttachment("Foundation", 100);
-        createBookWithAttachment("No Attachment", -1);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, "attachment.length", "ASC");
-
-        assertThat(project(spec).titles()).containsExactly("Foundation", "No Attachment");
-    }
-
-    @Test
-    void sortField_onABareBinaryProperty_throwsIllegalArgumentExceptionNamingTheIntrinsicAttributeInstead() {
-        // "attachment" alone is binary content, not a leaf value with a single stored scalar --
-        // BINARY values are never in the register's flat properties JSONB at all, so this used to
-        // silently sort everything as NULL rather than fail; it must now be rejected outright.
-        // A book has to actually exist for this test's category, or project() short-circuits on
-        // facetedCount == 0 before ever reaching orderByClause -- the resolution error only surfaces
-        // once the query is actually built.
-        createBook("Dune", 400, true, "Fiction");
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, "attachment", "ASC");
-
-        assertThatThrownBy(() -> project(spec))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("attachment")
-                .hasMessageContaining("attachment.length");
-    }
-
-    @Test
-    void sortField_onAnUnknownBinaryAttribute_throwsIllegalArgumentExceptionNamingTheFullPath() {
-        createBook("Dune", 400, true, "Fiction");
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, "attachment.metadata.bogus", "ASC");
-
-        assertThatThrownBy(() -> project(spec))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("attachment.metadata.bogus");
     }
 
     @Test
@@ -782,7 +680,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
             var spec = new CollectionProjectionSpec(itemTypeName, null, null, null, null,
                     null, null, List.of(machineName), null, null);
-            ProjectionResult result = projectionEngine.project(throwawayTypeId, spec, "http://binary");
+            ProjectionResult result = projectionEngine.project(throwawayTypeId, spec);
 
             assertThat(result.stateMachineFacets().get(machineName))
                     .extracting(FacetBucket::label, FacetBucket::count)
@@ -936,13 +834,13 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+                .bodyValue(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                         new ExistingItemReference(bookId), "authors", new ExistingItemReference(authorId),
                         Map.of()))))
                 .exchange()
                 .expectStatus().isOk();
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary").orElseThrow();
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId).orElseThrow();
         assertThat(book.links().get("authors"))
                 .extracting(link -> link.item().properties().get("name"))
                 .containsExactly("Frank Herbert");
@@ -964,7 +862,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+                .bodyValue(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                         new ExistingItemReference(bookId), "authors", new ExistingItemReference(authorId),
                         Map.of()))))
                 .exchange()
@@ -986,7 +884,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+                .bodyValue(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                         new ExistingItemReference(authorId), "publisher", new ExistingItemReference(publisherId),
                         Map.of()))))
                 .exchange()
@@ -998,7 +896,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
         createAuthorLinkedToBook(bookId, "Frank Herbert");
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary", Map.of())
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, Map.of())
                 .orElseThrow();
 
         assertThat(book.links()).isEmpty();
@@ -1011,7 +909,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createPublisherLinkedToAuthor(authorId, "Ace Books");
 
         var requestedLinks = Map.of("authors", new LinkProjectionSpec(null));
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary", requestedLinks)
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, requestedLinks)
                 .orElseThrow();
 
         var author = book.links().get("authors").get(0).item();
@@ -1029,7 +927,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         var requestedLinks = Map.of("authors",
                 new LinkProjectionSpec(Map.of("publisher", new LinkProjectionSpec(null))));
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary", requestedLinks)
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, requestedLinks)
                 .orElseThrow();
 
         var author = book.links().get("authors").get(0).item();
@@ -1141,91 +1039,6 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void requestedProperties_bareBinaryPropertyName_returnsTheWholeBinaryValue() {
-        createBookWithAttachment("Dune", 42);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null, null, null, null, null, null, null,
-                List.of("attachment"), null, null);
-
-        var item = project(spec).result().items().get(0);
-        // A BINARY leaf's own bare name needs no special-casing -- it's an exact match on a plain
-        // leaf path like any other, and its value is always returned whole (id/url plus every one of
-        // its fields -- hash/length/mimeType/metadata/calculated -- as direct siblings), since
-        // there's no plumbing to slice out a single field.
-        assertThat(item.properties()).containsOnlyKeys("attachment");
-        @SuppressWarnings("unchecked")
-        var attachment = (Map<String, Object>) item.properties().get("attachment");
-        assertThat(((Number) attachment.get("length")).intValue()).isEqualTo(42);
-    }
-
-    @Test
-    void requestedProperties_specificRegisteredDynamicPath_slicesToJustThatValue() {
-        // "length" is registered automatically the moment any item attaches a binary (every binary's
-        // own fields document always has it -- see BinaryStore.metadataJson), so this
-        // is a real, currently-valid dynamic path, not a made-up one.
-        createBookWithAttachment("Dune", 42);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null, null, null, null, null, null, null,
-                List.of("attachment.length"), null, null);
-
-        var item = project(spec).result().items().get(0);
-        assertThat(item.properties()).containsOnlyKeys("attachment");
-        @SuppressWarnings("unchecked")
-        var attachment = (Map<String, Object>) item.properties().get("attachment");
-        // id/url are unconditional regardless of what was requested -- they're structural facts about
-        // the binary, not opt-in properties.
-        assertThat(attachment).containsOnlyKeys("id", "url", "length");
-        assertThat(((Number) attachment.get("length")).intValue()).isEqualTo(42);
-    }
-
-    @Test
-    void requestedProperties_dynamicBranchPrefix_returnsTheWholeSubObjectUnderneathIt() {
-        // "hash" is itself a registered leaf's *parent* (hash.sha256, hash.md5 are the actual
-        // registered dynamic paths) -- requesting the bare branch "hash" should return everything
-        // beneath it, the same bare-prefix-means-everything rule ordinary static groups already get,
-        // just checked against the registry instead of a real AdminPropertyGroupView.
-        createBookWithAttachment("Dune", 42);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null, null, null, null, null, null, null,
-                List.of("attachment.hash"), null, null);
-
-        var item = project(spec).result().items().get(0);
-        @SuppressWarnings("unchecked")
-        var attachment = (Map<String, Object>) item.properties().get("attachment");
-        assertThat(attachment).containsOnlyKeys("id", "url", "hash");
-        @SuppressWarnings("unchecked")
-        var hash = (Map<String, Object>) attachment.get("hash");
-        assertThat(hash).containsKeys("md5", "sha256");
-    }
-
-    @Test
-    void requestedProperties_multipleSpecificDynamicPathsUnderTheSameBinary_mergeIntoOnePartialTree() {
-        createBookWithAttachment("Dune", 42);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null, null, null, null, null, null, null,
-                List.of("attachment.length", "attachment.hash.sha256"), null, null);
-
-        var item = project(spec).result().items().get(0);
-        @SuppressWarnings("unchecked")
-        var attachment = (Map<String, Object>) item.properties().get("attachment");
-        assertThat(attachment).containsOnlyKeys("id", "url", "length", "hash");
-        @SuppressWarnings("unchecked")
-        var hash = (Map<String, Object>) attachment.get("hash");
-        assertThat(hash).containsOnlyKeys("sha256");
-    }
-
-    @Test
-    void requestedProperties_unregisteredMetadataSubPath_stillMatchesNothing() {
-        createBookWithAttachment("Dune", 42);
-
-        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null, null, null, null, null, null, null,
-                List.of("attachment.metadata.thisWasNeverObserved"), null, null);
-
-        var item = project(spec).result().items().get(0);
-        assertThat(item.properties()).isEmpty();
-    }
-
-    @Test
     void displayLabel_followsTheItemTypesPattern() {
         createBook("Dune", 400, true, "Fiction");
 
@@ -1264,7 +1077,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void displayLabel_singleItemProjection_usesThePatternsPropertyEvenWhenItIsNotRequested() {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary",
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId,
                 new RenderOptions(null, UserGrantsView.forAdmin(), false, false, List.of("pageCount"))).orElseThrow();
 
         assertThat(book.properties()).containsOnlyKeys("pageCount");
@@ -1277,7 +1090,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createAuthorLinkedToBook(bookId, "Frank Herbert");
 
         var requestedLinks = Map.of("authors", new LinkProjectionSpec(null));
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary",
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId,
                 new RenderOptions(requestedLinks, UserGrantsView.forAdmin(), true, true, List.of("title"))).orElseThrow();
 
         assertThat(book.properties()).containsOnlyKeys("title");
@@ -1297,7 +1110,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         setState(bookId, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
                 RegisterProjectionTestDomainInitializer.OUT_OF_STOCK);
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary").orElseThrow();
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId).orElseThrow();
         assertThat(book.states().get(RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE).currentState())
                 .isEqualTo(RegisterProjectionTestDomainInitializer.OUT_OF_STOCK);
     }
@@ -1306,7 +1119,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void projection_forAnItemNotInAMachine_surfacesTheMachineAsStartable() {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary").orElseThrow();
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId).orElseThrow();
         var s = book.states().get(RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE);
         assertThat(s).isNotNull();
         assertThat(s.currentState()).isNull();
@@ -1325,9 +1138,10 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
         var noGrants = new UserGrantsView(false, java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Set.of(),
                 java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(),
-                java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of());
+                java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(),
+                UserGrantsView.BinaryLinkGrants.NONE);
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary", null, noGrants).orElseThrow();
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, null, noGrants).orElseThrow();
 
         assertThat(book.states()).isNull();
     }
@@ -1361,7 +1175,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         setState(bookId, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
                 RegisterProjectionTestDomainInitializer.OUT_OF_STOCK);
 
-        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary").orElseThrow();
+        var book = projectionEngine.projectOne(fixture.bookTypeId(), bookId).orElseThrow();
         var s = book.states().get(RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE);
         assertThat(s.startable()).isFalse();
         assertThat(s.availableTransitions()).extracting(t -> t.name())
@@ -1412,7 +1226,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
                 .param("itemId", bookId)
                 .update();
 
-        assertThatThrownBy(() -> projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary"))
+        assertThatThrownBy(() -> projectionEngine.projectOne(fixture.bookTypeId(), bookId))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Failed to parse properties JSONB");
     }
@@ -1431,7 +1245,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemCreateEntry(bookId, fixture.bookTypeId(),
                 Map.of(fixture.titlePropertyId(), "Ghost Edition"), Map.of(), Set.of())), UUID.randomUUID(), actor, OffsetDateTime.now());
 
-        assertThat(projectionEngine.projectOne(fixture.bookTypeId(), bookId, "http://binary")).isEmpty();
+        assertThat(projectionEngine.projectOne(fixture.bookTypeId(), bookId)).isEmpty();
     }
 
     @Test
@@ -1448,7 +1262,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, new AndPredicate(List.of(
                 new PropertyValuePredicate("testCategory", Operator.EQUALS, category),
                 new PropertyValuePredicate("title", Operator.EQUALS, "Ghost Edition"))));
-        var result = projectionEngine.project(fixture.bookTypeId(), spec, "http://binary");
+        var result = projectionEngine.project(fixture.bookTypeId(), spec);
 
         assertThat(result.items()).isEmpty();
     }
@@ -1463,7 +1277,7 @@ class ProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, new AndPredicate(List.of(
                 new PropertyValuePredicate("testCategory", Operator.EQUALS, category),
                 new PropertyValuePredicate("title", Operator.EQUALS, "Ghost Edition"))));
-        var result = projectionEngine.projectAcrossTypes(Set.of(fixture.bookTypeId()), spec, "http://binary");
+        var result = projectionEngine.projectAcrossTypes(Set.of(fixture.bookTypeId()), spec);
 
         assertThat(result.items()).isEmpty();
     }

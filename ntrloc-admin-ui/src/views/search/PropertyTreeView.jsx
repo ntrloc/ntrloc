@@ -4,7 +4,7 @@ import './PropertyTreeView.css'
 // Displays a projected item's (possibly nested) properties as a tree grouped by dot path, rather
 // than flattened to full dot-path/value rows (see flattenProperties.js, still used elsewhere) --
 // the shared ancestry a flat list spells out on every single row (e.g.
-// "File.content.metadata.exif.Make", "File.content.metadata.exif.Flash", ...) only needs to be
+// "dimensions.packaging.widthCm", "dimensions.packaging.heightCm", ...) only needs to be
 // said once, at the group it's nested under. Within a level, leaves come before subtrees (a
 // group's own direct values read like a summary of it, before drilling into its nested groups),
 // and each of those two bands is sorted alphabetically on its own -- independent of whatever order

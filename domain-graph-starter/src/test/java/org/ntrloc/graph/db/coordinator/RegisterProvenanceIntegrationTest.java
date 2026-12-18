@@ -5,9 +5,9 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.projection.ProjectionEngine;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.projection.LinkProjectionSpec;
@@ -67,7 +67,7 @@ class RegisterProvenanceIntegrationTest extends AbstractIntegrationTest {
 
     private ProjectedItem projectProduct(UUID itemId, Map<String, LinkProjectionSpec> requestedLinks) {
         return projectionEngine
-                .projectOne(fixture.productTypeId(), itemId, "", requestedLinks, UserGrantsView.forAdmin())
+                .projectOne(fixture.productTypeId(), itemId, requestedLinks, UserGrantsView.forAdmin())
                 .orElseThrow();
     }
 
@@ -139,9 +139,9 @@ class RegisterProvenanceIntegrationTest extends AbstractIntegrationTest {
         UUID linkId = UUID.randomUUID();
         OffsetDateTime createdAt = now().plusSeconds(1);
         UUID linkCreateTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId),
-                new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId),
+                new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of(fixture.rolePropertyId(), "Author"))), linkCreateTxn, creator, createdAt);
         coordinator.commit(linkCreateTxn, UUID.randomUUID());
 
@@ -154,12 +154,12 @@ class RegisterProvenanceIntegrationTest extends AbstractIntegrationTest {
 
         OffsetDateTime updatedAt = now().plusSeconds(2);
         UUID linkUpdateTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkUpdateEntry(linkId, Map.of(fixture.rolePropertyId(), "Editor"))),
+        coordinator.prepare(List.of(new ItemLinkUpdateEntry(linkId, Map.of(fixture.rolePropertyId(), "Editor"))),
                 linkUpdateTxn, editor, updatedAt);
         coordinator.commit(linkUpdateTxn, UUID.randomUUID());
 
         ProjectedLink afterUpdate = soleLink(productId);
-        // Same carry-forward requirement as items: register_link rows are wholesale-replaced on
+        // Same carry-forward requirement as items: register_item_item_link rows are wholesale-replaced on
         // update too (RegisterStore.stageLinkUpdate), so this is a real assertion, not
         // a given.
         assertThat(afterUpdate.createdByUserId()).isEqualTo(creator);

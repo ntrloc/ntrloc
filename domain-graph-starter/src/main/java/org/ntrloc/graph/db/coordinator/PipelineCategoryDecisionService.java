@@ -11,8 +11,8 @@ import org.ntrloc.graph.db.partition.ledger.ItemDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
 import org.ntrloc.graph.db.partition.ledger.ManuallyAppliedCategory;
 import org.ntrloc.graph.db.partition.ledger.PipelineAppliedCategory;
 import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
@@ -90,11 +90,11 @@ public class PipelineCategoryDecisionService {
         List<RegisterLinkEndpoint> ends = new ArrayList<>();
         for (LedgerEntry entry : entries) {
             switch (entry) {
-                case LinkCreateEntry e -> {
+                case ItemLinkCreateEntry e -> {
                     ends.add(new RegisterLinkEndpoint(e.endpointA().perspectiveId(), e.endpointA().itemId()));
                     ends.add(new RegisterLinkEndpoint(e.endpointB().perspectiveId(), e.endpointB().itemId()));
                 }
-                case LinkDeleteEntry e -> ends.addAll(registerStore.findLinkEndpoints(e.linkId()));
+                case ItemLinkDeleteEntry e -> ends.addAll(registerStore.findLinkEndpoints(e.linkId()));
                 default -> { /* no link made or removed */ }
             }
         }

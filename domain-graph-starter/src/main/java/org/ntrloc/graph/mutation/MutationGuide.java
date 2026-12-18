@@ -361,7 +361,27 @@ public class MutationGuide {
                 case CreateProblem.FarItemUnreadable p -> List.of(new Requirement(Subject.link(ref, type.name(), listName(type, p.perspectiveId())),
                         predicate(READABLE), null, List.of("you can't see the item it links to"), List.of(Way.unlink())));
                 case CreateProblem.FarItemNotInCategories p -> farCategory(p, type, ref, because);
+                case CreateProblem.BinaryLinkNotPermitted p -> List.of(new Requirement(
+                        Subject.binaryLink(ref, type.name(), binaryLinkName(type, p.perspectiveId()), null),
+                        predicate("NOT_LINKED"), null, List.of(because + " doesn't attach binaries through it"), List.of()));
+                case CreateProblem.BinaryLinkPropertyNotSettable p -> {
+                    Map<String, Object> wanted = predicate(p.allowedValues().isEmpty() ? "ABSENT" : ONE_OF);
+                    if (!p.allowedValues().isEmpty()) wanted.put(VALUES, new TreeSet<>(p.allowedValues()));
+                    yield List.of(new Requirement(Subject.binaryLink(ref, type.name(), binaryLinkName(type, p.perspectiveId()),
+                            binaryLinkPropertyName(p.propertyId())), wanted, null,
+                            List.of(because + (p.allowedValues().isEmpty() ? " doesn't set it when creating" : " allows only these")), List.of()));
+                }
             };
+        }
+
+        private static String binaryLinkName(AdminItemDefinitionView type, UUID perspectiveId) {
+            return type.binaryLinks().entrySet().stream().filter(e -> e.getValue().id().equals(perspectiveId))
+                    .map(Map.Entry::getKey).findFirst().orElse("?");
+        }
+
+        private String binaryLinkPropertyName(UUID propertyId) {
+            AdminPropertyDefinitionView property = schemaService.getAdminSchema().allProperties().get(propertyId);
+            return property == null ? "?" : property.name();
         }
 
         // The far item must arrive at one of the role's far categories. A new one is told the values that get it

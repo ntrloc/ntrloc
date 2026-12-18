@@ -8,11 +8,15 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = ItemCreateEntry.class, name = "ITEM_CREATE"),
         @JsonSubTypes.Type(value = ItemUpdateEntry.class, name = "ITEM_UPDATE"),
         @JsonSubTypes.Type(value = ItemDeleteEntry.class, name = "ITEM_DELETE"),
-        @JsonSubTypes.Type(value = LinkCreateEntry.class, name = "LINK_CREATE"),
-        @JsonSubTypes.Type(value = LinkUpdateEntry.class, name = "LINK_UPDATE"),
-        @JsonSubTypes.Type(value = LinkDeleteEntry.class, name = "LINK_DELETE")
+        @JsonSubTypes.Type(value = ItemLinkCreateEntry.class, name = "ITEM_LINK_CREATE"),
+        @JsonSubTypes.Type(value = ItemLinkUpdateEntry.class, name = "ITEM_LINK_UPDATE"),
+        @JsonSubTypes.Type(value = ItemLinkDeleteEntry.class, name = "ITEM_LINK_DELETE"),
+        @JsonSubTypes.Type(value = BinaryLinkCreateEntry.class, name = "BINARY_LINK_CREATE"),
+        @JsonSubTypes.Type(value = BinaryLinkUpdateEntry.class, name = "BINARY_LINK_UPDATE"),
+        @JsonSubTypes.Type(value = BinaryLinkDeleteEntry.class, name = "BINARY_LINK_DELETE")
 })
 public sealed interface LedgerEntry
         permits ItemCreateEntry, ItemUpdateEntry, ItemDeleteEntry,
-                LinkCreateEntry, LinkUpdateEntry, LinkDeleteEntry {
+                ItemLinkCreateEntry, ItemLinkUpdateEntry, ItemLinkDeleteEntry,
+                BinaryLinkCreateEntry, BinaryLinkUpdateEntry, BinaryLinkDeleteEntry {
 }

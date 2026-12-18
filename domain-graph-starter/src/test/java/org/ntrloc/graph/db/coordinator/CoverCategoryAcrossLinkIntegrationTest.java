@@ -29,8 +29,8 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemMutation;
 import org.ntrloc.graph.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkDeleteMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkDeleteMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.mutation.MutationResponse;
@@ -122,7 +122,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     void aCoverMadeWithItsProductInOneRequest_isCategorizedFromThatProduct() {
         MutationResponse response = submit(new MutationRequest(
                 List.of(product("p", true), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
 
         assertThat(registerStore.getCategoryIdsForItem(itemId(response, "c"))).containsExactly(embargoedCover);
     }
@@ -132,7 +132,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         UUID productId = itemId(submit(new MutationRequest(List.of(product("p", true)), List.of())), "p");
 
         MutationResponse response = submit(new MutationRequest(List.of(cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new ExistingItemReference(productId), Map.of()))));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new ExistingItemReference(productId), Map.of()))));
 
         assertThat(registerStore.getCategoryIdsForItem(itemId(response, "c"))).containsExactly(embargoedCover);
     }
@@ -141,7 +141,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     void aCoverOfAProductNotEmbargoed_isNot() {
         MutationResponse response = submit(new MutationRequest(
                 List.of(product("p", false), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
 
         assertThat(registerStore.getCategoryIdsForItem(itemId(response, "c"))).isEmpty();
     }
@@ -150,10 +150,10 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     void aPreparedTransaction_leavesOnlyItsStaging_andAbortingItLeavesNothing() {
         MutationResponse prepared = submit(new MutationRequest(
                 List.of(product("p", true), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())),
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())),
                 false));
         UUID coverId = itemId(prepared, "c");
-        UUID linkId = prepared.links().getFirst().linkId();
+        UUID linkId = prepared.itemLinks().getFirst().linkId();
 
         // The preview was rolled back: nothing is committed, and nothing outside the register was posted.
         assertThat(registerStore.findItemTypeId(coverId)).isEmpty();
@@ -221,13 +221,13 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         UUID embargoedProductId = itemId(submit(new MutationRequest(List.of(product("e", true)), List.of())), "e");
 
         MutationResponse moved = submit(new MutationRequest(List.of(), List.of(
-                new LinkDeleteMutation(made.links().getFirst().linkId()),
-                new LinkCreateMutation(new ExistingItemReference(coverId), "product", new ExistingItemReference(embargoedProductId), Map.of()))));
+                new ItemLinkDeleteMutation(made.itemLinks().getFirst().linkId()),
+                new ItemLinkCreateMutation(new ExistingItemReference(coverId), "product", new ExistingItemReference(embargoedProductId), Map.of()))));
         assertThat(registerStore.getCategoryIdsForItem(coverId)).containsExactly(embargoedCover);
 
         submit(new MutationRequest(List.of(), List.of(
-                new LinkDeleteMutation(moved.links().getLast().linkId()),
-                new LinkCreateMutation(new ExistingItemReference(coverId), "product", new ExistingItemReference(itemId(made, "p")), Map.of()))));
+                new ItemLinkDeleteMutation(moved.itemLinks().getLast().linkId()),
+                new ItemLinkCreateMutation(new ExistingItemReference(coverId), "product", new ExistingItemReference(itemId(made, "p")), Map.of()))));
         assertThat(registerStore.getCategoryIdsForItem(coverId)).isEmpty();
     }
 
@@ -248,7 +248,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     void validatingACoverWithAnEmbargoedProduct_findsItInSight_andTheWriteAgrees() {
         NtrlocPrincipal viewer = embargoedCoverViewer();
         MutationRequest request = new MutationRequest(List.of(product("p", true), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
 
         MutationValidation validation = processor.validate(request, viewer);
 
@@ -261,7 +261,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     @Test
     void validatingACoverWithAProductNotEmbargoed_warnsItWontBeSeen() {
         MutationRequest request = new MutationRequest(List.of(product("p", false), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
 
         MutationValidation validation = processor.validate(request, embargoedCoverViewer());
 
@@ -291,7 +291,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
     private MutationResponse coverWithNewProduct(boolean embargoed) {
         return submit(new MutationRequest(
                 List.of(product("p", embargoed), cover("c")),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of()))));
     }
 
     private static ItemMutation product(String refId, boolean embargoed) {

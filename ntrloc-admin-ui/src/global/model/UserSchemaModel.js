@@ -29,6 +29,10 @@ function combine({ projection, create }) {
         creatable: Boolean(made),
         ...tree,
         links: mergeLinks(read?.links ?? {}, made?.links ?? {}),
+        // The binary links that may be filled when creating, as the create schema has them.
+        binaryLinks: Object.fromEntries(
+          Object.entries(made?.binaryLinks ?? {}).map(([name, link]) => [name, { ...link, ...mergeTree({ properties: [], groups: [] }, link) }]),
+        ),
         sortableFields: read?.sortableFields ?? [],
       }
     }),
@@ -191,6 +195,22 @@ export function useUserSchemaModel() {
       return linkEnds(schema, fromName).filter((end) => end.targets.some((t) => accepted.has(t)))
     },
     // A link's property groups, from the end named; `creating`: only what may be set when adding it.
+    // The binary links a new item of the type may be given binaries through: { name, description, accepts, min, max, groups },
+    // `groups` what may be set on each link, as getCreatePropertyGroups has them.
+    getCreateBinaryLinks: (typeName) => {
+      const type = ready && typeNamed(schema, typeName)
+      if (!type) return []
+      return Object.entries(type.binaryLinks)
+        .map(([name, link]) => ({
+          name,
+          description: link.description,
+          accepts: link.accepts,
+          min: link.min,
+          max: link.max,
+          groups: walk(link.properties, link.groups, null, createLeaf),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    },
     getLinkCreatePropertyGroups: (typeName, endName) => {
       const end = ready && linkEnd(schema, typeName, endName)
       if (!end) return []

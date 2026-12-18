@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // permanentRelativePath is the storage layer's own notion of binary identity -- it has to key on all
-// three of sha256, md5 and length, matching binary_content's compound UNIQUE(sha256, md5, length)
+// three of sha256, md5 and length, matching register_binary's compound UNIQUE(sha256, md5, length)
 // constraint (see that table's own DDL comment), so the DB and the filesystem can't disagree about
 // what counts as "the same content." A real upload can't be made to exercise the "matching hashes,
 // different length" case -- that would require an actual hash collision -- so this asserts the

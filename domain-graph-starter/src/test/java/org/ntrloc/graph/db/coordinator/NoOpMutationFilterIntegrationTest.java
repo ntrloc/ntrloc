@@ -6,10 +6,10 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.ledger.LinkUpdateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
@@ -73,12 +73,12 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long linkLedgerRowCount(UUID linkId) {
-        return jdbcClient.sql("SELECT COUNT(*) FROM ledger_entry WHERE target_type = 'LINK' AND target_id = :linkId")
+        return jdbcClient.sql("SELECT COUNT(*) FROM ledger_entry WHERE target_type = 'ITEM_LINK' AND target_id = :linkId")
                 .param("linkId", linkId).query(Long.class).single();
     }
 
     private long committedLinkRowCount(UUID linkId) {
-        return jdbcClient.sql("SELECT COUNT(*) FROM register_link WHERE link_id = :linkId AND state = 'COMMITTED'")
+        return jdbcClient.sql("SELECT COUNT(*) FROM register_item_item_link WHERE link_id = :linkId AND state = 'COMMITTED'")
                 .param("linkId", linkId).query(Long.class).single();
     }
 
@@ -129,7 +129,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemUpdateEntry(itemId, diff, Map.of(), Set.of(), Set.of(), Set.of())), txn, actor.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
 
-        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId).orElseThrow();
         assertThat(projected.properties()).containsEntry("name", "Widget Pro").containsEntry("color", "red");
     }
 
@@ -170,16 +170,16 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
         UUID linkId = UUID.randomUUID();
         UUID createTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, linkFixture.linkTypeId(),
-                new LinkEndpoint(linkFixture.perspectiveA(), itemA), new LinkEndpoint(linkFixture.perspectiveB(), itemB),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, linkFixture.linkTypeId(),
+                new ItemLinkEndpoint(linkFixture.perspectiveA(), itemA), new ItemLinkEndpoint(linkFixture.perspectiveB(), itemB),
                 Map.of())), createTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(createTxn, UUID.randomUUID());
         assertThat(committedLinkRowCount(linkId)).isEqualTo(1);
 
         UUID duplicateLinkId = UUID.randomUUID();
         UUID duplicateTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(duplicateLinkId, linkFixture.linkTypeId(),
-                new LinkEndpoint(linkFixture.perspectiveA(), itemA), new LinkEndpoint(linkFixture.perspectiveB(), itemB),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(duplicateLinkId, linkFixture.linkTypeId(),
+                new ItemLinkEndpoint(linkFixture.perspectiveA(), itemA), new ItemLinkEndpoint(linkFixture.perspectiveB(), itemB),
                 Map.of())), duplicateTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(duplicateTxn, UUID.randomUUID());
 
@@ -196,15 +196,15 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
         UUID firstLinkId = UUID.randomUUID();
         UUID firstTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(firstLinkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId), new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(firstLinkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId), new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), firstTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(firstTxn, UUID.randomUUID());
 
         UUID secondLinkId = UUID.randomUUID();
         UUID secondTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(secondLinkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId), new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(secondLinkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId), new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 Map.of())), secondTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(secondTxn, UUID.randomUUID());
 
@@ -218,7 +218,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
         long before = linkLedgerRowCount(neverExistedLinkId);
 
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkDeleteEntry(neverExistedLinkId)), txn, actor.id(), OffsetDateTime.now());
+        coordinator.prepare(List.of(new ItemLinkDeleteEntry(neverExistedLinkId)), txn, actor.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
 
         assertThat(linkLedgerRowCount(neverExistedLinkId)).isEqualTo(before);
@@ -232,8 +232,8 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
         Map<UUID, Object> initial = new HashMap<>();
         initial.put(fixture.rolePropertyId(), "editor");
         UUID createTxn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(linkId, fixture.linkTypeId(),
-                new LinkEndpoint(fixture.productPerspectiveId(), productId), new LinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(linkId, fixture.linkTypeId(),
+                new ItemLinkEndpoint(fixture.productPerspectiveId(), productId), new ItemLinkEndpoint(fixture.contributorPerspectiveId(), contributorId),
                 initial)), createTxn, actor.id(), OffsetDateTime.now());
         coordinator.commit(createTxn, UUID.randomUUID());
         long before = linkLedgerRowCount(linkId);
@@ -241,7 +241,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
         Map<UUID, Object> diff = new HashMap<>();
         diff.put(fixture.rolePropertyId(), "editor");
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkUpdateEntry(linkId, diff)), txn, actor.id(), OffsetDateTime.now());
+        coordinator.prepare(List.of(new ItemLinkUpdateEntry(linkId, diff)), txn, actor.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
 
         assertThat(linkLedgerRowCount(linkId)).isEqualTo(before);
@@ -257,7 +257,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
         coordinator.prepare(List.of(new ItemUpdateEntry(itemId, diff, Map.of(), Set.of(), Set.of(), Set.of())), txn, actor.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
 
-        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(fixture.productTypeId(), itemId).orElseThrow();
         assertThat(projected.properties()).containsEntry("color", "red");
     }
 

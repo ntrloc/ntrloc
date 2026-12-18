@@ -3,7 +3,6 @@ package org.ntrloc.graph.db;
 import org.ntrloc.graph.db.partition.register.InUseRegister;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -164,7 +163,7 @@ public class InUse {
                 .filter(p -> properties.containsKey(p.id()))
                 .forEach(p -> cardinalities.computeIfAbsent(p.id(), _ -> new TreeSet<>()).add(p.cardinality()));
         Set<UUID> held = properties.values().stream().filter(p -> p.usage() == PropertyUsage.DEPRECATED)
-                .filter(p -> itemType.isPresent() ? register.anyItemHolding(owner, p.id(), p.type() == PropertyType.BINARY)
+                .filter(p -> itemType.isPresent() ? register.anyItemHolding(owner, p.id())
                         : register.anyLinkHolding(owner, p.id()))
                 .map(AdminPropertyDefinitionView::id).collect(Collectors.toCollection(TreeSet::new));
         return register.put(owner, new InUseRegister.InUse(List.copyOf(inUse), cardinalities, held));

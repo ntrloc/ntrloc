@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization.repository;
 
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.ItemTypeGrantRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.LinkPerspectiveGrantRecord;
+import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.BinaryLinkGrantRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryGrantRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.CategoryScopedGrantRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader.PropertyGrantRecord;
@@ -36,7 +37,8 @@ public final class GrantsView {
     // Every grant row, as read from the store's tables.
     public record Rows(List<ItemTypeGrantRecord> itemTypeGrants, List<CategoryGrantRecord> categoryGrants,
                 List<PropertyGrantRecord> propertyGrants, List<PropertyGrantRecord> linkPropertyGrants,
-                List<LinkPerspectiveGrantRecord> linkPerspectiveGrants, List<CategoryScopedGrantRecord> transitionGrants,
+                List<LinkPerspectiveGrantRecord> linkPerspectiveGrants, List<BinaryLinkGrantRecord> binaryLinkGrants,
+                List<PropertyGrantRecord> binaryLinkPropertyGrants, List<CategoryScopedGrantRecord> transitionGrants,
                 List<CategoryScopedGrantRecord> stateMachineStartGrants) {}
 
     private final Map<PrincipalOpKey, Set<UUID>> itemTypeGrants = new HashMap<>();
@@ -49,6 +51,11 @@ public final class GrantsView {
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> linkPerspectiveCreateGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> linkPerspectiveReadGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> linkPerspectiveDeleteGrants = new HashMap<>();
+    private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkCreateGrants = new HashMap<>();
+    private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkReadGrants = new HashMap<>();
+    private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkDeleteGrants = new HashMap<>();
+    private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkPropertyReadGrants = new HashMap<>();
+    private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkPropertyWriteGrants = new HashMap<>();
     // Existence-only grants (transition:execute, state-machine:start): a row present == granted.
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> transitionExecuteGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> stateMachineStartGrants = new HashMap<>();
@@ -76,6 +83,13 @@ public final class GrantsView {
             if (row.canRead()) addToNestedSet(linkPerspectiveReadGrants, key, row.categoryId(), row.perspectiveId());
             if (row.canDelete()) addToNestedSet(linkPerspectiveDeleteGrants, key, row.categoryId(), row.perspectiveId());
         }
+        for (var row : rows.binaryLinkGrants()) {
+            var key = new PrincipalKey(row.principalType(), row.principalId());
+            if (row.canCreate()) addToNestedSet(binaryLinkCreateGrants, key, row.categoryId(), row.perspectiveId());
+            if (row.canRead()) addToNestedSet(binaryLinkReadGrants, key, row.categoryId(), row.perspectiveId());
+            if (row.canDelete()) addToNestedSet(binaryLinkDeleteGrants, key, row.categoryId(), row.perspectiveId());
+        }
+        indexPropertyGrants(rows.binaryLinkPropertyGrants(), binaryLinkPropertyReadGrants, binaryLinkPropertyWriteGrants);
         indexExistenceGrants(rows.transitionGrants(), transitionExecuteGrants);
         indexExistenceGrants(rows.stateMachineStartGrants(), stateMachineStartGrants);
         indexPermissions(rows);
@@ -90,6 +104,12 @@ public final class GrantsView {
         indexPropertyPermissions(rows.propertyGrants(), Permission.AREA_PROPERTY);
         indexPropertyPermissions(rows.linkPropertyGrants(), Permission.AREA_LINK_PROPERTY);
         indexPerspectivePermissions(rows.linkPerspectiveGrants());
+        for (var row : rows.binaryLinkGrants()) {
+            if (row.canRead()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "read"));
+            if (row.canCreate()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "create"));
+            if (row.canDelete()) addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_BINARY_LINK, row.perspectiveId(), "delete"));
+        }
+        indexPropertyPermissions(rows.binaryLinkPropertyGrants(), Permission.AREA_BINARY_LINK_PROPERTY);
         for (var row : rows.transitionGrants()) {
             addPermission(row.principalType(), row.principalId(), Permission.forCategory(row.categoryId(), Permission.AREA_TRANSITION, row.targetId(), null));
         }
@@ -139,7 +159,13 @@ public final class GrantsView {
                 linkPerspectiveReadGrantsByCategory(userId, groupIds),
                 linkPerspectiveDeleteGrantsByCategory(userId, groupIds),
                 transitionExecuteGrantsByCategory(userId, groupIds),
-                stateMachineStartGrantsByCategory(userId, groupIds));
+                stateMachineStartGrantsByCategory(userId, groupIds),
+                new UserGrantsView.BinaryLinkGrants(
+                        effectiveNestedSet(binaryLinkCreateGrants, userId, groupIds),
+                        effectiveNestedSet(binaryLinkReadGrants, userId, groupIds),
+                        effectiveNestedSet(binaryLinkDeleteGrants, userId, groupIds),
+                        effectiveNestedSet(binaryLinkPropertyReadGrants, userId, groupIds),
+                        effectiveNestedSet(binaryLinkPropertyWriteGrants, userId, groupIds)));
     }
 
     /** The rows this view was built from. */

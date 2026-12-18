@@ -2,6 +2,7 @@ package org.ntrloc.graph.db.partition.authorization;
 
 import org.ntrloc.graph.db.partition.authorization.RoleValidator.Problem;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
  */
 final class RoleProblemWording {
 
-    private static final Pattern PATH = Pattern.compile("(properties|links)\\[(\\d+)](?:\\.(properties|addProperties)\\[(\\d+)])?(?:\\.(\\w+))?");
+    private static final Pattern PATH = Pattern.compile("(properties|links|binaryLinks)\\[(\\d+)](?:\\.(properties|addProperties)\\[(\\d+)])?(?:\\.(\\w+))?");
     private static final Pattern ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private final Map<UUID, String> typeNames = new HashMap<>();
@@ -34,13 +35,16 @@ final class RoleProblemWording {
             typeNames.put(type.id(), type.name());
             name(type.properties(), type.groups());
             if (type.links() != null) type.links().forEach((name, ends) -> ends.forEach(end -> names.put(end.id(), name)));
+            type.binaryLinks().forEach((name, end) -> names.put(end.id(), name));
             if (type.stateMachines() != null) type.stateMachines().forEach(this::name);
         }
         before.traits().forEach(trait -> {
             name(trait.properties(), trait.groups());
             if (trait.links() != null) trait.links().forEach((name, ends) -> ends.forEach(end -> names.put(end.id(), name)));
+            trait.binaryLinks().forEach((name, end) -> names.put(end.id(), name));
         });
         before.links().forEach(link -> name(link.properties(), link.groups()));
+        before.binaryLinks().forEach(link -> name(link.properties(), link.groups()));
     }
 
     /** "'Trade Cover Author' (Cover creator), property 'note': no such property here". */
@@ -58,11 +62,22 @@ final class RoleProblemWording {
         if (m.group(1).equals("properties")) {
             return index < role.properties().size() ? property(role.properties().get(index)) : path;
         }
+        if (m.group(1).equals("binaryLinks")) {
+            if (index >= role.binaryLinks().size()) return path;
+            RoleBinaryLink link = role.binaryLinks().get(index);
+            return linkPart("binary link '" + names.getOrDefault(link.perspectiveId(), "?") + "'", m,
+                    m.group(3) != null && m.group(3).equals("addProperties") ? link.addProperties() : link.properties());
+        }
         if (index >= role.links().size()) return path;
         RoleLink link = role.links().get(index);
         String list = "link list '" + names.getOrDefault(link.perspectiveId(), "?") + "'";
         if (m.group(3) == null) return "farCategories".equals(m.group(5)) ? list + ", its far categories" : list;
-        List<RoleProperty> properties = m.group(3).equals("addProperties") ? link.addProperties() : link.properties();
+        return linkPart(list, m, m.group(3).equals("addProperties") ? link.addProperties() : link.properties());
+    }
+
+    // The link list or binary link named, or one of its properties.
+    private String linkPart(String list, Matcher m, List<RoleProperty> properties) {
+        if (m.group(3) == null) return list;
         int at = Integer.parseInt(m.group(4));
         return at < properties.size() ? list + ", link " + property(properties.get(at)) : list;
     }

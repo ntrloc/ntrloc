@@ -9,7 +9,7 @@ import java.util.UUID;
  * Grants are compiled from roles; nothing else grants anything. The kind decides what each part means.
  */
 public record Role(UUID id, UUID itemTypeId, String name, String description, Kind kind, boolean canDelete,
-                   Set<UUID> categoryIds, List<RoleProperty> properties, List<RoleLink> links,
+                   Set<UUID> categoryIds, List<RoleProperty> properties, List<RoleLink> links, List<RoleBinaryLink> binaryLinks,
                    Set<UUID> transitionIds, Set<UUID> stateMachineStartIds) {
 
     public enum Kind { VIEWER, EDITOR, CREATOR }
@@ -18,13 +18,22 @@ public record Role(UUID id, UUID itemTypeId, String name, String description, Ki
         categoryIds = Set.copyOf(categoryIds);
         properties = List.copyOf(properties);
         links = List.copyOf(links);
+        binaryLinks = binaryLinks == null ? List.of() : List.copyOf(binaryLinks);
         transitionIds = Set.copyOf(transitionIds);
         stateMachineStartIds = Set.copyOf(stateMachineStartIds);
     }
 
+    /** A role that includes no binary links. */
+    public Role(UUID id, UUID itemTypeId, String name, String description, Kind kind, boolean canDelete,
+                Set<UUID> categoryIds, List<RoleProperty> properties, List<RoleLink> links,
+                Set<UUID> transitionIds, Set<UUID> stateMachineStartIds) {
+        this(id, itemTypeId, name, description, kind, canDelete, categoryIds, properties, links, List.of(), transitionIds,
+                stateMachineStartIds);
+    }
+
     /** The same role with another id (the store assigns ids). */
     public Role withId(UUID newId) {
-        return new Role(newId, itemTypeId, name, description, kind, canDelete, categoryIds, properties, links,
+        return new Role(newId, itemTypeId, name, description, kind, canDelete, categoryIds, properties, links, binaryLinks,
                 transitionIds, stateMachineStartIds);
     }
 
@@ -68,6 +77,24 @@ public record Role(UUID id, UUID itemTypeId, String name, String description, Ki
         /** A viewer's or creator's link list, which only includes it and its properties. */
         public static RoleLink of(UUID perspectiveId, Set<UUID> farCategoryIds, List<RoleProperty> properties) {
             return new RoleLink(perspectiveId, false, false, false, farCategoryIds, properties, List.of());
+        }
+    }
+
+    /**
+     * A binary link (its item end's perspective) the role includes, apart from its item links
+     * (docs/ntrloc-binary-space-plan.md §5.3). The flags and properties mean what a {@link RoleLink}'s do; binaries
+     * have no categories, so there are none for the far end.
+     */
+    public record RoleBinaryLink(UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove,
+                                 List<RoleProperty> properties, List<RoleProperty> addProperties) {
+        public RoleBinaryLink {
+            properties = properties == null ? List.of() : List.copyOf(properties);
+            addProperties = addProperties == null ? List.of() : List.copyOf(addProperties);
+        }
+
+        /** A viewer's or creator's binary link, which only includes it and its properties. */
+        public static RoleBinaryLink of(UUID perspectiveId, List<RoleProperty> properties) {
+            return new RoleBinaryLink(perspectiveId, false, false, false, properties, List.of());
         }
     }
 

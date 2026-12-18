@@ -16,8 +16,8 @@ import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.mutation.LinkDeleteMutation;
-import org.ntrloc.graph.mutation.LinkMutation;
+import org.ntrloc.graph.mutation.ItemLinkDeleteMutation;
+import org.ntrloc.graph.mutation.ItemLinkMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -94,8 +94,8 @@ public class ProxyReceiver {
         List<UUID> proxies = origins.proxiesFrom(typeOrigin.source()).stream().filter(ofType::contains).toList();
         int links = 0;
         for (UUID proxy : proxies) {
-            List<LinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
-                    .<LinkMutation>map(link -> new LinkDeleteMutation(link.linkId()))
+            List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
+                    .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
                     .toList();
             links += linkDeletes.size();
             if (!linkDeletes.isEmpty()) {
@@ -157,8 +157,8 @@ public class ProxyReceiver {
     public void reclaim(ForeignOrigin origin, NtrlocPrincipal receiver) {
         var proxy = origins.localItemId(origin);
         if (proxy.isEmpty()) return;
-        List<LinkMutation> linkDeletes = registerStore.findLinksForItem(proxy.get()).stream()
-                .<LinkMutation>map(link -> new LinkDeleteMutation(link.linkId()))
+        List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy.get()).stream()
+                .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
                 .toList();
         if (!linkDeletes.isEmpty()) {
             mutations.process(new MutationRequest(List.of(), linkDeletes), receiver);
@@ -205,8 +205,8 @@ public class ProxyReceiver {
     public Release release(String source, NtrlocPrincipal releaser) {
         Release before = preview(source);
         for (UUID proxy : origins.proxiesFrom(source)) {
-            List<LinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
-                    .<LinkMutation>map(link -> new LinkDeleteMutation(link.linkId()))
+            List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
+                    .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
                     .toList();
             if (!linkDeletes.isEmpty()) {
                 mutations.process(new MutationRequest(List.of(), linkDeletes), releaser);

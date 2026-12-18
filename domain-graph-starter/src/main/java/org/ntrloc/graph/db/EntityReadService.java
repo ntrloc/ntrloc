@@ -4,21 +4,40 @@ import org.ntrloc.graph.db.partition.register.CategorySource;
 import org.ntrloc.graph.db.partition.authorization.AccessService;
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.process.ProcessAccessible;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader;
+import org.ntrloc.graph.db.partition.binary.BinaryReadService;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterRecord;
+import org.ntrloc.graph.db.partition.binary.BinaryContentStream;
+import org.ntrloc.graph.db.partition.binary.ProjectedBinary;
+import org.ntrloc.graph.db.partition.register.AttachableBinariesQuery;
+import org.ntrloc.graph.db.partition.register.LinkedItemsQuery;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.projection.CollectionProjectionSpec;
 import org.ntrloc.graph.projection.ItemProjectionSpec;
+import org.ntrloc.graph.projection.AttachableBinariesResult;
+import org.ntrloc.graph.projection.AttachableBinariesSpec;
+import org.ntrloc.graph.projection.LinkedItemsResult;
+import org.ntrloc.graph.projection.LinkedItemsSpec;
 import org.ntrloc.graph.projection.ProjectedItem;
 import org.ntrloc.graph.projection.ProjectionEngine;
 import org.ntrloc.graph.projection.ProjectionEngine.RenderOptions;
 import org.ntrloc.graph.projection.ProjectionResult;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,11 +63,18 @@ public class EntityReadService {
     private final ProxyProjection proxies;
     private final DisplayBinaries displayBinaries;
     private final PeeringOrigins origins;
+    private final ItemBinaries itemBinaries;
+    private final BinaryLinkRegisterReader binaryLinks;
+    private final BinaryReadService binaryRead;
 
     public EntityReadService(RegisterStoreReader registerStore, ProjectionEngine projectionEngine, SchemaService schemaService,
                              AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit,
-                             ProxyProjection proxies, DisplayBinaries displayBinaries, PeeringOrigins origins) {
+                             ProxyProjection proxies, DisplayBinaries displayBinaries, PeeringOrigins origins, ItemBinaries itemBinaries,
+                             BinaryLinkRegisterReader binaryLinks, BinaryReadService binaryRead) {
+        this.binaryRead = binaryRead;
         this.origins = origins;
+        this.itemBinaries = itemBinaries;
+        this.binaryLinks = binaryLinks;
         this.proxies = proxies;
         this.displayBinaries = displayBinaries;
         this.registerStore = registerStore;
@@ -90,7 +116,7 @@ public class EntityReadService {
                 requireReadAccess(grants, typeId, spec.itemTypeName());
                 Optional<ProjectedItem> reached = proxies.reach(typeId, spec.itemTypeName(), spec.itemId(), grants, displayBinary, spec.links());
                 if (reached.isPresent()) {
-                    return (displayBinary ? displayBinaries.add(reached, DisplayBinaries.Widening.NONE) : reached)
+                    return (displayBinary ? displayBinaries.add(reached, grants, categories, binaryBaseUrl) : reached)
                             .map(item -> edit.annotate(item, grants, Set::of));
                 }
             }
@@ -111,12 +137,12 @@ public class EntityReadService {
         // Where the item and its links stand against their revisions, and what may be edited on them: single-item
         // projections only (decisions 11, 40), always; their permissions are rendered for that and replaced by it.
         // Proxies are filled in after user info (whose pass rebuilds items) and before edit annotation (which keeps them).
-        // A display binary, when asked for, is worked out last: from what was projected, widened to load its property.
-        DisplayBinaries.Widening widening = displayBinary ? displayBinaries.widen(spec.properties()) : DisplayBinaries.Widening.NONE;
-        Optional<ProjectedItem> projected = proxies.resolve(userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(), binaryBaseUrl,
+        Optional<ProjectedItem> projected = proxies.resolve(userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(),
                 new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()),
-                        displayBinary ? widening.properties() : spec.properties(), categories, true))), grants, spec.links(), displayBinary);
-        return (displayBinary ? displayBinaries.add(projected, widening) : projected).map(item -> edit.annotate(item, grants, categoryIds));
+                        spec.properties(), categories, true))), grants, spec.links(), displayBinary);
+        return (displayBinary ? displayBinaries.add(projected, grants, categories, binaryBaseUrl) : projected)
+                .map(item -> itemBinaries.add(List.of(item), spec.binaries(), allowedItemTypeIds, grants, categories, binaryBaseUrl).getFirst())
+                .map(item -> edit.annotate(item, grants, categoryIds));
     }
 
     private static <T> Supplier<T> memoized(Supplier<T> supplier) {
@@ -177,16 +203,110 @@ public class EntityReadService {
                         "A search can't yet span a type lent by another domain and other types");
             }
             ProjectionResult found = proxies.search(lent.iterator().next(), spec, grants, displayBinary);
-            return displayBinary ? displayBinaries.add(found, DisplayBinaries.Widening.NONE) : found;
+            return displayBinary ? displayBinaries.add(found, grants, categories, binaryBaseUrl) : found;
         }
 
-        // A display binary, when asked for, is worked out last: from what was projected, widened to load its property.
-        DisplayBinaries.Widening widening = displayBinary ? displayBinaries.widen(spec.properties()) : DisplayBinaries.Widening.NONE;
-        CollectionProjectionSpec loaded = widening.added().isEmpty() ? spec : spec.withProperties(widening.properties());
         ProjectionResult projected = proxies.resolve(userInfoEnricher.enrich(readableItemTypeIds.size() == 1
-                ? projectionEngine.project(readableItemTypeIds.iterator().next(), loaded, binaryBaseUrl, grants, categories)
-                : projectionEngine.projectAcrossTypes(readableItemTypeIds, loaded, binaryBaseUrl, grants, categories)), grants, spec.links(), displayBinary);
-        return displayBinary ? displayBinaries.add(projected, widening) : projected;
+                ? projectionEngine.project(readableItemTypeIds.iterator().next(), spec, grants, categories)
+                : projectionEngine.projectAcrossTypes(readableItemTypeIds, spec, grants, categories)), grants, spec.links(), displayBinary);
+        ProjectionResult shown = displayBinary ? displayBinaries.add(projected, grants, categories, binaryBaseUrl) : projected;
+        return new ProjectionResult(itemBinaries.add(shown.items(), spec.binaries(), readableItemTypeIds, grants, categories, binaryBaseUrl),
+                shown.totalCount(), shown.facetedCount(), shown.facets(), shown.stateMachineFacets());
+    }
+
+    /**
+     * The items holding a binary that the caller may see holding it (docs/ntrloc-binary-space-plan.md §5.3): items of types
+     * they may read, through a binary link they may read on one of the item's categories. Both are applied in the query,
+     * so the page and the count are the caller's own.
+     */
+    @PreAuthorize("#principal != null")
+    public LinkedItemsResult linkedItems(LinkedItemsSpec spec, NtrlocPrincipal principal) {
+        UserGrantsView grants = accessService.getUserGrants(principal);
+        if (spec.binaryId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A binaryId is needed");
+        int offset = spec.offset() == null || spec.offset() < 0 ? 0 : spec.offset();
+        int limit = spec.limit() == null ? 50 : Math.clamp(spec.limit(), 1, 200);
+        List<AdminItemDefinitionView> types = schemaService.getAdminSchema().items();
+        Set<UUID> typeIds = spec.itemTypeName() == null
+                ? types.stream().map(AdminItemDefinitionView::id).collect(Collectors.toSet())
+                : schemaService.resolveSupertypeInclusiveItemTypeIds(resolveItemTypeId(spec.itemTypeName()));
+        typeIds = typeIds.stream().filter(grants::mayReadItemType).collect(Collectors.toSet());
+        Set<UUID> typesFinal = typeIds;
+        Set<UUID> perspectiveIds = spec.binaryLink() == null ? null : types.stream().filter(t -> typesFinal.contains(t.id()))
+                .map(t -> t.binaryLinks().get(spec.binaryLink())).filter(Objects::nonNull)
+                .map(AdminBinaryLinkPerspectiveView::id).collect(Collectors.toSet());
+        if (perspectiveIds != null && perspectiveIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No binary link '" + spec.binaryLink() + "' here");
+        }
+        var page = binaryLinks.linkedItems(new LinkedItemsQuery(spec.binaryId(), perspectiveIds, typeIds, grants.binaryLinkReadThrough(),
+                offset, limit));
+        Map<UUID, String> typeNames = types.stream().collect(Collectors.toMap(AdminItemDefinitionView::id, AdminItemDefinitionView::name));
+        Map<UUID, String> linkNames = new HashMap<>();
+        types.forEach(t -> t.binaryLinks().forEach((name, p) -> linkNames.put(p.id(), name)));
+        List<LinkedItemsResult.LinkedItem> items = page.items().stream().map(found -> new LinkedItemsResult.LinkedItem(found.itemId(),
+                typeNames.get(found.itemTypeId()), displayLabel(found.itemTypeId(), found.itemId(), grants),
+                linkNames.get(found.perspectiveId()), found.linkId())).toList();
+        return new LinkedItemsResult(items, page.total());
+    }
+
+    /**
+     * The binaries the caller could attach through one of an item type's binary links (AttachableBinariesSpec): those held
+     * by items of types they may read, through binary links they may read on one of the item's categories, and those
+     * they uploaded themselves -- of the type or trait the binary link accepts. Rights are applied in the query, so the
+     * page and the count are the caller's own.
+     */
+    @PreAuthorize("#principal != null")
+    public AttachableBinariesResult attachableBinaries(AttachableBinariesSpec spec, String binaryBaseUrl, NtrlocPrincipal principal) {
+        UserGrantsView grants = accessService.getUserGrants(principal);
+        if (spec.itemTypeName() == null || spec.binaryLink() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An itemTypeName and a binaryLink are needed");
+        }
+        int offset = spec.offset() == null || spec.offset() < 0 ? 0 : spec.offset();
+        int limit = spec.limit() == null ? 50 : Math.clamp(spec.limit(), 1, 200);
+        List<AdminItemDefinitionView> types = schemaService.getAdminSchema().items();
+        AdminBinaryLinkPerspectiveView perspective = types.stream().filter(t -> t.name().equals(spec.itemTypeName())).findFirst()
+                .map(t -> t.binaryLinks().get(spec.binaryLink()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "No binary link '" + spec.binaryLink() + "' on '" + spec.itemTypeName() + "'"));
+        Set<UUID> typeIds = types.stream().map(AdminItemDefinitionView::id).filter(grants::mayReadItemType).collect(Collectors.toSet());
+        Set<UUID> binaryTypes = perspective.accepts() == null ? null : binaryRead.typesAccepted(perspective.accepts());
+        var page = binaryLinks.attachable(new AttachableBinariesQuery(typeIds, grants.binaryLinkReadThrough(), principal.id(), binaryTypes,
+                offset, limit));
+        Map<UUID, ProjectedBinary> projected = userInfoEnricher.enrichBinaries(binaryRead.each(
+                page.binaries().stream().map(AttachableBinariesQuery.Found::binaryId).collect(Collectors.toSet()), null, null));
+        // Each fetched where the caller sees it held, or else as their upload.
+        List<ProjectedBinary> found = page.binaries().stream()
+                .filter(f -> projected.containsKey(f.binaryId()))
+                .map(f -> projected.get(f.binaryId()).withUrls(id -> f.itemId() == null
+                        ? BinaryAddresses.upload(binaryBaseUrl, id) : BinaryAddresses.held(binaryBaseUrl, f.itemId(), f.linkId())))
+                .toList();
+        return new AttachableBinariesResult(found, page.more());
+    }
+
+    /**
+     * The content of the binary the item holds through this binary link, or (binaryId given) of one reached from it
+     * through binary–binary links (docs/ntrloc-binary-space-plan.md §10, 6d): if the caller may read the item, and that
+     * binary link on one of its categories. Empty otherwise, alike for what isn't there and what they may not see.
+     */
+    @PreAuthorize("#principal != null")
+    public Optional<BinaryContentStream> binaryContent(UUID itemId, UUID linkId, @Nullable UUID binaryId, NtrlocPrincipal principal)
+            throws IOException {
+        UserGrantsView grants = accessService.getUserGrants(principal);
+        Optional<BinaryLinkRegisterRecord> link = binaryLinks.find(linkId).filter(l -> l.itemId().equals(itemId));
+        if (link.isEmpty()) return Optional.empty();
+        Optional<UUID> itemTypeId = registerStore.findItemTypeId(itemId);
+        Supplier<Set<UUID>> categories = memoized(() -> registerStore.getCategoryIdsForItem(itemId));
+        if (itemTypeId.isEmpty() || !grants.mayReadItemType(itemTypeId.get()) || !grants.mayReadItem(categories)
+                || !grants.mayReadBinaryLink(categories, link.get().perspectiveId())) {
+            return Optional.empty();
+        }
+        UUID root = link.get().binaryId();
+        if (binaryId != null && !binaryRead.reaches(root, binaryId)) return Optional.empty();
+        return binaryRead.content(binaryId == null ? root : binaryId);
+    }
+
+    private String displayLabel(UUID itemTypeId, UUID itemId, UserGrantsView grants) {
+        return projectionEngine.projectOne(itemTypeId, itemId, new RenderOptions(Map.of(), grants, false, false, null))
+                .map(ProjectedItem::displayLabel).orElse(itemId.toString());
     }
 
     // Exactly one of itemTypeName/traitName must be set; resolves to the set of concrete item-type

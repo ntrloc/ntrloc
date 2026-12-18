@@ -22,7 +22,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDe
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -107,7 +107,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
         UUID shelf = processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, shelfType, Map.of())), List.of()), admin)
                 .items().getFirst().itemId();
         processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(proxy), Map.of()))), admin);
+                new ItemLinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(proxy), Map.of()))), admin);
 
         ProjectedItem projected = reads.project(new ItemProjectionSpec(shelfType, shelf,
                 Map.of(HOLDS, new LinkProjectionSpec(Map.of(COVER, new LinkProjectionSpec(null), "heldOn", new LinkProjectionSpec(null))))),
@@ -140,23 +140,22 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void proxiesAndReachedItems_carryTheDisplayBinaryTheirSourceNamed() {
-        Map<String, Object> image = Map.of("id", "b1", "mimeType", "image/png", "url", "/api/peering/binaries/x/b1");
+    void proxiesAndReachedItems_carryTheDisplayBinaryTheirSourceSent() {
+        var image = new org.ntrloc.graph.projection.DisplayBinary("b1", "image/png", "/api/peering/binaries/x/b1");
         UUID originId = UUID.randomUUID(), coverId = UUID.randomUUID();
         UUID proxy = receiver.receive(new ForeignOrigin(source, originId), productTypeId, Map.of(), admin);
-        resolver.answer(source, originId, new ProxyResolver.ResolvedItem(Map.of("name", "Widget", "photo", image), "Widget", Map.of(COVER, List.of(
-                new ProxyResolver.ResolvedLink(UUID.randomUUID(), new ProxyResolver.ReachedItem(coverId, coverType, Map.of("art", image), "Cover", "art")))),
-                "photo"));
-        resolver.reachable(source, new ProxyResolver.ReachedItem(coverId, coverType, Map.of("art", image), "Cover", "art"));
+        resolver.answer(source, originId, new ProxyResolver.ResolvedItem(Map.of("name", "Widget"), "Widget", Map.of(COVER, List.of(
+                new ProxyResolver.ResolvedLink(UUID.randomUUID(), new ProxyResolver.ReachedItem(coverId, coverType, Map.of(), "Cover", image)))),
+                image));
+        resolver.reachable(source, new ProxyResolver.ReachedItem(coverId, coverType, Map.of(), "Cover", image));
 
         ProjectedItem product = reads.project(new ItemProjectionSpec(productType, proxy, Map.of(COVER, new LinkProjectionSpec(null)), null, null, null, true),
                 "http://binary", admin).orElseThrow();
         ProjectedItem cover = reads.project(new ItemProjectionSpec(coverType, coverId, null, null, null, null, true), "http://binary", admin).orElseThrow();
 
-        var expected = new org.ntrloc.graph.projection.DisplayBinary("b1", "image/png", "/api/peering/binaries/x/b1");
-        assertThat(product.displayBinary()).isEqualTo(expected);
-        assertThat(product.links().get(COVER).getFirst().item().displayBinary()).isEqualTo(expected);
-        assertThat(cover.displayBinary()).isEqualTo(expected);
+        assertThat(product.displayBinary()).isEqualTo(image);
+        assertThat(product.links().get(COVER).getFirst().item().displayBinary()).isEqualTo(image);
+        assertThat(cover.displayBinary()).isEqualTo(image);
 
         // Not asked for: none, theirs included.
         ProjectedItem unasked = reads.project(new ItemProjectionSpec(productType, proxy, Map.of(COVER, new LinkProjectionSpec(null))), "http://binary", admin)
@@ -272,8 +271,8 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
         UUID shelf = processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, shelfType, Map.of())), List.of()), admin)
                 .items().getFirst().itemId();
         processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(firstProxy), Map.of()),
-                new LinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(secondProxy), Map.of()))), admin);
+                new ItemLinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(firstProxy), Map.of()),
+                new ItemLinkCreateMutation(new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(secondProxy), Map.of()))), admin);
         int callsBefore = resolver.calls(source);
 
         ProjectedItem projected = reads.project(new ItemProjectionSpec(shelfType, shelf, Map.of(HOLDS, new LinkProjectionSpec(null))),

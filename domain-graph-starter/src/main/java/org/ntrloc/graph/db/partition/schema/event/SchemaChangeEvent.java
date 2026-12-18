@@ -12,6 +12,8 @@ public sealed interface SchemaChangeEvent {
 
     record LinkTypeCreated(UUID linkTypeId) implements SchemaChangeEvent {}
 
+    record BinaryLinkTypeCreated(UUID linkTypeId) implements SchemaChangeEvent {}
+
     // Traits have no register-side storage of their own -- their properties live in the JSONB
     // blob of whichever item type implements them -- but the event still fires so listeners
     // that do care about traits (e.g. future ones) don't need SchemaService to change again.

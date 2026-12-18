@@ -1,6 +1,8 @@
 package org.ntrloc.graph.db.partition.register;
 
-import org.ntrloc.graph.db.partition.CorrelatedSql;
+import org.ntrloc.graph.db.partition.query.Comparison;
+import org.ntrloc.graph.db.partition.query.Page;
+import org.ntrloc.graph.db.partition.query.ValueType;
 import org.springframework.lang.Nullable;
 
 import java.util.List;
@@ -109,8 +111,6 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
 
     public record StateMachineFacet(String key, UUID stateMachineId) {}
 
-    public record Page(int offset, int limit) {}
-
     public sealed interface Condition {
         /** Every row. */
         enum All implements Condition { INSTANCE }
@@ -127,7 +127,7 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
 
         record Not(Condition condition) implements Condition {}
 
-        /** The item has a stored value for this (non-binary) property. */
+        /** The item has a stored value for this property. */
         record PropertyExists(UUID propertyId) implements Condition {}
 
         /**
@@ -140,8 +140,6 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         /** The item is currently in this state of this state machine. */
         record InState(UUID stateMachineId, UUID stateId) implements Condition {}
     }
-
-    public enum Comparison { EQUALS, NOT_EQUALS, LESS_THAN, LESS_THAN_OR_EQUAL, GREATER_THAN, GREATER_THAN_OR_EQUAL, LIKE_IGNORING_CASE }
 
     /** Rows in order of {@code key}, nulls last, ties broken by item id. */
     public record Sort(SortKey key, boolean descending) {
@@ -156,15 +154,10 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
             public ItemTypeName { namesByItemTypeId = Map.copyOf(namesByItemTypeId); }
         }
 
-        /** By a stored (non-binary) property value, compared as {@code type}. */
+        /** By a stored property value, compared as {@code type}. */
         record Property(UUID propertyId, ValueType type) implements SortKey {}
-
-        /** By a field of the binary attached under {@code propertyId}: SQL from Binary Store, keyed on the binary's id. */
-        record BinaryField(UUID propertyId, CorrelatedSql fieldTextOfBinary, ValueType type) implements SortKey {}
     }
 
-    /** How a stored value compares: as text, or cast to one of these. */
-    public enum ValueType { TEXT, INTEGER, DECIMAL, DATE, DATETIME, BOOLEAN }
 
     public sealed interface Access {
         /** No access condition: an admin, or a caller whose access was checked some other way. */

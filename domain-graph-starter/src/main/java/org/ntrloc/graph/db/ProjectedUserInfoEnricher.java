@@ -1,5 +1,6 @@
 package org.ntrloc.graph.db;
 
+import org.ntrloc.graph.db.partition.binary.ProjectedBinary;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.projection.ProjectedItem;
 import org.ntrloc.graph.projection.ProjectedLink;
@@ -9,6 +10,7 @@ import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +49,18 @@ public class ProjectedUserInfoEnricher {
         return new ProjectionResult(
                 result.items().stream().map(item -> rewrite(item, userInfoById)).toList(),
                 result.totalCount(), result.facetedCount(), result.facets(), result.stateMachineFacets());
+    }
+
+    /** The binaries, each person's upload among them (and among those reached from them) naming who uploaded it. */
+    public Map<UUID, ProjectedBinary> enrichBinaries(Map<UUID, ProjectedBinary> binaries) {
+        Set<UUID> userIds = new HashSet<>();
+        binaries.values().forEach(b -> userIds.addAll(b.uploaderIds()));
+        if (userIds.isEmpty()) return binaries;
+        Map<UUID, UserInfo> users = userStore.findUsersByIds(userIds).stream()
+                .collect(Collectors.toMap(UserStore.UserRecord::id, row -> new UserInfo(row.email())));
+        Map<UUID, ProjectedBinary> enriched = new LinkedHashMap<>();
+        binaries.forEach((id, binary) -> enriched.put(id, binary.withUploaders(users)));
+        return enriched;
     }
 
     private Map<UUID, UserInfo> resolveAll(List<ProjectedItem> items) {

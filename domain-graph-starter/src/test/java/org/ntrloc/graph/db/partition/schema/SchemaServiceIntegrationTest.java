@@ -1,6 +1,5 @@
 package org.ntrloc.graph.db.partition.schema;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 
 import org.junit.jupiter.api.Test;
@@ -24,7 +23,6 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateStateMachi
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateStateMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTransitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteLinkDefinitionMutation;
@@ -437,9 +435,9 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void createLinkPropertyDefinitionMutation_withACollidingName_throws() {
         UUID linkId = createBareLink();
-        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.LINK, linkId, "shared", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
+        schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM_LINK, linkId, "shared", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
 
-        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.LINK, linkId, "shared", "d2", PropertyType.INTEGER, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false))))
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM_LINK, linkId, "shared", "d2", PropertyType.INTEGER, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("already exists");
     }
@@ -1465,7 +1463,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void addPropertyDefinitionMutation_onALinkOwnedGroup_isVisibleOnTheLink() {
         UUID linkId = createBareLink();
-        schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(PropertyContainerKind.LINK, linkId, "details", "d", List.of(), List.of())));
+        schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(PropertyContainerKind.ITEM_LINK, linkId, "details", "d", List.of(), List.of())));
         UUID detailsId = schemaService.getAdminSchema().links().stream()
                 .filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
                 .groups().get(0).id();

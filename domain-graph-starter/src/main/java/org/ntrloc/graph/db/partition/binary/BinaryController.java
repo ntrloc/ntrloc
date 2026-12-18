@@ -1,15 +1,17 @@
 package org.ntrloc.graph.db.partition.binary;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.ntrloc.graph.principal.ExternalPrincipalResolver;
+import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.apache.commons.fileupload2.core.FileItemInput;
 import org.apache.commons.fileupload2.core.FileItemInputIterator;
 import org.apache.commons.fileupload2.core.FileUploadException;
 import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
-import org.springframework.core.io.InputStreamResource;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.Nullable;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/binary")
@@ -29,10 +30,14 @@ public class BinaryController {
 
     public record UploadResponse(UUID id) {}
 
-    private final BinaryStore binaryStore;
+    private final BinaryReadService binaryRead;
+    private final BinaryWriteService binaryWrite;
+    private final ExternalPrincipalResolver principalResolver;
 
-    public BinaryController(BinaryStore binaryStore) {
-        this.binaryStore = binaryStore;
+    public BinaryController(BinaryReadService binaryRead, BinaryWriteService binaryWrite, ExternalPrincipalResolver principalResolver) {
+        this.binaryRead = binaryRead;
+        this.binaryWrite = binaryWrite;
+        this.principalResolver = principalResolver;
     }
 
     // Spring MVC has no multipart handling that doesn't fully parse the request (via
@@ -46,7 +51,9 @@ public class BinaryController {
     // consumed (or at least advanced past) before the next item becomes available, since both
     // read directly off the one underlying request stream.
     @PostMapping("/upload")
-    ResponseEntity<UploadResponse> upload(HttpServletRequest request) throws IOException, FileUploadException {
+    ResponseEntity<UploadResponse> upload(HttpServletRequest request, Authentication authentication,
+                                          @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf)
+            throws IOException, FileUploadException {
         if (!JakartaServletFileUpload.isMultipartContent(request)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a multipart/form-data request");
         }
@@ -62,38 +69,27 @@ public class BinaryController {
             if (item.isFormField()) {
                 continue;
             }
-            UUID id = binaryStore.store(item.getInputStream());
-            return ResponseEntity.created(URI.create("/api/binary/" + id))
+            // Uploaded by the person the request acts for: with On-Behalf-Of, the user an admin acts for.
+            UUID uploader = principalResolver.resolveOnBehalf(authentication, onBehalfOf).id();
+            UUID id = binaryWrite.store(BinaryProvenance.uploadedBy(uploader), item.getInputStream());
+            return ResponseEntity.created(URI.create("/api/binary/uploads/" + id + "/content"))
                     .body(new UploadResponse(id));
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file part found in the request");
     }
 
-    @GetMapping("/{id}")
-    ResponseEntity<?> retrieve(
-            @PathVariable UUID id,
-            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch)
-            throws IOException {
-
-        var result = binaryStore.retrieve(id);
-        if (result.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such file");
-        }
-
-        var stream = result.get();
-        var info = stream.info();
-        String etag = "\"" + info.sha256() + "\"";
-
-        if (etag.equals(ifNoneMatch)) {
-            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
-        }
-
-        return ResponseEntity.ok()
-                .eTag(etag)
-                .contentType(org.springframework.http.MediaType.parseMediaType(
-                        info.mimeType() != null ? info.mimeType() : "application/octet-stream"))
-                .contentLength(info.length())
-                .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).immutable())
-                .body(new InputStreamResource(stream.stream()));
+    // An upload, to its uploader (or an admin) only: what they may see of it before an item holds it, and after. Anyone
+    // else reads binaries through the items holding them (ItemBinaryContentController). Not found, alike for what isn't
+    // there and what isn't theirs.
+    @GetMapping("/uploads/{id}/content")
+    ResponseEntity<?> upload(@PathVariable UUID id, Authentication authentication,
+                             @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf,
+                             @RequestHeader HttpHeaders headers) throws IOException {
+        NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
+        boolean theirs = binaryRead.binary(id)
+                .filter(b -> principal.isAdmin() || b.provenance() instanceof BinaryProvenance.UploadedBy(UUID uploader) && uploader.equals(principal.id()))
+                .isPresent();
+        var content = theirs ? binaryRead.content(id) : java.util.Optional.<BinaryContentStream>empty();
+        return BinaryResponses.content(content.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such upload")), headers);
     }
 }

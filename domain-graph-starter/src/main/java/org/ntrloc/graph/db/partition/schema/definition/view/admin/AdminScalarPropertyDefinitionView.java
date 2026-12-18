@@ -7,7 +7,6 @@ import org.ntrloc.graph.db.partition.schema.definition.view.DefinedInView;
 
 import java.util.UUID;
 
-// Every property except BINARY -- see AdminPropertyDefinitionView's own comment on the sealed split.
 public record AdminScalarPropertyDefinitionView(
         UUID id, String name, String description, PropertyType type, PropertyCardinality cardinality,
         PropertyUsage usage, DefinedInView definedIn, UUID controlledListId, boolean facetable

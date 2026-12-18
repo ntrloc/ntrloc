@@ -201,12 +201,22 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
                     .param(PARAM_GRANT_ID, grantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
             grant.linkProperties().forEach((propertyId, access) -> jdbcClient.sql("""
-                    INSERT INTO category_grant_link_property (category_grant_id, property_id, can_read, can_write)
+                    INSERT INTO category_grant_item_item_link_property (category_grant_id, property_id, can_read, can_write)
                     VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
                     .param(PARAM_GRANT_ID, grantId).param(PARAM_PROPERTY_ID, propertyId)
                     .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
             grant.linkLists().forEach((perspectiveId, access) -> jdbcClient.sql("""
-                    INSERT INTO category_grant_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
+                    INSERT INTO category_grant_item_item_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
+                    VALUES (:grantId, :perspectiveId, :canCreate, :canRead, :canDelete)""")
+                    .param(PARAM_GRANT_ID, grantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
+                    .param("canCreate", access.create()).param(PARAM_CAN_READ, access.read()).param("canDelete", access.delete()).update());
+            grant.binaryLinkProperties().forEach((propertyId, access) -> jdbcClient.sql("""
+                    INSERT INTO category_grant_item_binary_link_property (category_grant_id, property_id, can_read, can_write)
+                    VALUES (:grantId, :propertyId, :canRead, :canWrite)""")
+                    .param(PARAM_GRANT_ID, grantId).param(PARAM_PROPERTY_ID, propertyId)
+                    .param(PARAM_CAN_READ, access.read()).param(PARAM_CAN_WRITE, access.write()).update());
+            grant.binaryLinks().forEach((perspectiveId, access) -> jdbcClient.sql("""
+                    INSERT INTO category_grant_item_binary_link_perspective (category_grant_id, perspective_id, can_create, can_read, can_delete)
                     VALUES (:grantId, :perspectiveId, :canCreate, :canRead, :canDelete)""")
                     .param(PARAM_GRANT_ID, grantId).param(PARAM_PERSPECTIVE_ID, perspectiveId)
                     .param("canCreate", access.create()).param(PARAM_CAN_READ, access.read()).param("canDelete", access.delete()).update());
@@ -303,7 +313,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private List<PropertyGrantRecord> linkPropertyGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mgp.property_id, mgp.can_read, mgp.can_write
-                FROM category_grant_link_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
+                FROM category_grant_item_item_link_property mgp JOIN category_grant mg ON mg.id = mgp.category_grant_id""", "mg.", only)
                 .query((rs, _) -> new PropertyGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
@@ -313,10 +323,30 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private List<LinkPerspectiveGrantRecord> linkPerspectiveGrants(Principal only) {
         return rows("""
                 SELECT mg.principal_type, mg.principal_id, mg.category_id, mglp.perspective_id, mglp.can_create, mglp.can_read, mglp.can_delete
-                FROM category_grant_link_perspective mglp JOIN category_grant mg ON mg.id = mglp.category_grant_id""", "mg.", only)
+                FROM category_grant_item_item_link_perspective mglp JOIN category_grant mg ON mg.id = mglp.category_grant_id""", "mg.", only)
                 .query((rs, _) -> new LinkPerspectiveGrantRecord(
                         rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
                         rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getBoolean("can_create"), rs.getBoolean(COL_CAN_READ), rs.getBoolean("can_delete")))
+                .list();
+    }
+
+    private List<BinaryLinkGrantRecord> binaryLinkGrants(Principal only) {
+        return rows("""
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, bl.perspective_id, bl.can_create, bl.can_read, bl.can_delete
+                FROM category_grant_item_binary_link_perspective bl JOIN category_grant mg ON mg.id = bl.category_grant_id""", "mg.", only)
+                .query((rs, _) -> new BinaryLinkGrantRecord(
+                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
+                        rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getBoolean("can_create"), rs.getBoolean(COL_CAN_READ), rs.getBoolean("can_delete")))
+                .list();
+    }
+
+    private List<PropertyGrantRecord> binaryLinkPropertyGrants(Principal only) {
+        return rows("""
+                SELECT mg.principal_type, mg.principal_id, mg.category_id, bp.property_id, bp.can_read, bp.can_write
+                FROM category_grant_item_binary_link_property bp JOIN category_grant mg ON mg.id = bp.category_grant_id""", "mg.", only)
+                .query((rs, _) -> new PropertyGrantRecord(
+                        rs.getString(COL_PRINCIPAL_TYPE), rs.getObject(COL_PRINCIPAL_ID, UUID.class), rs.getObject(COL_CATEGORY_ID, UUID.class),
+                        rs.getObject(COL_PROPERTY_ID, UUID.class), rs.getBoolean(COL_CAN_READ), rs.getBoolean(COL_CAN_WRITE)))
                 .list();
     }
 
@@ -342,6 +372,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     private GrantsView.Rows grantRows(Principal only) {
         return new GrantsView.Rows(itemTypeGrants(only), categoryGrants(only), propertyGrants(only), linkPropertyGrants(only),
-                linkPerspectiveGrants(only), transitionGrants(only), stateMachineStartGrants(only));
+                linkPerspectiveGrants(only), binaryLinkGrants(only), binaryLinkPropertyGrants(only), transitionGrants(only),
+                stateMachineStartGrants(only));
     }
 }

@@ -46,8 +46,11 @@ import java.util.UUID;
 // are @JsonIgnore -- an implementation seam for that enrichment step, never part of the actual
 // wire response. updatedBy is additionally null whenever updatedByUserId itself is null.
 //
-// displayBinary: the value of the item type's display binary property, if it has one and the item a value the caller
-// may read (DisplayBinaries). Absent otherwise.
+// binaries: the binaries the item holds, by binary link (docs/ntrloc-binary-space-plan.md §5.3), as the caller may read
+// them; top-level items only for now. Absent where not worked out (a proxy).
+//
+// displayBinary: the binary the item holds through its type's display binary link, where the caller may read that link
+// (DisplayBinaries). Absent otherwise.
 //
 // proxy: only on an item that's a proxy for one held in another domain (peering), saying whether it was looked up
 // there; see ProjectedProxy and ProxyProjection.
@@ -61,7 +64,18 @@ public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> pr
                              @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedConformance conformance,
                              @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ItemEdit edit,
                              @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable ProjectedProxy proxy,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable DisplayBinary displayBinary) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable DisplayBinary displayBinary,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Map<String, List<ProjectedItemBinaryLink>> binaries) {
+
+    public ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links,
+                         @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel,
+                         @Nullable List<String> categories, OffsetDateTime createdDate, UUID createdByUserId, @Nullable UserInfo createdBy,
+                         @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedByUserId, @Nullable UserInfo updatedBy,
+                         @Nullable ProjectedConformance conformance, @Nullable ItemEdit edit, @Nullable ProjectedProxy proxy,
+                         @Nullable DisplayBinary displayBinary) {
+        this(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate, createdByUserId, createdBy,
+                updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary, null);
+    }
 
     public ProjectedItem(UUID itemId, String itemType, Map<String, Object> properties, Map<String, List<ProjectedLink>> links,
                          @Nullable Map<String, ProjectedItemState> states, @Nullable ProjectedItemPermissions permissions, String displayLabel,
@@ -73,13 +87,13 @@ public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> pr
 
     public ProjectedItem withLinks(Map<String, List<ProjectedLink>> newLinks) {
         return new ProjectedItem(itemId, itemType, properties, newLinks, states, permissions, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary, binaries);
     }
 
     /** As a single-item read returns it: with its links as given, where it stands, and what may be edited; no permissions. */
     public ProjectedItem forEditing(Map<String, List<ProjectedLink>> newLinks, @Nullable ProjectedConformance newConformance, ItemEdit newEdit) {
         return new ProjectedItem(itemId, itemType, properties, newLinks, states, null, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, newConformance, newEdit, proxy, displayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, newConformance, newEdit, proxy, displayBinary, binaries);
     }
 
     /** Without permissions, here or on its links' items (a linked item in a single-item read). */
@@ -87,25 +101,31 @@ public record ProjectedItem(UUID itemId, String itemType, Map<String, Object> pr
         Map<String, List<ProjectedLink>> stripped = new java.util.LinkedHashMap<>();
         links.forEach((name, list) -> stripped.put(name, list.stream().map(ProjectedLink::withoutPermissions).toList()));
         return new ProjectedItem(itemId, itemType, properties, stripped, states, null, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary, binaries);
     }
 
     /** As a proxy projects once looked up (or not): with the source's values, label and links as given. */
     public ProjectedItem asProxy(Map<String, Object> newProperties, String newDisplayLabel, Map<String, List<ProjectedLink>> newLinks,
                                  ProjectedProxy newProxy) {
         return new ProjectedItem(itemId, itemType, newProperties, newLinks, states, permissions, newDisplayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, newProxy, displayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, newProxy, displayBinary, binaries);
     }
 
     /** With these properties instead. */
     public ProjectedItem withProperties(Map<String, Object> newProperties) {
         return new ProjectedItem(itemId, itemType, newProperties, links, states, permissions, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary, binaries);
     }
 
     /** With its display binary (see DisplayBinaries) and its links as given. */
     public ProjectedItem withDisplayBinary(@Nullable DisplayBinary newDisplayBinary, Map<String, List<ProjectedLink>> newLinks) {
         return new ProjectedItem(itemId, itemType, properties, newLinks, states, permissions, displayLabel, categories, createdDate,
-                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, newDisplayBinary);
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, newDisplayBinary, binaries);
+    }
+
+    /** With the binaries it holds, by binary link (ItemBinaries). */
+    public ProjectedItem withBinaries(Map<String, List<ProjectedItemBinaryLink>> newBinaries) {
+        return new ProjectedItem(itemId, itemType, properties, links, states, permissions, displayLabel, categories, createdDate,
+                createdByUserId, createdBy, updatedDate, updatedByUserId, updatedBy, conformance, edit, proxy, displayBinary, newBinaries);
     }
 }

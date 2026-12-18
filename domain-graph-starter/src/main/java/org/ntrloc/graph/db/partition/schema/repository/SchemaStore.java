@@ -8,10 +8,8 @@ import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminScalarPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.DynamicFieldView;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +26,7 @@ import java.util.stream.Collectors;
 public class SchemaStore {
 
     public record ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern,
-                             @org.springframework.lang.Nullable UUID displayBinaryPropertyId) {
+                             @org.springframework.lang.Nullable UUID displayBinaryPerspectiveId) {
         public ItemRecord(UUID id, String name, String description, UUID supertypeId, boolean abstractType, String displayLabelPattern) {
             this(id, name, description, supertypeId, abstractType, displayLabelPattern, null);
         }
@@ -41,6 +39,11 @@ public class SchemaStore {
 
     // A property's or a group's single parent: an item type, a trait, a link type, or another group.
     public record PropertyOwnerRef(PropertyContainerKind kind, UUID ownerId) {}
+
+    /** The item end of an item–binary link type: on an item type or trait (entityId), accepting a binary type or trait (null: any). */
+    public record BinaryLinkPerspectiveRecord(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality,
+                                              @org.springframework.lang.Nullable Integer maxCardinality,
+                                              @org.springframework.lang.Nullable UUID acceptsId) {}
 
     public record GroupRecord(UUID id, String name, String description, PropertyOwnerRef parent) {}
 
@@ -65,10 +68,12 @@ public class SchemaStore {
     private static final String PARAM_PARENT_ITEM_ID = "parentItemId";
     private static final String PARAM_PARENT_TRAIT_ID = "parentTraitId";
     private static final String PARAM_PARENT_LINK_ID = "parentLinkId";
+    private static final String PARAM_PARENT_BINARY_LINK_ID = "parentBinaryLinkId";
     private static final String PARAM_PARENT_GROUP_ID = "parentGroupId";
     private static final String COL_PARENT_ITEM_ID = "parent_item_id";
     private static final String COL_PARENT_TRAIT_ID = "parent_trait_id";
     private static final String COL_PARENT_LINK_ID = "parent_link_id";
+    private static final String COL_PARENT_BINARY_LINK_ID = "parent_binary_link_id";
     private static final String COL_PARENT_GROUP_ID = "parent_group_id";
 
     private final JdbcClient jdbcClient;
@@ -80,7 +85,7 @@ public class SchemaStore {
     // --- Items ---
 
     public Set<ItemRecord> getAllItems() {
-        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_property_id FROM schema_item WHERE removal_id IS NULL")
+        return Set.copyOf(jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_perspective_id FROM schema_item WHERE removal_id IS NULL")
                 .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -88,14 +93,14 @@ public class SchemaStore {
                         rs.getObject("supertype_id", UUID.class),
                         rs.getBoolean("abstract"),
                         rs.getString("display_label_pattern"),
-                        rs.getObject("display_binary_property_id", UUID.class)))
+                        rs.getObject("display_binary_perspective_id", UUID.class)))
                 .list());
     }
 
     // Locks the row until the transaction ends, so nothing else can change it between a caller's
     // check and its own writes.
     public Optional<ItemRecord> lockItem(UUID id) {
-        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_property_id FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
+        return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_perspective_id FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
                 .query((rs, _) -> new ItemRecord(
                         rs.getObject("id", UUID.class),
@@ -104,7 +109,7 @@ public class SchemaStore {
                         rs.getObject("supertype_id", UUID.class),
                         rs.getBoolean("abstract"),
                         rs.getString("display_label_pattern"),
-                        rs.getObject("display_binary_property_id", UUID.class)))
+                        rs.getObject("display_binary_perspective_id", UUID.class)))
                 .optional();
     }
 
@@ -128,9 +133,9 @@ public class SchemaStore {
 
     // Convenience overload for the common case (no supertype, not abstract) -- keeps every
     // existing caller that predates inheritance compiling unchanged.
-    public void setDisplayBinary(UUID itemTypeId, @org.springframework.lang.Nullable UUID propertyId) {
-        jdbcClient.sql("UPDATE schema_item SET display_binary_property_id = :propertyId WHERE id = :id")
-                .param("id", itemTypeId).param("propertyId", propertyId).update();
+    public void setDisplayBinary(UUID itemTypeId, @org.springframework.lang.Nullable UUID perspectiveId) {
+        jdbcClient.sql("UPDATE schema_item SET display_binary_perspective_id = :perspectiveId WHERE id = :id")
+                .param("id", itemTypeId).param("perspectiveId", perspectiveId).update();
     }
 
     public void updateItem(UUID id, String name, String description) {
@@ -241,12 +246,13 @@ public class SchemaStore {
     // that exactly one is non-null -- so a row is always created *with* its parent, and a move is a
     // single UPDATE that swaps which column is set. There is no separate associate/dissociate step.
 
-    // Binds all four parent columns, exactly one of them non-null.
+    // Binds all five parent columns, exactly one of them non-null.
     private JdbcClient.StatementSpec bindParent(JdbcClient.StatementSpec spec, PropertyOwnerRef parent) {
         return spec
                 .param(PARAM_PARENT_ITEM_ID, parent.kind() == PropertyContainerKind.ITEM ? parent.ownerId() : null)
                 .param(PARAM_PARENT_TRAIT_ID, parent.kind() == PropertyContainerKind.TRAIT ? parent.ownerId() : null)
-                .param(PARAM_PARENT_LINK_ID, parent.kind() == PropertyContainerKind.LINK ? parent.ownerId() : null)
+                .param(PARAM_PARENT_LINK_ID, parent.kind() == PropertyContainerKind.ITEM_LINK ? parent.ownerId() : null)
+                .param(PARAM_PARENT_BINARY_LINK_ID, parent.kind() == PropertyContainerKind.BINARY_LINK ? parent.ownerId() : null)
                 .param(PARAM_PARENT_GROUP_ID, parent.kind() == PropertyContainerKind.GROUP ? parent.ownerId() : null);
     }
 
@@ -254,7 +260,8 @@ public class SchemaStore {
         return switch (kind) {
             case ITEM -> COL_PARENT_ITEM_ID;
             case TRAIT -> COL_PARENT_TRAIT_ID;
-            case LINK -> COL_PARENT_LINK_ID;
+            case ITEM_LINK -> COL_PARENT_LINK_ID;
+            case BINARY_LINK -> COL_PARENT_BINARY_LINK_ID;
             case GROUP -> COL_PARENT_GROUP_ID;
         };
     }
@@ -270,9 +277,9 @@ public class SchemaStore {
     public AdminPropertyDefinitionView createProperty(PropertyOwnerRef parent, String name, String description, PropertyType type, PropertyCardinality cardinality, PropertyUsage usage, boolean facetable) {
         return bindParent(jdbcClient.sql("""
                 INSERT INTO schema_property (name, description, type, cardinality, usage, facetable,
-                    parent_item_id, parent_trait_id, parent_link_id, parent_group_id)
+                    parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id, parent_group_id)
                 VALUES (:name, :description, :type, :cardinality, :usage, :facetable,
-                    :parentItemId, :parentTraitId, :parentLinkId, :parentGroupId) RETURNING *
+                    :parentItemId, :parentTraitId, :parentLinkId, :parentBinaryLinkId, :parentGroupId) RETURNING *
                 """), parent)
                 .param("name", name).param(PARAM_DESCRIPTION, description)
                 .param("type", type.name()).param(PARAM_CARDINALITY, cardinality.name()).param(PARAM_USAGE, usage.name())
@@ -311,7 +318,7 @@ public class SchemaStore {
     public void moveProperty(UUID propertyId, PropertyOwnerRef newParent) {
         bindParent(jdbcClient.sql("""
                 UPDATE schema_property SET parent_item_id = :parentItemId, parent_trait_id = :parentTraitId,
-                    parent_link_id = :parentLinkId, parent_group_id = :parentGroupId WHERE id = :id
+                    parent_link_id = :parentLinkId, parent_binary_link_id = :parentBinaryLinkId, parent_group_id = :parentGroupId WHERE id = :id
                 """), newParent)
                 .param("id", propertyId)
                 .update();
@@ -329,6 +336,10 @@ public class SchemaStore {
         return propertiesGroupedBy(COL_PARENT_LINK_ID);
     }
 
+    public Map<UUID, List<AdminPropertyDefinitionView>> getPropertiesByBinaryLink() {
+        return propertiesGroupedBy(COL_PARENT_BINARY_LINK_ID);
+    }
+
     public Map<UUID, List<AdminPropertyDefinitionView>> getPropertiesByGroup() {
         return propertiesGroupedBy(COL_PARENT_GROUP_ID);
     }
@@ -343,8 +354,9 @@ public class SchemaStore {
 
     public GroupRecord createGroup(PropertyOwnerRef parent, String name, String description) {
         return bindParent(jdbcClient.sql("""
-                INSERT INTO schema_property_group (name, description, parent_item_id, parent_trait_id, parent_link_id, parent_group_id)
-                VALUES (:name, :description, :parentItemId, :parentTraitId, :parentLinkId, :parentGroupId) RETURNING *
+                INSERT INTO schema_property_group (name, description, parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id,
+                    parent_group_id)
+                VALUES (:name, :description, :parentItemId, :parentTraitId, :parentLinkId, :parentBinaryLinkId, :parentGroupId) RETURNING *
                 """), parent)
                 .param("name", name).param(PARAM_DESCRIPTION, description)
                 .query((rs, _) -> mapGroup(rs))
@@ -372,7 +384,7 @@ public class SchemaStore {
     public void moveGroup(UUID groupId, PropertyOwnerRef newParent) {
         bindParent(jdbcClient.sql("""
                 UPDATE schema_property_group SET parent_item_id = :parentItemId, parent_trait_id = :parentTraitId,
-                    parent_link_id = :parentLinkId, parent_group_id = :parentGroupId WHERE id = :id
+                    parent_link_id = :parentLinkId, parent_binary_link_id = :parentBinaryLinkId, parent_group_id = :parentGroupId WHERE id = :id
                 """), newParent)
                 .param("id", groupId)
                 .update();
@@ -388,6 +400,10 @@ public class SchemaStore {
 
     public Map<UUID, List<GroupRecord>> getGroupsByLink() {
         return groupsGroupedBy(COL_PARENT_LINK_ID);
+    }
+
+    public Map<UUID, List<GroupRecord>> getGroupsByBinaryLink() {
+        return groupsGroupedBy(COL_PARENT_BINARY_LINK_ID);
     }
 
     public Map<UUID, List<GroupRecord>> getGroupsByGroup() {
@@ -441,28 +457,28 @@ public class SchemaStore {
     // --- Links ---
 
     public Set<UUID> getAllLinkIds() {
-        return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_link WHERE removal_id IS NULL")
+        return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_item_item_link WHERE removal_id IS NULL")
                 .query((rs, _) -> rs.getObject("id", UUID.class))
                 .list());
     }
 
     public UUID createLink() {
-        return jdbcClient.sql("INSERT INTO schema_link DEFAULT VALUES RETURNING id").query(UUID.class).single();
+        return jdbcClient.sql("INSERT INTO schema_item_item_link DEFAULT VALUES RETURNING id").query(UUID.class).single();
     }
 
-    // Every link with an end at this item type or trait. schema_entity_link_perspective.entity_id has
+    // Every link with an end at this item type or trait. schema_item_item_link_perspective.entity_id has
     // no FK (it's polymorphic across schema_item/schema_trait), so removing the entity alone would
     // leave these links dangling.
     public List<UUID> linkIdsTouching(UUID entityId) {
-        return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_entity_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
+        return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_item_item_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
                 .param("entityId", entityId)
                 .query(UUID.class).list();
     }
 
     // The link type with its perspectives and link properties. Its links stay in the register, out of sight.
     public void removeLink(UUID id, UUID removal) {
-        mark("schema_link", id, removal);
-        jdbcClient.sql("UPDATE schema_entity_link_perspective SET removal_id = :removal WHERE link_definition_id = :id AND removal_id IS NULL")
+        mark("schema_item_item_link", id, removal);
+        jdbcClient.sql("UPDATE schema_item_item_link_perspective SET removal_id = :removal WHERE link_definition_id = :id AND removal_id IS NULL")
                 .param("id", id).param(PARAM_REMOVAL, removal).update();
         markContents(COL_PARENT_LINK_ID, id, removal);
     }
@@ -475,7 +491,7 @@ public class SchemaStore {
 
     public PerspectiveRecord createPerspective(UUID entityId, UUID linkId, String name, String description, PerspectiveLimits limits) {
         return jdbcClient.sql("""
-                INSERT INTO schema_entity_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality, maximum_cardinality,
+                INSERT INTO schema_item_item_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality, maximum_cardinality,
                     minimum_on_create, maximum_going_forward)
                 VALUES (:entityId, :linkId, :name, :description, :minCardinality, :maxCardinality, :minimumOnCreate, :maximumGoingForward) RETURNING *
                 """)
@@ -487,7 +503,7 @@ public class SchemaStore {
     }
 
     public PerspectiveRecord findPerspectiveById(UUID id) {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE id = :id AND removal_id IS NULL")
+        return jdbcClient.sql("SELECT * FROM schema_item_item_link_perspective WHERE id = :id AND removal_id IS NULL")
                 .param("id", id)
                 .query(this::mapPerspective)
                 .single();
@@ -495,7 +511,7 @@ public class SchemaStore {
 
     public PerspectiveRecord updatePerspective(UUID id, String name, String description, PerspectiveLimits limits) {
         return jdbcClient.sql("""
-                UPDATE schema_entity_link_perspective SET name = :name, description = :description, minimum_cardinality = :minCardinality,
+                UPDATE schema_item_item_link_perspective SET name = :name, description = :description, minimum_cardinality = :minCardinality,
                     maximum_cardinality = :maxCardinality, minimum_on_create = :minimumOnCreate, maximum_going_forward = :maximumGoingForward
                 WHERE id = :id RETURNING *
                 """)
@@ -507,17 +523,115 @@ public class SchemaStore {
     }
 
     public Map<UUID, List<PerspectiveRecord>> getPerspectivesByEntity() {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
+        return jdbcClient.sql("SELECT * FROM schema_item_item_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
                 .query((rs, n) -> Map.entry(rs.getObject("entity_id", UUID.class), mapPerspective(rs, n)))
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
     public List<PerspectiveRecord> findInversePerspectives(UUID linkId, UUID perspectiveId) {
-        return jdbcClient.sql("SELECT * FROM schema_entity_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId AND removal_id IS NULL")
+        return jdbcClient.sql("SELECT * FROM schema_item_item_link_perspective WHERE link_definition_id = :linkId AND id != :perspectiveId AND removal_id IS NULL")
                 .param(PARAM_LINK_ID, linkId).param("perspectiveId", perspectiveId)
                 .query(this::mapPerspective)
                 .list();
+    }
+
+    // --- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3) ---
+
+    public Set<UUID> getAllBinaryLinkIds() {
+        return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_item_binary_link WHERE removal_id IS NULL").query(UUID.class).list());
+    }
+
+    public UUID createBinaryLink() {
+        return jdbcClient.sql("INSERT INTO schema_item_binary_link DEFAULT VALUES RETURNING id").query(UUID.class).single();
+    }
+
+    public List<UUID> binaryLinkIdsTouching(UUID entityId) {
+        return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_item_binary_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
+                .param("entityId", entityId).query(UUID.class).list();
+    }
+
+    public void removeBinaryLink(UUID id, UUID removal) {
+        mark("schema_item_binary_link", id, removal);
+        jdbcClient.sql("UPDATE schema_item_binary_link_perspective SET removal_id = :removal WHERE link_definition_id = :id AND removal_id IS NULL")
+                .param("id", id).param(PARAM_REMOVAL, removal).update();
+        markContents(COL_PARENT_BINARY_LINK_ID, id, removal);
+    }
+
+    public BinaryLinkPerspectiveRecord createBinaryLinkPerspective(UUID entityId, UUID linkId, String name, String description,
+                                                                   Integer min, @org.springframework.lang.Nullable Integer max,
+                                                                   @org.springframework.lang.Nullable UUID acceptsId) {
+        return jdbcClient.sql("""
+                INSERT INTO schema_item_binary_link_perspective (entity_id, link_definition_id, name, description, minimum_cardinality,
+                    maximum_cardinality, accepts_id)
+                VALUES (:entityId, :linkId, :name, :description, :min, :max, :acceptsId) RETURNING *
+                """)
+                .param("entityId", entityId).param(PARAM_LINK_ID, linkId).param("name", name).param(PARAM_DESCRIPTION, description)
+                .param("min", min).param("max", max).param("acceptsId", acceptsId)
+                .query((rs, _) -> mapBinaryLinkPerspective(rs))
+                .single();
+    }
+
+    public Optional<BinaryLinkPerspectiveRecord> findBinaryLinkPerspective(UUID id) {
+        return jdbcClient.sql("SELECT * FROM schema_item_binary_link_perspective WHERE id = :id AND removal_id IS NULL")
+                .param("id", id).query((rs, _) -> mapBinaryLinkPerspective(rs)).optional();
+    }
+
+    public BinaryLinkPerspectiveRecord updateBinaryLinkPerspective(UUID id, String name, String description, Integer min,
+                                                                   @org.springframework.lang.Nullable Integer max,
+                                                                   @org.springframework.lang.Nullable UUID acceptsId) {
+        return jdbcClient.sql("""
+                UPDATE schema_item_binary_link_perspective SET name = :name, description = :description, minimum_cardinality = :min,
+                    maximum_cardinality = :max, accepts_id = :acceptsId
+                WHERE id = :id RETURNING *
+                """)
+                .param("id", id).param("name", name).param(PARAM_DESCRIPTION, description)
+                .param("min", min).param("max", max).param("acceptsId", acceptsId)
+                .query((rs, _) -> mapBinaryLinkPerspective(rs))
+                .single();
+    }
+
+    public Map<UUID, List<BinaryLinkPerspectiveRecord>> getBinaryLinkPerspectivesByEntity() {
+        return jdbcClient.sql("SELECT * FROM schema_item_binary_link_perspective WHERE removal_id IS NULL ORDER BY entity_id, name")
+                .query((rs, _) -> mapBinaryLinkPerspective(rs))
+                .list().stream()
+                .collect(Collectors.groupingBy(BinaryLinkPerspectiveRecord::entityId, Collectors.toList()));
+    }
+
+    // What items hold through a binary link now, for a change to its limits or what it accepts that they would break.
+
+    /** The most binaries any item holds through the perspective. */
+    public int mostBinariesHeld(UUID perspectiveId) {
+        return jdbcClient.sql("""
+                SELECT COALESCE(max(held), 0) FROM (SELECT count(*) AS held FROM register_item_binary_link
+                WHERE perspective_id = :perspectiveId AND state = 'COMMITTED' GROUP BY register_item_id) h
+                """).param("perspectiveId", perspectiveId).query(Integer.class).single();
+    }
+
+    /** How many items of these types hold fewer than min binaries through the perspective (null: one not created yet). */
+    public long itemsHoldingFewer(Set<UUID> itemTypeIds, @org.springframework.lang.Nullable UUID perspectiveId, int min) {
+        if (itemTypeIds.isEmpty() || min <= 0) return 0;
+        return jdbcClient.sql("""
+                SELECT count(*) FROM register_item ri
+                WHERE ri.state = 'COMMITTED' AND ri.item_type_id = ANY(:types)
+                  AND (SELECT count(*) FROM register_item_binary_link l
+                       WHERE l.register_item_id = ri.id AND l.perspective_id = :perspectiveId::uuid AND l.state = 'COMMITTED') < :min
+                """).param("types", itemTypeIds.toArray(UUID[]::new)).param("perspectiveId", perspectiveId).param("min", min)
+                .query(Long.class).single();
+    }
+
+    /** The binary types of the binaries held through the perspective. */
+    public Set<UUID> binaryTypesHeld(UUID perspectiveId) {
+        return Set.copyOf(jdbcClient.sql("""
+                SELECT DISTINCT rb.binary_type_id FROM register_item_binary_link l JOIN register_binary rb ON rb.id = l.binary_id
+                WHERE l.perspective_id = :perspectiveId AND l.state = 'COMMITTED'
+                """).param("perspectiveId", perspectiveId).query(UUID.class).list());
+    }
+
+    private static BinaryLinkPerspectiveRecord mapBinaryLinkPerspective(ResultSet rs) throws SQLException {
+        return new BinaryLinkPerspectiveRecord(rs.getObject("id", UUID.class), rs.getObject("entity_id", UUID.class),
+                rs.getObject("link_definition_id", UUID.class), rs.getString("name"), rs.getString(PARAM_DESCRIPTION),
+                rs.getInt("minimum_cardinality"), rs.getObject("maximum_cardinality", Integer.class), rs.getObject("accepts_id", UUID.class));
     }
 
     // --- State machines ---
@@ -709,30 +823,8 @@ public class SchemaStore {
         UUID controlledListId = rs.getObject("controlled_list_id", UUID.class);
         boolean facetable = rs.getBoolean(COL_FACETABLE);
 
-        if (type == PropertyType.BINARY) {
-            return new AdminBinaryPropertyDefinitionView(id, name, description, cardinality, usage, null,
-                    controlledListId, facetable, dynamicFieldsFor(id));
-        }
         return new AdminScalarPropertyDefinitionView(id, name, description, type, cardinality, usage, null,
                 controlledListId, facetable);
-    }
-
-    // Every path currently observed under this BINARY property's binaries' metadata, with a live
-    // reference (reference_count > 0) -- see docs/ntrloc-dynamic-properties-design-notes.md section
-    // 10. One extra query per BINARY property found while building the admin schema, not per
-    // projection/search request: SchemaService caches the whole built schema and only rebuilds it on
-    // a schema change, so this never runs on the read/query hot path. BINARY properties are also rare
-    // relative to the schema as a whole, so this isn't a real N+1 concern in practice.
-    private List<DynamicFieldView> dynamicFieldsFor(UUID propertyId) {
-        return jdbcClient.sql("""
-                SELECT bdp.path, bdp.type FROM binary_property_dynamic_property bpdp
-                JOIN binary_dynamic_property bdp ON bdp.id = bpdp.dynamic_property_id
-                WHERE bpdp.property_id = :propertyId
-                ORDER BY bdp.path
-                """)
-                .param("propertyId", propertyId)
-                .query((rs, _) -> new DynamicFieldView(rs.getString("path"), PropertyType.valueOf(rs.getString("type"))))
-                .list();
     }
 
     private GroupRecord mapGroup(ResultSet rs) throws SQLException {

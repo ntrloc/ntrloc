@@ -25,6 +25,8 @@ public interface GrantStoreReader {
     record PropertyGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID propertyId, boolean canRead, boolean canWrite) {}
 
     record LinkPerspectiveGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
+    /** An item–binary link's grant, through its perspective: create (attach), read, delete (detach). */
+    record BinaryLinkGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
 
     // The two existence-only grant kinds (transition:execute, state-machine:start): targetId is a
     // transition id or a state-machine id respectively.

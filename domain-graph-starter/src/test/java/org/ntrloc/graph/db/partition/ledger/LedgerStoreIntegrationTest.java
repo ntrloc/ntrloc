@@ -81,7 +81,7 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
 
         ledgerStore.append(List.of(
                 new ItemCreateEntry(itemId, UUID.randomUUID(), Map.of(), Map.of(), Set.of()),
-                new LinkDeleteEntry(linkId)
+                new ItemLinkDeleteEntry(linkId)
         ), txn, actor, OffsetDateTime.now());
         ledgerStore.commit(txn, UUID.randomUUID());
 
@@ -94,9 +94,9 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
     void linkCreateEntryRoundTripsEndpointsAndProperties() {
         UUID linkId = UUID.randomUUID();
         UUID txn = UUID.randomUUID();
-        LinkCreateEntry entry = new LinkCreateEntry(linkId, UUID.randomUUID(),
-                new LinkEndpoint(UUID.randomUUID(), UUID.randomUUID()),
-                new LinkEndpoint(UUID.randomUUID(), UUID.randomUUID()),
+        ItemLinkCreateEntry entry = new ItemLinkCreateEntry(linkId, UUID.randomUUID(),
+                new ItemLinkEndpoint(UUID.randomUUID(), UUID.randomUUID()),
+                new ItemLinkEndpoint(UUID.randomUUID(), UUID.randomUUID()),
                 Map.of(UUID.randomUUID(), "2026"));
 
         ledgerStore.append(List.of(entry), txn, actor, OffsetDateTime.now());

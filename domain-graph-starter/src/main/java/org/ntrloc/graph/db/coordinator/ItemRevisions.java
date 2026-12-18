@@ -37,9 +37,7 @@ public class ItemRevisions {
     /** The item's committed values, with the diff applied, judged from revision `from` on. */
     Judgement judge(UUID itemId, int from, Map<UUID, Object> diff) {
         UUID itemTypeId = register.findItemTypeId(itemId).orElseThrow();
-        Map<UUID, Object> before = new HashMap<>();
-        register.binaryPropertyValues(itemId).forEach((property, binary) -> before.put(property, binary.toString()));
-        before.putAll(register.currentPropertiesById(itemId, itemTypeId));
+        Map<UUID, Object> before = new HashMap<>(register.currentPropertiesById(itemId, itemTypeId));
         Map<UUID, Object> after = new HashMap<>(before);
         diff.forEach((property, value) -> {
             if (value == null) after.remove(property);

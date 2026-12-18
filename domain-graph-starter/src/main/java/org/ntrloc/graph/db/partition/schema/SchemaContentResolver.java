@@ -1,10 +1,8 @@
 package org.ntrloc.graph.db.partition.schema;
 
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.view.DefinedInView;
 import org.ntrloc.graph.db.partition.schema.definition.view.SortableFieldView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.db.partition.schema.repository.SchemaStore;
@@ -60,22 +58,11 @@ class SchemaContentResolver {
     // come out as "File.name" -- matching the dot-path resolution RegisterStore already
     // does for both ORDER BY and filter predicates, this just exposes it as a pickable option.
     // Groups themselves, and LIST/SET-cardinality properties at any depth, are skipped: neither has
-    // a single scalar value to order by. A BINARY leaf is skipped too -- its own value is never
-    // stored in the register's flat properties JSONB, so it isn't itself a sort target (see
-    // ProjectionEngine.toSort's own rejection of a bare BINARY leaf) -- instead
-    // its intrinsic attributes are offered, each addressed the same way it reads in the projected
-    // response (content.length, not content.metadata.length -- see assembleBinaryValue), currently
-    // just ".length" (extend alongside ProjectionEngine.resolvePropertyPath's own binary-field
-    // resolution if this ever grows beyond that one field).
+    // a single scalar value to order by.
     private void appendSortableFields(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
                                       String pathPrefix, List<SortableFieldView> result) {
         for (var p : properties) {
-            if (p.cardinality() != PropertyCardinality.SINGLE) continue;
-            if (p.type() == PropertyType.BINARY) {
-                result.add(new SortableFieldView(pathPrefix + p.name() + ".length", false));
-            } else {
-                result.add(new SortableFieldView(pathPrefix + p.name(), false));
-            }
+            if (p.cardinality() == PropertyCardinality.SINGLE) result.add(new SortableFieldView(pathPrefix + p.name(), false));
         }
         for (var g : groups) {
             appendSortableFields(g.properties(), g.groups(), pathPrefix + g.name() + ".", result);
@@ -90,15 +77,7 @@ class SchemaContentResolver {
 
     // Property-selection's own field list -- distinct from sortableFieldsFor's, and much simpler: a
     // leaf is always addressed by its own real dot-path, cardinality doesn't matter (unlike sorting,
-    // selecting a LIST/SET property for return is perfectly meaningful), and a BINARY leaf is offered
-    // by its bare name (e.g. "File.content") -- selecting it returns the whole binary value -- plus
-    // one additional entry per path AdminBinaryPropertyDefinitionView.dynamicFields currently records
-    // for it (e.g. "File.content.metadata.exif.Make", "File.content.hash.md5") -- field.path() is
-    // already the field's full path within the binary's own fields document (no separate "metadata."
-    // prefix to splice in; see BinaryStore's fixed top-level keys), each of which
-    // narrows the response to just that value (ProjectionEngine.assembleBinaryValue's slicing,
-    // design-notes section 10) -- never the ".length"-style synthetic path sortableFieldsFor still
-    // uses for sort/filter's narrower need (one typed scalar, not a response shape). System fields are
+    // selecting a LIST/SET property for return is perfectly meaningful). System fields are
     // excluded entirely, unlike sortableFieldsFor: they're item metadata, never entries in
     // ProjectedItem.properties(), so selecting one wouldn't restrict anything meaningful. Bare group
     // names (e.g. "dimensions", selecting the whole group) are a valid request today --
@@ -108,13 +87,7 @@ class SchemaContentResolver {
     private void appendProjectableFields(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
                                           String pathPrefix, List<String> result) {
         for (var p : properties) {
-            String path = pathPrefix + p.name();
-            result.add(path);
-            if (p instanceof AdminBinaryPropertyDefinitionView binaryProperty) {
-                for (var field : binaryProperty.dynamicFields()) {
-                    result.add(path + "." + field.path());
-                }
-            }
+            result.add(pathPrefix + p.name());
         }
         for (var g : groups) {
             appendProjectableFields(g.properties(), g.groups(), pathPrefix + g.name() + ".", result);
@@ -129,7 +102,8 @@ class SchemaContentResolver {
 
     // Every owner's own (not inherited) contents. Properties and groups are read from separate
     // tables, each already keyed by its single parent, so this is just stitching them together.
-    record OwnerContents(Map<UUID, Contents> byItem, Map<UUID, Contents> byTrait, Map<UUID, Contents> byLink) {}
+    record OwnerContents(Map<UUID, Contents> byItem, Map<UUID, Contents> byTrait, Map<UUID, Contents> byLink,
+                         Map<UUID, Contents> byBinaryLink) {}
 
     OwnerContents loadOwnerContents() {
         var propertiesByGroup = store.getPropertiesByGroup();
@@ -137,7 +111,8 @@ class SchemaContentResolver {
         return new OwnerContents(
                 resolveContents(store.getPropertiesByItem(), store.getGroupsByItem(), propertiesByGroup, groupsByGroup),
                 resolveContents(store.getPropertiesByTrait(), store.getGroupsByTrait(), propertiesByGroup, groupsByGroup),
-                resolveContents(store.getPropertiesByLink(), store.getGroupsByLink(), propertiesByGroup, groupsByGroup));
+                resolveContents(store.getPropertiesByLink(), store.getGroupsByLink(), propertiesByGroup, groupsByGroup),
+                resolveContents(store.getPropertiesByBinaryLink(), store.getGroupsByBinaryLink(), propertiesByGroup, groupsByGroup));
     }
 
     private Map<UUID, Contents> resolveContents(

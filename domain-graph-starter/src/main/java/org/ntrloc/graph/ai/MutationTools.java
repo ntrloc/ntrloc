@@ -58,14 +58,14 @@ public class MutationTools {
             at once, not just the first.
             """)
     public MutationResponse executeMutation(@ToolParam(description = """
-            The mutation request: a list of item mutations and a list of link mutations, applied
+            The mutation request: a list of item mutations and a list of item link mutations, applied
             together as one atomic transaction.
             """) MutationRequest request, McpSyncRequestContext requestContext) {
         try {
             NtrlocPrincipal principal = principalResolver.requirePrincipal(requestContext);
             LOG.info("Executing mutation {} as {}", request, principal.email());
             MutationResponse response = entityWriteService.mutate(request, principal);
-            LOG.info("Mutation applied: {} item(s), {} link(s)", response.items().size(), response.links().size());
+            LOG.info("Mutation applied: {} item(s), {} link(s)", response.items().size(), response.itemLinks().size());
             return response;
         } catch (ResponseStatusException e) {
             throw e;

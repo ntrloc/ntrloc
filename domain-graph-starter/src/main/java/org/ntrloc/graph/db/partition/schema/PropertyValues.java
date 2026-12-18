@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 
-/** Whether a stored or submitted value fits a property type. A BINARY value is a binary id. */
+/** Whether a stored or submitted value fits a property type. */
 public final class PropertyValues {
 
     private PropertyValues() {}
@@ -21,7 +21,6 @@ public final class PropertyValues {
             case BOOLEAN -> value instanceof Boolean;
             case DATE -> value instanceof String s && isDate(s);
             case DATETIME -> value instanceof String s && isDateTime(s);
-            case BINARY -> value instanceof String;
         };
     }
 

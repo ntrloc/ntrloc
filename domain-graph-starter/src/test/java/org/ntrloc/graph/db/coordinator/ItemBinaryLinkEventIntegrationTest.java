@@ -1,0 +1,172 @@
+package org.ntrloc.graph.db.coordinator;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.ntrloc.graph.AbstractIntegrationTest;
+import org.ntrloc.graph.db.partition.binary.BinaryProvenance;
+import org.ntrloc.graph.db.partition.binary.BinaryWriteService;
+import org.ntrloc.graph.db.partition.register.event.ItemBinaryLinkEvent;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.mutation.BinaryLinkCreateMutation;
+import org.ntrloc.graph.mutation.BinaryLinkDeleteMutation;
+import org.ntrloc.graph.mutation.ExistingItemReference;
+import org.ntrloc.graph.mutation.ItemCreateMutation;
+import org.ntrloc.graph.mutation.ItemDeleteMutation;
+import org.ntrloc.graph.mutation.MutationRequest;
+import org.ntrloc.graph.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.mutation.NewItemReference;
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.ntrloc.graph.principal.TestPrincipals;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalApplicationListener;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// Items attaching and detaching binaries publish ItemBinaryLinkEvent as the change commits, inside the committing
+// transaction: Created for each link made, Deleted for each one removed, by a detach or the item's deletion; nothing for
+// a change only staged. Listeners are registered on the running context (as BinaryContentEventPublishingIntegrationTest
+// does, to keep sharing the cached one) and removed after each test.
+class ItemBinaryLinkEventIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired private SchemaService schemaService;
+    @Autowired private MutationRequestProcessor processor;
+    @Autowired private BinaryWriteService binaryWrite;
+    @Autowired private UserStore userStore;
+    @Autowired private ConfigurableApplicationContext context;
+
+    private final List<ApplicationListener<?>> listeners = new ArrayList<>();
+    private String bookName;
+    private NtrlocPrincipal admin;
+
+    @BeforeEach
+    void booksWithCovers() {
+        bookName = "Book" + UUID.randomUUID().toString().replace("-", "");
+        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(bookName, "d", List.of(new CreatePropertyDefinitionMutation(
+                "title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), null, false, null)));
+        schemaService.applyMutations(List.of(new CreateBinaryLinkDefinitionMutation(
+                new CreateBinaryLinkPerspectiveDefinitionMutation(book().id(), null, "cover", "d", 0, 1, null), List.of(), List.of())));
+        var adminUser = userStore.createUser("Admin", "ible-admin-" + UUID.randomUUID() + "@example.com", true);
+        admin = TestPrincipals.of(adminUser.id(), "Admin", adminUser.email(), Set.of(), true);
+    }
+
+    @AfterEach
+    void removeListeners() {
+        listeners.forEach(context::removeApplicationListener);
+    }
+
+    @Test
+    void attachingABinary_publishesCreated_andDetachingIt_Deleted() throws Exception {
+        List<ItemBinaryLinkEvent> events = record();
+        UUID image = upload();
+
+        var created = processor.process(new MutationRequest(List.of(new ItemCreateMutation("b", bookName, Map.of("title", "Dune"))),
+                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", image, Map.of())), null), admin);
+        UUID book = created.items().getFirst().itemId();
+        UUID link = created.binaryLinks().getFirst().linkId();
+        processor.process(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkDeleteMutation(link)), null), admin);
+
+        UUID cover = book().binaryLinks().get("cover").id();
+        assertThat(events).containsExactly(
+                new ItemBinaryLinkEvent.Created(book, book().id(), cover, link, image),
+                new ItemBinaryLinkEvent.Deleted(book, book().id(), cover, link, image));
+    }
+
+    @Test
+    void deletingAnItem_publishesDeleted_forEachBinaryItHeld() throws Exception {
+        UUID image = upload();
+        UUID book = createBook();
+        UUID link = attach(book, image);
+        List<ItemBinaryLinkEvent> events = record();
+
+        processor.process(new MutationRequest(List.of(new ItemDeleteMutation(book)), List.of()), admin);
+
+        assertThat(events).containsExactly(new ItemBinaryLinkEvent.Deleted(book, book().id(), book().binaryLinks().get("cover").id(), link, image));
+    }
+
+    @Test
+    void aStagedChange_publishesNothing_untilItCommits() throws Exception {
+        UUID image = upload();
+        UUID book = createBook();
+        List<ItemBinaryLinkEvent> events = record();
+
+        var aborted = processor.process(new MutationRequest(List.of(), List.of(),
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), false), admin);
+        processor.confirmAbort(aborted.transactionId());
+        assertThat(events).as("staged, then aborted").isEmpty();
+
+        var staged = processor.process(new MutationRequest(List.of(), List.of(),
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), false), admin);
+        assertThat(events).as("staged").isEmpty();
+        processor.confirmCommit(staged.transactionId());
+        assertThat(events).hasSize(1).first().isInstanceOf(ItemBinaryLinkEvent.Created.class);
+    }
+
+    @Test
+    void anAfterCommitListener_hearsOfTheChange_soItsPublishedInsideTheCommittingTransaction() throws Exception {
+        List<ItemBinaryLinkEvent> afterCommit = new CopyOnWriteArrayList<>();
+        listen(TransactionalApplicationListener.forPayload(TransactionPhase.AFTER_COMMIT,
+                (ItemBinaryLinkEvent event) -> afterCommit.add(event)));
+        UUID book = createBook();
+
+        attach(book, upload());
+
+        assertThat(afterCommit).hasSize(1);
+    }
+
+    private List<ItemBinaryLinkEvent> record() {
+        List<ItemBinaryLinkEvent> events = new CopyOnWriteArrayList<>();
+        listen((ApplicationListener<ApplicationEvent>) event -> {
+            if (event instanceof PayloadApplicationEvent<?> payload && payload.getPayload() instanceof ItemBinaryLinkEvent e) events.add(e);
+        });
+        return events;
+    }
+
+    private void listen(ApplicationListener<?> listener) {
+        listeners.add(listener);
+        context.addApplicationListener(listener);
+    }
+
+    private UUID createBook() {
+        return processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, bookName, Map.of("title", "Dune"))), List.of()), admin)
+                .items().getFirst().itemId();
+    }
+
+    private UUID attach(UUID book, UUID image) {
+        return processor.process(new MutationRequest(List.of(), List.of(),
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin)
+                .binaryLinks().getFirst().linkId();
+    }
+
+    private UUID upload() throws Exception {
+        return binaryWrite.store(BinaryProvenance.uploadedBy(admin.id()),
+                new ByteArrayInputStream(("cover " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private AdminItemDefinitionView book() {
+        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+    }
+}

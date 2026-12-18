@@ -87,7 +87,7 @@ public class InUseRegister {
 
     /** The revisions links of this type are at, ascending. */
     public List<Integer> linkRevisions(UUID linkTypeId) {
-        return distinct("register_link_conformance", "link_type_id", "revision", linkTypeId);
+        return distinct("register_item_item_link_conformance", "link_type_id", "revision", linkTypeId);
     }
 
     // table and columns are this class's own.
@@ -102,22 +102,19 @@ public class InUseRegister {
     }
 
     /** Whether any committed item of this type holds a value for the property. */
-    public boolean anyItemHolding(UUID itemTypeId, UUID propertyId, boolean binary) {
-        String sql = binary ? """
-                SELECT EXISTS (SELECT 1 FROM register_binary_property rbp JOIN register_item ri ON ri.id = rbp.register_item_id
-                    WHERE ri.item_type_id = :owner AND ri.state = 'COMMITTED' AND rbp.property_id = :property)
-                """ : """
-                SELECT EXISTS (SELECT 1 FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
-                    WHERE ri.item_type_id = :owner AND ri.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:property AS text)))
-                """.formatted(RegisterStore.tableNameFor(itemTypeId));
-        return Boolean.TRUE.equals(jdbcClient.sql(sql).param(OWNER, itemTypeId).param("property", binary ? propertyId : propertyId.toString())
+    public boolean anyItemHolding(UUID itemTypeId, UUID propertyId) {
+        return Boolean.TRUE.equals(jdbcClient.sql("""
+                        SELECT EXISTS (SELECT 1 FROM register_item ri JOIN %s rt ON rt.register_item_id = ri.id
+                            WHERE ri.item_type_id = :owner AND ri.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:property AS text)))
+                        """.formatted(RegisterStore.tableNameFor(itemTypeId)))
+                .param(OWNER, itemTypeId).param("property", propertyId.toString())
                 .query(Boolean.class).single());
     }
 
     /** Whether any committed link of this type holds a value for the property. */
     public boolean anyLinkHolding(UUID linkTypeId, UUID propertyId) {
         return Boolean.TRUE.equals(jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM register_link rl JOIN %s rt ON rt.register_link_id = rl.id
+                SELECT EXISTS (SELECT 1 FROM register_item_item_link rl JOIN %s rt ON rt.register_link_id = rl.id
                     WHERE rl.state = 'COMMITTED' AND jsonb_exists(rt.properties, CAST(:property AS text)))
                 """.formatted(RegisterStore.linkTableNameFor(linkTypeId))).param("property", propertyId.toString()).query(Boolean.class).single());
     }

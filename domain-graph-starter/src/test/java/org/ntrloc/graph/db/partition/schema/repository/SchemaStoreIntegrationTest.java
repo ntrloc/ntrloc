@@ -200,7 +200,7 @@ class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
     @Test
     void removingALink_takesItsPropertiesAlong() {
         UUID linkId = schemaStore.createLink();
-        var property = newProperty(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.LINK, linkId), "LinkProp-");
+        var property = newProperty(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.ITEM_LINK, linkId), "LinkProp-");
         assertThat(schemaStore.getPropertiesByLink().get(linkId))
                 .extracting(AdminPropertyDefinitionView::id).contains(property.id());
 

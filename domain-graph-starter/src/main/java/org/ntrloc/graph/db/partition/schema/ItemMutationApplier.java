@@ -26,13 +26,15 @@ class ItemMutationApplier {
     private final ApplicationEventPublisher eventPublisher;
     private final PropertyMutationApplier propertyMutationApplier;
     private final LinkMutationApplier linkMutationApplier;
+    private final BinaryLinkMutationApplier binaryLinkMutationApplier;
 
     ItemMutationApplier(SchemaStore store, ApplicationEventPublisher eventPublisher, PropertyMutationApplier propertyMutationApplier,
-                        LinkMutationApplier linkMutationApplier) {
+                        LinkMutationApplier linkMutationApplier, BinaryLinkMutationApplier binaryLinkMutationApplier) {
         this.store = store;
         this.eventPublisher = eventPublisher;
         this.propertyMutationApplier = propertyMutationApplier;
         this.linkMutationApplier = linkMutationApplier;
+        this.binaryLinkMutationApplier = binaryLinkMutationApplier;
     }
 
     // A flat dispatch by design -- each branch used to carry its own nested loop/conditional logic
@@ -51,7 +53,7 @@ class ItemMutationApplier {
             case ExpectItemDefinitionMutation m -> applyExpect(m);
             case SetDisplayBinaryMutation m -> {
                 SchemaMutationValidation.requireKnownItem(store, m.itemTypeId());
-                store.setDisplayBinary(m.itemTypeId(), m.propertyId()); // checked against the result: DisplayBinaryCheck
+                store.setDisplayBinary(m.itemTypeId(), m.perspectiveId()); // checked against the result: DisplayBinaryCheck
             }
             default -> {
                 return false;
@@ -113,6 +115,7 @@ class ItemMutationApplier {
         SchemaMutationValidation.requireNoSubtypes(store, m.id());
         UUID removal = UUID.randomUUID();
         linkMutationApplier.removeLinksTouching(m.id(), removal);
+        binaryLinkMutationApplier.removeBinaryLinksTouching(m.id(), removal);
         store.removeItem(m.id(), removal);
     }
 }

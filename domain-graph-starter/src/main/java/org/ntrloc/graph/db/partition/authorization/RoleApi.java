@@ -1,11 +1,13 @@
 package org.ntrloc.graph.db.partition.authorization;
 
+import org.ntrloc.graph.db.partition.authorization.RoleAdminController.BinaryLinkBody;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.LinkBody;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.PropertyBody;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.RoleBody;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.RoleView;
 import org.ntrloc.graph.db.partition.authorization.RoleAdminController.AssignmentView;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +31,9 @@ public final class RoleApi {
                 orEmpty(body.categoryIds()), roleProperties(body.properties()),
                 orEmpty(body.links()).stream().map(l -> new RoleLink(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()),
                         Boolean.TRUE.equals(l.canEdit()), Boolean.TRUE.equals(l.canRemove()), orEmpty(l.farCategoryIds()),
+                        roleProperties(l.properties()), roleProperties(l.addProperties()))).toList(),
+                orEmpty(body.binaryLinks()).stream().map(l -> new RoleBinaryLink(l.perspectiveId(), Boolean.TRUE.equals(l.canAdd()),
+                        Boolean.TRUE.equals(l.canEdit()), Boolean.TRUE.equals(l.canRemove()),
                         roleProperties(l.properties()), roleProperties(l.addProperties()))).toList(),
                 orEmpty(body.transitionIds()), orEmpty(body.stateMachineStartIds()));
     }
@@ -58,6 +63,8 @@ public final class RoleApi {
                 role.categoryIds(), bodies(role.properties()),
                 role.links().stream().map(l -> new LinkBody(l.perspectiveId(), l.canAdd(), l.canEdit(), l.canRemove(),
                         l.farCategoryIds(), bodies(l.properties()), bodies(l.addProperties()))).toList(),
+                role.binaryLinks().stream().map(l -> new BinaryLinkBody(l.perspectiveId(), l.canAdd(), l.canEdit(), l.canRemove(),
+                        bodies(l.properties()), bodies(l.addProperties()))).toList(),
                 role.transitionIds(), role.stateMachineStartIds(),
                 assignments.stream().map(a -> new AssignmentView(a.principalType(), a.principalId())).toList(), version);
     }

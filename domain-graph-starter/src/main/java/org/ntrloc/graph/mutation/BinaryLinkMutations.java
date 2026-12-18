@@ -1,0 +1,272 @@
+package org.ntrloc.graph.mutation;
+
+import org.ntrloc.graph.db.partition.authorization.RoleChecks;
+import org.ntrloc.graph.db.partition.binary.BinaryProvenance;
+import org.ntrloc.graph.db.partition.binary.BinaryReadService;
+import org.ntrloc.graph.db.partition.binary.BinaryRecord;
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchemaService;
+import org.ntrloc.graph.db.partition.binary.schema.BinaryTrait;
+import org.ntrloc.graph.db.partition.binary.schema.BinaryType;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.BinaryLinkUpdateEntry;
+import org.ntrloc.graph.db.partition.authorization.AccessService;
+import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader;
+import org.ntrloc.graph.db.partition.register.BinaryLinkRegisterRecord;
+import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.schema.SchemaService;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.mutation.MutationRequestProcessor.RequestState;
+import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * The item–binary link part of a mutation request (docs/ntrloc-binary-space-plan.md §5.3), apart from items and item
+ * links: an item holds a root binary of the type or trait its binary link accepts, with the link's properties, under the
+ * principal's roles, within the binary link's cardinality.
+ */
+@Component
+class BinaryLinkMutations {
+
+    private static final String PROPERTIES = ".properties";
+
+    private final SchemaService schemaService;
+    private final RegisterStoreReader registerStore;
+    private final BinaryLinkRegisterReader binaryLinks;
+    private final BinaryReadService binaryRead;
+    private final BinarySchemaService binarySchema;
+    private final PropertyValidator propertyValidator;
+    private final RoleChecks roleChecks;
+    private final AccessService accessService;
+
+    BinaryLinkMutations(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
+                        BinaryReadService binaryRead, BinarySchemaService binarySchema, PropertyValidator propertyValidator,
+                        RoleChecks roleChecks, AccessService accessService) {
+        this.accessService = accessService;
+        this.schemaService = schemaService;
+        this.registerStore = registerStore;
+        this.binaryLinks = binaryLinks;
+        this.binaryRead = binaryRead;
+        this.binarySchema = binarySchema;
+        this.propertyValidator = propertyValidator;
+        this.roleChecks = roleChecks;
+    }
+
+    /** An item and binary link perspective, for counting how many binaries the item holds through it. */
+    record Holding(UUID itemId, UUID perspectiveId) {}
+
+    void process(List<BinaryLinkMutation> mutations, RequestState state) {
+        for (int i = 0; i < mutations.size(); i++) {
+            String path = "binaryLinks[%d]".formatted(i);
+            switch (mutations.get(i)) {
+                case BinaryLinkCreateMutation m -> create(m, path, state);
+                case BinaryLinkUpdateMutation m -> update(m, path, state);
+                case BinaryLinkDeleteMutation m -> delete(m, path, state);
+            }
+        }
+        checkCardinality(state);
+    }
+
+    private void create(BinaryLinkCreateMutation m, String path, RequestState state) {
+        List<ValidationError> errors = state.errors;
+        Optional<UUID> itemId = itemId(m.item(), path, state);
+        if (itemId.isEmpty()) return;
+        boolean isNew = state.newItems.containsKey(itemId.get());
+        UUID itemTypeId = isNew ? state.newItems.get(itemId.get()).itemTypeId() : registerStore.findItemTypeId(itemId.get()).orElse(null);
+        AdminItemDefinitionView type = itemType(itemTypeId);
+        if (type == null) {
+            errors.add(new ValidationError(path + ".item", "Unknown item"));
+            return;
+        }
+        AdminBinaryLinkPerspectiveView perspective = m.perspectiveName() == null ? null : type.binaryLinks().get(m.perspectiveName());
+        if (perspective == null) {
+            errors.add(new ValidationError(path + ".perspectiveName", "Item type '" + type.name() + "' has no binary link '" + m.perspectiveName() + "'"));
+            return;
+        }
+        if (!visible(m.binaryId(), state)) {
+            errors.add(new ValidationError(path + ".binaryId", "Unknown binary: " + m.binaryId()));
+            return;
+        }
+        if (!acceptable(m.binaryId(), perspective, path + ".binaryId", errors)) return;
+        UUID linkTypeId = perspective.linkId();
+        Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES, errors);
+        propertyValidator.checkRequiredBinaryLinkProperties(linkTypeId, m.properties(), path + PROPERTIES, errors);
+        if (isNew) {
+            state.newItemBinaryLinks.computeIfAbsent(itemId.get(), k -> new ArrayList<>())
+                    .add(new RoleChecks.ProposedBinaryLink(perspective.id(), linkTypeId, properties));
+        } else if (!allowed(state.principal, RoleChecks.LinkChange.ADD, itemId.get(), itemTypeId, perspective.id(), linkTypeId, properties,
+                path, "attach this binary", errors)) {
+            return;
+        }
+        state.recordBinaryLinkDelta(new Holding(itemId.get(), perspective.id()), path, +1);
+        UUID linkId = UUID.randomUUID();
+        state.entries.add(new BinaryLinkCreateEntry(linkId, linkTypeId, perspective.id(), itemId.get(), m.binaryId(), properties));
+        state.binaryLinkResults.add(new BinaryLinkMutationResult(linkId, MutationOperation.CREATE));
+    }
+
+    private void update(BinaryLinkUpdateMutation m, String path, RequestState state) {
+        Optional<BinaryLinkRegisterRecord> link = m.linkId() == null ? Optional.empty() : binaryLinks.find(m.linkId());
+        if (link.isEmpty()) {
+            state.errors.add(new ValidationError(path + ".linkId", "Unknown binary link: " + m.linkId()));
+            return;
+        }
+        BinaryLinkRegisterRecord current = link.get();
+        Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(current.linkTypeId(), m.properties(), path + PROPERTIES,
+                state.errors);
+        UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
+        if (!properties.isEmpty() && !allowed(state.principal, RoleChecks.LinkChange.UPDATE, current.itemId(), itemTypeId, current.perspectiveId(),
+                current.linkTypeId(), properties, path, "change this binary link", state.errors)) {
+            return;
+        }
+        state.entries.add(new BinaryLinkUpdateEntry(m.linkId(), properties));
+        state.binaryLinkResults.add(new BinaryLinkMutationResult(m.linkId(), MutationOperation.UPDATE));
+    }
+
+    private void delete(BinaryLinkDeleteMutation m, String path, RequestState state) {
+        Optional<BinaryLinkRegisterRecord> link = m.linkId() == null ? Optional.empty() : binaryLinks.find(m.linkId());
+        if (link.isEmpty()) {
+            state.errors.add(new ValidationError(path + ".linkId", "Unknown binary link: " + m.linkId()));
+            return;
+        }
+        BinaryLinkRegisterRecord current = link.get();
+        UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
+        if (!allowed(state.principal, RoleChecks.LinkChange.REMOVE, current.itemId(), itemTypeId, current.perspectiveId(), current.linkTypeId(),
+                Map.of(), path, "detach this binary", state.errors)) {
+            return;
+        }
+        if (state.removedBinaryLinks.add(m.linkId())) {
+            state.recordBinaryLinkDelta(new Holding(current.itemId(), current.perspectiveId()), path, -1);
+        }
+        state.entries.add(new BinaryLinkDeleteEntry(m.linkId()));
+        state.binaryLinkResults.add(new BinaryLinkMutationResult(m.linkId(), MutationOperation.DELETE));
+    }
+
+    private Optional<UUID> itemId(ItemReference reference, String path, RequestState state) {
+        UUID itemId = switch (reference) {
+            case NewItemReference r -> state.refIdToItemId.get(r.refId());
+            case ExistingItemReference r -> r.itemId();
+            case null -> null;
+        };
+        if (itemId == null) {
+            state.errors.add(new ValidationError(path + ".item", "Unknown item"));
+            return Optional.empty();
+        }
+        if (state.deletedItems.contains(itemId)) {
+            state.errors.add(new ValidationError(path + ".item", "The item is deleted in this request"));
+            return Optional.empty();
+        }
+        return Optional.of(itemId);
+    }
+
+    // An admin may attach any binary; anyone else one they could see held by an item, or one they uploaded
+    // (EntityReadService.attachableBinaries). One they couldn't is unknown to them, as one that doesn't exist is.
+    private boolean visible(@Nullable UUID binaryId, RequestState state) {
+        if (binaryId == null || state.principal.isAdmin()) return true;
+        UserGrantsView grants = accessService.getUserGrants(state.principal);
+        Set<UUID> types = schemaService.getAdminSchema().items().stream().map(AdminItemDefinitionView::id)
+                .filter(grants::mayReadItemType).collect(Collectors.toSet());
+        return binaryLinks.mayAttach(binaryId, types, grants.binaryLinkReadThrough(), state.principal.id());
+    }
+
+    // The binary exists, is a root (an item holds the original; what the system makes from it is reached through it), and
+    // is of the binary type or trait the binary link accepts.
+    private boolean acceptable(@Nullable UUID binaryId, AdminBinaryLinkPerspectiveView perspective, String path, List<ValidationError> errors) {
+        Optional<BinaryRecord> binary = binaryId == null ? Optional.empty() : binaryRead.binary(binaryId);
+        if (binary.isEmpty()) {
+            errors.add(new ValidationError(path, "Unknown binary: " + binaryId));
+            return false;
+        }
+        if (binary.get().provenance() instanceof BinaryProvenance.MadeBySystem made && made.madeFrom() != null) {
+            errors.add(new ValidationError(path, "This binary was made from another; an item holds the original"));
+            return false;
+        }
+        if (perspective.accepts() == null) return true;
+        BinarySchema schema = binarySchema.schema();
+        Optional<UUID> accepted = schema.type(perspective.accepts()).map(BinaryType::id).or(() -> schema.trait(perspective.accepts()).map(BinaryTrait::id));
+        Optional<BinaryType> type = schema.type(binary.get().binaryTypeId());
+        if (accepted.isPresent() && type.isPresent() && schema.has(type.get(), accepted.get())) return true;
+        errors.add(new ValidationError(path, "'" + findName(perspective) + "' takes a binary of '" + perspective.accepts() + "', not '"
+                + type.map(BinaryType::name).orElse("?") + "'"));
+        return false;
+    }
+
+    private String findName(AdminBinaryLinkPerspectiveView perspective) {
+        return schemaService.getAdminSchema().items().stream().flatMap(i -> i.binaryLinks().entrySet().stream())
+                .filter(e -> e.getValue().id().equals(perspective.id())).map(Map.Entry::getKey).findFirst().orElse("?");
+    }
+
+    // A change to an existing item's binary link, under one of the principal's editor roles; admins aren't limited by roles.
+    private boolean allowed(NtrlocPrincipal principal, RoleChecks.LinkChange change, UUID itemId, @Nullable UUID itemTypeId, UUID perspectiveId,
+                            UUID linkTypeId, Map<UUID, Object> properties, String path, String what, List<ValidationError> errors) {
+        if (principal.isAdmin()) return true;
+        var outcome = roleChecks.checkBinaryLinkChange(principal.id(), principal.groupIds(), change, itemTypeId,
+                registerStore.getCategoryIdsForItem(itemId), perspectiveId, linkTypeId, properties);
+        if (outcome.allowed()) return true;
+        errors.add(new ValidationError(path, "Not permitted to " + what + ": " + String.join("; ", outcome.reasons())));
+        return false;
+    }
+
+    // Each item the request changes the binaries of is left holding as many through each binary link as it allows; a new
+    // item, at least as many as it needs, through every one of its type's binary links.
+    private void checkCardinality(RequestState state) {
+        Map<Holding, Integer> counts = new HashMap<>();
+        state.binaryLinkDelta.forEach((holding, change) -> {
+            if (change == 0 || state.deletedItems.contains(holding.itemId())) return;
+            boolean isNew = state.newItems.containsKey(holding.itemId());
+            int before = isNew ? 0 : binaryLinks.counts(Set.of(holding.itemId()), holding.perspectiveId()).getOrDefault(holding.itemId(), 0);
+            counts.put(holding, before + change);
+        });
+        counts.forEach((holding, count) -> perspective(holding.perspectiveId()).ifPresent(named -> {
+            String path = state.binaryLinkPaths.get(holding);
+            Integer max = named.perspective().maxCardinality();
+            if (max != null && count > max) {
+                state.errors.add(new ValidationError(path, "'" + named.name() + "' holds at most " + binaries(max) + "; this would make " + count));
+            }
+            int min = named.perspective().minCardinality() == null ? 0 : named.perspective().minCardinality();
+            if (count < min) {
+                state.errors.add(new ValidationError(path, "'" + named.name() + "' needs at least " + binaries(min) + "; this would leave " + count));
+            }
+        }));
+        state.newItems.forEach((itemId, info) -> {
+            AdminItemDefinitionView type = itemType(info.itemTypeId());
+            if (type == null) return;
+            type.binaryLinks().forEach((name, perspective) -> {
+                int min = perspective.minCardinality() == null ? 0 : perspective.minCardinality();
+                if (min > 0 && !state.binaryLinkDelta.containsKey(new Holding(itemId, perspective.id()))) {
+                    state.errors.add(new ValidationError(info.path(), "'" + name + "' needs at least " + binaries(min)));
+                }
+            });
+        });
+    }
+
+    private record NamedPerspective(String name, AdminBinaryLinkPerspectiveView perspective) {}
+
+    private Optional<NamedPerspective> perspective(UUID perspectiveId) {
+        return schemaService.getAdminSchema().items().stream().flatMap(i -> i.binaryLinks().entrySet().stream())
+                .filter(e -> e.getValue().id().equals(perspectiveId)).findFirst()
+                .map(e -> new NamedPerspective(e.getKey(), e.getValue()));
+    }
+
+    @Nullable
+    private AdminItemDefinitionView itemType(@Nullable UUID itemTypeId) {
+        if (itemTypeId == null) return null;
+        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
+    }
+
+    private static String binaries(int n) {
+        return n == 1 ? "1 binary" : n + " binaries";
+    }
+}

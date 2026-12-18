@@ -17,8 +17,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.ntrloc.graph.db.partition.binary.TestBinaries.SEEDED;
 
-// Covers BinaryStore.store()/retrieve()/getBinaryProperty(ies)() end-to-end against
+// Covers BinaryStore.store()/retrieve()/getBinary(ies)() end-to-end against
 // the real block-device storage adapter configured for tests (see application.yml's
 // binary.storage.block.location) -- store() and the storage adapter are tested together
 // deliberately, since store()'s own correctness (computing the right hash, writing through the
@@ -27,12 +28,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 // is instead covered by BinaryContentEventPublishingIntegrationTest, in this same package: a plain,
 // manually-registered listener bean, not @RecordApplicationEvents (which showed unexplained
 // cross-test pollution when tried inside this file's own 15-test class) and not job-table row counts
-// (which race Flowable's async job executor for any claim spanning two separate actions -- see
-// BinaryMetadataExtractionIntegrationTest, in the process package, for that pitfall in detail).
+// (which race Flowable's async job executor for any claim spanning two separate actions).
 class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private BinaryStore binaryStore;
+
+    @Autowired
+    private BinaryWriteService binaryWrite;
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -46,7 +49,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
     void store_thenRetrieve_returnsTheSameBytes() throws Exception {
         byte[] content = ("hello world " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-        UUID id = binaryStore.store(new ByteArrayInputStream(content));
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
 
         var retrieved = binaryStore.retrieve(id).orElseThrow();
         assertThat(retrieved.stream().readAllBytes()).isEqualTo(content);
@@ -61,7 +64,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
         byte[] content = new byte[8192 * 3 + 100];
         new java.util.Random(42).nextBytes(content);
 
-        UUID id = binaryStore.store(new ByteArrayInputStream(content));
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
 
         var retrieved = binaryStore.retrieve(id).orElseThrow();
         assertThat(retrieved.stream().readAllBytes()).isEqualTo(content);
@@ -71,8 +74,8 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
     void store_forIdenticalContentTwice_returnsTheSameId_contentIsDeduplicatedByHash() throws Exception {
         byte[] content = ("duplicate content " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-        UUID firstId = binaryStore.store(new ByteArrayInputStream(content));
-        UUID secondId = binaryStore.store(new ByteArrayInputStream(content));
+        UUID firstId = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
+        UUID secondId = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
 
         assertThat(secondId).isEqualTo(firstId);
     }
@@ -86,7 +89,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
             }
         };
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> binaryStore.store(failingContent))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> binaryWrite.store(SEEDED, failingContent))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("simulated read failure");
     }
@@ -97,46 +100,46 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void getBinaryProperty_forAnUnknownId_returnsEmpty() {
-        assertThat(binaryStore.getBinaryProperty(UUID.randomUUID())).isEmpty();
+    void getBinary_forAnUnknownId_returnsEmpty() {
+        assertThat(binaryStore.getBinary(UUID.randomUUID())).isEmpty();
     }
 
     @Test
-    void getBinaryProperty_returnsTheStoredMetadata() throws Exception {
+    void getBinary_returnsTheStoredMetadata() throws Exception {
         byte[] content = ("metadata test " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-        UUID id = binaryStore.store(new ByteArrayInputStream(content));
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
 
-        var property = binaryStore.getBinaryProperty(id).orElseThrow();
+        var property = binaryStore.getBinary(id).orElseThrow();
         assertThat(property.id()).isEqualTo(id);
         assertThat(property.length()).isEqualTo(content.length);
         assertThat(property.sha256()).isEqualTo(sha256Hex(content));
     }
 
     @Test
-    void getBinaryProperties_forAnEmptyCollection_returnsAnEmptyMap() {
-        assertThat(binaryStore.getBinaryProperties(Set.of())).isEmpty();
+    void getBinaries_forAnEmptyCollection_returnsAnEmptyMap() {
+        assertThat(binaryStore.getBinaries(Set.of())).isEmpty();
     }
 
     @Test
-    void getBinaryProperties_returnsEveryRequestedIdThatExists() throws Exception {
-        UUID id1 = binaryStore.store(new ByteArrayInputStream(
+    void getBinaries_returnsEveryRequestedIdThatExists() throws Exception {
+        UUID id1 = binaryWrite.store(SEEDED, new ByteArrayInputStream(
                 ("content-a-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8)));
-        UUID id2 = binaryStore.store(new ByteArrayInputStream(
+        UUID id2 = binaryWrite.store(SEEDED, new ByteArrayInputStream(
                 ("content-b-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8)));
         UUID unknownId = UUID.randomUUID();
 
-        Map<UUID, BinaryPropertyObject> found = binaryStore.getBinaryProperties(Set.of(id1, id2, unknownId));
+        Map<UUID, BinaryRecord> found = binaryStore.getBinaries(Set.of(id1, id2, unknownId));
 
         assertThat(found).containsOnlyKeys(id1, id2);
     }
 
     @Test
-    void getBinaryProperties_acceptsAListDirectlyWithoutCopying() throws Exception {
-        UUID id = binaryStore.store(new ByteArrayInputStream(
+    void getBinaries_acceptsAListDirectlyWithoutCopying() throws Exception {
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(
                 ("content-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8)));
 
-        Map<UUID, BinaryPropertyObject> found = binaryStore.getBinaryProperties(List.of(id));
+        Map<UUID, BinaryRecord> found = binaryStore.getBinaries(List.of(id));
 
         assertThat(found).containsOnlyKeys(id);
     }
@@ -148,29 +151,29 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
     // outright at the SQL level, so "invalid JSON" here has to mean "valid JSON, wrong shape for
     // Map.class" instead. Exists as a defensive fallback, not a documented possibility.
     @Test
-    void getBinaryProperty_whenMetadataIsNotAJsonObject_returnsNullMetadataInsteadOfThrowing() throws Exception {
-        UUID id = binaryStore.store(new ByteArrayInputStream(
+    void getBinary_whenMetadataIsNotAJsonObject_returnsNullMetadataInsteadOfThrowing() throws Exception {
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(
                 ("content-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8)));
-        jdbcClient.sql("UPDATE binary_content SET metadata = '[1, 2, 3]'::jsonb WHERE id = :id")
+        jdbcClient.sql("UPDATE register_binary SET metadata = '[1, 2, 3]'::jsonb WHERE id = :id")
                 .param("id", id)
                 .update();
 
-        var property = binaryStore.getBinaryProperty(id).orElseThrow();
+        var property = binaryStore.getBinary(id).orElseThrow();
 
         assertThat(property.metadata()).isNull();
     }
 
     // metadataJson() mirrors the real columns into metadata so filter/sort/facet resolution can read
     // any intrinsic binary fact through one uniform mechanism (see the DDL's own comment on
-    // binary_content, and design-notes section 8). This proves the mirror actually lands in the shape
+    // register_binary, and design-notes section 8). This proves the mirror actually lands in the shape
     // that resolution will expect: length, mimeType, and a nested hashes object.
     @Test
     void store_mirrorsLengthMimeTypeAndHashesIntoMetadata() throws Exception {
         byte[] content = ("metadata shape test " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-        UUID id = binaryStore.store(new ByteArrayInputStream(content));
+        UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(content));
 
-        var property = binaryStore.getBinaryProperty(id).orElseThrow();
+        var property = binaryStore.getBinary(id).orElseThrow();
         assertThat(property.metadata()).isNotNull();
         assertThat(((Number) property.metadata().get("length")).longValue()).isEqualTo(content.length);
         assertThat(property.metadata()).containsKey("mimeType");
@@ -182,7 +185,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
 
     // A real upload can't be made to produce two matching hashes with a different length -- that
     // would require an actual hash collision. This drives the constraint directly instead, proving
-    // the compound UNIQUE(sha256, md5, length) is genuinely three-column: a length mismatch is a
+    // the roots' compound unique (sha256, md5, length) is genuinely three-column: a length mismatch is a
     // distinct row (the case the constraint exists to catch -- see the DDL's own comment), while an
     // exact repeat of all three is still deduplicated exactly as a single-column sha256 key would be.
     @Test
@@ -200,9 +203,9 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
 
     private UUID insertBinaryContentRow(String sha256, String md5, long length) {
         return jdbcClient.sql("""
-                INSERT INTO binary_content (sha256, md5, mime_type, length, metadata)
-                VALUES (:sha256, :md5, 'text/plain', :length, '{}'::jsonb)
-                ON CONFLICT (sha256, md5, length) DO UPDATE SET sha256 = EXCLUDED.sha256
+                INSERT INTO register_binary (sha256, md5, mime_type, binary_type_id, length, metadata, origin, production)
+                VALUES (:sha256, :md5, 'text/plain', (SELECT id FROM schema_binary_type WHERE name = 'text'), :length, '{}'::jsonb, 'SYSTEM', '{"tool": "test fixture"}'::jsonb)
+                ON CONFLICT (sha256, md5, length) WHERE made_from IS NULL DO UPDATE SET sha256 = EXCLUDED.sha256
                 RETURNING id
                 """)
                 .param("sha256", sha256)

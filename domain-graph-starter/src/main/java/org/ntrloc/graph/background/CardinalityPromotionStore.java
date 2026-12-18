@@ -63,7 +63,7 @@ public class CardinalityPromotionStore {
                 SELECT p.perspective_id, p.to_revision, p.items_behind, p.items_checked, p.items_promoted, p.started_at, p.progressed_at,
                        COALESCE(i.name, t.name) || '.' || sp.name AS perspective_name
                 FROM cardinality_promotion p
-                JOIN schema_entity_link_perspective sp ON sp.id = p.perspective_id
+                JOIN schema_item_item_link_perspective sp ON sp.id = p.perspective_id
                 LEFT JOIN schema_item i ON i.id = sp.entity_id LEFT JOIN schema_trait t ON t.id = sp.entity_id
                 ORDER BY p.started_at, p.perspective_id
                 """)

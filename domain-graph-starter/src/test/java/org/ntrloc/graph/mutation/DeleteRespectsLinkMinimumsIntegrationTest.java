@@ -70,9 +70,9 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
         productId = create(product);
         otherProductId = create(product);
         var created = processor.process(new MutationRequest(List.of(new ItemCreateMutation("c", cover, Map.of())), List.of(
-                new LinkCreateMutation(new NewItemReference("c"), "product", new ExistingItemReference(productId), Map.of()))), admin);
+                new ItemLinkCreateMutation(new NewItemReference("c"), "product", new ExistingItemReference(productId), Map.of()))), admin);
         coverId = created.items().getFirst().itemId();
-        linkId = created.links().getFirst().linkId();
+        linkId = created.itemLinks().getFirst().linkId();
     }
 
     private UUID typeId(String name) {
@@ -84,7 +84,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
                 .items().getFirst().itemId();
     }
 
-    private MutationResponse process(List<ItemMutation> items, List<LinkMutation> links) {
+    private MutationResponse process(List<ItemMutation> items, List<ItemLinkMutation> links) {
         return processor.process(new MutationRequest(items, links), admin);
     }
 
@@ -108,7 +108,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
 
     @Test
     void relinkingTheCoverInTheSameRequest_resolvesItToo() {
-        process(List.of(new ItemDeleteMutation(productId)), List.of(new LinkCreateMutation(
+        process(List.of(new ItemDeleteMutation(productId)), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(coverId), "product", new ExistingItemReference(otherProductId), Map.of())));
 
         assertThat(registerStore.findItemTypeId(productId)).isEmpty();
@@ -121,7 +121,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
         process(List.of(new ItemDeleteMutation(coverId)), List.of()); // a Product may have no cover
 
         assertThat(entryTypes(coverId)).last().isEqualTo("ITEM_DELETE");
-        assertThat(entryTypes(linkId)).last().isEqualTo("LINK_DELETE");
+        assertThat(entryTypes(linkId)).last().isEqualTo("ITEM_LINK_DELETE");
         assertThat(registerStore.findLinksForItem(productId)).isEmpty();
     }
 

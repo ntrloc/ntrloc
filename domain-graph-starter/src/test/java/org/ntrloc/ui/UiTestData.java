@@ -9,8 +9,8 @@ import java.util.stream.Collectors;
 
 import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkEndpoint;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -159,8 +159,8 @@ final class UiTestData {
 
     void createLink(UUID linkTypeId, UUID perspectiveA, UUID itemA, UUID perspectiveB, UUID itemB) {
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(UUID.randomUUID(), linkTypeId,
-                new LinkEndpoint(perspectiveA, itemA), new LinkEndpoint(perspectiveB, itemB), Map.of())),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(UUID.randomUUID(), linkTypeId,
+                new ItemLinkEndpoint(perspectiveA, itemA), new ItemLinkEndpoint(perspectiveB, itemB), Map.of())),
                 txn, actorId(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
     }

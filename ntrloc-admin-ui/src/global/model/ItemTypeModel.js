@@ -21,10 +21,12 @@ function toItemTypeDetail(adminSchema, itemTypeId) {
     description: item.description,
     abstractType: item.abstractType,
     displayLabelPattern: item.displayLabelPattern,
-    // Which binary property shows an item of this type (a canvas node's thumbnail): one of its own or inherited
-    // top-level binary properties, or null for none.
-    displayBinaryPropertyId: item.displayBinaryPropertyId ?? null,
-    binaryProperties: item.properties.filter((p) => p.type === 'BINARY').map((p) => ({ id: p.id, name: p.name })),
+    // Which binary link shows an item of this type (a canvas node's thumbnail): one of its own or inherited binary
+    // links holding at most one binary (displayBinaryLinks), or null for none.
+    displayBinaryPerspectiveId: item.displayBinaryPerspectiveId ?? null,
+    displayBinaryLinks: Object.entries(item.binaryLinks ?? {})
+      .filter(([, perspective]) => perspective.maxCardinality === 1)
+      .map(([name, perspective]) => ({ id: perspective.id, name })),
     supertype: supertype ? { id: supertype.id, name: supertype.name } : null,
     traits: item.traits.map((trait) => ({ id: trait.id, name: trait.name })),
   }
@@ -57,13 +59,10 @@ function concreteItemTypes(itemTypes) {
   return itemTypes.filter((it) => !it.abstractType).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-// projectableFields is its own flat, dot-notation list per item type (e.g. "File.name") -- distinct
-// from sortableFields, which addresses a BINARY leaf via a synthetic ".metadata.length"-style path
-// meant only for sort/filter (see RegisterPartitionManager.BINARY_METADATA_PATH_TYPES). Selecting a
-// binary property always returns its whole value (id/url/metadata together), so projectableFields
-// lists it by its own bare name instead -- reusing sortableFields here would offer an option that
-// looks narrow but isn't. System fields (itemId, itemType, createdAt, ...) are already excluded
-// server-side: they're item metadata, not entries in ProjectedItem.properties.
+// projectableFields is its own flat, dot-notation list per item type (e.g. "File.name"), apart from
+// sortableFields, which leaves out properties that may hold lists. System fields (itemId, itemType,
+// createdAt, ...) are already excluded server-side: they're item metadata, not entries in
+// ProjectedItem.properties.
 function projectableProperties(adminSchema, itemTypeId) {
   const item = adminSchema.items.find((it) => it.id === itemTypeId)
   if (!item) return []
@@ -119,6 +118,20 @@ function editableLinkPropertyGroups(adminSchema, linkId) {
   return link ? walkSchemaGroup(link.properties, link.groups, null) : []
 }
 
+// The same, for a binary link's own properties.
+function editableBinaryLinkPropertyGroups(adminSchema, linkId) {
+  const link = (adminSchema.binaryLinks ?? []).find((l) => l.id === linkId)
+  return link ? walkSchemaGroup(link.properties, link.groups, null) : []
+}
+
+// An item type's binary links, own and inherited, by name: { name, perspectiveId, linkId, accepts, max }.
+function binaryLinksOf(adminSchema, itemTypeName) {
+  const item = adminSchema.items.find((it) => it.name === itemTypeName)
+  return Object.entries(item?.binaryLinks ?? {})
+    .map(([name, p]) => ({ name, perspectiveId: p.id, linkId: p.linkId, accepts: p.accepts ?? null, max: p.maxCardinality }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 function walkSchemaGroup(properties, groups, path) {
   const leaves = [...properties].sort((a, b) => a.name.localeCompare(b.name))
   const subgroups = [...groups].sort((a, b) => a.name.localeCompare(b.name))
@@ -133,7 +146,6 @@ function walkSchemaGroup(properties, groups, path) {
         cardinality: p.cardinality,
         usage: p.usage,
         controlledListId: p.controlledListId,
-        // A BINARY value is set by choosing a file, uploaded when the item is saved.
         editable: true,
       })),
     })
@@ -159,5 +171,7 @@ export function useItemTypeModel() {
     getHasTrait: (itemTypeName, traitName) => (schema ? hasTrait(schema, itemTypeName, traitName) : false),
     getEditablePropertyGroups: (itemTypeName) => (schema ? editablePropertyGroups(schema, itemTypeName) : []),
     getEditableLinkPropertyGroups: (linkId) => (schema ? editableLinkPropertyGroups(schema, linkId) : []),
+    getEditableBinaryLinkPropertyGroups: (linkId) => (schema ? editableBinaryLinkPropertyGroups(schema, linkId) : []),
+    getBinaryLinks: (itemTypeName) => (schema ? binaryLinksOf(schema, itemTypeName) : []),
   }
 }

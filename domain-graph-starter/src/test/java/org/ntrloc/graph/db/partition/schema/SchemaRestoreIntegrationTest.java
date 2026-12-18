@@ -28,7 +28,7 @@ import org.ntrloc.graph.db.partition.schema.repository.SchemaElementStatusStore.
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -275,7 +275,7 @@ class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void link(UUID product, UUID contributor) {
-        processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(product), "contributors", new ExistingItemReference(contributor), Map.of()))), admin());
     }
 

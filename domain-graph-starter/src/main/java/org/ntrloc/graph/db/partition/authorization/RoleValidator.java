@@ -4,6 +4,7 @@ import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReade
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader.CategoryRecord;
 import org.ntrloc.graph.db.partition.authorization.repository.Role;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
+import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
 import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
 import org.ntrloc.graph.db.partition.schema.AllowedValue;
@@ -12,6 +13,8 @@ import org.ntrloc.graph.db.partition.schema.ControlledListValues;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -113,6 +116,7 @@ public class RoleValidator {
         checkCategories(role.categoryIds(), context.categoryScopes(type.get()), context, PATH_CATEGORIES, problems);
         checkProperties(role.kind(), role.properties(), contents(type.get().properties(), type.get().groups()), "properties", problems);
         checkLinks(role, type.get(), context, problems);
+        checkBinaryLinks(role, type.get(), context, problems);
         checkStateMachines(role, type.get(), problems);
         return problems;
     }
@@ -300,37 +304,79 @@ public class RoleValidator {
         }
     }
 
+    // What one included link list or binary link grants, and what to call it in problems.
+    private record LinkGrants(boolean canAdd, boolean canEdit, boolean canRemove, List<RoleProperty> properties,
+                              List<RoleProperty> addProperties, String links, String list, String linkProperty,
+                              String linkProperties) {
+        static LinkGrants of(RoleLink link) {
+            return new LinkGrants(link.canAdd(), link.canEdit(), link.canRemove(), link.properties(), link.addProperties(),
+                    "links", "link list", "link property", "link properties");
+        }
+
+        static LinkGrants of(RoleBinaryLink link) {
+            return new LinkGrants(link.canAdd(), link.canEdit(), link.canRemove(), link.properties(), link.addProperties(),
+                    "binary links", "binary link", "binary link property", "binary link properties");
+        }
+    }
+
     // What a link list may do for the role's kind: only an editor's adds, edits or removes links.
     private static void checkLinkForKind(Kind kind, RoleLink link, String at, List<Problem> problems) {
-        if (kind == Kind.EDITOR) {
-            checkEditorLink(link, at, problems);
-            return;
-        }
-        if (link.canAdd() || link.canEdit() || link.canRemove()) {
-            problems.add(new Problem(at, "only editor roles add, edit or remove links"));
-        }
-        if (!link.addProperties().isEmpty()) {
-            problems.add(new Problem(at + PATH_ADD_PROPERTIES, "only editor roles add links, with or without properties"));
-        }
+        checkForKind(kind, LinkGrants.of(link), at, problems);
         if (kind == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
             problems.add(new Problem(at + ".farCategories", "a viewer role sees links to whatever its holders can see"));
         }
     }
 
+    private static void checkForKind(Kind kind, LinkGrants link, String at, List<Problem> problems) {
+        if (kind == Kind.EDITOR) {
+            checkEditorLink(link, at, problems);
+            return;
+        }
+        if (link.canAdd() || link.canEdit() || link.canRemove()) {
+            problems.add(new Problem(at, "only editor roles add, edit or remove " + link.links()));
+        }
+        if (!link.addProperties().isEmpty()) {
+            problems.add(new Problem(at + PATH_ADD_PROPERTIES, "only editor roles add " + link.links() + ", with or without properties"));
+        }
+    }
+
     // An editor's link list grants something, and each set of link properties goes with its switch: those it
     // edits with Edit (which then needs some), those it sets when adding with Add.
-    private static void checkEditorLink(RoleLink link, String at, List<Problem> problems) {
+    private static void checkEditorLink(LinkGrants link, String at, List<Problem> problems) {
         if (!link.canAdd() && !link.canEdit() && !link.canRemove()) {
-            problems.add(new Problem(at, "an editor role's link list adds, edits or removes links"));
+            problems.add(new Problem(at, "an editor role's " + link.list() + " adds, edits or removes " + link.links()));
         }
         if (link.canEdit() && link.properties().isEmpty()) {
-            problems.add(new Problem(at + PATH_PROPERTIES, "editing links needs at least one link property to change"));
+            problems.add(new Problem(at + PATH_PROPERTIES, "editing " + link.links() + " needs at least one " + link.linkProperty() + " to change"));
         }
         if (!link.canEdit() && !link.properties().isEmpty()) {
-            problems.add(new Problem(at + PATH_PROPERTIES, "link properties to change need editing links on"));
+            problems.add(new Problem(at + PATH_PROPERTIES, link.linkProperties() + " to change need editing " + link.links() + " on"));
         }
         if (!link.canAdd() && !link.addProperties().isEmpty()) {
-            problems.add(new Problem(at + PATH_ADD_PROPERTIES, "link properties to set when adding need adding links on"));
+            problems.add(new Problem(at + PATH_ADD_PROPERTIES, link.linkProperties() + " to set when adding need adding " + link.links() + " on"));
+        }
+    }
+
+    // --- Binary links ---
+
+    private void checkBinaryLinks(Role role, AdminItemDefinitionView type, Context context, List<Problem> problems) {
+        Map<UUID, AdminBinaryLinkPerspectiveView> perspectives = new HashMap<>();
+        type.binaryLinks().values().forEach(p -> perspectives.put(p.id(), p));
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < role.binaryLinks().size(); i++) {
+            RoleBinaryLink link = role.binaryLinks().get(i);
+            String at = "binaryLinks[" + i + "]";
+            if (!seen.add(link.perspectiveId())) problems.add(new Problem(at, "included more than once"));
+            AdminBinaryLinkPerspectiveView perspective = perspectives.get(link.perspectiveId());
+            if (perspective == null) {
+                problems.add(new Problem(at, "no such binary link on this item type"));
+                continue;
+            }
+            checkForKind(role.kind(), LinkGrants.of(link), at, problems);
+            AdminBinaryLinkView linkType = context.binaryLinks().get(perspective.linkId());
+            Contents linkContents = linkType == null ? new Contents(Map.of(), Set.of()) : contents(linkType.properties(), linkType.groups());
+            checkProperties(role.kind(), link.properties(), linkContents, at + PATH_PROPERTIES, problems);
+            checkProperties(role.kind(), link.addProperties(), linkContents, at + PATH_ADD_PROPERTIES, problems);
         }
     }
 
@@ -353,13 +399,14 @@ public class RoleValidator {
 
     private record Context(Map<UUID, AdminItemDefinitionView> items, Map<String, AdminItemDefinitionView> itemsByName,
                            Map<String, AdminTraitDefinitionView> traitsByName, Map<UUID, AdminLinkView> links,
-                           Map<UUID, CategoryRecord> categories) {
+                           Map<UUID, AdminBinaryLinkView> binaryLinks, Map<UUID, CategoryRecord> categories) {
 
         Context(AdminSchemaView schema, List<CategoryRecord> categories) {
             this(schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i)),
                     schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::name, i -> i, (a, _) -> a)),
                     schema.traits().stream().collect(Collectors.toMap(AdminTraitDefinitionView::name, t -> t, (a, _) -> a)),
                     schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l)),
+                    schema.binaryLinks().stream().collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l)),
                     categories.stream().collect(Collectors.toMap(CategoryRecord::id, m -> m)));
         }
 

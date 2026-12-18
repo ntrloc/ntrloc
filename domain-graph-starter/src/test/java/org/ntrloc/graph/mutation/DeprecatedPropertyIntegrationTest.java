@@ -162,7 +162,7 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
                 PropertyUsage.DEPRECATED, false)));
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkUpdateMutation(linkId, Map.of("role", "editor")))), admin))
+                new ItemLinkUpdateMutation(linkId, Map.of("role", "editor")))), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).containsExactly("'role' is deprecated and can't be changed"));
     }
@@ -189,8 +189,8 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID link(UUID book, UUID author, Map<String, Object> properties) {
-        return processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
-                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).links().getFirst().linkId();
+        return processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
+                new ExistingItemReference(book), "authors", new ExistingItemReference(author), properties))), admin).itemLinks().getFirst().linkId();
     }
 
     private UUID typeIdOf(String name) {

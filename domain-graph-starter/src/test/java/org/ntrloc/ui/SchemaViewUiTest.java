@@ -66,7 +66,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         assertThat(driver.getCurrentUrl()).endsWith("/schema/item-types/" + bookTypeId);
         assertThat(schema.selectedListEntry()).isEqualTo(BOOK_TYPE);
         assertThat(schema.tabs()).containsExactly("Structure", "State Machines", "Access Categories");
-        assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Links", "Revisions", "Transitions");
+        assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Item links", "Binary links", "Revisions", "Transitions");
         assertThat(schema.itemTypeOverview()).containsExactly(
                 entry("Item type name", BOOK_TYPE),
                 entry("Description", "UI test fixture"),
@@ -93,7 +93,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
     void traitLinksLeadBetweenAnItemTypeAndItsTraits() {
         schema.selectItemType(BOOK_TYPE).followTraitLink(TRACKED_TRAIT);
 
-        assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Links");
+        assertThat(schema.structureCards()).containsExactly("Overview", "Properties", "Item links", "Binary links");
         assertThat(schema.traitImplementers()).containsExactly(BOOK_TYPE);
 
         // Each selection is its own history entry.
@@ -178,7 +178,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         schema.openSection("Traits").selectTrait(TRACKED_TRAIT);
 
         assertThat(schema.propertyRows()).containsExactly(List.of("trackingCode", "Internal tracking code", "String (optional)"));
-        assertThat(schema.cardText("Links")).isEqualTo("No links yet.");
+        assertThat(schema.cardText("Item links")).isEqualTo("No item links yet.");
     }
 
     @Test
@@ -197,7 +197,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.linkDiagrams()).containsExactly(List.of("books (1)", "authors (0-any)", BOOK_TYPE));
 
         schema.selectItemType(PUBLICATION_TYPE);
-        assertThat(schema.cardText("Links")).isEqualTo("No links yet.");
+        assertThat(schema.cardText("Item links")).isEqualTo("No item links yet.");
     }
 
     // A link from a type to itself has both its ends there. Named the same both ways, it's one
@@ -240,13 +240,13 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
 
     @Test
     void theOpenTabAndCollapsedCardsStayThatWayWhileBrowsing() {
-        schema.selectItemType(BOOK_TYPE).toggleCard("Links");
-        assertThat(schema.cardExpanded("Links")).isFalse();
+        schema.selectItemType(BOOK_TYPE).toggleCard("Item links");
+        assertThat(schema.cardExpanded("Item links")).isFalse();
 
         schema.selectItemType(AUTHOR_TYPE);
-        assertThat(schema.cardExpanded("Links")).isFalse();
+        assertThat(schema.cardExpanded("Item links")).isFalse();
         assertThat(schema.propertyNames()).containsExactly("name");
-        schema.toggleCard("Links");
+        schema.toggleCard("Item links");
 
         schema.openTab("State Machines");
         schema.openSection("Traits");
@@ -255,7 +255,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         schema.selectItemType(BOOK_TYPE);
         assertThat(schema.activeTab()).isEqualTo("State Machines");
         schema.openTab("Structure");
-        assertThat(schema.cardExpanded("Links")).isTrue();
+        assertThat(schema.cardExpanded("Item links")).isTrue();
     }
 
     @Test

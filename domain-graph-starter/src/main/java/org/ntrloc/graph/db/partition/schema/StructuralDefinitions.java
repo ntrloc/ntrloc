@@ -111,7 +111,7 @@ public record StructuralDefinitions(List<Property> properties) {
     }
 
     private static List<Problem> valueProblems(Property p, String name, Object value) {
-        boolean single = p.cardinality() == PropertyCardinality.SINGLE || p.type() == PropertyType.BINARY;
+        boolean single = p.cardinality() == PropertyCardinality.SINGLE;
         if (single == value instanceof List<?>) {
             return List.of(new Problem(p.id(), Kind.WRONG_SHAPE, name + (single ? " takes a single value" : " takes a list of values")));
         }

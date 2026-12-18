@@ -21,8 +21,8 @@ import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkUpdateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkUpdateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationResponse;
 import org.ntrloc.graph.mutation.NewItemReference;
@@ -98,14 +98,14 @@ class CoverLinkPropertyIntegrationTest extends AbstractIntegrationTest {
     void approvingTheLink_categorizesTheCover_inTheSameTransaction_andWithdrawingItTakesItOff() {
         MutationResponse made = coverAndProduct(Map.of("approved", false));
         UUID coverId = itemId(made, "c");
-        UUID linkId = made.links().getFirst().linkId();
+        UUID linkId = made.itemLinks().getFirst().linkId();
 
-        MutationResponse approve = submit(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(linkId, Map.of("approved", true)))));
+        MutationResponse approve = submit(new MutationRequest(List.of(), List.of(new ItemLinkUpdateMutation(linkId, Map.of("approved", true)))));
         assertThat(registerStore.getCategoryIdsForItem(coverId)).containsExactly(approvedCover);
         assertThat(ledger.readTransaction(approve.transactionId()))
                 .anySatisfy(entry -> assertThat(entry).isInstanceOfSatisfying(ItemUpdateEntry.class, e -> assertThat(e.itemId()).isEqualTo(coverId)));
 
-        submit(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(linkId, Map.of("approved", false)))));
+        submit(new MutationRequest(List.of(), List.of(new ItemLinkUpdateMutation(linkId, Map.of("approved", false)))));
         assertThat(registerStore.getCategoryIdsForItem(coverId)).isEmpty();
     }
 
@@ -113,7 +113,7 @@ class CoverLinkPropertyIntegrationTest extends AbstractIntegrationTest {
         return submit(new MutationRequest(
                 List.of(new ItemCreateMutation("p", CoverTestDomainInitializer.PRODUCT, Map.of("title", "A product")),
                         new ItemCreateMutation("c", CoverTestDomainInitializer.COVER, Map.of("title", "A cover"))),
-                List.of(new LinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), linkProperties))));
+                List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), linkProperties))));
     }
 
     private MutationResponse submit(MutationRequest request) {

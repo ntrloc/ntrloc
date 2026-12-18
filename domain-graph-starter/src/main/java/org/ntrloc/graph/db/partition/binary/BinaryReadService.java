@@ -1,0 +1,143 @@
+package org.ntrloc.graph.db.partition.binary;
+
+import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkPerspective;
+import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkType;
+import org.ntrloc.graph.db.partition.binary.schema.BinaryPropertyDefinition;
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
+import org.ntrloc.graph.db.partition.binary.schema.BinarySchemaService;
+import org.ntrloc.graph.db.partition.binary.schema.BinaryType;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * The binary subsystem's read surface: everything outside it reads binaries through here, never the store
+ * (docs/ntrloc-binary-space-plan.md §4). It doesn't check rights: callers hand it only binaries they may reach.
+ */
+@Service
+public class BinaryReadService {
+
+    private final BinaryStoreReader store;
+    private final BinaryLinkStoreReader links;
+    private final BinarySchemaService schema;
+    private final BinaryProjectionEngine projections;
+    private final BinaryDynamicPropertyRegistrar discovered;
+
+    BinaryReadService(BinaryStoreReader store, BinaryLinkStoreReader links, BinarySchemaService schema,
+                      BinaryProjectionEngine projections, BinaryDynamicPropertyRegistrar discovered) {
+        this.store = store;
+        this.links = links;
+        this.schema = schema;
+        this.projections = projections;
+        this.discovered = discovered;
+    }
+
+    /**
+     * The binary types whose binaries are of this binary type or trait, by name: it, its subtypes, or those with the trait.
+     *
+     * @throws IllegalArgumentException if there's no such binary type or trait
+     */
+    public Set<UUID> typesAccepted(String typeOrTraitName) {
+        BinarySchema current = schema.schema();
+        UUID entityId = current.type(typeOrTraitName).map(BinaryType::id)
+                .or(() -> current.trait(typeOrTraitName).map(t -> t.id()))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown binary type or trait: " + typeOrTraitName));
+        return current.types().stream().filter(t -> current.has(t, entityId)).map(BinaryType::id).collect(Collectors.toSet());
+    }
+
+    /**
+     * The discovered properties some binary of this binary type holds now, by path.
+     *
+     * @throws IllegalArgumentException if there's no such binary type
+     */
+    public List<DiscoveredBinaryProperty> discoveredProperties(String binaryTypeName) {
+        BinaryType type = schema.schema().type(binaryTypeName)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown binary type: " + binaryTypeName));
+        return discovered.of(type.id());
+    }
+
+    /**
+     * Projects the binaries in {@code scope} (docs/ntrloc-binary-space-plan.md §5): the caller has already decided
+     * they may be reached; the binaries their links lead to may be too. Their urls are left for the caller to set
+     * (ProjectedBinary.withUrls), as only it knows what holds them.
+     *
+     * @throws IllegalArgumentException if the spec names a type, trait, property or perspective there isn't, or a
+     *                                  value its property can't have
+     */
+    public BinaryProjectionResult project(Set<UUID> scope, BinaryProjectionSpec spec) {
+        return projections.project(scope, spec);
+    }
+
+    /** Every binary in scope, of any binary type, by id, with the properties and binary links asked for (urls unset). */
+    public Map<UUID, ProjectedBinary> each(Set<UUID> scope, @Nullable List<String> properties,
+                                           @Nullable Map<String, BinaryLinkProjectionSpec> links) {
+        return projections.each(scope, properties, links);
+    }
+
+    /**
+     * Whether `binaryId` is `rootId`, or a binary reached from it through binary links, at any depth: what an item
+     * holding the root may fetch through it.
+     */
+    public boolean reaches(UUID rootId, UUID binaryId) {
+        return rootId.equals(binaryId) || links.reachable(rootId).contains(binaryId);
+    }
+
+    public Optional<BinaryRecord> binary(UUID id) {
+        return store.getBinary(id);
+    }
+
+    /** The binaries with these ids; ids with no binary are left out. */
+    public Map<UUID, BinaryRecord> binaries(Collection<UUID> ids) {
+        return store.getBinaries(ids);
+    }
+
+    public Optional<BinaryContentStream> content(UUID id) throws IOException {
+        return store.retrieve(id);
+    }
+
+    /** The binary's known properties, by name: those its type has and extraction found. */
+    public Map<String, Object> knownProperties(UUID binaryId) {
+        Map<UUID, Object> byId = store.knownProperties(binaryId);
+        Map<String, Object> byName = new LinkedHashMap<>();
+        schema.schema().properties().stream()
+                .filter(p -> byId.containsKey(p.id()))
+                .forEach(p -> byName.put(p.name(), byId.get(p.id())));
+        return byName;
+    }
+
+    /**
+     * The links a binary sees through one of its perspectives, oldest first: {@code links(video, "keyframes")}. Empty
+     * if there's no such binary.
+     *
+     * @throws IllegalArgumentException if the binary's type has no such perspective
+     */
+    public List<BinaryLinkRecord> links(UUID binaryId, String perspectiveName) {
+        BinaryRecord binary = store.getBinary(binaryId).orElse(null);
+        if (binary == null) return List.of();
+        BinarySchema current = schema.schema();
+        BinaryType type = current.type(binary.binaryTypeId()).orElseThrow();
+        BinaryLinkPerspective perspective = current.perspective(type, perspectiveName).orElseThrow(() ->
+                new IllegalArgumentException("Binary type '" + type.name() + "' has no perspective '" + perspectiveName + "'"));
+        BinaryLinkType linkType = current.linkTypeOf(perspective);
+        Map<UUID, String> names = current.propertiesOf(linkType).stream()
+                .collect(Collectors.toMap(BinaryPropertyDefinition::id, BinaryPropertyDefinition::name));
+        return links.links(binaryId, perspective.id(), linkType.id()).stream()
+                .map(link -> {
+                    Map<String, Object> properties = new LinkedHashMap<>();
+                    link.properties().forEach((id, value) -> {
+                        if (names.containsKey(id)) properties.put(names.get(id), value);
+                    });
+                    return new BinaryLinkRecord(link.id(), link.otherBinaryId(), properties, link.createdAt());
+                })
+                .toList();
+    }
+}

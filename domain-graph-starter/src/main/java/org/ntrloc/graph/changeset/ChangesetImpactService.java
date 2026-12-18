@@ -186,6 +186,8 @@ public class ChangesetImpactService {
             case "CATEGORY" -> "items in '" + u.name() + "'";
             case "PROPERTY" -> "the property " + u.name();
             case "LINK_LIST" -> "the link list '" + u.name() + "'";
+            case "BINARY_LINK" -> "the binary link '" + u.name() + "'";
+            case "BINARY_LINK_PROPERTY" -> "the '" + u.linkList() + "' binary link property " + u.name();
             default -> "the '" + u.linkList() + "' link property " + u.name();
         };
         return "No one sees " + what + (u.unheld() ? " (only roles no one is assigned include it)." : ".");

@@ -49,14 +49,12 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     private final ItemRevisions itemRevisions;
     private final ConformanceRegister conformanceRegister;
     private final ItemCardinality itemCardinality;
-    private final BinaryAttachmentReconciler binaryAttachmentReconciler;
     private final InUse inUse;
 
     public JournalRegisterCoordinatorImpl(JournalStoreWriter journalWriter, RegisterStoreReader registerReader,
                                           RegisterStoreWriter registerWriter, PeeringOrigins origins, PeeringOriginWriter originWriter,
                                           SchemaService schemaService, StructuralRevisions structuralRevisions, ItemRevisions itemRevisions,
-                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality,
-                                          BinaryAttachmentReconciler binaryAttachmentReconciler, InUse inUse) {
+                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality, InUse inUse) {
         this.journalWriter = journalWriter;
         this.registerReader = registerReader;
         this.registerWriter = registerWriter;
@@ -67,7 +65,6 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         this.itemRevisions = itemRevisions;
         this.conformanceRegister = conformanceRegister;
         this.itemCardinality = itemCardinality;
-        this.binaryAttachmentReconciler = binaryAttachmentReconciler;
         this.inUse = inUse;
     }
 
@@ -109,9 +106,8 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         UUID itemTypeId = entry.itemTypeId();
 
-        registerWriter.stageItemCreate(itemId, itemTypeId, entry.properties(), Map.of(),
-                schemaService.binaryPropertyIdsForItemType(itemTypeId), new StagingContext(transactionId, receivedBy, now));
-        binaryAttachmentReconciler.reconcile(registerWriter.commitItem(itemId, transactionId, UUID.randomUUID()));
+        registerWriter.stageItemCreate(itemId, itemTypeId, entry.properties(), Map.of(), new StagingContext(transactionId, receivedBy, now));
+        registerWriter.commitItem(itemId, transactionId, UUID.randomUUID());
         // Created at its type's latest revision, as a local create is (LedgerRegisterCoordinatorImpl.withConformance).
         int revision = structuralRevisions.latest(itemTypeId).map(Latest::revision).orElse(1);
         conformanceRegister.put(itemId, itemTypeId, new Conformance(revision, structuralRevisions.currentSchemaRevision()));
@@ -134,9 +130,8 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
 
         if (!entry.properties().isEmpty()) {
             Conformance concluded = itemRevisions.conclude(itemId, entry.properties());
-            registerWriter.stageItemChange(itemId, entry.properties(), Map.of(), Set.of(),
-                    schemaService.binaryPropertyIdsForItemType(itemTypeId), new StagingContext(transactionId, receivedBy, now));
-            binaryAttachmentReconciler.reconcile(registerWriter.commitItem(itemId, transactionId, UUID.randomUUID()));
+            registerWriter.stageItemChange(itemId, entry.properties(), Map.of(), Set.of(), new StagingContext(transactionId, receivedBy, now));
+            registerWriter.commitItem(itemId, transactionId, UUID.randomUUID());
             Integer before = conformanceRegister.lock(itemId).map(Conformance::revision).orElse(null);
             conformanceRegister.put(itemId, itemTypeId, concluded);
             if (before != null && before != concluded.revision()) inUse.touched(itemTypeId);
@@ -168,7 +163,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         if (!registerReader.findLinksForItem(itemId).isEmpty()) {
             throw new IllegalStateException("Proxy " + itemId + " still has links; remove them through the ledger first");
         }
-        binaryAttachmentReconciler.reconcile(registerWriter.deleteItem(itemId));
+        registerWriter.deleteItem(itemId);
         conformanceRegister.delete(itemId).ifPresent(inUse::touched);
         originWriter.forgetItemOrigin(itemId);
         journalWriter.purge(tombstone.origin());

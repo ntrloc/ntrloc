@@ -13,6 +13,7 @@ import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.view.TargetEntityView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView;
@@ -53,7 +54,8 @@ public class RoleWarnings {
 
     /**
      * Part of an item type no one sees (D.1): a CATEGORY (its items), PROPERTY, LINK_LIST or LINK_PROPERTY (of
-     * {@code linkList}). {@code unheld}: some viewer or editor role includes it, but none is assigned to anyone.
+     * {@code linkList}), BINARY_LINK or BINARY_LINK_PROPERTY (of the binary link {@code linkList}). {@code unheld}: some
+     * viewer or editor role includes it, but none is assigned to anyone.
      */
     public record Unseen(String kind, String name, @org.springframework.lang.Nullable String linkList, boolean unheld) {}
 
@@ -144,6 +146,7 @@ public class RoleWarnings {
         RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().stream()
                 .filter(p -> !held.properties().contains(p.id()))
                 .forEach(p -> unseen.add(new Unseen("PROPERTY", p.name(), null, any.properties().contains(p.id()))));
+        unseenBinaryLinks(type, schema, held, any, unseen);
         if (type.links() == null) return unseen;
         Map<UUID, AdminLinkView> linkTypes = schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l));
         type.links().forEach((list, ends) -> ends.forEach(end -> {
@@ -160,11 +163,37 @@ public class RoleWarnings {
         return unseen;
     }
 
-    /** What some of these roles show: categories, property leaves, link lists, and link properties (list/property). */
-    private record Covered(Set<UUID> categories, Set<UUID> properties, Set<UUID> linkLists, Set<String> linkProperties) {}
+    // The type's binary links, and their properties, no held role shows.
+    private static void unseenBinaryLinks(AdminItemDefinitionView type, AdminSchemaView schema, Covered held, Covered any, List<Unseen> unseen) {
+        Map<UUID, AdminBinaryLinkView> linkTypes = schema.binaryLinks().stream().collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l));
+        type.binaryLinks().forEach((name, perspective) -> {
+            if (!held.binaryLinks().contains(perspective.id())) {
+                unseen.add(new Unseen("BINARY_LINK", name, null, any.binaryLinks().contains(perspective.id())));
+                return;
+            }
+            AdminBinaryLinkView linkType = linkTypes.get(perspective.linkId());
+            if (linkType == null) return;
+            RolePropertyLeaves.allLeaves(linkType.properties(), linkType.groups()).values().stream()
+                    .filter(p -> !held.binaryLinkProperties().contains(perspective.id() + "/" + p.id()))
+                    .forEach(p -> unseen.add(new Unseen("BINARY_LINK_PROPERTY", p.name(), name,
+                            any.binaryLinkProperties().contains(perspective.id() + "/" + p.id()))));
+        });
+    }
+
+    /**
+     * What some of these roles show: categories, property leaves, link lists, link properties (list/property), binary
+     * links, and binary link properties (binary link/property).
+     */
+    private record Covered(Set<UUID> categories, Set<UUID> properties, Set<UUID> linkLists, Set<String> linkProperties,
+                           Set<UUID> binaryLinks, Set<String> binaryLinkProperties) {}
 
     private static Covered covered(List<Role> roles, AdminItemDefinitionView type, AdminSchemaView schema) {
-        Covered covered = new Covered(new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>());
+        Covered covered = new Covered(new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>(), new java.util.HashSet<>(),
+                new java.util.HashSet<>(), new java.util.HashSet<>());
+        Map<UUID, AdminBinaryLinkView> binaryLinkTypes = schema.binaryLinks().stream()
+                .collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l));
+        Map<UUID, UUID> binaryLinkTypeOf = new HashMap<>();
+        type.binaryLinks().values().forEach(p -> binaryLinkTypeOf.put(p.id(), p.linkId()));
         Map<UUID, AdminLinkView> linkTypes = schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, l -> l));
         Map<UUID, UUID> linkTypeOf = new HashMap<>();
         if (type.links() != null) type.links().values().forEach(ends -> ends.forEach(p -> linkTypeOf.put(p.id(), p.linkId())));
@@ -180,6 +209,15 @@ public class RoleWarnings {
                 all.addAll(link.addProperties());
                 RolePropertyLeaves.leaves(all, linkType.properties(), linkType.groups())
                         .forEach(id -> covered.linkProperties().add(link.perspectiveId() + "/" + id));
+            }
+            for (Role.RoleBinaryLink link : role.binaryLinks()) {
+                covered.binaryLinks().add(link.perspectiveId());
+                AdminBinaryLinkView linkType = binaryLinkTypes.get(binaryLinkTypeOf.get(link.perspectiveId()));
+                if (linkType == null) continue;
+                List<Role.RoleProperty> all = new ArrayList<>(link.properties());
+                all.addAll(link.addProperties());
+                RolePropertyLeaves.leaves(all, linkType.properties(), linkType.groups())
+                        .forEach(id -> covered.binaryLinkProperties().add(link.perspectiveId() + "/" + id));
             }
         }
         return covered;

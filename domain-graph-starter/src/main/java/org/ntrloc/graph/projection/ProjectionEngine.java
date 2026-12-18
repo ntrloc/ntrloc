@@ -2,19 +2,16 @@ package org.ntrloc.graph.projection;
 
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.binary.BinaryStore;
-import org.ntrloc.graph.db.partition.binary.BinaryPropertyObject;
 import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Access;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Comparison;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Condition;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.Page;
+import org.ntrloc.graph.db.partition.query.Page;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.Sort;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.SortKey;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.StateMachineFacet;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFacet;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection.TermsFilter;
-import org.ntrloc.graph.db.partition.register.ExplicitProjection.ValueType;
+import org.ntrloc.graph.db.partition.query.ValueType;
 import org.ntrloc.graph.db.partition.register.ExplicitProjection;
 import org.ntrloc.graph.db.partition.register.CategorySource;
 import org.ntrloc.graph.db.partition.register.CollectionProjectionResult;
@@ -27,7 +24,6 @@ import org.ntrloc.graph.db.partition.schema.ControlledListService;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
@@ -36,7 +32,6 @@ import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaVie
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTransitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.DynamicFieldView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.expression.MapAccessor;
@@ -69,7 +64,7 @@ import java.util.stream.Collectors;
 
 // Entity Read's projection engine (docs/ntrloc-architecture-rationalization.md §5.1): resolves a client's
 // ProjectionSpec against the schema into an ExplicitProjection, has RegisterQueryExecutor project it, and assembles
-// the records it returns into ProjectedItems -- names, read grants, controlled-list labels, binary values,
+// the records it returns into ProjectedItems -- names, read grants, controlled-list labels,
 // states, edit permissions and display labels.
 @Component
 public class ProjectionEngine {
@@ -109,7 +104,6 @@ public class ProjectionEngine {
     private static final String STATE_KIND_START = "START";
 
     private final CategoryStoreReader categoryStore;
-    private final BinaryStore binaryStore;
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final RegisterQueryExecutor registerQueryExecutor;
@@ -123,11 +117,9 @@ public class ProjectionEngine {
     private final AtomicReference<DisplayLabelPatternsCache> displayLabelPatternsCache =
             new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
 
-    public ProjectionEngine(CategoryStoreReader categoryStore, BinaryStore binaryStore,
-                            SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
+    public ProjectionEngine(CategoryStoreReader categoryStore, SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
                             InUse inUse) {
         this.categoryStore = categoryStore;
-        this.binaryStore = binaryStore;
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
         this.registerQueryExecutor = registerQueryExecutor;
@@ -222,10 +214,9 @@ public class ProjectionEngine {
 
     // The client's sort resolved against the schema. Property names resolve against resolveAgainst
     // (the one type, or a cross-type query's representative); itemTypeIds are every type queried, for
-    // sorting by type name. A field inside a binary's metadata (e.g. "attachment.length") is only
-    // sortable within a single type, and sorts by Binary Store's SQL for that field.
+    // sorting by type name.
     private Sort toSort(CollectionProjectionSpec spec, UUID resolveAgainst, Collection<UUID> itemTypeIds,
-                        UserGrantsView permissions, boolean allowBinaryFields) {
+                        UserGrantsView permissions) {
         String field = spec.sortField();
         if (field == null || field.isBlank()) return Sort.DEFAULT;
         boolean descending = "DESC".equalsIgnoreCase(spec.sortDirection());
@@ -237,23 +228,13 @@ public class ProjectionEngine {
         SortKey.Column column = SYSTEM_SORT_COLUMNS.get(field);
         if (column != null) return new Sort(column, descending);
 
-        PropertyPathResolution resolution = allowBinaryFields
-                ? resolvePropertyPath(resolveAgainst, field)
-                : PropertyPathResolution.ofProperty(resolveProperty(resolveAgainst, field));
-        requirePropertyReadableByAnyCategory(permissions, resolution.property().id(), field);
-        if (!resolution.binaryFieldPath().isEmpty()) {
-            return new Sort(new SortKey.BinaryField(resolution.property().id(),
-                    binaryStore.metadataFieldText(resolution.binaryFieldPath()), valueType(resolution.binaryFieldType())), descending);
-        }
-        if (resolution.property().type() == PropertyType.BINARY) {
-            throw new IllegalArgumentException("'" + field + "' is binary content -- sort by an intrinsic attribute instead, e.g. '"
-                    + field + ".length'");
-        }
+        AdminPropertyDefinitionView property = resolveProperty(resolveAgainst, field);
+        requirePropertyReadableByAnyCategory(permissions, property.id(), field);
         // Decision 35: a property some item may hold as a list has no one value to order by.
-        if (inUse.mayHoldList(resolution.property().id(), resolution.property().cardinality())) {
+        if (inUse.mayHoldList(property.id(), property.cardinality())) {
             throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
-        return new Sort(new SortKey.Property(resolution.property().id(), valueType(resolution.property().type())), descending);
+        return new Sort(new SortKey.Property(property.id(), valueType(property.type())), descending);
     }
 
     private static ValueType valueType(PropertyType type) {
@@ -264,7 +245,6 @@ public class ProjectionEngine {
             case DATE -> ValueType.DATE;
             case DATETIME -> ValueType.DATETIME;
             case BOOLEAN -> ValueType.BOOLEAN;
-            case BINARY -> throw new IllegalStateException("BINARY values aren't stored as comparable values");
         };
     }
 
@@ -282,16 +262,16 @@ public class ProjectionEngine {
                 .orElse(null);
     }
 
-    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, String binaryBaseUrl) {
-        return project(itemTypeId, spec, binaryBaseUrl, UserGrantsView.forAdmin());
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec) {
+        return project(itemTypeId, spec, UserGrantsView.forAdmin());
     }
 
-    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions) {
-        return project(itemTypeId, spec, binaryBaseUrl, permissions, CategorySource.Live.INSTANCE);
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions) {
+        return project(itemTypeId, spec, permissions, CategorySource.Live.INSTANCE);
     }
 
-    /** As project(itemTypeId, spec, binaryBaseUrl, permissions), with items' categories read from `categories`. */
-    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions,
+    /** As project(itemTypeId, spec, permissions), with items' categories read from `categories`. */
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions,
                                     CategorySource categories) {
         Condition filter = toCondition(spec.filter(), itemTypeId, permissions);
         List<TermsFilter> termsFilters = toTermsFilters(spec, itemTypeId, permissions);
@@ -306,7 +286,7 @@ public class ProjectionEngine {
         CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(),
                 stateMachineIds.entrySet().stream().map(e -> new StateMachineFacet(e.getKey(), e.getValue())).toList(),
-                toSort(spec, itemTypeId, Set.of(itemTypeId), permissions, true),
+                toSort(spec, itemTypeId, Set.of(itemTypeId), permissions),
                 new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
@@ -328,7 +308,7 @@ public class ProjectionEngine {
                 .findFirst()
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
-        var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
+        var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
                 new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
                         categories));
         return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
@@ -341,16 +321,16 @@ public class ProjectionEngine {
     // risked destabilizing it for the (still overwhelmingly common) case of a type with no
     // descendants. EntityReadService only calls this once a resolved type set actually has more
     // than one member.
-    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, String binaryBaseUrl) {
-        return projectAcrossTypes(itemTypeIds, spec, binaryBaseUrl, UserGrantsView.forAdmin());
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec) {
+        return projectAcrossTypes(itemTypeIds, spec, UserGrantsView.forAdmin());
     }
 
-    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions) {
-        return projectAcrossTypes(itemTypeIds, spec, binaryBaseUrl, permissions, CategorySource.Live.INSTANCE);
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions) {
+        return projectAcrossTypes(itemTypeIds, spec, permissions, CategorySource.Live.INSTANCE);
     }
 
-    /** As projectAcrossTypes(itemTypeIds, spec, binaryBaseUrl, permissions), with items' categories read from `categories`. */
-    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView permissions,
+    /** As projectAcrossTypes(itemTypeIds, spec, permissions), with items' categories read from `categories`. */
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions,
                                                CategorySource categories) {
         List<UUID> branches = List.copyOf(itemTypeIds);
         // Property/sort/facet field names resolve against a single representative branch, not each
@@ -374,10 +354,10 @@ public class ProjectionEngine {
                 .forEach(field -> facetProperties.put(field, resolveProperty(representativeItemTypeId, sanitizeFieldName(field))));
 
         // No state-machine facets across types: a machine belongs to one item type, so naming one isn't
-        // meaningful across an arbitrary branch set. Binary-field sorts are single-type only too.
+        // meaningful across an arbitrary branch set.
         CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
-                toSort(spec, representativeItemTypeId, branches, permissions, false),
+                toSort(spec, representativeItemTypeId, branches, permissions),
                 new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
@@ -409,7 +389,7 @@ public class ProjectionEngine {
         }
 
         var items = assembleProjectedItems(itemResults, mergedPropertyNames, mergedPropertyViews,
-                mergedStateMachines.isEmpty() ? null : mergedStateMachines, binaryBaseUrl,
+                mergedStateMachines.isEmpty() ? null : mergedStateMachines,
                 new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
                         categories));
         return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
@@ -513,13 +493,13 @@ public class ProjectionEngine {
         return List.copyOf(byProperty.values());
     }
 
-    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl) {
-        return projectOne(itemTypeId, itemId, binaryBaseUrl, null, UserGrantsView.forAdmin());
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId) {
+        return projectOne(itemTypeId, itemId, null, UserGrantsView.forAdmin());
     }
 
-    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl,
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
                                                @Nullable Map<String, LinkProjectionSpec> requestedLinks) {
-        return projectOne(itemTypeId, itemId, binaryBaseUrl, requestedLinks, UserGrantsView.forAdmin());
+        return projectOne(itemTypeId, itemId, requestedLinks, UserGrantsView.forAdmin());
     }
 
     // Kept at "always include everything" -- unlike ProjectionSpec's HTTP-facing "default false"
@@ -527,10 +507,10 @@ public class ProjectionEngine {
     // includePermissions/includeStates entirely; it's what every direct-Java caller (mostly tests)
     // already relied on. EntityReadService.project, the real HTTP-facing caller, goes through
     // the RenderOptions overload below instead, with real flags read off the caller's own spec.
-    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl,
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
                                                @Nullable Map<String, LinkProjectionSpec> requestedLinks,
                                                UserGrantsView permissions) {
-        return projectOne(itemTypeId, itemId, binaryBaseUrl, new RenderOptions(requestedLinks, permissions, true, true, null));
+        return projectOne(itemTypeId, itemId, new RenderOptions(requestedLinks, permissions, true, true, null));
     }
 
     // permissions here only filters this item's *links* (see toLinkAccess) -- the item's own
@@ -539,7 +519,7 @@ public class ProjectionEngine {
     // so the caller (EntityReadService) checks UserGrantsView.mayReadItem before ever calling
     // this, exactly like it already does for the type-level requireReadAccess check -- cheaper,
     // since a denied request never pays for fetching the item's own (possibly large) properties.
-    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, String binaryBaseUrl, RenderOptions options) {
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, RenderOptions options) {
         ExplicitProjection.LinkSelection links = toLinkSelection(options.requestedLinks());
         List<ItemProjectionResult> itemResults = registerQueryExecutor.project(ExplicitProjection.singleItem(itemTypeId, itemId,
                 options.linkStandings() ? links.withStandings() : links, toLinkAccess(options.permissions()), options.categories())).items();
@@ -552,7 +532,7 @@ public class ProjectionEngine {
                 .findFirst()
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
-        return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines, binaryBaseUrl,
+        return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
                 options).getFirst());
     }
 
@@ -737,7 +717,7 @@ public class ProjectionEngine {
     }
 
     // A link's own permissions differ from buildPermissions' shape in exactly one way: delete is
-    // perspective-keyed (category_grant_link_perspective.can_delete), not a flat category set, since
+    // perspective-keyed (category_grant_item_item_link_perspective.can_delete), not a flat category set, since
     // link:delete is anchored to the source item's category via the specific perspective traversed --
     // same reasoning as link:read's own filtering above. Edit (link_property:write) uses the same
     // tree shape as buildPermissions, since link properties can sit inside groups too.
@@ -781,10 +761,7 @@ public class ProjectionEngine {
     }
 
     // Sibling to propertyPathsByIdForItemType/propertyPaths, collecting the view objects themselves
-    // instead of their paths -- restrictToRequestedProperties needs these to recognize a request for
-    // a BINARY leaf's *registered dynamic path* (e.g. "File.content.metadata.extracted.exif.Make"),
-    // which requires checking that leaf's own AdminBinaryPropertyDefinitionView.dynamicFields, not
-    // just its static path.
+    // instead of their paths, for controlled-list labels.
     private Map<UUID, AdminPropertyDefinitionView> propertyViewsByIdForItemType(UUID itemTypeId) {
         return schemaService.getAdminSchema().items().stream()
                 .filter(item -> item.id().equals(itemTypeId))
@@ -816,18 +793,8 @@ public class ProjectionEngine {
     // A match is either exact, or the requested string names a *prefix* of the leaf's path (e.g.
     // requesting "dimensions" keeps a leaf whose path is "dimensions.widthCm") -- unambiguous the
     // same way a bare group name already is elsewhere: a group is never itself a leaf, so there's no
-    // competing "return this as a scalar value" reading to collide with. This is also what makes a
-    // bare BINARY leaf's own name (e.g. "File.content") work as a plain exact match -- it needs no
-    // special-casing, since a binary's path is just another leaf path like any other.
-    //
-    // A BINARY leaf is *also* kept when a request names one of its own registered dynamic paths
-    // (e.g. "File.content.metadata.extracted.exif.Make", checked against
-    // AdminBinaryPropertyDefinitionView.dynamicFields) -- the reverse direction from the prefix rule
-    // above, since here the *request* extends past the leaf's own static path, not the other way
-    // round. Assembly (mergeReadableBinaryProperties/assembleBinaryValue) still decides separately
-    // whether that means the whole binary or a slice of it -- this method only decides inclusion.
+    // competing "return this as a scalar value" reading to collide with.
     private Map<UUID, List<String>> restrictToRequestedProperties(Map<UUID, List<String>> ownPropertyNames,
-                                                                     Map<UUID, AdminPropertyDefinitionView> propertyViewsById,
                                                                      @Nullable List<String> requestedProperties) {
         if (requestedProperties == null) {
             return ownPropertyNames;
@@ -836,37 +803,11 @@ public class ProjectionEngine {
         Map<UUID, List<String>> filtered = new HashMap<>();
         ownPropertyNames.forEach((id, path) -> {
             String joined = String.join(".", path);
-            boolean matches = requested.stream().anyMatch(r -> joined.equals(r) || joined.startsWith(r + "."))
-                    || requestsRegisteredDynamicPathOf(requested, joined, propertyViewsById.get(id));
-            if (matches) {
+            if (requested.stream().anyMatch(r -> joined.equals(r) || joined.startsWith(r + "."))) {
                 filtered.put(id, path);
             }
         });
         return filtered;
-    }
-
-    // A requested path into a binary's own fields can name an exact registered leaf (e.g.
-    // "...metadata.exif.Make"), or a *prefix* of one or more registered leaves (e.g. "...metadata"
-    // alone, matching every leaf currently registered under that bucket) -- the same
-    // bare-prefix-means-everything-beneath rule restrictToRequestedProperties already applies to
-    // ordinary static paths, just checked against the registry instead of the static schema tree,
-    // since a dynamically-discovered branch like "metadata.exif" has no AdminPropertyGroupView of its
-    // own. getAtPath/putAtPath in slicedMetadata already handle returning a whole intermediate
-    // sub-object correctly once this method includes the property at all -- this is purely the
-    // inclusion-gate half of the fix. No special category segment needed (there's no wrapper key): any
-    // path continuing past the leaf's own name is checked directly against the registry's own
-    // recorded paths, whether it starts with "metadata", "calculated", "hash", or a bare "length"/
-    // "mimeType".
-    private boolean requestsRegisteredDynamicPathOf(Set<String> requested, String binaryLeafPath, @Nullable AdminPropertyDefinitionView property) {
-        if (!(property instanceof AdminBinaryPropertyDefinitionView binaryProperty) || binaryProperty.dynamicFields().isEmpty()) {
-            return false;
-        }
-        String prefix = binaryLeafPath + ".";
-        return requested.stream().anyMatch(r -> r.startsWith(prefix)
-                && binaryProperty.dynamicFields().stream().anyMatch(f -> {
-                    String suffix = r.substring(prefix.length());
-                    return f.path().equals(suffix) || f.path().startsWith(suffix + ".");
-                }));
     }
 
     private Map<UUID, List<String>> propertyPathsByIdForLinkType(UUID linkTypeId) {
@@ -916,41 +857,11 @@ public class ProjectionEngine {
     // required, not just mirrored for consistency: propertyPaths' own comment notes two leaves
     // nested under different groups can share a name (dimensions.length vs
     // packagingDimensions.length), so only the full path is unambiguous.
-    // A property path resolves either to an ordinary schema property (the common case) or, when the
-    // path continues past a BINARY leaf, to that leaf plus the path within its own fields document
-    // (e.g. "File.content.length" -> binaryFieldPath ["length"], "File.content.metadata.exif.Make"
-    // -> ["metadata", "exif", "Make"]) and the PropertyType the binary dynamic-property registry
-    // recorded for that exact path (see AdminBinaryPropertyDefinitionView.dynamicFields, design-notes
-    // section 10) -- that path isn't schema structure (a binary's own facts need no grants of their
-    // own, see design-notes section 8), so it can't be represented as further properties/groups, and
-    // has no schema_property row of its own to read a type off the ordinary way. "id"/"url" behave
-    // like any other unregistered path here -- never resolvable this way, same as before ("id"/"url"
-    // are resolved only via assembleBinaryValue's own projection response, not sort/filter/facet).
-    // binaryFieldPath/binaryFieldType are empty/null for the ordinary case.
-    private record PropertyPathResolution(AdminPropertyDefinitionView property, List<String> binaryFieldPath, @Nullable PropertyType binaryFieldType) {
-        static PropertyPathResolution ofProperty(AdminPropertyDefinitionView property) {
-            return new PropertyPathResolution(property, List.of(), null);
-        }
-    }
-
     private UUID resolvePropertyId(UUID itemTypeId, String propertyName) {
         return resolveProperty(itemTypeId, propertyName).id();
     }
 
-    // Ordinary-property resolution, preserved for every existing caller (filter, facet, and the
-    // cross-type sort path) -- none of them resolve a binary-attribute path yet, so one is reported
-    // as a clear, explicit error here rather than silently mishandled the way it would have been
-    // before path resolution knew about BINARY leaves at all.
     private AdminPropertyDefinitionView resolveProperty(UUID itemTypeId, String propertyName) {
-        PropertyPathResolution resolution = resolvePropertyPath(itemTypeId, propertyName);
-        if (!resolution.binaryFieldPath().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "'" + propertyName + "' names a binary content attribute, not supported in this context");
-        }
-        return resolution.property();
-    }
-
-    private PropertyPathResolution resolvePropertyPath(UUID itemTypeId, String propertyName) {
         PropertyRoot root = schemaService.getAdminSchema().items().stream()
                 .filter(item -> item.id().equals(itemTypeId))
                 .findFirst()
@@ -959,53 +870,23 @@ public class ProjectionEngine {
         return resolvePropertyPath(root.properties(), root.groups(), propertyName.split("\\."), propertyName);
     }
 
-    private PropertyPathResolution resolvePropertyPath(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
-                                                        String[] pathSegments, String fullPath) {
+    private AdminPropertyDefinitionView resolvePropertyPath(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
+                                                            String[] pathSegments, String fullPath) {
         boolean isLastSegment = pathSegments.length == 1;
         if (isLastSegment) {
             return properties.stream()
                     .filter(p -> p.name().equals(pathSegments[0]))
                     .findFirst()
-                    .map(PropertyPathResolution::ofProperty)
                     .orElseThrow(() -> new IllegalArgumentException(
                             groups.stream().anyMatch(g -> g.name().equals(pathSegments[0]))
                                     ? "Property is a group, not a leaf value: " + fullPath
                                     : "Unknown property: " + fullPath));
-        }
-        // A path continuing past a BINARY leaf addresses one of its own fields, not further schema
-        // structure -- checked before falling through to the group lookup below. No special category
-        // segment is required (there's no wrapper key): the whole remainder is looked up directly
-        // against the registry's own recorded paths -- see AdminBinaryPropertyDefinitionView's own
-        // comment. "id"/"url" simply never match anything there (they're resolved only via
-        // assembleBinaryValue's projection response, never through the registry), so they still fall
-        // through to the same "unknown attribute" error as any other unregistered path.
-        Optional<AdminPropertyDefinitionView> binaryLeaf = properties.stream()
-                .filter(p -> p.name().equals(pathSegments[0]) && p.type() == PropertyType.BINARY)
-                .findFirst();
-        if (binaryLeaf.isPresent()) {
-            List<String> rest = List.of(Arrays.copyOfRange(pathSegments, 1, pathSegments.length));
-            PropertyType binaryFieldType = dynamicFieldType((AdminBinaryPropertyDefinitionView) binaryLeaf.get(), rest);
-            if (binaryFieldType == null) {
-                throw new IllegalArgumentException("Unknown binary content attribute: " + fullPath);
-            }
-            return new PropertyPathResolution(binaryLeaf.get(), rest, binaryFieldType);
         }
         AdminPropertyGroupView group = groups.stream()
                 .filter(g -> g.name().equals(pathSegments[0]))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown property: " + fullPath));
         return resolvePropertyPath(group.properties(), group.groups(), Arrays.copyOfRange(pathSegments, 1, pathSegments.length), fullPath);
-    }
-
-    // null (not found) rather than throwing -- the caller already has a clearer, fullPath-specific
-    // error message to raise for that case.
-    private PropertyType dynamicFieldType(AdminBinaryPropertyDefinitionView binaryLeaf, List<String> binaryFieldPath) {
-        String joined = String.join(".", binaryFieldPath);
-        return binaryLeaf.dynamicFields().stream()
-                .filter(f -> f.path().equals(joined))
-                .map(DynamicFieldView::type)
-                .findFirst()
-                .orElse(null);
     }
 
     // Converts an id-keyed properties map (as read straight from the register's JSONB, always
@@ -1032,9 +913,7 @@ public class ProjectionEngine {
     }
 
     // Same walk-and-create-intermediate-maps merge as namesForIds' own inner loop, extracted for
-    // a single (already-resolved) path/value pair -- used by the binary-property merge, which
-    // resolves its path from a different source (binaryPropsByItem, not the raw jsonb blob) but
-    // still needs to land at the identical nested location.
+    // a single (already-resolved) path/value pair.
     @SuppressWarnings("unchecked")
     private void putAtPath(Map<String, Object> target, List<String> path, Object value) {
         Map<String, Object> cursor = target;
@@ -1099,8 +978,6 @@ public class ProjectionEngine {
         String label = labels.labelFor(value);
         return label == null ? value : Map.of(COL_FACET_VALUE, value, "label", label);
     }
-
-    private record AssembledBinary(UUID propertyId, Object value) {}
 
     // Every item type's EFFECTIVE display-label pattern (own, or inherited from the nearest
     // supertype that defines one), keyed by type name (schema_item.name is NOT NULL UNIQUE, so
@@ -1198,40 +1075,10 @@ public class ProjectionEngine {
         return names;
     }
 
-    // Every binary id attached to these items or, through their links, to any target at any depth.
-    private Map<UUID, BinaryPropertyObject> binaryObjects(List<ItemProjectionResult> itemResults) {
-        Set<UUID> binaryIds = new HashSet<>();
-        collectBinaryIds(itemResults, binaryIds);
-        return binaryIds.isEmpty() ? Map.of() : binaryStore.getBinaryProperties(binaryIds);
-    }
-
-    private void collectBinaryIds(List<ItemProjectionResult> itemResults, Set<UUID> into) {
-        for (ItemProjectionResult itemResult : itemResults) {
-            into.addAll(itemResult.binaryIdsByProperty().values());
-            itemResult.linksByPerspective().values().forEach(links -> collectBinaryIds(links.stream().map(LinkProjectionResult::target).toList(), into));
-        }
-    }
-
-    // An item's binary values, keyed by property id and placed via ownPropertyNames. requestedProperties
-    // is null for a linked item, which always returns every field unsliced (see ProjectionSpec).
-    private List<AssembledBinary> assembledBinaries(Map<UUID, UUID> binaryIdsByProperty, Map<UUID, BinaryPropertyObject> binaryObjects,
-                                                    String binaryBaseUrl, Map<UUID, List<String>> ownPropertyNames,
-                                                    @Nullable List<String> requestedProperties) {
-        List<AssembledBinary> result = new ArrayList<>();
-        binaryIdsByProperty.forEach((propertyId, binaryId) -> {
-            BinaryPropertyObject obj = binaryObjects.get(binaryId);
-            if (obj != null) {
-                result.add(new AssembledBinary(propertyId, assembleBinaryValue(obj, binaryBaseUrl, ownPropertyNames.get(propertyId), requestedProperties)));
-            }
-        });
-        return result;
-    }
-
     // What assembling a tree of links needs, resolved once per request. itemReadGrants/linkReadGrants
     // are null for an admin (nothing filtered). The two maps cache each item or link type's property
     // paths and controlled-list labels across the tree.
-    private record LinkAssembly(UserGrantsView permissions, boolean includePermissions, String binaryBaseUrl,
-                                Map<UUID, BinaryPropertyObject> binaryObjects, Map<String, String> displayLabelPatterns,
+    private record LinkAssembly(UserGrantsView permissions, boolean includePermissions, Map<String, String> displayLabelPatterns,
                                 Map<UUID, String> perspectiveNamesById,
                                 @Nullable Map<UUID, Set<UUID>> itemReadGrants, @Nullable Map<UUID, Set<UUID>> linkReadGrants,
                                 Map<UUID, TypeProperties> itemTypes, Map<UUID, TypeProperties> linkTypes) {}
@@ -1280,10 +1127,6 @@ public class ProjectionEngine {
         Map<String, Object> targetProperties = namesForIds(
                 filterPropertiesByReadGrant(keysToStrings(target.properties()), target.categoryIds(), ctx.itemReadGrants()), itemType.paths());
         applyControlledListLabels(targetProperties, itemType.paths(), itemType.labels());
-        mergeReadableBinaryProperties(targetProperties, target.registerItemId(), target.categoryIds(),
-                Map.of(target.registerItemId(), assembledBinaries(target.binaryIdsByProperty(), ctx.binaryObjects(), ctx.binaryBaseUrl(),
-                        itemType.paths(), null)),
-                ctx.itemReadGrants(), itemType.paths());
 
         TypeProperties linkType = linkTypeProperties(link.linkTypeId(), ctx);
         Map<String, Object> linkProperties = namesForIds(
@@ -1326,10 +1169,7 @@ public class ProjectionEngine {
     // lookup is a safe, unambiguous merge -- an over-inclusive stateMachines list is likewise safe,
     // since buildProjectedItemStates already skips any machine a given row's states don't mention).
     // RenderOptions: what the caller asked to see, shared by project(), projectAcrossTypes() and
-    // projectOne(). requestedProperties is carried through unprocessed (not just as the already-filtered
-    // ownPropertyNames map) because slicing a BINARY leaf's metadata needs the caller's *exact*
-    // requested strings -- restrictToRequestedProperties already decided *whether* to include the
-    // leaf at all, but not which of its dynamic paths (if any) to narrow the response to.
+    // projectOne().
     // categories: where items' categories are read from, and named.
     // linkStandings: read where the item's own links stand against their link types' revisions, for a single-item
     // projection (docs/ntrloc-schema-evolution-plan.md step 4.6); a link behind carries it in ProjectedLink.behind.
@@ -1354,13 +1194,12 @@ public class ProjectionEngine {
     // computed from all of the item's readable properties (see assembleProjectedItem).
     private List<ProjectedItem> assembleProjectedItems(List<ItemProjectionResult> itemResults, Map<UUID, List<String>> allPropertyNames,
                                                          Map<UUID, AdminPropertyDefinitionView> propertyViewsById,
-                                                         List<AdminStateMachineView> stateMachines, String binaryBaseUrl,
-                                                         RenderOptions options) {
+                                                         List<AdminStateMachineView> stateMachines, RenderOptions options) {
         // Nothing to assemble -- and every batch fetch below binds `... IN (:ids)`, which Postgres
         // rejects as a syntax error when the list is empty. A page whose offset lands past the last
         // row (offset >= totalCount) reaches here with an empty list; it must come back as [], not 500.
         if (itemResults.isEmpty()) return List.of();
-        Map<UUID, List<String>> ownPropertyNames = restrictToRequestedProperties(allPropertyNames, propertyViewsById, options.requestedProperties());
+        Map<UUID, List<String>> ownPropertyNames = restrictToRequestedProperties(allPropertyNames, options.requestedProperties());
         UserGrantsView permissions = options.permissions();
         boolean includePermissions = options.includePermissions();
         Map<String, String> displayLabelPatterns = resolveEffectiveDisplayLabelPatterns();
@@ -1375,19 +1214,12 @@ public class ProjectionEngine {
                 : permissions.grantedItemReadCategoryIds();
         Map<UUID, String> categoryNamesById = categoryNames(categoryIdsToName, options.categories());
 
-        // Every binary attached anywhere in the result, the links' targets included, fetched at once.
-        Map<UUID, BinaryPropertyObject> binaryObjects = binaryObjects(itemResults);
-        Map<UUID, List<AssembledBinary>> binaryPropsByItem = new HashMap<>();
-        itemResults.forEach(itemResult -> binaryPropsByItem.put(itemResult.registerItemId(), assembledBinaries(itemResult.binaryIdsByProperty(), binaryObjects,
-                binaryBaseUrl, ownPropertyNames, options.requestedProperties())));
-
         // Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against
         // that item's categories below. Editing implies reading, and compiled editor grants already carry read
-        // (docs/ntrloc-roles-plan.md A.3), so read grants alone are the answer. Binary properties have no separate
-        // "download" grant -- read alone gates the bytes.
+        // (docs/ntrloc-roles-plan.md A.3), so read grants alone are the answer.
         Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null : permissions.propertyReadGrantsByCategory();
 
-        LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, binaryBaseUrl, binaryObjects, displayLabelPatterns,
+        LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, displayLabelPatterns,
                 perspectiveNamesById(), effectiveReadGrants,
                 permissions.isAdmin() ? null : permissions.linkPropertyReadGrantsByCategory(),
                 new HashMap<>(), new HashMap<>());
@@ -1397,7 +1229,7 @@ public class ProjectionEngine {
         Map<UUID, ControlledListLabels> controlledListLabelsByPropertyId = resolveControlledListLabels(allPropertyNames, propertyViewsById);
 
         AssemblyContext ctx = new AssemblyContext(allPropertyNames, ownPropertyNames, controlledListLabelsByPropertyId, stateMachines, displayLabelPatterns,
-                linksByItem, categoryIdsByRegisterItemId, binaryPropsByItem, effectiveReadGrants,
+                linksByItem, categoryIdsByRegisterItemId, effectiveReadGrants,
                 categoryNamesById, permissions, includePermissions, options.includeStates(), options.requestedProperties());
         return itemResults.stream().map(itemResult -> assembleProjectedItem(itemResult, ctx)).toList();
     }
@@ -1410,7 +1242,6 @@ public class ProjectionEngine {
             Map<String, String> displayLabelPatterns,
             Map<UUID, Map<String, List<ProjectedLink>>> linksByItem,
             Map<UUID, Set<UUID>> categoryIdsByRegisterItemId,
-            Map<UUID, List<AssembledBinary>> binaryPropsByItem,
             @Nullable Map<UUID, Set<UUID>> effectiveReadGrants,
             Map<UUID, String> categoryNamesById,
             UserGrantsView permissions,
@@ -1419,8 +1250,7 @@ public class ProjectionEngine {
             @Nullable List<String> requestedProperties) {}
 
     // The label identifies the item, so it reads every property the caller may see, not just the
-    // requested subset. With no restriction, props already is exactly that. (Binary properties
-    // aren't merged in for a restricted request -- a label pattern has no use for one.)
+    // requested subset. With no restriction, props already is exactly that.
     private Map<String, Object> displayLabelInput(Map<String, Object> props, Map<String, Object> readableProps, AssemblyContext ctx) {
         if (ctx.requestedProperties() == null) {
             return props;
@@ -1436,8 +1266,6 @@ public class ProjectionEngine {
         Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(itemResult.properties()), categoryIds, ctx.effectiveReadGrants());
         Map<String, Object> props = new HashMap<>(namesForIds(readableProps, ctx.ownPropertyNames()));
         applyControlledListLabels(props, ctx.ownPropertyNames(), ctx.controlledListLabelsByPropertyId());
-        mergeReadableBinaryProperties(props, itemResult.registerItemId(), categoryIds,
-                ctx.binaryPropsByItem(), ctx.effectiveReadGrants(), ctx.ownPropertyNames());
         var itemPermissions = ctx.includePermissions()
                 ? buildPermissions(ctx.permissions(), categoryIds,
                         ctx.permissions().propertyWriteGrantsByCategory(), ctx.permissions().itemDeleteGrantedCategoryIds(),
@@ -1464,29 +1292,6 @@ public class ProjectionEngine {
                 // resolve or import anything security-related; EntityReadService fills these in
                 // afterward from createdByUserId/updatedByUserId, batched across the whole page.
                 itemResult.audit().createdDate(), itemResult.audit().createdBy(), null, itemResult.audit().updatedDate(), itemResult.audit().updatedBy(), null);
-    }
-
-    // Extracted from assembleProjectedItem purely to keep that method's own cognitive complexity
-    // down. Binary properties are gated by property:read exactly like scalar ones -- there is no
-    // separate download grant; read is equivalent to download. Takes its pieces explicitly (not an
-    // AssemblyContext) so fetchPropertiesByRegisterItemId can call it too, for a linked item's own
-    // binary properties.
-    private void mergeReadableBinaryProperties(Map<String, Object> props, UUID registerItemId, Set<UUID> categoryIds,
-            Map<UUID, List<AssembledBinary>> binaryPropsByItem, @Nullable Map<UUID, Set<UUID>> effectiveReadGrants,
-            Map<UUID, List<String>> ownPropertyNames) {
-        List<AssembledBinary> bins = binaryPropsByItem.get(registerItemId);
-        if (bins == null) return;
-        Set<UUID> readableBinaryIds = effectiveReadGrants == null ? null
-                : unionGrantedIds(categoryIds, effectiveReadGrants);
-        for (var b : bins) {
-            if (readableBinaryIds != null && !readableBinaryIds.contains(b.propertyId())) continue;
-            // Same path-walking merge namesForIds uses for every other property type -- a
-            // BINARY leaf can live inside a property group (e.g. file.content) just like
-            // any other leaf, so it needs to land at its schema-nested location, not always
-            // flattened to the top level under its own bare name.
-            List<String> path = ownPropertyNames.get(b.propertyId());
-            if (path != null) putAtPath(props, path, b.value());
-        }
     }
 
     // One ProjectedItemState per state machine that's either active on this item, or inactive but
@@ -1535,58 +1340,8 @@ public class ProjectionEngine {
         return machine.states().stream().filter(s -> s.id().equals(currentStateId)).findFirst();
     }
 
-    // id and url are always included regardless of what was requested -- they're structural facts
-    // about the binary value, not opt-in "properties" a caller selects among (design-notes section
-    // 10), and never part of the binary's own fields document (obj.metadata()) at all. That document's
-    // own top-level keys (hash, length, mimeType, metadata, calculated) are merged in directly as
-    // siblings of id/url, not nested under an extra wrapper key -- so "File.content.hash.md5",
-    // "File.content.length", and "File.content.metadata.exif.Make" are all resolved the same
-    // generic way, with no "metadata" special case anywhere in this method.
-    private Map<String, Object> assembleBinaryValue(BinaryPropertyObject obj, String binaryBaseUrl,
-                                                       @Nullable List<String> propertyPath, @Nullable List<String> requestedProperties) {
-        Map<String, Object> value = new HashMap<>();
-        value.put("id", obj.id().toString());
-        value.put("url", binaryBaseUrl + "/api/binary/" + obj.id());
-        if (obj.metadata() != null) {
-            value.putAll(slicedBinaryFields(obj.metadata(), propertyPath, requestedProperties));
-        }
-        return value;
-    }
-
-    // requestedProperties == null means no restriction at all (today's default: everything, unsliced).
-    // Otherwise, a *broad* request for this property -- its bare name alone -- wins and returns every
-    // one of its fields too (see restrictToRequestedProperties' own comment on why that's the wildcard
-    // case, not a glob). Only when every matching request names a specific registered path (e.g.
-    // "<name>.metadata.exif.Make", "<name>.hash.md5", or a bare "<name>.length") does this narrow the
-    // response to just those paths, merged into one partial tree -- restrictToRequestedProperties
-    // already guaranteed at least one such path exists whenever this property was included at all, so
-    // the specificPaths-empty branch here is a defensive fallback, not an expected outcome.
-    private Map<String, Object> slicedBinaryFields(Map<String, Object> fields, @Nullable List<String> propertyPath,
-                                                 @Nullable List<String> requestedProperties) {
-        if (requestedProperties == null || propertyPath == null) return fields;
-        String joined = String.join(".", propertyPath);
-        Set<String> requested = Set.copyOf(requestedProperties);
-        boolean broad = requested.contains(joined);
-        if (broad) return fields;
-
-        String prefix = joined + ".";
-        List<List<String>> specificPaths = requested.stream()
-                .filter(r -> r.startsWith(prefix))
-                .map(r -> List.of(r.substring(prefix.length()).split("\\.")))
-                .toList();
-        if (specificPaths.isEmpty()) return fields;
-
-        Map<String, Object> sliced = new HashMap<>();
-        for (List<String> path : specificPaths) {
-            Object leafValue = getAtPath(fields, path);
-            if (leafValue != null) putAtPath(sliced, path, leafValue);
-        }
-        return sliced;
-    }
-
     // Read counterpart to putAtPath -- walks a nested map by path, returning null (not throwing) if
-    // any segment is missing or isn't itself a map, e.g. a stale registered path whose binary no
-    // longer actually has it.
+    // any segment is missing or isn't itself a map.
     private Object getAtPath(Map<String, Object> source, List<String> path) {
         Object cursor = source;
         for (String segment : path) {
@@ -1608,7 +1363,7 @@ public class ProjectionEngine {
             case PropertyValuePredicate p -> {
                 AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
                 requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
-                yield new Condition.PropertyCompare(property.id(), toComparison(p.operator()), p.value(),
+                yield new Condition.PropertyCompare(property.id(), p.operator().comparison(), p.value(),
                         inUse.mayHoldList(property.id(), property.cardinality()));
             }
             case StateValuePredicate p -> {
@@ -1622,18 +1377,6 @@ public class ProjectionEngine {
         UUID propertyId = resolvePropertyId(itemTypeId, propertyName);
         requirePropertyReadableByAnyCategory(permissions, propertyId, propertyName);
         return propertyId;
-    }
-
-    private static Comparison toComparison(Operator operator) {
-        return switch (operator) {
-            case EQUALS -> Comparison.EQUALS;
-            case NOT_EQUALS -> Comparison.NOT_EQUALS;
-            case LESS_THAN -> Comparison.LESS_THAN;
-            case LESS_THAN_OR_EQUAL -> Comparison.LESS_THAN_OR_EQUAL;
-            case GREATER_THAN -> Comparison.GREATER_THAN;
-            case GREATER_THAN_OR_EQUAL -> Comparison.GREATER_THAN_OR_EQUAL;
-            case LIKE -> Comparison.LIKE_IGNORING_CASE;
-        };
     }
 
     // Mode-1 (existence-affecting) item:read, applied in SQL so every count, facet and page reflects

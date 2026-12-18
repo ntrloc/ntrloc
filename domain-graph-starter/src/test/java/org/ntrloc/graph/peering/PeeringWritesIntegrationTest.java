@@ -21,8 +21,8 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.RestoreDefinitio
 import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
 import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
 import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkDeleteEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
@@ -36,7 +36,7 @@ import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemDeleteMutation;
 import org.ntrloc.graph.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.mutation.MutationValidationException;
@@ -131,7 +131,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID proxy = receiver.receive(origin, productTypeId, Map.of(namePropertyId, "Widget"), admin);
 
         assertThat(origins.itemOrigin(proxy)).contains(origin);
-        assertThat(projectionEngine.projectOne(productTypeId, proxy, "http://binary").orElseThrow().properties())
+        assertThat(projectionEngine.projectOne(productTypeId, proxy).orElseThrow().properties())
                 .containsEntry("name", "Widget");
         assertThat(journal.readOriginStream(origin)).containsExactly(new ProxyReceived(origin, productTypeId, Map.of(namePropertyId, "Widget")));
         assertThat(ledger.readItemStream(proxy)).isEmpty();
@@ -142,7 +142,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     void anEmptyProxyIsAnItemWithNoProperties() {
         UUID proxy = receiver.receive(new ForeignOrigin("product", UUID.randomUUID()), productTypeId, Map.of(), admin);
 
-        assertThat(projectionEngine.projectOne(productTypeId, proxy, "http://binary").orElseThrow().properties()).isEmpty();
+        assertThat(projectionEngine.projectOne(productTypeId, proxy).orElseThrow().properties()).isEmpty();
     }
 
     @Test
@@ -169,7 +169,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         receiver.update(origin, Map.of(namePropertyId, "Widget Pro"), admin);
 
-        assertThat(projectionEngine.projectOne(productTypeId, proxy, "http://binary").orElseThrow().properties())
+        assertThat(projectionEngine.projectOne(productTypeId, proxy).orElseThrow().properties())
                 .containsEntry("name", "Widget Pro");
         assertThat(journal.readOriginStream(origin)).last().isEqualTo(new ProxyUpdated(origin, Map.of(namePropertyId, "Widget Pro")));
     }
@@ -205,15 +205,15 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID proxy = receiver.receive(new ForeignOrigin("product", UUID.randomUUID()), productTypeId, Map.of(), admin);
         UUID shelf = createShelf();
 
-        processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(proxy), Map.of()))), admin);
 
-        var projected = projectionEngine.projectOne(shelfTypeId, shelf, "http://binary").orElseThrow();
+        var projected = projectionEngine.projectOne(shelfTypeId, shelf).orElseThrow();
         assertThat(projected.links().get(HOLDS)).extracting(link -> link.item().itemId()).containsExactly(proxy);
         assertThat(observer.committed()).hasSize(2);
         assertThat(observer.committed().get(0).entries()).singleElement()
                 .isInstanceOfSatisfying(ItemCreateEntry.class, e -> assertThat(e.itemId()).isEqualTo(shelf));
-        assertThat(observer.committed().get(1).entries()).singleElement().isInstanceOf(LinkCreateEntry.class);
+        assertThat(observer.committed().get(1).entries()).singleElement().isInstanceOf(ItemLinkCreateEntry.class);
     }
 
     // ---- Reclaiming: lending, not giving ----
@@ -224,16 +224,16 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID proxy = receiver.receive(origin, productTypeId, Map.of(namePropertyId, "Widget"), admin);
         receiver.update(origin, Map.of(namePropertyId, "Widget Pro"), admin);
         UUID shelf = createShelf();
-        processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(shelf), HOLDS, new ExistingItemReference(proxy), Map.of()))), admin);
 
         receiver.reclaim(origin, admin);
 
-        assertThat(projectionEngine.projectOne(productTypeId, proxy, "http://binary")).isEmpty();
-        assertThat(projectionEngine.projectOne(shelfTypeId, shelf, "http://binary").orElseThrow().links().getOrDefault(HOLDS, List.of())).isEmpty();
+        assertThat(projectionEngine.projectOne(productTypeId, proxy)).isEmpty();
+        assertThat(projectionEngine.projectOne(shelfTypeId, shelf).orElseThrow().links().getOrDefault(HOLDS, List.of())).isEmpty();
         assertThat(origins.isProxy(proxy)).isFalse();
         assertThat(journal.readOriginStream(origin)).containsExactly(new ProxyReclaimed(origin));
-        assertThat(observer.committed().getLast().entries()).singleElement().isInstanceOf(LinkDeleteEntry.class);
+        assertThat(observer.committed().getLast().entries()).singleElement().isInstanceOf(ItemLinkDeleteEntry.class);
     }
 
     @Test
@@ -291,7 +291,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID linked = receiver.receive(first, lent.id(), Map.of(), admin);
         UUID unlinked = receiver.receive(second, lent.id(), Map.of(), admin);
         UUID shelf = createShelf();
-        processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(shelf), lent.perspective(), new ExistingItemReference(linked), Map.of()))), admin);
 
         assertThat(receiver.preview(source)).isEqualTo(new ProxyReceiver.Release(2, 1, List.of(lent.name()),
@@ -300,16 +300,16 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         receiver.release(source, admin);
 
         assertThat(origins.proxiesFrom(source)).isEmpty();
-        assertThat(projectionEngine.projectOne(lent.id(), linked, "http://binary")).isEmpty();
-        assertThat(projectionEngine.projectOne(lent.id(), unlinked, "http://binary")).isEmpty();
+        assertThat(projectionEngine.projectOne(lent.id(), linked)).isEmpty();
+        assertThat(projectionEngine.projectOne(lent.id(), unlinked)).isEmpty();
         assertThat(journal.readOriginStream(first)).containsExactly(new ProxyReleased(first));
         assertThat(journal.readOriginStream(second)).containsExactly(new ProxyReleased(second));
         // The link was this domain's own fact: removed through the ledger, so its history stays.
-        assertThat(observer.committed()).anySatisfy(c -> assertThat(c.entries()).singleElement().isInstanceOf(LinkDeleteEntry.class));
+        assertThat(observer.committed()).anySatisfy(c -> assertThat(c.entries()).singleElement().isInstanceOf(ItemLinkDeleteEntry.class));
         assertThat(schemaService.getAdminSchema().items()).noneMatch(i -> i.id().equals(lent.id()));
         assertThat(origins.lentTypesFrom(source)).isEmpty();
         assertThat(origins.isForeignType(lent.id())).as("still known as lent once removed").isTrue();
-        assertThat(projectionEngine.projectOne(shelfTypeId, shelf, "http://binary")).isPresent();
+        assertThat(projectionEngine.projectOne(shelfTypeId, shelf)).isPresent();
     }
 
     @Test
@@ -362,7 +362,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         Lent other = lendTypeFrom(source);
         UUID otherProxy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), other.id(), Map.of(), admin);
         UUID shelf = createShelf();
-        processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(shelf), lent.perspective(), new ExistingItemReference(linked), Map.of()))), admin);
 
         var removed = receiver.withdraw(typeOrigin, LentKind.REFERENCED, admin);
@@ -371,7 +371,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(origins.proxiesFrom(source)).containsExactly(otherProxy);
         assertThat(origins.kind(lent.id())).contains(LentKind.REFERENCED);
         assertThat(schemaService.getAdminSchema().items()).anyMatch(i -> i.id().equals(lent.id()));
-        assertThat(projectionEngine.projectOne(shelfTypeId, shelf, "http://binary")).isPresent();
+        assertThat(projectionEngine.projectOne(shelfTypeId, shelf)).isPresent();
         assertThat(receiver.withdraw(typeOrigin, LentKind.REFERENCED, admin)).isEqualTo(new ProxyReceiver.Release(0, 0, List.of(), List.of()));
     }
 

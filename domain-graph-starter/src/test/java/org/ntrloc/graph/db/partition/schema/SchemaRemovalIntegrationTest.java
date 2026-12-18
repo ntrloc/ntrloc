@@ -34,7 +34,7 @@ import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemDeleteMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -183,16 +183,16 @@ class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
                         new CreatePerspectiveDefinitionMutation(type(contributor).id(), "products", "d", 0, null)), List.of())));
         UUID linkType = type(product).links().get("contributors").getFirst().linkId();
         UUID aProduct = create(product);
-        UUID link = processor.process(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+        UUID link = processor.process(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                 new ExistingItemReference(aProduct), "contributors", new ExistingItemReference(create(contributor)), Map.of("role", "author")))), admin())
-                .links().getFirst().linkId();
+                .itemLinks().getFirst().linkId();
 
         schemaService.applyMutations(List.of(new DeleteLinkDefinitionMutation(linkType)));
 
         assertThat(type(product).links()).isNull();
         assertThat(jdbc.sql("""
                         SELECT lp.properties ->> (SELECT id::text FROM schema_property WHERE parent_link_id = :type)
-                        FROM register_link rl JOIN %s lp ON lp.register_link_id = rl.id
+                        FROM register_item_item_link rl JOIN %s lp ON lp.register_link_id = rl.id
                         WHERE rl.link_id = :link AND rl.state = 'COMMITTED'""".formatted(RegisterStore.linkTableNameFor(linkType)))
                 .param("type", linkType).param("link", link).query(String.class).single()).isEqualTo("author");
 

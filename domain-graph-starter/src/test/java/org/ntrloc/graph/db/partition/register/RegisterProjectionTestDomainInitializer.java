@@ -49,7 +49,6 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
     private UUID formatPropertyId;
     private UUID dimensionsMaterialPropertyId;
     private UUID authorsPerspectiveId;
-    private UUID attachmentPropertyId;
 
     public RegisterProjectionTestDomainInitializer(SchemaService schemaService, ControlledListStore controlledListStore) {
         this.schemaService = schemaService;
@@ -87,10 +86,7 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
                         // own class comment on why it's a singleton, not per-class). No controlled
                         // list, so it's also not facetable -- doesn't show up in the "every
                         // facetable property" auto-populate test.
-                        property("testCategory", PropertyType.STRING, PropertyCardinality.SINGLE),
-                        // Lets RegisterPartitionManagerProjectionIntegrationTest exercise sorting by a
-                        // binary property's intrinsic content length (ProjectionEngine.toSort).
-                        property("attachment", PropertyType.BINARY, PropertyCardinality.SINGLE)),
+                        property("testCategory", PropertyType.STRING, PropertyCardinality.SINGLE)),
                 // Display label pattern: lets the projection tests check labels, including when
                 // "title" itself isn't among the requested properties.
                 null, false, "title", List.of(),
@@ -117,7 +113,6 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
         genrePropertyId = findProperty(book.properties(), "genre");
         conditionPropertyId = findProperty(book.properties(), "condition");
         formatPropertyId = findProperty(book.properties(), "format");
-        attachmentPropertyId = findProperty(book.properties(), "attachment");
         var dimensions = book.groups().stream().filter(g -> g.name().equals("dimensions")).findFirst().orElseThrow();
         dimensionsMaterialPropertyId = findProperty(dimensions.properties(), "material");
 
@@ -259,9 +254,5 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
 
     public UUID authorsPerspectiveId() {
         return authorsPerspectiveId;
-    }
-
-    public UUID attachmentPropertyId() {
-        return attachmentPropertyId;
     }
 }

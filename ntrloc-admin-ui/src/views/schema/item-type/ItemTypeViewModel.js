@@ -2,15 +2,25 @@ import { useSyncExternalStore } from 'react'
 import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
 import { useTraitModel } from '../../../global/model/TraitModel'
 import { useLinkModel } from '../../../global/model/LinkModel'
+import { useAcceptableBinaries, useBinaryLinkModel } from '../../../global/model/BinaryLinkModel'
 import { useControlledListModel } from '../../../global/model/ControlledListModel'
 import { getRawSchema } from '../../../global/model/SchemaCache'
-import { deleteDefinition, linksDeletedWith, groupCreateSpec, linkCreateMutation, propertyCreateSpec, sortByName, structureEditing } from '../SchemaEditing'
+import {
+  binaryLinkCreateMutation,
+  deleteDefinition,
+  linksDeletedWith,
+  groupCreateSpec,
+  linkCreateMutation,
+  propertyCreateSpec,
+  sortByName,
+  structureEditing,
+} from '../SchemaEditing'
 
 const OVERVIEW_LABELS = {
   name: 'Item type name',
   description: 'Description',
   displayLabelPattern: 'Display label',
-  displayBinaryPropertyId: 'Display binary',
+  displayBinaryPerspectiveId: 'Display binary',
   abstractType: 'Abstract type',
   supertypeId: 'Parent type',
 }
@@ -34,13 +44,14 @@ function createMutations(draftId, fields, state) {
         .map((g) => groupCreateSpec(g, state.newGroups, state.newProperties)),
     },
     ...state.newLinks.map((link) => linkCreateMutation({ itemRefId: draftId }, link, state)),
+    ...state.newBinaryLinks.map((link) => binaryLinkCreateMutation({ itemRefId: draftId }, link, state)),
   ]
 }
 
 
 // The item type's own fields and traits as mutations, to follow its structure's (see
-// contentMutations). The display binary has its own SET_DISPLAY_BINARY, after the structure's mutations, so it can
-// name a binary property whose rename or move is in the same save. Trait removals go before and additions after, so a name freed up by one can be
+// contentMutations). The display binary has its own SET_DISPLAY_BINARY, after the structure's mutations. Trait
+// removals go before and additions after, so a name freed up by one can be
 // taken by another in the same save. UPDATE_ITEM replaces every Overview field at once, so it's sent
 // whole, after EXPECT_ITEM: the server rejects the batch if those fields no longer hold what this
 // editor last saw, rather than overwriting someone else's change made since.
@@ -59,8 +70,8 @@ function overviewMutations(itemTypeId, saved, fields, state) {
     abstractType: saved.abstractType,
     displayLabelPattern: saved.displayLabelPattern || null,
   }
-  const overviewChanged = Object.keys(state.fieldChanges).some((key) => key !== 'displayBinaryPropertyId')
-  const displayBinaryChanged = (fields.displayBinaryPropertyId || null) !== (saved.displayBinaryPropertyId || null)
+  const overviewChanged = Object.keys(state.fieldChanges).some((key) => key !== 'displayBinaryPerspectiveId')
+  const displayBinaryChanged = (fields.displayBinaryPerspectiveId || null) !== (saved.displayBinaryPerspectiveId || null)
   return [
     ...[...state.removedTraitIds]
       .filter((traitId) => saved.traitIds.includes(traitId))
@@ -75,7 +86,7 @@ function overviewMutations(itemTypeId, saved, fields, state) {
       .filter((traitId) => !saved.traitIds.includes(traitId))
       .map((traitId) => ({ type: 'IMPLEMENT_TRAIT', itemId: itemTypeId, traitId })),
     ...(displayBinaryChanged
-      ? [{ type: 'SET_DISPLAY_BINARY', itemTypeId, propertyId: fields.displayBinaryPropertyId || null }]
+      ? [{ type: 'SET_DISPLAY_BINARY', itemTypeId, perspectiveId: fields.displayBinaryPerspectiveId || null }]
       : []),
   ]
 }
@@ -89,8 +100,8 @@ const draftItemType = (draft) => ({
   supertype: null,
   traits: [],
   displayLabelPattern: '',
-  displayBinaryPropertyId: null,
-  binaryProperties: [],
+  displayBinaryPerspectiveId: null,
+  displayBinaryLinks: [],
 })
 
 // `navigation` ({ selectItemType, closeItemType }) moves on once a draft is saved (to the item type
@@ -102,6 +113,8 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
   const { getTraits } = useTraitModel()
   const { getItemTypeLinkDetails, getLinkPropertyTree } = useLinkModel()
   const { getControlledLists } = useControlledListModel()
+  const { getItemTypeBinaryLinkDetails, getBinaryLinkPropertyTree } = useBinaryLinkModel()
+  const acceptableBinaries = useAcceptableBinaries()
 
   const draft = itemTypeViewModels.getDraft(itemTypeId)
   const itemType = draft ? draftItemType(draft) : getItemType(itemTypeId)
@@ -114,7 +127,7 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
     supertypeId: itemType.supertype?.id ?? null,
     traitIds: itemType.traits.map((trait) => trait.id),
     displayLabelPattern: itemType.displayLabelPattern ?? '',
-    displayBinaryPropertyId: itemType.displayBinaryPropertyId ?? '',
+    displayBinaryPerspectiveId: itemType.displayBinaryPerspectiveId ?? '',
   }
   const fields = { ...saved }
   for (const [key, change] of Object.entries(state.fieldChanges)) fields[key] = change.value
@@ -127,15 +140,15 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
   const supertypeOptions = getSupertypeCandidates(itemType.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))
   const supertypeName = (id) => supertypeOptions.find((opt) => opt.value === id)?.label ?? 'None'
   // How a saved Overview value reads in a conflict message.
-  // A draft's binary properties aren't saved yet, so it can't name one: its display binary is chosen once it's saved.
+  // A draft has no binary links saved yet, so it can't name one: its display binary is chosen once it's saved.
   const displayBinaryOptions = [
     { value: '', label: 'None' },
-    ...sortByName(itemType.binaryProperties).map((property) => ({ value: property.id, label: property.name })),
+    ...sortByName(itemType.displayBinaryLinks).map((link) => ({ value: link.id, label: link.name })),
   ]
   const displayBinaryName = (id) => displayBinaryOptions.find((opt) => opt.value === (id || ''))?.label ?? 'None'
   const shownValue = (key, value) => {
     if (key === 'supertypeId') return supertypeName(value)
-    if (key === 'displayBinaryPropertyId') return displayBinaryName(value)
+    if (key === 'displayBinaryPerspectiveId') return displayBinaryName(value)
     if (key === 'abstractType') return value ? 'Yes' : 'No'
     return value || '(blank)'
   }
@@ -149,7 +162,8 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
     owner: { kind: 'ITEM', id: itemType.id, name: itemType.name },
     savedTree: draft ? { properties: [], groups: [] } : getItemTypePropertyTree(itemType.id),
     links: draft ? [] : getItemTypeLinkDetails(itemTypeId),
-    models: { getLinkPropertyTree, getItemTypes, getTraits, getControlledLists },
+    binaryLinks: draft ? [] : getItemTypeBinaryLinkDetails(itemTypeId),
+    models: { getLinkPropertyTree, getBinaryLinkPropertyTree, getItemTypes, getTraits, getControlledLists, acceptableBinaries },
   })
 
   // A field someone else saved a new value for since this edit was made, when that value isn't the
@@ -176,7 +190,7 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
     deletion: draft
       ? null
       : {
-          consequence: linksDeletedWith(structure.view.links),
+          consequence: linksDeletedWith(structure.view.links, structure.view.binaryLinks),
           restorable: true,
           confirm: async () => {
             await deleteDefinition({ type: 'DELETE_ITEM', id: itemType.id })
@@ -207,9 +221,9 @@ export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation)
       setTraitIds: (traitIds) => vm.setTraitIds(traitIds, saved.traitIds),
       setDisplayLabelPattern: setField('displayLabelPattern'),
       displayBinaryOptions,
-      displayBinarySummary: displayBinaryName(fields.displayBinaryPropertyId),
-      canSetDisplayBinary: !draft && itemType.binaryProperties.length > 0,
-      setDisplayBinaryPropertyId: setField('displayBinaryPropertyId'),
+      displayBinarySummary: displayBinaryName(fields.displayBinaryPerspectiveId),
+      canSetDisplayBinary: !draft && itemType.displayBinaryLinks.length > 0,
+      setDisplayBinaryPerspectiveId: setField('displayBinaryPerspectiveId'),
       // OptionList keys its rows by value, so "None" is '' there rather than null.
       supertypeValue: fields.supertypeId ?? '',
       setSupertypeValue: (value) => setField('supertypeId')(value || null),

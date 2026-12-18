@@ -19,14 +19,12 @@ public interface RegisterStoreReader extends FactResolver {
     /** findItemTypeId for many items at once (unknown ones left out). */
     Map<UUID, UUID> itemTypeIds(java.util.Collection<UUID> itemIds);
 
-    /** The committed values of these items of one type, by item then property id; binary ones as binary id strings. */
+    /** The committed values of these items of one type, by item then property id. */
     Map<UUID, Map<UUID, Object>> committedValues(UUID itemTypeId, java.util.Collection<UUID> itemIds);
 
     /** These links' committed property values, by link id, then property id. */
     Map<UUID, Map<UUID, Object>> committedLinkValues(UUID linkTypeId, java.util.Collection<UUID> linkIds);
 
-    /** The item's current binary property values: binary id by property id. */
-    Map<UUID, UUID> binaryPropertyValues(UUID itemId);
 
     /** The ids of the type's committed items, at most {@code limit}, in id order. */
     List<UUID> itemIdsOfType(UUID itemTypeId, int limit);
@@ -39,8 +37,8 @@ public interface RegisterStoreReader extends FactResolver {
     /** currentPropertiesById for many items of one type at once. */
     Map<UUID, Map<UUID, Object>> currentPropertiesById(UUID itemTypeId, java.util.Collection<UUID> itemIds);
 
-    /** How many of the type's items hold a value for the property (a binary one held in register_binary_property). */
-    long countItemsHolding(UUID itemTypeId, UUID propertyId, boolean binary);
+    /** How many of the type's items hold a value for the property. */
+    long countItemsHolding(UUID itemTypeId, UUID propertyId);
 
     Map<UUID, Object> resolveMergedPropertiesById(UUID itemId, UUID itemTypeId, Map<UUID, Object> propertiesDiff);
 

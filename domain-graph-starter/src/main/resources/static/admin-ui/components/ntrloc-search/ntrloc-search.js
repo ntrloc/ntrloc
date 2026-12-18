@@ -423,12 +423,6 @@ injectStyles('ntrloc-search-styles', `
     color: var(--muted);
     font-style: italic;
   }
-  .prop-value .prop-image {
-    max-width: 100%;
-    max-height: 120px;
-    object-fit: contain;
-    border-radius: 3px;
-  }
   .prop-value input,
   .prop-value textarea,
   .prop-value select {
@@ -1586,7 +1580,7 @@ class NtrlocSearch extends HTMLElement {
         for (const [toPerspective, toEntries] of Object.entries(toType.links)) {
           if (!toEntries.some(e => e.linkId === fromEntry.linkId)) continue;
           // Matched on target-item identity alone, not l.linkId -- ProjectedLink.linkId is the
-          // per-instance link's own id (register_link.link_id), a different UUID from the
+          // per-instance link's own id (register_item_item_link.link_id), a different UUID from the
           // schema-level fromEntry.linkId (link_definition_id) used everywhere else in this
           // method; a perspective already pointing at this exact target item is already linked
           // regardless of which specific instance id that link happens to have.
@@ -1628,7 +1622,7 @@ class NtrlocSearch extends HTMLElement {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          links: [{
+          itemLinks: [{
             type: 'CREATE',
             item: { type: 'EXISTING', itemId: draggedItem.itemId },
             perspectiveName: candidate.fromPerspective,
@@ -1665,7 +1659,7 @@ class NtrlocSearch extends HTMLElement {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ links: [{ type: 'DELETE', linkId }] }),
+        body: JSON.stringify({ itemLinks: [{ type: 'DELETE', linkId }] }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -1712,7 +1706,7 @@ class NtrlocSearch extends HTMLElement {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ links: [{ type: 'UPDATE', linkId, properties: delta }] }),
+        body: JSON.stringify({ itemLinks: [{ type: 'UPDATE', linkId, properties: delta }] }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -2289,10 +2283,10 @@ class NtrlocSearch extends HTMLElement {
   // Same "does this render as a nested panel or a flat value" test renderPropRow branches on --
   // factored out so the scalar/object split used for display *ordering* (sortPropEntries below)
   // can never drift out of sync with what actually decides *how* a property renders. Arrays
-  // (LIST/SET cardinality) and binary refs are objects in JS but render as plain values, same as
-  // any scalar, so both count as "scalar" for ordering purposes too.
+  // (LIST/SET cardinality) are objects in JS but render as plain values, same as any scalar, so
+  // they count as "scalar" for ordering purposes too.
   isObjectProperty(val) {
-    return !!(val && typeof val === 'object' && !Array.isArray(val) && !(val.id && val.url));
+    return !!(val && typeof val === 'object' && !Array.isArray(val));
   }
 
   // Scalar properties before OBJECT ones, alphabetical within each group -- so display order
@@ -2426,12 +2420,6 @@ class NtrlocSearch extends HTMLElement {
 
   renderPropertyValue(val) {
     if (val == null || val === '') return '<span class="value-null">(empty)</span>';
-    if (val && typeof val === 'object' && val.id && val.url) {
-      if (val.mimeType && val.mimeType.startsWith('image/')) {
-        return `<img class="prop-image" src="${escapeHtml(val.url)}" alt="image">`;
-      }
-      return `<span class="value-text">${escapeHtml(val.mimeType || 'unknown type')} (${Math.round((val.length || 0) / 1024)}KB)</span>`;
-    }
     if (val && typeof val === 'object') {
       return `<span class="value-text">${escapeHtml(JSON.stringify(val))}</span>`;
     }

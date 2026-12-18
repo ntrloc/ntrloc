@@ -23,7 +23,7 @@ import java.util.UUID;
 // CoordinatorTestDomainInitializer since it needs two things that fixture doesn't have:
 //
 //  - A property of every scalar type MutationRequestProcessor's validateScalar() switches on
-//    (CoordinatorTestDomainInitializer only has STRING/DATE), to reach the BINARY-rejection and
+//    (CoordinatorTestDomainInitializer only has STRING/DATE), to reach the
 //    INTEGER/DECIMAL/DATETIME branches.
 //  - A link between A and B (link1), plus a disjoint item type C with its own self-contained link
 //    (link3, sharing no perspective name with A/B at all) to reach resolveLinkTypeId's "no common
@@ -58,7 +58,6 @@ public class MutationRequestProcessorTestDomainInitializer implements DomainInit
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
                 "MutReqProcA", "MutationRequestProcessor test fixture",
                 List.of(
-                        property("attachment", PropertyType.BINARY, PropertyCardinality.SINGLE),
                         property("count", PropertyType.INTEGER, PropertyCardinality.SINGLE),
                         property("price", PropertyType.DECIMAL, PropertyCardinality.SINGLE),
                         property("createdAt", PropertyType.DATETIME, PropertyCardinality.SINGLE)),

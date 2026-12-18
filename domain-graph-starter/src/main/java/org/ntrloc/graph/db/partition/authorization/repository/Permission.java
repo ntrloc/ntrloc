@@ -22,6 +22,8 @@ public record Permission(String kind, UUID itemTypeId, UUID categoryId, String a
     public static final String AREA_PROPERTY = "property";
     public static final String AREA_LINK_PROPERTY = "linkProperty";
     public static final String AREA_PERSPECTIVE = "perspective";
+    public static final String AREA_BINARY_LINK = "binaryLink";
+    public static final String AREA_BINARY_LINK_PROPERTY = "binaryLinkProperty";
     public static final String AREA_TRANSITION = "transition";
     public static final String AREA_START = "start";
 
@@ -50,8 +52,8 @@ public record Permission(String kind, UUID itemTypeId, UUID categoryId, String a
         if (area == null) throw new IllegalArgumentException("a category permission names its area");
         return switch (area) {
             case AREA_ITEM -> Set.of("read", "delete");
-            case AREA_PROPERTY, AREA_LINK_PROPERTY -> Set.of("read", "write");
-            case AREA_PERSPECTIVE -> Set.of("read", "create", "delete");
+            case AREA_PROPERTY, AREA_LINK_PROPERTY, AREA_BINARY_LINK_PROPERTY -> Set.of("read", "write");
+            case AREA_PERSPECTIVE, AREA_BINARY_LINK -> Set.of("read", "create", "delete");
             case AREA_TRANSITION, AREA_START -> Set.of("");
             default -> throw new IllegalArgumentException("unknown area " + area);
         };

@@ -44,7 +44,23 @@ public class ProjectionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item"));
     }
 
-    /** Binary property URLs in a projection are absolute, built from this. */
+    /** The items holding a binary that the caller may see holding it (EntityReadService.linkedItems). */
+    @PostMapping("/binary/linked-items")
+    ResponseEntity<LinkedItemsResult> linkedItems(@RequestBody LinkedItemsSpec spec, Authentication authentication,
+                                                  @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
+        return ResponseEntity.ok(entityReadService.linkedItems(spec, principalResolver.resolveOnBehalf(authentication, onBehalfOf)));
+    }
+
+    /** The binaries the caller could attach through an item type's binary link (EntityReadService.attachableBinaries). */
+    @PostMapping("/binary/attachable")
+    ResponseEntity<AttachableBinariesResult> attachableBinaries(@RequestBody AttachableBinariesSpec spec, HttpServletRequest request,
+                                                                Authentication authentication,
+                                                                @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
+        return ResponseEntity.ok(entityReadService.attachableBinaries(spec, baseUrl(request),
+                principalResolver.resolveOnBehalf(authentication, onBehalfOf)));
+    }
+
+    /** Binary URLs in a projection are absolute, built from this. */
     public static String baseUrl(HttpServletRequest request) {
         String scheme = request.getScheme();
         String host = request.getServerName();

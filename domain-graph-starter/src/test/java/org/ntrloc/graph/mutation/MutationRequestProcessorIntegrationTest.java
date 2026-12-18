@@ -1,6 +1,5 @@
 package org.ntrloc.graph.mutation;
 
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
 import org.ntrloc.graph.projection.ProjectionEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,9 +7,7 @@ import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
 import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStore;
 import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
-import org.ntrloc.graph.db.partition.binary.BinaryStore;
 import org.ntrloc.graph.db.partition.register.RegisterStore;
 import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -21,13 +18,10 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefini
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyGroupDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.ExistingControlledListReference;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -36,9 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,12 +43,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // MutationController's HTTP layer) -- MutationControllerIntegrationTest already exercises the
 // item-create/update/delete and link-create happy/error paths extensively; this class targets
 // specifically what jacoco showed as still uncovered: a null items/links request, a null
-// principal, the LinkUpdateMutation/LinkDeleteMutation top-level dispatch, an unknown perspective
+// principal, the ItemLinkUpdateMutation/ItemLinkDeleteMutation top-level dispatch, an unknown perspective
 // name, resolveLinkTypeId's "no common link" branch (not reachable via
 // CoordinatorTestDomainInitializer's single-link fixture -- see
 // MutationRequestProcessorTestDomainInitializer's own comment for why a second fixture was
 // needed), the null-properties and null-property-value ("clear this property") branches, and the
-// BINARY/INTEGER/DATETIME validateScalar branches (CoordinatorTestDomainInitializer only has
+// INTEGER/DATETIME validateScalar branches (CoordinatorTestDomainInitializer only has
 // STRING/DATE properties).
 class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
@@ -91,9 +82,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private SchemaService schemaService;
 
     @Autowired
-    private BinaryStore binaryStore;
-
-    @Autowired
     private JdbcClient jdbcClient;
 
     @Autowired
@@ -117,14 +105,6 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         SOME_PRINCIPAL = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), true);
     }
 
-    private UUID storeBinary(byte[] content) {
-        try {
-            return binaryStore.store(new ByteArrayInputStream(content));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     private UUID createItem(String itemTypeName) {
         MutationResponse response = processor.process(
                 new MutationRequest(List.of(new ItemCreateMutation(null, itemTypeName, Map.of())), List.of()),
@@ -139,7 +119,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         MutationResponse response = processor.process(new MutationRequest(null, null), SOME_PRINCIPAL);
 
         assertThat(response.items()).isEmpty();
-        assertThat(response.links()).isEmpty();
+        assertThat(response.itemLinks()).isEmpty();
     }
 
     // Was nullPrincipal_isAcceptedAndAttributesNothing_attributionIsBestEffortNotRequired: process()
@@ -162,15 +142,15 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID productId = createItem(PRODUCT_TYPE);
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
         MutationResponse createLinkResponse = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(productId), PRODUCT_PERSPECTIVE, new ExistingItemReference(contributorId),
                         Map.of("role", "author")))), SOME_PRINCIPAL);
-        UUID linkId = createLinkResponse.links().get(0).linkId();
+        UUID linkId = createLinkResponse.itemLinks().get(0).linkId();
 
         processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("role", "editor")))), SOME_PRINCIPAL);
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of("role", "editor")))), SOME_PRINCIPAL);
 
-        var product = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId).orElseThrow();
         assertThat(product.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(contributorId) && link.properties().get("role").equals("editor"));
     }
@@ -178,10 +158,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     @Test
     void linkUpdateMutation_forAnUnknownLinkId_reportsAValidationError() {
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(UUID.randomUUID(), Map.of()))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(UUID.randomUUID(), Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].linkId")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].linkId")));
     }
 
     @Test
@@ -189,16 +169,16 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID productId = createItem(PRODUCT_TYPE);
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
         MutationResponse createLinkResponse = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(productId), PRODUCT_PERSPECTIVE, new ExistingItemReference(contributorId),
                         Map.of()))), SOME_PRINCIPAL);
-        UUID linkId = createLinkResponse.links().get(0).linkId();
+        UUID linkId = createLinkResponse.itemLinks().get(0).linkId();
 
         MutationResponse deleteResponse = processor.process(new MutationRequest(List.of(),
-                List.of(new LinkDeleteMutation(linkId))), SOME_PRINCIPAL);
+                List.of(new ItemLinkDeleteMutation(linkId))), SOME_PRINCIPAL);
 
-        assertThat(deleteResponse.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
-        var product = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId, "http://binary").orElseThrow();
+        assertThat(deleteResponse.itemLinks()).extracting(r -> r.operation().name()).containsExactly("DELETE");
+        var product = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId).orElseThrow();
         assertThat(product.links().values().stream().flatMap(List::stream)).isEmpty();
     }
 
@@ -210,12 +190,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(productId), "noSuchPerspective", new ExistingItemReference(contributorId),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].perspectiveName")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].perspectiveName")));
     }
 
     @Test
@@ -224,11 +204,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID contributorId = createItem(CONTRIBUTOR_TYPE);
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(new ExistingItemReference(productId), null, new ExistingItemReference(contributorId), Map.of()))),
+                new ItemLinkCreateMutation(new ExistingItemReference(productId), null, new ExistingItemReference(contributorId), Map.of()))),
                 SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].perspectiveName") && err.message().equals("A perspective name is needed")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].perspectiveName") && err.message().equals("A perspective name is needed")));
     }
 
     // --- the target: its type must be at the link's far end ---
@@ -239,12 +219,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID cId = createItem("MutReqProcC");
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(aId), "toB", new ExistingItemReference(cId),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].target")
+                        .anyMatch(err -> err.path().equals("itemLinks[0].target")
                                 && err.message().equals("A MutReqProcC can't be at the far end of 'toB'")));
     }
 
@@ -256,7 +236,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemCreateMutation(null, PRODUCT_TYPE, null)), List.of()), SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(coordinatorFixture.productTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(coordinatorFixture.productTypeId(), itemId).orElseThrow();
         assertThat(item.properties()).doesNotContainKey("name");
     }
 
@@ -271,7 +251,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         processor.process(new MutationRequest(
                 List.of(new ItemUpdateMutation(productId, clearName)), List.of()), SOME_PRINCIPAL);
 
-        var item = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(coordinatorFixture.productTypeId(), productId).orElseThrow();
         assertThat(item.properties()).doesNotContainKey("name");
     }
 
@@ -361,8 +341,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     // item-side sections' own fixture note.
 
     private record FreshLinkFixture(String perspectiveA, String perspectiveB, UUID aItemId, UUID bItemId) {
-        LinkCreateMutation create(Map<String, Object> properties) {
-            return new LinkCreateMutation(
+        ItemLinkCreateMutation create(Map<String, Object> properties) {
+            return new ItemLinkCreateMutation(
                     new ExistingItemReference(aItemId), perspectiveA, new ExistingItemReference(bItemId),
                     properties);
         }
@@ -392,7 +372,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.role") && err.message().toLowerCase().contains("required")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.role") && err.message().toLowerCase().contains("required")));
     }
 
     @Test
@@ -401,16 +381,16 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("role", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false)));
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of("role", "editor")))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         Map<String, Object> clearRole = new HashMap<>();
         clearRole.put("role", null);
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, clearRole))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, clearRole))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.role") && err.message().toLowerCase().contains("null")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.role") && err.message().toLowerCase().contains("null")));
     }
 
     // --- Property cardinality (PropertyCardinality.SINGLE/LIST/SET) ---
@@ -516,7 +496,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of("list", "not-a-list")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.list")));
     }
 
     @Test
@@ -527,7 +507,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of("single", List.of("a", "b"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.single")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.single")));
     }
 
     @Test
@@ -538,7 +518,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of("set", "not-a-list")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.set")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.set")));
     }
 
     @Test
@@ -546,13 +526,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createCardinalityTestLinkType();
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("list", "not-a-list")))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of("list", "not-a-list")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.list")));
     }
 
     @Test
@@ -560,13 +540,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createCardinalityTestLinkType();
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("set", "not-a-list")))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of("set", "not-a-list")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.set")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.set")));
     }
 
     @Test
@@ -574,13 +554,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createCardinalityTestLinkType();
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("single", List.of("a", "b"))))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of("single", List.of("a", "b"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.single")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.single")));
     }
 
     // --- Controlled-list-backed property values ---
@@ -710,7 +690,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of(propertyName, "Z")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName) && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName) && err.message().toLowerCase().contains("controlled list")));
     }
 
     @Test
@@ -722,7 +702,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
     }
 
     @Test
@@ -734,7 +714,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(link.create(Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
     }
 
     @Test
@@ -743,13 +723,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createControlledListBackedLinkType(PropertyCardinality.SINGLE, propertyName);
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "Z")))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of(propertyName, "Z")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName) && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName) && err.message().toLowerCase().contains("controlled list")));
     }
 
     @Test
@@ -758,13 +738,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createControlledListBackedLinkType(PropertyCardinality.LIST, propertyName);
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
     }
 
     @Test
@@ -773,13 +753,13 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createControlledListBackedLinkType(PropertyCardinality.SET, propertyName);
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of(propertyName, List.of("A", "Z"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
     }
 
     // --- Link perspective cardinality (minCardinality/maxCardinality) ---
@@ -829,10 +809,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
                 List.of(
-                        new LinkCreateMutation(
+                        new ItemLinkCreateMutation(
                                 new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(b1),
                                 Map.of()),
-                        new LinkCreateMutation(
+                        new ItemLinkCreateMutation(
                                 new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(b2),
                                 Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
@@ -847,17 +827,17 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID b1 = createItem(schema.bTypeName());
         UUID b2 = createItem(schema.bTypeName());
         processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(aItemId), schema.perspectiveA(), new ExistingItemReference(b1),
                         Map.of()))), SOME_PRINCIPAL);
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(aItemId), schema.perspectiveA(), new ExistingItemReference(b2),
                         Map.of()))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0]") && err.message().toLowerCase().contains("maximum")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0]") && err.message().toLowerCase().contains("maximum")));
     }
 
     @Test
@@ -869,124 +849,19 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         // remove afterward without the setup itself tripping the very check under test here.
         MutationResponse createResponse = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
-                List.of(new LinkCreateMutation(
+                List.of(new ItemLinkCreateMutation(
                         new NewItemReference("newA"), schema.perspectiveA(), new ExistingItemReference(bItemId),
                         Map.of()))), SOME_PRINCIPAL);
-        UUID linkId = createResponse.links().get(0).linkId();
+        UUID linkId = createResponse.itemLinks().get(0).linkId();
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkDeleteMutation(linkId))), SOME_PRINCIPAL))
+                List.of(new ItemLinkDeleteMutation(linkId))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0]") && err.message().toLowerCase().contains("minimum")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0]") && err.message().toLowerCase().contains("minimum")));
     }
 
-    // --- validateBinaryValue/validateScalar: BINARY, INTEGER, DECIMAL, DATETIME ---
-
-    @Test
-    void binaryProperty_acceptsAnIdFromAnEarlierUpload() {
-        UUID binaryId = storeBinary("some file content".getBytes());
-
-        MutationResponse response = processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, "MutReqProcA", Map.of("attachment", binaryId.toString()))), List.of()),
-                SOME_PRINCIPAL);
-
-        UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
-        @SuppressWarnings("unchecked")
-        var attachment = (Map<String, Object>) item.properties().get("attachment");
-        assertThat(attachment).containsEntry("id", binaryId.toString())
-                .containsEntry("url", "http://binary/api/binary/" + binaryId);
-    }
-
-    @Test
-    void binaryProperty_rejectsAnIdThatWasNeverUploaded() {
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, "MutReqProcA", Map.of("attachment", UUID.randomUUID().toString()))), List.of()),
-                SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.message().contains("does not exist")));
-    }
-
-    @Test
-    void binaryProperty_rejectsAValueThatIsNotAValidId() {
-        assertThatThrownBy(() -> processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, "MutReqProcA", Map.of("attachment", "not-a-uuid"))), List.of()),
-                SOME_PRINCIPAL))
-                .isInstanceOf(MutationValidationException.class)
-                .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.message().contains("is not a valid binary id")));
-    }
-
-    // A dedicated item type, not MutReqProcA -- this test deletes the property itself, which would
-    // break every other test in this class still relying on MutReqProcA.attachment existing.
-    @Test
-    void deletePropertyDefinitionMutation_onABinaryPropertyWithCommittedData_succeedsAndKeepsItsRegisterBinaryPropertyRows() {
-        // Removing a BINARY property that items have set succeeds, as for a scalar one; its values stay in the
-        // register, out of sight (docs/ntrloc-schema-evolution-plan.md decision 44).
-        String itemTypeName = "DeletePropTest-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemTypeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("attachment", "d", PropertyType.BINARY, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
-                null, false, null)));
-        UUID propertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemTypeName)).findFirst().orElseThrow()
-                .properties().stream().filter(p -> p.name().equals("attachment")).findFirst().orElseThrow().id();
-
-        UUID binaryId = storeBinary("delete-property regression content".getBytes());
-        processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, itemTypeName, Map.of("attachment", binaryId.toString()))), List.of()),
-                SOME_PRINCIPAL);
-
-        long before = jdbcClient.sql("SELECT COUNT(*) FROM register_binary_property WHERE property_id = :id")
-                .param("id", propertyId).query(Long.class).single();
-        assertThat(before).isEqualTo(1L);
-
-        schemaService.applyMutations(List.of(new DeletePropertyDefinitionMutation(propertyId)));
-
-        long after = jdbcClient.sql("SELECT COUNT(*) FROM register_binary_property WHERE property_id = :id")
-                .param("id", propertyId).query(Long.class).single();
-        assertThat(after).isEqualTo(1L);
-        assertThat(schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemTypeName)).findFirst().orElseThrow().properties())
-                .extracting(p -> p.name()).doesNotContain("attachment");
-    }
-
-    // Regression test for the reported symptom exactly: a BINARY property nested inside a property
-    // group (e.g. file.content) came back as a top-level sibling of its container on
-    // projection ("content" alongside "file", not nested inside it) instead of at its actual
-    // schema-nested location -- assembleProjectedItem's binary-value merge flattened to the leaf's
-    // own bare name instead of walking its schema path the way every other property type's merge
-    // (namesForIds) already does.
-    @Test
-    void nestedBinaryProperty_projectsAtItsSchemaNestedLocation_notFlattenedToTopLevel() {
-        String itemTypeName = "NestedBinaryTest-" + UUID.randomUUID();
-        schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemTypeName, "d", List.of(
-                new CreatePropertyDefinitionMutation("placeholder", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
-                null, false, null, List.of(), List.of(
-                new CreatePropertyGroupDefinitionMutation("file", "d", List.of(
-                        new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false),
-                        new CreatePropertyDefinitionMutation("content", "d", PropertyType.BINARY, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), List.of())))));
-        UUID itemTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemTypeName)).findFirst().orElseThrow().id();
-
-        UUID binaryId = storeBinary("nested binary regression content".getBytes());
-        MutationResponse response = processor.process(new MutationRequest(
-                List.of(new ItemCreateMutation(null, itemTypeName,
-                        Map.of("file", Map.of("name", "photo.jpg", "content", binaryId.toString())))), List.of()),
-                SOME_PRINCIPAL);
-        UUID itemId = response.items().get(0).itemId();
-
-        var item = projectionEngine.projectOne(itemTypeId, itemId, "http://binary").orElseThrow();
-        assertThat(item.properties()).doesNotContainKey("content");
-        @SuppressWarnings("unchecked")
-        var file = (Map<String, Object>) item.properties().get("file");
-        assertThat(file).containsEntry("name", "photo.jpg");
-        @SuppressWarnings("unchecked")
-        var content = (Map<String, Object>) file.get("content");
-        assertThat(content).containsEntry("id", binaryId.toString())
-                .containsEntry("url", "http://binary/api/binary/" + binaryId);
-    }
+    // --- validateScalar: INTEGER, DECIMAL, DATETIME ---
 
     @Test
     void longProperty_acceptsAnIntegerValue() {
@@ -994,7 +869,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemCreateMutation(null, "MutReqProcA", Map.of("count", 42))), List.of()), SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties()).containsEntry("count", 42);
     }
 
@@ -1021,7 +896,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemCreateMutation(null, "MutReqProcA", Map.of("price", 19.99))), List.of()), SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties()).containsEntry("price", 19.99);
     }
 
@@ -1049,7 +924,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties()).containsKey("extra");
     }
 
@@ -1070,7 +945,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties().get("extra")).isEqualTo(Map.of("nested", "hello", "second", "world"));
     }
 
@@ -1096,7 +971,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 SOME_PRINCIPAL);
 
         UUID itemId = response.items().get(0).itemId();
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties().get("extra")).isEqualTo(Map.of("nested", "extra-value"));
         assertThat(item.properties().get("extra2")).isEqualTo(Map.of("nested", "extra2-value"));
     }
@@ -1113,7 +988,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemUpdateMutation(itemId, Map.of("extra", Map.of("nested", "changed")))), List.of()),
                 SOME_PRINCIPAL);
 
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties().get("extra")).isEqualTo(Map.of("nested", "changed", "second", "keep-me"));
     }
 
@@ -1150,7 +1025,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 List.of(new ItemUpdateMutation(itemId, Map.of("extra", leaves))), List.of()),
                 SOME_PRINCIPAL);
 
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties()).doesNotContainKey("extra");
     }
 
@@ -1161,12 +1036,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID cId = createItem("MutReqProcC");
         UUID dId = createItem("MutReqProcD");
         MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         properties))), SOME_PRINCIPAL);
-        UUID linkId = response.links().get(0).linkId();
+        UUID linkId = response.itemLinks().get(0).linkId();
 
-        var item = projectionEngine.projectOne(fixture.cTypeId(), cId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.cTypeId(), cId).orElseThrow();
         return item.links().values().stream().flatMap(List::stream)
                 .filter(link -> link.linkId().equals(linkId))
                 .findFirst().orElseThrow();
@@ -1185,12 +1060,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID dId = createItem("MutReqProcD");
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", "not-a-map")))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.linkExtra")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.linkExtra")));
     }
 
     @Test
@@ -1206,12 +1081,12 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID dId = createItem("MutReqProcD");
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("bogus", "x"))))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
-                        .anyMatch(err -> err.path().equals("links[0].properties.linkExtra.bogus")));
+                        .anyMatch(err -> err.path().equals("itemLinks[0].properties.linkExtra.bogus")));
     }
 
     // MutReqProcA's own "extra" object property and link3's "linkExtra" both have a leaf named
@@ -1227,7 +1102,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         var link = createCDLinkAndFindIt(Map.of("linkExtra", Map.of("nested", "link-value")));
 
-        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.aTypeId(), itemId).orElseThrow();
         assertThat(item.properties().get("extra")).isEqualTo(Map.of("nested", "item-value"));
         assertThat(link.properties().get("linkExtra")).isEqualTo(Map.of("nested", "link-value"));
     }
@@ -1237,15 +1112,15 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID cId = createItem("MutReqProcC");
         UUID dId = createItem("MutReqProcD");
         MutationResponse createResponse = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("nested", "original", "second", "keep-me"))))), SOME_PRINCIPAL);
-        UUID linkId = createResponse.links().get(0).linkId();
+        UUID linkId = createResponse.itemLinks().get(0).linkId();
 
         processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of("linkExtra", Map.of("nested", "changed"))))), SOME_PRINCIPAL);
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of("linkExtra", Map.of("nested", "changed"))))), SOME_PRINCIPAL);
 
-        var item = projectionEngine.projectOne(fixture.cTypeId(), cId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(fixture.cTypeId(), cId).orElseThrow();
         var link = item.links().values().stream().flatMap(List::stream)
                 .filter(l -> l.linkId().equals(linkId)).findFirst().orElseThrow();
         assertThat(link.properties().get("linkExtra")).isEqualTo(Map.of("nested", "changed", "second", "keep-me"));
@@ -1256,14 +1131,14 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID cId = createItem("MutReqProcC");
         UUID dId = createItem("MutReqProcD");
         MutationResponse createResponse = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(cId), "onlyC", new ExistingItemReference(dId),
                         Map.of("linkExtra", Map.of("nested", "a", "second", "b"))))), SOME_PRINCIPAL);
-        UUID linkId = createResponse.links().get(0).linkId();
+        UUID linkId = createResponse.itemLinks().get(0).linkId();
 
         Map<String, Object> clearDiff = new HashMap<>();
         clearDiff.put("linkExtra", null);
-        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(new LinkUpdateMutation(linkId, clearDiff))), SOME_PRINCIPAL))
+        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(new ItemLinkUpdateMutation(linkId, clearDiff))), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class);
     }
 
@@ -1322,7 +1197,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         // (own + supertype chain, via SchemaViewBuilder) with zero changes needed to
         // resolveItemPropertyIds itself -- this proves that "falls out for free" claim, not just
         // assumes it.
-        var item = projectionEngine.projectOne(subtypeId, itemId, "http://binary").orElseThrow();
+        var item = projectionEngine.projectOne(subtypeId, itemId).orElseThrow();
         assertThat(item.properties()).containsEntry("inheritedProp", "value-from-supertype");
 
         // Leaf-only storage: the item's actual stored type is the subtype it was created as, not
@@ -1378,11 +1253,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID ownerItemId = createItem(ownerName);
 
         MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new ExistingItemReference(carItemId), "ownedBy", new ExistingItemReference(ownerItemId),
                         Map.of()))), SOME_PRINCIPAL);
 
-        assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("CREATE");
+        assertThat(response.itemLinks()).extracting(r -> r.operation().name()).containsExactly("CREATE");
     }
 
     @Test
@@ -1396,7 +1271,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(typeId, typeName, "d", null, true, null)));
 
         // Existing instance is untouched -- still readable, not retroactively invalidated.
-        assertThat(projectionEngine.projectOne(typeId, existingItemId, "http://binary")).isPresent();
+        assertThat(projectionEngine.projectOne(typeId, existingItemId)).isPresent();
 
         // New instances are rejected going forward.
         assertThatThrownBy(() -> processor.process(new MutationRequest(
@@ -1596,7 +1471,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         MutationResponse response = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), principal);
 
-        assertThat(response.links()).hasSize(1);
+        assertThat(response.itemLinks()).hasSize(1);
     }
 
     // --- Link-delete permission (docs/ntrloc-roles-plan.md B.4): from either side, as link create ---
@@ -1606,7 +1481,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
@@ -1616,7 +1491,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         roles.editor(category.scopeId()).categories(category.id()).link(perspectiveAId, false, true).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkDeleteMutation(linkId))), principal))
+                List.of(new ItemLinkDeleteMutation(linkId))), principal))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.message().toLowerCase().contains("not permitted")));
@@ -1627,7 +1502,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         FreshLinkFixture link = createFreshLinkType(List.of());
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
         UUID perspectiveAId = perspectiveIdFor(link.aItemId(), link.perspectiveA());
         UUID perspectiveBId = perspectiveIdFor(link.bItemId(), link.perspectiveB());
 
@@ -1641,9 +1516,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveBId, false, true).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
-                List.of(new LinkDeleteMutation(linkId))), principal);
+                List.of(new ItemLinkDeleteMutation(linkId))), principal);
 
-        assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("DELETE");
+        assertThat(response.itemLinks()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
     // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role including the
@@ -1672,7 +1547,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID notePropertyId = linkPropertyId(propertyName);
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
@@ -1681,7 +1556,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         roles.editor(categoryA.scopeId()).categories(categoryA.id()).link(perspectiveIdFor(link.aItemId(), link.perspectiveA()), false, false, notePropertyId).grantToUser(user.id()); // side A only; side B unreadable
 
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal))
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.message().toLowerCase().contains("not permitted")));
@@ -1694,7 +1569,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         UUID notePropertyId = linkPropertyId(propertyName);
         UUID linkId = processor.process(new MutationRequest(List.of(),
                 List.of(link.create(Map.of()))), SOME_PRINCIPAL)
-                .links().get(0).linkId();
+                .itemLinks().get(0).linkId();
 
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
@@ -1706,9 +1581,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         roles.editor(categoryB.scopeId()).categories(categoryB.id()).link(perspectiveIdFor(link.bItemId(), link.perspectiveB()), false, false, notePropertyId).grantToUser(user.id());
 
         MutationResponse response = processor.process(new MutationRequest(List.of(),
-                List.of(new LinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal);
+                List.of(new ItemLinkUpdateMutation(linkId, Map.of(propertyName, "hello")))), principal);
 
-        assertThat(response.links()).extracting(r -> r.operation().name()).containsExactly("UPDATE");
+        assertThat(response.itemLinks()).extracting(r -> r.operation().name()).containsExactly("UPDATE");
     }
 
     // Isolates the link-property check from the link-add check above -- adding is allowed on both sides here,

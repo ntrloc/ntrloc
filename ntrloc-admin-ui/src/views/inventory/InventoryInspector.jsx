@@ -2,9 +2,9 @@ import { useEffect } from 'react'
 import { ItemPaneContent } from '../search/itempane/ItemPaneView'
 import { useItemPaneViewModel } from '../search/itempane/ItemPaneViewModel'
 
-// The selected node's item, as the search view's item pane shows it: its properties (editable when
-// the user may), links, states and categories. Tells the canvas when the item's label changes or
-// the item is deleted.
+// The selected node's item, as the search view's item pane shows it: its properties (editable when the user may),
+// links, states and categories; its binaries are nodes on the canvas instead. Tells the canvas when the item's label
+// changes or the item is deleted.
 function InventoryInspector({ node, onRelabel, onDeleted }) {
   const { status, item, groupedProperties, reload, writable } = useItemPaneViewModel(
     node.itemType,
@@ -29,6 +29,7 @@ function InventoryInspector({ node, onRelabel, onDeleted }) {
       onItemDeleted={onDeleted}
       onSaved={reload}
       writable={writable}
+      showBinaries={false}
     />
   )
 }

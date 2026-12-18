@@ -216,6 +216,9 @@ message ImageResult {
   bytes data = 2;
   int32 width = 3;
   int32 height = 4;
+  // For a frame taken from a video (a keyframe): where it is in the video, in milliseconds from the
+  // start. Absent for anything else.
+  optional int64 offset_ms = 5;
 }
 
 message DataResult {
@@ -228,6 +231,10 @@ message DataResult {
 // on how many scene changes ffmpeg finds - so each artifact streams back as a Result rather than
 // one-per-requested-spec. Keyframes come back as ImageResult; the transcript comes back as a
 // DataResult (content_type="text/plain").
+//
+// The playback video comes back as DataResults named "playback" (content_type="video/mp4"), in
+// several consecutive pieces of at most 1 MiB each: a whole video is far larger than a gRPC message
+// should be. The client concatenates every "playback" piece in arrival order.
 service VideoProcessor {
   rpc ProcessVideo(stream VideoChunk) returns (stream Result);
 }
@@ -252,4 +259,19 @@ enum VideoArtifactType {
   VIDEO_ARTIFACT_TYPE_UNSPECIFIED = 0;
   VIDEO_ARTIFACT_TYPE_KEYFRAMES = 1;
   VIDEO_ARTIFACT_TYPE_TRANSCRIPT = 2;
+  // A version every browser plays: MP4 (H.264 High, 8-bit 4:2:0, and AAC audio), index first
+  // ("faststart") so playback can begin before the whole file arrives, at the source's resolution.
+  // Not part of "all" (an empty artifacts list): it's far costlier than the others, so ask for it.
+  VIDEO_ARTIFACT_TYPE_PLAYBACK = 3;
+  // The speech as SubRip subtitles: numbered cues, each with its start and end time. One DataResult
+  // named "subtitles" (content_type="application/x-subrip"). Not part of "all", like playback.
+  VIDEO_ARTIFACT_TYPE_SUBTITLES = 4;
+  // What can be read off the video itself, as one DataResult named "metadata" (content_type=
+  // "application/json"), shaped as ExtractMetadata's is for an image: {"extracted": ..., "derived": ...}.
+  // "extracted" is ffprobe's report on the container ("format") and each stream ("streams"): codecs,
+  // frame rates, tags such as the camera's make and model. "derived" is what the processor works out
+  // from it, each only when it can tell: durationMs; width and height as the video is shown (rotation
+  // applied); frameRate; createdAt (when it was recorded, as the camera wrote it); location (decimal
+  // degrees). Not part of "all", like playback: a caller wanting only metadata asks for only this.
+  VIDEO_ARTIFACT_TYPE_METADATA = 5;
 }

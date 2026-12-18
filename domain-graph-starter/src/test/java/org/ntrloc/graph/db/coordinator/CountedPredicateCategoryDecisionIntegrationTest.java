@@ -28,7 +28,7 @@ import org.ntrloc.graph.db.partition.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
 import org.ntrloc.graph.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
+import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
 import org.ntrloc.graph.mutation.MutationRequest;
 import org.ntrloc.graph.mutation.MutationResponse;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // UnsupportedOperationException the moment PipelineCategoryDecisionService ever evaluated it --
 // SignalEvaluatorTest already covers the pure evaluation logic with an in-memory FactResolver; this
 // covers RegisterStore's own FactResolver implementation (linkedItemIds/currentStateId)
-// against real register_item_link_perspective/register_link rows.
+// against real register_item_item_link_perspective/register_item_item_link rows.
 class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -131,7 +131,7 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
     private void link(String perspectiveFromFirst, UUID firstItemId, UUID secondItemId) {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new MutationRequest(List.of(), List.of(new LinkCreateMutation(
+                .bodyValue(new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
                         new ExistingItemReference(firstItemId), perspectiveFromFirst, new ExistingItemReference(secondItemId),
                         Map.of()))))
                 .exchange()

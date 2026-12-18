@@ -75,7 +75,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         schema.edit();
         assertThat(schema.overviewEditable()).isTrue();
         assertThat(schema.topLevelAddButtons()).containsExactly("Add group", "Add property");
-        assertThat(schema.cardActions("Links")).containsExactly("New link");
+        assertThat(schema.cardActions("Item links")).containsExactly("New item link");
 
         schema.typeInto("Description", "Changed").toggleSwitch("Abstract type").toggleDeleteProperty("pages").toggleDeleteLink("authors");
         assertThat(schema.itemTypeOverview()).contains(entry("Description", "Changed"), entry("Abstract type", "Yes"));
@@ -155,7 +155,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.edit().canDelete()).isFalse();
         schema.cancel();
 
-        assertThat(schema.startDelete()).isEqualTo("Its links go with it: authors (to " + authorType + "). It can be restored from Removed.");
+        assertThat(schema.startDelete()).isEqualTo("Its item links go with it: authors (to " + authorType + "). It can be restored from Removed.");
         schema.cancelDelete();
         assertThat(schemaService.getAdminSchema().items()).extracting(AdminItemDefinitionView::name).contains(bookType);
 
@@ -442,7 +442,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.overviewEditable()).isFalse();
         assertThat(schema.itemTypeOverview()).contains(entry("Description", "Saved from the UI"), entry("Abstract type", "Yes"));
         assertThat(schema.propertyNames()).containsExactly("title");
-        assertThat(schema.cardText("Links")).isEqualTo("No links yet.");
+        assertThat(schema.cardText("Item links")).isEqualTo("No item links yet.");
         assertThat(schema.unsavedItemTypes()).isEmpty();
     }
 
@@ -569,7 +569,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         String forward = bookType + " to " + authorType;
         String back = authorType + " back to " + bookType;
         schema.edit().editLink("authors");
-        assertThat(schema.propertyEditorTitle()).isEqualTo("Edit link authors");
+        assertThat(schema.propertyEditorTitle()).isEqualTo("Edit item link authors");
         assertThat(schema.linkEditorFields()).containsExactly(
                 entry("Links to", authorType),
                 entry(forward + ": Name", "authors"),
@@ -600,7 +600,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         String forward = bookType + " to " + authorType;
         String back = authorType + " back to " + bookType;
         schema.edit().newLink();
-        assertThat(schema.propertyEditorTitle()).isEqualTo("New link");
+        assertThat(schema.propertyEditorTitle()).isEqualTo("New item link");
         assertThat(schema.propertyEditorCanApply()).isFalse();
 
         schema.chooseInPropertyEditor("Links to", authorType)

@@ -4,7 +4,6 @@ import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.TransitionKind;
 import org.ntrloc.graph.db.partition.schema.Transitions;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminLinkView;
@@ -129,7 +128,7 @@ public class TransitionProgress {
     private long holding(Reach reach) {
         AdminPropertyDefinitionView property = reach.property();
         return reach.unit() == Unit.LINKS ? register.countLinksHolding(reach.scopeId(), property.id())
-                : register.countItemsHolding(reach.scopeId(), property.id(), property.type() == PropertyType.BINARY);
+                : register.countItemsHolding(reach.scopeId(), property.id());
     }
 
     private long of(Reach reach) {

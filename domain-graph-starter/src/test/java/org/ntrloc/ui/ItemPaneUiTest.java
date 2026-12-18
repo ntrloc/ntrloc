@@ -76,7 +76,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
 
         assertThat(item.title()).isEqualTo(GADGET_TYPE + ": " + name);
         // No state machine on this type, so there's no States tab at all.
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "Categories");
+        assertThat(item.tabs()).containsExactly("Properties", "Linked items", "Categories");
         assertThat(item.groupPaths()).containsExactly("dimensions");
         assertThat(item.value(null, "name")).isEqualTo(name);
         assertThat(item.value(null, "quantity")).isEqualTo("3");
@@ -171,7 +171,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         UUID partId = testData.createItem(partTypeId, Map.of(propertyId(testData.itemType(PART_TYPE), "name"), "Hex bolt"));
         testData.createLink(linkTypeId, gadgetPartsPerspectiveId, gadget.id(), partGadgetsPerspectiveId, partId);
 
-        ItemPanePage item = openItem(gadget.name()).openTab("Links");
+        ItemPanePage item = openItem(gadget.name()).openTab("Linked items");
 
         assertThat(item.tabText()).contains("parts").contains("Hex bolt");
     }
@@ -181,7 +181,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         String name = createGadget().name();
         ItemPanePage item = openItem(name);
 
-        assertThat(item.openTab("Links").tabText()).isEqualTo("No links.");
+        assertThat(item.openTab("Linked items").tabText()).isEqualTo("No linked items.");
         assertThat(item.openTab("Categories").categories()).isEqualTo("No categories.");
     }
 
@@ -281,7 +281,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         SearchPanePage.openNew(driver).selectItemType(TICKET_TYPE).filter("name", "EQUALS", name).search().openResult(name);
         ItemPanePage item = ItemPanePage.titled(driver, TICKET_TYPE + ": " + name).awaitLoaded();
 
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "States", "Categories");
+        assertThat(item.tabs()).containsExactly("Properties", "Linked items", "States", "Categories");
         assertThat(item.openTab("States").states()).containsExactly(Map.entry("Workflow", "Open"));
     }
 

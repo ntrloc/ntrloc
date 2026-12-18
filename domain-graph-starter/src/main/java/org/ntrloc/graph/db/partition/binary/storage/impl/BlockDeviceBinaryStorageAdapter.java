@@ -120,7 +120,7 @@ public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
         }
     }
 
-    // Keyed on all three of sha256, md5 and length -- matching binary_content's own compound
+    // Keyed on all three of sha256, md5 and length -- matching register_binary's own compound
     // UNIQUE(sha256, md5, length) constraint -- so the two layers can't disagree about what counts
     // as "the same content." Package-private (not private) so BlockDeviceBinaryStorageAdapterTest can
     // assert directly that two different lengths produce two different paths even when both hashes

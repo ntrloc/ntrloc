@@ -29,11 +29,26 @@ public record UserGrantsView(
         Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByCategory,
         Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByCategory,
         Map<UUID, Set<UUID>> transitionExecuteGrantsByCategory,
-        Map<UUID, Set<UUID>> stateMachineStartGrantsByCategory
+        Map<UUID, Set<UUID>> stateMachineStartGrantsByCategory,
+        BinaryLinkGrants binaryLinks
 ) {
+    /**
+     * Item–binary link grants, by the item's category: perspective ids it may create (attach), read and delete (detach)
+     * through, and binary link property ids it may read and write.
+     */
+    public record BinaryLinkGrants(Map<UUID, Set<UUID>> createByCategory, Map<UUID, Set<UUID>> readByCategory,
+                                   Map<UUID, Set<UUID>> deleteByCategory, Map<UUID, Set<UUID>> propertyReadByCategory,
+                                   Map<UUID, Set<UUID>> propertyWriteByCategory) {
+        public static final BinaryLinkGrants NONE = new BinaryLinkGrants(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    }
+
+    public UserGrantsView {
+        if (binaryLinks == null) binaryLinks = BinaryLinkGrants.NONE;
+    }
+
     public static UserGrantsView forAdmin() {
         return new UserGrantsView(true, Set.of(), Set.of(), Set.of(), Set.of(),
-                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), BinaryLinkGrants.NONE);
     }
 
     /** Default deny: an item type with no item-type:read grant is invisible. */
@@ -68,6 +83,39 @@ public record UserGrantsView(
 
     public boolean mayDeleteLink(Supplier<Set<UUID>> sourceCategoryIds, UUID perspectiveId) {
         return isAdmin || anyCategoryGrants(linkPerspectiveDeleteGrantsByCategory, sourceCategoryIds.get(), perspectiveId);
+    }
+
+    public boolean mayCreateBinaryLink(Supplier<Set<UUID>> itemCategoryIds, UUID perspectiveId) {
+        return isAdmin || anyCategoryGrants(binaryLinks.createByCategory(), itemCategoryIds.get(), perspectiveId);
+    }
+
+    public boolean mayReadBinaryLink(Supplier<Set<UUID>> itemCategoryIds, UUID perspectiveId) {
+        return isAdmin || anyCategoryGrants(binaryLinks.readByCategory(), itemCategoryIds.get(), perspectiveId);
+    }
+
+    public boolean mayDeleteBinaryLink(Supplier<Set<UUID>> itemCategoryIds, UUID perspectiveId) {
+        return isAdmin || anyCategoryGrants(binaryLinks.deleteByCategory(), itemCategoryIds.get(), perspectiveId);
+    }
+
+    /**
+     * Where this user may see binary links held: by category they may read items in, the binary link perspectives they
+     * may read there. Null for an admin, who sees them all.
+     */
+    public @org.springframework.lang.Nullable Map<UUID, Set<UUID>> binaryLinkReadThrough() {
+        if (isAdmin) return null;
+        Map<UUID, Set<UUID>> readable = new java.util.HashMap<>();
+        binaryLinks.readByCategory().forEach((category, perspectives) -> {
+            if (grantedItemReadCategoryIds().contains(category)) readable.put(category, perspectives);
+        });
+        return readable;
+    }
+
+    public boolean mayReadBinaryLinkProperty(Supplier<Set<UUID>> itemCategoryIds, UUID propertyId) {
+        return isAdmin || anyCategoryGrants(binaryLinks.propertyReadByCategory(), itemCategoryIds.get(), propertyId);
+    }
+
+    public boolean mayWriteBinaryLinkProperty(Supplier<Set<UUID>> itemCategoryIds, UUID propertyId) {
+        return isAdmin || anyCategoryGrants(binaryLinks.propertyWriteByCategory(), itemCategoryIds.get(), propertyId);
     }
 
     public boolean mayStartStateMachine(Supplier<Set<UUID>> itemCategoryIds, UUID stateMachineId) {

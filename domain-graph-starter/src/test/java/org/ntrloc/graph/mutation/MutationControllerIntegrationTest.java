@@ -58,7 +58,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                         new ItemCreateMutation("contributor-1", CONTRIBUTOR_TYPE, Map.of("name", "Ada"))
                 ),
                 List.of(
-                        new LinkCreateMutation(
+                        new ItemLinkCreateMutation(
                                 new NewItemReference("product-1"), PRODUCT_PERSPECTIVE, new NewItemReference("contributor-1"),
                                 Map.of("role", "author"))
                 ));
@@ -73,12 +73,12 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .getResponseBody();
 
         assertThat(response.items()).hasSize(2);
-        assertThat(response.links()).hasSize(1);
+        assertThat(response.itemLinks()).hasSize(1);
 
         UUID productId = response.items().stream().filter(r -> "product-1".equals(r.refId())).findFirst().orElseThrow().itemId();
         UUID contributorId = response.items().stream().filter(r -> "contributor-1".equals(r.refId())).findFirst().orElseThrow().itemId();
 
-        var product = projectionEngine.projectOne(fixture.productTypeId(), productId, "http://binary").orElseThrow();
+        var product = projectionEngine.projectOne(fixture.productTypeId(), productId).orElseThrow();
         assertThat(product.links().values().stream().flatMap(List::stream))
                 .anyMatch(link -> link.item().itemId().equals(contributorId) && link.properties().get("role").equals("author"));
     }
@@ -90,7 +90,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                   "items": [
                     { "type": "CREATE", "refId": null, "itemTypeName": "%s", "properties": { "name": "Raw Widget" } }
                   ],
-                  "links": []
+                  "itemLinks": []
                 }
                 """.formatted(PRODUCT_TYPE);
 
@@ -123,7 +123,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient.post().uri("/api/mutation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new MutationRequest(List.of(), List.of(
-                        new LinkCreateMutation(
+                        new ItemLinkCreateMutation(
                                 new ExistingItemReference(realProductId), PRODUCT_PERSPECTIVE, new ExistingItemReference(realContributorId),
                                 Map.of())
                 )))
@@ -136,7 +136,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        var updated = projectionEngine.projectOne(fixture.productTypeId(), realProductId, "http://binary").orElseThrow();
+        var updated = projectionEngine.projectOne(fixture.productTypeId(), realProductId).orElseThrow();
         assertThat(updated.properties()).containsEntry("name", "Widget Pro");
 
         // Deleting the product alone should auto-cascade the link, per ItemDeleteCascadeExpander.
@@ -146,8 +146,8 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        assertThat(projectionEngine.projectOne(fixture.productTypeId(), realProductId, "http://binary")).isEmpty();
-        var survivingContributor = projectionEngine.projectOne(fixture.contributorTypeId(), realContributorId, "http://binary").orElseThrow();
+        assertThat(projectionEngine.projectOne(fixture.productTypeId(), realProductId)).isEmpty();
+        var survivingContributor = projectionEngine.projectOne(fixture.contributorTypeId(), realContributorId).orElseThrow();
         assertThat(survivingContributor.links().values().stream().flatMap(List::stream)).isEmpty();
     }
 
@@ -155,7 +155,7 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
     void unknownRefId_returnsBadRequestWithBothErrorsInOneResponse() {
         UUID unknownExistingItemId = UUID.randomUUID();
         MutationRequest request = new MutationRequest(List.of(), List.of(
-                new LinkCreateMutation(
+                new ItemLinkCreateMutation(
                         new NewItemReference("does-not-exist"), PRODUCT_PERSPECTIVE, new ExistingItemReference(unknownExistingItemId),
                         Map.of())
         ));
@@ -171,8 +171,8 @@ class MutationControllerIntegrationTest extends AbstractIntegrationTest {
                 .returnResult().getResponseBody();
 
         assertThat(errorResponse.errors()).hasSize(2);
-        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].item.refId"));
-        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("links[0].target.itemId"));
+        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("itemLinks[0].item.refId"));
+        assertThat(errorResponse.errors()).anyMatch(e -> e.path().equals("itemLinks[0].target.itemId"));
     }
 
     @Test

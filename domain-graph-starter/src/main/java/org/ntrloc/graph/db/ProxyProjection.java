@@ -70,7 +70,7 @@ public class ProxyProjection {
 
     /**
      * links: what the projection asked to follow from the item, as its spec has it (null: nothing). displayBinary: whether
-     * the projection asked for display binaries (ProjectionSpec.includeDisplayBinary), here the ones sources name.
+     * the projection asked for display binaries (ProjectionSpec.includeDisplayBinary), here the ones sources send.
      */
     public Optional<ProjectedItem> resolve(Optional<ProjectedItem> item, UserGrantsView grants, @Nullable Map<String, LinkProjectionSpec> links,
                                            boolean displayBinary) {
@@ -99,7 +99,7 @@ public class ProxyProjection {
     }
 
     private static ProjectedItem reachedItem(UUID id, String type, Map<String, Object> properties, String label, ProjectedProxy proxy) {
-        return new ProjectedItem(id, type, properties, Map.of(), null, null, label, null, null, null, null, null, null, null, null, null, proxy, null);
+        return new ProjectedItem(id, type, properties, Map.of(), null, null, label, null, null, null, null, null, null, null, null, null, proxy, null, null);
     }
 
     /**
@@ -152,7 +152,7 @@ public class ProxyProjection {
                 .toList()));
         ProjectedItem item = reachedItem(proxy.orElse(found.id()), found.itemType(), found.properties(), found.displayLabel(),
                 proxy.isPresent() ? ProjectedProxy.RESOLVED : ProjectedProxy.REACHED);
-        return item.withDisplayBinary(displayBinary ? DisplayBinaries.of(found.properties(), found.displayBinary()) : null, links);
+        return item.withDisplayBinary(displayBinary ? found.displayBinary() : null, links);
     }
 
     Map<String, UUID> typesByName() {
@@ -258,7 +258,7 @@ public class ProxyProjection {
                     links.put(perspective, found.links().getOrDefault(perspective, List.of()).stream().map(link -> followed(source, link)).toList());
                 }
                 ProjectedItem proxy = item.asProxy(properties, found.displayLabel(), links, ProjectedProxy.RESOLVED);
-                return displayBinary ? proxy.withDisplayBinary(DisplayBinaries.of(found.properties(), found.displayBinary()), links) : proxy;
+                return displayBinary ? proxy.withDisplayBinary(found.displayBinary(), links) : proxy;
             }
             return item.asProxy(item.properties(), item.displayLabel(), links,
                     tried.contains(item.itemId()) ? ProjectedProxy.UNAVAILABLE : ProjectedProxy.NOT_RESOLVED);

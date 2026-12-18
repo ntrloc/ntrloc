@@ -36,10 +36,10 @@ CREATE TABLE schema_item (
     supertype_id               UUID REFERENCES schema_item(id),
     abstract                   BOOLEAN NOT NULL DEFAULT FALSE,
     display_label_pattern      TEXT,
-    -- The binary property (the type's own, or inherited) whose value represents an item of this type visually -- a
-    -- cover's image, a barcode's -- as display_label_pattern does in words. Null: none, or the nearest supertype's.
-    -- Set with SET_DISPLAY_BINARY; projections return its value as displayBinary.
-    display_binary_property_id UUID,
+    -- The binary link (the type's own, or inherited; holding at most one binary) whose binary represents an item of this
+    -- type visually -- a cover's image -- as display_label_pattern does in words. Null: none, or the nearest supertype's.
+    -- Set with SET_DISPLAY_BINARY; projections return its binary as displayBinary.
+    display_binary_perspective_id UUID,
     removal_id                 UUID
 );
 CREATE UNIQUE INDEX schema_item_name ON schema_item (name) WHERE removal_id IS NULL;
@@ -52,10 +52,32 @@ CREATE TABLE schema_trait (
 );
 CREATE UNIQUE INDEX schema_trait_name ON schema_trait (name) WHERE removal_id IS NULL;
 
-CREATE TABLE schema_link (
+CREATE TABLE schema_item_item_link (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
     removal_id UUID
 );
+
+-- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3): a peer of properties and item links, sharing nothing with
+-- item links. A link type is only an id. Its one perspective is the item end, on an item type or trait (entity_id):
+-- the item's name for the binary, how many binaries the item may hold through it, and the binary type or trait it
+-- accepts (accepts_id, in schema_binary_type or schema_binary_trait; null for any binary). The binary end is generic.
+CREATE TABLE schema_item_binary_link (
+    id         UUID PRIMARY KEY DEFAULT uuidv7(),
+    removal_id UUID
+);
+
+CREATE TABLE schema_item_binary_link_perspective (
+    id                  UUID PRIMARY KEY DEFAULT uuidv7(),
+    entity_id           UUID NOT NULL,
+    link_definition_id  UUID NOT NULL REFERENCES schema_item_binary_link(id) ON DELETE CASCADE,
+    name                TEXT NOT NULL,
+    description         TEXT,
+    minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
+    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality),
+    accepts_id          UUID,
+    removal_id          UUID
+);
+CREATE INDEX schema_item_binary_link_perspective_entity_idx ON schema_item_binary_link_perspective (entity_id);
 
 CREATE TABLE schema_controlled_list (
     id         UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -76,11 +98,13 @@ CREATE TABLE schema_property_group (
     description     TEXT,
     parent_item_id  UUID REFERENCES schema_item(id)  ON DELETE CASCADE,
     parent_trait_id UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
-    parent_link_id  UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
+    parent_link_id  UUID REFERENCES schema_item_item_link(id)  ON DELETE CASCADE,
+    parent_binary_link_id UUID REFERENCES schema_item_binary_link(id) ON DELETE CASCADE,
     parent_group_id UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
     removal_id      UUID,
-    CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
+    CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id, parent_group_id) = 1)
 );
+CREATE INDEX schema_property_group_binary_link_idx ON schema_property_group (parent_binary_link_id) WHERE parent_binary_link_id IS NOT NULL;
 CREATE INDEX schema_property_group_item_idx  ON schema_property_group (parent_item_id)  WHERE parent_item_id  IS NOT NULL;
 CREATE INDEX schema_property_group_trait_idx ON schema_property_group (parent_trait_id) WHERE parent_trait_id IS NOT NULL;
 CREATE INDEX schema_property_group_link_idx  ON schema_property_group (parent_link_id)  WHERE parent_link_id  IS NOT NULL;
@@ -107,11 +131,13 @@ CREATE TABLE schema_property (
     facetable          BOOLEAN NOT NULL DEFAULT FALSE,
     parent_item_id     UUID REFERENCES schema_item(id)  ON DELETE CASCADE,
     parent_trait_id    UUID REFERENCES schema_trait(id) ON DELETE CASCADE,
-    parent_link_id     UUID REFERENCES schema_link(id)  ON DELETE CASCADE,
+    parent_link_id     UUID REFERENCES schema_item_item_link(id)  ON DELETE CASCADE,
+    parent_binary_link_id UUID REFERENCES schema_item_binary_link(id) ON DELETE CASCADE,
     parent_group_id    UUID REFERENCES schema_property_group(id) ON DELETE CASCADE,
     removal_id         UUID,
-    CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_group_id) = 1)
+    CHECK (num_nonnulls(parent_item_id, parent_trait_id, parent_link_id, parent_binary_link_id, parent_group_id) = 1)
 );
+CREATE INDEX schema_property_binary_link_idx ON schema_property (parent_binary_link_id) WHERE parent_binary_link_id IS NOT NULL;
 -- "Which properties use this controlled list" runs on every admin-schema rebuild, and the FK's
 -- ON DELETE SET NULL scans this column when a list is deleted.
 CREATE INDEX schema_property_controlled_list_id_idx ON schema_property (controlled_list_id);
@@ -179,10 +205,10 @@ CREATE UNIQUE INDEX schema_state_transition_ends ON schema_state_transition (fro
 -- for the guardrail that replaced it. A link has two perspectives (what each side calls it), or one when
 -- both sides call it the same: a symmetric link (Product's relatedProducts), whose single perspective the
 -- items at both ends share (LinkMutationApplier).
-CREATE TABLE schema_entity_link_perspective (
+CREATE TABLE schema_item_item_link_perspective (
     id                  UUID PRIMARY KEY DEFAULT uuidv7(),
     entity_id           UUID NOT NULL,
-    link_definition_id  UUID NOT NULL REFERENCES schema_link(id) ON DELETE CASCADE,
+    link_definition_id  UUID NOT NULL REFERENCES schema_item_item_link(id) ON DELETE CASCADE,
     name                TEXT NOT NULL,
     description         TEXT,
     minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
@@ -211,7 +237,7 @@ INSERT INTO schema_revision (revision) VALUES ((extract(epoch FROM clock_timesta
 CREATE TABLE schema_structural_revision (
     item_type_id    UUID REFERENCES schema_item (id) ON DELETE CASCADE,
     trait_id        UUID REFERENCES schema_trait (id) ON DELETE CASCADE,
-    link_type_id    UUID REFERENCES schema_link (id) ON DELETE CASCADE,
+    link_type_id    UUID REFERENCES schema_item_item_link (id) ON DELETE CASCADE,
     revision        INT NOT NULL,
     schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
     properties      JSONB NOT NULL,
@@ -226,7 +252,7 @@ CREATE TABLE schema_structural_revision (
 -- raised minimum or a lowered maximum makes the next; any other change updates the latest in place. A perspective a
 -- trait or supertype declares has one set, shared by every type that has it.
 CREATE TABLE schema_cardinality_revision (
-    perspective_id  UUID   NOT NULL REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    perspective_id  UUID   NOT NULL REFERENCES schema_item_item_link_perspective (id) ON DELETE CASCADE,
     revision        INT    NOT NULL,
     schema_revision BIGINT NOT NULL REFERENCES schema_revision (revision),
     min_cardinality INT    NOT NULL,
@@ -242,7 +268,7 @@ CREATE TABLE schema_cardinality_revision (
 CREATE TABLE schema_transition (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
     property_id    UUID REFERENCES schema_property (id) ON DELETE CASCADE,
-    perspective_id UUID REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    perspective_id UUID REFERENCES schema_item_item_link_perspective (id) ON DELETE CASCADE,
     kind           TEXT        NOT NULL,
     opened_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (num_nonnulls(property_id, perspective_id) = 1),
@@ -405,9 +431,9 @@ CREATE TABLE security_saml_provider_key (
 -- its own -- this is a pure eligibility constraint on the category's definition.
 --
 -- scope_id is deliberately unconstrained (no FK) -- it references schema_item.id, schema_trait.id,
--- or schema_entity_link_perspective.id depending on scope_kind, and Postgres can't express a
+-- or schema_item_item_link_perspective.id depending on scope_kind, and Postgres can't express a
 -- polymorphic FK across three possible target tables on one column. Same precedent as
--- schema_entity_link_perspective.entity_id: validated only at the application layer.
+-- schema_item_item_link_perspective.entity_id: validated only at the application layer.
 CREATE TABLE authorization_category (
     id          UUID PRIMARY KEY DEFAULT uuidv7(),
     name        TEXT NOT NULL UNIQUE,
@@ -475,9 +501,6 @@ CREATE TABLE category_grant (
 );
 
 -- Only leaf properties are ever grantable (property groups have no table a grant could reference).
--- For a binary property, read is equivalent to download -- if a principal can read the property
--- they can fetch its bytes; there is no second gate -- and can_write is simply unused (binary
--- properties aren't set via ordinary mutation; uploads are a separate mechanism).
 CREATE TABLE category_grant_property (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
     category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
@@ -490,10 +513,10 @@ CREATE TABLE category_grant_property (
 -- perspective_id resolves unambiguously to one link definition, so link:create/read/delete
 -- permission -- and, symmetrically, which link instances are even visible -- is anchored to the
 -- *source* item's own category via a named perspective (categories only ever apply to items).
-CREATE TABLE category_grant_link_perspective (
+CREATE TABLE category_grant_item_item_link_perspective (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
     category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
-    perspective_id  UUID NOT NULL REFERENCES schema_entity_link_perspective(id) ON DELETE CASCADE,
+    perspective_id  UUID NOT NULL REFERENCES schema_item_item_link_perspective(id) ON DELETE CASCADE,
     can_create      BOOLEAN NOT NULL DEFAULT FALSE,
     can_read        BOOLEAN NOT NULL DEFAULT FALSE,
     can_delete      BOOLEAN NOT NULL DEFAULT FALSE,
@@ -501,12 +524,33 @@ CREATE TABLE category_grant_link_perspective (
 );
 
 -- A link's own properties, same shape as category_grant_property.
-CREATE TABLE category_grant_link_property (
+CREATE TABLE category_grant_item_item_link_property (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
     category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
     property_id     UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
     can_read        BOOLEAN NOT NULL DEFAULT FALSE,
     can_write       BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (category_grant_id, property_id)
+);
+
+-- Item–binary links' grants, as item links' are: create (attach), read and delete (detach) through a binary link's
+-- perspective, anchored to the item's own categories; and its properties' read and write.
+CREATE TABLE category_grant_item_binary_link_perspective (
+    id                UUID PRIMARY KEY DEFAULT uuidv7(),
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
+    perspective_id    UUID NOT NULL REFERENCES schema_item_binary_link_perspective(id) ON DELETE CASCADE,
+    can_create        BOOLEAN NOT NULL DEFAULT FALSE,
+    can_read          BOOLEAN NOT NULL DEFAULT FALSE,
+    can_delete        BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (category_grant_id, perspective_id)
+);
+
+CREATE TABLE category_grant_item_binary_link_property (
+    id                UUID PRIMARY KEY DEFAULT uuidv7(),
+    category_grant_id UUID NOT NULL REFERENCES category_grant(id) ON DELETE CASCADE,
+    property_id       UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
+    can_read          BOOLEAN NOT NULL DEFAULT FALSE,
+    can_write         BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (category_grant_id, property_id)
 );
 
@@ -554,10 +598,10 @@ CREATE TABLE authorization_role_category (
 -- A link list (this type's perspective) the role includes. can_add/can_edit/can_remove are the editor's, each
 -- separate; a creator role has a row for each link it permits, required links included, so their far
 -- categories have a place.
-CREATE TABLE authorization_role_link (
+CREATE TABLE authorization_role_item_item_link (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
-    perspective_id UUID NOT NULL REFERENCES schema_entity_link_perspective(id) DEFERRABLE INITIALLY DEFERRED,
+    perspective_id UUID NOT NULL REFERENCES schema_item_item_link_perspective(id) DEFERRABLE INITIALLY DEFERRED,
     can_add        BOOLEAN NOT NULL DEFAULT FALSE,
     can_edit       BOOLEAN NOT NULL DEFAULT FALSE,
     can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -565,30 +609,47 @@ CREATE TABLE authorization_role_link (
 );
 
 -- The categories the item at the other end of an included link list must carry (any of them).
-CREATE TABLE authorization_role_link_category (
-    role_link_id UUID NOT NULL REFERENCES authorization_role_link(id) ON DELETE CASCADE,
+CREATE TABLE authorization_role_item_item_link_category (
+    role_link_id UUID NOT NULL REFERENCES authorization_role_item_item_link(id) ON DELETE CASCADE,
     category_id    UUID NOT NULL REFERENCES authorization_category(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (role_link_id, category_id)
 );
 
--- A property or property group the role includes: on the item (role_id) or on an included link (role_link_id).
+-- A binary link (its item end's perspective) the role includes, apart from its item links (docs/ntrloc-binary-space-plan.md
+-- §5.3). can_add/can_edit/can_remove are the editor's, as for item links; binaries have no categories, so there are none
+-- to name for the far end.
+CREATE TABLE authorization_role_item_binary_link (
+    id             UUID PRIMARY KEY DEFAULT uuidv7(),
+    role_id        UUID NOT NULL REFERENCES authorization_role(id) ON DELETE CASCADE,
+    perspective_id UUID NOT NULL REFERENCES schema_item_binary_link_perspective(id) DEFERRABLE INITIALLY DEFERRED,
+    can_add        BOOLEAN NOT NULL DEFAULT FALSE,
+    can_edit       BOOLEAN NOT NULL DEFAULT FALSE,
+    can_remove     BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (role_id, perspective_id)
+);
+
+-- A property or property group the role includes: on the item (role_id), on an included item link (role_link_id) or
+-- on an included binary link (role_binary_link_id).
 -- An editor's link property with on_add is one it sets when adding a link; the others it changes on existing
 -- links (can_edit). A viewer's and a creator's are all on_add = FALSE. prefill is the creator's suggested value,
 -- as JSON.
 CREATE TABLE authorization_role_property (
     id                UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id           UUID REFERENCES authorization_role(id) ON DELETE CASCADE,
-    role_link_id      UUID REFERENCES authorization_role_link(id) ON DELETE CASCADE,
+    role_link_id      UUID REFERENCES authorization_role_item_item_link(id) ON DELETE CASCADE,
+    role_binary_link_id UUID REFERENCES authorization_role_item_binary_link(id) ON DELETE CASCADE,
     on_add            BOOLEAN NOT NULL DEFAULT FALSE,
     property_id       UUID REFERENCES schema_property(id) DEFERRABLE INITIALLY DEFERRED,
     property_group_id UUID REFERENCES schema_property_group(id) DEFERRABLE INITIALLY DEFERRED,
     prefill           JSONB,
-    CHECK (num_nonnulls(role_id, role_link_id) = 1),
+    CHECK (num_nonnulls(role_id, role_link_id, role_binary_link_id) = 1),
     CHECK (num_nonnulls(property_id, property_group_id) = 1),
-    CHECK (NOT on_add OR role_link_id IS NOT NULL)
+    CHECK (NOT on_add OR role_id IS NULL)
 );
 CREATE INDEX authorization_role_property_role_idx ON authorization_role_property (role_id) WHERE role_id IS NOT NULL;
 CREATE INDEX authorization_role_property_link_idx ON authorization_role_property (role_link_id) WHERE role_link_id IS NOT NULL;
+CREATE INDEX authorization_role_property_binary_link_idx ON authorization_role_property (role_binary_link_id)
+    WHERE role_binary_link_id IS NOT NULL;
 
 -- Allowed values of a controlled-list property. No foreign key: each list has its own value table, and a
 -- value's identity is the value itself; RoleService validates them.
@@ -672,10 +733,10 @@ CREATE TABLE register_item (
 
 -- Same created_date/created_by/updated_date/updated_by semantics as register_item above, describing
 -- the LINK this row represents.
-CREATE TABLE register_link (
+CREATE TABLE register_item_item_link (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     link_id             UUID NOT NULL,
-    link_definition_id  UUID NOT NULL REFERENCES schema_link(id),
+    link_definition_id  UUID NOT NULL REFERENCES schema_item_item_link(id),
     state               TEXT NOT NULL,
     transaction_id      UUID,
     commit_id           UUID,
@@ -684,12 +745,12 @@ CREATE TABLE register_link (
     updated_date        TIMESTAMPTZ,
     updated_by          UUID REFERENCES security_user(id)
 );
-CREATE INDEX register_link_link_id_idx ON register_link (link_id);
+CREATE INDEX register_link_link_id_idx ON register_item_item_link (link_id);
 
 -- Instance-level category assignment (item -> category). Categories only ever apply to items, never to
 -- links. A join table, not a column on register_item: those rows aren't updated in place
 -- (commitItem() stages a whole new row per mutation), so a join table gets the same one-line FK
--- repoint register_item_link_perspective already uses on commit.
+-- repoint register_item_item_link_perspective already uses on commit.
 CREATE TABLE register_item_category (
     id               UUID PRIMARY KEY DEFAULT uuidv7(),
     register_item_id UUID NOT NULL REFERENCES register_item(id) ON DELETE CASCADE,
@@ -699,20 +760,15 @@ CREATE TABLE register_item_category (
 );
 CREATE INDEX idx_register_item_category_category ON register_item_category(category_id);
 
-CREATE TABLE register_item_link_perspective (
+CREATE TABLE register_item_item_link_perspective (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    register_link_id    UUID NOT NULL REFERENCES register_link(id) ON DELETE CASCADE,
-    perspective_id      UUID NOT NULL REFERENCES schema_entity_link_perspective(id),
+    register_link_id    UUID NOT NULL REFERENCES register_item_item_link(id) ON DELETE CASCADE,
+    perspective_id      UUID NOT NULL REFERENCES schema_item_item_link_perspective(id),
     register_item_id    UUID NOT NULL REFERENCES register_item(id)
 );
 
-CREATE TABLE register_binary_property (
-    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    register_item_id UUID NOT NULL REFERENCES register_item(id) ON DELETE CASCADE,
-    property_id      UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
-    binary_id        UUID NOT NULL
-);
-CREATE INDEX register_binary_property_item_idx ON register_binary_property (register_item_id);
+-- Items are looked up by their id (a page's binaries and categories, staging, commits), whatever their type.
+CREATE INDEX register_item_item_idx ON register_item (item_id);
 
 -- A pass walks its type's items in item id order.
 CREATE INDEX register_item_type_item_idx ON register_item (item_type_id, item_id) WHERE state = 'COMMITTED';
@@ -733,14 +789,14 @@ CREATE INDEX register_item_conformance_type_revision ON register_item_conformanc
 -- The link conformance register (docs/ntrloc-schema-evolution-plan.md decision 24): each link's revision -- the newest
 -- revision of its link type its property values meet -- and the schema revision that was judged against. Kept as
 -- items' is: written when a link create or property write posts, and by promotion.
-CREATE TABLE register_link_conformance (
+CREATE TABLE register_item_item_link_conformance (
     link_id      UUID PRIMARY KEY,
     link_type_id UUID   NOT NULL,
     revision     INT    NOT NULL,
     judged_at    BIGINT NOT NULL REFERENCES schema_revision (revision)
 );
 
-CREATE INDEX register_link_conformance_type_revision ON register_link_conformance (link_type_id, revision);
+CREATE INDEX register_link_conformance_type_revision ON register_item_item_link_conformance (link_type_id, revision);
 
 -- What's in use across the whole inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32), per item
 -- type or link type: the structural revisions some item or link is at, and the latest; each property's cardinalities
@@ -753,9 +809,78 @@ CREATE TABLE register_in_use (
     deprecated_held UUID[] NOT NULL
 );
 
--- === binary_content (BinaryInitializer) ===
+-- === binary schema (BinaryTypeRegistrar) ===
+-- Binary types, traits and known properties: what a binary's bytes are, as item types say what an item is. Declared
+-- in code by the core and modules and written here at startup, matched by name (docs/ntrloc-binary-space-plan.md
+-- §3.1). Separate from the item schema tables by design.
 
--- Uniqueness is a compound (sha256, md5, length) key, not sha256 alone: the storage layer
+CREATE TABLE schema_binary_trait (
+    id          UUID PRIMARY KEY DEFAULT uuidv7(),
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT
+);
+
+CREATE TABLE schema_binary_type (
+    id           UUID PRIMARY KEY DEFAULT uuidv7(),
+    name         TEXT NOT NULL UNIQUE,
+    description  TEXT,
+    supertype_id UUID REFERENCES schema_binary_type(id),
+    abstract     BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE schema_binary_type_trait (
+    binary_type_id UUID NOT NULL REFERENCES schema_binary_type(id) ON DELETE CASCADE,
+    trait_id       UUID NOT NULL REFERENCES schema_binary_trait(id) ON DELETE CASCADE,
+    PRIMARY KEY (binary_type_id, trait_id)
+);
+
+-- The mime types a binary type is recognized by: exact ("application/pdf") or a wildcard subtype ("image/*").
+-- An exact match beats a wildcard; one mime type belongs to at most one binary type.
+CREATE TABLE schema_binary_type_mime (
+    mime_type      TEXT PRIMARY KEY,
+    binary_type_id UUID NOT NULL REFERENCES schema_binary_type(id) ON DELETE CASCADE
+);
+
+-- Binary links, as item links: a link type is only an id; each of its perspectives (one if symmetric, else two) belongs
+-- to the binary type or trait on its side (entity_id), and carries that side's name and cardinality.
+CREATE TABLE schema_binary_binary_link (
+    id UUID PRIMARY KEY DEFAULT uuidv7()
+);
+
+CREATE TABLE schema_binary_binary_link_perspective (
+    id                  UUID PRIMARY KEY DEFAULT uuidv7(),
+    entity_id           UUID NOT NULL,
+    link_definition_id  UUID NOT NULL REFERENCES schema_binary_binary_link(id) ON DELETE CASCADE,
+    name                TEXT NOT NULL,
+    description         TEXT,
+    minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
+    maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality),
+    UNIQUE (entity_id, name)
+);
+CREATE INDEX schema_binary_link_perspective_link_idx ON schema_binary_binary_link_perspective (link_definition_id);
+
+-- Properties known in advance for a binary type or trait, and a binary link's properties. Most of what extraction
+-- finds stays dynamic (binary_dynamic_property below). usage is OPTIONAL or REQUIRED; only link properties are required.
+CREATE TABLE schema_binary_property (
+    id              UUID PRIMARY KEY DEFAULT uuidv7(),
+    name            TEXT NOT NULL,
+    description     TEXT,
+    type            TEXT NOT NULL,
+    usage           TEXT NOT NULL DEFAULT 'OPTIONAL',
+    parent_type_id  UUID REFERENCES schema_binary_type(id)  ON DELETE CASCADE,
+    parent_trait_id UUID REFERENCES schema_binary_trait(id) ON DELETE CASCADE,
+    parent_link_id  UUID REFERENCES schema_binary_binary_link(id)  ON DELETE CASCADE,
+    CHECK (num_nonnulls(parent_type_id, parent_trait_id, parent_link_id) = 1)
+);
+CREATE UNIQUE INDEX schema_binary_property_type_name_idx  ON schema_binary_property (parent_type_id, name)  WHERE parent_type_id IS NOT NULL;
+CREATE UNIQUE INDEX schema_binary_property_trait_name_idx ON schema_binary_property (parent_trait_id, name) WHERE parent_trait_id IS NOT NULL;
+CREATE UNIQUE INDEX schema_binary_property_link_name_idx  ON schema_binary_property (parent_link_id, name)  WHERE parent_link_id IS NOT NULL;
+
+-- === register_binary (BinaryStore) ===
+-- The binary register: one record per binary, shared by every item that holds it (docs/ntrloc-binary-space-plan.md
+-- §3.2). Records may share stored content (the storage layer keeps one file per content).
+
+-- A root's uniqueness is a compound (sha256, md5, length) key, not sha256 alone: the storage layer
 -- (BlockDeviceBinaryStorageAdapter.permanentRelativePath) already places a file on disk by sha256
 -- *and* md5 together, so the DB has to agree or the two layers can disagree about what "the same
 -- content" means -- a sha256 match with a differing md5/length (only plausible from an internal
@@ -770,24 +895,89 @@ CREATE TABLE register_in_use (
 -- one embedded EXIF/IPTC data will use later -- while the real columns stay authoritative for the
 -- typed, functional reads that want them directly (openReader, the ETag header, Content-Length).
 -- This duplication is safe because these four values are write-once, computed synchronously during
--- upload and written in the same INSERT as the row itself; binary_content rows are never updated
--- after that. See docs/ntrloc-dynamic-properties-design-notes.md section 8.
-CREATE TABLE binary_content (
-    id         UUID PRIMARY KEY DEFAULT uuidv7(),
-    sha256     TEXT NOT NULL,
-    md5        TEXT NOT NULL,
-    mime_type  TEXT,
-    length     BIGINT NOT NULL,
-    metadata   JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (sha256, md5, length)
+-- upload and written in the same INSERT as the record itself, and never changed after that. See
+-- docs/ntrloc-dynamic-properties-design-notes.md section 8.
+--
+-- binary_type_id is recognized from the mime type when the content is first stored; storing the same bytes again
+-- keeps it. Each binary also has one record in its type's own table, register_binary_<type id>, holding its known
+-- properties (created with the type, by BinaryTypeRegistrar).
+--
+-- Provenance is set once, when the binary is stored: a person (created_by) or the system (production: the tool,
+-- version, profile and parameters; made_from, what it was made from). Only roots (binaries made from nothing: uploads,
+-- seeded or imported content) are shared by content: storing a root's bytes again reuses it and leaves its provenance
+-- as it is. Each binary the system makes from another is its own, even when its bytes match one already stored.
+CREATE TABLE register_binary (
+    id             UUID PRIMARY KEY DEFAULT uuidv7(),
+    sha256         TEXT NOT NULL,
+    md5            TEXT NOT NULL,
+    mime_type      TEXT,
+    binary_type_id UUID NOT NULL REFERENCES schema_binary_type(id),
+    length         BIGINT NOT NULL,
+    metadata       JSONB NOT NULL,
+    origin         TEXT NOT NULL CHECK (origin IN ('PERSON', 'SYSTEM')),
+    created_by     UUID REFERENCES security_user(id) ON DELETE SET NULL,
+    production     JSONB,
+    made_from      UUID REFERENCES register_binary(id),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (origin = 'PERSON' OR created_by IS NULL),
+    CHECK ((origin = 'SYSTEM') = (production IS NOT NULL)),
+    CHECK (origin = 'SYSTEM' OR made_from IS NULL)
 );
+-- A person's uploads, newest first (BinaryLinkRegister.attachable).
+CREATE INDEX register_binary_uploads_idx ON register_binary (created_by, created_at DESC, id DESC) WHERE origin = 'PERSON';
+CREATE UNIQUE INDEX register_binary_root_content_idx ON register_binary (sha256, md5, length) WHERE made_from IS NULL;
+CREATE INDEX register_binary_binary_type_idx ON register_binary (binary_type_id);
+CREATE INDEX register_binary_made_from_idx ON register_binary (made_from) WHERE made_from IS NOT NULL;
+
+-- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3), staged and committed as item links are: one record per link
+-- and version (link_id is the link), on the item's register record (moved forward when the item's record is replaced,
+-- as item link ends are), through the item end's perspective, to a binary. Its properties are in its link type's own
+-- table, register_item_binary_link_<link type id without hyphens>. A binary's item links are found by binary_id.
+CREATE TABLE register_item_binary_link (
+    id                 UUID PRIMARY KEY DEFAULT uuidv7(),
+    link_id            UUID NOT NULL,
+    link_definition_id UUID NOT NULL REFERENCES schema_item_binary_link(id),
+    perspective_id     UUID NOT NULL REFERENCES schema_item_binary_link_perspective(id),
+    register_item_id   UUID NOT NULL REFERENCES register_item(id),
+    binary_id          UUID NOT NULL REFERENCES register_binary(id),
+    state              TEXT NOT NULL,
+    transaction_id     UUID,
+    commit_id          UUID,
+    created_date       TIMESTAMPTZ NOT NULL,
+    created_by         UUID NOT NULL REFERENCES security_user(id),
+    updated_date       TIMESTAMPTZ,
+    updated_by         UUID REFERENCES security_user(id)
+);
+CREATE INDEX register_item_binary_link_link_idx ON register_item_binary_link (link_id);
+CREATE INDEX register_item_binary_link_item_idx ON register_item_binary_link (register_item_id, perspective_id);
+CREATE INDEX register_item_binary_link_binary_idx ON register_item_binary_link (binary_id) WHERE state = 'COMMITTED';
+-- Newest first, for the binaries a caller could attach (BinaryLinkRegister.attachable).
+CREATE INDEX register_item_binary_link_recent_idx ON register_item_binary_link (created_date DESC, id DESC) WHERE state = 'COMMITTED';
+
+-- Binary links (docs/ntrloc-binary-space-plan.md §3.3), as item links are: one record per link, one end record per
+-- binary saying which perspective it sees the link through, and the link's properties in its link type's own table,
+-- register_binary_binary_link_<link type id without hyphens> (created by BinaryTypeRegistrar). Only the system makes them, so there's no
+-- created_by; links aren't edited, only made and removed.
+CREATE TABLE register_binary_binary_link (
+    id                 UUID PRIMARY KEY DEFAULT uuidv7(),
+    link_definition_id UUID NOT NULL REFERENCES schema_binary_binary_link(id),
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE register_binary_binary_link_perspective (
+    id                      UUID PRIMARY KEY DEFAULT uuidv7(),
+    register_binary_link_id UUID NOT NULL REFERENCES register_binary_binary_link(id) ON DELETE CASCADE,
+    perspective_id          UUID NOT NULL REFERENCES schema_binary_binary_link_perspective(id),
+    register_binary_id      UUID NOT NULL REFERENCES register_binary(id) ON DELETE CASCADE
+);
+CREATE INDEX register_binary_link_perspective_binary_idx ON register_binary_binary_link_perspective (register_binary_id, perspective_id);
+CREATE INDEX register_binary_link_perspective_link_idx ON register_binary_binary_link_perspective (register_binary_link_id);
 
 -- === binary_dynamic_property / binary_property_dynamic_property (registry) ===
 -- See docs/ntrloc-dynamic-properties-design-notes.md section 10. binary_dynamic_property is a
--- global catalog of dot-paths observed inside binary_content.metadata (e.g.
--- "extracted.exif.colorspace") -- not scoped per property, since the same path string means the
--- same thing regardless of which property happens to reference a binary carrying it; type is
+-- global catalog of dot-paths observed inside register_binary.metadata (e.g.
+-- "extracted.exif.colorspace") -- not scoped per binary type, since the same path string means the
+-- same thing whichever binary carries it; type is
 -- first-observed-wins, mirroring dynamic-property type handling elsewhere, since a discovered path
 -- has no schema row of its own to declare one.
 CREATE TABLE binary_dynamic_property (
@@ -796,28 +986,16 @@ CREATE TABLE binary_dynamic_property (
     type TEXT NOT NULL
 );
 
--- Links a binary PROPERTY (schema_property.id, e.g. File.content's own id) to each dynamic path
--- currently exhibited by binaries currently referenced through it. reference_count, not a plain
--- boolean row: it's how many current (item, binary) attachments contribute that path, so a shared
--- binary (two items pointing the same property at the same content) or a path also reachable via a
--- different binary under the same property doesn't get pruned just because one reference leaves.
--- Deliberately not a (binary_content_id, dynamic_property_id) mapping -- that would be one row per
--- leaf path per binary (80-100+ for a single real photo) at real DAM scale; this table's size is
--- bounded by (distinct binary properties) x (distinct paths ever seen under each) instead. A row is
--- inserted the first time a property gains a binary exhibiting a path, and deleted once
--- reference_count returns to zero -- see RegisterPartitionManager's attach/detach reconciliation.
--- No CHECK (reference_count > 0): decrementing to zero and deleting the row are deliberately two
--- separate statements in the same transaction (BinaryDynamicPropertyRegistrar), and Postgres checks
--- a CHECK constraint immediately per-statement, not deferred to commit -- an immediate constraint
--- here would reject the decrement itself before the delete ever ran. The transient zero row is never
--- visible outside that one transaction.
-CREATE TABLE binary_property_dynamic_property (
-    property_id         UUID NOT NULL REFERENCES schema_property(id) ON DELETE CASCADE,
+-- Discovered binary properties, counted on the binaries (BinaryDynamicPropertyRegistrar): per binary type, how many of its
+-- binaries hold each path. A record goes once its count is back to zero. No CHECK (reference_count > 0): the decrement
+-- and the delete are two statements, and an immediate CHECK would refuse the first.
+CREATE TABLE binary_type_dynamic_property (
+    binary_type_id      UUID NOT NULL REFERENCES schema_binary_type(id) ON DELETE CASCADE,
     dynamic_property_id UUID NOT NULL REFERENCES binary_dynamic_property(id) ON DELETE CASCADE,
-    reference_count      INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (property_id, dynamic_property_id)
+    reference_count     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (binary_type_id, dynamic_property_id)
 );
-CREATE INDEX binary_property_dynamic_property_dynamic_idx ON binary_property_dynamic_property (dynamic_property_id);
+CREATE INDEX binary_type_dynamic_property_dynamic_idx ON binary_type_dynamic_property (dynamic_property_id);
 
 -- === ledger_entry (LedgerInitializer) ===
 -- created_date/created_by describe the ledger entry itself: who created it, and when -- a ledger
@@ -1409,8 +1587,8 @@ CREATE TABLE conformance_promotion (
 -- Link promotion passes (step 4.2): conformance_promotion's counterpart for links. After a link type's new revision,
 -- its links behind it are judged again a batch at a time from a saved cursor, and moved up when their values now meet
 -- a later revision. Deleted when it finishes.
-CREATE TABLE link_conformance_promotion (
-    link_type_id  UUID PRIMARY KEY REFERENCES schema_link (id) ON DELETE CASCADE,
+CREATE TABLE item_item_link_conformance_promotion (
+    link_type_id  UUID PRIMARY KEY REFERENCES schema_item_item_link (id) ON DELETE CASCADE,
     to_revision   INT         NOT NULL,
     after_link_id UUID,
     links_behind  BIGINT      NOT NULL,
@@ -1423,7 +1601,7 @@ CREATE TABLE link_conformance_promotion (
 -- Cardinality promotion passes (step 4.4): after a perspective's new cardinality revision, the items behind it are
 -- judged again by their link counts a batch at a time from a saved cursor. Deleted when it finishes.
 CREATE TABLE cardinality_promotion (
-    perspective_id UUID PRIMARY KEY REFERENCES schema_entity_link_perspective (id) ON DELETE CASCADE,
+    perspective_id UUID PRIMARY KEY REFERENCES schema_item_item_link_perspective (id) ON DELETE CASCADE,
     to_revision    INT         NOT NULL,
     after_item_id  UUID,
     items_behind   BIGINT      NOT NULL,
