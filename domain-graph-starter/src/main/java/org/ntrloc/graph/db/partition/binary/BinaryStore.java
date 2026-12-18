@@ -52,6 +52,7 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
     private final ApplicationEventPublisher eventPublisher;
     private final BinaryDynamicPropertyRegistrar dynamicPropertyRegistrar;
     private final TransactionTemplate transaction;
+    private final ContentTypeDetector contentTypes = new ContentTypeDetector();
 
     BinaryStore(JdbcClient jdbcClient, BinaryStorageAdapter storageAdapter, ObjectMapper objectMapper,
                 ApplicationEventPublisher eventPublisher, BinaryDynamicPropertyRegistrar dynamicPropertyRegistrar,
@@ -67,22 +68,33 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
     // Plain blocking read/write loop: content.read(buffer) only returns once the servlet
     // container has bytes ready, and writer.write(...) only returns once they're flushed to the
     // underlying storage adapter's own stream -- the chunk size here is just a read buffer size,
-    // not a memory ceiling, since nothing is retained once written. This has the same
+    // not a memory ceiling, since nothing is retained once written beyond the first
+    // ContentTypeDetector.HEAD_BYTES, kept to tell what the content is. This has the same
     // memory-bounded property the old reactive version built by hand (publishOn(..., 1) +
     // doOnNext), for free, because a blocking read naturally can't race ahead of the write it's
     // feeding.
     private static final int READ_BUFFER_SIZE = 8192;
 
+    // The mime type is decided here, from the bytes as they pass, not by the storage adapter: what the content is
+    // doesn't depend on where it's kept, and an adapter (S3, ...) needn't be able to read back what it stored.
     @Override
     public UUID store(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException {
         HashingBinaryDataWriter writer = storageAdapter.openWriter();
         try {
             byte[] buffer = new byte[READ_BUFFER_SIZE];
+            byte[] head = new byte[ContentTypeDetector.HEAD_BYTES];
+            int headLength = 0;
             int bytesRead;
             while ((bytesRead = content.read(buffer)) != -1) {
+                if (headLength < head.length) {
+                    int kept = Math.min(bytesRead, head.length - headLength);
+                    System.arraycopy(buffer, 0, head, headLength, kept);
+                    headLength += kept;
+                }
                 writer.write(bytesRead == buffer.length ? buffer : java.util.Arrays.copyOf(buffer, bytesRead));
             }
             BinaryContentInfo info = storageAdapter.close(writer);
+            info.setMimeType(contentTypes.detect(head, headLength));
             return insert(info, binaryTypeOf.apply(info.getMimeType()), provenance);
         } catch (IOException | RuntimeException e) {
             storageAdapter.abandon(writer);

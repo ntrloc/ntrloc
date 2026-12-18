@@ -116,6 +116,24 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(property.sha256()).isEqualTo(sha256Hex(content));
     }
 
+    // Decided by the store from the bytes as they pass, not by the storage adapter. The tracks are past the first of
+    // store()'s 8192-byte reads, so this also checks that what detection sees spans reads.
+    @Test
+    void store_recordsWhatTheContentIs_fromItsFirstBytes() throws Exception {
+        byte[] padding = new byte[20_000];
+        new java.util.Random().nextBytes(padding);
+        byte[] audio = Mp4Bytes.file(Mp4Bytes.ftyp("isom", "isom", "iso2", "mp41"), Mp4Bytes.box("free", padding),
+                Mp4Bytes.moov("soun"), Mp4Bytes.mdat(50_000));
+        byte[] video = Mp4Bytes.file(Mp4Bytes.ftyp("isom", "isom", "iso2", "avc1", "mp41"), Mp4Bytes.box("free", padding),
+                Mp4Bytes.moov("vide", "soun"), Mp4Bytes.mdat(50_000));
+
+        UUID audioId = binaryWrite.store(SEEDED, new ByteArrayInputStream(audio));
+        UUID videoId = binaryWrite.store(SEEDED, new ByteArrayInputStream(video));
+
+        assertThat(binaryStore.getBinary(audioId).orElseThrow().mimeType()).isEqualTo("audio/mp4");
+        assertThat(binaryStore.getBinary(videoId).orElseThrow().mimeType()).isEqualTo("video/mp4");
+    }
+
     @Test
     void getBinaries_forAnEmptyCollection_returnsAnEmptyMap() {
         assertThat(binaryStore.getBinaries(Set.of())).isEmpty();

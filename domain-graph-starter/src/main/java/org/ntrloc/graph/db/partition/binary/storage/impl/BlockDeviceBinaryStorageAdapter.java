@@ -1,6 +1,5 @@
 package org.ntrloc.graph.db.partition.binary.storage.impl;
 
-import org.apache.tika.Tika;
 import org.ntrloc.graph.db.partition.binary.storage.BinaryContentInfo;
 import org.ntrloc.graph.db.partition.binary.storage.BinaryStorageAdapter;
 import org.ntrloc.graph.db.partition.binary.storage.BinaryStorageAdapterConfiguration;
@@ -79,11 +78,6 @@ public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
         }
 
         info.setLength(tempFile.length());
-        try {
-            info.setMimeType(new Tika().detect(tempFile));
-        } catch (Exception e) {
-            LOG.warn("MIME detection failed for writer {}", id, e);
-        }
 
         Path permanentPath = permanentStorageFolder.toPath()
                 .resolve(permanentRelativePath(info.getSha256Hash(), info.getMd5Hash(), info.getLength()));
