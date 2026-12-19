@@ -1620,3 +1620,171 @@ CREATE TABLE transition_sample (
     remaining     BIGINT NOT NULL,
     PRIMARY KEY (transition_id, scope_id, sampled_on)
 );
+
+-- ==== Peering (org.ntrloc.peering; docs/domain-peering-design-summary.md, materialized-proxies-design.md)
+--
+-- Created in every domain, used only by one with peering on (ntrloc.peering.domain). A relationship is one direction of
+-- one channel (§2, §11.7); its id is minted by the receiving domain when the request arrives, never a name either chose.
+
+-- Relationships this domain sends over: it asked for them and holds their private keys. A finished relationship
+-- (rejected or revoked) is final: its private key is deleted and what was queued is dropped; the row stays, as history.
+CREATE TABLE peering_outbound (
+    relationship_id        UUID PRIMARY KEY,
+    target_url             TEXT NOT NULL,
+    target_name            TEXT NOT NULL,          -- only what the target calls itself, for display
+    private_key            TEXT,                   -- PKCS#8 DER, base64; null once finished. Not yet encrypted at rest (§11.6).
+    public_key             TEXT NOT NULL,          -- X.509 DER, base64
+    fingerprint            TEXT NOT NULL,
+    status                 TEXT NOT NULL CHECK (status IN ('REQUESTED', 'ACCEPTED', 'REJECTED', 'REVOKED')),
+    requested_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    requested_by           UUID NOT NULL REFERENCES security_user(id),
+    status_changed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_checked_at        TIMESTAMPTZ,
+    last_check_error       TEXT,
+    last_delivery_sequence BIGINT NOT NULL DEFAULT 0,  -- see peering_outbox.delivery_sequence
+    lookups_offered        BOOLEAN NOT NULL DEFAULT false,
+    -- The target's key (§2), made by the target for every relationship: it signs everything the target says over it.
+    target_public_key      TEXT,
+    target_fingerprint     TEXT,
+    -- Whether the target can hold copies (§9.3), as it last said in a signed answer; null until it's said.
+    target_holds_copies    BOOLEAN,
+    -- What it lends (§11.12), as a JSON list of {type, send, access}. Null: what ntrloc.peering.lend-types says.
+    lends                  JSONB,
+    -- A change to what it lends (§11.13), proposed here, whole; the target's admin decides. Proposing again replaces it.
+    proposal_id            UUID,
+    proposed_lends         JSONB,
+    proposal_status        TEXT CHECK (proposal_status IN ('PENDING', 'ACCEPTED', 'DECLINED')),
+    proposed_at            TIMESTAMPTZ,
+    proposed_by            UUID REFERENCES security_user(id),
+    proposal_decided_at    TIMESTAMPTZ
+);
+
+-- Relationships this domain receives over: another domain asked, and an admin here decides, after checking the
+-- fingerprint with the requester's admin by other means -- the request itself proves nothing about who sent it.
+CREATE TABLE peering_inbound (
+    id                    UUID PRIMARY KEY DEFAULT uuidv7(),
+    requester_name        TEXT NOT NULL,
+    public_key            TEXT NOT NULL,          -- X.509 DER, base64
+    fingerprint           TEXT NOT NULL,
+    status                TEXT NOT NULL CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'REVOKED')),
+    requested_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    decided_at            TIMESTAMPTZ,
+    decided_by            UUID REFERENCES security_user(id),
+    -- The highest delivery sequence applied: anything at or below it is a replay or a resend, and is skipped.
+    last_applied_sequence BIGINT NOT NULL DEFAULT 0,
+    last_received_at      TIMESTAMPTZ,
+    source_url            TEXT,                   -- where the source answers lookups (§11.9)
+    lookups_offered       BOOLEAN NOT NULL DEFAULT false,
+    -- This domain's key as target, made when the request arrives. The private half never leaves, and stays as long as
+    -- the relationship does: a finished relationship still answers (signed) status checks.
+    target_private_key    TEXT,
+    target_public_key     TEXT,
+    target_fingerprint    TEXT,
+    lends                 JSONB,                  -- as the source asked (§11.12), or as changed (§11.13)
+    proposal_id           UUID,
+    proposed_lends        JSONB,
+    proposal_status       TEXT CHECK (proposal_status IN ('PENDING', 'ACCEPTED', 'DECLINED')),
+    proposed_at           TIMESTAMPTZ,
+    proposal_decided_at   TIMESTAMPTZ,
+    proposal_decided_by   UUID REFERENCES security_user(id)
+);
+
+-- What's changed here because of what arrived over a relationship, in plain words, for its admin (§9.8).
+CREATE TABLE peering_inbound_change (
+    id               UUID PRIMARY KEY DEFAULT uuidv7(),
+    relationship_id  UUID NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
+    changed_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    description      TEXT NOT NULL
+);
+CREATE INDEX peering_inbound_change_idx ON peering_inbound_change (relationship_id, changed_at DESC);
+
+-- What's waiting to go over a relationship, written in the same transaction as the change it reports
+-- (PeeringOutboxObserver). delivered_at: once the target has applied it. A type's last type message is what's been
+-- sent of it. delivery_sequence is numbered when first sent, under the relationship's delivery lock, so it increases in
+-- the order the target sees messages; sequence_number can't serve, since transactions commit out of insert order.
+CREATE TABLE peering_outbox (
+    id                UUID PRIMARY KEY DEFAULT uuidv7(),
+    sequence_number   BIGINT GENERATED ALWAYS AS IDENTITY,
+    relationship_id   UUID NOT NULL REFERENCES peering_outbound(relationship_id),
+    kind              TEXT NOT NULL CHECK (kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_REDEFINED',
+                                                    'TYPE_WITHDRAWN', 'LINK_TYPE_LENT', 'ITEM_CREATED', 'ITEM_COPIED',
+                                                    'ITEM_UPDATED', 'ITEM_RECLAIMED', 'LINK_MADE', 'LINK_REMOVED',
+                                                    'BINARY_LINKED', 'BINARY_UNLINKED', 'BINARY_DESCRIBED',
+                                                    'DERIVED_LINKED', 'DERIVED_UNLINKED')),
+    origin_type_id    UUID NOT NULL,
+    origin_item_id    UUID,
+    payload           JSONB,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    delivery_sequence BIGINT,
+    attempts          INT NOT NULL DEFAULT 0,
+    last_error        TEXT,
+    delivered_at      TIMESTAMPTZ
+);
+CREATE INDEX peering_outbox_pending_idx ON peering_outbox (relationship_id, sequence_number) WHERE delivered_at IS NULL;
+CREATE INDEX peering_outbox_item_idx ON peering_outbox (relationship_id, origin_item_id) WHERE origin_item_id IS NOT NULL;
+CREATE INDEX peering_outbox_type_idx ON peering_outbox (relationship_id, origin_type_id, sequence_number)
+    WHERE kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_WITHDRAWN');
+
+-- What's foreign here (§11.3), behind PeeringOrigins / PeeringOriginWriter. A proxy is an ordinary local item of an
+-- ordinary local item type; these tables are all that marks either as foreign. source: the id of the relationship it
+-- arrived over. Ids are mapped, never reused, so a peer never chooses ids in the local id space.
+
+-- A lent item type. kind (§11.12, §9): PLACEHOLDER (items held as empty proxies), REFERENCED (never held; read at
+-- their source) or MATERIALIZED (held as copies). A removed lent type or trait keeps its row, so it's still known as
+-- lent; lent again, its origin maps to the one made anew.
+CREATE TABLE peering_type_origin (
+    item_type_id     UUID PRIMARY KEY REFERENCES schema_item(id) ON DELETE CASCADE,
+    source           TEXT NOT NULL,
+    origin_type_id   UUID NOT NULL,
+    kind             TEXT NOT NULL DEFAULT 'PLACEHOLDER' CHECK (kind IN ('PLACEHOLDER', 'REFERENCED', 'MATERIALIZED')),
+    UNIQUE (source, origin_type_id)
+);
+
+CREATE TABLE peering_trait_origin (
+    trait_id         UUID PRIMARY KEY REFERENCES schema_trait(id) ON DELETE CASCADE,
+    source           TEXT NOT NULL,
+    origin_trait_id  UUID NOT NULL,
+    UNIQUE (source, origin_trait_id)
+);
+
+-- Which local property of a lent type or trait stands for which at the source, so a rename there is a rename here. No
+-- FK: a removed property keeps its schema_property row, and its mapping is replaced if its origin comes back.
+CREATE TABLE peering_property_origin (
+    property_id         UUID PRIMARY KEY,
+    source              TEXT NOT NULL,
+    origin_property_id  UUID NOT NULL,
+    UNIQUE (source, origin_property_id)
+);
+
+-- A proxy item. No FK: register_item.item_id isn't unique (a staged row beside the committed one during a write).
+CREATE TABLE peering_item_origin (
+    item_id          UUID PRIMARY KEY,
+    source           TEXT NOT NULL,
+    origin_item_id   UUID NOT NULL,
+    UNIQUE (source, origin_item_id)
+);
+
+-- A received link: item-item, item-binary or binary-binary (§9.9-9.11). No FK: the link is deleted through the
+-- journal, which forgets its row in the same transaction.
+CREATE TABLE peering_link_origin (
+    link_id        UUID PRIMARY KEY,
+    source         TEXT NOT NULL,
+    origin_link_id UUID NOT NULL,
+    UNIQUE (source, origin_link_id)
+);
+
+-- The journal (§6), behind JournalStoreReader / JournalStoreWriter: what's been received from peers, apart from the
+-- ledger. Lending, not giving: when the origin reclaims an item its entries are purged, leaving only a data-free record
+-- that it was reclaimed (or released). item_id: the local proxy; payload: by local property id, as ledger payloads are.
+CREATE TABLE journal_entry (
+    id               UUID PRIMARY KEY DEFAULT uuidv7(),
+    sequence_number  BIGINT GENERATED ALWAYS AS IDENTITY,
+    source           TEXT NOT NULL,
+    origin_item_id   UUID NOT NULL,
+    item_id          UUID NOT NULL,
+    entry_type       TEXT NOT NULL,
+    payload          JSONB NOT NULL,
+    received_date    TIMESTAMPTZ NOT NULL,
+    received_by      UUID NOT NULL REFERENCES security_user(id)
+);
+CREATE INDEX journal_entry_origin_idx ON journal_entry (source, origin_item_id, sequence_number);

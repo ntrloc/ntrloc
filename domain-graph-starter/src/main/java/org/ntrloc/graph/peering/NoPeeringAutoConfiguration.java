@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Bean;
 /**
  * What a domain has when no peering implementation is installed: nothing is foreign, and nothing foreign can be
  * recorded. Where foreign things came from (origins) and what was received about them (the journal) are the peering
- * implementation's to store, in tables of its own; the starter only reads and writes them through PeeringOrigins,
+ * implementation's to store; the rest of the starter only reads and writes them through PeeringOrigins,
  * PeeringOriginWriter, JournalStoreReader and JournalStoreWriter. An implementation provides those as beans, from an
  * auto-configuration ordered before this one, and these give way.
  */

@@ -6,7 +6,7 @@ import org.ntrloc.graph.peering.ForeignOrigin;
 
 /**
  * What a domain received from a peer about one foreign item, as the journal records it. The journal is stored by the
- * peering implementation (JournalStoreReader / JournalStoreWriter; ntrloc-peering's journal_entry). The journal is to proxies what the ledger is to local items, except that it's purgeable:
+ * peering implementation (JournalStoreReader / JournalStoreWriter; org.ntrloc.peering's journal_entry). The journal is to proxies what the ledger is to local items, except that it's purgeable:
  * a proxy is a borrowed copy, and when it's reclaimed (or released) its received data goes with it.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")

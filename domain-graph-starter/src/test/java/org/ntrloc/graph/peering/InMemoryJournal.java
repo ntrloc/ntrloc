@@ -13,7 +13,7 @@ import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
 import org.springframework.stereotype.Component;
 
 /**
- * The starter's tests' journal: in memory, standing in for a peering implementation's (ntrloc-peering stores it for
+ * The starter's tests' journal: in memory, standing in for a peering implementation's (org.ntrloc.peering stores it for
  * real, and tests that storage itself). Writes are undone if their transaction rolls back.
  */
 @Component

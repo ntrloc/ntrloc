@@ -14,7 +14,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * The starter's tests' peering origins: in memory, standing in for a peering implementation's tables (ntrloc-peering
+ * The starter's tests' peering origins: in memory, standing in for a peering implementation's tables (org.ntrloc.peering
  * stores them for real, and tests that storage itself). Writes are undone if the transaction they're made in rolls back,
  * as they would be in a table. A removed lent type stays mapped, so it's still known as lent.
  */

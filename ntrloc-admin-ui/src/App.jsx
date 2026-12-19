@@ -9,6 +9,7 @@ import SecurityView from './views/security/SecurityView'
 import OperationsView from './views/operations/OperationsView'
 import AccountView from './views/account/AccountView'
 import InventoryView from './views/inventory/InventoryView'
+import PeeringView from './views/peering/PeeringView'
 import './App.css'
 
 // Every top-level view stays mounted forever once first activated -- visibility (not mounting)
@@ -28,7 +29,7 @@ function ViewGate({ active, children }) {
   return <view-gate data-active={active || undefined}>{everActive.current ? children : null}</view-gate>
 }
 
-function App({ extensions = [] }) {
+function App({ extensions = [], optionalViews = {} }) {
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -42,7 +43,7 @@ function App({ extensions = [] }) {
 
   return (
     <WorkspaceProvider>
-      <LayoutView extensions={extensions}>
+      <LayoutView extensions={extensions} optionalViews={optionalViews}>
         <ViewGate active={path === '/' || path === '/search'}>
           <SearchView />
         </ViewGate>
@@ -61,6 +62,11 @@ function App({ extensions = [] }) {
         <ViewGate active={path.startsWith('/operations')}>
           <OperationsView />
         </ViewGate>
+        {optionalViews.peering && (
+          <ViewGate active={path === '/peering'}>
+            <PeeringView />
+          </ViewGate>
+        )}
         <ViewGate active={path === '/account'}>
           <AccountView />
         </ViewGate>

@@ -12,7 +12,7 @@ function navItemClassName({ isActive }) {
 // The page-level nav rail -- locked/collapsed/floating interaction comes from CollapsiblePanel
 // (see useSidebarViewModel for how the state itself is composed); this component only supplies
 // the nav content and its own item styling.
-function Sidebar({ extensions = [] }) {
+function Sidebar({ extensions = [], optionalViews = {} }) {
   const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive } =
     useSidebarViewModel()
   // What the tab's changeset changes, by where it's shown: Access (groups, memberships, roles), Schema (categories,
@@ -140,6 +140,26 @@ function Sidebar({ extensions = [] }) {
           </svg>
           <span className="sidebar-nav-label">Operations</span>
         </NavLink>
+        {optionalViews.peering && (
+          <NavLink to="/peering" aria-label="Peering" className={navItemClassName}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="12" r="3" />
+              <line x1="9" y1="12" x2="15" y2="12" />
+            </svg>
+            <span className="sidebar-nav-label">Peering</span>
+          </NavLink>
+        )}
         {extensions.map(({ navPath, navLabel }) => (
           <NavLink key={navPath} to={navPath} aria-label={navLabel} className={navItemClassName}>
             <span className="sidebar-nav-label">{navLabel}</span>

@@ -8,6 +8,7 @@ import './index.css'
 import App from './App.jsx'
 import * as NtrlocAdminUI from './extension-api'
 import { loadAdminUiExtensions } from './global/viewmodel/loadAdminUiExtensions'
+import { loadOptionalViews } from './global/viewmodel/loadOptionalViews'
 
 // Exposed so dynamically-loaded extension bundles (built with these externalized, not bundled)
 // resolve their imports to these exact instances instead of loading a second copy of React.
@@ -27,11 +28,11 @@ function resolveBasename() {
   return href === '/' ? href : href.replace(/\/$/, '')
 }
 
-const extensions = await loadAdminUiExtensions()
+const [extensions, optionalViews] = await Promise.all([loadAdminUiExtensions(), loadOptionalViews()])
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter basename={resolveBasename()}>
-      <App extensions={extensions} />
+      <App extensions={extensions} optionalViews={optionalViews} />
     </BrowserRouter>
   </StrictMode>,
 )
