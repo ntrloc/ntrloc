@@ -45,7 +45,8 @@ import org.springframework.stereotype.Component;
 // beyond what comes back aren't followed.
 //
 // Copies (§11.12, a materialized type's items) are held here with their values: they're read as they are, marked HELD,
-// and never looked up. Their links to lent types aren't followed yet.
+// and never looked up. Their links to other items held here are held here too (materialized-proxies-design §9.9) and
+// read as local links are; links to what isn't held aren't followed yet.
 //
 // An item not held here (of a referenced type, or of a placeholder type the source never sent) is read on its own at
 // its source (reach), with the links asked for on it. A collection projection over a referenced or placeholder type is

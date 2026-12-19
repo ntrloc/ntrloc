@@ -17,6 +17,21 @@ interface BinaryStoreWriter {
      */
     UUID store(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException;
 
+    /** What storing content quietly found: the binary, whether it's new, and whether it was described already. */
+    record Stored(UUID id, boolean fresh, boolean described) {}
+
+    /**
+     * As store, but announces nothing (no BinaryContentEvent): content whose description comes with it, received from a
+     * peer (materialized-proxies-design §9.10), isn't extracted again.
+     */
+    Stored storeQuietly(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException;
+
+    /** The binary received from that source with that id there (marked so in its provenance), if one is stored. */
+    java.util.Optional<UUID> received(String source, String originBinaryId);
+
+    /** The root binary with this content, if one is stored. */
+    java.util.Optional<UUID> rootWithContent(String sha256, String md5, long length);
+
     /** Replaces what extraction observed: known properties (keyed by property id), and the extracted and derived documents. */
     void updateMetadata(UUID binaryContentId, Map<UUID, Object> known, Map<String, Object> extracted, Map<String, Object> derived);
 

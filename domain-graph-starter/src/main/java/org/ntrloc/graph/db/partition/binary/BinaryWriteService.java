@@ -7,6 +7,7 @@ import org.ntrloc.graph.db.partition.binary.schema.BinaryPropertyDefinition;
 import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
 import org.ntrloc.graph.db.partition.binary.schema.BinarySchemaService;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryType;
+import org.springframework.lang.Nullable;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
 import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
 import org.springframework.stereotype.Service;
@@ -36,14 +37,97 @@ public class BinaryWriteService {
     private final BinaryLinkStoreWriter links;
     private final BinaryLinkStoreReader linkReader;
     private final BinarySchemaService schema;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     BinaryWriteService(BinaryStoreWriter store, BinaryStoreReader reader, BinaryLinkStoreWriter links,
-                       BinaryLinkStoreReader linkReader, BinarySchemaService schema) {
+                       BinaryLinkStoreReader linkReader, BinarySchemaService schema, org.springframework.context.ApplicationEventPublisher events) {
         this.store = store;
         this.reader = reader;
         this.links = links;
         this.linkReader = linkReader;
         this.schema = schema;
+        this.events = events;
+    }
+
+    /** The tool a binary received from a peer is made by, in its provenance (materialized-proxies-design §9.10). */
+    public static final String PEERING_TOOL = "peering";
+
+    // The marks a received binary's provenance carries: where it came from, and its id there (§9.10, §9.11).
+    private static final String RECEIVED_SOURCE = "peering.source";
+    private static final String RECEIVED_ID = "peering.originBinaryId";
+
+    /** Where an original received from a peer came from: the source (as peering names it) and its id there. */
+    public static BinaryProvenance receivedFrom(String source, UUID originBinaryId) {
+        return new BinaryProvenance.MadeBySystem(PEERING_TOOL, null, null, Map.of(RECEIVED_SOURCE, source, RECEIVED_ID, originBinaryId.toString()), null);
+    }
+
+    /**
+     * A binary received from a peer that the source made from another (§9.11): the source's provenance, kept (tool,
+     * version, profile, parameters), made from madeFrom here (null if that isn't held here), and marked received.
+     */
+    public static BinaryProvenance receivedFrom(String source, UUID originBinaryId, String tool, @Nullable String version,
+                                                @Nullable String profile, Map<String, Object> parameters, @Nullable UUID madeFrom) {
+        Map<String, Object> marked = new LinkedHashMap<>(parameters);
+        marked.put(RECEIVED_SOURCE, source);
+        marked.put(RECEIVED_ID, originBinaryId.toString());
+        return new BinaryProvenance.MadeBySystem(tool, version, profile, marked, madeFrom);
+    }
+
+    /** The binary received here from that source with that id there, if there is one. */
+    public java.util.Optional<UUID> received(String source, UUID originBinaryId) {
+        return store.received(source, originBinaryId.toString());
+    }
+
+    /** A binary's description, as a peer sends it: its type by name, its known properties by name, the rest as found. */
+    public record Description(@Nullable String binaryType, Map<String, Object> known, Map<String, Object> extracted, Map<String, Object> derived) {
+
+        public Description {
+            known = known == null ? Map.of() : known;
+            extracted = extracted == null ? Map.of() : extracted;
+            derived = derived == null ? Map.of() : derived;
+        }
+    }
+
+    /**
+     * Stores content received from a peer, with the description that came with it (§9.10), and returns its binary's id.
+     * It isn't extracted here. Of the binary type named, if this domain has it, else of the type its mime type is
+     * recognized as. Content already here is that binary, keeping its type; it takes this description only if it was
+     * received too, or has none yet.
+     */
+    public UUID receive(BinaryProvenance provenance, InputStream content, Description description) throws IOException {
+        BinarySchema current = schema.schema();
+        var named = description.binaryType() == null ? java.util.Optional.<BinaryType>empty() : current.type(description.binaryType());
+        BinaryStoreWriter.Stored stored = store.storeQuietly(provenance, content,
+                mimeType -> named.map(BinaryType::id).orElseGet(() -> current.recognize(mimeType).id()));
+        if (stored.fresh() || !stored.described() || received(stored.id())) describe(stored.id(), description);
+        return stored.id();
+    }
+
+    /** A received binary's description, sent again after it changed at its source. Ignored for anything not received. */
+    public void describeReceived(UUID binaryId, Description description) {
+        if (received(binaryId)) describe(binaryId, description);
+    }
+
+    /** The root binary with this content, if it's stored here. */
+    public java.util.Optional<UUID> rootWithContent(String sha256, String md5, long length) {
+        return store.rootWithContent(sha256, md5, length);
+    }
+
+    private boolean received(UUID binaryId) {
+        return reader.getBinary(binaryId).map(b -> b.provenance() instanceof BinaryProvenance.MadeBySystem made
+                && (PEERING_TOOL.equals(made.tool()) || made.parameters().containsKey(RECEIVED_ID))).orElse(false);
+    }
+
+    // Known properties this binary's type doesn't have here are left out: the two ends' modules may differ.
+    private void describe(UUID binaryId, Description description) {
+        BinaryRecord binary = reader.getBinary(binaryId).orElseThrow();
+        BinarySchema current = schema.schema();
+        Map<UUID, Object> known = new LinkedHashMap<>();
+        current.propertiesOf(current.type(binary.binaryTypeId()).orElseThrow()).forEach(p -> {
+            if (description.known().containsKey(p.name())) known.put(p.id(), description.known().get(p.name()));
+        });
+        store.updateMetadata(binaryId, known, description.extracted(), description.derived());
+        events.publishEvent(new org.ntrloc.graph.db.partition.binary.event.BinaryDescribed(binaryId));
     }
 
     /** A binary to link to, and the link's properties by name. */
@@ -79,6 +163,7 @@ public class BinaryWriteService {
         BinaryType type = current.type(binary.binaryTypeId()).orElseThrow();
         store.updateMetadata(binaryId, valuesById("Binary type '" + type.name() + "'", "known property",
                 current.propertiesOf(type), known), extracted, derived);
+        events.publishEvent(new org.ntrloc.graph.db.partition.binary.event.BinaryDescribed(binaryId));
     }
 
     /**
@@ -105,14 +190,21 @@ public class BinaryWriteService {
         List<UUID> locked = new ArrayList<>(List.of(binaryId));
         replacements.forEach(r -> locked.add(r.binaryId()));
         store.lock(locked);
-        links.deleteLinks(binaryId, perspectiveOf(schema.schema(), binary(binaryId), perspective).id());
+        BinarySchema current = schema.schema();
+        BinaryLinkPerspective replaced = perspectiveOf(current, binary(binaryId), perspective);
+        List<UUID> gone = linkReader.links(binaryId, replaced.id(), current.linkTypeOf(replaced).id()).stream()
+                .map(BinaryLinkStoreReader.StoredLink::id).toList();
+        links.deleteLinks(binaryId, replaced.id());
+        gone.forEach(id -> events.publishEvent(new org.ntrloc.graph.db.partition.binary.event.BinaryUnlinked(id)));
         return replacements.stream().map(r -> insertLink(binaryId, perspective, r.binaryId(), r.properties())).toList();
     }
 
     /** Removes a link; whether there was one. */
     @Transactional
     public boolean unlink(UUID linkId) {
-        return links.delete(linkId);
+        boolean was = links.delete(linkId);
+        if (was) events.publishEvent(new org.ntrloc.graph.db.partition.binary.event.BinaryUnlinked(linkId));
+        return was;
     }
 
     private UUID insertLink(UUID binaryId, String perspectiveName, UUID otherBinaryId, Map<String, Object> properties) {
@@ -141,7 +233,9 @@ public class BinaryWriteService {
         checkRoom(binaryId, perspective);
         checkRoom(otherBinaryId, otherPerspective);
 
-        return links.insert(linkType.id(), List.of(new End(binaryId, perspective.id()), new End(otherBinaryId, otherPerspective.id())), values);
+        UUID linkId = links.insert(linkType.id(), List.of(new End(binaryId, perspective.id()), new End(otherBinaryId, otherPerspective.id())), values);
+        events.publishEvent(new org.ntrloc.graph.db.partition.binary.event.BinaryLinked(linkId, binaryId, otherBinaryId));
+        return linkId;
     }
 
     private void checkRoom(UUID binaryId, BinaryLinkPerspective perspective) {

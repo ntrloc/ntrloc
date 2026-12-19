@@ -95,6 +95,31 @@ public class NoPeeringAutoConfiguration {
         }
 
         @Override
+        public void recordTraitOrigin(UUID traitId, ForeignOrigin origin) {
+            throw notInstalled();
+        }
+
+        @Override
+        public void remapTraitOrigin(ForeignOrigin origin, UUID traitId) {
+            throw notInstalled();
+        }
+
+        @Override
+        public void recordLinkOrigin(UUID linkId, ForeignOrigin origin) {
+            throw notInstalled();
+        }
+
+        @Override
+        public void forgetLinkOrigin(UUID linkId) {
+            // nothing was received, so there's nothing to forget
+        }
+
+        @Override
+        public void recordPropertyOrigin(UUID propertyId, ForeignOrigin origin) {
+            throw notInstalled();
+        }
+
+        @Override
         public void recordItemOrigin(UUID itemId, ForeignOrigin origin) {
             throw notInstalled();
         }

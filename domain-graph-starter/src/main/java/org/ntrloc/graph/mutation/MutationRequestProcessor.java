@@ -347,6 +347,15 @@ public class MutationRequestProcessor {
         return peeringOrigins.itemOrigin(itemId);
     }
 
+    // A link received with copies (materialized-proxies-design §9.9) is its source's, like the copies: it comes and goes
+    // only through the journal.
+    private boolean refuseReceivedLink(UUID linkId, String path, List<ValidationError> errors) {
+        Optional<ForeignOrigin> origin = peeringOrigins.linkOrigin(linkId);
+        origin.ifPresent(o -> errors.add(new ValidationError(path + ".linkId",
+                "This link is from source '" + o.source() + "' and can't be changed here")));
+        return origin.isPresent();
+    }
+
     private static String proxyIsReadOnly(ForeignOrigin origin) {
         return "This item is a proxy for an item from source '" + origin.source() + "' and can't be changed here";
     }
@@ -481,6 +490,7 @@ public class MutationRequestProcessor {
 
     private void processLinkUpdate(ItemLinkUpdateMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         List<ValidationError> errors = state.errors;
+        if (refuseReceivedLink(m.linkId(), path, errors)) return;
         Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
         if (linkTypeId.isEmpty()) {
             errors.add(new ValidationError(path + ".linkId", "Unknown link: " + m.linkId()));
@@ -502,6 +512,7 @@ public class MutationRequestProcessor {
     // An update never changes endpoints (Section 8 -- see stageLinkUpdate's own comment), so unlike
     // create/delete there is no perspective-cardinality delta to record here.
     private void processLinkDelete(ItemLinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
+        if (refuseReceivedLink(m.linkId(), path, state.errors)) return;
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
         Optional<UUID> linkTypeId = registerStore.findLinkTypeId(m.linkId());
         if (endpoints.size() == 2 && linkTypeId.isPresent()

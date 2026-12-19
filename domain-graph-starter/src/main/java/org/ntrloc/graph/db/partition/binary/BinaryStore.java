@@ -79,6 +79,36 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
     // doesn't depend on where it's kept, and an adapter (S3, ...) needn't be able to read back what it stored.
     @Override
     public UUID store(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException {
+        InsertResult result = write(provenance, content, binaryTypeOf);
+        if (result.inserted()) {
+            eventPublisher.publishEvent(new BinaryContentEvent.Created(result.id()));
+        } else if (!result.extracted()) {
+            eventPublisher.publishEvent(new BinaryContentEvent.Reused(result.id()));
+        }
+        return result.id();
+    }
+
+    @Override
+    public Stored storeQuietly(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException {
+        InsertResult result = write(provenance, content, binaryTypeOf);
+        return new Stored(result.id(), result.inserted(), result.extracted());
+    }
+
+    @Override
+    public Optional<UUID> rootWithContent(String sha256, String md5, long length) {
+        return jdbcClient.sql("SELECT id FROM register_binary WHERE sha256 = :sha256 AND md5 = :md5 AND length = :length AND made_from IS NULL")
+                .param(COL_SHA256, sha256).param("md5", md5).param(COL_LENGTH, length).query(UUID.class).optional();
+    }
+
+    @Override
+    public Optional<UUID> received(String source, String originBinaryId) {
+        return jdbcClient.sql("""
+                SELECT id FROM register_binary WHERE production -> 'parameters' ->> 'peering.originBinaryId' = :id
+                AND production -> 'parameters' ->> 'peering.source' = :source LIMIT 1
+                """).param("id", originBinaryId).param("source", source).query(UUID.class).optional();
+    }
+
+    private InsertResult write(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException {
         HashingBinaryDataWriter writer = storageAdapter.openWriter();
         try {
             byte[] buffer = new byte[READ_BUFFER_SIZE];
@@ -131,19 +161,13 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
             """;
 
     // The insert and its type's discovered-property counts commit together, before the event is published.
-    private UUID insert(BinaryContentInfo info, UUID binaryTypeId, BinaryProvenance provenance) {
+    private InsertResult insert(BinaryContentInfo info, UUID binaryTypeId, BinaryProvenance provenance) {
         Map<String, Object> fields = fields(info);
-        InsertResult result = transaction.execute(_ -> {
+        return transaction.execute(_ -> {
             InsertResult inserted = upsert(info, fields, binaryTypeId, provenance);
             if (inserted.inserted()) dynamicPropertyRegistrar.onStored(binaryTypeId, fields);
             return inserted;
         });
-        if (result.inserted()) {
-            eventPublisher.publishEvent(new BinaryContentEvent.Created(result.id()));
-        } else if (!result.extracted()) {
-            eventPublisher.publishEvent(new BinaryContentEvent.Reused(result.id()));
-        }
-        return result.id();
     }
 
     private InsertResult upsert(BinaryContentInfo info, Map<String, Object> fields, UUID binaryTypeId, BinaryProvenance provenance) {

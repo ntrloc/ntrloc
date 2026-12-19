@@ -56,8 +56,9 @@ class BinaryLinkMutations {
 
     BinaryLinkMutations(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
                         BinaryReadService binaryRead, BinarySchemaService binarySchema, PropertyValidator propertyValidator,
-                        RoleChecks roleChecks, AccessService accessService) {
+                        RoleChecks roleChecks, AccessService accessService, org.ntrloc.graph.peering.PeeringOrigins peeringOrigins) {
         this.accessService = accessService;
+        this.peeringOrigins = peeringOrigins;
         this.schemaService = schemaService;
         this.registerStore = registerStore;
         this.binaryLinks = binaryLinks;
@@ -69,6 +70,19 @@ class BinaryLinkMutations {
 
     /** An item and binary link perspective, for counting how many binaries the item holds through it. */
     record Holding(UUID itemId, UUID perspectiveId) {}
+
+    private final org.ntrloc.graph.peering.PeeringOrigins peeringOrigins;
+
+    // Peering (materialized-proxies-design §9.10): a proxy's binaries are its source's, held here only as received; a
+    // received binary link comes and goes only through the journal.
+    private boolean foreign(@org.springframework.lang.Nullable UUID itemId, @org.springframework.lang.Nullable UUID linkId, String path,
+                            List<ValidationError> errors) {
+        var link = linkId == null ? Optional.<org.ntrloc.graph.peering.ForeignOrigin>empty() : peeringOrigins.linkOrigin(linkId);
+        var item = itemId == null ? Optional.<org.ntrloc.graph.peering.ForeignOrigin>empty() : peeringOrigins.itemOrigin(itemId);
+        link.or(() -> item).ifPresent(o -> errors.add(new ValidationError(path, (link.isPresent() ? "This binary link" : "This item")
+                + " is from source '" + o.source() + "', so its binaries can't be changed here")));
+        return link.isPresent() || item.isPresent();
+    }
 
     void process(List<BinaryLinkMutation> mutations, RequestState state) {
         for (int i = 0; i < mutations.size(); i++) {
@@ -87,6 +101,7 @@ class BinaryLinkMutations {
         Optional<UUID> itemId = itemId(m.item(), path, state);
         if (itemId.isEmpty()) return;
         boolean isNew = state.newItems.containsKey(itemId.get());
+        if (!isNew && foreign(itemId.get(), null, path + ITEM_PATH, errors)) return;
         UUID itemTypeId = isNew ? state.newItems.get(itemId.get()).itemTypeId() : registerStore.findItemTypeId(itemId.get()).orElse(null);
         AdminItemDefinitionView type = itemType(itemTypeId);
         if (type == null) {
@@ -126,6 +141,7 @@ class BinaryLinkMutations {
             return;
         }
         BinaryLinkRegisterRecord current = link.get();
+        if (foreign(current.itemId(), m.linkId(), path + ".linkId", state.errors)) return;
         Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(current.linkTypeId(), m.properties(), path + PROPERTIES,
                 state.errors);
         UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
@@ -144,6 +160,7 @@ class BinaryLinkMutations {
             return;
         }
         BinaryLinkRegisterRecord current = link.get();
+        if (foreign(current.itemId(), m.linkId(), path + ".linkId", state.errors)) return;
         UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
         if (!allowed(state.principal, change(RoleChecks.LinkChange.REMOVE, current, itemTypeId, Map.of()), path, "detach this binary",
                 state.errors)) {

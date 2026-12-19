@@ -10,6 +10,10 @@ import java.util.UUID;
 
 import org.ntrloc.graph.db.InUse;
 import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
+import org.ntrloc.graph.db.partition.journal.BinaryLinkReceived;
+import org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved;
+import org.ntrloc.graph.db.partition.journal.LinkReceived;
+import org.ntrloc.graph.db.partition.journal.LinkRemoved;
 import org.ntrloc.graph.db.partition.journal.ProxyReceived;
 import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation;
@@ -25,6 +29,8 @@ import org.ntrloc.graph.db.partition.schema.CardinalityRevisions;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.schema.StructuralRevisions;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteTraitDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.repository.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.peering.ForeignOrigin;
 import org.ntrloc.graph.peering.LentKind;
@@ -49,12 +55,15 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     private final ItemRevisions itemRevisions;
     private final ConformanceRegister conformanceRegister;
     private final ItemCardinality itemCardinality;
+    private final org.ntrloc.graph.db.partition.register.BinaryLinkRegisterWriter binaryLinks;
     private final InUse inUse;
 
     public JournalRegisterCoordinatorImpl(JournalStoreWriter journalWriter, RegisterStoreReader registerReader,
                                           RegisterStoreWriter registerWriter, PeeringOrigins origins, PeeringOriginWriter originWriter,
                                           SchemaService schemaService, StructuralRevisions structuralRevisions, ItemRevisions itemRevisions,
-                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality, InUse inUse) {
+                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality, InUse inUse,
+                                          org.ntrloc.graph.db.partition.register.BinaryLinkRegisterWriter binaryLinks) {
+        this.binaryLinks = binaryLinks;
         this.journalWriter = journalWriter;
         this.registerReader = registerReader;
         this.registerWriter = registerWriter;
@@ -90,6 +99,41 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
                 .findFirst().orElseThrow().id();
         originWriter.remapTypeOrigin(typeOrigin, itemTypeId, kind);
         return itemTypeId;
+    }
+
+    @Override
+    @Transactional
+    public UUID receiveTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition) {
+        UUID traitId = createTrait(definition);
+        originWriter.recordTraitOrigin(traitId, traitOrigin);
+        return traitId;
+    }
+
+    @Override
+    @Transactional
+    public UUID receiveTraitAgain(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition) {
+        UUID traitId = createTrait(definition);
+        originWriter.remapTraitOrigin(traitOrigin, traitId);
+        return traitId;
+    }
+
+    private UUID createTrait(CreateTraitDefinitionMutation definition) {
+        schemaService.applyMutations(List.of(definition));
+        return schemaService.getAdminSchema().traits().stream()
+                .filter(t -> t.name().equals(definition.name()))
+                .findFirst().orElseThrow().id();
+    }
+
+    @Override
+    @Transactional
+    public void recordPropertyOrigins(Map<UUID, ForeignOrigin> properties) {
+        properties.forEach(originWriter::recordPropertyOrigin);
+    }
+
+    @Override
+    @Transactional
+    public void releaseTrait(UUID traitId) {
+        schemaService.applyMutations(List.of(new DeleteTraitDefinitionMutation(traitId)));
     }
 
     @Override
@@ -137,6 +181,67 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
             if (before != null && before != concluded.revision()) inUse.touched(itemTypeId);
         }
         journalWriter.append(entry, itemId, receivedBy, now);
+    }
+
+    @Override
+    @Transactional
+    public UUID receiveLink(LinkReceived entry, UUID receivedBy) {
+        UUID linkId = UUID.randomUUID();
+        UUID transactionId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        registerWriter.stageLinkCreate(linkId, entry.linkTypeId(), entry.endpointA(), entry.endpointB(), Map.of(),
+                new StagingContext(transactionId, receivedBy, now));
+        registerWriter.commitLink(linkId, transactionId, UUID.randomUUID());
+        itemCardinality.post(new ItemCardinality.Changed(ends(List.of(entry.endpointA(), entry.endpointB())), Map.of()));
+        originWriter.recordLinkOrigin(linkId, entry.origin());
+        journalWriter.append(entry, linkId, receivedBy, now);
+        return linkId;
+    }
+
+    @Override
+    @Transactional
+    public void removeLink(LinkRemoved entry, UUID removedBy) {
+        UUID linkId = origins.localLinkId(entry.origin())
+                .orElseThrow(() -> new IllegalArgumentException("No link received for " + entry.origin()));
+        var endpoints = registerReader.findLinkEndpoints(linkId);
+        registerWriter.deleteLink(linkId);
+        itemCardinality.post(new ItemCardinality.Changed(ends(endpoints), Map.of()));
+        originWriter.forgetLinkOrigin(linkId);
+        journalWriter.purge(entry.origin());
+        journalWriter.append(entry, linkId, removedBy, OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    // Not published as an ItemBinaryLinkEvent: that's for local changes, and nothing here processes a received binary.
+    @Override
+    @Transactional
+    public UUID receiveBinaryLink(BinaryLinkReceived entry, UUID receivedBy) {
+        UUID linkId = UUID.randomUUID();
+        UUID transactionId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        binaryLinks.stageCreate(linkId, entry.linkTypeId(), entry.perspectiveId(), entry.itemId(), entry.binaryId(), Map.of(),
+                new StagingContext(transactionId, receivedBy, now));
+        binaryLinks.commit(linkId, transactionId, UUID.randomUUID());
+        originWriter.recordLinkOrigin(linkId, entry.origin());
+        journalWriter.append(entry, linkId, receivedBy, now);
+        return linkId;
+    }
+
+    @Override
+    @Transactional
+    public void removeBinaryLink(BinaryLinkRemoved entry, UUID removedBy) {
+        UUID linkId = origins.localLinkId(entry.origin())
+                .orElseThrow(() -> new IllegalArgumentException("No binary link received for " + entry.origin()));
+        binaryLinks.delete(linkId);
+        originWriter.forgetLinkOrigin(linkId);
+        journalWriter.purge(entry.origin());
+        journalWriter.append(entry, linkId, removedBy, OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    // Each end's perspective, per item: whose link counts a link's coming or going changes.
+    private static Map<UUID, Set<UUID>> ends(List<org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint> endpoints) {
+        Map<UUID, Set<UUID>> ends = new java.util.HashMap<>();
+        endpoints.forEach(end -> ends.computeIfAbsent(end.itemId(), _ -> new HashSet<>()).add(end.perspectiveId()));
+        return ends;
     }
 
     @Override

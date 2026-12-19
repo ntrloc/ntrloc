@@ -31,6 +31,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefini
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
 import org.ntrloc.graph.mutation.ExistingItemReference;
 import org.ntrloc.graph.mutation.ItemCreateMutation;
@@ -57,6 +58,15 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private ProxyReceiver receiver;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.binary.BinaryWriteService binaryWrite;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead;
+
+    @Autowired
+    private org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks;
 
     @Autowired
     private SchemaService schemaService;
@@ -279,6 +289,289 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(RuntimeException.class);
         assertThat(origins.localTypeId(typeOrigin)).isEmpty();
         assertThat(origins.isForeignType(shelfTypeId)).isFalse();
+    }
+
+    // ---- Copies carry their structure (materialized-proxies-design §9.7) ----
+
+    @Test
+    void aCopysTypeComesWithItsSupertypeAndTraits_labelledFromThem_andTheyGoWhenNothingNeedsThem() {
+        String source = "relationship-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        ForeignOrigin taggedOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        ForeignOrigin offeringOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        ForeignOrigin widgetOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        ForeignOrigin serviceOrigin = new ForeignOrigin(source, UUID.randomUUID());
+
+        UUID tagged = receiver.receiveLentTrait(taggedOrigin, new CreateTraitDefinitionMutation("Tagged-" + suffix, "d", List.of(property("tags"))));
+        UUID offering = receiver.receiveLentType(offeringOrigin, new CreateItemDefinitionMutation("Offering-" + suffix, "d",
+                List.of(property("title")), null, true, "title", List.of(tagged)), LentKind.MATERIALIZED);
+        UUID widget = receiver.receiveLentType(widgetOrigin, new CreateItemDefinitionMutation("Widget-" + suffix, "d",
+                List.of(property("sku")), offering, false, null, List.of()), LentKind.MATERIALIZED);
+
+        var widgetType = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(widget)).findFirst().orElseThrow();
+        assertThat(widgetType.supertypeId()).isEqualTo(offering);
+        assertThat(widgetType.properties()).extracting(p -> p.name()).contains("sku", "title", "tags");
+        Map<UUID, Object> values = new java.util.HashMap<>();
+        widgetType.properties().forEach(p -> values.put(p.id(), switch (p.name()) {
+            case "title" -> "Gizmo";
+            case "sku" -> "G-1";
+            default -> "new";
+        }));
+        UUID copy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), widget, values, admin);
+        // Labelled by the pattern its supertype brought, from the values held here.
+        assertThat(projectionEngine.projectOne(widget, copy).orElseThrow().displayLabel()).isEqualTo("Gizmo");
+
+        // Sent again, as another type's supertype, with a property this one doesn't have: it gains it (the union), and
+        // stays abstract.
+        receiver.receiveLentType(offeringOrigin, new CreateItemDefinitionMutation("Offering-" + suffix, "d",
+                List.of(property("title"), property("price")), null, true, "title", List.of(tagged)), LentKind.MATERIALIZED);
+        UUID service = receiver.receiveLentType(serviceOrigin, new CreateItemDefinitionMutation("Service-" + suffix, "d",
+                List.of(), offering, false, null, List.of()), LentKind.MATERIALIZED);
+        var offeringType = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(offering)).findFirst().orElseThrow();
+        assertThat(offeringType.properties()).extracting(p -> p.name()).contains("title", "price", "tags");
+        assertThat(offeringType.abstractType()).isTrue();
+
+        // Widget withdrawn: Offering stays, since Service is still built on it.
+        receiver.withdraw(widgetOrigin, null, admin);
+        assertThat(typeExists(widget)).isFalse();
+        assertThat(typeExists(offering)).isTrue();
+        // Service withdrawn too: nothing needs Offering or Tagged any more, so they go with it.
+        var removed = receiver.withdraw(serviceOrigin, null, admin);
+        assertThat(removed.types()).containsExactly("Service-" + suffix, "Offering-" + suffix, "Tagged-" + suffix);
+        assertThat(typeExists(offering)).isFalse();
+        assertThat(schemaService.getAdminSchema().traits()).noneMatch(t -> t.id().equals(tagged));
+        assertThat(service).isNotNull();
+    }
+
+    @Test
+    void aSupertypeLentInItsOwnRight_becomesConcrete_andWithdrawnStaysAsStructureForItsSubtypes() {
+        String source = "relationship-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        ForeignOrigin offeringOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        ForeignOrigin widgetOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        var asStructure = new CreateItemDefinitionMutation("Offering-" + suffix, "d", List.of(property("title")), null, true, null, List.of());
+        UUID offering = receiver.receiveLentType(offeringOrigin, asStructure, LentKind.MATERIALIZED);
+        receiver.receiveLentType(widgetOrigin, new CreateItemDefinitionMutation("Widget-" + suffix, "d", List.of(), offering, false, null,
+                List.of()), LentKind.MATERIALIZED);
+
+        receiver.receiveLentType(offeringOrigin, new CreateItemDefinitionMutation("Offering-" + suffix, "d", List.of(property("title")), null,
+                false, null, List.of()), LentKind.MATERIALIZED);
+        assertThat(abstractType(offering)).isFalse();
+
+        receiver.withdraw(offeringOrigin, null, admin);
+        assertThat(typeExists(offering)).isTrue();
+        assertThat(abstractType(offering)).isTrue();
+
+        // Ending the relationship removes the subtype before its supertype.
+        var released = receiver.release(source, admin);
+        assertThat(released.types()).containsExactlyInAnyOrder("Offering-" + suffix, "Widget-" + suffix);
+        assertThat(typeExists(offering)).isFalse();
+    }
+
+    // ---- A lent type changes at its source (§9.8) ----
+
+    @Test
+    void aRedefinedType_matchesItsSource_aRenameKeepsItsValues_andEachChangeIsSaid() {
+        String source = "relationship-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String name = "Gear-" + suffix;
+        ForeignOrigin origin = new ForeignOrigin(source, UUID.randomUUID());
+        UUID skuOrigin = UUID.randomUUID(), colourOrigin = UUID.randomUUID(), weightOrigin = UUID.randomUUID();
+        UUID type = receiver.lendType(origin, new CreateItemDefinitionMutation(name, "d", List.of(property("sku"), property("colour")), null,
+                false, "sku", List.of()), LentKind.MATERIALIZED, Map.of("sku", skuOrigin, "colour", colourOrigin)).id();
+        UUID skuId = propertyId(type, "sku");
+        UUID copy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), type, Map.of(skuId, "G-1"), admin);
+
+        var lent = receiver.lendType(origin, new CreateItemDefinitionMutation(name, "d", List.of(property("code"), property("weight")), null,
+                false, "code", List.of()), LentKind.MATERIALIZED, Map.of("code", skuOrigin, "weight", weightOrigin));
+
+        assertThat(lent.changes()).containsExactlyInAnyOrder(name + ": removed colour", name + ": added weight", name + ": sku renamed to code",
+                name + ": its label changed");
+        assertThat(propertyId(type, "code")).isEqualTo(skuId);
+        assertThat(schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(type)).findFirst().orElseThrow().properties())
+                .extracting(p -> p.name()).containsExactlyInAnyOrder("code", "weight");
+        var read = projectionEngine.projectOne(type, copy).orElseThrow();
+        assertThat(read.properties()).containsEntry("code", "G-1");
+        assertThat(read.displayLabel()).isEqualTo("G-1");
+        // Sent again unchanged: nothing to say.
+        assertThat(receiver.lendType(origin, new CreateItemDefinitionMutation(name, "d", List.of(property("code"), property("weight")), null,
+                false, "code", List.of()), LentKind.MATERIALIZED, Map.of("code", skuOrigin, "weight", weightOrigin)).changes()).isEmpty();
+    }
+
+    @Test
+    void lentSchemaIsReadOnlyHere_butWhetherItsPropertiesAreFacetableIsThisDomainsChoice() {
+        String source = "relationship-" + UUID.randomUUID();
+        String name = "Gear-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID type = receiver.lendType(new ForeignOrigin(source, UUID.randomUUID()), new CreateItemDefinitionMutation(name, "d",
+                List.of(property("sku")), null, false, null, List.of()), LentKind.PLACEHOLDER, Map.of("sku", UUID.randomUUID())).id();
+        UUID sku = propertyId(type, "sku");
+
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation(
+                sku, "code", "d", PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false))))
+                .hasMessageContaining(name + " is lent by another domain, so it changes only when that domain changes it.");
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation(type))))
+                .hasMessageContaining("goes only when that domain stops lending it");
+        schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation(
+                sku, "sku", "d", PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, true)));
+        assertThat(propertyId(type, "sku")).isEqualTo(sku);
+    }
+
+    // ---- A copy's links (§9.9) ----
+
+    @Test
+    void aLinkBetweenACopyAndAnotherHeldItem_isHeldHere_readOnly_andGoesWithItsEnd() {
+        String source = "relationship-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID widget = receiver.lendType(new ForeignOrigin(source, UUID.randomUUID()), new CreateItemDefinitionMutation("Kit-" + suffix, "d",
+                List.of(property("name")), null, false, "name", List.of()), LentKind.MATERIALIZED, Map.of("name", UUID.randomUUID())).id();
+        UUID part = receiver.lendType(new ForeignOrigin(source, UUID.randomUUID()), new CreateItemDefinitionMutation("Part-" + suffix, "d",
+                List.of(), null, false, null, List.of()), LentKind.PLACEHOLDER, Map.of()).id();
+        receiver.receiveLentLinkType(new CreateLinkDefinitionMutation(List.of(), List.of(
+                new CreatePerspectiveDefinitionMutation(widget, "parts", "d", 0, null),
+                new CreatePerspectiveDefinitionMutation(part, "usedIn", "d", 0, null))));
+        UUID partsPerspective = perspective(widget, "parts"), usedInPerspective = perspective(part, "usedIn");
+        UUID kit = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), widget, Map.of(propertyId(widget, "name"), "Starter Kit"), admin);
+        ForeignOrigin boltOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        UUID bolt = receiver.receive(boltOrigin, part, Map.of(), admin);
+        UUID nut = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), part, Map.of(), admin);
+        ForeignOrigin linkOrigin = new ForeignOrigin(source, UUID.randomUUID());
+
+        UUID link = receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin);
+
+        assertThat(receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin)).as("received once").isEqualTo(link);
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.projection.LinkProjectionSpec(null)))
+                .orElseThrow().links().get("parts")).extracting(l -> l.item().itemId()).containsExactly(bolt);
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.LinkReceived.class);
+        // Nobody here changes it.
+        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
+                new org.ntrloc.graph.mutation.ItemLinkDeleteMutation(link))), admin))
+                .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
+                        .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
+        // Between two placeholders, it stays the source's.
+        assertThatThrownBy(() -> receiver.receiveLink(new ForeignOrigin(source, UUID.randomUUID()), bolt, usedInPerspective, nut,
+                usedInPerspective, admin)).hasMessageContaining("Neither end");
+        // Its end reclaimed: it goes with it, through the journal.
+        receiver.reclaim(boltOrigin, admin);
+        assertThat(origins.localLinkId(linkOrigin)).isEmpty();
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.LinkRemoved.class);
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.projection.LinkProjectionSpec(null)))
+                .orElseThrow().links().getOrDefault("parts", List.of())).isEmpty();
+    }
+
+    // ---- A copy's binaries (§9.10) ----
+
+    @Test
+    void aCopysBinary_isHeldHereWithItsSourcesDescription_readOnly_andItsLinkGoesWithTheCopy() throws Exception {
+        String source = "relationship-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID book = receiver.lendType(new ForeignOrigin(source, UUID.randomUUID()), new CreateItemDefinitionMutation("Book-" + suffix, "d",
+                List.of(property("name")), null, false, "name", List.of()), LentKind.MATERIALIZED, Map.of("name", UUID.randomUUID())).id();
+        List<org.ntrloc.graph.peering.LentBinaryLink> links = List.of(
+                new org.ntrloc.graph.peering.LentBinaryLink("cover", "its cover", 0, 1, "image"),
+                new org.ntrloc.graph.peering.LentBinaryLink("scan", "scans", 0, null, "no-such-binary-type"));
+
+        assertThat(receiver.lendBinaryLinks(book, links, "cover", admin)).contains("Book-" + suffix + ": binary link cover added",
+                "Book-" + suffix + ": shown by its cover");
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(book)).findFirst().orElseThrow();
+        assertThat(type.binaryLinks().get("cover").accepts()).isEqualTo("image");
+        assertThat(type.binaryLinks().get("scan").accepts()).as("a binary type this domain doesn't have: any").isNull();
+        assertThat(type.displayBinaryPerspectiveId()).isEqualTo(type.binaryLinks().get("cover").id());
+        assertThat(receiver.lendBinaryLinks(book, links, "cover", admin)).as("nothing changed").isEmpty();
+
+        byte[] png = java.util.Arrays.copyOf(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'}, 64);
+        System.arraycopy(UUID.randomUUID().toString().getBytes(), 0, png, 16, 36);
+        UUID binary = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, UUID.randomUUID()),
+                new java.io.ByteArrayInputStream(png), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+                        Map.of("width", 640, "notHere", 1), Map.of("exif", Map.of("Make", "Canon")), Map.of()));
+        assertThat(binaryRead.knownProperties(binary)).containsEntry("width", 640).doesNotContainKey("notHere");
+        assertThat(binaryRead.binary(binary).orElseThrow().metadata()).containsKey("extracted");
+
+        ForeignOrigin copyOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        UUID copy = receiver.receive(copyOrigin, book, Map.of(propertyId(book, "name"), "Dune"), admin);
+        ForeignOrigin linkOrigin = new ForeignOrigin(source, UUID.randomUUID());
+        UUID link = receiver.receiveBinaryLink(linkOrigin, copyOrigin, "cover", binary, admin);
+        assertThat(receiver.receiveBinaryLink(linkOrigin, copyOrigin, "cover", binary, admin)).as("received once").isEqualTo(link);
+        assertThat(binaryLinks.ofItem(copy)).extracting(l -> l.binaryId()).containsExactly(binary);
+
+        // Nobody here changes a copy's binaries.
+        assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(), List.of(
+                new org.ntrloc.graph.mutation.BinaryLinkDeleteMutation(link)), null), admin))
+                .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
+                        .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
+        // Its source's description, sent again, replaces it.
+        binaryWrite.describeReceived(binary, new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+                Map.of("width", 800), Map.of(), Map.of()));
+        assertThat(binaryRead.knownProperties(binary)).containsEntry("width", 800);
+
+        // The copy reclaimed: its binary link goes with it, through the journal; the binary stays, as content does.
+        receiver.reclaim(copyOrigin, admin);
+        assertThat(origins.localLinkId(linkOrigin)).isEmpty();
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved.class);
+        assertThat(binaryRead.binary(binary)).isPresent();
+
+        // A binary link no longer sent goes.
+        assertThat(receiver.lendBinaryLinks(book, links.subList(0, 1), null, admin)).contains("Book-" + suffix + ": binary link scan removed",
+                "Book-" + suffix + ": no display binary");
+    }
+
+    @Test
+    void aDerivedBinary_receivedWithItsSourcesProvenance_isFoundByItsIdThere_andLinkedToItsOriginal() throws Exception {
+        String source = "relationship-" + UUID.randomUUID();
+        UUID originalAtSource = UUID.randomUUID(), renditionAtSource = UUID.randomUUID();
+        UUID original = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, originalAtSource),
+                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
+        UUID rendition = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, renditionAtSource,
+                        "dam-renditions", "1", "400", Map.of("format", "jpg"), original),
+                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
+
+        assertThat(binaryWrite.received(source, renditionAtSource)).contains(rendition);
+        assertThat(binaryWrite.received(source, originalAtSource)).contains(original);
+        assertThat(binaryWrite.received("elsewhere", renditionAtSource)).isEmpty();
+        var provenance = (org.ntrloc.graph.db.partition.binary.BinaryProvenance.MadeBySystem) binaryRead.binary(rendition).orElseThrow().provenance();
+        assertThat(provenance.tool()).isEqualTo("dam-renditions");
+        assertThat(provenance.profile()).isEqualTo("400");
+        assertThat(provenance.madeFrom()).isEqualTo(original);
+        assertThat(provenance.parameters()).containsEntry("format", "jpg");
+
+        UUID link = binaryWrite.link(original, "imageConversions", rendition, Map.of());
+        assertThat(binaryRead.linksOf(original)).singleElement().satisfies(l -> {
+            assertThat(l.linkId()).isEqualTo(link);
+            assertThat(l.perspective()).isEqualTo("imageConversions");
+            assertThat(l.otherBinaryId()).isEqualTo(rendition);
+            assertThat(l.otherPerspective()).isEqualTo("convertedFrom");
+        });
+        // Received, so its source's description, sent again, replaces it.
+        binaryWrite.describeReceived(rendition, new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+                Map.of("width", 400), Map.of(), Map.of()));
+        assertThat(binaryRead.knownProperties(rendition)).containsEntry("width", 400);
+    }
+
+    private static byte[] uniquePng() {
+        byte[] png = java.util.Arrays.copyOf(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'}, 64);
+        System.arraycopy(UUID.randomUUID().toString().getBytes(), 0, png, 16, 36);
+        return png;
+    }
+
+    private UUID perspective(UUID typeId, String name) {
+        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+                .links().get(name).getFirst().id();
+    }
+
+    private UUID propertyId(UUID typeId, String name) {
+        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+                .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
+    }
+
+    private static CreatePropertyDefinitionMutation property(String name) {
+        return new CreatePropertyDefinitionMutation(name, "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false);
+    }
+
+    private boolean typeExists(UUID typeId) {
+        return schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
+    }
+
+    private boolean abstractType(UUID typeId) {
+        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow().abstractType();
     }
 
     // ---- Releasing: the relationship ended, so everything that came over it goes back ----

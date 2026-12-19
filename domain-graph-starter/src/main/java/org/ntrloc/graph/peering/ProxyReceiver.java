@@ -1,6 +1,9 @@
 package org.ntrloc.graph.peering;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -8,13 +11,29 @@ import java.util.UUID;
 import java.util.TreeMap;
 
 import org.ntrloc.graph.db.coordinator.JournalRegisterCoordinator;
+import org.ntrloc.graph.db.partition.journal.LinkReceived;
+import org.ntrloc.graph.db.partition.journal.LinkRemoved;
 import org.ntrloc.graph.db.partition.journal.ProxyReceived;
+import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
 import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
 import org.ntrloc.graph.db.partition.journal.ProxyReleased;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
 import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
+import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.ImplementTraitMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.MovePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.RemoveTraitMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateTraitDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.mutation.ItemLinkDeleteMutation;
 import org.ntrloc.graph.mutation.ItemLinkMutation;
@@ -46,7 +65,11 @@ public class ProxyReceiver {
     private final SchemaService schemaService;
 
     public ProxyReceiver(JournalRegisterCoordinator journal, PeeringOrigins origins, RegisterStoreReader registerStore,
-                         MutationRequestProcessor mutations, SchemaService schemaService) {
+                         MutationRequestProcessor mutations, SchemaService schemaService,
+                         org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks,
+                         org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead) {
+        this.binaryLinks = binaryLinks;
+        this.binaryRead = binaryRead;
         this.journal = journal;
         this.origins = origins;
         this.registerStore = registerStore;
@@ -68,15 +91,243 @@ public class ProxyReceiver {
      * never held here, lent for its definition alone, so projections can read and search its items at their source.
      */
     public UUID receiveLentType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind) {
-        var existing = origins.localTypeId(typeOrigin);
-        if (existing.isEmpty()) return journal.receiveType(typeOrigin, definition, kind);
-        UUID typeId = existing.get();
-        boolean live = schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
-        if (!live) return journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn (§11.13), now lent again
-        // Lent again as something else (§11.13): a referenced type now sent as placeholders or copies. Anything else
-        // comes as a withdrawal first, which removes its proxies.
-        if (kind != LentKind.REFERENCED && origins.isReferenced(typeId)) journal.changeKind(typeId, kind);
-        return typeId;
+        return lendType(typeOrigin, definition, kind, null).id();
+    }
+
+    /** What lending a type or trait did here: its local id, and each change to one already here, in plain words. */
+    public record Lent(UUID id, List<String> changes) {
+    }
+
+    /**
+     * A lent type, made here or brought up to date (§9.8). propertyOrigins: each property's id at the source, by name.
+     * Given, a type already here is made to match the definition: properties added, renamed (by origin, so their values
+     * and whatever uses them carry on), moved from or to its supertype, changed and removed; its name, description,
+     * pattern, supertype and traits as sent. A copy's type stays abstract only while it's sent as structure (§9.7).
+     * Null (a peer that doesn't send them), a type held as copies only gains what it lacks, and nothing else changes.
+     */
+    public Lent lendType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind,
+                         @Nullable Map<String, UUID> propertyOrigins) {
+        return LentSchemaGuard.receiving(() -> {
+            var existing = origins.localTypeId(typeOrigin);
+            UUID made = null;
+            if (existing.isEmpty()) made = journal.receiveType(typeOrigin, definition, kind);
+            else if (!liveType(existing.get())) made = journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn, lent again
+            if (made != null) {
+                recordPropertyOrigins(typeOrigin.source(), made, propertyOrigins);
+                return new Lent(made, List.of());
+            }
+            UUID typeId = existing.get();
+            boolean held = origins.isMaterialized(typeId);
+            // Lent again as something else (§11.13): a referenced type now sent as placeholders or copies. Anything else
+            // comes as a withdrawal first, which removes its proxies.
+            if (kind != LentKind.REFERENCED && origins.isReferenced(typeId)) journal.changeKind(typeId, kind);
+            if (propertyOrigins != null) return new Lent(typeId, redefineType(typeOrigin.source(), typeId, definition, propertyOrigins));
+            if (kind == LentKind.MATERIALIZED && held) fillIn(typeId, definition);
+            return new Lent(typeId, List.of());
+        });
+    }
+
+    /**
+     * A trait a copy's type is built on (materialized-proxies-design §9.7): made if it isn't here yet, from the peer's
+     * definition, and mapped to its origin. Already here, it gains any property it doesn't have yet: a trait shared by
+     * several lent types holds every property any of them lends. Returns the local trait id. A local trait already
+     * using the name fails it, as a lent type's does.
+     */
+    public UUID receiveLentTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition) {
+        return lendTrait(traitOrigin, definition, null).id();
+    }
+
+    /** A lent trait, made here or brought up to date, as lendType does a type (§9.8). */
+    public Lent lendTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition, @Nullable Map<String, UUID> propertyOrigins) {
+        return LentSchemaGuard.receiving(() -> {
+            var existing = origins.localTraitId(traitOrigin);
+            UUID made = null;
+            if (existing.isEmpty()) made = journal.receiveTrait(traitOrigin, definition);
+            else if (trait(existing.get()).isEmpty()) made = journal.receiveTraitAgain(traitOrigin, definition); // removed, lent again
+            if (made != null) {
+                recordPropertyOrigins(traitOrigin.source(), made, propertyOrigins);
+                return new Lent(made, List.of());
+            }
+            UUID traitId = existing.get();
+            var trait = trait(traitId).orElseThrow();
+            if (propertyOrigins != null) {
+                List<DefinitionMutation> changes = new ArrayList<>();
+                List<String> said = new ArrayList<>();
+                String name = definition.name();
+                if (!trait.name().equals(name) || !Objects.equals(blank(trait.description()), blank(definition.description()))) {
+                    changes.add(new UpdateTraitDefinitionMutation(traitId, name, definition.description()));
+                    if (!trait.name().equals(name)) said.add(trait.name() + " renamed to " + name);
+                }
+                reconcileProperties(traitOrigin.source(), PropertyContainerKind.TRAIT, traitId, name, trait.properties(), definition.properties(),
+                        propertyOrigins, changes, said);
+                if (!changes.isEmpty()) schemaService.applyMutations(changes);
+                recordPropertyOrigins(traitOrigin.source(), traitId, propertyOrigins);
+                return new Lent(traitId, said);
+            }
+            Set<String> present = new HashSet<>();
+            trait.properties().forEach(p -> present.add(p.name()));
+            List<DefinitionMutation> added = definition.properties().stream().filter(p -> !present.contains(p.name()))
+                    .<DefinitionMutation>map(p -> new AddPropertyDefinitionMutation(PropertyContainerKind.TRAIT, traitId, p.name(), p.description(),
+                            p.propertyType(), p.cardinality(), p.usage(), p.facetable()))
+                    .toList();
+            if (!added.isEmpty()) schemaService.applyMutations(added);
+            return new Lent(traitId, List.of());
+        });
+    }
+
+    // A lent type made to match its definition (§9.8), all in one schema change, so checks that look at the result (a
+    // pattern naming a removed property) see it whole. Traits it no longer has go if nothing else uses them.
+    private List<String> redefineType(String source, UUID typeId, CreateItemDefinitionMutation definition, Map<String, UUID> propertyOrigins) {
+        var schema = schemaService.getAdminSchema();
+        var type = schema.items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        List<DefinitionMutation> changes = new ArrayList<>();
+        List<String> said = new ArrayList<>();
+        String name = definition.name();
+        reconcileProperties(source, PropertyContainerKind.ITEM, typeId, name, type.properties(), definition.properties(), propertyOrigins,
+                changes, said);
+        boolean abstractType = origins.isMaterialized(typeId) ? type.abstractType() && definition.abstractType() : definition.abstractType();
+        if (!type.name().equals(name) || !Objects.equals(blank(type.description()), blank(definition.description()))
+                || !Objects.equals(type.supertypeId(), definition.supertypeId()) || type.abstractType() != abstractType
+                || !Objects.equals(blank(type.displayLabelPattern()), blank(definition.displayLabelPattern()))) {
+            changes.add(new UpdateItemDefinitionMutation(typeId, name, definition.description(), definition.supertypeId(), abstractType,
+                    definition.displayLabelPattern()));
+            if (!type.name().equals(name)) said.add(type.name() + " renamed to " + name);
+            if (!Objects.equals(type.supertypeId(), definition.supertypeId())) {
+                said.add(definition.supertypeId() == null ? name + " is no longer a kind of " + typeName(schema, type.supertypeId())
+                        : name + " is now a kind of " + typeName(schema, definition.supertypeId()));
+            }
+            if (!Objects.equals(blank(type.displayLabelPattern()), blank(definition.displayLabelPattern()))) said.add(name + ": its label changed");
+        }
+        Set<UUID> had = new HashSet<>();
+        type.traits().forEach(t -> had.add(t.id()));
+        List<UUID> dropped = new ArrayList<>();
+        for (UUID trait : definition.traitIds()) {
+            if (had.contains(trait)) continue;
+            changes.add(new ImplementTraitMutation(typeId, trait));
+            said.add(name + " is now " + traitName(schema, trait));
+        }
+        for (UUID trait : had) {
+            if (definition.traitIds().contains(trait)) continue;
+            changes.add(new RemoveTraitMutation(typeId, trait));
+            said.add(name + " is no longer " + traitName(schema, trait));
+            dropped.add(trait);
+        }
+        if (!changes.isEmpty()) schemaService.applyMutations(changes);
+        recordPropertyOrigins(source, typeId, propertyOrigins);
+        if (!dropped.isEmpty()) said.addAll(tidy(source, null, dropped).stream().map(removed -> removed + " removed").toList());
+        return said;
+    }
+
+    // A container's own properties made to match those sent (§9.8), matched by origin (or, once, by name, for one that
+    // arrived before properties carried their ids): removed first, so a name freed is free for a rename or an addition;
+    // then each moved here (from its supertype or subtype), changed, or added. A property whose type changed is
+    // replaced: its values can't be kept.
+    private void reconcileProperties(String source, PropertyContainerKind kind, UUID containerId, String containerName,
+                                     List<AdminPropertyDefinitionView> current, List<CreatePropertyDefinitionMutation> sent,
+                                     Map<String, UUID> propertyOrigins, List<DefinitionMutation> changes, List<String> said) {
+        List<AdminPropertyDefinitionView> own = current.stream().filter(p -> p.definedIn() == null).toList();
+        Map<CreatePropertyDefinitionMutation, UUID> matched = new java.util.LinkedHashMap<>();
+        Set<UUID> kept = new HashSet<>();
+        var everywhere = schemaService.getAdminSchema().allProperties();
+        for (var p : sent) {
+            UUID originId = propertyOrigins.get(p.name());
+            UUID local = originId == null ? null : origins.localPropertyId(new ForeignOrigin(source, originId))
+                    .filter(everywhere::containsKey).orElse(null);
+            if (local == null) {
+                local = own.stream().filter(o -> o.name().equals(p.name()) && origins.propertyOrigin(o.id()).isEmpty())
+                        .map(AdminPropertyDefinitionView::id).findFirst().orElse(null);
+            }
+            if (local != null && everywhere.get(local).type() != p.propertyType()) local = null;
+            if (local != null) {
+                matched.put(p, local);
+                kept.add(local);
+            }
+        }
+        for (var o : own) {
+            if (kept.contains(o.id())) continue;
+            changes.add(new DeletePropertyDefinitionMutation(o.id()));
+            said.add(containerName + ": removed " + o.name());
+        }
+        Set<UUID> ownIds = new HashSet<>();
+        own.forEach(o -> ownIds.add(o.id()));
+        for (var p : sent) {
+            UUID local = matched.get(p);
+            if (local == null) {
+                changes.add(new AddPropertyDefinitionMutation(kind, containerId, p.name(), p.description(), p.propertyType(), p.cardinality(),
+                        p.usage(), false));
+                said.add(containerName + ": added " + p.name());
+                continue;
+            }
+            var existing = everywhere.get(local);
+            if (!ownIds.contains(local)) {
+                changes.add(new MovePropertyDefinitionMutation(local, kind, containerId));
+                said.add(containerName + ": now has " + p.name() + " itself");
+            }
+            if (!existing.name().equals(p.name()) || !Objects.equals(blank(existing.description()), blank(p.description()))
+                    || existing.cardinality() != p.cardinality() || existing.usage() != p.usage()) {
+                changes.add(new UpdatePropertyDefinitionMutation(local, p.name(), p.description(), p.cardinality(), p.usage(), existing.facetable()));
+                if (!existing.name().equals(p.name())) said.add(containerName + ": " + existing.name() + " renamed to " + p.name());
+            }
+        }
+    }
+
+    // Each of a container's own properties mapped to the property it stands for at the source, by name.
+    private void recordPropertyOrigins(String source, UUID containerId, @Nullable Map<String, UUID> propertyOrigins) {
+        if (propertyOrigins == null || propertyOrigins.isEmpty()) return;
+        var schema = schemaService.getAdminSchema();
+        List<AdminPropertyDefinitionView> own = schema.items().stream().filter(t -> t.id().equals(containerId)).findFirst()
+                .map(t -> t.properties()).or(() -> schema.traits().stream().filter(t -> t.id().equals(containerId)).findFirst().map(t -> t.properties()))
+                .orElse(List.of());
+        Map<UUID, ForeignOrigin> recorded = new java.util.HashMap<>();
+        own.stream().filter(p -> p.definedIn() == null && propertyOrigins.containsKey(p.name())).forEach(p -> {
+            ForeignOrigin origin = new ForeignOrigin(source, propertyOrigins.get(p.name()));
+            if (!origins.propertyOrigin(p.id()).filter(origin::equals).isPresent()) recorded.put(p.id(), origin);
+        });
+        if (!recorded.isEmpty()) journal.recordPropertyOrigins(recorded);
+    }
+
+    private boolean liveType(UUID typeId) {
+        return schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
+    }
+
+    private java.util.Optional<org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView> trait(UUID traitId) {
+        return schemaService.getAdminSchema().traits().stream().filter(t -> t.id().equals(traitId)).findFirst();
+    }
+
+    private static String typeName(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, UUID id) {
+        return schema.items().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another type");
+    }
+
+    private static String traitName(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, UUID id) {
+        return schema.traits().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another trait");
+    }
+
+    private static @Nullable String blank(@Nullable String text) {
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    // A type held as copies, sent again (as its own, or as the supertype of another type lent as copies, §9.7): it gains
+    // what it doesn't have yet -- a supertype, traits, properties, a display-label pattern -- and, sent as its own, stops
+    // being abstract (structure only). Nothing it has is taken away: that's for definition changes, not built yet.
+    private void fillIn(UUID typeId, CreateItemDefinitionMutation definition) {
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        List<DefinitionMutation> changes = new ArrayList<>();
+        boolean abstractType = type.abstractType() && definition.abstractType();
+        UUID supertypeId = type.supertypeId() != null ? type.supertypeId() : definition.supertypeId();
+        String pattern = definition.displayLabelPattern() != null ? definition.displayLabelPattern() : type.displayLabelPattern();
+        if (abstractType != type.abstractType() || !Objects.equals(supertypeId, type.supertypeId())
+                || !Objects.equals(pattern, type.displayLabelPattern())) {
+            changes.add(new UpdateItemDefinitionMutation(typeId, type.name(), type.description(), supertypeId, abstractType, pattern));
+        }
+        Set<UUID> traits = new HashSet<>();
+        type.traits().forEach(t -> traits.add(t.id()));
+        definition.traitIds().stream().filter(t -> !traits.contains(t)).forEach(t -> changes.add(new ImplementTraitMutation(typeId, t)));
+        Set<String> present = new HashSet<>();
+        type.properties().forEach(p -> present.add(p.name()));
+        definition.properties().stream().filter(p -> !present.contains(p.name()))
+                .forEach(p -> changes.add(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, typeId, p.name(), p.description(),
+                        p.propertyType(), p.cardinality(), p.usage(), p.facetable())));
+        if (!changes.isEmpty()) schemaService.applyMutations(changes);
     }
 
     /**
@@ -86,6 +337,10 @@ public class ProxyReceiver {
      * it again makes it anew). Safe to repeat. Returns what it removed.
      */
     public Release withdraw(ForeignOrigin typeOrigin, @Nullable LentKind keptAs, NtrlocPrincipal releaser) {
+        return LentSchemaGuard.receiving(() -> withdrawReceived(typeOrigin, keptAs, releaser));
+    }
+
+    private Release withdrawReceived(ForeignOrigin typeOrigin, @Nullable LentKind keptAs, NtrlocPrincipal releaser) {
         var typeId = origins.localTypeId(typeOrigin);
         if (typeId.isEmpty() || schemaService.getAdminSchema().items().stream().noneMatch(t -> t.id().equals(typeId.get()))) {
             return new Release(0, 0, List.of(), List.of());
@@ -94,23 +349,61 @@ public class ProxyReceiver {
         List<UUID> proxies = origins.proxiesFrom(typeOrigin.source()).stream().filter(ofType::contains).toList();
         int links = 0;
         for (UUID proxy : proxies) {
-            List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
-                    .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
-                    .toList();
-            links += linkDeletes.size();
-            if (!linkDeletes.isEmpty()) {
-                mutations.process(new MutationRequest(List.of(), linkDeletes), releaser);
-            }
+            links += removeLinks(proxy, releaser);
             origins.itemOrigin(proxy).ifPresent(origin -> journal.release(new ProxyReleased(origin), releaser.id()));
         }
-        String name = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId.get())).findFirst()
-                .map(t -> t.name()).orElse(typeId.get().toString());
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId.get())).findFirst().orElseThrow();
         if (keptAs != null) {
             journal.changeKind(typeId.get(), keptAs);
             return new Release(proxies.size(), links, List.of(), List.of());
         }
+        if (hasSubtypes(typeId.get())) {
+            // Still the supertype of a type lent as copies (§9.7): it stays, as structure only.
+            if (!type.abstractType()) {
+                schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(type.id(), type.name(), type.description(),
+                        type.supertypeId(), true, type.displayLabelPattern())));
+            }
+            return new Release(proxies.size(), links, List.of(), List.of());
+        }
         journal.releaseType(typeId.get());
-        return new Release(proxies.size(), links, List.of(name), List.of());
+        List<String> removed = new ArrayList<>(List.of(type.name()));
+        removed.addAll(tidy(typeOrigin.source(), type.supertypeId(), type.traits().stream().map(t -> t.id()).toList()));
+        return new Release(proxies.size(), links, removed, List.of());
+    }
+
+    // What a removed type was built on, once nothing lent from its source needs it (§9.7): each structure-only supertype
+    // (abstract and lent) with no subtypes left, up the chain, then each lent trait no type implements any more.
+    // Returns the names of what went.
+    private List<String> tidy(String source, @Nullable UUID supertypeId, List<UUID> traitIds) {
+        List<String> removed = new ArrayList<>();
+        Set<UUID> traits = new LinkedHashSet<>(traitIds);
+        UUID next = supertypeId;
+        while (next != null) {
+            UUID id = next;
+            var supertype = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
+            boolean structure = supertype != null && supertype.abstractType()
+                    && origins.typeOrigin(id).filter(o -> o.source().equals(source)).isPresent();
+            if (!structure || hasSubtypes(id)) break;
+            journal.releaseType(id);
+            removed.add(supertype.name());
+            supertype.traits().forEach(t -> traits.add(t.id()));
+            next = supertype.supertypeId();
+        }
+        var schema = schemaService.getAdminSchema();
+        for (UUID traitId : traits) {
+            var trait = schema.traits().stream().filter(t -> t.id().equals(traitId)).findFirst();
+            boolean lent = origins.traitOrigin(traitId).filter(o -> o.source().equals(source)).isPresent();
+            boolean used = schema.items().stream().anyMatch(t -> t.traits().stream().anyMatch(r -> r.id().equals(traitId)));
+            if (trait.isPresent() && lent && !used) {
+                journal.releaseTrait(traitId);
+                removed.add(trait.get().name());
+            }
+        }
+        return removed;
+    }
+
+    private boolean hasSubtypes(UUID typeId) {
+        return schemaService.getAdminSchema().items().stream().anyMatch(t -> typeId.equals(t.supertypeId()));
     }
 
     /**
@@ -119,6 +412,10 @@ public class ProxyReceiver {
      * with its types when they're released. No links of it are ever held here: they're reached at the source.
      */
     public void receiveLentLinkType(CreateLinkDefinitionMutation definition) {
+        LentSchemaGuard.receiving(() -> receiveLinkType(definition));
+    }
+
+    private void receiveLinkType(CreateLinkDefinitionMutation definition) {
         var first = definition.perspectives().getFirst();
         boolean present = schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.id().equals(first.itemId()))
@@ -166,13 +463,199 @@ public class ProxyReceiver {
     public void reclaim(ForeignOrigin origin, NtrlocPrincipal receiver) {
         var proxy = origins.localItemId(origin);
         if (proxy.isEmpty()) return;
-        List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy.get()).stream()
-                .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
-                .toList();
-        if (!linkDeletes.isEmpty()) {
-            mutations.process(new MutationRequest(List.of(), linkDeletes), receiver);
-        }
+        removeLinks(proxy.get(), receiver);
         journal.reclaim(new ProxyReclaimed(origin), receiver.id());
+    }
+
+    private final org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks;
+    private final org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead;
+
+    /**
+     * A lent type's own binary links and display binary (materialized-proxies-design §9.10), matched to what its source
+     * sent, by name: missing ones made, changed ones updated, ones no longer sent removed (with whatever was received
+     * through them), and the display binary set. What a link accepts is kept only if this domain has a binary type or trait
+     * by that name, else it accepts any. Returns what changed here, in plain words.
+     */
+    public List<String> lendBinaryLinks(UUID itemTypeId, List<LentBinaryLink> sent, @Nullable String displayBinary, NtrlocPrincipal receiver) {
+        return LentSchemaGuard.receiving(() -> {
+            var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+            Map<String, org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView> own = new java.util.LinkedHashMap<>();
+            if (type.binaryLinks() != null) type.binaryLinks().forEach((name, v) -> {
+                if (v.definedIn() == null) own.put(name, v);
+            });
+            Set<String> sentNames = sent.stream().map(LentBinaryLink::name).collect(java.util.stream.Collectors.toSet());
+            List<String> changes = new ArrayList<>();
+            List<DefinitionMutation> batch = new ArrayList<>();
+            for (var entry : own.entrySet()) {
+                if (sentNames.contains(entry.getKey())) continue;
+                removeReceivedBinaryLinks(itemTypeId, entry.getValue().id(), receiver);
+                batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteBinaryLinkDefinitionMutation(entry.getValue().linkId()));
+                changes.add(type.name() + ": binary link " + entry.getKey() + " removed");
+            }
+            for (LentBinaryLink link : sent) {
+                String accepts = acceptable(link.accepts());
+                var current = own.get(link.name());
+                if (current == null) {
+                    batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation(
+                            new org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation(itemTypeId, null,
+                                    link.name(), link.description(), link.minCardinality(), link.maxCardinality(), accepts), List.of(), List.of()));
+                    changes.add(type.name() + ": binary link " + link.name() + " added");
+                } else if (!Objects.equals(current.accepts(), accepts) || !Objects.equals(Objects.toString(current.description(), ""), link.description())
+                        || !Objects.equals(current.minCardinality(), link.minCardinality()) || !Objects.equals(current.maxCardinality(), link.maxCardinality())) {
+                    batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateBinaryLinkPerspectiveDefinitionMutation(current.id(),
+                            link.name(), link.description(), link.minCardinality(), link.maxCardinality(), accepts));
+                    changes.add(type.name() + ": binary link " + link.name() + " changed");
+                }
+            }
+            if (!batch.isEmpty()) schemaService.applyMutations(batch);
+            var now = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+            UUID display = displayBinary == null || now.binaryLinks() == null || !now.binaryLinks().containsKey(displayBinary)
+                    ? null : now.binaryLinks().get(displayBinary).id();
+            if (!Objects.equals(display, now.displayBinaryPerspectiveId())) {
+                schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.SetDisplayBinaryMutation(itemTypeId, display)));
+                changes.add(type.name() + (display == null ? ": no display binary" : ": shown by its " + displayBinary));
+            }
+            return changes;
+        });
+    }
+
+    private @Nullable String acceptable(@Nullable String accepts) {
+        if (accepts == null) return null;
+        try {
+            binaryRead.typesAccepted(accepts);
+            return accepts;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    // What was received through a binary link about to go, on the type's copies.
+    private void removeReceivedBinaryLinks(UUID itemTypeId, UUID perspectiveId, NtrlocPrincipal by) {
+        for (UUID item : registerStore.itemIdsOfType(itemTypeId, Integer.MAX_VALUE)) {
+            for (var link : binaryLinks.ofItem(item)) {
+                if (!link.perspectiveId().equals(perspectiveId)) continue;
+                origins.linkOrigin(link.linkId()).ifPresent(origin -> journal.removeBinaryLink(
+                        new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(origin), by.id()));
+            }
+        }
+    }
+
+    // A proxy's links, before it goes: those received with it through the journal (§9.9, and its binaries' §9.10), this
+    // domain's own through the ledger, as its facts. Returns how many item links went.
+    private int removeLinks(UUID proxy, NtrlocPrincipal by) {
+        for (var link : binaryLinks.ofItem(proxy)) {
+            origins.linkOrigin(link.linkId()).ifPresent(origin -> journal.removeBinaryLink(
+                    new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(origin), by.id()));
+        }
+        List<ItemLinkMutation> linkDeletes = new ArrayList<>();
+        int received = 0;
+        for (var link : registerStore.findLinksForItem(proxy)) {
+            var origin = origins.linkOrigin(link.linkId());
+            if (origin.isPresent()) {
+                journal.removeLink(new LinkRemoved(origin.get()), by.id());
+                received++;
+            } else {
+                linkDeletes.add(new ItemLinkDeleteMutation(link.linkId()));
+            }
+        }
+        if (!linkDeletes.isEmpty()) mutations.process(new MutationRequest(List.of(), linkDeletes), by);
+        return received + linkDeletes.size();
+    }
+
+    /**
+     * A link at the source between two items held here (materialized-proxies-design §9.9), held here too: made if it
+     * isn't yet, between their proxies, of the lent link type the two perspectives belong to. Both items must be proxies
+     * from the link's own source, at least one a copy (a link between placeholders stays the source's, reached there),
+     * and each perspective must be on its item's type. Returns the local link id. Safe to repeat.
+     */
+    public UUID receiveLink(ForeignOrigin linkOrigin, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB, NtrlocPrincipal receiver) {
+        var existing = origins.localLinkId(linkOrigin);
+        if (existing.isPresent()) return existing.get();
+        for (UUID item : List.of(itemA, itemB)) {
+            String from = origins.itemOrigin(item).map(ForeignOrigin::source).orElse(null);
+            if (!linkOrigin.source().equals(from)) {
+                throw new IllegalArgumentException("Item " + item + " isn't held here from source '" + linkOrigin.source() + "'");
+            }
+        }
+        UUID typeA = registerStore.findItemTypeId(itemA).orElseThrow(), typeB = registerStore.findItemTypeId(itemB).orElseThrow();
+        if (!origins.isMaterialized(typeA) && !origins.isMaterialized(typeB)) {
+            throw new IllegalArgumentException("Neither end of link " + linkOrigin.id() + " is held as a copy: its links are never held here");
+        }
+        UUID linkTypeA = perspectiveLink(typeA, perspectiveA), linkTypeB = perspectiveLink(typeB, perspectiveB);
+        if (!linkTypeA.equals(linkTypeB)) {
+            throw new IllegalArgumentException("Perspectives " + perspectiveA + " and " + perspectiveB + " belong to different link types");
+        }
+        return journal.receiveLink(new LinkReceived(linkOrigin, linkTypeA, new RegisterLinkEndpoint(perspectiveA, itemA),
+                new RegisterLinkEndpoint(perspectiveB, itemB)), receiver.id());
+    }
+
+    /**
+     * receiveLink in the source's terms: each end by its item's origin and its perspective's name, as sent. Both items
+     * must already be held here from that source.
+     */
+    public UUID receiveLink(ForeignOrigin linkOrigin, ForeignOrigin itemA, String perspectiveA, ForeignOrigin itemB, String perspectiveB,
+                            NtrlocPrincipal receiver) {
+        UUID localA = held(itemA), localB = held(itemB);
+        return receiveLink(linkOrigin, localA, perspectiveNamed(localA, perspectiveA), localB, perspectiveNamed(localB, perspectiveB), receiver);
+    }
+
+    private UUID held(ForeignOrigin item) {
+        return origins.localItemId(item).orElseThrow(() -> new IllegalArgumentException(
+                "Item " + item.id() + " from source '" + item.source() + "' isn't held here"));
+    }
+
+    private UUID perspectiveNamed(UUID itemId, String name) {
+        UUID typeId = registerStore.findItemTypeId(itemId).orElseThrow();
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var views = type.links() == null ? null : type.links().get(name);
+        if (views == null || views.isEmpty()) {
+            throw new IllegalArgumentException("Item type " + type.name() + " has no perspective '" + name + "'");
+        }
+        return views.getFirst().id();
+    }
+
+    /**
+     * A copy holding a binary at its source (materialized-proxies-design §9.10), held here too: the copy's proxy linked to
+     * binaryId (received already, with its content) through the binary link perspective of that name on its type. Made
+     * if it isn't yet; returns the local link id. Safe to repeat.
+     */
+    public UUID receiveBinaryLink(ForeignOrigin linkOrigin, ForeignOrigin item, String perspective, UUID binaryId, NtrlocPrincipal receiver) {
+        var existing = origins.localLinkId(linkOrigin);
+        if (existing.isPresent()) return existing.get();
+        UUID proxy = held(item);
+        if (!linkOrigin.source().equals(item.source())) {
+            throw new IllegalArgumentException("Binary link " + linkOrigin.id() + " and item " + item.id() + " come from different sources");
+        }
+        UUID typeId = registerStore.findItemTypeId(proxy).orElseThrow();
+        if (!origins.isMaterialized(typeId)) {
+            throw new IllegalArgumentException("Item " + item.id() + " isn't held as a copy: its binaries are never held here");
+        }
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var view = type.binaryLinks() == null ? null : type.binaryLinks().get(perspective);
+        if (view == null) throw new IllegalArgumentException("Item type " + type.name() + " has no binary link '" + perspective + "'");
+        return journal.receiveBinaryLink(new org.ntrloc.graph.db.partition.journal.BinaryLinkReceived(linkOrigin, view.linkId(), view.id(),
+                proxy, binaryId), receiver.id());
+    }
+
+    /** A received binary link goes, its source having detached the binary (§9.10). One that isn't here is already gone. */
+    public void removeBinaryLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
+        if (origins.localLinkId(linkOrigin).isEmpty()) return;
+        journal.removeBinaryLink(new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(linkOrigin), receiver.id());
+    }
+
+    /** A received link goes, its source having removed it (§9.9). One that isn't here is already gone. */
+    public void removeLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
+        if (origins.localLinkId(linkOrigin).isEmpty()) return;
+        journal.removeLink(new LinkRemoved(linkOrigin), receiver.id());
+    }
+
+    // The link type a perspective of an item's type belongs to (its own, inherited, or from a trait).
+    private UUID perspectiveLink(UUID itemTypeId, UUID perspectiveId) {
+        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+        return (type.links() == null ? Map.<String, List<org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView>>of()
+                : type.links()).values().stream().flatMap(List::stream).filter(p -> p.id().equals(perspectiveId)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Perspective " + perspectiveId + " isn't on item type " + type.name()))
+                .linkId();
     }
 
     /**
@@ -185,6 +668,9 @@ public class ProxyReceiver {
         List<UUID> types = origins.lentTypesFrom(source);
         var schema = schemaService.getAdminSchema();
         List<String> typeNames = schema.items().stream().filter(t -> types.contains(t.id())).map(t -> t.name()).sorted().toList();
+        List<UUID> traits = origins.lentTraitsFrom(source);
+        List<String> removedNames = java.util.stream.Stream.concat(typeNames.stream(),
+                schema.traits().stream().filter(t -> traits.contains(t.id())).map(t -> t.name())).sorted().toList();
         // Each link type touching a lent type, described from the other end where there is one ("Shelf holds Product").
         Map<UUID, String> linkTypes = new TreeMap<>();
         for (var item : schema.items()) {
@@ -199,7 +685,7 @@ public class ProxyReceiver {
                 }
             }));
         }
-        return new Release(proxies.size(), links, typeNames, linkTypes.values().stream().sorted().toList());
+        return new Release(proxies.size(), links, removedNames, linkTypes.values().stream().sorted().toList());
     }
 
     /**
@@ -212,20 +698,34 @@ public class ProxyReceiver {
      * release left is what the next one does. Returns what it removed.
      */
     public Release release(String source, NtrlocPrincipal releaser) {
+        return LentSchemaGuard.receiving(() -> releaseReceived(source, releaser));
+    }
+
+    private Release releaseReceived(String source, NtrlocPrincipal releaser) {
         Release before = preview(source);
         for (UUID proxy : origins.proxiesFrom(source)) {
-            List<ItemLinkMutation> linkDeletes = registerStore.findLinksForItem(proxy).stream()
-                    .<ItemLinkMutation>map(link -> new ItemLinkDeleteMutation(link.linkId()))
-                    .toList();
-            if (!linkDeletes.isEmpty()) {
-                mutations.process(new MutationRequest(List.of(), linkDeletes), releaser);
-            }
+            removeLinks(proxy, releaser);
             origins.itemOrigin(proxy).ifPresent(origin -> journal.release(new ProxyReleased(origin), releaser.id()));
         }
-        for (UUID type : origins.lentTypesFrom(source)) {
+        // Subtypes before their supertypes (a type with subtypes can't go), then the traits they were built on (§9.7).
+        var items = schemaService.getAdminSchema().items();
+        Map<UUID, UUID> supertypes = new java.util.HashMap<>();
+        items.forEach(t -> { if (t.supertypeId() != null) supertypes.put(t.id(), t.supertypeId()); });
+        List<UUID> types = new ArrayList<>(origins.lentTypesFrom(source));
+        types.sort(java.util.Comparator.comparingInt((UUID t) -> depth(t, supertypes)).reversed());
+        for (UUID type : types) {
             journal.releaseType(type);
         }
+        for (UUID trait : origins.lentTraitsFrom(source)) {
+            journal.releaseTrait(trait);
+        }
         return before;
+    }
+
+    private static int depth(UUID type, Map<UUID, UUID> supertypes) {
+        int depth = 0;
+        for (UUID t = supertypes.get(type); t != null && depth < 64; t = supertypes.get(t)) depth++;
+        return depth;
     }
 
     /** What a release removes: counts of proxies and of links to them, and the names of lent types and of link types. */

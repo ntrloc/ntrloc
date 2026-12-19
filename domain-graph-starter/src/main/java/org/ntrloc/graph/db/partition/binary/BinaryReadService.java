@@ -100,6 +100,29 @@ public class BinaryReadService {
         return store.getBinaries(ids);
     }
 
+    /** A binary's type, by name. */
+    public Optional<String> typeName(UUID binaryId) {
+        return store.getBinary(binaryId).flatMap(b -> schema.schema().type(b.binaryTypeId())).map(BinaryType::name);
+    }
+
+    /** One of a binary's links to another, from its side: through which perspective, to which binary, through which of its perspectives. */
+    public record LinkFrom(UUID linkId, String perspective, UUID otherBinaryId, String otherPerspective, Map<String, Object> properties) {
+    }
+
+    /** Every link a binary has to other binaries, through each of its perspectives. Empty if there's no such binary. */
+    public List<LinkFrom> linksOf(UUID binaryId) {
+        BinaryRecord binary = store.getBinary(binaryId).orElse(null);
+        if (binary == null) return List.of();
+        BinarySchema current = schema.schema();
+        BinaryType type = current.type(binary.binaryTypeId()).orElseThrow();
+        List<LinkFrom> all = new java.util.ArrayList<>();
+        for (BinaryLinkPerspective perspective : current.perspectivesOf(type)) {
+            String other = current.linkTypeOf(perspective).other(perspective).name();
+            links(binaryId, perspective.name()).forEach(l -> all.add(new LinkFrom(l.id(), perspective.name(), l.otherBinaryId(), other, l.properties())));
+        }
+        return all;
+    }
+
     public Optional<BinaryContentStream> content(UUID id) throws IOException {
         return store.retrieve(id);
     }

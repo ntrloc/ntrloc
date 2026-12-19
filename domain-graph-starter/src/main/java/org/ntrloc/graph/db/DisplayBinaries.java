@@ -105,10 +105,15 @@ public class DisplayBinaries {
         return byItem;
     }
 
-    // Every item held here, at the top or reached through links.
+    // Every item whose binaries are held here, at the top or reached through links: local items, and copies, whose
+    // binaries are received with them (materialized-proxies-design §9.10). Another proxy's display binary is its source's.
+    private static boolean heldHere(ProjectedItem item) {
+        return item.proxy() == null || item.proxy().status() == org.ntrloc.graph.projection.ProjectedProxy.Status.HELD;
+    }
+
     private static void forEachOwn(List<ProjectedItem> items, Consumer<ProjectedItem> action) {
         for (ProjectedItem item : items) {
-            if (item.proxy() == null) action.accept(item);
+            if (heldHere(item)) action.accept(item);
             item.links().values().forEach(list -> forEachOwn(list.stream().map(ProjectedLink::item).toList(), action));
         }
     }
@@ -116,7 +121,7 @@ public class DisplayBinaries {
     private static ProjectedItem withDisplayBinary(ProjectedItem item, Map<UUID, DisplayBinary> shown) {
         Map<String, List<ProjectedLink>> links = new LinkedHashMap<>();
         item.links().forEach((name, list) -> links.put(name, list.stream().map(link -> link.withItem(withDisplayBinary(link.item(), shown))).toList()));
-        return item.withDisplayBinary(item.proxy() == null ? shown.get(item.itemId()) : item.displayBinary(), links);
+        return item.withDisplayBinary(heldHere(item) ? shown.get(item.itemId()) : item.displayBinary(), links);
     }
 
     /** The type's display binary link: its own setting, or its nearest supertype's, as the type sees it. */

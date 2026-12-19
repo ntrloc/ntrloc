@@ -2,11 +2,16 @@ package org.ntrloc.graph.db.coordinator;
 
 import java.util.UUID;
 
+import org.ntrloc.graph.db.partition.journal.BinaryLinkReceived;
+import org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved;
+import org.ntrloc.graph.db.partition.journal.LinkReceived;
+import org.ntrloc.graph.db.partition.journal.LinkRemoved;
 import org.ntrloc.graph.db.partition.journal.ProxyReceived;
 import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
 import org.ntrloc.graph.db.partition.journal.ProxyReleased;
 import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
 import org.ntrloc.graph.peering.ForeignOrigin;
 import org.ntrloc.graph.peering.LentKind;
 
@@ -25,6 +30,19 @@ public interface JournalRegisterCoordinator {
     // A lent type removed here (withdrawn, §11.13) and now lent again: made anew, and its origin mapped to the new type.
     UUID receiveTypeAgain(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind);
 
+    // A lent trait: one a copy's type is built on (materialized-proxies-design §9.7), made with its origin mapping.
+    // Returns the local trait id.
+    UUID receiveTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition);
+
+    // A lent trait removed here and now lent again: made anew, and its origin mapped to the new trait.
+    UUID receiveTraitAgain(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition);
+
+    // Removes a lent trait from the schema. No type may implement it any more. Its origin mapping stays.
+    void releaseTrait(UUID traitId);
+
+    // Maps lent types' and traits' local properties to the properties they stand for at the source (§9.8).
+    void recordPropertyOrigins(java.util.Map<UUID, ForeignOrigin> properties);
+
     // A lent type's kind changes (§11.13). Going to REFERENCED, it must have no proxies left.
     void changeKind(UUID itemTypeId, LentKind kind);
 
@@ -32,6 +50,19 @@ public interface JournalRegisterCoordinator {
     UUID receive(ProxyReceived entry, UUID receivedBy);
 
     void update(ProxyUpdated entry, UUID receivedBy);
+
+    // Makes a received link (§9.9): a fresh local link id, its register row between the two proxies, its origin mapping,
+    // the journal entry. Returns the local id.
+    UUID receiveLink(LinkReceived entry, UUID receivedBy);
+
+    // Makes a received item–binary link (§9.10), as receiveLink does an item link. Returns the local id.
+    UUID receiveBinaryLink(BinaryLinkReceived entry, UUID receivedBy);
+
+    // Removes a received item–binary link, leaving the BinaryLinkRemoved.
+    void removeBinaryLink(BinaryLinkRemoved entry, UUID removedBy);
+
+    // Removes a received link and purges what was received about it, leaving the LinkRemoved.
+    void removeLink(LinkRemoved entry, UUID removedBy);
 
     // Removes the proxy and purges what was received about it, leaving a data-free ProxyReclaimed. The proxy must
     // have no links left: those are the ledger's to remove first (see ProxyReceiver.reclaim).

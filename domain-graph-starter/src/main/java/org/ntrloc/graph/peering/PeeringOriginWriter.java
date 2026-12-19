@@ -25,6 +25,24 @@ public interface PeeringOriginWriter {
      */
     void remapTypeOrigin(ForeignOrigin origin, UUID itemTypeId, LentKind kind);
 
+    /** Marks a local trait as lent by origin: one a copy's type is built on (§9.7). Fails if either side is already mapped. */
+    void recordTraitOrigin(UUID traitId, ForeignOrigin origin);
+
+    /** A lent trait that was removed here is lent again, and made anew: its origin now maps to the new local trait. */
+    void remapTraitOrigin(ForeignOrigin origin, UUID traitId);
+
+    /**
+     * Marks a local property of a lent type or trait as standing for origin (§9.8), replacing whatever either was mapped
+     * to before: a property the source moved, or one first matched by name.
+     */
+    void recordPropertyOrigin(UUID propertyId, ForeignOrigin origin);
+
+    /** Maps a local link id, minted by the receiver, to the foreign link it stands for (§9.9). */
+    void recordLinkOrigin(UUID linkId, ForeignOrigin origin);
+
+    /** Forgets a received link's mapping, when the link itself is deleted. */
+    void forgetLinkOrigin(UUID linkId);
+
     /** Maps a local item id, minted by the receiver, to the foreign item it's a proxy for. Fails if either side is already mapped. */
     void recordItemOrigin(UUID itemId, ForeignOrigin origin);
 

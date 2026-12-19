@@ -50,4 +50,39 @@ public interface PeeringOrigins {
 
     /** The lent item types that came from this source and are still in the schema (not removed). */
     List<UUID> lentTypesFrom(String source);
+
+    /** Where a lent trait came from: one a copy's type is built on (materialized-proxies-design §9.7). Empty for a local trait. */
+    default Optional<ForeignOrigin> traitOrigin(UUID traitId) {
+        return Optional.empty();
+    }
+
+    default Optional<UUID> localTraitId(ForeignOrigin origin) {
+        return Optional.empty();
+    }
+
+    /** The lent traits that came from this source and are still in the schema (not removed). */
+    default List<UUID> lentTraitsFrom(String source) {
+        return List.of();
+    }
+
+    /**
+     * Where a lent type's or trait's property came from: its id at the source (materialized-proxies-design §9.8), so a
+     * rename there is a rename here. Empty for a local property, or one lent before properties carried their ids.
+     */
+    default Optional<ForeignOrigin> propertyOrigin(UUID propertyId) {
+        return Optional.empty();
+    }
+
+    default Optional<UUID> localPropertyId(ForeignOrigin origin) {
+        return Optional.empty();
+    }
+
+    /** Where a received link came from (materialized-proxies-design §9.9): its id at the source. Empty for a local link. */
+    default Optional<ForeignOrigin> linkOrigin(UUID linkId) {
+        return Optional.empty();
+    }
+
+    default Optional<UUID> localLinkId(ForeignOrigin origin) {
+        return Optional.empty();
+    }
 }

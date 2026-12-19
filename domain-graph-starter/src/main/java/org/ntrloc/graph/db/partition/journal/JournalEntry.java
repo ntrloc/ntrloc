@@ -14,8 +14,13 @@ import org.ntrloc.graph.peering.ForeignOrigin;
         @JsonSubTypes.Type(value = ProxyReceived.class, name = "PROXY_RECEIVED"),
         @JsonSubTypes.Type(value = ProxyUpdated.class, name = "PROXY_UPDATED"),
         @JsonSubTypes.Type(value = ProxyReclaimed.class, name = "PROXY_RECLAIMED"),
-        @JsonSubTypes.Type(value = ProxyReleased.class, name = "PROXY_RELEASED")
+        @JsonSubTypes.Type(value = ProxyReleased.class, name = "PROXY_RELEASED"),
+        @JsonSubTypes.Type(value = LinkReceived.class, name = "LINK_RECEIVED"),
+        @JsonSubTypes.Type(value = LinkRemoved.class, name = "LINK_REMOVED"),
+        @JsonSubTypes.Type(value = BinaryLinkReceived.class, name = "BINARY_LINK_RECEIVED"),
+        @JsonSubTypes.Type(value = BinaryLinkRemoved.class, name = "BINARY_LINK_REMOVED")
 })
-public sealed interface JournalEntry permits ProxyReceived, ProxyUpdated, ProxyReclaimed, ProxyReleased {
+public sealed interface JournalEntry permits ProxyReceived, ProxyUpdated, ProxyReclaimed, ProxyReleased, LinkReceived, LinkRemoved,
+        BinaryLinkReceived, BinaryLinkRemoved {
     ForeignOrigin origin();
 }

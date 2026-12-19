@@ -1,0 +1,8 @@
+package org.ntrloc.graph.db.partition.journal;
+
+import org.ntrloc.graph.peering.ForeignOrigin;
+
+// A received binary link goes (§9.10): the source detached the binary, or the copy went. The binary stays while
+// anything else holds it.
+public record BinaryLinkRemoved(ForeignOrigin origin) implements JournalEntry {
+}
