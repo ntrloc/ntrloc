@@ -22,8 +22,8 @@ class PeeringOutboxTest {
     @BeforeEach
     void setUp() {
         relationship = UUID.randomUUID();
-        store.insertOutbound(relationship, "http://warehouse", "warehouse", "private", "public", "fingerprint", OutboundStatus.ACCEPTED,
-                PeeringDatabase.user(), true, null, null, List.of());
+        store.insertOutbound(new PeeringRelationshipStore.NewOutbound(relationship, "http://warehouse", "warehouse", "private", "public",
+                "fingerprint", OutboundStatus.ACCEPTED, PeeringDatabase.user(), true, null, null, List.of()));
     }
 
     @Test
@@ -137,8 +137,8 @@ class PeeringOutboxTest {
     @Test
     void anotherRelationshipsMessagesDontCount() {
         UUID other = UUID.randomUUID();
-        store.insertOutbound(other, "http://elsewhere", "elsewhere", "private", "public", "fingerprint", OutboundStatus.ACCEPTED,
-                PeeringDatabase.user(), true, null, null, List.of());
+        store.insertOutbound(new PeeringRelationshipStore.NewOutbound(other, "http://elsewhere", "elsewhere", "private", "public",
+                "fingerprint", OutboundStatus.ACCEPTED, PeeringDatabase.user(), true, null, null, List.of()));
         outbox.enqueue(other, Delivery.Kind.TYPE_LENT, UUID.randomUUID(), null, "{}");
 
         assertThat(outbox.typeStates(relationship)).isEmpty();

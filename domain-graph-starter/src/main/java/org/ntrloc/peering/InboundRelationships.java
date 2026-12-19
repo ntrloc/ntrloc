@@ -33,6 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 // is still answered, signed, so its source can trust that it's over.
 class InboundRelationships {
 
+    private static final String NO_RELATIONSHIP = "No relationship ";
+
     private static final Logger LOG = LoggerFactory.getLogger(InboundRelationships.class);
     private static final int MAX_NAME_LENGTH = 200;
 
@@ -86,8 +88,8 @@ class InboundRelationships {
         KeyPair targetKeys = RequestSigning.generateKeyPair();
         String targetPublic = RequestSigning.encode(targetKeys.getPublic());
         String targetFingerprint = RequestSigning.fingerprint(targetKeys.getPublic());
-        UUID id = store.insertInbound(name, RequestSigning.encode(key), fingerprint, sourceUrl, request.offersLookups(),
-                RequestSigning.encode(targetKeys.getPrivate()), targetPublic, targetFingerprint, request.lends());
+        UUID id = store.insertInbound(new PeeringRelationshipStore.NewInbound(name, RequestSigning.encode(key), fingerprint, sourceUrl,
+                request.offersLookups(), RequestSigning.encode(targetKeys.getPrivate()), targetPublic, targetFingerprint, request.lends()));
         LOG.info("Relationship requested by '{}': {}, fingerprint {} (ours {}){}; pending an admin's decision", name, id, fingerprint,
                 targetFingerprint, sourceUrl == null ? "" : ", offering lookups at " + sourceUrl);
         return new Delivery.RelationshipResponse(id, properties.domain(), InboundStatus.PENDING.name(), targetPublic, holdsCopies);
@@ -101,7 +103,7 @@ class InboundRelationships {
     }
 
     private static String httpUrl(@Nullable String url) {
-        String trimmed = url == null ? "" : url.strip().replaceAll("/+$", "");
+        String trimmed = url == null ? "" : OutboundRelationships.withoutTrailingSlashes(url.strip());
         try {
             URI uri = URI.create(trimmed);
             if (("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null) return trimmed;
@@ -162,7 +164,7 @@ class InboundRelationships {
      * they withdraw is removed as the source's deliveries say, in order with everything sent before.
      */
     Inbound decideChange(UUID id, boolean accept, UUID by) {
-        Inbound current = store.inbound(id).orElseThrow(() -> new PeeringException(404, "No relationship " + id));
+        Inbound current = store.inbound(id).orElseThrow(() -> new PeeringException(404, NO_RELATIONSHIP + id));
         if (current.status() != InboundStatus.ACCEPTED || !store.decideProposal(id, accept, by)) {
             throw new PeeringException(409, "There's no change pending for the relationship with " + current.requesterName());
         }
@@ -180,9 +182,13 @@ class InboundRelationships {
         if (lends != null && lends.stream().noneMatch(Delivery.Lend::legacy)) return lends;
         var held = origins.lentTypesFrom(relationship.id().toString());
         return schemaService.getAdminSchema().items().stream().filter(t -> held.contains(t.id()))
-                .map(t -> new Delivery.Lend(t.name(), origins.isReferenced(t.id()) ? Delivery.Send.NONE
-                        : origins.isMaterialized(t.id()) ? Delivery.Send.MATERIALIZED : Delivery.Send.PLACEHOLDER, true))
+                .map(t -> new Delivery.Lend(t.name(), heldAs(t.id()), true))
                 .toList();
+    }
+
+    private Delivery.Send heldAs(UUID typeId) {
+        if (origins.isReferenced(typeId)) return Delivery.Send.NONE;
+        return origins.isMaterialized(typeId) ? Delivery.Send.MATERIALIZED : Delivery.Send.PLACEHOLDER;
     }
 
     Inbound accept(UUID id, UUID by) {
@@ -195,7 +201,7 @@ class InboundRelationships {
 
     /** What revoking would remove: everything received over the relationship (§11.8). */
     ProxyReceiver.Release revocationPreview(UUID id) {
-        store.inbound(id).orElseThrow(() -> new PeeringException(404, "No relationship " + id));
+        store.inbound(id).orElseThrow(() -> new PeeringException(404, NO_RELATIONSHIP + id));
         return receiver.preview(id.toString());
     }
 
@@ -224,7 +230,7 @@ class InboundRelationships {
     }
 
     private Inbound decide(UUID id, InboundStatus from, InboundStatus to, UUID by) {
-        Inbound current = store.inbound(id).orElseThrow(() -> new PeeringException(404, "No relationship " + id));
+        Inbound current = store.inbound(id).orElseThrow(() -> new PeeringException(404, NO_RELATIONSHIP + id));
         if (!store.decide(id, from, to, by)) {
             throw new PeeringException(409, "The relationship with " + current.requesterName() + " is " + current.status().name().toLowerCase()
                     + ", so it can't be made " + to.name().toLowerCase());

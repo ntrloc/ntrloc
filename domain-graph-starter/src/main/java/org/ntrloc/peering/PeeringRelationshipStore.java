@@ -16,6 +16,11 @@ import org.springframework.lang.Nullable;
 // peering_outbound and peering_inbound (V1_0_0_1__baseline.sql).
 class PeeringRelationshipStore {
 
+    private static final String PARAM_LENDS = "lends";
+    private static final String PARAM_FINGERPRINT = "fingerprint";
+    private static final String PARAM_STATUS = "status";
+    private static final String PARAM_CHANGE_ID = "changeId";
+
     enum OutboundStatus {
         REQUESTED, ACCEPTED, REJECTED, REVOKED;
 
@@ -88,18 +93,23 @@ class PeeringRelationshipStore {
 
     // ---- outbound
 
-    void insertOutbound(UUID relationshipId, String targetUrl, String targetName, String privateKey, String publicKey, String fingerprint,
-                        OutboundStatus status, UUID requestedBy, boolean lookupsOffered, @Nullable String targetPublicKey,
-                        @Nullable String targetFingerprint, List<Delivery.Lend> lends) {
+    /** A relationship this domain asked for, as the target answered: this domain's keys for it, and the target's. */
+    record NewOutbound(UUID relationshipId, String targetUrl, String targetName, String privateKey, String publicKey, String fingerprint,
+                       OutboundStatus status, UUID requestedBy, boolean lookupsOffered, @Nullable String targetPublicKey,
+                       @Nullable String targetFingerprint, List<Delivery.Lend> lends) {
+    }
+
+    void insertOutbound(NewOutbound o) {
         jdbc.sql("""
                 INSERT INTO peering_outbound (relationship_id, target_url, target_name, private_key, public_key, fingerprint, status, requested_by,
                                               lookups_offered, target_public_key, target_fingerprint, lends)
                 VALUES (:id, :url, :name, :privateKey, :publicKey, :fingerprint, :status, :by, :lookups, :targetKey, :targetFingerprint, :lends::jsonb)
                 """)
-                .param("lends", lendsJson(lends))
-                .param("id", relationshipId).param("url", targetUrl).param("name", targetName).param("privateKey", privateKey)
-                .param("publicKey", publicKey).param("fingerprint", fingerprint).param("status", status.name()).param("by", requestedBy)
-                .param("lookups", lookupsOffered).param("targetKey", targetPublicKey).param("targetFingerprint", targetFingerprint)
+                .param(PARAM_LENDS, lendsJson(o.lends()))
+                .param("id", o.relationshipId()).param("url", o.targetUrl()).param("name", o.targetName()).param("privateKey", o.privateKey())
+                .param("publicKey", o.publicKey()).param(PARAM_FINGERPRINT, o.fingerprint()).param(PARAM_STATUS, o.status().name())
+                .param("by", o.requestedBy()).param("lookups", o.lookupsOffered()).param("targetKey", o.targetPublicKey())
+                .param("targetFingerprint", o.targetFingerprint())
                 .update();
     }
 
@@ -114,7 +124,7 @@ class PeeringRelationshipStore {
 
     List<Outbound> outbound(OutboundStatus status) {
         return jdbc.sql(OUTBOUND_SELECT + " WHERE o.status = :status ORDER BY o.requested_at")
-                .param("status", status.name()).query(PeeringRelationshipStore::mapOutbound).list();
+                .param(PARAM_STATUS, status.name()).query(PeeringRelationshipStore::mapOutbound).list();
     }
 
     Optional<Outbound> outbound(UUID relationshipId) {
@@ -127,7 +137,7 @@ class PeeringRelationshipStore {
         int changed = status == null ? 0 : jdbc.sql("""
                 UPDATE peering_outbound SET status = :status, status_changed_at = now()
                 WHERE relationship_id = :id AND status <> :status
-                """).param("id", relationshipId).param("status", status.name()).update();
+                """).param("id", relationshipId).param(PARAM_STATUS, status.name()).update();
         jdbc.sql("UPDATE peering_outbound SET last_checked_at = now(), last_check_error = :error WHERE relationship_id = :id")
                 .param("id", relationshipId).param("error", error).update();
         return changed > 0;
@@ -159,7 +169,7 @@ class PeeringRelationshipStore {
 
     List<Inbound> inbound(InboundStatus status) {
         return jdbc.sql(INBOUND_SELECT + " WHERE i.status = :status ORDER BY i.requested_at")
-                .param("status", status.name()).query(PeeringRelationshipStore::mapInbound).list();
+                .param(PARAM_STATUS, status.name()).query(PeeringRelationshipStore::mapInbound).list();
     }
 
     /** Hands out the next count delivery sequence numbers over a relationship; the first is returned. */
@@ -172,10 +182,10 @@ class PeeringRelationshipStore {
 
     private static Outbound mapOutbound(ResultSet rs, int row) throws SQLException {
         return new Outbound(rs.getObject("relationship_id", UUID.class), rs.getString("target_url"), rs.getString("target_name"),
-                rs.getString("private_key"), rs.getString("fingerprint"), OutboundStatus.valueOf(rs.getString("status")),
+                rs.getString("private_key"), rs.getString(PARAM_FINGERPRINT), OutboundStatus.valueOf(rs.getString(PARAM_STATUS)),
                 instant(rs, "requested_at"), rs.getString("requested_by_name"), instant(rs, "status_changed_at"),
                 instant(rs, "last_checked_at"), rs.getString("last_check_error"), rs.getBoolean("lookups_offered"),
-                rs.getString("target_public_key"), rs.getString("target_fingerprint"), lends(rs.getString("lends")), proposal(rs),
+                rs.getString("target_public_key"), rs.getString("target_fingerprint"), lends(rs.getString(PARAM_LENDS)), proposal(rs),
                 rs.getObject("target_holds_copies", Boolean.class));
     }
 
@@ -213,7 +223,7 @@ class PeeringRelationshipStore {
                 UPDATE peering_outbound SET proposal_id = :changeId, proposed_lends = :lends::jsonb, proposal_status = 'PENDING',
                        proposed_at = now(), proposed_by = :by, proposal_decided_at = NULL
                 WHERE relationship_id = :id
-                """).param("id", relationshipId).param("changeId", changeId).param("lends", lendsJson(lends)).param("by", by).update();
+                """).param("id", relationshipId).param(PARAM_CHANGE_ID, changeId).param(PARAM_LENDS, lendsJson(lends)).param("by", by).update();
     }
 
     /**
@@ -224,14 +234,14 @@ class PeeringRelationshipStore {
         return jdbc.sql("""
                 UPDATE peering_outbound SET lends = proposed_lends, proposal_status = 'ACCEPTED', proposal_decided_at = now()
                 WHERE relationship_id = :id AND proposal_id = :changeId AND proposal_status = 'PENDING'
-                """).param("id", relationshipId).param("changeId", changeId).update() > 0;
+                """).param("id", relationshipId).param(PARAM_CHANGE_ID, changeId).update() > 0;
     }
 
     void changeDeclined(UUID relationshipId, UUID changeId) {
         jdbc.sql("""
                 UPDATE peering_outbound SET proposal_status = 'DECLINED', proposal_decided_at = now()
                 WHERE relationship_id = :id AND proposal_id = :changeId AND proposal_status = 'PENDING'
-                """).param("id", relationshipId).param("changeId", changeId).update();
+                """).param("id", relationshipId).param(PARAM_CHANGE_ID, changeId).update();
     }
 
     /** A change proposed to this domain, replacing any pending before it. */
@@ -240,7 +250,7 @@ class PeeringRelationshipStore {
                 UPDATE peering_inbound SET proposal_id = :changeId, proposed_lends = :lends::jsonb, proposal_status = 'PENDING',
                        proposed_at = now(), proposal_decided_at = NULL, proposal_decided_by = NULL
                 WHERE id = :id
-                """).param("id", id).param("changeId", changeId).param("lends", lendsJson(lends)).update();
+                """).param("id", id).param(PARAM_CHANGE_ID, changeId).param(PARAM_LENDS, lendsJson(lends)).update();
     }
 
     /** Decides the pending change; accepted, its grants become the relationship's. False if none was pending. */
@@ -249,22 +259,27 @@ class PeeringRelationshipStore {
                 UPDATE peering_inbound SET proposal_status = :status, proposal_decided_at = now(), proposal_decided_by = :by,
                        lends = CASE WHEN :accept THEN proposed_lends ELSE lends END
                 WHERE id = :id AND proposal_status = 'PENDING'
-                """).param("id", id).param("status", accept ? "ACCEPTED" : "DECLINED").param("accept", accept).param("by", by).update() > 0;
+                """).param("id", id).param(PARAM_STATUS, accept ? "ACCEPTED" : "DECLINED").param("accept", accept).param("by", by).update() > 0;
     }
 
     // ---- inbound
 
     /** target*: the key pair this domain signs with over the relationship. sourceUrl: where lookups are answered, if offered. */
-    UUID insertInbound(String requesterName, String publicKey, String fingerprint, @Nullable String sourceUrl, boolean lookupsOffered,
-                       String targetPrivateKey, String targetPublicKey, String targetFingerprint, @Nullable List<Delivery.Lend> lends) {
+    /** A relationship asked of this domain: the requester's key, and the target key made here for it. */
+    record NewInbound(String requesterName, String publicKey, String fingerprint, @Nullable String sourceUrl, boolean lookupsOffered,
+                      String targetPrivateKey, String targetPublicKey, String targetFingerprint, @Nullable List<Delivery.Lend> lends) {
+    }
+
+    UUID insertInbound(NewInbound i) {
         return jdbc.sql("""
                 INSERT INTO peering_inbound (requester_name, public_key, fingerprint, status, source_url, lookups_offered,
                                              target_private_key, target_public_key, target_fingerprint, lends)
                 VALUES (:name, :key, :fingerprint, 'PENDING', :url, :lookups, :targetPrivate, :targetPublic, :targetFingerprint, :lends::jsonb)
                 RETURNING id
-                """).param("lends", lendsJson(lends)).param("name", requesterName).param("key", publicKey).param("fingerprint", fingerprint).param("url", sourceUrl)
-                .param("lookups", lookupsOffered).param("targetPrivate", targetPrivateKey).param("targetPublic", targetPublicKey)
-                .param("targetFingerprint", targetFingerprint).query(UUID.class).single();
+                """).param(PARAM_LENDS, lendsJson(i.lends())).param("name", i.requesterName()).param("key", i.publicKey())
+                .param(PARAM_FINGERPRINT, i.fingerprint()).param("url", i.sourceUrl()).param("lookups", i.lookupsOffered())
+                .param("targetPrivate", i.targetPrivateKey()).param("targetPublic", i.targetPublicKey())
+                .param("targetFingerprint", i.targetFingerprint()).query(UUID.class).single();
     }
 
 
@@ -301,10 +316,10 @@ class PeeringRelationshipStore {
 
     private static Inbound mapInbound(ResultSet rs, int row) throws SQLException {
         return new Inbound(rs.getObject("id", UUID.class), rs.getString("requester_name"), rs.getString("public_key"),
-                rs.getString("fingerprint"), InboundStatus.valueOf(rs.getString("status")), instant(rs, "requested_at"),
+                rs.getString(PARAM_FINGERPRINT), InboundStatus.valueOf(rs.getString(PARAM_STATUS)), instant(rs, "requested_at"),
                 instant(rs, "decided_at"), rs.getObject("decided_by", UUID.class), rs.getString("decided_by_name"),
                 rs.getLong("last_applied_sequence"), instant(rs, "last_received_at"), rs.getString("source_url"), rs.getBoolean("lookups_offered"),
-                rs.getString("target_private_key"), rs.getString("target_fingerprint"), lends(rs.getString("lends")), proposal(rs));
+                rs.getString("target_private_key"), rs.getString("target_fingerprint"), lends(rs.getString(PARAM_LENDS)), proposal(rs));
     }
 
     private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {

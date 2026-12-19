@@ -21,6 +21,11 @@ const REFRESH_MS = 5000
 // request arrives without anything here changing), adding a peer, changing what's lent to one (§11.13: the same dialog,
 // filled in with what it lends now; they decide), and deciding on what's asked of this domain -- relationships and
 // changes. Revoking asks first with what it would remove, then says what it did.
+function peerOf(editing, about, typedUrl) {
+  if (editing) return { name: editing.name, holdsCopies: editing.holdsCopies }
+  return about && about.url === typedUrl ? about : { name: null, holdsCopies: null }
+}
+
 export function usePeeringViewModel() {
   const [overview, setOverview] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -66,11 +71,7 @@ export function usePeeringViewModel() {
       clearTimeout(timer)
     }
   }, [typedUrl])
-  const peer = editing
-    ? { name: editing.name, holdsCopies: editing.holdsCopies }
-    : about && about.url === typedUrl
-      ? about
-      : { name: null, holdsCopies: null }
+  const peer = peerOf(editing, about, typedUrl)
   const lends = lendsFromChoice(choice)
   const unchanged = editing != null && sameGrants(lends, editing.rawLends)
   const updateChoice = (update) => setEditor((e) => ({ ...e, choice: update(e.choice) }))

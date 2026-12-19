@@ -118,6 +118,9 @@ binaries, such as the DAM and peering modules. Full plan, decisions and progress
 ## Peering
 - The source sends the display binary itself, `{id, mimeType, url}`, not a property name.
 - Lending binary links to peers comes later.
+- Peering is part of `domain-graph-starter` (`org.ntrloc.peering`); runtimes drop their `ntrloc-peering` dependency.
+  Its tables are in the starter's baseline migration, so an existing database is recreated.
+- A pushed copy's content is checked by length and SHA-256 only.
 
 ## Later
 - Searching items by their linked binaries' discovered properties.

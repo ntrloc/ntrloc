@@ -38,6 +38,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(prefix = "ntrloc.peering", name = "domain")
 class PeeringReceiverController {
 
+    private static final String NOT_LENT_OVER = ", which hasn't been lent over ";
+
     private static final Logger LOG = LoggerFactory.getLogger(PeeringReceiverController.class);
 
     private final InboundRelationships relationships;
@@ -149,16 +151,17 @@ class PeeringReceiverController {
         Inbound relationship = accepted(authenticate(relationshipId, timestamp, description, signature));
         Delivery.SentBinary binary = objectMapper.readValue(description, Delivery.SentBinary.class);
         HeldCopies held = copies();
-        java.nio.file.Path file = java.nio.file.Files.createTempFile("peering-content-", ".bin");
+        // Readable by this process alone, wherever the temporary directory is.
+        java.nio.file.Path file = java.nio.file.Files.createTempFile("peering-content-", ".bin",
+                java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
         try {
+            // Length and SHA-256 identify the content; storing it computes its other hashes from the bytes themselves.
             java.security.MessageDigest sha256 = java.security.MessageDigest.getInstance("SHA-256");
-            java.security.MessageDigest md5 = java.security.MessageDigest.getInstance("MD5");
             long length;
-            try (var in = new java.security.DigestInputStream(new java.security.DigestInputStream(http.getInputStream(), sha256), md5)) {
+            try (var in = new java.security.DigestInputStream(http.getInputStream(), sha256)) {
                 length = java.nio.file.Files.copy(in, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
-            if (length != binary.length() || !java.util.HexFormat.of().formatHex(sha256.digest()).equalsIgnoreCase(binary.sha256())
-                    || !java.util.HexFormat.of().formatHex(md5.digest()).equalsIgnoreCase(binary.md5())) {
+            if (length != binary.length() || !java.util.HexFormat.of().formatHex(sha256.digest()).equalsIgnoreCase(binary.sha256())) {
                 throw new PeeringException(400, "The content doesn't match its description");
             }
             try (var in = java.nio.file.Files.newInputStream(file)) {
@@ -224,41 +227,12 @@ class PeeringReceiverController {
             case TYPE_LENT -> lendFlat(typeOrigin, message.type(), LentKind.PLACEHOLDER);
             case TYPE_MATERIALIZED -> copies().receiveType(typeOrigin, message.type(), peer);
             case TYPE_REACHABLE -> lendFlat(typeOrigin, message.type(), LentKind.REFERENCED);
-            case TYPE_REDEFINED -> {
-                // As it's held here: what's sent of its items doesn't change (§9.8). One no longer here has nothing to update.
-                var local = origins.localTypeId(typeOrigin);
-                var kind = local.flatMap(origins::kind).orElse(null);
-                List<String> changes = kind == null ? List.of()
-                        : kind == LentKind.MATERIALIZED ? copies().receiveType(typeOrigin, message.type(), peer)
-                        : lendFlat(typeOrigin, message.type(), kind);
-                if (!changes.isEmpty()) {
-                    store.recordChanges(relationshipId, changes);
-                    LOG.info("Type {} changed at its source, over {}: {}", message.type().name(), source, changes);
-                }
-            }
-            case TYPE_WITHDRAWN -> {
-                var removed = receiver.withdraw(typeOrigin, message.withdrawal() != null && message.withdrawal().keptAs() != null
-                        ? LentKind.valueOf(message.withdrawal().keptAs()) : null, peer);
-                LOG.info("Type {} withdrawn over {}{}: removed {} proxies, {} links{}", message.originTypeId(), source,
-                        message.withdrawal() != null && message.withdrawal().keptAs() != null ? " (kept as referenced)" : "",
-                        removed.proxies(), removed.links(), removed.types().isEmpty() ? "" : ", type " + removed.types());
-            }
-            case LINK_TYPE_LENT -> receiver.receiveLentLinkType(new CreateLinkDefinitionMutation(List.of(), message.linkType().perspectives().stream()
-                    .map(p -> new CreatePerspectiveDefinitionMutation(origins.localTypeId(new ForeignOrigin(source, p.originTypeId()))
-                            .orElseThrow(() -> new IllegalStateException("Link type " + message.originTypeId() + " joins type " + p.originTypeId()
-                                    + ", which hasn't been lent over " + source)),
-                            p.name(), p.description(), p.minCardinality(), p.maxCardinality()))
-                    .toList()));
-            case ITEM_CREATED -> receiver.receive(new ForeignOrigin(source, message.originItemId()),
-                    origins.localTypeId(typeOrigin).orElseThrow(() -> new IllegalStateException(
-                            "Item " + message.originItemId() + " is of type " + message.originTypeId() + ", which hasn't been lent over " + source)),
-                    Map.of(), peer);
-            case ITEM_COPIED -> copies().receive(new ForeignOrigin(source, message.originItemId()),
-                    origins.localTypeId(typeOrigin).orElseThrow(() -> new IllegalStateException(
-                            "Item " + message.originItemId() + " is of type " + message.originTypeId() + ", which hasn't been lent over " + source)),
-                    message.values() == null ? Map.of() : message.values(), peer);
-            case ITEM_UPDATED -> copies().update(new ForeignOrigin(source, message.originItemId()),
-                    message.values() == null ? Map.of() : message.values(), peer);
+            case TYPE_REDEFINED -> redefine(relationshipId, typeOrigin, message.type(), peer);
+            case TYPE_WITHDRAWN -> withdraw(typeOrigin, message, peer);
+            case LINK_TYPE_LENT -> lendLinkType(source, message);
+            case ITEM_CREATED -> receiver.receive(new ForeignOrigin(source, message.originItemId()), itemType(typeOrigin, message), Map.of(), peer);
+            case ITEM_COPIED -> copies().receive(new ForeignOrigin(source, message.originItemId()), itemType(typeOrigin, message), values(message), peer);
+            case ITEM_UPDATED -> copies().update(new ForeignOrigin(source, message.originItemId()), values(message), peer);
             case ITEM_RECLAIMED -> receiver.reclaim(new ForeignOrigin(source, message.originItemId()), peer);
             case LINK_MADE -> copies().receiveLink(new ForeignOrigin(source, message.originItemId()),
                     new ForeignOrigin(source, message.link().itemA()), message.link().perspectiveA(),
@@ -266,18 +240,61 @@ class PeeringReceiverController {
             // Gone here already if an end went before it: nothing to do.
             case LINK_REMOVED -> receiver.removeLink(new ForeignOrigin(source, message.originItemId()), peer);
             // A copy's binaries (§9.10); one gone at the source by the time this was sent has nothing to link.
-            case BINARY_LINKED -> {
-                if (message.binary() != null) copies().receiveBinaryLink(new ForeignOrigin(source, message.originItemId()),
-                        new ForeignOrigin(source, message.binary().itemId()), message.binary(), peer);
-            }
+            case BINARY_LINKED -> receiveBinaryLink(source, message, peer);
             case BINARY_UNLINKED -> receiver.removeBinaryLink(new ForeignOrigin(source, message.originItemId()), peer);
             case BINARY_DESCRIBED -> {
                 if (message.binary() != null) copies().describe(source, message.binary());
             }
-            case DERIVED_LINKED -> {
-                if (message.derivation() != null) copies().receiveDerivation(new ForeignOrigin(source, message.originItemId()), message.derivation(), peer);
-            }
+            case DERIVED_LINKED -> receiveDerivation(source, message, peer);
             case DERIVED_UNLINKED -> copies().removeDerivation(new ForeignOrigin(source, message.originItemId()));
+        }
+    }
+
+    private void withdraw(ForeignOrigin typeOrigin, Delivery.Message message, NtrlocPrincipal peer) {
+        String keptAs = message.withdrawal() == null ? null : message.withdrawal().keptAs();
+        var removed = receiver.withdraw(typeOrigin, keptAs == null ? null : LentKind.valueOf(keptAs), peer);
+        LOG.info("Type {} withdrawn over {}{}: removed {} proxies, {} links{}", message.originTypeId(), typeOrigin.source(),
+                keptAs == null ? "" : " (kept as referenced)", removed.proxies(), removed.links(),
+                removed.types().isEmpty() ? "" : ", type " + removed.types());
+    }
+
+    private void lendLinkType(String source, Delivery.Message message) {
+        receiver.receiveLentLinkType(new CreateLinkDefinitionMutation(List.of(), message.linkType().perspectives().stream()
+                .map(p -> new CreatePerspectiveDefinitionMutation(origins.localTypeId(new ForeignOrigin(source, p.originTypeId()))
+                        .orElseThrow(() -> new IllegalStateException("Link type " + message.originTypeId() + " joins type " + p.originTypeId()
+                                + NOT_LENT_OVER + source)),
+                        p.name(), p.description(), p.minCardinality(), p.maxCardinality()))
+                .toList()));
+    }
+
+    // The local type of an item sent over the relationship: its type has been lent over it first.
+    private UUID itemType(ForeignOrigin typeOrigin, Delivery.Message message) {
+        return origins.localTypeId(typeOrigin).orElseThrow(() -> new IllegalStateException(
+                "Item " + message.originItemId() + " is of type " + message.originTypeId() + NOT_LENT_OVER + typeOrigin.source()));
+    }
+
+    private static Map<String, Object> values(Delivery.Message message) {
+        return message.values() == null ? Map.of() : message.values();
+    }
+
+    private void receiveBinaryLink(String source, Delivery.Message message, NtrlocPrincipal peer) {
+        if (message.binary() == null) return;
+        copies().receiveBinaryLink(new ForeignOrigin(source, message.originItemId()), new ForeignOrigin(source, message.binary().itemId()),
+                message.binary(), peer);
+    }
+
+    private void receiveDerivation(String source, Delivery.Message message, NtrlocPrincipal peer) {
+        if (message.derivation() != null) copies().receiveDerivation(new ForeignOrigin(source, message.originItemId()), message.derivation(), peer);
+    }
+
+    // As it's held here: what's sent of its items doesn't change (§9.8). One no longer here has nothing to update.
+    private void redefine(UUID relationshipId, ForeignOrigin typeOrigin, Delivery.LentType type, NtrlocPrincipal peer) {
+        var kind = origins.localTypeId(typeOrigin).flatMap(origins::kind).orElse(null);
+        if (kind == null) return;
+        List<String> changes = kind == LentKind.MATERIALIZED ? copies().receiveType(typeOrigin, type, peer) : lendFlat(typeOrigin, type, kind);
+        if (!changes.isEmpty()) {
+            store.recordChanges(relationshipId, changes);
+            LOG.info("Type {} changed at its source, over {}: {}", type.name(), typeOrigin.source(), changes);
         }
     }
 

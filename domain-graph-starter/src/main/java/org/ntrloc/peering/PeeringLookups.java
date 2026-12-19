@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.ntrloc.graph.db.partition.authorization.repository.UserGrantsView;
-import org.ntrloc.graph.db.partition.binary.BinaryReadService;
 import org.ntrloc.graph.db.partition.register.CategorySource;
 import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
 import org.ntrloc.graph.db.partition.schema.SchemaService;
@@ -57,29 +56,38 @@ class PeeringLookups {
     static final int MAX_ITEMS = 500;
 
     record Binary(String mimeType, byte[] content) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Binary b && mimeType.equals(b.mimeType) && java.util.Arrays.equals(content, b.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * mimeType.hashCode() + java.util.Arrays.hashCode(content);
+        }
+
+        @Override
+        public String toString() {
+            return "Binary[" + mimeType + ", " + content.length + " bytes]";
+        }
     }
 
     private final PeeringRelationshipStore store;
-    private final PeeringOutbox outbox;
     private final PeeringTypeLending lending;
     private final RegisterStoreReader register;
     private final ProjectionEngine projections;
     private final SchemaService schemaService;
-    private final BinaryReadService binaries;
     private final ObjectMapper objectMapper;
     private final DisplayBinaries displayBinaries;
 
-    PeeringLookups(PeeringRelationshipStore store, PeeringOutbox outbox, PeeringTypeLending lending, RegisterStoreReader register,
-                   ProjectionEngine projections, SchemaService schemaService, BinaryReadService binaries, ObjectMapper objectMapper,
-                   DisplayBinaries displayBinaries) {
+    PeeringLookups(PeeringRelationshipStore store, PeeringTypeLending lending, RegisterStoreReader register, ProjectionEngine projections,
+                   SchemaService schemaService, ObjectMapper objectMapper, DisplayBinaries displayBinaries) {
         this.displayBinaries = displayBinaries;
         this.store = store;
-        this.outbox = outbox;
         this.lending = lending;
         this.register = register;
         this.projections = projections;
         this.schemaService = schemaService;
-        this.binaries = binaries;
         this.objectMapper = objectMapper;
     }
 
@@ -191,12 +199,8 @@ class PeeringLookups {
         if (!lending.visibleTypes(relationship.relationshipId()).contains(type)) throw new PeeringException(404, "No such item");
         DisplayBinary shown = withDisplayBinaries(projections.projectOne(type, item, Map.of())).map(ProjectedItem::displayBinary).orElse(null);
         if (shown == null || !shown.id().equals(request.binaryId().toString())) throw new PeeringException(404, "No such binary");
-        try {
-            var stream = binaries.content(request.binaryId()).orElseThrow(() -> new PeeringException(404, "No such binary"));
-            try (InputStream content = stream.stream()) {
-                String mimeType = stream.info().mimeType() == null ? "application/octet-stream" : stream.info().mimeType();
-                return new Binary(mimeType, content.readAllBytes());
-            }
+        try (InputStream content = lending.binaryContent(request.binaryId()).orElseThrow(() -> new PeeringException(404, "No such binary"))) {
+            return new Binary(shown.mimeType() == null ? "application/octet-stream" : shown.mimeType(), content.readAllBytes());
         } catch (IOException e) {
             throw new PeeringException(500, "Couldn't read the binary");
         }

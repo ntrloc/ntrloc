@@ -12,6 +12,10 @@ import org.springframework.lang.Nullable;
 // peering_outbox (V1_0_0_1__baseline.sql).
 class PeeringOutbox {
 
+    private static final String LATEST_BY_LINK = " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1";
+
+    private static final String PARAM_RELATIONSHIP = "relationship";
+
     /** A pending message; deliverySequence is null until it's first sent. payload: a lent type's or link type's definition, as JSON. */
     record Pending(UUID id, @Nullable Long deliverySequence, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId,
                    @Nullable String payload) {
@@ -28,7 +32,7 @@ class PeeringOutbox {
                 INSERT INTO peering_outbox (relationship_id, kind, origin_type_id, origin_item_id, payload)
                 VALUES (:relationship, :kind, :typeId, :itemId, :payload::jsonb)
                 """)
-                .param("relationship", relationshipId).param("kind", kind.name()).param("typeId", originTypeId)
+                .param(PARAM_RELATIONSHIP, relationshipId).param("kind", kind.name()).param("typeId", originTypeId)
                 .param("itemId", originItemId).param("payload", payload)
                 .update();
     }
@@ -44,7 +48,7 @@ class PeeringOutbox {
         return jdbc.sql("""
                 SELECT payload::text FROM peering_outbox WHERE relationship_id = :relationship AND origin_type_id = :type
                 AND kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_REDEFINED') ORDER BY sequence_number DESC LIMIT 1
-                """).param("relationship", relationshipId).param("type", typeId).query(String.class).optional();
+                """).param(PARAM_RELATIONSHIP, relationshipId).param("type", typeId).query(String.class).optional();
     }
 
     /**
@@ -58,7 +62,7 @@ class PeeringOutbox {
                 SELECT DISTINCT ON (origin_type_id) origin_type_id, kind, payload->>'keptAs' AS kept_as FROM peering_outbox
                 WHERE relationship_id = :relationship AND kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_WITHDRAWN')
                 ORDER BY origin_type_id, sequence_number DESC
-                """).param("relationship", relationshipId).query((rs, _) -> {
+                """).param(PARAM_RELATIONSHIP, relationshipId).query((rs, _) -> {
                     String kind = rs.getString("kind");
                     Sent sent = switch (kind) {
                         case "TYPE_LENT" -> Sent.PLACEHOLDER;
@@ -88,7 +92,7 @@ class PeeringOutbox {
 
     private Set<UUID> queued(UUID relationshipId, Delivery.Kind kind) {
         return Set.copyOf(jdbc.sql("SELECT DISTINCT origin_type_id FROM peering_outbox WHERE relationship_id = :relationship AND kind = :kind")
-                .param("relationship", relationshipId).param("kind", kind.name()).query(UUID.class).list());
+                .param(PARAM_RELATIONSHIP, relationshipId).param("kind", kind.name()).query(UUID.class).list());
     }
 
     /**
@@ -100,7 +104,7 @@ class PeeringOutbox {
                 SELECT o.origin_item_id FROM peering_outbox o WHERE o.relationship_id = :relationship AND o.kind IN ('ITEM_CREATED', 'ITEM_COPIED')
                 AND o.sequence_number > (SELECT max(t.sequence_number) FROM peering_outbox t WHERE t.relationship_id = :relationship
                                          AND t.kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED') AND t.origin_type_id = o.origin_type_id)
-                """).param("relationship", relationshipId).query(UUID.class).list());
+                """).param(PARAM_RELATIONSHIP, relationshipId).query(UUID.class).list());
     }
 
     /** A link's two ends at the source, as queued with its LINK_MADE (§9.9); names are read when it's sent. */
@@ -108,8 +112,8 @@ class PeeringOutbox {
     }
 
     void enqueueLink(UUID relationshipId, UUID linkTypeId, UUID linkId, LinkEnds ends) {
-        enqueue(relationshipId, Delivery.Kind.LINK_MADE, linkTypeId, linkId, """
-                {"itemA":"%s","perspectiveA":"%s","itemB":"%s","perspectiveB":"%s"}""".formatted(ends.itemA(), ends.perspectiveA(), ends.itemB(), ends.perspectiveB()));
+        enqueue(relationshipId, Delivery.Kind.LINK_MADE, linkTypeId, linkId,
+                "{\"itemA\":\"%s\",\"perspectiveA\":\"%s\",\"itemB\":\"%s\",\"perspectiveB\":\"%s\"}".formatted(ends.itemA(), ends.perspectiveA(), ends.itemB(), ends.perspectiveB()));
     }
 
     // A link is held at the target while its last LINK_MADE came after both its ends were last sent (an end sent anew,
@@ -125,18 +129,18 @@ class PeeringOutbox {
 
     /** The links held at the target over a relationship (by their ids at the source). */
     Set<UUID> sentLinks(UUID relationshipId) {
-        return Set.copyOf(jdbc.sql(SENT_LINKS).param("relationship", relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
+        return Set.copyOf(jdbc.sql(SENT_LINKS).param(PARAM_RELATIONSHIP, relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
     }
 
     /** The type of a link held at the target over a relationship, if it is: only then does its removal need reporting. */
     Optional<UUID> typeOfSentLink(UUID relationshipId, UUID linkId) {
-        return jdbc.sql(SENT_LINKS + " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1")
-                .param("relationship", relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
+        return jdbc.sql(SENT_LINKS + LATEST_BY_LINK)
+                .param(PARAM_RELATIONSHIP, relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
     }
 
     void enqueueBinaryLink(UUID relationshipId, UUID itemTypeId, UUID linkId, UUID itemId, UUID perspectiveId, UUID binaryId) {
-        enqueue(relationshipId, Delivery.Kind.BINARY_LINKED, itemTypeId, linkId, """
-                {"itemId":"%s","perspectiveId":"%s","binaryId":"%s"}""".formatted(itemId, perspectiveId, binaryId));
+        enqueue(relationshipId, Delivery.Kind.BINARY_LINKED, itemTypeId, linkId,
+                "{\"itemId\":\"%s\",\"perspectiveId\":\"%s\",\"binaryId\":\"%s\"}".formatted(itemId, perspectiveId, binaryId));
     }
 
     /** A copy's binary link as queued (§9.10): the copy, its binary link, the binary. */
@@ -155,13 +159,13 @@ class PeeringOutbox {
 
     /** The binary links held at the target over a relationship (by their ids at the source). */
     Set<UUID> sentBinaryLinks(UUID relationshipId) {
-        return Set.copyOf(jdbc.sql(SENT_BINARY_LINKS).param("relationship", relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
+        return Set.copyOf(jdbc.sql(SENT_BINARY_LINKS).param(PARAM_RELATIONSHIP, relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
     }
 
     /** The copy's type of a binary link held at the target, if it is: only then does its removal need reporting. */
     Optional<UUID> typeOfSentBinaryLink(UUID relationshipId, UUID linkId) {
-        return jdbc.sql(SENT_BINARY_LINKS + " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1")
-                .param("relationship", relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
+        return jdbc.sql(SENT_BINARY_LINKS + LATEST_BY_LINK)
+                .param(PARAM_RELATIONSHIP, relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
     }
 
     /**
@@ -170,14 +174,14 @@ class PeeringOutbox {
      */
     Optional<UUID> typeHoldingBinary(UUID relationshipId, UUID binaryId) {
         return jdbc.sql(SENT_BINARY_LINKS + " AND (l.payload->>'binaryId')::uuid = :binary ORDER BY l.sequence_number DESC LIMIT 1")
-                .param("relationship", relationshipId).param("binary", binaryId).query((rs, _) -> rs.getObject(2, UUID.class)).optional()
+                .param(PARAM_RELATIONSHIP, relationshipId).param("binary", binaryId).query((rs, _) -> rs.getObject(2, UUID.class)).optional()
                 .or(() -> jdbc.sql(SENT_DERIVATIONS + " AND :binary IN ((l.payload->>'binaryA')::uuid, (l.payload->>'binaryB')::uuid) ORDER BY l.sequence_number DESC LIMIT 1")
-                        .param("relationship", relationshipId).param("binary", binaryId).query((rs, _) -> rs.getObject(2, UUID.class)).optional());
+                        .param(PARAM_RELATIONSHIP, relationshipId).param("binary", binaryId).query((rs, _) -> rs.getObject(2, UUID.class)).optional());
     }
 
     void enqueueDerivation(UUID relationshipId, UUID typeId, UUID linkId, UUID binaryA, UUID binaryB) {
-        enqueue(relationshipId, Delivery.Kind.DERIVED_LINKED, typeId, linkId, """
-                {"binaryA":"%s","binaryB":"%s"}""".formatted(binaryA, binaryB));
+        enqueue(relationshipId, Delivery.Kind.DERIVED_LINKED, typeId, linkId,
+                "{\"binaryA\":\"%s\",\"binaryB\":\"%s\"}".formatted(binaryA, binaryB));
     }
 
     /** A link between two binaries as queued (§9.11). */
@@ -193,12 +197,12 @@ class PeeringOutbox {
             """;
 
     Set<UUID> sentDerivations(UUID relationshipId) {
-        return Set.copyOf(jdbc.sql(SENT_DERIVATIONS).param("relationship", relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
+        return Set.copyOf(jdbc.sql(SENT_DERIVATIONS).param(PARAM_RELATIONSHIP, relationshipId).query((rs, _) -> rs.getObject(1, UUID.class)).list());
     }
 
     Optional<UUID> typeOfSentDerivation(UUID relationshipId, UUID linkId) {
-        return jdbc.sql(SENT_DERIVATIONS + " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1")
-                .param("relationship", relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
+        return jdbc.sql(SENT_DERIVATIONS + LATEST_BY_LINK)
+                .param(PARAM_RELATIONSHIP, relationshipId).param("link", linkId).query((rs, _) -> rs.getObject(2, UUID.class)).optional();
     }
 
     /** The type of an item sent over a relationship, if it was: only then does its deletion need reporting. */
@@ -206,7 +210,7 @@ class PeeringOutbox {
         return jdbc.sql("""
                 SELECT origin_type_id FROM peering_outbox WHERE relationship_id = :relationship AND origin_item_id = :itemId
                 AND kind IN ('ITEM_CREATED', 'ITEM_COPIED') LIMIT 1
-                """).param("relationship", relationshipId).param("itemId", originItemId).query(UUID.class).optional().orElse(null);
+                """).param(PARAM_RELATIONSHIP, relationshipId).param("itemId", originItemId).query(UUID.class).optional().orElse(null);
     }
 
     // In the order they happened, which keeps each item's own messages in order (its delete can't commit before its
@@ -218,7 +222,7 @@ class PeeringOutbox {
                 ORDER BY delivery_sequence NULLS LAST, sequence_number
                 LIMIT :limit FOR UPDATE SKIP LOCKED
                 """)
-                .param("relationship", relationshipId).param("limit", limit)
+                .param(PARAM_RELATIONSHIP, relationshipId).param("limit", limit)
                 .query((rs, _) -> new Pending(rs.getObject("id", UUID.class), (Long) rs.getObject("delivery_sequence"),
                         Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject("origin_type_id", UUID.class),
                         rs.getObject("origin_item_id", UUID.class), rs.getString("payload")))

@@ -109,8 +109,9 @@ class OutboundRelationships {
         }
         String targetPublicKey = RequestSigning.encode(targetKey);
         String targetFingerprint = RequestSigning.fingerprint(targetKey);
-        store.insertOutbound(answer.relationshipId(), url, answer.name(), RequestSigning.encode(keys.getPrivate()), publicKey,
-                RequestSigning.fingerprint(keys.getPublic()), OutboundStatus.REQUESTED, requestedBy, offerLookups, targetPublicKey, targetFingerprint, lends);
+        store.insertOutbound(new PeeringRelationshipStore.NewOutbound(answer.relationshipId(), url, answer.name(),
+                RequestSigning.encode(keys.getPrivate()), publicKey, RequestSigning.fingerprint(keys.getPublic()), OutboundStatus.REQUESTED,
+                requestedBy, offerLookups, targetPublicKey, targetFingerprint, lends));
         store.recordHoldsCopies(answer.relationshipId(), answer.holdsCopies());
         LOG.info("Asked {} ({}) for a relationship; it's {}, fingerprint {}", answer.name(), url, answer.relationshipId(),
                 RequestSigning.fingerprint(keys.getPublic()));
@@ -185,50 +186,52 @@ class OutboundRelationships {
         Outbound relationship = store.outbound(relationshipId)
                 .orElseThrow(() -> new PeeringException(404, "No relationship " + relationshipId));
         if (relationship.status().finished()) return relationship; // final: nothing more to learn, and no key to ask with
-        OutboundStatus status = null;
-        String error = null;
-        Map<?, ?> answered = Map.of();
+        StatusAnswer answer = askStatus(relationship);
+        boolean accepted = Boolean.TRUE.equals(transactions.execute(_ -> recordAnswer(relationship, answer)));
+        if (accepted) dispatcher.nudge();
+        if (answer.status() != null && answer.status().finished()) dispatcher.forget(relationshipId);
+        return store.outbound(relationshipId).orElseThrow();
+    }
+
+    // What the target said of the relationship: its status, or why it couldn't be learned; and the rest of its answer.
+    private record StatusAnswer(@org.springframework.lang.Nullable OutboundStatus status, @org.springframework.lang.Nullable String error,
+                                Map<?, ?> answered) {
+        @org.springframework.lang.Nullable Boolean holdsCopies() {
+            Object holds = answered.get("holdsCopies");
+            return holds == null ? null : Boolean.valueOf(String.valueOf(holds));
+        }
+    }
+
+    private StatusAnswer askStatus(Outbound relationship) {
         try {
-            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/status", relationshipId.toString(),
+            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/status", relationship.relationshipId().toString(),
                     RequestSigning.decodePrivateKey(relationship.privateKey()), targetKey(relationship), "");
-            if (response.ok()) {
-                answered = objectMapper.readValue(response.body(), Map.class);
-                String answer = String.valueOf(answered.get("status"));
-                status = "PENDING".equals(answer) ? OutboundStatus.REQUESTED : OutboundStatus.valueOf(answer);
-            } else if (response.status() == 401) {
-                error = "The target doesn't recognize this relationship or its key";
-            } else {
-                error = "HTTP " + response.status() + " " + abbreviate(response.body());
-            }
+            if (response.status() == 401) return new StatusAnswer(null, "The target doesn't recognize this relationship or its key", Map.of());
+            if (!response.ok()) return new StatusAnswer(null, "HTTP " + response.status() + " " + abbreviate(response.body()), Map.of());
+            Map<?, ?> answered = objectMapper.readValue(response.body(), Map.class);
+            String status = String.valueOf(answered.get("status"));
+            return new StatusAnswer("PENDING".equals(status) ? OutboundStatus.REQUESTED : OutboundStatus.valueOf(status), null, answered);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            error = "Interrupted";
+            return new StatusAnswer(null, "Interrupted", Map.of());
         } catch (Exception e) {
-            error = PeeringClient.describe(e);
+            return new StatusAnswer(null, PeeringClient.describe(e), Map.of());
         }
-        OutboundStatus newStatus = status;
-        String newError = error;
-        Map<?, ?> answer = answered;
-        Object holds = answered.get("holdsCopies");
-        Boolean holdsCopies = holds == null ? null : Boolean.valueOf(String.valueOf(holds));
-        boolean accepted = Boolean.TRUE.equals(transactions.execute(_ -> {
-            boolean changed = store.recordCheck(relationshipId, newStatus, newError);
-            store.recordHoldsCopies(relationshipId, holdsCopies);
-            if (changed) {
-                LOG.info("Relationship {} with {} is now {}", relationshipId, relationship.targetName(), newStatus);
-            }
-            if (changed && newStatus == OutboundStatus.ACCEPTED) {
-                lending.lendOver(relationshipId);
-                return true;
-            }
-            if (changed && newStatus.finished()) {
-                store.finishOutbound(relationshipId);
-            }
-            return newStatus == OutboundStatus.ACCEPTED && learnDecision(relationship, answer);
-        }));
-        if (accepted) dispatcher.nudge();
-        if (newStatus != null && newStatus.finished()) dispatcher.forget(relationshipId);
-        return store.outbound(relationshipId).orElseThrow();
+    }
+
+    // Records the answer; true if there's something new to deliver (just accepted, or a change accepted).
+    private boolean recordAnswer(Outbound relationship, StatusAnswer answer) {
+        UUID relationshipId = relationship.relationshipId();
+        OutboundStatus status = answer.status();
+        boolean changed = store.recordCheck(relationshipId, status, answer.error());
+        store.recordHoldsCopies(relationshipId, answer.holdsCopies());
+        if (changed) LOG.info("Relationship {} with {} is now {}", relationshipId, relationship.targetName(), status);
+        if (changed && status == OutboundStatus.ACCEPTED) {
+            lending.lendOver(relationshipId);
+            return true;
+        }
+        if (changed && status.finished()) store.finishOutbound(relationshipId);
+        return status == OutboundStatus.ACCEPTED && learnDecision(relationship, answer.answered());
     }
 
     // The target's decision on the change pending, if it's made one (§11.13). Accepted: the change is the relationship's
@@ -267,7 +270,7 @@ class OutboundRelationships {
     }
 
     private static String normalize(String url) {
-        String trimmed = url == null ? "" : url.strip().replaceAll("/+$", "");
+        String trimmed = url == null ? "" : withoutTrailingSlashes(url.strip());
         try {
             URI uri = URI.create(trimmed);
             if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) || uri.getHost() == null) throw new IllegalArgumentException();
@@ -286,6 +289,13 @@ class OutboundRelationships {
     }
 
     static String abbreviate(String s) {
-        return s == null ? "" : s.length() > 300 ? s.substring(0, 300) + "..." : s;
+        if (s == null) return "";
+        return s.length() > 300 ? s.substring(0, 300) + "..." : s;
+    }
+
+    static String withoutTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') end--;
+        return url.substring(0, end);
     }
 }

@@ -277,7 +277,7 @@ function PeerDialog({ vm, lendable }) {
             Cancel
           </Button>
           <Button variant="primary" onClick={vm.submit} disabled={!vm.canSubmit}>
-            {vm.submitting ? (editing ? 'Proposing…' : 'Asking…') : editing ? 'Propose change' : 'Ask for a relationship'}
+            {submitLabel(editing, vm.submitting)}
           </Button>
         </>
       }
@@ -344,6 +344,11 @@ function PeerDialog({ vm, lendable }) {
       </peering-dialog>
     </Dialog>
   )
+}
+
+function submitLabel(editing, submitting) {
+  if (submitting) return editing ? 'Proposing…' : 'Asking…'
+  return editing ? 'Propose change' : 'Ask for a relationship'
 }
 
 export default PeeringView

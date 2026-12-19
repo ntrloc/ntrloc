@@ -1,10 +1,8 @@
 package org.ntrloc.graph.db.partition.binary;
 
 import org.ntrloc.graph.db.partition.binary.BinaryProjectionRecords.BinaryProjectionRecord;
-import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.Condition;
 import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.LinkLevel;
 import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.Sort;
-import org.ntrloc.graph.db.partition.binary.ExplicitBinaryProjection.SortKey;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkPerspective;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkType;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryPropertyDefinition;
@@ -12,23 +10,10 @@ import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
 import org.ntrloc.graph.db.partition.binary.schema.BinarySchemaService;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryTrait;
 import org.ntrloc.graph.db.partition.binary.schema.BinaryType;
-import org.ntrloc.graph.db.partition.query.Comparison;
 import org.ntrloc.graph.db.partition.query.Page;
-import org.ntrloc.graph.db.partition.query.ValueType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.projection.AndPredicate;
-import org.ntrloc.graph.projection.NotPredicate;
-import org.ntrloc.graph.projection.OrPredicate;
-import org.ntrloc.graph.projection.Predicate;
-import org.ntrloc.graph.projection.PropertyExistencePredicate;
-import org.ntrloc.graph.projection.PropertyValuePredicate;
-import org.ntrloc.graph.projection.StateValuePredicate;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -50,7 +35,6 @@ class BinaryProjectionEngine {
 
     private static final int DEFAULT_LIMIT = 50;
     private static final int MAX_LIMIT = 500;
-    private static final String CREATED_AT = "createdAt";
 
     private final BinarySchemaService schemaService;
     private final BinaryQueryExecutor executor;
@@ -92,8 +76,8 @@ class BinaryProjectionEngine {
         List<LinkLevel> links = spec.links() == null ? List.of() : levels(schema, root.types(), spec.links());
         ExplicitBinaryProjection explicit = new ExplicitBinaryProjection(
                 root.types().stream().map(BinaryType::id).collect(Collectors.toSet()), scope,
-                condition(spec.filter(), properties, root.name()),
-                sort(spec.sortField(), spec.sortDirection(), properties, Sort.DEFAULT, root.name()),
+                BinaryConditions.condition(spec.filter(), properties, root.name()),
+                BinaryConditions.sort(spec.sortField(), spec.sortDirection(), properties, Sort.DEFAULT, root.name()),
                 page, links);
 
         BinaryProjectionRecords records = executor.project(explicit);
@@ -139,8 +123,8 @@ class BinaryProjectionEngine {
                 checkSelection(controls.properties(), targets.stream().flatMap(t -> schema.propertiesOf(t).stream()).toList());
                 if (controls.limit() != null && controls.limit() < 0) throw new IllegalArgumentException("A link limit can't be negative");
                 levels.add(new LinkLevel(name, perspective.id(), linkType.id(),
-                        condition(controls.filter(), linkProperties, owner),
-                        sort(controls.sortField(), controls.sortDirection(), linkProperties, Sort.DEFAULT, owner),
+                        BinaryConditions.condition(controls.filter(), linkProperties, owner),
+                        BinaryConditions.sort(controls.sortField(), controls.sortDirection(), linkProperties, Sort.DEFAULT, owner),
                         controls.limit(),
                         controls.links() == null ? List.of() : levels(schema, targets, controls.links())));
             }
@@ -158,39 +142,6 @@ class BinaryProjectionEngine {
         return schema.types().stream().filter(t -> schema.has(t, entityId)).toList();
     }
 
-    private static Condition condition(@Nullable Predicate predicate, Map<String, BinaryPropertyDefinition> properties, String owner) {
-        if (predicate == null) return Condition.All.INSTANCE;
-        return switch (predicate) {
-            case AndPredicate and -> new Condition.And(and.predicates().stream().map(p -> condition(p, properties, owner)).toList());
-            case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> condition(p, properties, owner)).toList());
-            case NotPredicate not -> new Condition.Not(condition(not.predicate(), properties, owner));
-            case PropertyExistencePredicate p -> new Condition.PropertyExists(property(properties, p.propertyName(), owner).id());
-            case PropertyValuePredicate p -> {
-                BinaryPropertyDefinition property = property(properties, p.propertyName(), owner);
-                Comparison comparison = p.operator().comparison();
-                ValueType type = comparison == Comparison.LIKE_IGNORING_CASE ? ValueType.TEXT : valueType(property.type());
-                checkValue(p.value(), type, p.propertyName());
-                yield new Condition.PropertyCompare(property.id(), comparison, p.value(), type);
-            }
-            case StateValuePredicate _ -> throw new IllegalArgumentException("Binaries have no states");
-        };
-    }
-
-    private static Sort sort(@Nullable String field, @Nullable String direction, Map<String, BinaryPropertyDefinition> properties,
-                             Sort otherwise, String owner) {
-        boolean descending = "DESC".equalsIgnoreCase(direction);
-        if (field == null) return descending ? new Sort(otherwise.key(), true) : otherwise;
-        if (field.equals(CREATED_AT)) return new Sort(SortKey.Column.CREATED_AT, descending);
-        BinaryPropertyDefinition property = property(properties, field, owner);
-        return new Sort(new SortKey.Property(property.id(), valueType(property.type())), descending);
-    }
-
-    private static BinaryPropertyDefinition property(Map<String, BinaryPropertyDefinition> properties, String name, String owner) {
-        BinaryPropertyDefinition property = properties.get(name);
-        if (property == null) throw new IllegalArgumentException(capitalized(owner) + " has no property '" + name + "'");
-        return property;
-    }
-
     // A declared property's name must be one the binaries can have; a group, or a path in one, may name anything.
     private static void checkSelection(@Nullable List<String> selection, Collection<BinaryPropertyDefinition> declared) {
         if (selection == null) return;
@@ -202,41 +153,10 @@ class BinaryProjectionEngine {
         }
     }
 
-    private static void checkValue(String value, ValueType type, String propertyName) {
-        try {
-            switch (type) {
-                case TEXT -> { /* any text is valid */ }
-                case INTEGER -> Long.parseLong(value);
-                case DECIMAL -> Double.parseDouble(value);
-                case DATE -> LocalDate.parse(value);
-                case DATETIME -> OffsetDateTime.parse(value);
-                case BOOLEAN -> {
-                    if (!value.equals("true") && !value.equals("false")) throw new IllegalArgumentException();
-                }
-            }
-        } catch (IllegalArgumentException | DateTimeParseException e) {
-            throw new IllegalArgumentException("'" + value + "' isn't a value '" + propertyName + "' can have (" + type + ")");
-        }
-    }
-
-    private static ValueType valueType(PropertyType type) {
-        return switch (type) {
-            case STRING -> ValueType.TEXT;
-            case INTEGER -> ValueType.INTEGER;
-            case DECIMAL -> ValueType.DECIMAL;
-            case DATE -> ValueType.DATE;
-            case DATETIME -> ValueType.DATETIME;
-            case BOOLEAN -> ValueType.BOOLEAN;
-        };
-    }
-
     private static Map<String, BinaryPropertyDefinition> byName(Collection<BinaryPropertyDefinition> properties) {
         return properties.stream().collect(Collectors.toMap(BinaryPropertyDefinition::name, Function.identity(), (a, _) -> a));
     }
 
-    private static String capitalized(String text) {
-        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
-    }
 
     private static Set<UUID> allIds(List<BinaryProjectionRecord> records) {
         Set<UUID> ids = new HashSet<>();

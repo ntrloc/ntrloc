@@ -58,7 +58,7 @@ class PeeringProxyResolver implements ProxyResolver {
         for (int from = 0; from < ids.size(); from += PeeringLookups.MAX_ITEMS) {
             List<UUID> chunk = new ArrayList<>(ids.subList(from, Math.min(ids.size(), from + PeeringLookups.MAX_ITEMS)));
             for (Delivery.LookedUp item : lookUp(relationship, chunk, List.copyOf(links)).items()) {
-                resolved.put(item.id(), new ResolvedItem(local(source, item.id(), item.properties()), item.displayLabel(),
+                resolved.put(item.id(), new ResolvedItem(new LinkedHashMap<>(item.properties()), item.displayLabel(),
                         followed(source, item, typeNames), local(source, item.id(), item.displayBinary())));
             }
         }
@@ -72,7 +72,7 @@ class PeeringProxyResolver implements ProxyResolver {
         Map<UUID, ReachedItem> reached = new HashMap<>();
         for (Delivery.LookedUp item : lookUp(relationship, List.copyOf(originItemIds), List.copyOf(links)).items()) {
             reached.put(item.id(), new ReachedItem(item.id(), typeNames.computeIfAbsent(item.originTypeId(), t -> localTypeName(source, t)),
-                    local(source, item.id(), item.properties()), item.displayLabel(), local(source, item.id(), item.displayBinary()),
+                    new LinkedHashMap<>(item.properties()), item.displayLabel(), local(source, item.id(), item.displayBinary()),
                     followed(source, item, typeNames)));
         }
         return reached;
@@ -86,7 +86,7 @@ class PeeringProxyResolver implements ProxyResolver {
         Delivery.SearchResult result = objectMapper.readValue(post(relationship, "/peering/v1/searches", body, "search"), Delivery.SearchResult.class);
         Map<UUID, String> typeNames = new HashMap<>();
         List<ReachedItem> items = result.items().stream().map(item -> new ReachedItem(item.id(),
-                typeNames.computeIfAbsent(item.originTypeId(), t -> localTypeName(source, t)), local(source, item.id(), item.properties()),
+                typeNames.computeIfAbsent(item.originTypeId(), t -> localTypeName(source, t)), new LinkedHashMap<>(item.properties()),
                 item.displayLabel(), local(source, item.id(), item.displayBinary()))).toList();
         return new Found(items, result.totalCount());
     }
@@ -96,7 +96,7 @@ class PeeringProxyResolver implements ProxyResolver {
         Map<String, List<ResolvedLink>> followed = new LinkedHashMap<>();
         item.links().forEach((perspective, list) -> followed.put(perspective, list.stream().map(link -> new ResolvedLink(link.linkId(),
                 new ReachedItem(link.id(), typeNames.computeIfAbsent(link.originTypeId(), t -> localTypeName(source, t)),
-                        local(source, link.id(), link.properties()), link.displayLabel(), local(source, link.id(), link.displayBinary())))).toList()));
+                        new LinkedHashMap<>(link.properties()), link.displayLabel(), local(source, link.id(), link.displayBinary())))).toList()));
         return followed;
     }
 
@@ -114,11 +114,6 @@ class PeeringProxyResolver implements ProxyResolver {
         UUID local = origins.localTypeId(new ForeignOrigin(source, originTypeId))
                 .orElseThrow(() -> new IllegalStateException("type " + originTypeId + " hasn't been lent over " + source));
         return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(local)).findFirst().orElseThrow().name();
-    }
-
-    // Property values come as the source sent them: binaries aren't properties.
-    private static Map<String, Object> local(String source, UUID item, Map<String, Object> properties) {
-        return new LinkedHashMap<>(properties);
     }
 
     // A display binary's content is fetched through this domain, for the item (by its id at the source) that holds it.

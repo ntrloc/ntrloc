@@ -42,6 +42,7 @@ import java.util.stream.Collectors;
 class BinaryLinkMutations {
 
     private static final String ITEM_PATH = ".item";
+    private static final String LINK_ID_PATH = ".linkId";
 
     private static final String PROPERTIES = ".properties";
 
@@ -137,11 +138,11 @@ class BinaryLinkMutations {
     private void update(BinaryLinkUpdateMutation m, String path, RequestState state) {
         Optional<BinaryLinkRegisterRecord> link = m.linkId() == null ? Optional.empty() : binaryLinks.find(m.linkId());
         if (link.isEmpty()) {
-            state.errors.add(new ValidationError(path + ".linkId", "Unknown binary link: " + m.linkId()));
+            state.errors.add(new ValidationError(path + LINK_ID_PATH, "Unknown binary link: " + m.linkId()));
             return;
         }
         BinaryLinkRegisterRecord current = link.get();
-        if (foreign(current.itemId(), m.linkId(), path + ".linkId", state.errors)) return;
+        if (foreign(current.itemId(), m.linkId(), path + LINK_ID_PATH, state.errors)) return;
         Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(current.linkTypeId(), m.properties(), path + PROPERTIES,
                 state.errors);
         UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
@@ -156,11 +157,11 @@ class BinaryLinkMutations {
     private void delete(BinaryLinkDeleteMutation m, String path, RequestState state) {
         Optional<BinaryLinkRegisterRecord> link = m.linkId() == null ? Optional.empty() : binaryLinks.find(m.linkId());
         if (link.isEmpty()) {
-            state.errors.add(new ValidationError(path + ".linkId", "Unknown binary link: " + m.linkId()));
+            state.errors.add(new ValidationError(path + LINK_ID_PATH, "Unknown binary link: " + m.linkId()));
             return;
         }
         BinaryLinkRegisterRecord current = link.get();
-        if (foreign(current.itemId(), m.linkId(), path + ".linkId", state.errors)) return;
+        if (foreign(current.itemId(), m.linkId(), path + LINK_ID_PATH, state.errors)) return;
         UUID itemTypeId = registerStore.findItemTypeId(current.itemId()).orElse(null);
         if (!allowed(state.principal, change(RoleChecks.LinkChange.REMOVE, current, itemTypeId, Map.of()), path, "detach this binary",
                 state.errors)) {

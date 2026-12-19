@@ -132,20 +132,29 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         return link.perspectives().stream().map(p -> "'" + p.name() + "' on '" + p.on() + "'").toList().toString();
     }
 
+    private static Map<String, Trait> traitsByName(List<Trait> traits, List<String> problems) {
+        Map<String, Trait> byName = new HashMap<>();
+        for (Trait trait : traits) {
+            if (byName.put(trait.name(), trait) != null) problems.add(TRAIT_QUOTE + trait.name() + "' is declared twice");
+            checkPropertyNames(TRAIT_QUOTE + trait.name() + "'", trait.properties(), problems);
+        }
+        return byName;
+    }
+
+    private static Map<String, Type> typesByName(List<Type> types, List<String> problems) {
+        Map<String, Type> byName = new HashMap<>();
+        for (Type type : types) {
+            if (byName.put(type.name(), type) != null) problems.add(BINARY_TYPE_QUOTE + type.name() + "' is declared twice");
+            checkPropertyNames(BINARY_TYPE_QUOTE + type.name() + "'", type.properties(), problems);
+        }
+        return byName;
+    }
+
     /** Every mistake in the declarations, together: one exception naming all of them. */
     static void check(List<Type> types, List<Trait> traits, List<Link> links) {
         List<String> problems = new ArrayList<>();
-        Map<String, Type> typesByName = new HashMap<>();
-        Map<String, Trait> traitsByName = new HashMap<>();
-
-        for (Trait trait : traits) {
-            if (traitsByName.put(trait.name(), trait) != null) problems.add(TRAIT_QUOTE + trait.name() + "' is declared twice");
-            checkPropertyNames(TRAIT_QUOTE + trait.name() + "'", trait.properties(), problems);
-        }
-        for (Type type : types) {
-            if (typesByName.put(type.name(), type) != null) problems.add(BINARY_TYPE_QUOTE + type.name() + "' is declared twice");
-            checkPropertyNames(BINARY_TYPE_QUOTE + type.name() + "'", type.properties(), problems);
-        }
+        Map<String, Trait> traitsByName = traitsByName(traits, problems);
+        Map<String, Type> typesByName = typesByName(types, problems);
         if (!typesByName.containsKey(BinarySchema.UNKNOWN)) {
             problems.add("the fallback binary type '" + BinarySchema.UNKNOWN + "' isn't declared");
         }

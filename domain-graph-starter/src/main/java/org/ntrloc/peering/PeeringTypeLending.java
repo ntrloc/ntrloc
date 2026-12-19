@@ -24,22 +24,17 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-// Schema lending (§3), thin: what a relationship lends is chosen when it's asked for (§11.12) -- for each of this
-// domain's types, what's sent of its items (nothing, placeholders, or copies with their values) and whether the target
-// may read and search them here (access: required for nothing and placeholders, which are otherwise useless; optional
-// for copies, which are read where they're held) -- and queued, once, when it's accepted (and checked again at startup). Types first
-// (TYPE_LENT for placeholders, TYPE_REACHABLE for a type sent as nothing: referenced at the target), then every link
-// type whose ends are all lent. A relationship asked for before §11.12 (types with links to follow, §11.10) is read in
-// those terms (Lend's own comment); one asked for before that lends ntrloc.peering.lend-types. Definitions go as they
-// are now; later changes aren't lent yet. Properties with controlled lists don't go.
-//
-// What the target may see (visibleTypes) is every item of a type lent with access, whether sent or not: the source's
-// lookups, searches and binaries check that, and that a value's property is lent.
-//
-// Backfill: a relationship carries what's created after it, through the outbox observer; what already existed when a
-// type was lent is queued here, right after the type. Every item of a placeholder type not yet sent over the
-// relationship is queued, so it's safe to repeat, and it's repeated at every startup: an item committed while its type
-// was being lent (which neither this nor the observer sees) is caught then.
+/**
+ * Schema lending (§3): what a relationship lends is chosen when it's asked for (§11.12) -- per type, what's sent of its
+ * items and whether the target may see them -- and queued when it's accepted, after a change (§11.13), and again at
+ * startup: types first, then every link type whose ends are all lent. Properties with controlled lists don't go.
+ *
+ * <p>What the target may see (visibleTypes) is every item of a type lent with access, sent or not; lookups, searches and
+ * binaries check that, and that a value's property is lent.
+ *
+ * <p>Backfill: what's created after a type is lent goes through the outbox observer; what already existed is queued here,
+ * right after the type, and again at every startup, so an item committed while its type was being lent is caught then.
+ */
 class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
 
     private static final Logger LOG = LoggerFactory.getLogger(PeeringTypeLending.class);
@@ -164,14 +159,21 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
         for (Delivery.Lend lend : lends) {
             if (!lendable.contains(lend.type())) throw new PeeringException(400, "There's no type '" + lend.type() + "' of this domain's own to lend");
             if (!seen.add(lend.type())) throw new PeeringException(400, lend.type() + " is lent twice");
-            if (lend.legacy()) throw new PeeringException(400, "Say what's sent of " + lend.type() + " and whether it may be seen; links aren't granted any more");
-            if (lend.send() != Delivery.Send.MATERIALIZED && !lend.accessible()) {
-                throw new PeeringException(400, lend.type() + (lend.send() == Delivery.Send.PLACEHOLDER
-                        ? " is sent as placeholders, which the target could never see into without access"
-                        : " is sent as nothing, so without access it isn't lent at all"));
-            }
+            checkSendAndAccess(lend);
         }
-        // Copies bring what their type is a kind of (§9.7), so that can't also go as placeholders or referenced.
+        checkCopiesBringTheirSupertypes(lends);
+    }
+
+    private static void checkSendAndAccess(Delivery.Lend lend) {
+        if (lend.legacy()) throw new PeeringException(400, "Say what's sent of " + lend.type() + " and whether it may be seen; links aren't granted any more");
+        if (lend.send() == Delivery.Send.MATERIALIZED || lend.accessible()) return;
+        throw new PeeringException(400, lend.type() + (lend.send() == Delivery.Send.PLACEHOLDER
+                ? " is sent as placeholders, which the target could never see into without access"
+                : " is sent as nothing, so without access it isn't lent at all"));
+    }
+
+    // Copies bring what their type is a kind of (§9.7), so that can't also go as placeholders or referenced.
+    private void checkCopiesBringTheirSupertypes(List<Delivery.Lend> lends) {
         var schema = schemaService.getAdminSchema();
         Map<String, Delivery.Lend> byType = new HashMap<>();
         lends.forEach(l -> byType.put(l.type(), l));
@@ -223,79 +225,100 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
     // just lent again (the target may have removed it with a withdrawn type; it makes each once).
     private void lendTypes(UUID relationshipId) {
         var schema = schemaService.getAdminSchema();
-        Map<UUID, PeeringOutbox.Sent> sent = outbox.typeStates(relationshipId);
-        Set<UUID> linkTypes = new HashSet<>(outbox.lentLinkTypes(relationshipId));
-        Map<UUID, String> names = new HashMap<>();
-        schema.items().forEach(t -> names.put(t.id(), t.name()));
-        Set<UUID> lentHere = new HashSet<>();
-        Set<UUID> lentAgain = new HashSet<>();
-        // Withdrawals go before anything lent (§9.7): a type that stops going flat may arrive next as a copy's supertype.
-        List<Runnable> lending = new ArrayList<>();
+        var r = new Reconciliation(relationshipId, schema, outbox.typeStates(relationshipId), new HashSet<>(outbox.lentLinkTypes(relationshipId)),
+                new HashSet<>(), new HashSet<>(), new ArrayList<>());
         for (Delivery.Lend lend : lendsOf(relationshipId)) {
             var type = schema.items().stream().filter(t -> t.name().equals(lend.type())).findFirst();
-            if (type.isEmpty()) {
-                LOG.warn("Type {} is to be lent over {} but doesn't exist here", lend.type(), relationshipId);
-                continue;
-            }
-            UUID id = type.get().id();
-            lentHere.add(id);
-            PeeringOutbox.Sent now = sent.get(id);
-            if (lend.send() == Delivery.Send.PLACEHOLDER || lend.send() == Delivery.Send.MATERIALIZED) {
-                boolean copies = lend.send() == Delivery.Send.MATERIALIZED;
-                PeeringOutbox.Sent wanted = copies ? PeeringOutbox.Sent.MATERIALIZED : PeeringOutbox.Sent.PLACEHOLDER;
-                if (now != wanted) {
-                    // Placeholders become copies, or copies placeholders: what's held there goes, and is sent again.
-                    if (now == PeeringOutbox.Sent.PLACEHOLDER || now == PeeringOutbox.Sent.MATERIALIZED) {
-                        outbox.enqueue(relationshipId, Delivery.Kind.TYPE_WITHDRAWN, id, null, objectMapper.writeValueAsString(new Delivery.Withdrawal(null)));
-                    }
-                    String definition = objectMapper.writeValueAsString(copies ? copiesDefinitionOf(schema, type.get()) : definitionOf(type.get()));
-                    lending.add(() -> outbox.enqueue(relationshipId, copies ? Delivery.Kind.TYPE_MATERIALIZED : Delivery.Kind.TYPE_LENT, id, null,
-                            definition));
-                    if (now != null) lentAgain.add(id);
-                    LOG.info("Lending type {} over relationship {}, its items as {}", lend.type(), relationshipId, copies ? "copies" : "placeholders");
-                } else {
-                    redefineIfChanged(relationshipId, type.get(), copies ? copiesDefinitionOf(schema, type.get()) : definitionOf(type.get()), copies,
-                            lending);
-                }
-            } else if (now == PeeringOutbox.Sent.PLACEHOLDER) {
-                outbox.enqueue(relationshipId, Delivery.Kind.TYPE_WITHDRAWN, id, null,
-                        objectMapper.writeValueAsString(new Delivery.Withdrawal(LentKind.REFERENCED.name())));
-                LOG.info("Withdrawing type {}'s items over relationship {}; still referenced", lend.type(), relationshipId);
-            } else if (now != PeeringOutbox.Sent.REFERENCED) {
-                // Copies carry structure a referenced type doesn't (§9.7): what's held there goes, and it's lent again, flat.
-                if (now == PeeringOutbox.Sent.MATERIALIZED) {
-                    outbox.enqueue(relationshipId, Delivery.Kind.TYPE_WITHDRAWN, id, null, objectMapper.writeValueAsString(new Delivery.Withdrawal(null)));
-                }
-                String definition = objectMapper.writeValueAsString(definitionOf(type.get()));
-                lending.add(() -> outbox.enqueue(relationshipId, Delivery.Kind.TYPE_REACHABLE, id, null, definition));
-                if (now != null) lentAgain.add(id);
-                LOG.info("Lending type {} over relationship {}, referenced", lend.type(), relationshipId);
-            } else {
-                redefineIfChanged(relationshipId, type.get(), definitionOf(type.get()), false, lending);
-            }
+            if (type.isPresent()) reconcile(r, lend, type.get());
+            else LOG.warn("Type {} is to be lent over {} but doesn't exist here", lend.type(), relationshipId);
         }
-        sent.forEach((id, now) -> {
-            if (now != PeeringOutbox.Sent.WITHDRAWN && !lentHere.contains(id) && names.containsKey(id)) {
-                outbox.enqueue(relationshipId, Delivery.Kind.TYPE_WITHDRAWN, id, null, objectMapper.writeValueAsString(new Delivery.Withdrawal(null)));
-                LOG.info("Withdrawing type {} over relationship {}; no longer lent", names.get(id), relationshipId);
+        withdrawUnlent(r);
+        // Withdrawals go before anything lent (§9.7): a type that stops going flat may arrive next as a copy's supertype.
+        r.lending().forEach(Runnable::run);
+        lendLinkTypes(r);
+    }
+
+    // One reconciliation of what's sent over a relationship with what it lends: what's been sent of each type, and its
+    // link types; the types lent now, and those lent again after being withdrawn; and what's to be lent, after withdrawals.
+    private record Reconciliation(UUID relationshipId, AdminSchemaView schema, Map<UUID, PeeringOutbox.Sent> sent, Set<UUID> linkTypesSent,
+                                  Set<UUID> lentHere, Set<UUID> lentAgain, List<Runnable> lending) {
+    }
+
+    private void reconcile(Reconciliation r, Delivery.Lend lend, AdminItemDefinitionView type) {
+        r.lentHere().add(type.id());
+        PeeringOutbox.Sent now = r.sent().get(type.id());
+        if (lend.send() == Delivery.Send.PLACEHOLDER || lend.send() == Delivery.Send.MATERIALIZED) {
+            sendItems(r, type, now, lend.send() == Delivery.Send.MATERIALIZED);
+        } else if (now == PeeringOutbox.Sent.PLACEHOLDER) {
+            withdraw(r.relationshipId(), type.id(), LentKind.REFERENCED);
+            LOG.info("Withdrawing type {}'s items over relationship {}; still referenced", type.name(), r.relationshipId());
+        } else if (now != PeeringOutbox.Sent.REFERENCED) {
+            reference(r, type, now);
+        } else {
+            redefineIfChanged(r.relationshipId(), type, definitionOf(type), false, r.lending());
+        }
+    }
+
+    // A type whose items are sent, as placeholders or copies.
+    private void sendItems(Reconciliation r, AdminItemDefinitionView type, @org.springframework.lang.Nullable PeeringOutbox.Sent now, boolean copies) {
+        PeeringOutbox.Sent wanted = copies ? PeeringOutbox.Sent.MATERIALIZED : PeeringOutbox.Sent.PLACEHOLDER;
+        Delivery.LentType definition = copies ? copiesDefinitionOf(r.schema(), type) : definitionOf(type);
+        if (now == wanted) {
+            redefineIfChanged(r.relationshipId(), type, definition, copies, r.lending());
+            return;
+        }
+        // Placeholders become copies, or copies placeholders: what's held there goes, and is sent again.
+        if (now == PeeringOutbox.Sent.PLACEHOLDER || now == PeeringOutbox.Sent.MATERIALIZED) withdraw(r.relationshipId(), type.id(), null);
+        String json = objectMapper.writeValueAsString(definition);
+        r.lending().add(() -> outbox.enqueue(r.relationshipId(), copies ? Delivery.Kind.TYPE_MATERIALIZED : Delivery.Kind.TYPE_LENT, type.id(), null, json));
+        if (now != null) r.lentAgain().add(type.id());
+        LOG.info("Lending type {} over relationship {}, its items as {}", type.name(), r.relationshipId(), copies ? "copies" : "placeholders");
+    }
+
+    // A type sent as nothing, but seen: referenced at the target.
+    private void reference(Reconciliation r, AdminItemDefinitionView type, @org.springframework.lang.Nullable PeeringOutbox.Sent now) {
+        // Copies carry structure a referenced type doesn't (§9.7): what's held there goes, and it's lent again, flat.
+        if (now == PeeringOutbox.Sent.MATERIALIZED) withdraw(r.relationshipId(), type.id(), null);
+        String json = objectMapper.writeValueAsString(definitionOf(type));
+        r.lending().add(() -> outbox.enqueue(r.relationshipId(), Delivery.Kind.TYPE_REACHABLE, type.id(), null, json));
+        if (now != null) r.lentAgain().add(type.id());
+        LOG.info("Lending type {} over relationship {}, referenced", type.name(), r.relationshipId());
+    }
+
+    private void withdraw(UUID relationshipId, UUID typeId, @org.springframework.lang.Nullable LentKind keptAs) {
+        outbox.enqueue(relationshipId, Delivery.Kind.TYPE_WITHDRAWN, typeId, null,
+                objectMapper.writeValueAsString(new Delivery.Withdrawal(keptAs == null ? null : keptAs.name())));
+    }
+
+    // Types sent before that the relationship no longer lends, and that are still here.
+    private void withdrawUnlent(Reconciliation r) {
+        Map<UUID, String> names = new HashMap<>();
+        r.schema().items().forEach(t -> names.put(t.id(), t.name()));
+        r.sent().forEach((id, now) -> {
+            if (now != PeeringOutbox.Sent.WITHDRAWN && !r.lentHere().contains(id) && names.containsKey(id)) {
+                withdraw(r.relationshipId(), id, null);
+                LOG.info("Withdrawing type {} over relationship {}; no longer lent", names.get(id), r.relationshipId());
             }
         });
-        lending.forEach(Runnable::run);
-        // Every link type whose ends are all lent, after the types, so the target has them when it makes the link type.
+    }
+
+    // Every link type whose ends are all lent, after the types, so the target has them when it makes the link type: any
+    // not sent yet, and any touching a type just lent again (the target may have removed it with a withdrawn type).
+    private void lendLinkTypes(Reconciliation r) {
         Map<String, UUID> ids = new HashMap<>();
-        schema.items().forEach(t -> ids.put(t.name(), t.id()));
+        r.schema().items().forEach(t -> ids.put(t.name(), t.id()));
         Set<UUID> toSend = new java.util.LinkedHashSet<>(); // a link type is seen from each of its ends: sent once
-        for (var type : schema.items()) {
-            if (!lentHere.contains(type.id()) || type.links() == null) continue;
+        for (var type : r.schema().items()) {
+            if (!r.lentHere().contains(type.id()) || type.links() == null) continue;
             type.links().values().forEach(views -> views.forEach(view -> {
-                boolean allLent = view.targets().stream().allMatch(t -> lentHere.contains(ids.get(t.name())));
-                boolean again = lentAgain.contains(type.id()) || view.targets().stream().anyMatch(t -> lentAgain.contains(ids.get(t.name())));
-                if (allLent && (!linkTypes.contains(view.linkId()) || again)) toSend.add(view.linkId());
+                boolean allLent = view.targets().stream().allMatch(t -> r.lentHere().contains(ids.get(t.name())));
+                boolean again = r.lentAgain().contains(type.id()) || view.targets().stream().anyMatch(t -> r.lentAgain().contains(ids.get(t.name())));
+                if (allLent && (!r.linkTypesSent().contains(view.linkId()) || again)) toSend.add(view.linkId());
             }));
         }
         for (UUID linkId : toSend) {
-            outbox.enqueue(relationshipId, Delivery.Kind.LINK_TYPE_LENT, linkId, null, objectMapper.writeValueAsString(linkDefinitionOf(schema, linkId)));
-            LOG.info("Lending link type {} over relationship {}", linkId, relationshipId);
+            outbox.enqueue(r.relationshipId(), Delivery.Kind.LINK_TYPE_LENT, linkId, null, objectMapper.writeValueAsString(linkDefinitionOf(r.schema(), linkId)));
+            LOG.info("Lending link type {} over relationship {}", linkId, r.relationshipId());
         }
     }
 
@@ -387,14 +410,14 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
     /** A binary as it's described now, for BINARY_DESCRIBED and content pushes. Null if it's gone. */
     @org.springframework.lang.Nullable Delivery.SentBinary sentBinary(@org.springframework.lang.Nullable UUID itemId,
                                                                     @org.springframework.lang.Nullable String perspective, UUID binaryId) {
-        var record = binaries.binary(binaryId).orElse(null);
-        if (record == null) return null;
-        Map<String, Object> metadata = record.metadata() == null ? Map.of() : record.metadata();
-        return new Delivery.SentBinary(itemId, perspective, binaryId, record.sha256(), record.md5(), record.length(), record.mimeType(),
+        var stored = binaries.binary(binaryId).orElse(null);
+        if (stored == null) return null;
+        Map<String, Object> metadata = stored.metadata() == null ? Map.of() : stored.metadata();
+        return new Delivery.SentBinary(itemId, perspective, binaryId, stored.sha256(), stored.md5(), stored.length(), stored.mimeType(),
                 new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description(binaries.typeName(binaryId).orElse(null),
                         binaries.knownProperties(binaryId), asMap(metadata.get(org.ntrloc.graph.db.partition.binary.ProjectedBinary.EXTRACTED)),
                         asMap(metadata.get(org.ntrloc.graph.db.partition.binary.ProjectedBinary.CALCULATED))),
-                provenanceOf(record.provenance()));
+                provenanceOf(stored.provenance()));
     }
 
     // How a derived binary was made (§9.11), with what it was made from, and that one's content if it's an original. A
@@ -430,7 +453,8 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
     @org.springframework.lang.Nullable Delivery.SentDerivation sentDerivation(UUID linkId, PeeringOutbox.DerivationEnds ends) {
         var link = binaries.linksOf(ends.binaryA()).stream().filter(l -> l.linkId().equals(linkId)).findFirst().orElse(null);
         if (link == null) return null;
-        Delivery.SentBinary a = sentBinary(null, null, ends.binaryA()), b = sentBinary(null, null, link.otherBinaryId());
+        Delivery.SentBinary a = sentBinary(null, null, ends.binaryA());
+        Delivery.SentBinary b = sentBinary(null, null, link.otherBinaryId());
         if (a == null || b == null) return null;
         return new Delivery.SentDerivation(a, link.perspective(), b, link.otherPerspective(), link.properties());
     }
@@ -484,18 +508,25 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
             if (type == null || lentTypes.get(type) != PeeringOutbox.Sent.MATERIALIZED) continue;
             for (var linked : register.findLinksForItem(item)) {
                 if (held.contains(linked.linkId()) || !sent.contains(linked.connectedItemId())) continue;
-                UUID otherType = register.findItemTypeId(linked.connectedItemId()).orElse(null);
-                UUID linkType = register.findLinkTypeId(linked.linkId()).orElse(null);
-                if (otherType == null || !lentTypes.containsKey(otherType) || linkType == null || !lentLinkTypes.contains(linkType)) continue;
-                var ends = register.findLinkEndpoints(linked.linkId());
-                if (ends.size() != 2) continue;
-                outbox.enqueueLink(relationshipId, linkType, linked.linkId(), new PeeringOutbox.LinkEnds(ends.get(0).itemId(),
-                        ends.get(0).perspectiveId(), ends.get(1).itemId(), ends.get(1).perspectiveId()));
-                held.add(linked.linkId());
-                queued++;
+                if (backfillLink(relationshipId, lentTypes, lentLinkTypes, linked.linkId(), linked.connectedItemId())) {
+                    held.add(linked.linkId());
+                    queued++;
+                }
             }
         }
         if (queued > 0) LOG.info("Queued {} existing link(s) over relationship {}", queued, relationshipId);
+    }
+
+    // Queues a link from a copy to an item sent too, if its other end's type and its own type are lent; whether it did.
+    private boolean backfillLink(UUID relationshipId, Map<UUID, PeeringOutbox.Sent> lentTypes, Set<UUID> lentLinkTypes, UUID linkId, UUID otherItem) {
+        UUID otherType = register.findItemTypeId(otherItem).orElse(null);
+        UUID linkType = register.findLinkTypeId(linkId).orElse(null);
+        if (otherType == null || !lentTypes.containsKey(otherType) || linkType == null || !lentLinkTypes.contains(linkType)) return false;
+        var ends = register.findLinkEndpoints(linkId);
+        if (ends.size() != 2) return false;
+        outbox.enqueueLink(relationshipId, linkType, linkId, new PeeringOutbox.LinkEnds(ends.get(0).itemId(),
+                ends.get(0).perspectiveId(), ends.get(1).itemId(), ends.get(1).perspectiveId()));
+        return true;
     }
 
     /** A link as it's sent (§9.9): its ends' perspectives by name, as they are now. */

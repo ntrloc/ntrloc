@@ -109,35 +109,15 @@ class PeeringDispatcher implements DisposableBean {
             List<PeeringOutbox.Pending> pending = numbered(id, outbox.lockPending(id, BATCH));
             if (pending.isEmpty()) return Result.IDLE;
             var ids = pending.stream().map(PeeringOutbox.Pending::id).toList();
-            PeeringClient.Response response = null;
-            String failure;
-            try {
-                List<Delivery.Message> messages = messages(pending);
-                pushContent(relationship, messages);
-                response = client.post(relationship.targetUrl(), "/peering/v1/deliveries", id.toString(), key(relationship),
-                        OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(new Delivery.Batch(messages)));
-                failure = response.ok() ? null : "HTTP " + response.status() + ": " + OutboundRelationships.abbreviate(response.body());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                failure = "interrupted";
-            } catch (Exception e) {
-                failure = PeeringClient.describe(e);
-            }
-            if (failure == null) {
+            Attempt attempt = send(relationship, pending);
+            if (attempt.failure() == null) {
                 outbox.markDelivered(ids);
                 backoffs.remove(id);
                 LOG.info("Delivered {} message(s) to {} over {}", pending.size(), relationship.targetName(), id);
                 return pending.size() == BATCH ? Result.MORE : Result.IDLE;
             }
-            outbox.markFailed(ids, failure);
-            Backoff previous = backoffs.get(id);
-            int failures = previous == null ? 1 : previous.failures() + 1;
-            Duration wait = Duration.ofSeconds(1L << Math.min(failures - 1, 6));
-            if (wait.compareTo(MAX_BACKOFF) > 0) wait = MAX_BACKOFF;
-            backoffs.put(id, new Backoff(failures, clock.instant().plus(wait)));
-            LOG.warn("Delivery to {} over {} failed ({}); {} message(s) pending, retrying in {}s", relationship.targetName(), id, failure,
-                    pending.size(), wait.toSeconds());
-            return response != null && response.status() == 403 ? Result.REFUSED : Result.IDLE;
+            backOff(relationship, ids, attempt.failure());
+            return attempt.refused() ? Result.REFUSED : Result.IDLE;
         });
         if (result == Result.REFUSED) {
             background.execute(() -> outboundRelationships.getObject().check(id));
@@ -146,6 +126,40 @@ class PeeringDispatcher implements DisposableBean {
     }
 
     private enum Result { IDLE, MORE, REFUSED }
+
+    // How sending went: failure null if the target applied it all; refused if it said the relationship isn't accepted.
+    private record Attempt(@org.springframework.lang.Nullable String failure, boolean refused) {
+    }
+
+    private Attempt send(Outbound relationship, List<PeeringOutbox.Pending> pending) {
+        UUID id = relationship.relationshipId();
+        try {
+            List<Delivery.Message> messages = messages(pending);
+            pushContent(relationship, messages);
+            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/deliveries", id.toString(), key(relationship),
+                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(new Delivery.Batch(messages)));
+            if (response.ok()) return new Attempt(null, false);
+            return new Attempt("HTTP " + response.status() + ": " + OutboundRelationships.abbreviate(response.body()), response.status() == 403);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Attempt("interrupted", false);
+        } catch (Exception e) {
+            return new Attempt(PeeringClient.describe(e), false);
+        }
+    }
+
+    // Left pending, to be sent again once the relationship's backoff (1s doubling to MAX_BACKOFF) has passed.
+    private void backOff(Outbound relationship, List<UUID> ids, String failure) {
+        UUID id = relationship.relationshipId();
+        outbox.markFailed(ids, failure);
+        Backoff previous = backoffs.get(id);
+        int failures = previous == null ? 1 : previous.failures() + 1;
+        Duration wait = Duration.ofSeconds(1L << Math.min(failures - 1, 6));
+        if (wait.compareTo(MAX_BACKOFF) > 0) wait = MAX_BACKOFF;
+        backoffs.put(id, new Backoff(failures, clock.instant().plus(wait)));
+        LOG.warn("Delivery to {} over {} failed ({}); {} message(s) pending, retrying in {}s", relationship.targetName(), id, failure,
+                ids.size(), wait.toSeconds());
+    }
 
     // Numbers the messages being sent for the first time, after any being resent (which keep theirs), in order.
     private List<PeeringOutbox.Pending> numbered(UUID relationshipId, List<PeeringOutbox.Pending> pending) {
@@ -212,12 +226,18 @@ class PeeringDispatcher implements DisposableBean {
                         ? lending.getObject().lentValues(p.originTypeId(), p.originItemId()) : null,
                 p.kind() == Delivery.Kind.LINK_MADE
                         ? lending.getObject().sentLink(objectMapper.readValue(p.payload(), PeeringOutbox.LinkEnds.class)) : null,
-                p.kind() == Delivery.Kind.BINARY_LINKED
-                        ? lending.getObject().sentBinaryLink(objectMapper.readValue(p.payload(), PeeringOutbox.BinaryLinkEnds.class))
-                        : p.kind() == Delivery.Kind.BINARY_DESCRIBED ? lending.getObject().sentBinary(null, null, p.originItemId()) : null,
+                binaryOf(p),
                 p.kind() == Delivery.Kind.DERIVED_LINKED
                         ? lending.getObject().sentDerivation(p.originItemId(), objectMapper.readValue(p.payload(), PeeringOutbox.DerivationEnds.class))
                         : null)).toList();
+    }
+
+    // BINARY_LINKED carries the binary and the copy holding it; BINARY_DESCRIBED, the binary alone.
+    private Delivery.SentBinary binaryOf(PeeringOutbox.Pending p) {
+        if (p.kind() == Delivery.Kind.BINARY_LINKED) {
+            return lending.getObject().sentBinaryLink(objectMapper.readValue(p.payload(), PeeringOutbox.BinaryLinkEnds.class));
+        }
+        return p.kind() == Delivery.Kind.BINARY_DESCRIBED ? lending.getObject().sentBinary(null, null, p.originItemId()) : null;
     }
 
     private PrivateKey key(Outbound relationship) {

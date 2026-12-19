@@ -23,6 +23,10 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateBinaryLink
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
 import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.peering.ForeignOrigin;
+import org.ntrloc.graph.peering.LentBinaryLink;
+import org.ntrloc.graph.peering.LentKind;
+import org.ntrloc.graph.peering.ProxyReceiver;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
 import org.ntrloc.graph.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +58,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
     @Autowired private UserStore userStore;
     @Autowired private TestRoles roles;
     @Autowired private ManualCategoryAssignmentService categoryAssignment;
+    @Autowired private ProxyReceiver proxies;
 
     private String bookName;
     private AdminBinaryLinkPerspectiveView cover;
@@ -226,6 +231,43 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
 
     private static MutationRequest binaryLinkChange(BinaryLinkMutation mutation) {
         return new MutationRequest(List.of(), List.of(), List.of(mutation), null);
+    }
+
+    @Test
+    void aBinaryLinkMutation_saysWhatItCantFind() throws Exception {
+        UUID image = upload(PNG);
+        UUID book = createBook();
+
+        refused(attach(UUID.randomUUID(), "cover", image), "Unknown item");
+        refused(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("nobody"), "cover", image,
+                Map.of())), null), "Unknown item");
+        refused(new MutationRequest(List.of(new ItemDeleteMutation(book)), List.of(), List.of(new BinaryLinkCreateMutation(
+                new ExistingItemReference(book), "cover", image, Map.of())), null), "The item is deleted in this request");
+        refused(binaryLinkChange(new BinaryLinkUpdateMutation(UUID.randomUUID(), Map.of("caption", "x"))), "Unknown binary link");
+        refused(binaryLinkChange(new BinaryLinkDeleteMutation(UUID.randomUUID())), "Unknown binary link");
+    }
+
+    @Test
+    void aProxysBinaries_andTheBinaryLinksReceivedForIt_changeOnlyAtItsSource() throws Exception {
+        String source = "source-" + UUID.randomUUID();
+        UUID lentType = proxies.receiveLentType(new ForeignOrigin(source, UUID.randomUUID()), new CreateItemDefinitionMutation(
+                "LentBook" + UUID.randomUUID().toString().replace("-", ""), "lent", List.of(), null, false, null), LentKind.MATERIALIZED);
+        assertThat(proxies.lendBinaryLinks(lentType, List.of(new LentBinaryLink("cover", "d", 0, 1, null)), "cover", admin))
+                .anyMatch(change -> change.endsWith(": binary link cover added")).anyMatch(change -> change.endsWith("shown by its cover"));
+        ForeignOrigin item = new ForeignOrigin(source, UUID.randomUUID());
+        UUID proxy = proxies.receive(item, lentType, Map.of(), admin);
+        UUID received = proxies.receiveBinaryLink(new ForeignOrigin(source, UUID.randomUUID()), item, "cover", upload(PNG), admin);
+
+        refused(attach(proxy, "cover", upload(PNG)), "This item is from source '" + source + "'");
+        refused(binaryLinkChange(new BinaryLinkUpdateMutation(received, Map.of())), "This binary link is from source '" + source + "'");
+        refused(binaryLinkChange(new BinaryLinkDeleteMutation(received)), "This binary link is from source '" + source + "'");
+
+        // Not shown by it any more, then not lent at all.
+        assertThat(proxies.lendBinaryLinks(lentType, List.of(new LentBinaryLink("cover", "d", 0, 1, null)), null, admin))
+                .anyMatch(change -> change.endsWith(": no display binary"));
+        assertThat(proxies.lendBinaryLinks(lentType, List.of(), null, admin))
+                .anyMatch(change -> change.endsWith(": binary link cover removed"));
+        assertThat(binaryLinks.ofItem(proxy)).isEmpty();
     }
 
     private void refused(MutationRequest request, String message) {

@@ -23,6 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 // writes it through JournalStoreReader and JournalStoreWriter -- written only by its JournalRegisterCoordinatorImpl.
 class PeeringJournalStore implements JournalStoreReader, JournalStoreWriter {
 
+    private static final String PARAM_SOURCE = "source";
+    private static final String PARAM_ORIGIN_ITEM_ID = "originItemId";
+
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
@@ -37,8 +40,8 @@ class PeeringJournalStore implements JournalStoreReader, JournalStoreWriter {
                 INSERT INTO journal_entry (source, origin_item_id, item_id, entry_type, payload, received_date, received_by)
                 VALUES (:source, :originItemId, :itemId, :entryType, :payload::jsonb, :receivedDate, :receivedBy)
                 """)
-                .param("source", entry.origin().source())
-                .param("originItemId", entry.origin().id())
+                .param(PARAM_SOURCE, entry.origin().source())
+                .param(PARAM_ORIGIN_ITEM_ID, entry.origin().id())
                 .param("itemId", itemId)
                 .param("entryType", entryTypeOf(entry))
                 .param("payload", objectMapper.writeValueAsString(entry))
@@ -50,8 +53,8 @@ class PeeringJournalStore implements JournalStoreReader, JournalStoreWriter {
     @Override
     public void purge(ForeignOrigin origin) {
         jdbcClient.sql("DELETE FROM journal_entry WHERE source = :source AND origin_item_id = :originItemId")
-                .param("source", origin.source())
-                .param("originItemId", origin.id())
+                .param(PARAM_SOURCE, origin.source())
+                .param(PARAM_ORIGIN_ITEM_ID, origin.id())
                 .update();
     }
 
@@ -61,8 +64,8 @@ class PeeringJournalStore implements JournalStoreReader, JournalStoreWriter {
                 SELECT payload FROM journal_entry WHERE source = :source AND origin_item_id = :originItemId
                 ORDER BY sequence_number
                 """)
-                .param("source", origin.source())
-                .param("originItemId", origin.id())
+                .param(PARAM_SOURCE, origin.source())
+                .param(PARAM_ORIGIN_ITEM_ID, origin.id())
                 .query((rs, _) -> objectMapper.readValue(rs.getString("payload"), JournalEntry.class))
                 .list();
     }

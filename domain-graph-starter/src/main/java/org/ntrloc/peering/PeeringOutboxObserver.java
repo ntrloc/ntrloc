@@ -1,6 +1,7 @@
 package org.ntrloc.peering;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,76 +46,77 @@ class PeeringOutboxObserver implements PeeringCommitObserver {
             UUID id = relationship.relationshipId();
             var lentTypes = outbox.lentTypes(id);
             if (lentTypes.isEmpty()) continue;
-            for (LedgerEntry entry : entries) {
-                switch (entry) {
-                    case ItemCreateEntry e when lentTypes.containsKey(e.itemTypeId()) -> {
-                        outbox.enqueue(id, lentTypes.get(e.itemTypeId()) == PeeringOutbox.Sent.MATERIALIZED
-                                ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED, e.itemTypeId(), e.itemId(), null);
-                        enqueued = true;
-                    }
-                    case ItemUpdateEntry e when !e.properties().isEmpty() -> {
-                        UUID typeId = outbox.typeOfSent(id, e.itemId());
-                        if (typeId != null && lentTypes.get(typeId) == PeeringOutbox.Sent.MATERIALIZED) {
-                            outbox.enqueue(id, Delivery.Kind.ITEM_UPDATED, typeId, e.itemId(), null);
-                            enqueued = true;
-                        }
-                    }
-                    case ItemDeleteEntry e -> {
-                        // The type isn't readable any more (the row is gone); the create recorded it.
-                        UUID typeId = outbox.typeOfSent(id, e.itemId());
-                        if (typeId != null && lentTypes.containsKey(typeId)) { // withdrawn (§11.13): its proxy's gone already
-                            outbox.enqueue(id, Delivery.Kind.ITEM_RECLAIMED, typeId, e.itemId(), null);
-                            enqueued = true;
-                        }
-                    }
-                    default -> { /* not lent, or not a change that's sent */ }
-                }
-            }
+            for (LedgerEntry entry : entries) enqueued |= enqueueItemChange(id, lentTypes, entry);
             // Links after items, so an item made with its links is already queued (§9.9).
-            Set<UUID> lentLinkTypes = null;
-            for (LedgerEntry entry : entries) {
-                switch (entry) {
-                    case ItemLinkCreateEntry e -> {
-                        if (lentLinkTypes == null) lentLinkTypes = outbox.lentLinkTypes(id);
-                        if (lentLinkTypes.contains(e.linkTypeId()) && heldThere(id, lentTypes, e.endpointA().itemId(), e.endpointB().itemId())) {
-                            outbox.enqueueLink(id, e.linkTypeId(), e.linkId(), new PeeringOutbox.LinkEnds(e.endpointA().itemId(),
-                                    e.endpointA().perspectiveId(), e.endpointB().itemId(), e.endpointB().perspectiveId()));
-                            enqueued = true;
-                        }
-                    }
-                    case ItemLinkDeleteEntry e -> {
-                        var linkType = outbox.typeOfSentLink(id, e.linkId());
-                        if (linkType.isPresent()) {
-                            outbox.enqueue(id, Delivery.Kind.LINK_REMOVED, linkType.get(), e.linkId(), null);
-                            enqueued = true;
-                        }
-                    }
-                    // A copy's binaries go with it (§9.10).
-                    case BinaryLinkCreateEntry e -> {
-                        UUID typeId = outbox.typeOfSent(id, e.itemId());
-                        if (typeId != null && lentTypes.get(typeId) == PeeringOutbox.Sent.MATERIALIZED) {
-                            outbox.enqueueBinaryLink(id, typeId, e.linkId(), e.itemId(), e.perspectiveId(), e.binaryId());
-                            lending.getObject().sendDerived(id, typeId, e.binaryId());
-                            enqueued = true;
-                        }
-                    }
-                    case BinaryLinkDeleteEntry e -> {
-                        var typeId = outbox.typeOfSentBinaryLink(id, e.linkId());
-                        if (typeId.isPresent()) {
-                            outbox.enqueue(id, Delivery.Kind.BINARY_UNLINKED, typeId.get(), e.linkId(), null);
-                            enqueued = true;
-                        }
-                    }
-                    default -> { /* not a link */ }
-                }
-            }
+            Set<UUID> lentLinkTypes = entries.stream().anyMatch(ItemLinkCreateEntry.class::isInstance) ? outbox.lentLinkTypes(id) : Set.of();
+            for (LedgerEntry entry : entries) enqueued |= enqueueLinkChange(id, lentTypes, lentLinkTypes, entry);
         }
         nudgeAfterCommit(enqueued);
     }
 
+    // Whether the change to an item went into the outbox.
+    private boolean enqueueItemChange(UUID id, Map<UUID, PeeringOutbox.Sent> lentTypes, LedgerEntry entry) {
+        switch (entry) {
+            case ItemCreateEntry e when lentTypes.containsKey(e.itemTypeId()) -> {
+                outbox.enqueue(id, lentTypes.get(e.itemTypeId()) == PeeringOutbox.Sent.MATERIALIZED
+                        ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED, e.itemTypeId(), e.itemId(), null);
+                return true;
+            }
+            case ItemUpdateEntry e when !e.properties().isEmpty() -> {
+                UUID typeId = outbox.typeOfSent(id, e.itemId());
+                if (typeId == null || lentTypes.get(typeId) != PeeringOutbox.Sent.MATERIALIZED) return false;
+                outbox.enqueue(id, Delivery.Kind.ITEM_UPDATED, typeId, e.itemId(), null);
+                return true;
+            }
+            case ItemDeleteEntry e -> {
+                // The type isn't readable any more (the row is gone); the create recorded it.
+                UUID typeId = outbox.typeOfSent(id, e.itemId());
+                if (typeId == null || !lentTypes.containsKey(typeId)) return false; // withdrawn (§11.13): its proxy's gone already
+                outbox.enqueue(id, Delivery.Kind.ITEM_RECLAIMED, typeId, e.itemId(), null);
+                return true;
+            }
+            default -> {
+                return false; // not lent, or not a change that's sent
+            }
+        }
+    }
+
+    // Whether the change to a link, or a copy's binary link (§9.10), went into the outbox.
+    private boolean enqueueLinkChange(UUID id, Map<UUID, PeeringOutbox.Sent> lentTypes, Set<UUID> lentLinkTypes, LedgerEntry entry) {
+        switch (entry) {
+            case ItemLinkCreateEntry e when lentLinkTypes.contains(e.linkTypeId())
+                    && heldThere(id, lentTypes, e.endpointA().itemId(), e.endpointB().itemId()) -> {
+                outbox.enqueueLink(id, e.linkTypeId(), e.linkId(), new PeeringOutbox.LinkEnds(e.endpointA().itemId(),
+                        e.endpointA().perspectiveId(), e.endpointB().itemId(), e.endpointB().perspectiveId()));
+                return true;
+            }
+            case ItemLinkDeleteEntry e -> {
+                var linkType = outbox.typeOfSentLink(id, e.linkId());
+                linkType.ifPresent(type -> outbox.enqueue(id, Delivery.Kind.LINK_REMOVED, type, e.linkId(), null));
+                return linkType.isPresent();
+            }
+            case BinaryLinkCreateEntry e -> {
+                UUID typeId = outbox.typeOfSent(id, e.itemId());
+                if (typeId == null || lentTypes.get(typeId) != PeeringOutbox.Sent.MATERIALIZED) return false;
+                outbox.enqueueBinaryLink(id, typeId, e.linkId(), e.itemId(), e.perspectiveId(), e.binaryId());
+                lending.getObject().sendDerived(id, typeId, e.binaryId());
+                return true;
+            }
+            case BinaryLinkDeleteEntry e -> {
+                var typeId = outbox.typeOfSentBinaryLink(id, e.linkId());
+                typeId.ifPresent(type -> outbox.enqueue(id, Delivery.Kind.BINARY_UNLINKED, type, e.linkId(), null));
+                return typeId.isPresent();
+            }
+            default -> {
+                return false; // not a link
+            }
+        }
+    }
+
     // A link is held at the target when both its ends were sent there and at least one went as a copy (§9.9).
-    private boolean heldThere(UUID relationshipId, java.util.Map<UUID, PeeringOutbox.Sent> lentTypes, UUID itemA, UUID itemB) {
-        UUID typeA = outbox.typeOfSent(relationshipId, itemA), typeB = outbox.typeOfSent(relationshipId, itemB);
+    private boolean heldThere(UUID relationshipId, Map<UUID, PeeringOutbox.Sent> lentTypes, UUID itemA, UUID itemB) {
+        UUID typeA = outbox.typeOfSent(relationshipId, itemA);
+        UUID typeB = outbox.typeOfSent(relationshipId, itemB);
         if (typeA == null || typeB == null || !lentTypes.containsKey(typeA) || !lentTypes.containsKey(typeB)) return false;
         return lentTypes.get(typeA) == PeeringOutbox.Sent.MATERIALIZED || lentTypes.get(typeB) == PeeringOutbox.Sent.MATERIALIZED;
     }

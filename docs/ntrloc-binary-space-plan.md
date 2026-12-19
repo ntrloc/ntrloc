@@ -797,6 +797,14 @@ Each phase ends with the full test suite green and item behavior unchanged. Phas
   `<track>` warnings on the inspector's video/audio, until captions are loaded with binary–binary links. New UI tests:
   `ItemPaneBinariesUiTest` and binary-link editing in `SchemaEditingUiTest`; the canvas binaries stay untested while
   they're a prototype. Refactors only, so no benchmark.
+- **Peering merged into the starter, 2026-12-19:** `ntrloc-peering` now lives in `domain-graph-starter`
+  (`org.ntrloc.peering`, package kept for `ntrloc-peering-copies`); its tables are in the baseline migration, and its
+  controllers carry the same `ntrloc.peering.domain` condition as its auto-configuration, since runtimes scan `org.ntrloc`.
+  Coverage: `PeeringIntegrationTest` runs two whole domains side by side (`PeeringDomain`), and `PeeringUiTest` drives
+  the Peering screen in both; copy-holding paths stay with `ntrloc-peering-copies`. The 72 peering Sonar issues were
+  fixed by extraction and constants. Behaviour changes: the content push checks length and SHA-256, not MD5 (storing
+  recomputes every hash), and `Dialog` is capped at the window height with a scrolling body. Found, not fixed: renaming
+  a lent type at its source stops it being lent, since lends name types by name.
 ---
 
 ## 8. Standing rules

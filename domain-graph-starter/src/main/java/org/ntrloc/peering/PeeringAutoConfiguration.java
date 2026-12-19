@@ -130,10 +130,9 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringLookups peeringLookups(PeeringRelationshipStore store, PeeringOutbox outbox, PeeringTypeLending lending, RegisterStoreReader register,
-                                  ProjectionEngine projections, SchemaService schemaService, BinaryReadService binaries, ObjectMapper objectMapper,
-                                  DisplayBinaries displayBinaries) {
-        return new PeeringLookups(store, outbox, lending, register, projections, schemaService, binaries, objectMapper, displayBinaries);
+    PeeringLookups peeringLookups(PeeringRelationshipStore store, PeeringTypeLending lending, RegisterStoreReader register, ProjectionEngine projections,
+                                  SchemaService schemaService, ObjectMapper objectMapper, DisplayBinaries displayBinaries) {
+        return new PeeringLookups(store, lending, register, projections, schemaService, objectMapper, displayBinaries);
     }
 
     /** The starter's projections look proxies up through this (§7, §11.9). */

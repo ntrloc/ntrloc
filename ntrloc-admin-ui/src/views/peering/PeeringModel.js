@@ -19,6 +19,10 @@ function when(instant) {
   return instant ? new Date(instant).toLocaleString() : null
 }
 
+function by(name) {
+  return name ? ` by ${name}` : ''
+}
+
 const FINISHED = new Set(['REJECTED', 'REVOKED'])
 
 // Lookups (§11.9, §11.12): whether the receiving domain may see, live, what's lent with access -- reading and searching
@@ -43,7 +47,7 @@ export function shapeOverview(overview) {
       theirFingerprint: o.targetFingerprint,
       status: o.status,
       ...OUTBOUND[o.status],
-      requested: `${when(o.requestedAt)}${o.requestedBy ? ` by ${o.requestedBy}` : ''}`,
+      requested: `${when(o.requestedAt)}${by(o.requestedBy)}`,
       lastChecked: when(o.lastCheckedAt),
       checkError: o.lastCheckError,
       lookups: lookupsFor(o.lookupsOffered, 'outbound'),
@@ -67,7 +71,7 @@ export function shapeOverview(overview) {
         status: i.status,
         ...INBOUND[i.status],
         requested: when(i.requestedAt),
-        decided: i.decidedAt ? `${when(i.decidedAt)}${i.decidedBy ? ` by ${i.decidedBy}` : ''}` : null,
+        decided: i.decidedAt ? `${when(i.decidedAt)}${by(i.decidedBy)}` : null,
         lastReceived: when(i.lastReceivedAt),
         canDecide: i.status === 'PENDING',
         canRevoke: i.status === 'ACCEPTED',
@@ -139,23 +143,44 @@ const STATE_WORDS = { PLACEHOLDER: 'placeholders', REFERENCED: 'referenced', MAT
 export function describeChanges(from, to, side) {
   const before = statesOf(from)
   const after = statesOf(to)
-  const types = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
+  const types = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort((a, b) => a.localeCompare(b))
   const here = side === 'inbound'
   return types
     .filter((t) => before[t] !== after[t])
     .map((t) => {
       const was = STATE_WORDS[before[t]] ?? 'not lent'
       const becomes = STATE_WORDS[after[t]] ?? 'not lent'
-      const effects = []
-      if (before[t] === 'PLACEHOLDER') effects.push(here ? 'its proxies here, and links to them, are removed' : 'the proxies they hold, and their links to them, are removed')
-      if (after[t] === 'PLACEHOLDER') effects.push(here ? 'a proxy is made here for each of its items' : 'a proxy is sent for each of its items')
-      if (before[t] === 'MATERIALIZED') effects.push(here ? 'the copies held here, and links to them, are removed' : 'the copies they hold, and their links to them, are removed')
-      if (after[t] === 'MATERIALIZED') effects.push(here ? 'a copy of each of its items is kept here, and kept up to date' : 'a copy of each of its items is sent, and kept up to date')
-      if (!after[t] && before[t]) effects.push(here ? 'the type is removed here' : 'the type is removed there')
-      if (!before[t] && after[t] === 'REFERENCED') effects.push(here ? 'its items can be seen and searched there' : 'they can see and search its items here')
-      return `${t}: ${was} → ${becomes}${effects.length ? ` (${effects.join('; ')})` : ''}`
+      const effects = EFFECTS.filter((e) => e.applies(before[t], after[t])).map((e) => (here ? e.here : e.there))
+      const detail = effects.length ? ` (${effects.join('; ')})` : ''
+      return `${t}: ${was} → ${becomes}${detail}`
     })
 }
+
+// What a type going from one state to another does: at the target (here) and, as the source sees it, there.
+const EFFECTS = [
+  {
+    applies: (before) => before === 'PLACEHOLDER',
+    here: 'its proxies here, and links to them, are removed',
+    there: 'the proxies they hold, and their links to them, are removed',
+  },
+  { applies: (_, after) => after === 'PLACEHOLDER', here: 'a proxy is made here for each of its items', there: 'a proxy is sent for each of its items' },
+  {
+    applies: (before) => before === 'MATERIALIZED',
+    here: 'the copies held here, and links to them, are removed',
+    there: 'the copies they hold, and their links to them, are removed',
+  },
+  {
+    applies: (_, after) => after === 'MATERIALIZED',
+    here: 'a copy of each of its items is kept here, and kept up to date',
+    there: 'a copy of each of its items is sent, and kept up to date',
+  },
+  { applies: (before, after) => !after && before, here: 'the type is removed here', there: 'the type is removed there' },
+  {
+    applies: (before, after) => !before && after === 'REFERENCED',
+    here: 'its items can be seen and searched there',
+    there: 'they can see and search its items here',
+  },
+]
 
 const PROPOSAL = {
   outbound: {
@@ -174,12 +199,15 @@ const PROPOSAL = {
 function proposalFor(proposal, lends, side) {
   if (!proposal) return null
   const pending = proposal.status === 'PENDING'
+  // proposal.by is who proposed it at the source, and who decided at the target.
+  const proposer = side === 'outbound' ? proposal.by : null
+  const decider = side === 'inbound' ? proposal.by : null
   return {
     ...PROPOSAL[side][proposal.status],
     pending,
     changes: pending ? describeChanges(lends, proposal.lends, side) : [],
-    proposed: `${when(proposal.proposedAt)}${side === 'outbound' && proposal.by ? ` by ${proposal.by}` : ''}`,
-    decided: proposal.decidedAt ? `${when(proposal.decidedAt)}${side === 'inbound' && proposal.by ? ` by ${proposal.by}` : ''}` : null,
+    proposed: `${when(proposal.proposedAt)}${by(proposer)}`,
+    decided: proposal.decidedAt ? `${when(proposal.decidedAt)}${by(decider)}` : null,
   }
 }
 
@@ -194,7 +222,7 @@ export function choiceFromLends(lends) {
 
 // Whether two sets of grants say the same.
 export function sameGrants(a, b) {
-  const key = (lends) => JSON.stringify(Object.entries(statesOf(lends)).sort())
+  const key = (lends) => JSON.stringify(Object.entries(statesOf(lends)).sort(([a], [b]) => a.localeCompare(b)))
   return key(a) === key(b)
 }
 

@@ -33,13 +33,17 @@ public class LentSchemaGuard {
 
     /** Runs work as what a source sent: schema changes it makes to lent types and traits are allowed. */
     static <T> T receiving(Supplier<T> work) {
-        boolean outer = RECEIVING.get();
+        boolean outer = receiving();
         RECEIVING.set(true);
         try {
             return work.get();
         } finally {
-            RECEIVING.set(outer);
+            if (!outer) RECEIVING.remove();
         }
+    }
+
+    private static boolean receiving() {
+        return Boolean.TRUE.equals(RECEIVING.get());
     }
 
     static void receiving(Runnable work) {
@@ -51,7 +55,7 @@ public class LentSchemaGuard {
 
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {
-        if (RECEIVING.get()) return;
+        if (receiving()) return;
         for (var before : event.before().items()) {
             if (!origins.isForeignType(before.id())) continue;
             var after = event.schema().items().stream().filter(t -> t.id().equals(before.id())).findFirst();

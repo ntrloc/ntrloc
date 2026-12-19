@@ -84,12 +84,13 @@ class PeeringRelationshipStoreTest {
 
     private UUID outbound() {
         UUID id = UUID.randomUUID();
-        store.insertOutbound(id, "http://warehouse", "warehouse", "private", "public", "fingerprint", OutboundStatus.ACCEPTED, admin, true,
-                null, null, NOW);
+        store.insertOutbound(new PeeringRelationshipStore.NewOutbound(id, "http://warehouse", "warehouse", "private", "public", "fingerprint",
+                OutboundStatus.ACCEPTED, admin, true, null, null, NOW));
         return id;
     }
 
     private UUID inbound() {
-        return store.insertInbound("product", "public", "fingerprint", null, false, "private", "public", "fingerprint", NOW);
+        return store.insertInbound(new PeeringRelationshipStore.NewInbound("product", "public", "fingerprint", null, false, "private", "public",
+                "fingerprint", NOW));
     }
 }

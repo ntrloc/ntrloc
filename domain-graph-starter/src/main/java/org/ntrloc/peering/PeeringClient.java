@@ -23,6 +23,8 @@ import org.springframework.lang.Nullable;
 // which carries the key it's signed with: postForKey returns it unchecked, for the caller to check against that key.
 class PeeringClient {
 
+    private static final String CONTENT_TYPE = "Content-Type";
+
     /** An answer that couldn't be shown to come from the peer: never acted on. */
     static final class UnverifiedResponse extends IOException {
         UnverifiedResponse(String message) {
@@ -39,6 +41,21 @@ class PeeringClient {
     record Bytes(int status, @Nullable String contentType, byte[] body) {
         boolean ok() {
             return status / 100 == 2;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Bytes b && status == b.status && java.util.Objects.equals(contentType, b.contentType) && java.util.Arrays.equals(body, b.body);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * java.util.Objects.hash(status, contentType) + java.util.Arrays.hashCode(body);
+        }
+
+        @Override
+        public String toString() {
+            return "Bytes[status=" + status + ", contentType=" + contentType + ", " + body.length + " bytes]";
         }
     }
 
@@ -84,7 +101,7 @@ class PeeringClient {
         String signature = RequestSigning.sign(key, subject, now, body);
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(timeout)
-                .header("Content-Type", "application/json")
+                .header(CONTENT_TYPE, "application/json")
                 .header(RequestSigning.TIMESTAMP_HEADER, Long.toString(now.toEpochMilli()))
                 .header(RequestSigning.SIGNATURE_HEADER, signature)
                 .POST(HttpRequest.BodyPublishers.ofString(body));
@@ -110,7 +127,7 @@ class PeeringClient {
         String signature = RequestSigning.sign(key, subject, now, description);
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofMinutes(30))
-                .header("Content-Type", "application/octet-stream")
+                .header(CONTENT_TYPE, "application/octet-stream")
                 .header(RequestSigning.RELATIONSHIP_HEADER, subject)
                 .header(RequestSigning.TIMESTAMP_HEADER, Long.toString(now.toEpochMilli()))
                 .header(RequestSigning.SIGNATURE_HEADER, signature)
@@ -129,7 +146,7 @@ class PeeringClient {
         String signature = RequestSigning.sign(key, subject, now, body);
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(timeout)
-                .header("Content-Type", "application/json")
+                .header(CONTENT_TYPE, "application/json")
                 .header(RequestSigning.RELATIONSHIP_HEADER, subject)
                 .header(RequestSigning.TIMESTAMP_HEADER, Long.toString(now.toEpochMilli()))
                 .header(RequestSigning.SIGNATURE_HEADER, signature)
@@ -138,7 +155,7 @@ class PeeringClient {
         verify(peerKey, signature, response.statusCode(), response.body(),
                 response.headers().firstValue(RequestSigning.TIMESTAMP_HEADER).orElse(null),
                 response.headers().firstValue(RequestSigning.SIGNATURE_HEADER).orElse(null));
-        return new Bytes(response.statusCode(), response.headers().firstValue("Content-Type").orElse(null), response.body());
+        return new Bytes(response.statusCode(), response.headers().firstValue(CONTENT_TYPE).orElse(null), response.body());
     }
 
     private static void verify(PublicKey key, String requestSignature, int status, byte[] body, @Nullable String timestamp,
