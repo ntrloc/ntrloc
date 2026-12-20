@@ -142,7 +142,9 @@ class SchemaAdminViewBuilder {
 
         var controlledLists = buildControlledListViews(ownerContents, entityNameMap);
 
-        return new AdminSchemaView(itemViews, traitViews, linkViews, binaryLinkViews, propertyTypes, controlledLists, revisions.current());
+        var binaryViews = BinarySchemaAdminViews.of(binarySchema.schema());
+        return new AdminSchemaView(itemViews, traitViews, linkViews, binaryLinkViews, propertyTypes, controlledLists, revisions.current(),
+                binaryViews.types(), binaryViews.traits(), binaryViews.links());
     }
 
     // controlledListStore.getAllLists() + a valueCount per list + the reverse "which properties

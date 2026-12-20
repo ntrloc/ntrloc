@@ -6,9 +6,11 @@ import java.util.Map;
 import java.util.UUID;
 
 // schemaRevision: the schema revision this is the schema at (docs/ntrloc-schema-evolution-plan.md step 1.2).
+// binaryTypes, binaryTraits, binaryBinaryLinks: the binary schema, read only, shaped as items, traits and links are.
 public record AdminSchemaView(List<AdminItemDefinitionView> items, List<AdminTraitDefinitionView> traits,
                              List<AdminLinkView> links, List<AdminBinaryLinkView> binaryLinks, List<PropertyTypeView> propertyTypes,
-                             List<AdminControlledListView> controlledLists, long schemaRevision) {
+                             List<AdminControlledListView> controlledLists, long schemaRevision, List<AdminBinaryTypeView> binaryTypes,
+                             List<AdminBinaryTraitView> binaryTraits, List<AdminBinaryBinaryLinkView> binaryBinaryLinks) {
 
     /** Every property of every item type, trait, item link and binary link, groups included, by id. */
     public Map<UUID, AdminPropertyDefinitionView> allProperties() {
