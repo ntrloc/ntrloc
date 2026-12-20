@@ -264,8 +264,10 @@ class PeeringRelationshipStore {
 
     // ---- inbound
 
-    /** target*: the key pair this domain signs with over the relationship. sourceUrl: where lookups are answered, if offered. */
-    /** A relationship asked of this domain: the requester's key, and the target key made here for it. */
+    /**
+     * A relationship asked of this domain: the requester's key, and the target key pair this domain signs with over it.
+     * sourceUrl: where lookups are answered, if offered.
+     */
     record NewInbound(String requesterName, String publicKey, String fingerprint, @Nullable String sourceUrl, boolean lookupsOffered,
                       String targetPrivateKey, String targetPublicKey, String targetFingerprint, @Nullable List<Delivery.Lend> lends) {
     }

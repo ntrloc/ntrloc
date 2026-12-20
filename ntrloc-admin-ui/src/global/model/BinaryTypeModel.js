@@ -14,7 +14,7 @@ function toLinkDetails(space, owner) {
   return Object.entries(owner.links ?? {}).flatMap(([name, perspectives]) =>
     perspectives.map((perspective) => {
       const target = perspective.targets[0] ?? null
-      const far = target ? (target.kind === 'trait' ? space.traits : space.items).find((e) => e.name === target.name) : null
+      const far = target ? entityAt(space, target) : null
       let reverse = null
       if (far && !perspective.symmetric) {
         for (const [reverseName, reversePerspectives] of Object.entries(far.links ?? {})) {
@@ -41,6 +41,12 @@ function toLinkDetails(space, owner) {
       }
     }),
   )
+}
+
+// The binary type or trait at a link's other end.
+function entityAt(space, target) {
+  const candidates = target.kind === 'trait' ? space.traits : space.items
+  return candidates.find((e) => e.name === target.name)
 }
 
 function cardinalityOf(p) {

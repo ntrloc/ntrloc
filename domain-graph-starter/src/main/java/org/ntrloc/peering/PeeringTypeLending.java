@@ -505,16 +505,25 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
         int queued = 0;
         for (UUID item : sent) {
             UUID type = register.findItemTypeId(item).orElse(null);
-            if (type == null || lentTypes.get(type) != PeeringOutbox.Sent.MATERIALIZED) continue;
-            for (var linked : register.findLinksForItem(item)) {
-                if (held.contains(linked.linkId()) || !sent.contains(linked.connectedItemId())) continue;
-                if (backfillLink(relationshipId, lentTypes, lentLinkTypes, linked.linkId(), linked.connectedItemId())) {
-                    held.add(linked.linkId());
-                    queued++;
-                }
+            if (type != null && lentTypes.get(type) == PeeringOutbox.Sent.MATERIALIZED) {
+                queued += backfillLinksOf(relationshipId, item, lentTypes, lentLinkTypes, sent, held);
             }
         }
         if (queued > 0) LOG.info("Queued {} existing link(s) over relationship {}", queued, relationshipId);
+    }
+
+    // A copy's links to other items sent, not held there yet; how many were queued.
+    private int backfillLinksOf(UUID relationshipId, UUID copy, Map<UUID, PeeringOutbox.Sent> lentTypes, Set<UUID> lentLinkTypes,
+                                Set<UUID> sent, Set<UUID> held) {
+        int queued = 0;
+        for (var linked : register.findLinksForItem(copy)) {
+            if (held.contains(linked.linkId()) || !sent.contains(linked.connectedItemId())) continue;
+            if (backfillLink(relationshipId, lentTypes, lentLinkTypes, linked.linkId(), linked.connectedItemId())) {
+                held.add(linked.linkId());
+                queued++;
+            }
+        }
+        return queued;
     }
 
     // Queues a link from a copy to an item sent too, if its other end's type and its own type are lent; whether it did.

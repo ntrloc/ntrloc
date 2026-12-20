@@ -112,7 +112,8 @@ class OperationsUiTest extends AbstractUiIntegrationTest {
 
     @Test
     void aRecalculationUnderWay_isListedWithWhatsLeft_untilItsDone() {
-        assertThat(backgroundWork().getText()).contains("Nothing under way.");
+        // Work left from startup (a type moving up to a new revision) may still be finishing.
+        await().until(d -> backgroundWork().getText().contains("Nothing under way."));
         worker.stop();
         createProducts(3);
         UUID category = accessService.createCategory("Background " + UUID.randomUUID(), null, "ITEM_TYPE", fixture.productTypeId()).id();

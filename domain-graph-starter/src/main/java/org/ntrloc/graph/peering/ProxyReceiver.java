@@ -527,15 +527,8 @@ public class ProxyReceiver {
             if (type.binaryLinks() != null) type.binaryLinks().forEach((name, v) -> {
                 if (v.definedIn() == null) own.put(name, v);
             });
-            Set<String> sentNames = sent.stream().map(LentBinaryLink::name).collect(java.util.stream.Collectors.toSet());
-            List<String> changes = new ArrayList<>();
             List<DefinitionMutation> batch = new ArrayList<>();
-            for (var entry : own.entrySet()) {
-                if (sentNames.contains(entry.getKey())) continue;
-                removeReceivedBinaryLinks(itemTypeId, entry.getValue().id(), receiver);
-                batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteBinaryLinkDefinitionMutation(entry.getValue().linkId()));
-                changes.add(type.name() + BINARY_LINK_LABEL + entry.getKey() + " removed");
-            }
+            List<String> changes = removeUnsentBinaryLinks(type, own, sent, receiver, batch);
             for (LentBinaryLink link : sent) {
                 String change = lendBinaryLink(itemTypeId, link, own.get(link.name()), batch);
                 if (change != null) changes.add(type.name() + BINARY_LINK_LABEL + link.name() + change);
@@ -545,6 +538,20 @@ public class ProxyReceiver {
             if (shown != null) changes.add(type.name() + shown);
             return changes;
         });
+    }
+
+    // The type's own binary links its source no longer sends, removed with whatever was received through them; each in words.
+    private List<String> removeUnsentBinaryLinks(AdminItemDefinitionView type, Map<String, AdminBinaryLinkPerspectiveView> own,
+                                                 List<LentBinaryLink> sent, NtrlocPrincipal receiver, List<DefinitionMutation> batch) {
+        Set<String> sentNames = sent.stream().map(LentBinaryLink::name).collect(java.util.stream.Collectors.toSet());
+        List<String> changes = new ArrayList<>();
+        own.forEach((name, perspective) -> {
+            if (sentNames.contains(name)) return;
+            removeReceivedBinaryLinks(type.id(), perspective.id(), receiver);
+            batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteBinaryLinkDefinitionMutation(perspective.linkId()));
+            changes.add(type.name() + BINARY_LINK_LABEL + name + " removed");
+        });
+        return changes;
     }
 
     // A sent binary link made here, or brought up to date; what happened to it, if anything.

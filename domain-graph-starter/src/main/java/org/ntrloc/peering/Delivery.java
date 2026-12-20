@@ -53,22 +53,6 @@ public final class Delivery {
                        @Nullable SentLink link, @Nullable SentBinary binary) {
             this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, binary, null);
         }
-
-        public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
-                       @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values,
-                       @Nullable SentLink link) {
-            this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, null, null);
-        }
-
-        public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
-                       @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values) {
-            this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, null, null, null);
-        }
-
-        public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
-                       @Nullable LentLinkType linkType) {
-            this(sequence, kind, originTypeId, originItemId, type, linkType, null, null, null, null, null);
-        }
     }
 
     /**
@@ -79,10 +63,6 @@ public final class Delivery {
     public record SentBinary(@Nullable UUID itemId, @Nullable String perspective, UUID binaryId, String sha256, String md5, long length,
                              @Nullable String mimeType, org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description description,
                              @Nullable SentProvenance provenance) {
-        public SentBinary(@Nullable UUID itemId, @Nullable String perspective, UUID binaryId, String sha256, String md5, long length,
-                          @Nullable String mimeType, org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description description) {
-            this(itemId, perspective, binaryId, sha256, md5, length, mimeType, description, null);
-        }
 
         /** Made from another binary (§9.11): never shared by content, so known by its id at the source. */
         public boolean derived() {
@@ -174,13 +154,8 @@ public final class Delivery {
             binaryLinks = binaryLinks == null ? List.of() : List.copyOf(binaryLinks);
         }
 
-        public LentType(String name, String description, List<LentProperty> properties, @Nullable String displayLabelPattern,
-                        @Nullable LentSupertype supertype, @Nullable List<LentTrait> traits) {
-            this(name, description, properties, displayLabelPattern, supertype, traits, null, null);
-        }
-
         public LentType(String name, String description, List<LentProperty> properties) {
-            this(name, description, properties, null, null, null);
+            this(name, description, properties, null, null, null, null, null);
         }
     }
 
@@ -194,9 +169,6 @@ public final class Delivery {
 
     /** originId: the property's id here, so a rename is a rename there (§9.8); null from a peer too old to send it. */
     public record LentProperty(String name, String description, String type, String cardinality, String usage, @Nullable UUID originId) {
-        public LentProperty(String name, String description, String type, String cardinality, String usage) {
-            this(name, description, type, cardinality, usage, null);
-        }
     }
 
     /**
@@ -217,9 +189,6 @@ public final class Delivery {
      */
     public record RelationshipResponse(UUID relationshipId, String name, String status, @Nullable String targetPublicKey,
                                        @Nullable Boolean holdsCopies) {
-        public RelationshipResponse(UUID relationshipId, String name, String status, @Nullable String targetPublicKey) {
-            this(relationshipId, name, status, targetPublicKey, null);
-        }
     }
 
     /**

@@ -40,6 +40,11 @@ import org.ntrloc.graph.projection.ProjectedItem;
 import org.ntrloc.graph.projection.ProjectedItemBinaryLink;
 import org.ntrloc.graph.projection.UserInfo;
 import org.ntrloc.graph.projection.PropertyValuePredicate;
+import org.ntrloc.graph.projection.Predicate;
+import org.ntrloc.graph.projection.PropertyExistencePredicate;
+import org.ntrloc.graph.projection.NotPredicate;
+import org.ntrloc.graph.projection.OrPredicate;
+import org.ntrloc.graph.projection.AndPredicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -167,6 +172,47 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(projected.binaries()).containsOnlyKeys("scans");
         assertThat(projected.binaries().get("scans").getFirst().link().properties()).as("page isn't in the role").isEmpty();
+    }
+
+    @Test
+    void aBinaryLinksFilter_combinesConditions_andItsLinksSortByWhenTheyWereMade() throws Exception {
+        UUID book = createBook();
+        UUID first = upload();
+        UUID second = upload();
+        UUID third = upload();
+        UUID unpaged = upload();
+        attach(book, "scans", first, Map.of("page", 1));
+        attach(book, "scans", second, Map.of("page", 2));
+        attach(book, "scans", third, Map.of("page", 3));
+        attach(book, "scans", unpaged, Map.of());
+
+        // Paged, and either the first page or not the second: pages 1 and 3, newest first.
+        Predicate pagedButNotTheSecond = new AndPredicate(List.of(new PropertyExistencePredicate("page"),
+                new OrPredicate(List.of(new PropertyValuePredicate("page", Operator.EQUALS, "1"),
+                        new NotPredicate(new PropertyValuePredicate("page", Operator.EQUALS, "2"))))));
+
+        assertThat(scans(book, new ItemBinaryLinkProjectionSpec(pagedButNotTheSecond, "createdDate", "DESC", null, null, null)))
+                .containsExactly(third, first);
+        assertThat(scans(book, new ItemBinaryLinkProjectionSpec(null, null, "ASC", null, null, null)))
+                .containsExactly(first, second, third, unpaged);
+    }
+
+    @Test
+    void aBinaryLinksControls_mustNameItsPropertiesAndAValidLimit() {
+        UUID book = createBook();
+
+        assertThatThrownBy(() -> scans(book, new ItemBinaryLinkProjectionSpec(null, null, null, -1, null, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("A binary link limit can't be negative");
+        assertThatThrownBy(() -> scans(book, new ItemBinaryLinkProjectionSpec(new PropertyExistencePredicate("caption"), null, null, null, null, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Binary link 'scans' has no property 'caption'");
+        assertThatThrownBy(() -> scans(book, new ItemBinaryLinkProjectionSpec(null, "caption", null, null, null, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("has no property 'caption'");
+    }
+
+    // The binaries the book holds through scans, as the spec projects them, in order.
+    private List<UUID> scans(UUID book, ItemBinaryLinkProjectionSpec spec) {
+        return entityRead.project(new ItemProjectionSpec(bookName, book, null, null, null, null, null, Map.of("scans", spec)), BASE_URL, admin)
+                .orElseThrow().binaries().get("scans").stream().map(link -> link.binary().binaryId()).toList();
     }
 
     @Test
