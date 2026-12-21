@@ -53,7 +53,7 @@ class PeeringDispatcher implements DisposableBean {
     private final ObjectProvider<OutboundRelationships> outboundRelationships;
     private final ObjectProvider<PeeringTypeLending> lending;
     private final Map<UUID, PrivateKey> keys = new ConcurrentHashMap<>();
-    private final Clock clock = Clock.systemUTC();
+    private final Clock clock;
     private final ReentrantLock running = new ReentrantLock();
     private final AtomicBoolean nudged = new AtomicBoolean();
     private final ExecutorService background = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("peering-dispatch").factory());
@@ -75,6 +75,16 @@ class PeeringDispatcher implements DisposableBean {
                       ObjectMapper objectMapper, ObjectProvider<OutboundRelationships> outboundRelationships,
                       ObjectProvider<PeeringTypeLending> lending, PeerStates peers, Duration unreachableAfter,
                       ObjectProvider<ProblemsChanged> problemsChanged, Transfers transfers) {
+        this(relationships, outbox, client, transactions, objectMapper, outboundRelationships, lending, peers, unreachableAfter,
+                problemsChanged, transfers, Clock.systemUTC());
+    }
+
+    // clock: what "now" is, for when to send again; a test fixes it.
+    PeeringDispatcher(PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringClient client, TransactionTemplate transactions,
+                      ObjectMapper objectMapper, ObjectProvider<OutboundRelationships> outboundRelationships,
+                      ObjectProvider<PeeringTypeLending> lending, PeerStates peers, Duration unreachableAfter,
+                      ObjectProvider<ProblemsChanged> problemsChanged, Transfers transfers, Clock clock) {
+        this.clock = clock;
         this.transfers = transfers;
         this.peers = peers;
         this.unreachableAfter = unreachableAfter;
@@ -324,7 +334,7 @@ class PeeringDispatcher implements DisposableBean {
     // What the target applied is delivered. What it refused waits (1s, doubling with each refusal, up to five minutes)
     // and goes again, holding up only what depends on it; what waited for it in the batch (WAITING) goes with it. A
     // message it didn't answer for at all is left as it was.
-    private void recordOutcome(Outbound relationship, List<PeeringOutbox.Pending> pending, Delivery.Outcome outcome) {
+    void recordOutcome(Outbound relationship, List<PeeringOutbox.Pending> pending, Delivery.Outcome outcome) {
         Map<Long, PeeringOutbox.Pending> bySequence = new java.util.HashMap<>();
         for (PeeringOutbox.Pending p : pending) bySequence.put(p.deliverySequence(), p);
         var applied = outcome.applied().stream().map(bySequence::get).filter(java.util.Objects::nonNull).toList();

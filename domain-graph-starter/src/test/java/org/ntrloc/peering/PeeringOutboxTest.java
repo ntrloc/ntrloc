@@ -53,13 +53,14 @@ class PeeringOutboxTest {
         var pending = outbox.lockPending(relationship, 10);
         java.time.Instant now = java.time.Instant.now();
         outbox.markRefused(pending.get(0).id(), Delivery.Reason.NOT_VALID, "title is too short", null);
-        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.plusSeconds(2));
-        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.plusSeconds(4));
+        // Refused again: its later time to go again replaces the earlier one, which has passed.
+        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.minus(java.time.Duration.ofHours(1)));
+        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.plus(java.time.Duration.ofHours(1)));
 
         var after = outbox.lockPending(relationship, 10);
-        assertThat(after.get(0).due(now.plusSeconds(3600))).as("held").isFalse();
-        assertThat(after.get(1).due(now.plusSeconds(3))).isFalse();
-        assertThat(after.get(1).due(now.plusSeconds(4))).isTrue();
+        assertThat(after.get(0).due(now.plus(java.time.Duration.ofDays(1)))).as("held").isFalse();
+        assertThat(after.get(1).due(now)).as("waiting for its later time").isFalse();
+        assertThat(after.get(1).due(now.plus(java.time.Duration.ofHours(2)))).as("its time has come").isTrue();
         assertThat(outbox.refused()).filteredOn(r -> r.relationshipId().equals(relationship))
                 .extracting(PeeringOutbox.Refused::reason, PeeringOutbox.Refused::refusals)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(Delivery.Reason.NOT_VALID, 1), org.assertj.core.groups.Tuple.tuple(Delivery.Reason.FAILED, 2));
