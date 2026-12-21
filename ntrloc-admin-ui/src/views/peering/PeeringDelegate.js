@@ -11,7 +11,7 @@ async function call(path, options = {}) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.message || `Peering request failed (${res.status})`)
   }
-  return res.json()
+  return res.status === 204 ? null : res.json()
 }
 
 export const fetchOverview = () => call('')
@@ -31,3 +31,6 @@ export const decideRelationship = (id, decision) => call(`/inbound/${id}/${decis
 // What another domain says of itself (its name, whether it can hold copies), or null if it can't be reached or doesn't say.
 export const fetchAbout = (url) => call(`/about?url=${encodeURIComponent(url)}`).catch(() => null)
 export const fetchRevocationPreview = (id) => call(`/inbound/${id}/revocation`)
+// Peering down here for maintenance: until (an ISO instant, or null if not known) and a note, both told to peers.
+export const beginMaintenance = (until, note) => call('/maintenance', { method: 'POST', body: JSON.stringify({ until, note }) })
+export const endMaintenance = () => call('/maintenance', { method: 'DELETE' })

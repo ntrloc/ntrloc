@@ -809,6 +809,16 @@ CREATE TABLE register_in_use (
     deprecated_held UUID[] NOT NULL
 );
 
+-- Items withheld from users: there, but not yet to be seen (docs/ntrloc-operational-problems-design.md §3.7). An item
+-- arriving from a peer is withheld until all of it has arrived, so nobody sees a video without its renditions; searches
+-- and others' links leave it out, as if it hadn't arrived. Writes are unaffected: what's still arriving is applied to
+-- it. why: what it's waiting for ('arriving'). One row per item (its business id), deleted when it's shown.
+CREATE TABLE register_item_withheld (
+    item_id UUID PRIMARY KEY,
+    why     TEXT NOT NULL,
+    since   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- === binary schema (BinaryTypeRegistrar) ===
 -- Binary types, traits and known properties: what a binary's bytes are, as item types say what an item is. Declared
 -- in code by the core and modules and written here at startup, matched by name (docs/ntrloc-binary-space-plan.md
@@ -1698,10 +1708,47 @@ CREATE TABLE peering_inbound_change (
 );
 CREATE INDEX peering_inbound_change_idx ON peering_inbound_change (relationship_id, changed_at DESC);
 
+-- What a target has applied over a relationship, above peering_inbound.last_applied_sequence (below which everything
+-- is): messages arrive out of sequence, those held at the source coming later. Folded into the mark as gaps fill
+-- (docs/ntrloc-operational-problems-design.md §3.6).
+CREATE TABLE peering_inbound_applied (
+    inbound_id UUID   NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
+    sequence   BIGINT NOT NULL,
+    PRIMARY KEY (inbound_id, sequence)
+);
+
+-- On the target, what it has refused from a source, definitely: a type (about = the origin type) or an item (about =
+-- the origin item), with the type's name here and why. Cleared when that type or item is next applied (§3.4, §3.5).
+CREATE TABLE peering_inbound_refusal (
+    inbound_id     UUID NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
+    about          UUID NOT NULL,
+    level          TEXT NOT NULL CHECK (level IN ('TYPE', 'ITEM')),
+    origin_type_id UUID NOT NULL,
+    type_name      TEXT,
+    reason         TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    since          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (inbound_id, about)
+);
+
+-- On the target, peering taken down on purpose: while a row is here, every peering request is answered 503 with
+-- until and note, so peers show a notice rather than an alarm and come back at until (§3.3).
+CREATE TABLE peering_maintenance (
+    only_one BOOLEAN PRIMARY KEY DEFAULT true CHECK (only_one),
+    until    TIMESTAMPTZ,
+    note     TEXT,
+    since    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    set_by   UUID REFERENCES security_user(id)
+);
+
 -- What's waiting to go over a relationship, written in the same transaction as the change it reports
 -- (PeeringOutboxObserver). delivered_at: once the target has applied it. A type's last type message is what's been
 -- sent of it. delivery_sequence is numbered when first sent, under the relationship's delivery lock, so it increases in
 -- the order the target sees messages; sequence_number can't serve, since transactions commit out of insert order.
+-- A message the target didn't apply (docs/ntrloc-operational-problems-design.md §3.4–3.6): refusal says why
+-- (Delivery.Reason; last_error has the target's words), failing_since since when, refusals how many times, and
+-- next_attempt_at when to send it again. Until then it, and what depends on it, waits; everything else goes on. A
+-- definite refusal is held (no next attempt) until an admin's Try again; FAILED is tried again after growing waits.
 CREATE TABLE peering_outbox (
     id                UUID PRIMARY KEY DEFAULT uuidv7(),
     sequence_number   BIGINT GENERATED ALWAYS AS IDENTITY,
@@ -1710,7 +1757,7 @@ CREATE TABLE peering_outbox (
                                                     'TYPE_WITHDRAWN', 'LINK_TYPE_LENT', 'ITEM_CREATED', 'ITEM_COPIED',
                                                     'ITEM_UPDATED', 'ITEM_RECLAIMED', 'LINK_MADE', 'LINK_REMOVED',
                                                     'BINARY_LINKED', 'BINARY_UNLINKED', 'BINARY_DESCRIBED',
-                                                    'DERIVED_LINKED', 'DERIVED_UNLINKED')),
+                                                    'DERIVED_LINKED', 'DERIVED_UNLINKED', 'ITEM_SETTLED')),
     origin_type_id    UUID NOT NULL,
     origin_item_id    UUID,
     payload           JSONB,
@@ -1718,12 +1765,58 @@ CREATE TABLE peering_outbox (
     delivery_sequence BIGINT,
     attempts          INT NOT NULL DEFAULT 0,
     last_error        TEXT,
-    delivered_at      TIMESTAMPTZ
+    delivered_at      TIMESTAMPTZ,
+    refusal           TEXT,
+    next_attempt_at   TIMESTAMPTZ,
+    failing_since     TIMESTAMPTZ,
+    refusals          INT NOT NULL DEFAULT 0
 );
 CREATE INDEX peering_outbox_pending_idx ON peering_outbox (relationship_id, sequence_number) WHERE delivered_at IS NULL;
 CREATE INDEX peering_outbox_item_idx ON peering_outbox (relationship_id, origin_item_id) WHERE origin_item_id IS NOT NULL;
 CREATE INDEX peering_outbox_type_idx ON peering_outbox (relationship_id, origin_type_id, sequence_number)
     WHERE kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_WITHDRAWN');
+CREATE INDEX peering_outbox_refused_idx ON peering_outbox (relationship_id) WHERE delivered_at IS NULL AND refusal IS NOT NULL;
+
+-- On the source, files' bytes to send, as units of their own (§3.7): one per binary per relationship, sent as soon as
+-- it's queued, apart from the changes that need it (which wait for it). length: to choose its lane (small files have a
+-- slot kept for them). made_from: a rendition's original, whose bytes go first, as the target records one against the
+-- other. claimed_until: a node is sending it, until then (if the node goes, another takes it after). The rest as in
+-- peering_outbox: a definite refusal is held until tried again; FAILED is tried again after growing waits.
+CREATE TABLE peering_content_outbox (
+    id              UUID PRIMARY KEY DEFAULT uuidv7(),
+    relationship_id UUID NOT NULL REFERENCES peering_outbound(relationship_id) ON DELETE CASCADE,
+    binary_id       UUID NOT NULL,
+    origin_type_id  UUID NOT NULL,
+    origin_item_id  UUID,
+    length          BIGINT NOT NULL DEFAULT 0,
+    made_from       UUID,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    attempts        INT NOT NULL DEFAULT 0,
+    refusals        INT NOT NULL DEFAULT 0,
+    refusal         TEXT,
+    last_error      TEXT,
+    failing_since   TIMESTAMPTZ,
+    next_attempt_at TIMESTAMPTZ,
+    claimed_until   TIMESTAMPTZ,
+    sent_at         TIMESTAMPTZ,
+    UNIQUE (relationship_id, binary_id)
+);
+CREATE INDEX peering_content_outbox_unsent_idx ON peering_content_outbox (relationship_id, created_at) WHERE sent_at IS NULL;
+
+-- On the source, a peer nothing can be sent to now (§3.3): it can't be reached, it's down for maintenance, or it
+-- doesn't recognise this domain. Nothing is sent to it but a probe, at next_probe_at; answered, the row goes and
+-- delivery resumes. since: when it entered this state; observed and detail: what was seen, for the admin.
+CREATE TABLE peering_peer_state (
+    relationship_id   UUID PRIMARY KEY REFERENCES peering_outbound(relationship_id) ON DELETE CASCADE,
+    state             TEXT NOT NULL CHECK (state IN ('UNREACHABLE', 'MAINTENANCE', 'NOT_RECOGNISED')),
+    since             TIMESTAMPTZ NOT NULL,
+    observed          TEXT,
+    detail            TEXT,
+    maintenance_until TIMESTAMPTZ,
+    maintenance_note  TEXT,
+    failures          INT NOT NULL DEFAULT 0,
+    next_probe_at     TIMESTAMPTZ NOT NULL
+);
 
 -- What's foreign here (§11.3), behind PeeringOrigins / PeeringOriginWriter. A proxy is an ordinary local item of an
 -- ordinary local item type; these tables are all that marks either as foreign. source: the id of the relationship it

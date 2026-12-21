@@ -50,6 +50,12 @@ class PeeringOutboxObserver implements PeeringCommitObserver {
             // Links after items, so an item made with its links is already queued (§9.9).
             Set<UUID> lentLinkTypes = entries.stream().anyMatch(ItemLinkCreateEntry.class::isInstance) ? outbox.lentLinkTypes(id) : Set.of();
             for (LedgerEntry entry : entries) enqueued |= enqueueLinkChange(id, lentTypes, lentLinkTypes, entry);
+            // Each copy made: what went with it is its arrival group, which its ITEM_SETTLED ends (operational problems §3.7).
+            for (LedgerEntry entry : entries) {
+                if (entry instanceof ItemCreateEntry e && lentTypes.get(e.itemTypeId()) == PeeringOutbox.Sent.MATERIALIZED) {
+                    outbox.enqueueSettled(id, e.itemTypeId(), e.itemId());
+                }
+            }
         }
         nudgeAfterCommit(enqueued);
     }
@@ -58,8 +64,9 @@ class PeeringOutboxObserver implements PeeringCommitObserver {
     private boolean enqueueItemChange(UUID id, Map<UUID, PeeringOutbox.Sent> lentTypes, LedgerEntry entry) {
         switch (entry) {
             case ItemCreateEntry e when lentTypes.containsKey(e.itemTypeId()) -> {
-                outbox.enqueue(id, lentTypes.get(e.itemTypeId()) == PeeringOutbox.Sent.MATERIALIZED
-                        ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED, e.itemTypeId(), e.itemId(), null);
+                boolean copy = lentTypes.get(e.itemTypeId()) == PeeringOutbox.Sent.MATERIALIZED;
+                outbox.enqueue(id, copy ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED, e.itemTypeId(), e.itemId(),
+                        copy ? PeeringOutbox.ARRIVING : null);
                 return true;
             }
             case ItemUpdateEntry e when !e.properties().isEmpty() -> {

@@ -358,6 +358,7 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
 
     private void backfill(UUID relationshipId) {
         Set<UUID> sent = outbox.sentItems(relationshipId);
+        Map<UUID, UUID> copied = new java.util.LinkedHashMap<>(); // item -> type: copies sent now, settled after what goes with them
         var liveTypes = schemaService.getAdminSchema().items().stream().map(t -> t.id()).collect(java.util.stream.Collectors.toSet());
         for (var lent : outbox.lentTypes(relationshipId).entrySet()) {
             UUID type = lent.getKey();
@@ -366,7 +367,8 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
             int queued = 0;
             for (UUID item : register.itemIdsOfType(type, Integer.MAX_VALUE)) {
                 if (!sent.contains(item)) {
-                    outbox.enqueue(relationshipId, kind, type, item, null);
+                    outbox.enqueue(relationshipId, kind, type, item, kind == Delivery.Kind.ITEM_COPIED ? PeeringOutbox.ARRIVING : null);
+                    if (kind == Delivery.Kind.ITEM_COPIED) copied.put(item, type);
                     queued++;
                 }
             }
@@ -374,6 +376,7 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
         }
         backfillLinks(relationshipId);
         backfillBinaryLinks(relationshipId);
+        copied.forEach((item, type) -> outbox.enqueueSettled(relationshipId, type, item));
     }
 
     // The binaries copies already hold, not held there yet (§9.10).

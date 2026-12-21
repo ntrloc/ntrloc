@@ -26,9 +26,17 @@ class PeeringClient {
     private static final String CONTENT_TYPE = "Content-Type";
 
     /** An answer that couldn't be shown to come from the peer: never acted on. */
+    /** An answer whose signature doesn't check out: with its status and body, which say something but can't be trusted far. */
     static final class UnverifiedResponse extends IOException {
-        UnverifiedResponse(String message) {
+        private final transient Response response;
+
+        UnverifiedResponse(String message, int status, byte[] body) {
             super(message);
+            this.response = new Response(status, new String(body, StandardCharsets.UTF_8));
+        }
+
+        Response response() {
+            return response;
         }
     }
 
@@ -161,16 +169,16 @@ class PeeringClient {
     private static void verify(PublicKey key, String requestSignature, int status, byte[] body, @Nullable String timestamp,
                                @Nullable String signature) throws UnverifiedResponse {
         if (timestamp == null || signature == null) {
-            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") isn't signed");
+            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") isn't signed", status, body);
         }
         Instant at;
         try {
             at = Instant.ofEpochMilli(Long.parseLong(timestamp));
         } catch (NumberFormatException e) {
-            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") has no usable timestamp");
+            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") has no usable timestamp", status, body);
         }
         if (!RequestSigning.verifyResponse(key, requestSignature, at, status, body, signature, Instant.now())) {
-            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") isn't signed with its key, or was changed on the way");
+            throw new UnverifiedResponse("The peer's answer (HTTP " + status + ") isn't signed with its key, or was changed on the way", status, body);
         }
     }
 

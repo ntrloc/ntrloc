@@ -423,6 +423,43 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anItemTypeNameThatsTaken_isRefusedInWords() {
+        String taken = "Item-" + UUID.randomUUID();
+        createItem(taken);
+        UUID other = createItem("Item-" + UUID.randomUUID());
+
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(taken, null, List.of(), null, false, null))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("There's already an item type named " + taken + ".");
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(other, taken, null, null, false, null))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("There's already an item type named " + taken + ".");
+        // Keeping its own name is no collision.
+        schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(other, findItemName(other), "described", null, false, null)));
+    }
+
+    @Test
+    void aTraitNameThatsTaken_isRefusedInWords() {
+        String taken = "Trait-" + UUID.randomUUID();
+        String otherName = "Trait-" + UUID.randomUUID();
+        schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(taken, "d", List.of()),
+                new CreateTraitDefinitionMutation(otherName, "d", List.of())));
+        UUID other = findTrait(otherName).id();
+
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(taken, "d", List.of()))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("There's already a trait named " + taken + ".");
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new UpdateTraitDefinitionMutation(other, taken, null))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("There's already a trait named " + taken + ".");
+        schemaService.applyMutations(List.of(new UpdateTraitDefinitionMutation(other, otherName, "described")));
+    }
+
+    private String findItemName(UUID id) {
+        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().name();
+    }
+
+    @Test
     void createItemPropertyDefinitionMutation_withACollidingName_throws() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "shared", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));

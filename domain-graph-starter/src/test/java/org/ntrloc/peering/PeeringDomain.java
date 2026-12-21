@@ -29,6 +29,7 @@ import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLink
 import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.SetDisplayBinaryMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
@@ -98,7 +99,11 @@ final class PeeringDomain implements AutoCloseable {
                 "--ntrloc.peering.url=" + url(),
                 // Tests ask for a relationship's status themselves, when they mean to learn it.
                 "--ntrloc.peering.request-poll-interval=3600000",
-                "--ntrloc.peering.accepted-poll-interval=3600000");
+                "--ntrloc.peering.accepted-poll-interval=3600000",
+                // A peer that can't be reached is a problem after seconds, not minutes, so tests needn't wait.
+                "--ntrloc.peering.unreachable-after=PT3S",
+                "--ntrloc.peering.failing-after=PT2S",
+                "--ntrloc.peering.poll-interval=1000");
         this.http = WebTestClient.bindToServer().baseUrl(url()).responseTimeout(Duration.ofSeconds(30)).build();
         var root = bean(UserStore.class).findUserByEmail(ADMIN).orElseThrow();
         this.admin = TestPrincipals.of(root.id(), root.displayName(), root.email(), Set.of(), true);
@@ -143,6 +148,10 @@ final class PeeringDomain implements AutoCloseable {
 
     Response get(String path) {
         return call(HttpMethod.GET, path, null, adminToken);
+    }
+
+    Response delete(String path) {
+        return call(HttpMethod.DELETE, path, null, adminToken);
     }
 
     Response post(String path, @Nullable Object body) {
@@ -224,6 +233,38 @@ final class PeeringDomain implements AutoCloseable {
                 Arrays.stream(properties).map(p -> new CreatePropertyDefinitionMutation(p, p, PropertyType.STRING, PropertyCardinality.SINGLE,
                         PropertyUsage.OPTIONAL, false)).toList(), null, false, null)));
         return type(typeName).orElseThrow().id();
+    }
+
+    void renameType(String from, String to) {
+        var type = type(from).orElseThrow();
+        bean(SchemaService.class).applyMutations(List.of(new UpdateItemDefinitionMutation(type.id(), to, type.description(), type.supertypeId(),
+                type.abstractType(), type.displayLabelPattern())));
+    }
+
+    /** The Operations screen's problems, as this domain's admin sees them. */
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> problems() {
+        var response = get("/api/admin/operations/problems");
+        if (response.status() != 200) throw new AssertionError("Expected success, got " + response.status() + ": " + response.body());
+        return JSON.readValue(response.body(), List.class);
+    }
+
+    /** This domain's own peering problem about a relationship, if there is one. */
+    Optional<Map<String, Object>> peeringProblem(UUID relationshipId) {
+        return problems().stream().filter(p -> "peering".equals(p.get("area")) && String.valueOf(p.get("key")).contains(":" + relationshipId))
+                .findFirst();
+    }
+
+    org.springframework.jdbc.core.simple.JdbcClient jdbc() {
+        return bean(org.springframework.jdbc.core.simple.JdbcClient.class);
+    }
+
+    /** What this domain's outbox holds of a kind over a relationship, oldest first: each message's refusal, if any, and text. */
+    List<Map<String, Object>> outbox(UUID relationshipId, String kind) {
+        return bean(org.springframework.jdbc.core.simple.JdbcClient.class).sql("""
+                SELECT refusal, last_error, delivered_at IS NOT NULL AS delivered FROM peering_outbox
+                WHERE relationship_id = :id AND kind = :kind ORDER BY sequence_number
+                """).param("id", relationshipId).param("kind", kind).query().listOfRows();
     }
 
     void addProperty(UUID itemTypeId, String property) {

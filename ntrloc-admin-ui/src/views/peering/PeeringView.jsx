@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import Button from '../../controls/button/Button'
 import CollapsibleCard from '../../controls/collapsible-card/CollapsibleCard'
 import Dialog from '../../controls/dialog/Dialog'
@@ -12,6 +13,16 @@ import './PeeringView.css'
 // receives over. Each is asked for by the domain that will send, and accepted or rejected by the one that will receive;
 // the sender chooses, per type, what it sends and what the receiver may see live (§11.12) -- each side then has a key, and
 // a fingerprint. What's lent changes the same way (§11.13): the sender proposes, the receiver decides.
+// What's wrong with a relationship, said briefly, and where to see it and act on it: the Problems card on Operations.
+function ProblemsPointer({ pointer }) {
+  if (!pointer?.text) return null
+  return (
+    <p className="peering-delivery peering-delivery-bad" data-testid="peering-problems">
+      {pointer.text} <Link to={pointer.to}>See it on Operations</Link>
+    </p>
+  )
+}
+
 function PeeringView() {
   const vm = usePeeringViewModel()
 
@@ -34,8 +45,8 @@ function PeeringView() {
         <peering-fields>
           <Input name="Known to peers as" editable={false} value={domain} />
           <Input name="Reached by peers at" editable={false} value={url || 'Not set (ntrloc.peering.url): lookups can’t be offered'} />
-
         </peering-fields>
+        <MaintenancePanel vm={vm} maintenance={vm.overview.maintenance} />
       </peering-card>
 
       <peering-card>
@@ -68,6 +79,18 @@ function PeeringView() {
                     {vm.busyId === r.id ? 'Checking…' : 'Check now'}
                   </Button>
                 </peering-row-header>
+                {r.delivery && (
+                  <p className={`peering-delivery peering-delivery-${r.delivery.tone}`} data-testid="peering-delivery">
+                    {r.delivery.text}
+                    {r.pointer && !r.pointer.text && (
+                      <>
+                        {' '}
+                        <Link to={r.pointer.to}>See it on Operations</Link>
+                      </>
+                    )}
+                  </p>
+                )}
+                <ProblemsPointer pointer={r.pointer} />
                 <GrantsTable grants={r.grants} />
                 <ProposalNote proposal={r.proposal} />
                 <peering-detail>
@@ -138,6 +161,12 @@ function PeeringView() {
                     </>
                   )}
                 </ProposalNote>
+                {r.arriving && (
+                  <p className="peering-delivery" data-testid="peering-arriving">
+                    {r.arriving}
+                  </p>
+                )}
+                <ProblemsPointer pointer={r.pointer} />
                 <ChangesHere name={r.name} changes={r.changesHere} />
                 <peering-detail>
                   <span>
@@ -195,6 +224,67 @@ function PeeringView() {
 }
 
 // What a relationship lends, per type: what's sent of its items, and whether they can be seen.
+// Taking peering down here on purpose (docs/ntrloc-operational-problems-design.md §3.3, core repo): peers are told so,
+// with until when and why, hold what they'd send, and send it once it's back.
+function MaintenancePanel({ vm, maintenance }) {
+  if (maintenance.on) {
+    return (
+      <peering-maintenance data-testid="peering-maintenance" data-on="true">
+        <p>
+          <strong>Down for maintenance</strong> since {maintenance.since}
+          {maintenance.until ? `, back at ${maintenance.until}` : ''}. Domains sending here are told so
+          {maintenance.note ? ` (“${maintenance.note}”)` : ''}, and hold what they’d send until it’s back.
+        </p>
+        <Button variant="primary" onClick={() => void vm.bringBack()} disabled={vm.busyId === 'maintenance'}>
+          {vm.busyId === 'maintenance' ? 'Bringing back…' : 'Bring back'}
+        </Button>
+      </peering-maintenance>
+    )
+  }
+  if (!vm.maintenanceFormOpen) {
+    return (
+      <peering-maintenance data-testid="peering-maintenance">
+        <p className="peering-hint">
+          Taking this domain down for maintenance tells every domain sending here, so they hold what they’d send rather than raise an
+          alarm, and send it once you bring it back.
+        </p>
+        <Button variant="secondary" onClick={vm.openMaintenance}>
+          Take down for maintenance
+        </Button>
+      </peering-maintenance>
+    )
+  }
+  return (
+    <peering-maintenance data-testid="peering-maintenance">
+      <peering-fields>
+        <Input
+          name="Back at (if you know)"
+          type="datetime-local"
+          value={vm.maintenanceUntil}
+          onChange={(e) => vm.setMaintenanceUntil(e.target.value)}
+          aria-label="Back at"
+        />
+        <Input
+          name="What to tell them (optional)"
+          value={vm.maintenanceNote}
+          onChange={(e) => vm.setMaintenanceNote(e.target.value)}
+          placeholder="Moving to a new server"
+          aria-label="What to tell them"
+        />
+      </peering-fields>
+      {vm.maintenanceError && <p className="peering-error">{vm.maintenanceError}</p>}
+      <peering-maintenance-actions>
+        <Button variant="ghost-secondary" onClick={vm.closeMaintenance}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={vm.takeDown} disabled={vm.maintenanceBusy}>
+          {vm.maintenanceBusy ? 'Taking down…' : 'Take down'}
+        </Button>
+      </peering-maintenance-actions>
+    </peering-maintenance>
+  )
+}
+
 function GrantsTable({ grants }) {
   if (grants.length === 0) return null
   return (

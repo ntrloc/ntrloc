@@ -13,7 +13,7 @@ function navItemClassName({ isActive }) {
 // (see useSidebarViewModel for how the state itself is composed); this component only supplies
 // the nav content and its own item styling.
 function Sidebar({ extensions = [], optionalViews = {} }) {
-  const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive } =
+  const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive, problemCount } =
     useSidebarViewModel()
   // What the tab's changeset changes, by where it's shown: Access (groups, memberships, roles), Schema (categories,
   // pipelines).
@@ -139,6 +139,11 @@ function Sidebar({ extensions = [], optionalViews = {} }) {
             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
           </svg>
           <span className="sidebar-nav-label">Operations</span>
+          {problemCount > 0 && (
+            <span className="sidebar-nav-count" title={`${problemCount} ${problemCount === 1 ? 'problem' : 'problems'}`}>
+              {problemCount}
+            </span>
+          )}
         </NavLink>
         {optionalViews.peering && (
           <NavLink to="/peering" aria-label="Peering" className={navItemClassName}>

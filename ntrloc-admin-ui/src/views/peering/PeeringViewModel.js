@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { checkRelationship, decideChange, decideRelationship, fetchAbout, fetchOverview, fetchRevocationPreview, proposeChange, requestRelationship } from './PeeringDelegate'
+import {
+  beginMaintenance,
+  checkRelationship,
+  decideChange,
+  decideRelationship,
+  endMaintenance,
+  fetchAbout,
+  fetchOverview,
+  fetchRevocationPreview,
+  proposeChange,
+  requestRelationship,
+} from './PeeringDelegate'
 import {
   choiceFromLends,
   confirmationFor,
@@ -36,6 +47,8 @@ export function usePeeringViewModel() {
   const [actionError, setActionError] = useState(null)
   const [actionMessage, setActionMessage] = useState(null)
   const [pastExpanded, setPastExpanded] = useState(false)
+  // Taking peering down for maintenance: null, or { until (a datetime-local value, '' if not known), note, busy, error }
+  const [maintenanceForm, setMaintenanceForm] = useState(null)
 
   const reload = useCallback(async () => {
     try {
@@ -102,6 +115,19 @@ export function usePeeringViewModel() {
       return null
     } finally {
       setBusyId(null)
+    }
+  }
+
+  // Peers are told until when as an instant: the time typed is the admin's own.
+  async function takeDown() {
+    const { until, note } = maintenanceForm
+    setMaintenanceForm((f) => ({ ...f, busy: true, error: null }))
+    try {
+      await beginMaintenance(until ? new Date(until).toISOString() : null, note.trim() || null)
+      setMaintenanceForm(null)
+      await reload()
+    } catch (e) {
+      setMaintenanceForm((f) => f && { ...f, busy: false, error: e.message })
     }
   }
 
@@ -177,5 +203,17 @@ export function usePeeringViewModel() {
     cancelDecision: () => setPending(null),
     pastExpanded,
     togglePast: () => setPastExpanded((expanded) => !expanded),
+    // Maintenance
+    maintenanceFormOpen: maintenanceForm != null,
+    openMaintenance: () => setMaintenanceForm({ until: '', note: '', busy: false, error: null }),
+    closeMaintenance: () => setMaintenanceForm(null),
+    maintenanceUntil: maintenanceForm?.until ?? '',
+    setMaintenanceUntil: (until) => setMaintenanceForm((f) => ({ ...f, until })),
+    maintenanceNote: maintenanceForm?.note ?? '',
+    setMaintenanceNote: (note) => setMaintenanceForm((f) => ({ ...f, note })),
+    maintenanceBusy: maintenanceForm?.busy ?? false,
+    maintenanceError: maintenanceForm?.error ?? null,
+    takeDown: () => void takeDown(),
+    bringBack: () => run('maintenance', endMaintenance),
   }
 }

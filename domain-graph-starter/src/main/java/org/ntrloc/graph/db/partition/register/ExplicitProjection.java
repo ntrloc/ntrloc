@@ -27,11 +27,13 @@ import java.util.UUID;
  * @param linkAccess         which of those links the caller may see
  * @param count              whether to count the filtered rows; when it does and none match, no rows are read
  * @param categories         where items' categories come from, for access and for each row's categories
+ * @param withhold           whether to leave out items withheld from users (WithheldItems): yes for a search; not for
+ *                           an item read by its id
  */
 public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
                                  List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
                                  Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
-                                 CategorySource categories) {
+                                 CategorySource categories, boolean withhold) {
 
     public ExplicitProjection {
         itemTypeIds = Set.copyOf(itemTypeIds);
@@ -46,14 +48,22 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
                               List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
                               Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count) {
         this(itemTypeIds, filter, access, termsFilters, termsFacets, stateMachineFacets, sort, page, links, linkAccess, count,
-                CategorySource.Live.INSTANCE);
+                CategorySource.Live.INSTANCE, true);
+    }
+
+    /** A search, with the categories from where it says, leaving out what's withheld. */
+    public ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
+                              List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
+                              Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
+                              CategorySource categories) {
+        this(itemTypeIds, filter, access, termsFilters, termsFacets, stateMachineFacets, sort, page, links, linkAccess, count, categories, true);
     }
 
     /** One item, by its business id, with no access condition on the item itself (the caller has already checked it). */
     public static ExplicitProjection singleItem(UUID itemTypeId, UUID itemId, LinkSelection links, LinkAccess linkAccess,
                                                 CategorySource categories) {
         return new ExplicitProjection(Set.of(itemTypeId), new Condition.ItemIdIs(itemId), Access.Unrestricted.INSTANCE,
-                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false, categories);
+                List.of(), List.of(), List.of(), Sort.DEFAULT, null, links, linkAccess, false, categories, false);
     }
 
     /**

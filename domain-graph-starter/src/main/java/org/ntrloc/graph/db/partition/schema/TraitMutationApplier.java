@@ -42,6 +42,7 @@ class TraitMutationApplier {
     boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateTraitDefinitionMutation m -> {
+                SchemaMutationValidation.requireTraitNameAvailable(store, m.name(), null);
                 var trait = store.createTrait(m.name(), m.description());
                 propertyMutationApplier.createContents(new SchemaStore.PropertyOwnerRef(PropertyContainerKind.TRAIT, trait.id()),
                         m.properties(), m.groups(), ENTITY_KIND_TRAIT + " '" + m.name() + "'");
@@ -50,7 +51,10 @@ class TraitMutationApplier {
                 }
                 eventPublisher.publishEvent(new SchemaChangeEvent.TraitCreated(trait.id()));
             }
-            case UpdateTraitDefinitionMutation m -> store.updateTrait(m.id(), m.name(), m.description());
+            case UpdateTraitDefinitionMutation m -> {
+                SchemaMutationValidation.requireTraitNameAvailable(store, m.name(), m.id());
+                store.updateTrait(m.id(), m.name(), m.description());
+            }
             case ExpectTraitDefinitionMutation m -> requireUnchanged(m);
             case DeleteTraitDefinitionMutation m -> {
                 SchemaMutationValidation.requireTraitNotInUse(store, m.id());

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useCollapsiblePanel } from '../controls/collapsible-panel/useCollapsiblePanel'
+import { useProblems } from '../global/model/ProblemsModel'
+import { useWorkspace } from '../global/viewmodel/useWorkspace'
 
 // Owns the sidebar's own interaction state, kept out of Sidebar.jsx itself for the same
 // view/view-model split used elsewhere. The locked/collapsed/floating state machine itself now
@@ -23,6 +25,11 @@ export function useSidebarViewModel() {
     }
   }, [location.pathname])
 
+  // How many problems the server has now, on the Operations entry, so an admin anywhere knows to look there. Alerts
+  // only: a notice (a peer down for maintenance) is worth seeing there, not worth a count that asks for action.
+  const { isAdmin } = useWorkspace()
+  const { problems } = useProblems({ enabled: isAdmin })
+
   return {
     locked,
     collapsed,
@@ -32,5 +39,6 @@ export function useSidebarViewModel() {
     onMouseLeave,
     schemaPath: lastSchemaPathRef.current,
     isSchemaActive: location.pathname.startsWith('/schema'),
+    problemCount: isAdmin ? problems.filter((p) => p.severity !== 'NOTICE').length : 0,
   }
 }

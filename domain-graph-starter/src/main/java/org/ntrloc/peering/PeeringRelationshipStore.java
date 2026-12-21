@@ -305,11 +305,46 @@ class PeeringRelationshipStore {
                 """).param("id", id).param("from", from.name()).param("to", to.name()).param("by", by).update() > 0;
     }
 
+    /**
+     * Which of these messages have been applied over a relationship (docs/ntrloc-operational-problems-design.md §3.6):
+     * everything at or below the mark, and those recorded above it. Messages arrive out of sequence (those held at the
+     * source come later), so a mark alone can't say.
+     */
+    java.util.Set<Long> appliedAmong(UUID id, java.util.Collection<Long> sequences) {
+        if (sequences.isEmpty()) return java.util.Set.of();
+        long mark = jdbc.sql("SELECT last_applied_sequence FROM peering_inbound WHERE id = :id").param("id", id).query(Long.class).single();
+        var applied = new java.util.HashSet<Long>();
+        sequences.stream().filter(s -> s <= mark).forEach(applied::add);
+        applied.addAll(jdbc.sql("SELECT sequence FROM peering_inbound_applied WHERE inbound_id = :id AND sequence IN (:sequences)")
+                .param("id", id).param("sequences", java.util.List.copyOf(sequences)).query(Long.class).list());
+        return applied;
+    }
+
+    /**
+     * Records a message as applied, in the transaction that applied it, so a message is never applied twice. The mark
+     * moves up over whatever is now applied without a gap, and what it passes is forgotten; above a gap (a message still
+     * held at the source), what's applied is kept until the gap fills.
+     */
     void recordApplied(UUID id, long sequence) {
-        jdbc.sql("""
-                UPDATE peering_inbound SET last_applied_sequence = GREATEST(last_applied_sequence, :sequence), last_received_at = now()
-                WHERE id = :id
-                """).param("id", id).param("sequence", sequence).update();
+        long mark = jdbc.sql("SELECT last_applied_sequence FROM peering_inbound WHERE id = :id FOR UPDATE").param("id", id).query(Long.class).single();
+        if (sequence <= mark) return;
+        if (sequence > mark + 1) {
+            jdbc.sql("INSERT INTO peering_inbound_applied (inbound_id, sequence) VALUES (:id, :sequence) ON CONFLICT DO NOTHING")
+                    .param("id", id).param("sequence", sequence).update();
+            jdbc.sql("UPDATE peering_inbound SET last_received_at = now() WHERE id = :id").param("id", id).update();
+            return;
+        }
+        long moved = sequence;
+        while (true) { // over what's recorded just above, a page at a time
+            var next = jdbc.sql("SELECT sequence FROM peering_inbound_applied WHERE inbound_id = :id AND sequence > :from ORDER BY sequence LIMIT 500")
+                    .param("id", id).param("from", moved).query(Long.class).list();
+            int i = 0;
+            while (i < next.size() && next.get(i) == moved + 1) moved = next.get(i++);
+            if (i < next.size() || next.size() < 500) break;
+        }
+        jdbc.sql("UPDATE peering_inbound SET last_applied_sequence = :mark, last_received_at = now() WHERE id = :id")
+                .param("id", id).param("mark", moved).update();
+        jdbc.sql("DELETE FROM peering_inbound_applied WHERE inbound_id = :id AND sequence <= :mark").param("id", id).param("mark", moved).update();
     }
 
     void recordReceived(UUID id) {

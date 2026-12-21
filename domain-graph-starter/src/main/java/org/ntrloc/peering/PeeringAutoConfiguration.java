@@ -13,6 +13,7 @@ import org.ntrloc.graph.principal.ExternalPrincipalResolver;
 import org.ntrloc.graph.principal.InternalPrincipalResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.ntrloc.graph.problems.ProblemsChanged;
 import org.springframework.beans.factory.ObjectProvider;
 import org.ntrloc.graph.peering.NoPeeringAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -64,8 +65,23 @@ public class PeeringAutoConfiguration {
     @Bean
     PeeringDispatcher peeringDispatcher(PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringClient client,
                                         PlatformTransactionManager transactions, ObjectMapper objectMapper,
-                                        ObjectProvider<OutboundRelationships> outboundRelationships, ObjectProvider<PeeringTypeLending> lending) {
-        return new PeeringDispatcher(relationships, outbox, client, new TransactionTemplate(transactions), objectMapper, outboundRelationships, lending);
+                                        ObjectProvider<OutboundRelationships> outboundRelationships, ObjectProvider<PeeringTypeLending> lending,
+                                        PeerStates peers, PeeringProperties properties, ObjectProvider<ProblemsChanged> problemsChanged) {
+        return new PeeringDispatcher(relationships, outbox, client, new TransactionTemplate(transactions), objectMapper, outboundRelationships, lending,
+                peers, properties.unreachableAfter(), problemsChanged,
+                new Transfers(properties.transfers(), properties.transfersPerPeer(), properties.smallFile().toBytes()));
+    }
+
+    @Bean
+    PeeringProblems peeringProblems(PeerStates peers, PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringProperties properties,
+                                    PeeringDispatcher dispatcher, InboundRefusals inboundRefusals, SchemaService schemaService,
+                                    RegisterStoreReader register, ProjectionEngine projections) {
+        return new PeeringProblems(peers, relationships, outbox, properties, dispatcher, inboundRefusals, schemaService, register, projections);
+    }
+
+    @Bean
+    PeerStates peeringPeerStates(JdbcClient jdbc) {
+        return new PeerStates(jdbc);
     }
 
     @Bean
@@ -124,9 +140,16 @@ public class PeeringAutoConfiguration {
     PeeringReceiverController peeringReceiverController(InboundRelationships relationships, PeeringRelationshipStore store,
                                                         ProxyReceiver receiver, PeeringOrigins origins, PeerPrincipals peerPrincipals,
                                                         ObjectMapper objectMapper, PeeringLookups lookups, ObjectProvider<HeldCopies> copies,
-                                                        PeeringProperties properties) {
+                                                        PeeringProperties properties, PlatformTransactionManager transactions,
+                                                        InboundRefusals refusals, org.ntrloc.graph.db.partition.register.WithheldItems withheld) {
         return new PeeringReceiverController(relationships, store, receiver, origins, peerPrincipals, objectMapper, lookups, copies.getIfAvailable(),
-                properties.domain());
+                properties.domain(), new TransactionTemplate(transactions), refusals, withheld);
+    }
+
+    @Bean
+    InboundRefusals peeringInboundRefusals(JdbcClient jdbc, PeeringOrigins origins, SchemaService schemaService,
+                                           ObjectProvider<ProblemsChanged> problemsChanged) {
+        return new InboundRefusals(jdbc, origins, schemaService, problemsChanged);
     }
 
     @Bean
@@ -151,8 +174,12 @@ public class PeeringAutoConfiguration {
     @Bean
     PeeringAdminController peeringAdminController(PeeringProperties properties, PeeringRelationshipStore store,
                                                   OutboundRelationships outbound, InboundRelationships inbound,
-                                                  ExternalPrincipalResolver principalResolver, PeeringTypeLending lending) {
-        return new PeeringAdminController(properties, store, outbound, inbound, principalResolver, lending);
+                                                  ExternalPrincipalResolver principalResolver, PeeringTypeLending lending,
+                                                  PeerStates peers, PeeringOutbox outbox, PeeringMaintenance maintenance, PeeringDispatcher dispatcher,
+                                                  PeeringOrigins origins, org.ntrloc.graph.db.partition.register.WithheldItems withheld,
+                                                  PeeringProblems problems) {
+        return new PeeringAdminController(properties, store, outbound, inbound, principalResolver, lending, peers, outbox, maintenance, dispatcher,
+                origins, withheld, problems);
     }
 
     // Every answer to a peer is signed (PeeringResponseSigning); nothing else this domain serves is.
@@ -161,6 +188,21 @@ public class PeeringAutoConfiguration {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PeeringResponseSigning(store));
         registration.addUrlPatterns("/peering/v1/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
+    }
+
+    @Bean
+    PeeringMaintenance peeringMaintenance(JdbcClient jdbc) {
+        return new PeeringMaintenance(jdbc);
+    }
+
+    // Down for maintenance, every peer is answered so (PeeringMaintenance); after signing, so the answer is signed.
+    @Bean
+    org.springframework.boot.web.servlet.FilterRegistrationBean<PeeringMaintenance.Filter> peeringMaintenanceFilter(PeeringMaintenance maintenance,
+                                                                                                                     ObjectMapper objectMapper) {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PeeringMaintenance.Filter(maintenance, objectMapper));
+        registration.addUrlPatterns("/peering/v1/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         return registration;
     }
 

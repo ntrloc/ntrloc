@@ -17,14 +17,49 @@ class PeeringOutbox {
     private static final String PARAM_RELATIONSHIP = "relationship";
 
     /** A pending message; deliverySequence is null until it's first sent. payload: a lent type's or link type's definition, as JSON. */
+    /**
+     * A message not yet applied at the target. attempts: how often it's been sent; nextAttemptAt: set once refused, when
+     * it may go again (until then it, and what depends on it, waits).
+     */
     record Pending(UUID id, @Nullable Long deliverySequence, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId,
-                   @Nullable String payload) {
+                   @Nullable String payload, int attempts, @Nullable java.time.Instant nextAttemptAt, @Nullable Delivery.Reason refusal,
+                   int refusals) {
+
+        Pending(UUID id, @Nullable Long deliverySequence, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId,
+                @Nullable String payload, int attempts, @Nullable java.time.Instant nextAttemptAt) {
+            this(id, deliverySequence, kind, originTypeId, originItemId, payload, attempts, nextAttemptAt, null, 0);
+        }
+
+        Pending numbered(long sequence) {
+            return new Pending(id, sequence, kind, originTypeId, originItemId, payload, attempts, nextAttemptAt, refusal, refusals);
+        }
+
+        /**
+         * Whether it can go now: never refused, or refused and its time to go again has come. One refused definitely
+         * has no such time: it's held until an admin tries it again.
+         */
+        boolean due(java.time.Instant now) {
+            if (refusal == null) return nextAttemptAt == null || !nextAttemptAt.isAfter(now);
+            return nextAttemptAt != null && !nextAttemptAt.isAfter(now);
+        }
+    }
+
+    /** A message the target refused and that hasn't gone since: for the problems it makes (§3.4, §3.5). */
+    record Refused(UUID id, UUID relationshipId, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable String payload,
+                   Delivery.Reason reason, String text, int refusals, java.time.Instant failingSince) {
     }
 
     private final JdbcClient jdbc;
+    private final PeeringContentOutbox content;
 
     PeeringOutbox(JdbcClient jdbc) {
         this.jdbc = jdbc;
+        this.content = new PeeringContentOutbox(jdbc);
+    }
+
+    /** Files' bytes to send, queued with the changes that need them (§3.7 of the operational problems design). */
+    PeeringContentOutbox content() {
+        return content;
     }
 
     void enqueue(UUID relationshipId, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable String payload) {
@@ -37,6 +72,25 @@ class PeeringOutbox {
                 .update();
     }
 
+    /** A copy's first arrival, which its ITEM_SETTLED will complete (§3.7 of the operational problems design). */
+    static final String ARRIVING = "{\"arriving\":true}";
+
+    /**
+     * Ends a copy's arrival group (§3.7): queued after its ITEM_COPIED and what went with it (its file links, the
+     * derivations of their files, its links), it goes once they've all arrived, and the target shows the copy then. It
+     * names the group's files, so it waits for what's queued about them too.
+     */
+    void enqueueSettled(UUID relationshipId, UUID originTypeId, UUID originItemId) {
+        jdbc.sql("""
+                INSERT INTO peering_outbox (relationship_id, kind, origin_type_id, origin_item_id, payload)
+                SELECT :relationship, 'ITEM_SETTLED', :typeId, :itemId,
+                       jsonb_build_object('binaries', coalesce(jsonb_agg(DISTINCT o.payload->>'binaryId') FILTER (WHERE o.id IS NOT NULL), '[]'::jsonb))
+                FROM (SELECT 1) one
+                LEFT JOIN peering_outbox o ON o.relationship_id = :relationship AND o.kind = 'BINARY_LINKED' AND o.delivered_at IS NULL
+                                          AND o.payload->>'itemId' = CAST(:itemId AS text)
+                """).param(PARAM_RELATIONSHIP, relationshipId).param("typeId", originTypeId).param("itemId", originItemId).update();
+    }
+
     /** What's been sent of a type over a relationship, by the last message about it (§11.13). */
     enum Sent { PLACEHOLDER, MATERIALIZED, REFERENCED, WITHDRAWN }
 
@@ -44,6 +98,12 @@ class PeeringOutbox {
      * The definition last sent of a type over a relationship (§9.8): the payload of its last TYPE_LENT, TYPE_MATERIALIZED,
      * TYPE_REACHABLE or TYPE_REDEFINED. Empty if none was ever sent.
      */
+    /** How many changes are waiting to go over a relationship. */
+    long waiting(UUID relationshipId) {
+        return jdbc.sql("SELECT count(*) FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL").param("id", relationshipId)
+                .query(Long.class).single();
+    }
+
     Optional<String> lastDefinition(UUID relationshipId, UUID typeId) {
         return jdbc.sql("""
                 SELECT payload::text FROM peering_outbox WHERE relationship_id = :relationship AND origin_type_id = :type
@@ -141,6 +201,7 @@ class PeeringOutbox {
     void enqueueBinaryLink(UUID relationshipId, UUID itemTypeId, UUID linkId, UUID itemId, UUID perspectiveId, UUID binaryId) {
         enqueue(relationshipId, Delivery.Kind.BINARY_LINKED, itemTypeId, linkId,
                 "{\"itemId\":\"%s\",\"perspectiveId\":\"%s\",\"binaryId\":\"%s\"}".formatted(itemId, perspectiveId, binaryId));
+        content.enqueue(relationshipId, binaryId, itemTypeId, itemId);
     }
 
     /** A copy's binary link as queued (§9.10): the copy, its binary link, the binary. */
@@ -182,6 +243,8 @@ class PeeringOutbox {
     void enqueueDerivation(UUID relationshipId, UUID typeId, UUID linkId, UUID binaryA, UUID binaryB) {
         enqueue(relationshipId, Delivery.Kind.DERIVED_LINKED, typeId, linkId,
                 "{\"binaryA\":\"%s\",\"binaryB\":\"%s\"}".formatted(binaryA, binaryB));
+        content.enqueue(relationshipId, binaryA, typeId, null);
+        content.enqueue(relationshipId, binaryB, typeId, null);
     }
 
     /** A link between two binaries as queued (§9.11). */
@@ -213,19 +276,23 @@ class PeeringOutbox {
                 """).param(PARAM_RELATIONSHIP, relationshipId).param("itemId", originItemId).query(UUID.class).optional().orElse(null);
     }
 
-    // In the order they happened, which keeps each item's own messages in order (its delete can't commit before its
-    // create). Locked for the caller's transaction.
+    // In the order they happened, which is what "earlier" means when the dispatcher works out what waits for what (an
+    // item's delete can't go before its create). Locked for the caller's transaction.
     List<Pending> lockPending(UUID relationshipId, int limit) {
         return jdbc.sql("""
-                SELECT id, delivery_sequence, kind, origin_type_id, origin_item_id, payload::text AS payload
+                SELECT id, delivery_sequence, kind, origin_type_id, origin_item_id, payload::text AS payload, attempts, next_attempt_at,
+                       refusal, refusals
                 FROM peering_outbox WHERE relationship_id = :relationship AND delivered_at IS NULL
-                ORDER BY delivery_sequence NULLS LAST, sequence_number
+                ORDER BY sequence_number
                 LIMIT :limit FOR UPDATE SKIP LOCKED
                 """)
                 .param(PARAM_RELATIONSHIP, relationshipId).param("limit", limit)
                 .query((rs, _) -> new Pending(rs.getObject("id", UUID.class), (Long) rs.getObject("delivery_sequence"),
                         Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject("origin_type_id", UUID.class),
-                        rs.getObject("origin_item_id", UUID.class), rs.getString("payload")))
+                        rs.getObject("origin_item_id", UUID.class), rs.getString("payload"), rs.getInt("attempts"),
+                        rs.getObject("next_attempt_at", java.time.OffsetDateTime.class) == null ? null
+                                : rs.getObject("next_attempt_at", java.time.OffsetDateTime.class).toInstant(),
+                        rs.getString("refusal") == null ? null : Delivery.Reason.valueOf(rs.getString("refusal")), rs.getInt("refusals")))
                 .list();
     }
 
@@ -234,8 +301,51 @@ class PeeringOutbox {
     }
 
     void markDelivered(Collection<UUID> ids) {
-        jdbc.sql("UPDATE peering_outbox SET delivered_at = now(), attempts = attempts + 1, last_error = NULL WHERE id IN (:ids)")
-                .param("ids", List.copyOf(ids)).update();
+        jdbc.sql("""
+                UPDATE peering_outbox SET delivered_at = now(), attempts = attempts + 1, last_error = NULL, refusal = NULL, next_attempt_at = NULL,
+                    failing_since = NULL, refusals = 0
+                WHERE id IN (:ids)
+                """).param("ids", List.copyOf(ids)).update();
+    }
+
+    /** A message the target didn't apply: why, and when to send it again; none, if it's held until an admin tries again. */
+    void markRefused(UUID id, Delivery.Reason reason, String text, @Nullable java.time.Instant nextAttemptAt) {
+        jdbc.sql("""
+                UPDATE peering_outbox SET attempts = attempts + 1, refusal = :reason, last_error = :text, next_attempt_at = :next,
+                    refusals = refusals + 1, failing_since = coalesce(failing_since, now())
+                WHERE id = :id
+                """).param("id", id).param("reason", reason.name()).param("text", text)
+                .param("next", nextAttemptAt == null ? null : java.time.OffsetDateTime.ofInstant(nextAttemptAt, java.time.ZoneOffset.UTC)).update();
+    }
+
+    /** Every refused message not sent since, over every relationship, oldest first. */
+    List<Refused> refused() {
+        return jdbc.sql("""
+                SELECT id, relationship_id, kind, origin_type_id, origin_item_id, payload::text AS payload, refusal, last_error, refusals,
+                       failing_since
+                FROM peering_outbox WHERE delivered_at IS NULL AND refusal IS NOT NULL ORDER BY sequence_number
+                """).query((rs, _) -> new Refused(rs.getObject("id", UUID.class), rs.getObject("relationship_id", UUID.class),
+                Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject("origin_type_id", UUID.class), rs.getObject("origin_item_id", UUID.class),
+                rs.getString("payload"), Delivery.Reason.valueOf(rs.getString("refusal")), String.valueOf(rs.getString("last_error")),
+                rs.getInt("refusals"), rs.getObject("failing_since", java.time.OffsetDateTime.class).toInstant())).list();
+    }
+
+    /** An admin's Try again: the messages (and files) go at the next pass as if never refused, and are refused again if the cause stands. */
+    void retry(Collection<UUID> ids) {
+        if (ids.isEmpty()) return;
+        content.retry(ids);
+        jdbc.sql("""
+                UPDATE peering_outbox SET refusal = NULL, next_attempt_at = NULL, failing_since = NULL, refusals = 0
+                WHERE id IN (:ids) AND delivered_at IS NULL
+                """).param("ids", List.copyOf(ids)).update();
+    }
+
+    /** Changes waiting to go over a relationship, by the type they're about (an item's, a link's, a binary's item's). */
+    java.util.Map<UUID, Long> waitingByType(UUID relationshipId) {
+        java.util.Map<UUID, Long> waiting = new java.util.HashMap<>();
+        jdbc.sql("SELECT origin_type_id, count(*) AS n FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL GROUP BY origin_type_id")
+                .param("id", relationshipId).query((rs, _) -> waiting.put(rs.getObject("origin_type_id", UUID.class), rs.getLong("n"))).list();
+        return waiting;
     }
 
     void markFailed(Collection<UUID> ids, String error) {

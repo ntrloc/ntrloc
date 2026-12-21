@@ -25,6 +25,69 @@ function by(name) {
 
 const FINISHED = new Set(['REJECTED', 'REVOKED'])
 
+// What was seen of a peer that can't be reached, in words (docs/ntrloc-operational-problems-design.md §3.3, core repo).
+export const OBSERVED = {
+  NAME_NOT_FOUND: 'Its address can’t be found',
+  CONNECTION_REFUSED: 'Nothing answers at its address',
+  TIMED_OUT: 'No answer in time',
+  GATEWAY_ERROR: 'Something in front of it answers, it doesn’t',
+  CERTIFICATE: 'Its certificate isn’t accepted',
+  OTHER: 'It doesn’t answer as it should',
+}
+
+// Copies arriving from a source, not shown to people until all of each has (a video and its renditions, say).
+export function arrivingText(arriving, name) {
+  if (!arriving?.items) return null
+  const items = arriving.items === 1 ? '1 item' : `${arriving.items} items`
+  return `${items} arriving from ${name}, not shown until all of ${arriving.items === 1 ? 'it has' : 'each has'} arrived (since ${when(arriving.since)})`
+}
+
+export function waitingText(count) {
+  if (!count) return 'Nothing waiting to go'
+  return count === 1 ? '1 change waiting to go' : `${count} changes waiting to go`
+}
+
+// How sending to an accepted peer is going: nothing to say if all's well and nothing's waiting; else what's in the
+// way, if anything, since when, and when it's next tried.
+// The pointer to a relationship's problems on Operations (operational problems design §3.9, core repo): said here, shown
+// there. Only alerts: a notice (down for maintenance) is said by the delivery line already. When the delivery line
+// says what's wrong (the peer can't be reached), the pointer adds only where to see it.
+export function pointerFor(problems, relationshipId, held, saidAlready) {
+  if (!problems?.alerts) return null
+  const more = problems.alerts > 1 ? ` (and ${problems.alerts - 1} more)` : ''
+  return {
+    text: saidAlready ? null : `${held}: ${problems.headline ?? 'see what'}${more}.`,
+    to: `/operations?peer=${relationshipId}`,
+  }
+}
+
+function deliveryFor(o) {
+  if (o.status !== 'ACCEPTED') return null
+  const peer = o.peer
+  if (!peer) return o.waiting > 0 ? { tone: 'waiting', text: `Sending: ${waitingText(o.waiting).toLowerCase()}` } : null
+  const waiting = waitingText(o.waiting)
+  switch (peer.state) {
+    case 'MAINTENANCE':
+      return {
+        tone: 'waiting',
+        text: `Down for maintenance${peer.maintenanceUntil ? ` until ${when(peer.maintenanceUntil)}` : ''}${peer.maintenanceNote ? `: “${peer.maintenanceNote}”` : ''}. ${waiting}; they go once it’s back.`,
+      }
+    case 'NOT_RECOGNISED':
+      return { tone: 'bad', text: `It hasn’t recognised this domain since ${when(peer.since)}: its admin and you need to sort it out. ${waiting}.` }
+    default:
+      return {
+        tone: 'bad',
+        text: `Can’t reach it since ${when(peer.since)}: ${OBSERVED[peer.observed] ?? 'it doesn’t answer'}${peer.detail ? ` (${peer.detail})` : ''}. ${waiting}. Trying again ${when(peer.nextTry)}.`,
+      }
+  }
+}
+
+// Peering down here for maintenance, if it is: since when, by whom, until when, and what peers are told.
+function maintenanceFor(m) {
+  if (!m) return { on: false }
+  return { on: true, since: `${when(m.since)}${by(m.setBy)}`, until: m.until ? when(m.until) : null, note: m.note ?? null }
+}
+
 // Lookups (§11.9, §11.12): whether the receiving domain may see, live, what's lent with access -- reading and searching
 // it at the source.
 function lookupsFor(offered, direction, sourceUrl) {
@@ -59,6 +122,8 @@ export function shapeOverview(overview) {
       proposal: proposalFor(o.proposal, o.lends, 'outbound'),
       direction: 'Sending to',
       changedAt: o.statusChangedAt,
+      delivery: deliveryFor(o),
+      pointer: pointerFor(o.problems, o.relationshipId, 'Changes held up', Boolean(o.peer)),
     }))
   // Pending first: they're the ones waiting on someone here.
   const inbound = [...overview.inbound]
@@ -79,6 +144,8 @@ export function shapeOverview(overview) {
         lends: describeLends(i.lends),
         grants: grantRows(i.lends),
         changesHere: (i.changesHere ?? []).map((c, n) => ({ key: `${c.changedAt}-${n}`, description: c.description, when: when(c.changedAt) })),
+        arriving: arrivingText(i.arriving, i.requesterName),
+        pointer: pointerFor(i.problems, i.relationshipId, 'Changes refused here', false),
         proposal: proposalFor(i.proposal, i.lends, 'inbound'),
         direction: 'Receiving from',
         changedAt: i.decidedAt,
@@ -88,6 +155,7 @@ export function shapeOverview(overview) {
     url: overview.url,
     lendable: overview.lendable,
     brought: overview.broughtByCopies ?? {},
+    maintenance: maintenanceFor(overview.maintenance),
     outbound: outbound.filter((r) => !FINISHED.has(r.status)),
     inbound: inbound.filter((r) => !FINISHED.has(r.status)),
     past: [...outbound, ...inbound]

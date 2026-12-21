@@ -14,8 +14,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * agreement, is the next step (§5, §11.7).
  */
 @ConfigurationProperties("ntrloc.peering")
-public record PeeringProperties(String domain, @Nullable String url, List<String> lendTypes) {
+// unreachable-after: how long a peer can't be reached before that's a problem (docs/ntrloc-operational-problems-design.md
+// §3.3, core repo), so a blip or a restart of the other side raises nothing; five minutes unless set.
+// failing-after: how long a change can keep failing unexpectedly (after a few tries) before that's a problem; five minutes unless set.
+// transfers, transfers-per-peer, small-file: how many transfers (a batch of changes, or a file) go at once from this node,
+// overall and to one peer, of which one is kept from files of small-file or more (docs/ntrloc-operational-problems-design.md
+// §3.7); 16, 4 and 10MB unless set.
+public record PeeringProperties(String domain, @Nullable String url, List<String> lendTypes, @Nullable java.time.Duration unreachableAfter,
+                                @Nullable java.time.Duration failingAfter, @Nullable Integer transfers, @Nullable Integer transfersPerPeer,
+                                @Nullable org.springframework.util.unit.DataSize smallFile) {
     public PeeringProperties {
         lendTypes = lendTypes == null ? List.of() : List.copyOf(lendTypes);
+        unreachableAfter = unreachableAfter == null ? java.time.Duration.ofMinutes(5) : unreachableAfter;
+        failingAfter = failingAfter == null ? java.time.Duration.ofMinutes(5) : failingAfter;
+        transfers = transfers == null ? 16 : transfers;
+        transfersPerPeer = transfersPerPeer == null ? 4 : transfersPerPeer;
+        smallFile = smallFile == null ? org.springframework.util.unit.DataSize.ofMegabytes(10) : smallFile;
     }
 }

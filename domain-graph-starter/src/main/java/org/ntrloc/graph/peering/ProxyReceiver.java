@@ -116,6 +116,7 @@ public class ProxyReceiver {
         return LentSchemaGuard.receiving(() -> {
             var existing = origins.localTypeId(typeOrigin);
             UUID made = null;
+            if (existing.isEmpty() || !liveType(existing.get())) requireNameFree(definition.name());
             if (existing.isEmpty()) made = journal.receiveType(typeOrigin, definition, kind);
             else if (!liveType(existing.get())) made = journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn, lent again
             if (made != null) {
@@ -328,6 +329,11 @@ public class ProxyReceiver {
             if (!origins.propertyOrigin(p.id()).filter(origin::equals).isPresent()) recorded.put(p.id(), origin);
         });
         if (!recorded.isEmpty()) journal.recordPropertyOrigins(recorded);
+    }
+
+    // A lent type about to be made here can't take a name a type here already has.
+    private void requireNameFree(String name) {
+        if (schemaService.getAdminSchema().items().stream().anyMatch(t -> t.name().equals(name))) throw new LentNameTakenException(name);
     }
 
     private boolean liveType(UUID typeId) {

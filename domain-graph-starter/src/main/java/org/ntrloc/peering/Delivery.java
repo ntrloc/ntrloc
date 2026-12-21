@@ -8,6 +8,9 @@ import java.util.UUID;
 
 import org.springframework.lang.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonEnumDefaultValue;
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 /**
  * The wire format between peers (§11.4, §11.7). Which relationship a request is about travels in its signed headers,
  * not here.
@@ -26,13 +29,20 @@ public final class Delivery {
      * ITEM_CREATED: an item sent as an empty proxy. ITEM_COPIED: an item sent as a copy, with its values; ITEM_UPDATED:
      * a copy's values, again, after they changed. Values are each lent property's, by name, as they are when sent.
      * ITEM_RECLAIMED: an item taken back. TYPE_REDEFINED: a lent type's definition again, whole, after it changed here
-     * (materialized-proxies-design §9.8), in the form it's lent in; what's sent of its items doesn't change.
+     * (materialized-proxies-design §9.8), in the form it's lent in; what's sent of its items doesn't change. UNKNOWN: read
+     * here for a kind this domain doesn't know (a newer peer's), refused as UNKNOWN_MESSAGE, never sent.
      */
     public enum Kind { TYPE_LENT, TYPE_MATERIALIZED, TYPE_REACHABLE, TYPE_REDEFINED, TYPE_WITHDRAWN, LINK_TYPE_LENT, ITEM_CREATED, ITEM_COPIED,
         ITEM_UPDATED, ITEM_RECLAIMED, LINK_MADE, LINK_REMOVED,
-        BINARY_LINKED, BINARY_UNLINKED, BINARY_DESCRIBED, DERIVED_LINKED, DERIVED_UNLINKED }
+        BINARY_LINKED, BINARY_UNLINKED, BINARY_DESCRIBED, DERIVED_LINKED, DERIVED_UNLINKED,
+        // A copy's arrival is complete: all that went with it has arrived, so it can be shown (operational problems §3.7).
+        ITEM_SETTLED, @JsonEnumDefaultValue UNKNOWN }
 
-    /** One batch of messages, in delivery-sequence order; the target applies them all before acknowledging. */
+    /**
+     * One batch of messages, in delivery-sequence order. The target answers for each (Outcome), applying each in turn,
+     * in its own transaction, so one it refuses doesn't take the others with it (docs/ntrloc-operational-problems-design.md
+     * §3.6, core repo).
+     */
     public record Batch(List<Message> messages) {
     }
 
@@ -43,15 +53,67 @@ public final class Delivery {
      * and ITEM_UPDATED. link: for LINK_MADE, whose originTypeId is the link's type and originItemId the link's own id (as
      * for LINK_REMOVED). binary: for BINARY_LINKED (originTypeId the copy's type, originItemId the binary link's id, as for
      * BINARY_UNLINKED) and BINARY_DESCRIBED (originItemId the binary's id). derivation: for DERIVED_LINKED (originItemId the
-     * link's id, as for DERIVED_UNLINKED; originTypeId a copy's type holding one of its binaries).
+     * link's id, as for DERIVED_UNLINKED; originTypeId a copy's type holding one of its binaries). after: the earlier
+     * messages of the same batch this one depends on (its type's, its item's, a link's ends'), by sequence: if the target
+     * refuses any of them, it doesn't apply this one either, answering WAITING.
      */
-    public record Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
+    public record Message(long sequence, @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE) Kind kind,
+                          UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
                           @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values,
-                          @Nullable SentLink link, @Nullable SentBinary binary, @Nullable SentDerivation derivation) {
+                          @Nullable SentLink link, @Nullable SentBinary binary, @Nullable SentDerivation derivation, @Nullable List<Long> after,
+                          @Nullable Boolean arriving) {
+        // arriving: an ITEM_COPIED whose ITEM_SETTLED follows: the target withholds the copy until it does (§3.7). A
+        // source that doesn't say so gets its copies shown at once, so none waits for what will never come.
+        public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
+                       @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values,
+                       @Nullable SentLink link, @Nullable SentBinary binary, @Nullable SentDerivation derivation, @Nullable List<Long> after) {
+            this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, binary, derivation, after, null);
+        }
+
+        public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
+                       @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values,
+                       @Nullable SentLink link, @Nullable SentBinary binary, @Nullable SentDerivation derivation) {
+            this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, binary, derivation, null);
+        }
+
         public Message(long sequence, Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable LentType type,
                        @Nullable LentLinkType linkType, @Nullable Withdrawal withdrawal, @Nullable Map<String, Object> values,
                        @Nullable SentLink link, @Nullable SentBinary binary) {
             this(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, binary, null);
+        }
+
+        /** The same message, depending on these earlier ones of its batch. */
+        public Message after(List<Long> sequences) {
+            return new Message(sequence, kind, originTypeId, originItemId, type, linkType, withdrawal, values, link, binary, derivation,
+                    sequences.isEmpty() ? null : List.copyOf(sequences), arriving);
+        }
+    }
+
+    /**
+     * The target's answer to a batch: the messages it has applied (now, or before: a resend is answered as applied), and
+     * those it hasn't, with why. A message in neither wasn't reached (the relationship ended while applying the batch).
+     */
+    public record Outcome(List<Long> applied, List<Refused> refused) {
+    }
+
+    /** A message the target didn't apply: why, as a code, and in words for an admin, naming domains, not ids. */
+    public record Refused(long sequence, @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE) Reason reason,
+                          String text) {
+    }
+
+    /**
+     * Why a message wasn't applied. UNKNOWN_MESSAGE: a kind the target doesn't know (it runs an older version).
+     * CANT_HOLD_COPIES: copies sent to a domain that can't hold them. NAME_TAKEN: the target already has its own type by
+     * that name. CONTENT_MISMATCH: content that doesn't match its description. NOT_VALID: the target can't take it, its
+     * text says why. FAILED: applying it failed unexpectedly (a bug, or something momentary): the only one worth trying
+     * again unchanged. WAITING: not tried, because an earlier message of the batch it depends on wasn't applied.
+     */
+    public enum Reason {
+        UNKNOWN_MESSAGE, CANT_HOLD_COPIES, NAME_TAKEN, CONTENT_MISMATCH, NOT_VALID, @JsonEnumDefaultValue FAILED, WAITING;
+
+        /** Whether asking again gets the same answer until something changes: all but FAILED (unexpected) and WAITING. */
+        public boolean definite() {
+            return this != FAILED && this != WAITING;
         }
     }
 

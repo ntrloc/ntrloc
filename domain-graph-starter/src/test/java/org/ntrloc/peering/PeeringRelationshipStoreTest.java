@@ -82,6 +82,34 @@ class PeeringRelationshipStoreTest {
         assertThat(store.outbound(relationship).orElseThrow().targetHoldsCopies()).isTrue();
     }
 
+    @Test
+    void whatsApplied_isKnownMessageByMessage_outOfSequence_andTheMarkFoldsInWhatsAppliedWithoutAGap() {
+        UUID relationship = inbound();
+        store.recordApplied(relationship, 1);
+        store.recordApplied(relationship, 3); // 2 is held at the source
+        store.recordApplied(relationship, 4);
+
+        assertThat(store.appliedAmong(relationship, List.of(1L, 2L, 3L, 4L, 5L))).containsExactlyInAnyOrder(1L, 3L, 4L);
+        assertThat(store.inbound(relationship).orElseThrow().lastAppliedSequence()).isEqualTo(1);
+
+        store.recordApplied(relationship, 2);
+        assertThat(store.inbound(relationship).orElseThrow().lastAppliedSequence()).as("folded in").isEqualTo(4);
+        assertThat(store.appliedAmong(relationship, List.of(2L, 4L, 5L))).containsExactlyInAnyOrder(2L, 4L);
+        assertThat(PeeringDatabase.JDBC.sql("SELECT count(*) FROM peering_inbound_applied WHERE inbound_id = :id").param("id", relationship)
+                .query(Long.class).single()).as("forgotten once the mark passes").isZero();
+
+        store.recordApplied(relationship, 3);
+        assertThat(store.inbound(relationship).orElseThrow().lastAppliedSequence()).as("applied again: nothing changes").isEqualTo(4);
+    }
+
+    @Test
+    void aLongRunAboveAGap_foldsInPastAPage() {
+        UUID relationship = inbound();
+        for (long s = 2; s <= 1_200; s++) store.recordApplied(relationship, s);
+        store.recordApplied(relationship, 1);
+        assertThat(store.inbound(relationship).orElseThrow().lastAppliedSequence()).isEqualTo(1_200);
+    }
+
     private UUID outbound() {
         UUID id = UUID.randomUUID();
         store.insertOutbound(new PeeringRelationshipStore.NewOutbound(id, "http://warehouse", "warehouse", "private", "public", "fingerprint",

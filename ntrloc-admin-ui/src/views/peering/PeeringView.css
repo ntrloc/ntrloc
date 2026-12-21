@@ -231,3 +231,34 @@ peering-dialog {
     text-overflow: ellipsis;
   }
 }
+
+/* How sending to a peer is going, when there's something to say (operational problems design §3.3, core repo). */
+.peering-delivery {
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--secondary);
+  font-size: 13px;
+  color: var(--text-h);
+}
+.peering-delivery-bad { border-left-color: var(--danger); }
+
+/* Taking this domain down for maintenance. */
+peering-maintenance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+
+  p { margin: 0; font-size: 14px; }
+
+  &[data-on='true'] {
+    padding: 12px;
+    border-left: 3px solid var(--secondary);
+    background: var(--secondary-bg);
+  }
+}
+peering-maintenance-actions {
+  display: flex;
+  gap: 10px;
+}

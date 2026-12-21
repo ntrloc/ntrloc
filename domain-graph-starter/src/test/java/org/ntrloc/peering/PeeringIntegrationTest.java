@@ -1,6 +1,7 @@
 package org.ntrloc.peering;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.ntrloc.peering.PeeringDomain.Lend.copies;
 import static org.ntrloc.peering.PeeringDomain.Lend.placeholders;
@@ -8,6 +9,7 @@ import static org.ntrloc.peering.PeeringDomain.Lend.referenced;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -453,13 +455,263 @@ class PeeringIntegrationTest {
                     "originTypeId", UUID.randomUUID(), "type", Map.of("name", "Copied", "description", "d", "properties", List.of())))));
 
             assertThat(target.peer("/peering/v1/content-needed", id, key, "[]").status()).isEqualTo(422);
-            assertThat(target.peer("/peering/v1/deliveries", id, key, typeLentAsCopies).message()).contains("can't hold copies");
+            assertThat(refusals(target.peer("/peering/v1/deliveries", id, key, typeLentAsCopies).ok())).singleElement().satisfies(r -> {
+                assertThat(r).containsEntry("reason", "CANT_HOLD_COPIES");
+                assertThat((String) r.get("text")).contains("can't hold copies");
+            });
             assertThat(source.post("/api/admin/peering/outbound/" + id + "/change", Map.of("lends", List.of(copies(book).asJson()))).message())
                     .contains("can't hold copies");
         }
     }
 
+    @Nested
+    @DisplayName("delivering, message by message:")
+    class Delivering {
+
+        @Test
+        @DisplayName("a type the target can't take is refused with why, held at the source with its items, while other types go on; a problem on both sides; once the cause is gone, Try again sends it")
+        void aRefusedTypeHoldsOnlyItsOwnItems() throws InterruptedException {
+            String book = type("Book", "title");
+            String film = type("Film", "title");
+            target.itemType(book, "isbn"); // the target's own type, by the same name
+            UUID dune = source.item(book, Map.of("title", "Dune"));
+            UUID alien = source.item(film, Map.of("title", "Alien"));
+            UUID id = accepted(placeholders(book), placeholders(film));
+
+            await().atMost(DELIVERY).until(() -> target.proxyFor(id, alien).isPresent());
+            await().atMost(DELIVERY).until(() -> source.outbox(id, "TYPE_LENT").stream().anyMatch(m -> m.get("refusal") != null));
+            assertThat(source.outbox(id, "TYPE_LENT")).filteredOn(m -> m.get("refusal") != null).singleElement().satisfies(m -> {
+                assertThat(m).containsEntry("refusal", "NAME_TAKEN");
+                assertThat((String) m.get("last_error")).isEqualTo("This domain already has its own type named " + book);
+            });
+            assertThat(target.proxyFor(id, dune)).as("held at the source with its type").isEmpty();
+
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+            var held = source.peeringProblem(id).orElseThrow();
+            assertThat(held).containsEntry("kind", "peering.type-held");
+            assertThat(view(held, "summary")).isEqualTo(book + " can't be sent to target");
+            assertThat(view(held, "detail")).contains("target already has its own type named " + book).contains("its admin needs to rename theirs")
+                    .contains("2 changes are waiting"); // the type, and its item
+            var refusedThere = target.peeringProblem(id).orElseThrow();
+            assertThat(refusedThere).containsEntry("kind", "peering.type-refused");
+            assertThat(view(refusedThere, "summary")).isEqualTo("Refusing " + book + " from source");
+            assertThat((List<?>) refusedThere.get("actions")).isEmpty();
+            // The Peering screen points to them, on both sides (§3.9).
+            assertThat(source.outbound(id).get("problems")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("alerts", 1).containsEntry("headline", book + " can't be sent to target");
+            assertThat(target.inbound(id).get("problems")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("alerts", 1).containsEntry("headline", "Refusing " + book + " from source");
+
+            Thread.sleep(3_000); // definite: not sent again by itself
+            assertThat(target.proxyFor(id, dune)).isEmpty();
+
+            target.renameType(book, book + "-own");
+            source.post("/api/admin/operations/problems/" + held.get("key") + "/actions/try-again", null);
+            await().atMost(DELIVERY).until(() -> target.proxyFor(id, dune).isPresent());
+            assertThat(source.outbox(id, "TYPE_LENT")).allSatisfy(m -> assertThat(m).containsEntry("delivered", true));
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isEmpty() && target.peeringProblem(id).isEmpty());
+            assertThat(source.outbound(id).get("problems")).as("nothing to point to").isNull();
+        }
+
+        @Test
+        @DisplayName("items of a type refused for one reason are one problem, naming them; Try again sends them as they are now")
+        void refusedItemsAreGroupedAndTriedAgain() {
+            String book = type("Book", "title");
+            UUID dune = source.item(book, Map.of("title", "Dune"));
+            UUID emma = source.item(book, Map.of("title", "Emma"));
+            UUID id = accepted(placeholders(book));
+            await().atMost(DELIVERY).until(() -> target.proxyFor(id, dune).isPresent() && target.proxyFor(id, emma).isPresent());
+
+            // Two items the target refused (sent again: it has them already), definitely, held: as the dispatcher records them.
+            UUID bookId = source.type(book).orElseThrow().id();
+            new org.springframework.transaction.support.TransactionTemplate(source.bean(org.springframework.transaction.PlatformTransactionManager.class)).executeWithoutResult(_ -> {
+                for (UUID item : List.of(dune, emma)) {
+                    source.bean(PeeringOutbox.class).enqueue(id, Delivery.Kind.ITEM_CREATED, bookId, item, null);
+                }
+                source.jdbc().sql("""
+                        UPDATE peering_outbox SET refusal = 'NOT_VALID', last_error = 'title is too short', refusals = 1, failing_since = now(),
+                            delivery_sequence = NULL WHERE relationship_id = :id AND kind = 'ITEM_CREATED' AND delivered_at IS NULL
+                        """).param("id", id).update();
+            });
+
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+            var failing = source.peeringProblem(id).orElseThrow();
+            assertThat(failing).containsEntry("kind", "peering.items-failing");
+            assertThat(view(failing, "summary")).isEqualTo("2 changes to " + book + " can't be sent to target");
+            assertThat(view(failing, "detail")).isEqualTo("target can't take this change: title is too short");
+            // Named as they're labelled here (this type has no label pattern, so by id).
+            assertThat(((List<?>) ((Map<?, ?>) failing.get("fields")).get("first")).stream().map(i -> String.valueOf(((Map<?, ?>) i).get("id"))))
+                    .containsExactlyInAnyOrder(dune.toString(), emma.toString());
+
+            source.post("/api/admin/operations/problems/" + failing.get("key") + "/actions/try-again", null);
+            await().atMost(DELIVERY).until(() -> source.outbox(id, "ITEM_CREATED").stream().allMatch(m -> Boolean.TRUE.equals(m.get("delivered"))));
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isEmpty());
+        }
+
+        @Test
+        @DisplayName("the target answers for each message: a kind it doesn't know is refused, what depends on it in the batch waits, the rest is applied, once")
+        void eachMessageIsAnsweredForItself() {
+            UUID id = accepted(placeholders(type("Book", "title")));
+            var key = source.sourceKey(id);
+            String batch = PeeringDomain.json(Map.of("messages", List.of(
+                    Map.of("sequence", 2_000_001, "kind", "TELEPORTED", "originTypeId", UUID.randomUUID()),
+                    Map.of("sequence", 2_000_002, "kind", "TYPE_WITHDRAWN", "originTypeId", UUID.randomUUID(), "after", List.of(2_000_001)),
+                    Map.of("sequence", 2_000_003, "kind", "TYPE_WITHDRAWN", "originTypeId", UUID.randomUUID()))));
+
+            for (int send = 1; send <= 2; send++) { // sent again, the same answer: nothing is applied twice
+                Map<String, Object> outcome = target.peer("/peering/v1/deliveries", id, key, batch).ok();
+                assertThat(outcome.get("applied")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).containsExactly(2_000_003);
+                assertThat(refusals(outcome)).extracting(r -> r.get("sequence"), r -> r.get("reason"))
+                        .containsExactly(tuple(2_000_001, "UNKNOWN_MESSAGE"), tuple(2_000_002, "WAITING"));
+                assertThat((String) refusals(outcome).getFirst().get("text")).contains("can't receive this kind of change");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("a peer nothing can be sent to:")
+    class PeerLevel {
+
+        @Test
+        @DisplayName("down for maintenance, it says so and until when; the source shows that at once, as a notice, keeps what it would send, and sends it once it's back")
+        void inMaintenance() {
+            String book = type("Book", "title");
+            UUID id = accepted(placeholders(book));
+            Instant until = Instant.now().plus(Duration.ofHours(2)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            target.post("/api/admin/peering/maintenance", Map.of("until", until.toString(), "note", "Moving to a new server")).ok();
+            try {
+                UUID dune = source.item(book, Map.of("title", "Dune"));
+                await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+                var problem = source.peeringProblem(id).orElseThrow();
+                assertThat(problem).containsEntry("kind", "peering.peer-in-maintenance").containsEntry("severity", "NOTICE");
+                assertThat(problem.get("fields")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                        .containsEntry("note", "Moving to a new server").containsEntry("until", until.toString());
+                assertThat(String.valueOf(((Map<?, ?>) problem.get("view")).get("summary"))).isEqualTo("target is down for maintenance");
+                assertThat(target.get("/api/admin/peering").ok().get("maintenance")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                        .containsEntry("note", "Moving to a new server").containsKey("setBy");
+                assertThat(target.proxyFor(id, dune)).isEmpty();
+
+                target.delete("/api/admin/peering/maintenance");
+                source.post("/api/admin/operations/problems/" + problem.get("key") + "/actions/try-now", null);
+                await().atMost(DELIVERY).until(() -> target.proxyFor(id, dune).isPresent());
+                await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isEmpty());
+            } finally {
+                target.delete("/api/admin/peering/maintenance");
+            }
+        }
+
+        @Test
+        @DisplayName("can't be reached, it's probed rather than sent to, a problem only once it's lasted, with what was seen; reached again, what waited goes")
+        void unreachable() {
+            String book = type("Book", "title");
+            UUID id = accepted(placeholders(book));
+            String url = source.jdbc().sql("SELECT target_url FROM peering_outbound WHERE relationship_id = :id").param("id", id).query(String.class).single();
+            // Moved once the type has gone: a delivery under way when it moves still has the old address.
+            await().atMost(DELIVERY).until(() -> source.outbox(id, "TYPE_LENT").stream().allMatch(m -> Boolean.TRUE.equals(m.get("delivered"))));
+            moveTarget(id, "http://localhost:" + deadPort());
+            try {
+                UUID dune = source.item(book, Map.of("title", "Dune"));
+                await().atMost(DELIVERY).until(() -> source.get("/api/admin/peering").ok().toString().contains("CONNECTION_REFUSED"));
+                assertThat(source.peeringProblem(id)).as("not yet: a blip raises nothing").isEmpty();
+                await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+                var problem = source.peeringProblem(id).orElseThrow();
+                assertThat(problem).containsEntry("kind", "peering.peer-unreachable").containsEntry("severity", "ALERT");
+                assertThat(problem.get("fields")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP).containsEntry("observed", "CONNECTION_REFUSED");
+                assertThat(String.valueOf(((Map<?, ?>) problem.get("fields")).get("detail"))).as("something an admin can use").contains("refused");
+                assertThat(String.valueOf(((Map<?, ?>) problem.get("view")).get("detail"))).contains("probably down").contains("1 change is waiting");
+
+                moveTarget(id, url);
+                source.post("/api/admin/operations/problems/" + problem.get("key") + "/actions/try-now", null);
+                await().atMost(DELIVERY).until(() -> target.proxyFor(id, dune).isPresent());
+                await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isEmpty());
+            } finally {
+                moveTarget(id, url);
+            }
+        }
+
+        @Test
+        @DisplayName("that doesn't recognise the relationship any more, it's a problem at once, with nothing to do from here but sort it out")
+        void notRecognised() {
+            String book = type("Book", "title");
+            UUID id = accepted(placeholders(book));
+            target.jdbc().sql("DELETE FROM peering_inbound WHERE id = :id").param("id", id).update(); // reset, on its side
+
+            source.item(book, Map.of("title", "Dune"));
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+            var problem = source.peeringProblem(id).orElseThrow();
+            assertThat(problem).containsEntry("kind", "peering.peer-not-recognised");
+            assertThat((List<?>) problem.get("actions")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("an item withheld while it arrives isn't found or followed to until it's shown; read by its id, it's there")
+        void aWithheldItemIsLeftOutUntilShown() {
+            String author = type("Author", "name");
+            String book = type("Book", "title");
+            source.linkType(source.type(book).orElseThrow().id(), "writtenBy", source.type(author).orElseThrow().id(), "wrote");
+            UUID herbert = source.item(author, Map.of("name", "Frank Herbert"));
+            UUID dune = source.item(book, Map.of("title", "Dune"));
+            source.link(dune, "writtenBy", herbert);
+            var withheld = source.bean(org.ntrloc.graph.db.partition.register.WithheldItems.class);
+
+            withheld.withhold(herbert, org.ntrloc.graph.db.partition.register.WithheldItems.ARRIVING);
+            assertThat(source.search(author, "name", "Frank Herbert")).as("not found").isEmpty();
+            assertThat(source.read(book, dune, "writtenBy").orElseThrow().links().getOrDefault("writtenBy", List.of())).as("not followed to").isEmpty();
+            assertThat(source.read(author, herbert)).as("read by its id").isPresent();
+
+            assertThat(withheld.show(herbert)).isTrue();
+            assertThat(source.search(author, "name", "Frank Herbert")).hasSize(1);
+            assertThat(source.read(book, dune, "writtenBy").orElseThrow().links().get("writtenBy")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("one that hangs holds up nothing sent to others: each peer is delivered to on its own")
+        void aHangingPeerHoldsUpNoOther() throws Exception {
+            String film = type("Film", "title");
+            String book = type("Book", "title"); // a type each: the target holds one lent type by a name
+            UUID hanging = accepted(placeholders(film));
+            UUID other = accepted(placeholders(book));
+            String url = source.jdbc().sql("SELECT target_url FROM peering_outbound WHERE relationship_id = :id").param("id", hanging).query(String.class).single();
+            await().atMost(DELIVERY).until(() -> source.outbox(hanging, "TYPE_LENT").stream().allMatch(m -> Boolean.TRUE.equals(m.get("delivered")))
+                    && source.outbox(other, "TYPE_LENT").stream().allMatch(m -> Boolean.TRUE.equals(m.get("delivered"))));
+            // Takes connections and never answers: a delivery to it waits until it times out.
+            try (var silent = new java.net.ServerSocket(0)) {
+                moveTarget(hanging, "http://localhost:" + silent.getLocalPort());
+                try {
+                    UUID alien = source.item(film, Map.of("title", "Alien"));
+                    Thread.sleep(500); // its delivery under way, and hanging
+                    UUID dune = source.item(book, Map.of("title", "Dune"));
+                    await().atMost(Duration.ofSeconds(10)).until(() -> target.proxyFor(other, dune).isPresent());
+                    assertThat(target.proxyFor(hanging, alien)).as("still waiting on the hanging one").isEmpty();
+                } finally {
+                    moveTarget(hanging, url);
+                }
+            }
+        }
+
+        private void moveTarget(UUID id, String url) {
+            source.jdbc().sql("UPDATE peering_outbound SET target_url = :url WHERE relationship_id = :id").param("url", url).param("id", id).update();
+        }
+
+        private static int deadPort() {
+            try (var socket = new java.net.ServerSocket(0)) {
+                return socket.getLocalPort();
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+    }
+
     // ---- Helpers
+
+    private static String view(Map<String, Object> problem, String part) {
+        return String.valueOf(((Map<?, ?>) problem.get("view")).get(part));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> refusals(Map<String, Object> outcome) {
+        return (List<Map<String, Object>>) outcome.get("refused");
+    }
 
     private static void answer(HttpServer server, String path, int status, String body) {
         server.createContext(path, exchange -> {

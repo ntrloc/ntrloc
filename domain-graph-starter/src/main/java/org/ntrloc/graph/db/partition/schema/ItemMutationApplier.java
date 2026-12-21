@@ -63,6 +63,7 @@ class ItemMutationApplier {
     }
 
     private void applyCreate(CreateItemDefinitionMutation m, Map<String, UUID> refIdToEntityId) {
+        SchemaMutationValidation.requireItemTypeNameAvailable(store, m.name(), null);
         if (m.supertypeId() != null) {
             SchemaMutationValidation.requireKnownItem(store, m.supertypeId());
         }
@@ -84,6 +85,7 @@ class ItemMutationApplier {
     }
 
     private void applyUpdate(UpdateItemDefinitionMutation m) {
+        SchemaMutationValidation.requireItemTypeNameAvailable(store, m.name(), m.id());
         if (m.supertypeId() != null) {
             SchemaMutationValidation.requireKnownItem(store, m.supertypeId());
             SchemaMutationValidation.requireNoSupertypeCycle(store, m.id(), m.supertypeId());

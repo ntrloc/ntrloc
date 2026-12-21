@@ -19,25 +19,31 @@ import org.ntrloc.peering.PeeringRelationshipStore.OutboundStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.ntrloc.graph.problems.ProblemsChanged;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-// Delivery (§11.4): asynchronous, from the outbox, over each accepted relationship. Runs on a poll and whenever nudged
-// after a commit. Per relationship, one request at a time across the cluster (an advisory lock), carrying its pending
-// messages in order, each numbered with its delivery sequence when first sent; the target applies them all before
-// acknowledging, so a 2xx marks them delivered and anything else leaves them pending, to be sent again. A target that
-// fails is backed off (1s doubling to 60s). One that refuses because the relationship is no longer accepted (403) has
-// its status checked at once, so delivery stops.
+// Delivery (§11.4; docs/ntrloc-operational-problems-design.md §3.7, core repo): asynchronous, from the outbox, over each
+// accepted relationship, as a dependency graph sent in parallel. A pass, on a poll and whenever nudged (after a commit,
+// or when a transfer ends), offers free transfer slots to peers in turn (Transfers: overall, per peer, and one kept
+// from large files), starting what's ready: for a peer, a delivery of its ready changes (one at a time per relationship,
+// across the cluster: an advisory lock), and its files' bytes, each on its own, as soon as they're queued. A change
+// that needs a file waits for its bytes; nothing else does. Each transfer runs on its own (virtual) thread, so a large
+// file or a slow peer holds up nothing but what depends on it.
 //
-// The outbox rows stay locked for the request's duration. Fine at tracer scale; a later version would claim them,
-// commit, and send outside the transaction (§11.6).
+// The outbox rows of a delivery stay locked for its duration: a batch of changes, which is quick. Files' bytes are sent
+// with nothing locked but the claim on them.
 class PeeringDispatcher implements DisposableBean {
 
     private static final Logger LOG = LoggerFactory.getLogger(PeeringDispatcher.class);
     private static final int BATCH = 100;
-    private static final Duration MAX_BACKOFF = Duration.ofSeconds(60);
+    // A refused message waits 1s, doubling with each refusal, up to this, before it goes again.
+    private static final Duration MAX_RETRY_WAIT = Duration.ofMinutes(5);
+    private static final long SLOW_MS = 5_000;
+    // How far into the queue to look for what can go, past what's held.
+    private static final int SCAN = 1000;
 
     private final PeeringRelationshipStore relationships;
     private final PeeringOutbox outbox;
@@ -48,17 +54,31 @@ class PeeringDispatcher implements DisposableBean {
     private final ObjectProvider<PeeringTypeLending> lending;
     private final Map<UUID, PrivateKey> keys = new ConcurrentHashMap<>();
     private final Clock clock = Clock.systemUTC();
-    private final Map<UUID, Backoff> backoffs = new ConcurrentHashMap<>();
     private final ReentrantLock running = new ReentrantLock();
     private final AtomicBoolean nudged = new AtomicBoolean();
     private final ExecutorService background = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("peering-dispatch").factory());
-
-    private record Backoff(int failures, Instant until) {
-    }
+    // Each transfer on a thread of its own.
+    private final ExecutorService transferring = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("peering-transfer-", 0).factory());
+    private final Transfers transfers;
+    // Relationships with a delivery of changes under way on this node: one at a time each.
+    private final java.util.Set<UUID> delivering = ConcurrentHashMap.newKeySet();
+    // Where the next pass starts offering slots, so peers take turns.
+    private int turn;
+    private final DeliveryScope scope;
+    private final PeerStates peers;
+    private final Duration unreachableAfter;
+    private final ObjectProvider<ProblemsChanged> problemsChanged;
+    // When the last pass began: a peer unreachable for long enough since then has just become a problem.
+    private volatile Instant lastPass = Instant.EPOCH;
 
     PeeringDispatcher(PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringClient client, TransactionTemplate transactions,
                       ObjectMapper objectMapper, ObjectProvider<OutboundRelationships> outboundRelationships,
-                      ObjectProvider<PeeringTypeLending> lending) {
+                      ObjectProvider<PeeringTypeLending> lending, PeerStates peers, Duration unreachableAfter,
+                      ObjectProvider<ProblemsChanged> problemsChanged, Transfers transfers) {
+        this.transfers = transfers;
+        this.peers = peers;
+        this.unreachableAfter = unreachableAfter;
+        this.problemsChanged = problemsChanged;
         this.lending = lending;
         this.relationships = relationships;
         this.outbox = outbox;
@@ -66,6 +86,7 @@ class PeeringDispatcher implements DisposableBean {
         this.transactions = transactions;
         this.objectMapper = objectMapper;
         this.outboundRelationships = outboundRelationships;
+        this.scope = new DeliveryScope(objectMapper);
     }
 
     /** Deliver soon, without waiting for the next poll. Nudges arriving while one is pending are folded into it. */
@@ -83,82 +104,266 @@ class PeeringDispatcher implements DisposableBean {
         dispatchAll();
     }
 
+    /**
+     * A pass: free slots offered to peers in turn, one transfer each per round, until none can start anything more. A
+     * transfer that ends nudges another pass, so what it freed (or made ready) is taken up.
+     */
     void dispatchAll() {
         if (!running.tryLock()) {
-            nudge(); // one run at a time on this node; go again once it's done
+            nudge(); // one pass at a time on this node; go again once it's done
             return;
         }
         try {
-            for (Outbound relationship : relationships.outbound(OutboundStatus.ACCEPTED)) {
-                Backoff backoff = backoffs.get(relationship.relationshipId());
-                if (backoff != null && clock.instant().isBefore(backoff.until())) continue;
-                while (dispatch(relationship)) {
-                    // full batches: keep going until the target is caught up or fails
-                }
+            Instant pass = clock.instant();
+            List<Outbound> accepted = new ArrayList<>(relationships.outbound(OutboundStatus.ACCEPTED));
+            if (accepted.isEmpty()) return;
+            java.util.Collections.rotate(accepted, -(turn++ % accepted.size()));
+            Map<UUID, java.util.Optional<PeerStates.PeerState>> blocked = new java.util.HashMap<>();
+            for (Outbound r : accepted) {
+                var state = peers.of(r.relationshipId());
+                blocked.put(r.relationshipId(), state);
+                // A peer unreachable for long enough since the last pass has just become a problem.
+                state.filter(b -> b.state() == PeerStates.State.UNREACHABLE).map(b -> b.since().plus(unreachableAfter))
+                        .filter(due -> due.isAfter(lastPass) && !due.isAfter(pass)).ifPresent(_ -> problemsChanged());
             }
+            // A relationship's changes are offered a slot once a pass (a delivery takes all that's ready); its files, as
+            // long as there are slots and files that can go.
+            java.util.Set<UUID> offered = new java.util.HashSet<>();
+            boolean started;
+            do {
+                started = false;
+                for (Outbound r : accepted) {
+                    try {
+                        if (offered.add(r.relationshipId())) started |= startChanges(r, pass);
+                        started |= startFile(r, blocked.get(r.relationshipId()).isPresent());
+                    } catch (RuntimeException e) {
+                        // One relationship failing unexpectedly mustn't hold up the others.
+                        LOG.error("Couldn't start delivering over {} to {}", r.relationshipId(), r.targetName(), e);
+                    }
+                }
+            } while (started);
+            lastPass = pass;
         } finally {
             running.unlock();
         }
     }
 
-    // One request's worth over one relationship. True when a full batch went, so there may be more.
-    private boolean dispatch(Outbound relationship) {
+    // A delivery of a peer's ready changes, if none is under way for it and there's a slot.
+    private boolean startChanges(Outbound relationship, Instant pass) {
+        UUID id = relationship.relationshipId();
+        if (delivering.contains(id) || !transfers.take(id)) return false;
+        delivering.add(id);
+        transferring.execute(() -> {
+            long started = System.nanoTime();
+            boolean sent = false;
+            try {
+                sent = dispatchOver(relationship, pass);
+            } catch (RuntimeException e) {
+                LOG.error("Couldn't deliver over {} to {}", id, relationship.targetName(), e);
+            } finally {
+                delivering.remove(id);
+                // A peer turned away for want of a slot is offered it again at once, but only after a delivery that
+                // sent something: one that found nothing ready leaves it to the next poll, so passes can't chase each other.
+                if (transfers.release(id, false) && sent) nudge();
+                long took = (System.nanoTime() - started) / 1_000_000;
+                if (took > SLOW_MS) LOG.warn("Delivering changes to {} over {} took {} ms", relationship.targetName(), id, took);
+            }
+        });
+        return true;
+    }
+
+    // A file's bytes to a peer, if one can go and there's a slot for it: not to a peer nothing can be sent to now (its
+    // probe says when it's back), and a large one only while a slot's left for small files and changes.
+    private boolean startFile(Outbound relationship, boolean blocked) {
+        UUID id = relationship.relationshipId();
+        if (blocked || !transfers.take(id)) return false;
+        boolean mayLarge = transfers.mayTakeLarge(id);
+        var unit = outbox.content().claim(id, !mayLarge, transfers.smallBelow());
+        if (unit.isEmpty()) {
+            transfers.release(id, false);
+            return false;
+        }
+        boolean large = unit.get().length() >= transfers.smallBelow();
+        if (large) transfers.large(id);
+        transferring.execute(() -> {
+            try {
+                sendFile(relationship, unit.get());
+            } catch (RuntimeException e) {
+                LOG.error("Couldn't send binary {} to {}", unit.get().binaryId(), relationship.targetName(), e);
+                outbox.content().refused(unit.get().id(), Delivery.Reason.FAILED, "Unexpected: " + e.getMessage(), clock.instant().plus(MAX_RETRY_WAIT));
+            } finally {
+                transfers.release(id, large);
+                nudge();
+            }
+        });
+        return true;
+    }
+
+    // True if it sent something.
+    private boolean dispatchOver(Outbound relationship, Instant pass) {
+        // A peer nothing can be sent to gets only a probe, when it's due (§3.3); answered, delivery resumes.
+        var blocked = peers.of(relationship.relationshipId());
+        blocked.filter(b -> b.state() == PeerStates.State.UNREACHABLE).map(b -> b.since().plus(unreachableAfter))
+                .filter(due -> due.isAfter(lastPass) && !due.isAfter(pass)).ifPresent(_ -> problemsChanged());
+        if (blocked.isPresent() && (clock.instant().isBefore(blocked.get().nextProbeAt()) || !probe(relationship))) return false;
+        Result result;
+        boolean sent = false;
+        do {
+            result = dispatch(relationship); // full batches: keep going until the target is caught up or fails
+            sent |= result == Result.MORE || result == Result.SENT;
+        } while (result == Result.MORE);
+        // Cleared only once something got through, or nothing was left to send: a probe answered while sending still
+        // fails keeps the peer's state, and how long it's lasted.
+        if (blocked.isPresent() && (result == Result.IDLE || result == Result.SENT) && peers.clear(relationship.relationshipId())) {
+            LOG.info("{} can be sent to again", relationship.targetName());
+            problemsChanged();
+        }
+        return sent;
+    }
+
+    // One request's worth over one relationship: MORE when a full batch went, so there may be more.
+    private Result dispatch(Outbound relationship) {
         UUID id = relationship.relationshipId();
         Result result = transactions.execute(_ -> {
             if (!outbox.tryLockRelationship(id)) return Result.IDLE; // another node is delivering over it
-            List<PeeringOutbox.Pending> pending = numbered(id, outbox.lockPending(id, BATCH));
-            if (pending.isEmpty()) return Result.IDLE;
+            List<DeliveryScope.Chosen> chosen = scope.choose(outbox.lockPending(id, SCAN), clock.instant(), BATCH, outbox.content().unsent(id));
+            if (chosen.isEmpty()) return Result.IDLE;
+            List<PeeringOutbox.Pending> pending = numbered(id, chosen.stream().map(DeliveryScope.Chosen::message).toList());
             var ids = pending.stream().map(PeeringOutbox.Pending::id).toList();
-            Attempt attempt = send(relationship, pending);
+            Attempt attempt = send(relationship, pending, chosen);
             if (attempt.failure() == null) {
-                outbox.markDelivered(ids);
-                backoffs.remove(id);
-                LOG.info("Delivered {} message(s) to {} over {}", pending.size(), relationship.targetName(), id);
-                return pending.size() == BATCH ? Result.MORE : Result.IDLE;
+                recordOutcome(relationship, pending, attempt.outcome());
+                return pending.size() == BATCH ? Result.MORE : Result.SENT;
             }
-            backOff(relationship, ids, attempt.failure());
-            return attempt.refused() ? Result.REFUSED : Result.IDLE;
+            failed(relationship, ids, attempt.failure());
+            return attempt.failure().kind() == PeerFailure.Kind.ENDED ? Result.ENDED : Result.FAILED;
         });
-        if (result == Result.REFUSED) {
+        if (result == Result.ENDED) {
             background.execute(() -> outboundRelationships.getObject().check(id));
         }
-        return result == Result.MORE;
+        return result == null ? Result.IDLE : result;
     }
 
-    private enum Result { IDLE, MORE, REFUSED }
+    // IDLE: nothing was ready; SENT: a batch went; MORE: a full one went, so there may be more.
+    private enum Result { IDLE, SENT, MORE, FAILED, ENDED }
 
-    // How sending went: failure null if the target applied it all; refused if it said the relationship isn't accepted.
-    private record Attempt(@org.springframework.lang.Nullable String failure, boolean refused) {
-    }
-
-    private Attempt send(Outbound relationship, List<PeeringOutbox.Pending> pending) {
+    // A probe of a peer nothing could be sent to: its status, signed. Answered, true (delivery is tried); not, its state
+    // is recorded again, with the next probe's time. A relationship that has ended is left to its check.
+    private boolean probe(Outbound relationship) {
         UUID id = relationship.relationshipId();
+        PeerFailure failure;
         try {
-            List<Delivery.Message> messages = messages(pending);
-            pushContent(relationship, messages);
-            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/deliveries", id.toString(), key(relationship),
-                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(new Delivery.Batch(messages)));
-            if (response.ok()) return new Attempt(null, false);
-            return new Attempt("HTTP " + response.status() + ": " + OutboundRelationships.abbreviate(response.body()), response.status() == 403);
+            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/status", id.toString(), key(relationship),
+                    OutboundRelationships.targetKey(relationship), "");
+            if (response.ok()) return true;
+            failure = PeerFailure.of(response, objectMapper);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new Attempt("interrupted", false);
+            return false;
         } catch (Exception e) {
-            return new Attempt(PeeringClient.describe(e), false);
+            failure = PeerFailure.of(e);
+        }
+        if (failure.kind() == PeerFailure.Kind.ENDED) {
+            background.execute(() -> outboundRelationships.getObject().check(id));
+            return false;
+        }
+        record(id, failure);
+        return false;
+    }
+
+    // Records why the peer can't be sent to. A new state that's a problem at once (not unreachable: that waits, so a
+    // blip raises nothing) changes the Operations screen.
+    private PeerStates.PeerState record(UUID relationshipId, PeerFailure failure) {
+        var before = peers.of(relationshipId).map(PeerStates.PeerState::state).orElse(null);
+        var after = peers.record(relationshipId, failure, clock.instant());
+        if (after.state() != before && (after.state() != PeerStates.State.UNREACHABLE || before != null)) problemsChanged();
+        return after;
+    }
+
+    /** What's held changed outside a delivery (an admin's Try again): open screens should look again. */
+    void problemsChangedNow() {
+        problemsChanged();
+    }
+
+    private void problemsChanged() {
+        var changed = problemsChanged.getIfAvailable();
+        if (changed != null) changed.publish();
+    }
+
+    // How sending went: failure null if the target answered for each message (outcome); else why it couldn't.
+    private record Attempt(@org.springframework.lang.Nullable PeerFailure failure, @org.springframework.lang.Nullable Delivery.Outcome outcome) {
+    }
+
+    private Attempt send(Outbound relationship, List<PeeringOutbox.Pending> pending, List<DeliveryScope.Chosen> chosen) {
+        UUID id = relationship.relationshipId();
+        try {
+            List<Delivery.Message> messages = withAfter(messages(pending), pending, chosen);
+            PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/deliveries", id.toString(), key(relationship),
+                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(new Delivery.Batch(messages)));
+            if (response.ok()) return new Attempt(null, objectMapper.readValue(response.body(), Delivery.Outcome.class));
+            return new Attempt(PeerFailure.of(response, objectMapper), null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Attempt(PeerFailure.unreachable(PeerFailure.Observed.OTHER, "interrupted"), null);
+        } catch (Exception e) {
+            return new Attempt(PeerFailure.of(e), null);
         }
     }
 
-    // Left pending, to be sent again once the relationship's backoff (1s doubling to MAX_BACKOFF) has passed.
-    private void backOff(Outbound relationship, List<UUID> ids, String failure) {
-        UUID id = relationship.relationshipId();
-        outbox.markFailed(ids, failure);
-        Backoff previous = backoffs.get(id);
-        int failures = previous == null ? 1 : previous.failures() + 1;
-        Duration wait = Duration.ofSeconds(1L << Math.min(failures - 1, 6));
-        if (wait.compareTo(MAX_BACKOFF) > 0) wait = MAX_BACKOFF;
-        backoffs.put(id, new Backoff(failures, clock.instant().plus(wait)));
-        LOG.warn("Delivery to {} over {} failed ({}); {} message(s) pending, retrying in {}s", relationship.targetName(), id, failure,
-                ids.size(), wait.toSeconds());
+    // Each message with the earlier ones of its batch it depends on, by their delivery sequence.
+    private static List<Delivery.Message> withAfter(List<Delivery.Message> messages, List<PeeringOutbox.Pending> pending, List<DeliveryScope.Chosen> chosen) {
+        Map<UUID, Long> sequences = new java.util.HashMap<>();
+        for (PeeringOutbox.Pending p : pending) sequences.put(p.id(), p.deliverySequence());
+        List<Delivery.Message> result = new ArrayList<>(messages.size());
+        for (int i = 0; i < messages.size(); i++) {
+            result.add(messages.get(i).after(chosen.get(i).after().stream().map(sequences::get).toList()));
+        }
+        return result;
+    }
+
+    // What the target applied is delivered. What it refused waits (1s, doubling with each refusal, up to five minutes)
+    // and goes again, holding up only what depends on it; what waited for it in the batch (WAITING) goes with it. A
+    // message it didn't answer for at all is left as it was.
+    private void recordOutcome(Outbound relationship, List<PeeringOutbox.Pending> pending, Delivery.Outcome outcome) {
+        Map<Long, PeeringOutbox.Pending> bySequence = new java.util.HashMap<>();
+        for (PeeringOutbox.Pending p : pending) bySequence.put(p.deliverySequence(), p);
+        var applied = outcome.applied().stream().map(bySequence::get).filter(java.util.Objects::nonNull).toList();
+        var delivered = applied.stream().map(PeeringOutbox.Pending::id).toList();
+        if (!delivered.isEmpty()) outbox.markDelivered(delivered);
+        // A refused message that went may clear a problem; one refused definitely, or FAILED often, may make one.
+        boolean changesProblems = applied.stream().anyMatch(p -> p.refusal() != null);
+        int refused = 0;
+        for (Delivery.Refused r : outcome.refused()) {
+            PeeringOutbox.Pending p = bySequence.get(r.sequence());
+            if (p == null || r.reason() == Delivery.Reason.WAITING) continue;
+            refused++;
+            if (r.reason().definite()) {
+                // Asking again gets the same answer until something changes: held until an admin tries again (§3.4, §3.5).
+                outbox.markRefused(p.id(), r.reason(), r.text(), null);
+                changesProblems |= p.refusal() != r.reason();
+                LOG.warn("{} refused {} {} ({}): {}; held until it's tried again", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text());
+                continue;
+            }
+            Duration wait = Duration.ofSeconds(1L << Math.min(p.refusals(), 20));
+            if (wait.compareTo(MAX_RETRY_WAIT) > 0) wait = MAX_RETRY_WAIT;
+            outbox.markRefused(p.id(), r.reason(), r.text(), clock.instant().plus(wait));
+            changesProblems |= p.refusals() + 1 >= PeeringProblems.PERSISTS_AFTER_ATTEMPTS;
+            LOG.warn("{} refused {} {} ({}): {}; sending it again in {}s", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text(),
+                    wait.toSeconds());
+        }
+        if (changesProblems) problemsChanged();
+        LOG.info("Delivered {} message(s) to {} over {}{}", delivered.size(), relationship.targetName(), relationship.relationshipId(),
+                refused == 0 ? "" : ", " + refused + " refused");
+    }
+
+    // Nothing got through: the messages stay pending, and the peer gets only probes until it answers (§3.3).
+    private void failed(Outbound relationship, List<UUID> ids, PeerFailure failure) {
+        outbox.markFailed(ids, failure.detail());
+        if (failure.kind() == PeerFailure.Kind.ENDED) return;
+        var state = record(relationship.relationshipId(), failure);
+        LOG.warn("Couldn't send to {} over {} ({}: {}); {} message(s) pending, probing again at {}", relationship.targetName(),
+                relationship.relationshipId(), failure.observed() == null ? failure.kind() : failure.observed(), failure.detail(), ids.size(),
+                state.nextProbeAt());
     }
 
     // Numbers the messages being sent for the first time, after any being resent (which keep theirs), in order.
@@ -170,7 +375,7 @@ class PeeringDispatcher implements DisposableBean {
         for (PeeringOutbox.Pending p : pending) {
             if (p.deliverySequence() == null) {
                 outbox.assignDeliverySequence(p.id(), next);
-                p = new PeeringOutbox.Pending(p.id(), next++, p.kind(), p.originTypeId(), p.originItemId(), p.payload());
+                p = p.numbered(next++);
             }
             result.add(p);
         }
@@ -178,39 +383,84 @@ class PeeringDispatcher implements DisposableBean {
     }
 
     private static final java.util.Set<Delivery.Kind> NOT_A_TYPE = java.util.EnumSet.of(Delivery.Kind.LINK_TYPE_LENT, Delivery.Kind.TYPE_WITHDRAWN,
-            Delivery.Kind.LINK_MADE, Delivery.Kind.BINARY_LINKED, Delivery.Kind.DERIVED_LINKED);
+            Delivery.Kind.LINK_MADE, Delivery.Kind.BINARY_LINKED, Delivery.Kind.DERIVED_LINKED, Delivery.Kind.ITEM_COPIED, Delivery.Kind.ITEM_SETTLED);
 
-    // The content a batch's binaries need, pushed first (materialized-proxies-design §9.10): the target says which it
-    // lacks, and gets only those, one request each. Fails the delivery if any doesn't go.
-    private void pushContent(Outbound relationship, List<Delivery.Message> messages) throws Exception {
-        Map<UUID, Delivery.SentBinary> needed = new java.util.LinkedHashMap<>();
-        for (Delivery.Message m : messages) {
-            if (m.kind() == Delivery.Kind.BINARY_LINKED && m.binary() != null) needed.putIfAbsent(m.binary().binaryId(), m.binary());
-            if (m.kind() == Delivery.Kind.DERIVED_LINKED && m.derivation() != null) { // each end before what's made from it
-                needed.putIfAbsent(m.derivation().a().binaryId(), m.derivation().a());
-                needed.putIfAbsent(m.derivation().b().binaryId(), m.derivation().b());
-            }
+    // A file's bytes, sent on their own (§3.7): the target says whether it lacks them, and gets them only then. Bytes
+    // that don't match their description there are refused definitely (CONTENT_MISMATCH); a peer that can't be reached
+    // or is down is the peer's state, not the file's, and the file goes again when it's back; anything else (a timeout
+    // halfway through a large one, say) is tried again after growing waits.
+    private void sendFile(Outbound relationship, PeeringContentOutbox.Unit unit) {
+        PeeringContentOutbox content = outbox.content();
+        Delivery.SentBinary binary = lending.getObject().sentBinary(unit.originItemId(), null, unit.binaryId());
+        if (binary == null) { // gone here since: nothing to send, and what linked it will say so
+            content.sent(unit.id());
+            return;
         }
-        if (needed.isEmpty()) return;
         String subject = relationship.relationshipId().toString();
-        PeeringClient.Response answer = client.post(relationship.targetUrl(), "/peering/v1/content-needed", subject, key(relationship),
-                OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(List.copyOf(needed.values())));
-        if (!answer.ok()) throw new IllegalStateException("asking which content is needed: HTTP " + answer.status() + ": " + OutboundRelationships.abbreviate(answer.body()));
-        List<UUID> missing = objectMapper.readValue(answer.body(), ContentNeeded.class).missing();
-        for (UUID binaryId : missing) {
-            Delivery.SentBinary binary = needed.get(binaryId);
-            if (binary == null) continue;
-            var content = lending.getObject().binaryContent(binaryId)
-                    .orElseThrow(() -> new IllegalStateException("binary " + binaryId + "'s content isn't here"));
-            try (content) {
-                PeeringClient.Response stored = client.postContent(relationship.targetUrl(), "/peering/v1/contents", subject, key(relationship),
-                        OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(binary), content);
-                if (!stored.ok()) throw new IllegalStateException("pushing binary " + binaryId + ": HTTP " + stored.status() + ": "
-                        + OutboundRelationships.abbreviate(stored.body()));
+        PeerFailure peerFailure;
+        String failure;
+        try {
+            PeeringClient.Response answer = client.post(relationship.targetUrl(), "/peering/v1/content-needed", subject, key(relationship),
+                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(List.of(binary)));
+            if (answer.ok()) {
+                if (!objectMapper.readValue(answer.body(), ContentNeeded.class).missing().contains(unit.binaryId())) {
+                    content.sent(unit.id()); // there already
+                    return;
+                }
+                var bytes = lending.getObject().binaryContent(unit.binaryId());
+                if (bytes.isEmpty()) {
+                    content.refused(unit.id(), Delivery.Reason.FAILED, "Its content isn't here", clock.instant().plus(MAX_RETRY_WAIT));
+                    return;
+                }
+                PeeringClient.Response stored;
+                try (var in = bytes.get()) {
+                    stored = client.postContent(relationship.targetUrl(), "/peering/v1/contents", subject, key(relationship),
+                            OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(binary), in);
+                }
+                if (stored.ok()) {
+                    content.sent(unit.id());
+                    LOG.info("Sent binary {} ({} bytes) to {}", unit.binaryId(), binary.length(), relationship.targetName());
+                    return;
+                }
+                if (stored.status() == 400) {
+                    content.refused(unit.id(), Delivery.Reason.CONTENT_MISMATCH, "A file (" + size(binary.length()) + ") arrived at "
+                            + relationship.targetName() + " not matching what was sent", null);
+                    problemsChanged();
+                    return;
+                }
+                answer = stored;
             }
-            LOG.info("Pushed binary {} ({} bytes) to {}", binaryId, binary.length(), relationship.targetName());
+            peerFailure = PeerFailure.of(answer, objectMapper);
+            failure = "HTTP " + answer.status();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            content.release(unit.id());
+            return;
+        } catch (Exception e) {
+            peerFailure = PeerFailure.of(e);
+            failure = peerFailure.detail();
         }
+        if (peerFailure.kind() != PeerFailure.Kind.UNREACHABLE || peerFailure.observed() != PeerFailure.Observed.TIMED_OUT
+                && peerFailure.observed() != PeerFailure.Observed.OTHER) {
+            // The peer's, not the file's: it gets probes, and the file goes when it's back.
+            content.release(unit.id());
+            if (peerFailure.kind() != PeerFailure.Kind.ENDED) record(relationship.relationshipId(), peerFailure);
+            return;
+        }
+        Duration wait = Duration.ofSeconds(1L << Math.min(unit.refusals(), 20));
+        if (wait.compareTo(MAX_RETRY_WAIT) > 0) wait = MAX_RETRY_WAIT;
+        content.refused(unit.id(), Delivery.Reason.FAILED, "A file (" + size(binary.length()) + ") can't be sent: " + failure, clock.instant().plus(wait));
+        if (unit.refusals() + 1 >= PeeringProblems.PERSISTS_AFTER_ATTEMPTS) problemsChanged();
+        LOG.warn("Couldn't send binary {} ({} bytes) to {}: {}; trying again in {}s", unit.binaryId(), binary.length(), relationship.targetName(),
+                failure, wait.toSeconds());
     }
+
+    private static String size(long bytes) {
+        if (bytes >= 1L << 30) return String.format("%.1f GB", bytes / (double) (1L << 30));
+        if (bytes >= 1L << 20) return String.format("%.1f MB", bytes / (double) (1L << 20));
+        return Math.max(1, bytes / 1024) + " KB";
+    }
+
 
     record ContentNeeded(List<UUID> missing) {
     }
@@ -229,7 +479,8 @@ class PeeringDispatcher implements DisposableBean {
                 binaryOf(p),
                 p.kind() == Delivery.Kind.DERIVED_LINKED
                         ? lending.getObject().sentDerivation(p.originItemId(), objectMapper.readValue(p.payload(), PeeringOutbox.DerivationEnds.class))
-                        : null)).toList();
+                        : null, null,
+                p.kind() == Delivery.Kind.ITEM_COPIED && p.payload() != null && p.payload().contains("arriving") ? Boolean.TRUE : null)).toList();
     }
 
     // BINARY_LINKED carries the binary and the copy holding it; BINARY_DESCRIBED, the binary alone.
@@ -247,11 +498,12 @@ class PeeringDispatcher implements DisposableBean {
     /** Drops what's cached for a relationship that has finished. */
     void forget(UUID relationshipId) {
         keys.remove(relationshipId);
-        backoffs.remove(relationshipId);
+        if (peers.clear(relationshipId)) problemsChanged();
     }
 
     @Override
     public void destroy() {
         background.shutdownNow();
+        transferring.shutdownNow();
     }
 }

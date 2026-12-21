@@ -140,3 +140,98 @@ background-work-failures {
     font-size: 13px;
   }
 }
+
+/* Problems card */
+.problems-none {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+problem-area {
+  display: block;
+  margin-top: 16px;
+
+  &:first-of-type {
+    margin-top: 0;
+  }
+
+  h4 {
+    margin: 0 0 8px;
+    color: var(--text-h);
+    font-size: 14px;
+  }
+}
+
+problem-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 12px 12px;
+  border-left: 3px solid var(--danger);
+
+  /* Pointed at from the Peering screen: the relationship's problems. */
+  &[data-focused] {
+    background: var(--secondary-bg);
+  }
+
+  /* Something to know that's as it should be, not something wrong. */
+  &[data-severity='NOTICE'] {
+    border-left-color: var(--primary);
+  }
+
+  & + problem-row {
+    margin-top: 8px;
+  }
+}
+
+.problems-error {
+  margin: 0 0 12px;
+}
+
+problem-summary {
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+problem-since,
+problem-detail {
+  color: var(--text);
+  font-size: 13px;
+}
+
+problem-detail {
+  white-space: pre-line;
+}
+
+problem-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 2px 0;
+  color: var(--text);
+  font-size: 13px;
+
+  dt {
+    color: var(--text-h);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.problem-link {
+  font-size: 13px;
+}
+
+problem-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+
+  .btn {
+    --btn-padding: 5px 14px;
+  }
+}

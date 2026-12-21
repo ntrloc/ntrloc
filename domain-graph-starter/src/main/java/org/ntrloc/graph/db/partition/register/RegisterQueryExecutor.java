@@ -73,7 +73,8 @@ public class RegisterQueryExecutor {
 
     public CollectionProjectionResult project(ExplicitProjection projection) {
         List<UUID> itemTypeIds = List.copyOf(projection.itemTypeIds());
-        Where where = new Where(filterClause(projection.filter()), t -> accessClause(projection.access(), t, projection.categories()));
+        SqlFragment withheld = projection.withhold() ? new SqlFragment(WithheldItems.notWithheld("ri"), Map.of()) : SqlFragment.empty();
+        Where where = new Where(combine(filterClause(projection.filter()), withheld), t -> accessClause(projection.access(), t, projection.categories()));
         SqlFragment allTermsFilters = termsFiltersClause(projection.termsFilters());
 
         Counts counts = null;
@@ -184,7 +185,8 @@ public class RegisterQueryExecutor {
                   AND ri_mine.state = 'COMMITTED'
                   %s
                   %s
-                """.formatted(standingColumns, standingJoin, perspectiveFilter, visibility.sql()))
+                  %s
+                """.formatted(standingColumns, standingJoin, perspectiveFilter, visibility.sql(), WithheldItems.notWithheld("ri_other")))
                 .params(params)
                 .query((rs, _) -> new LinkHeader(
                         rs.getObject("source_register_item_id", UUID.class), rs.getObject(COL_PERSPECTIVE_ID, UUID.class),

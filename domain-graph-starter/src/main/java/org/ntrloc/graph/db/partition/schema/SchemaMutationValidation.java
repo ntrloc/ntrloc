@@ -395,6 +395,20 @@ final class SchemaMutationValidation {
     // A supertype must be a concrete item type -- unlike a link perspective's polymorphic
     // target (see requireKnownItemOrTrait), "is-a" identity doesn't make sense against a trait,
     // which is a horizontal capability with no identity claim of its own.
+    // An item type's name is its own among item types, and a trait's among traits (the database's unique
+    // indexes say the same; this says it in words). `self` is the one being renamed, or null for a new one.
+    static void requireItemTypeNameAvailable(SchemaStore store, String name, UUID self) {
+        if (store.getAllItems().stream().anyMatch(i -> i.name().equals(name) && !i.id().equals(self))) {
+            throw new IllegalArgumentException("There's already an item type named " + name + ".");
+        }
+    }
+
+    static void requireTraitNameAvailable(SchemaStore store, String name, UUID self) {
+        if (store.getAllTraits().stream().anyMatch(t -> t.name().equals(name) && !t.id().equals(self))) {
+            throw new IllegalArgumentException("There's already a trait named " + name + ".");
+        }
+    }
+
     static void requireKnownItem(SchemaStore store, UUID id) {
         boolean known = store.getAllItems().stream().anyMatch(item -> item.id().equals(id));
         if (!known) {

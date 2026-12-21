@@ -26,6 +26,51 @@ class PeeringOutboxTest {
                 "fingerprint", OutboundStatus.ACCEPTED, PeeringDatabase.user(), true, null, null, List.of()));
     }
 
+    // A copy's ITEM_SETTLED names the files that went with it, not yet delivered (operational problems §3.7).
+    @Test
+    void anItemSettledNamesItsGroupsFiles() {
+        UUID type = UUID.randomUUID(), dune = UUID.randomUUID(), emma = UUID.randomUUID();
+        UUID cover = UUID.randomUUID(), back = UUID.randomUUID(), emmasCover = UUID.randomUUID();
+        outbox.enqueue(relationship, Delivery.Kind.ITEM_COPIED, type, dune, PeeringOutbox.ARRIVING);
+        outbox.enqueueBinaryLink(relationship, type, UUID.randomUUID(), dune, UUID.randomUUID(), cover);
+        outbox.enqueueBinaryLink(relationship, type, UUID.randomUUID(), dune, UUID.randomUUID(), back);
+        outbox.enqueueBinaryLink(relationship, type, UUID.randomUUID(), emma, UUID.randomUUID(), emmasCover);
+        outbox.enqueueSettled(relationship, type, dune);
+
+        var settled = outbox.lockPending(relationship, 10).stream().filter(p -> p.kind() == Delivery.Kind.ITEM_SETTLED).findFirst().orElseThrow();
+        assertThat(settled.originItemId()).isEqualTo(dune);
+        assertThat(settled.payload()).contains(cover.toString(), back.toString()).doesNotContain(emmasCover.toString());
+        assertThat(outbox.content().unsent(relationship)).containsExactlyInAnyOrder(cover, back, emmasCover);
+    }
+
+    // Refused (docs/ntrloc-operational-problems-design.md §3.4, §3.5, core repo): definitely, held until tried again;
+    // unexpectedly, due again at its time; how often and since when kept for the problems; tried again, as if new.
+    @Test
+    void aRefusedMessage_isHeldOrDueAgain_andTryingAgainMakesItNew() {
+        UUID type = UUID.randomUUID(), held = UUID.randomUUID(), failing = UUID.randomUUID();
+        outbox.enqueue(relationship, Delivery.Kind.ITEM_CREATED, type, held, null);
+        outbox.enqueue(relationship, Delivery.Kind.ITEM_CREATED, type, failing, null);
+        var pending = outbox.lockPending(relationship, 10);
+        java.time.Instant now = java.time.Instant.now();
+        outbox.markRefused(pending.get(0).id(), Delivery.Reason.NOT_VALID, "title is too short", null);
+        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.plusSeconds(2));
+        outbox.markRefused(pending.get(1).id(), Delivery.Reason.FAILED, "lock timeout", now.plusSeconds(4));
+
+        var after = outbox.lockPending(relationship, 10);
+        assertThat(after.get(0).due(now.plusSeconds(3600))).as("held").isFalse();
+        assertThat(after.get(1).due(now.plusSeconds(3))).isFalse();
+        assertThat(after.get(1).due(now.plusSeconds(4))).isTrue();
+        assertThat(outbox.refused()).filteredOn(r -> r.relationshipId().equals(relationship))
+                .extracting(PeeringOutbox.Refused::reason, PeeringOutbox.Refused::refusals)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(Delivery.Reason.NOT_VALID, 1), org.assertj.core.groups.Tuple.tuple(Delivery.Reason.FAILED, 2));
+
+        outbox.retry(List.of(after.get(0).id()));
+        assertThat(outbox.lockPending(relationship, 10).get(0).due(now)).as("tried again").isTrue();
+        assertThat(outbox.refused()).filteredOn(r -> r.relationshipId().equals(relationship)).hasSize(1);
+        outbox.markDelivered(List.of(after.get(1).id()));
+        assertThat(outbox.refused()).filteredOn(r -> r.relationshipId().equals(relationship)).isEmpty();
+    }
+
     @Test
     void eachTypesStateIsItsLastTypeMessage() {
         UUID product = UUID.randomUUID(), barcode = UUID.randomUUID(), cover = UUID.randomUUID(), gone = UUID.randomUUID();

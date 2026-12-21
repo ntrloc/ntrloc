@@ -1,13 +1,20 @@
 package org.ntrloc.peering;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.peering.ForeignOrigin;
+import org.ntrloc.graph.mutation.MutationValidationException;
+import org.ntrloc.graph.mutation.ValidationError;
 import org.ntrloc.graph.peering.LentKind;
+import org.ntrloc.graph.peering.LentNameTakenException;
 import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.peering.ProxyReceiver;
 import org.ntrloc.graph.principal.NtrlocPrincipal;
@@ -22,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 // What peers call (§2, §11.7). Every answer is signed, by PeeringResponseSigning. Authenticated by signature alone -- PeeringAutoConfiguration's security chain lets
@@ -31,9 +39,10 @@ import tools.jackson.databind.ObjectMapper;
 //   lookups    the target asking for items it may see, signed with its lookup key, if lookups were offered (§11.9)
 //   searches   the target searching a type it may see, signed the same way (§11.12)
 //   changes    the source proposing new grants for an accepted relationship (§11.13); status answers the decision
-//   deliveries messages over an accepted relationship, applied in order, each fully, and only then acknowledged
-//              (§11.4): a 200 means "applied". Anything at or below the highest delivery sequence already applied is
-//              skipped, so a resend or a replay changes nothing.
+//   deliveries messages over an accepted relationship, applied in order, each in its own transaction with the record
+//              that it was, and answered for one by one (docs/ntrloc-operational-problems-design.md §3.6, core repo):
+//              applied, or refused with a reason. One already applied is answered as applied without applying it again,
+//              so a resend or a replay changes nothing.
 @RestController
 @ConditionalOnProperty(prefix = "ntrloc.peering", name = "domain")
 class PeeringReceiverController {
@@ -51,10 +60,28 @@ class PeeringReceiverController {
     private final PeeringLookups lookups;
     private final @org.springframework.lang.Nullable HeldCopies copies;
     private final String domainName;
+    private final TransactionTemplate transactions;
+
+    // A message that can't be applied here, and why (UNKNOWN_MESSAGE: a kind this domain doesn't know).
+    private static final class Unapplicable extends RuntimeException {
+        private final Delivery.Reason reason;
+
+        Unapplicable(Delivery.Reason reason, String message) {
+            super(message);
+            this.reason = reason;
+        }
+    }
+
+    private final InboundRefusals refusals;
+    private final org.ntrloc.graph.db.partition.register.WithheldItems withheld;
 
     PeeringReceiverController(InboundRelationships relationships, PeeringRelationshipStore store, ProxyReceiver receiver, PeeringOrigins origins,
                               PeerPrincipals peerPrincipals, ObjectMapper objectMapper, PeeringLookups lookups,
-                              @org.springframework.lang.Nullable HeldCopies copies, String domainName) {
+                              @org.springframework.lang.Nullable HeldCopies copies, String domainName, TransactionTemplate transactions,
+                              InboundRefusals refusals, org.ntrloc.graph.db.partition.register.WithheldItems withheld) {
+        this.withheld = withheld;
+        this.transactions = transactions;
+        this.refusals = refusals;
         this.copies = copies;
         this.domainName = domainName;
         this.lookups = lookups;
@@ -181,21 +208,28 @@ class PeeringReceiverController {
     }
 
     @PostMapping("/peering/v1/deliveries")
-    Map<String, Object> deliveries(@RequestHeader(RequestSigning.RELATIONSHIP_HEADER) String relationshipId,
-                                   @RequestHeader(RequestSigning.TIMESTAMP_HEADER) long timestamp,
-                                   @RequestHeader(RequestSigning.SIGNATURE_HEADER) String signature,
-                                   @RequestBody String body) {
+    Delivery.Outcome deliveries(@RequestHeader(RequestSigning.RELATIONSHIP_HEADER) String relationshipId,
+                                @RequestHeader(RequestSigning.TIMESTAMP_HEADER) long timestamp,
+                                @RequestHeader(RequestSigning.SIGNATURE_HEADER) String signature,
+                                @RequestBody String body) {
         Inbound relationship = authenticate(relationshipId, timestamp, body, signature);
         if (relationship.status() != InboundStatus.ACCEPTED) {
             throw new PeeringException(403, "This relationship is " + relationship.status().name().toLowerCase());
         }
         Delivery.Batch batch = objectMapper.readValue(body, Delivery.Batch.class);
         NtrlocPrincipal peer = peerPrincipals.forRelationship(relationship);
-        long applied = relationship.lastAppliedSequence();
-        int skipped = 0;
+        Set<Long> already = store.appliedAmong(relationship.id(), batch.messages().stream().map(Delivery.Message::sequence).toList());
+        List<Long> applied = new ArrayList<>();
+        List<Delivery.Refused> refused = new ArrayList<>();
+        Set<Long> notApplied = new HashSet<>();
         for (Delivery.Message message : batch.messages()) {
-            if (message.sequence() <= applied) {
-                skipped++;
+            if (already.contains(message.sequence())) {
+                applied.add(message.sequence());
+                continue;
+            }
+            if (message.after() != null && message.after().stream().anyMatch(notApplied::contains)) {
+                refused.add(new Delivery.Refused(message.sequence(), Delivery.Reason.WAITING, "Waits for an earlier change that wasn't applied"));
+                notApplied.add(message.sequence());
                 continue;
             }
             // Revoked while this batch was being applied: stop, and give back anything applied alongside the release.
@@ -204,14 +238,66 @@ class PeeringReceiverController {
                 relationships.release(current, peer);
                 throw new PeeringException(403, "This relationship is " + current.status().name().toLowerCase());
             }
-            apply(relationship.id(), message, peer);
-            store.recordApplied(relationship.id(), message.sequence());
-            applied = message.sequence();
+            try {
+                transactions.executeWithoutResult(_ -> {
+                    apply(relationship.id(), message, peer);
+                    store.recordApplied(relationship.id(), message.sequence());
+                });
+                applied.add(message.sequence());
+                refusals.applied(relationship.id(), message);
+            } catch (RuntimeException e) {
+                Delivery.Refused refusal = refusal(message, e, relationship);
+                refused.add(refusal);
+                refusals.refused(relationship.id(), message, refusal);
+                notApplied.add(message.sequence());
+            }
         }
         store.recordReceived(relationship.id());
-        LOG.info("Received {} message(s) from '{}' over {} ({} already applied)", batch.messages().size(), relationship.requesterName(),
-                relationship.id(), skipped);
-        return Map.of("applied", batch.messages().size() - skipped, "skipped", skipped);
+        LOG.info("Received {} message(s) from '{}' over {}: {} applied ({} already), {} not", batch.messages().size(), relationship.requesterName(),
+                relationship.id(), applied.size(), already.size(), refused.size());
+        return new Delivery.Outcome(applied, refused);
+    }
+
+    // Why a message wasn't applied, as a reason and in words for an admin on either side, naming the source domain, not
+    // the relationship id core's own messages know it by. Anything unexpected is FAILED: logged in full, worth retrying.
+    private Delivery.Refused refusal(Delivery.Message message, RuntimeException e, Inbound relationship) {
+        Delivery.Reason reason;
+        String text;
+        switch (e) {
+            case Unapplicable u -> {
+                reason = u.reason;
+                text = u.getMessage();
+            }
+            case LentNameTakenException taken -> {
+                reason = Delivery.Reason.NAME_TAKEN;
+                text = taken.getMessage();
+            }
+            case PeeringException p when p.status() == 422 -> {
+                reason = Delivery.Reason.CANT_HOLD_COPIES;
+                text = p.getMessage();
+            }
+            case PeeringException p -> {
+                reason = Delivery.Reason.NOT_VALID;
+                text = p.getMessage();
+            }
+            case MutationValidationException invalid -> {
+                reason = Delivery.Reason.NOT_VALID;
+                text = invalid.errors().stream().map(ValidationError::message).collect(Collectors.joining("; "));
+            }
+            default -> {
+                reason = Delivery.Reason.FAILED;
+                text = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+        }
+        String id = relationship.id().toString();
+        String named = "'" + relationship.requesterName() + "'";
+        text = text.replace("source '" + id + "'", named).replace("'" + id + "'", named).replace(id, named);
+        if (reason == Delivery.Reason.FAILED) {
+            LOG.error("Applying {} {} from {} failed", message.kind(), message.sequence(), named, e);
+        } else {
+            LOG.warn("Refused {} {} from {}: {} ({})", message.kind(), message.sequence(), named, text, reason);
+        }
+        return new Delivery.Refused(message.sequence(), reason, text);
     }
 
     private Inbound authenticate(String relationshipId, long timestamp, String body, String signature) {
@@ -231,9 +317,14 @@ class PeeringReceiverController {
             case TYPE_WITHDRAWN -> withdraw(typeOrigin, message, peer);
             case LINK_TYPE_LENT -> lendLinkType(source, message);
             case ITEM_CREATED -> receiver.receive(new ForeignOrigin(source, message.originItemId()), itemType(typeOrigin, message), Map.of(), peer);
-            case ITEM_COPIED -> copies().receive(new ForeignOrigin(source, message.originItemId()), itemType(typeOrigin, message), values(message), peer);
+            case ITEM_COPIED -> receiveCopy(new ForeignOrigin(source, message.originItemId()), itemType(typeOrigin, message), message, peer);
+            case ITEM_SETTLED -> origins.localItemId(new ForeignOrigin(source, message.originItemId())).ifPresent(withheld::show);
             case ITEM_UPDATED -> copies().update(new ForeignOrigin(source, message.originItemId()), values(message), peer);
-            case ITEM_RECLAIMED -> receiver.reclaim(new ForeignOrigin(source, message.originItemId()), peer);
+            case ITEM_RECLAIMED -> {
+                ForeignOrigin item = new ForeignOrigin(source, message.originItemId());
+                origins.localItemId(item).ifPresent(withheld::show); // nothing left to withhold
+                receiver.reclaim(item, peer);
+            }
             case LINK_MADE -> copies().receiveLink(new ForeignOrigin(source, message.originItemId()),
                     new ForeignOrigin(source, message.link().itemA()), message.link().perspectiveA(),
                     new ForeignOrigin(source, message.link().itemB()), message.link().perspectiveB(), peer);
@@ -247,6 +338,18 @@ class PeeringReceiverController {
             }
             case DERIVED_LINKED -> receiveDerivation(source, message, peer);
             case DERIVED_UNLINKED -> copies().removeDerivation(new ForeignOrigin(source, message.originItemId()));
+            case UNKNOWN -> throw new Unapplicable(Delivery.Reason.UNKNOWN_MESSAGE,
+                    "'" + domainName + "' runs a version of ntrloc that can't receive this kind of change; it needs upgrading");
+        }
+    }
+
+    // A copy, withheld from users if it's arriving here for the first time and its source will say when all of it has
+    // (ITEM_SETTLED, operational problems §3.7). One already here stays shown: what's added to it appears as it comes.
+    private void receiveCopy(ForeignOrigin origin, UUID localTypeId, Delivery.Message message, NtrlocPrincipal peer) {
+        boolean first = origins.localItemId(origin).isEmpty();
+        copies().receive(origin, localTypeId, values(message), peer);
+        if (first && Boolean.TRUE.equals(message.arriving())) {
+            origins.localItemId(origin).ifPresent(item -> withheld.withhold(item, org.ntrloc.graph.db.partition.register.WithheldItems.ARRIVING));
         }
     }
 
