@@ -3,7 +3,6 @@ package org.ntrloc.peering;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.ServerSocket;
 import java.security.PrivateKey;
 import java.time.Duration;
 import java.time.Instant;
@@ -378,11 +377,7 @@ final class PeeringDomain implements AutoCloseable {
     }
 
     private static int freePort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return org.ntrloc.graph.TestPorts.unused();
     }
 
     /** What a type is lent as: what's sent of its items, and whether the target may see them. */

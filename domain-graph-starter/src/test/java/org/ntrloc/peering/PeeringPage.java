@@ -26,6 +26,11 @@ final class PeeringPage {
 
     static PeeringPage open(UiBrowser browser) {
         browser.openAdminUi("/peering");
+        return shown(browser);
+    }
+
+    /** The screen the browser is on now (come from a link). */
+    static PeeringPage shown(UiBrowser browser) {
         PeeringPage page = new PeeringPage(browser);
         browser.await().until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("peering-view"), "This domain"));
         return page;
@@ -183,6 +188,51 @@ final class PeeringPage {
         boolean has(String label) {
             return !element().findElements(buttonLabelled(label)).isEmpty();
         }
+
+        /** How sending to its peer is going, once it says. */
+        String delivery() {
+            return shown(By.cssSelector("[data-testid='peering-delivery']"));
+        }
+
+        /** What it says of the relationship's problems on Operations, once it says. */
+        String problems() {
+            return shown(By.cssSelector("[data-testid='peering-problems']"));
+        }
+
+        void seeProblems() {
+            element().findElement(By.cssSelector("[data-testid='peering-problems'] a")).click();
+        }
+
+        private String shown(By part) {
+            return browser.await().until(d -> {
+                var found = element().findElements(part);
+                return found.isEmpty() ? null : found.getFirst().getText();
+            });
+        }
+    }
+
+    // ---- Maintenance
+
+    /** Takes peering down here, telling peers this (and not when it's back). */
+    PeeringPage takeDownForMaintenance(String note) {
+        maintenance().findElement(buttonLabelled("Take down for maintenance")).click();
+        maintenance().findElement(By.cssSelector("input[aria-label='What to tell them']")).sendKeys(note);
+        maintenance().findElement(buttonLabelled("Take down")).click();
+        browser.await().until(d -> "true".equals(maintenance().getAttribute("data-on")));
+        return this;
+    }
+
+    String maintenanceText() {
+        return maintenance().getText();
+    }
+
+    void bringBack() {
+        maintenance().findElement(buttonLabelled("Bring back")).click();
+        browser.await().until(d -> maintenance().getAttribute("data-on") == null);
+    }
+
+    private WebElement maintenance() {
+        return driver.findElement(By.cssSelector("[data-testid='peering-maintenance']"));
     }
 
     private WebElement dialog() {

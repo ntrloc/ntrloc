@@ -23,7 +23,7 @@ import org.springframework.lang.Nullable;
 class PeeringContentOutbox {
 
     /** How long a claim lasts: longer than any upload is let take. */
-    static final Duration CLAIM = Duration.ofMinutes(45);
+    static final Duration CLAIM_LASTS = Duration.ofMinutes(45);
 
     record Unit(UUID id, UUID relationshipId, UUID binaryId, UUID originTypeId, @Nullable UUID originItemId, long length, int refusals) {
     }
@@ -66,7 +66,7 @@ class PeeringContentOutbox {
                                    WHERE o.relationship_id = c.relationship_id AND o.binary_id = c.made_from AND o.sent_at IS NULL))
                             ORDER BY c.created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
                 RETURNING id, relationship_id, binary_id, origin_type_id, origin_item_id, length, refusals
-                """).param("claim", CLAIM.toSeconds()).param("relationship", relationshipId).param("smallOnly", smallOnly).param("small", smallBelow)
+                """).param("claim", CLAIM_LASTS.toSeconds()).param("relationship", relationshipId).param("smallOnly", smallOnly).param("small", smallBelow)
                 .query((rs, _) -> new Unit(rs.getObject("id", UUID.class), rs.getObject("relationship_id", UUID.class),
                         rs.getObject("binary_id", UUID.class), rs.getObject("origin_type_id", UUID.class), rs.getObject("origin_item_id", UUID.class),
                         rs.getLong("length"), rs.getInt("refusals"))).optional();

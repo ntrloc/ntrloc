@@ -71,7 +71,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 import org.testcontainers.containers.GenericContainer;
 
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -722,10 +721,8 @@ class ClusterIntegrationTest {
                 "--cluster.tcp-ip.interface=127.0.0.1"), Stream.of(more)).toArray(String[]::new));
     }
 
-    private static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
+    private static int freePort() {
+        return org.ntrloc.graph.TestPorts.unused();
     }
 
     private static String baseUrl(ConfigurableApplicationContext node) {

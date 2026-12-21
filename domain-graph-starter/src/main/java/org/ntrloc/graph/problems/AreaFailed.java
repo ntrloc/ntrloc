@@ -8,11 +8,11 @@ import java.time.Instant;
  */
 public record AreaFailed(String area, String areaLabel, String error, Instant since) implements OperationalProblem {
 
-    static final String AREA = "operations";
+    static final String OPERATIONS = "operations";
 
     @Override
     public String key() {
-        return OperationalProblem.key(AREA, kind(), area);
+        return OperationalProblem.key(OPERATIONS, kind(), area);
     }
 
     @Override

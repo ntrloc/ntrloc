@@ -15,11 +15,15 @@ class PeeringOutbox {
     private static final String LATEST_BY_LINK = " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1";
 
     private static final String PARAM_RELATIONSHIP = "relationship";
+    private static final String PARAM_ITEM_ID = "itemId";
+    private static final String PAYLOAD = "payload";
+    private static final String ORIGIN_TYPE_ID = "origin_type_id";
+    private static final String REFUSAL = "refusal";
 
-    /** A pending message; deliverySequence is null until it's first sent. payload: a lent type's or link type's definition, as JSON. */
     /**
-     * A message not yet applied at the target. attempts: how often it's been sent; nextAttemptAt: set once refused, when
-     * it may go again (until then it, and what depends on it, waits).
+     * A message not yet applied at the target. deliverySequence: null until it's first sent; payload: a lent type's or
+     * link type's definition, as JSON; attempts: how often it's been sent; nextAttemptAt: set once refused, when it may go
+     * again (until then it, and what depends on it, waits).
      */
     record Pending(UUID id, @Nullable Long deliverySequence, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId,
                    @Nullable String payload, int attempts, @Nullable java.time.Instant nextAttemptAt, @Nullable Delivery.Reason refusal,
@@ -68,7 +72,7 @@ class PeeringOutbox {
                 VALUES (:relationship, :kind, :typeId, :itemId, :payload::jsonb)
                 """)
                 .param(PARAM_RELATIONSHIP, relationshipId).param("kind", kind.name()).param("typeId", originTypeId)
-                .param("itemId", originItemId).param("payload", payload)
+                .param(PARAM_ITEM_ID, originItemId).param(PAYLOAD, payload)
                 .update();
     }
 
@@ -88,22 +92,22 @@ class PeeringOutbox {
                 FROM (SELECT 1) one
                 LEFT JOIN peering_outbox o ON o.relationship_id = :relationship AND o.kind = 'BINARY_LINKED' AND o.delivered_at IS NULL
                                           AND o.payload->>'itemId' = CAST(:itemId AS text)
-                """).param(PARAM_RELATIONSHIP, relationshipId).param("typeId", originTypeId).param("itemId", originItemId).update();
+                """).param(PARAM_RELATIONSHIP, relationshipId).param("typeId", originTypeId).param(PARAM_ITEM_ID, originItemId).update();
     }
 
     /** What's been sent of a type over a relationship, by the last message about it (§11.13). */
     enum Sent { PLACEHOLDER, MATERIALIZED, REFERENCED, WITHDRAWN }
 
-    /**
-     * The definition last sent of a type over a relationship (§9.8): the payload of its last TYPE_LENT, TYPE_MATERIALIZED,
-     * TYPE_REACHABLE or TYPE_REDEFINED. Empty if none was ever sent.
-     */
     /** How many changes are waiting to go over a relationship. */
     long waiting(UUID relationshipId) {
         return jdbc.sql("SELECT count(*) FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL").param("id", relationshipId)
                 .query(Long.class).single();
     }
 
+    /**
+     * The definition last sent of a type over a relationship (§9.8): the payload of its last TYPE_LENT, TYPE_MATERIALIZED,
+     * TYPE_REACHABLE or TYPE_REDEFINED. Empty if none was ever sent.
+     */
     Optional<String> lastDefinition(UUID relationshipId, UUID typeId) {
         return jdbc.sql("""
                 SELECT payload::text FROM peering_outbox WHERE relationship_id = :relationship AND origin_type_id = :type
@@ -130,7 +134,7 @@ class PeeringOutbox {
                         case "TYPE_REACHABLE" -> Sent.REFERENCED;
                         default -> rs.getString("kept_as") != null ? Sent.REFERENCED : Sent.WITHDRAWN;
                     };
-                    states.put(rs.getObject("origin_type_id", UUID.class), sent);
+                    states.put(rs.getObject(ORIGIN_TYPE_ID, UUID.class), sent);
                     return null;
                 }).list();
         return states;
@@ -273,7 +277,7 @@ class PeeringOutbox {
         return jdbc.sql("""
                 SELECT origin_type_id FROM peering_outbox WHERE relationship_id = :relationship AND origin_item_id = :itemId
                 AND kind IN ('ITEM_CREATED', 'ITEM_COPIED') LIMIT 1
-                """).param(PARAM_RELATIONSHIP, relationshipId).param("itemId", originItemId).query(UUID.class).optional().orElse(null);
+                """).param(PARAM_RELATIONSHIP, relationshipId).param(PARAM_ITEM_ID, originItemId).query(UUID.class).optional().orElse(null);
     }
 
     // In the order they happened, which is what "earlier" means when the dispatcher works out what waits for what (an
@@ -288,11 +292,11 @@ class PeeringOutbox {
                 """)
                 .param(PARAM_RELATIONSHIP, relationshipId).param("limit", limit)
                 .query((rs, _) -> new Pending(rs.getObject("id", UUID.class), (Long) rs.getObject("delivery_sequence"),
-                        Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject("origin_type_id", UUID.class),
-                        rs.getObject("origin_item_id", UUID.class), rs.getString("payload"), rs.getInt("attempts"),
+                        Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject(ORIGIN_TYPE_ID, UUID.class),
+                        rs.getObject("origin_item_id", UUID.class), rs.getString(PAYLOAD), rs.getInt("attempts"),
                         rs.getObject("next_attempt_at", java.time.OffsetDateTime.class) == null ? null
                                 : rs.getObject("next_attempt_at", java.time.OffsetDateTime.class).toInstant(),
-                        rs.getString("refusal") == null ? null : Delivery.Reason.valueOf(rs.getString("refusal")), rs.getInt("refusals")))
+                        rs.getString(REFUSAL) == null ? null : Delivery.Reason.valueOf(rs.getString(REFUSAL)), rs.getInt("refusals")))
                 .list();
     }
 
@@ -325,8 +329,8 @@ class PeeringOutbox {
                        failing_since
                 FROM peering_outbox WHERE delivered_at IS NULL AND refusal IS NOT NULL ORDER BY sequence_number
                 """).query((rs, _) -> new Refused(rs.getObject("id", UUID.class), rs.getObject("relationship_id", UUID.class),
-                Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject("origin_type_id", UUID.class), rs.getObject("origin_item_id", UUID.class),
-                rs.getString("payload"), Delivery.Reason.valueOf(rs.getString("refusal")), String.valueOf(rs.getString("last_error")),
+                Delivery.Kind.valueOf(rs.getString("kind")), rs.getObject(ORIGIN_TYPE_ID, UUID.class), rs.getObject("origin_item_id", UUID.class),
+                rs.getString(PAYLOAD), Delivery.Reason.valueOf(rs.getString(REFUSAL)), String.valueOf(rs.getString("last_error")),
                 rs.getInt("refusals"), rs.getObject("failing_since", java.time.OffsetDateTime.class).toInstant())).list();
     }
 
@@ -344,7 +348,7 @@ class PeeringOutbox {
     java.util.Map<UUID, Long> waitingByType(UUID relationshipId) {
         java.util.Map<UUID, Long> waiting = new java.util.HashMap<>();
         jdbc.sql("SELECT origin_type_id, count(*) AS n FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL GROUP BY origin_type_id")
-                .param("id", relationshipId).query((rs, _) -> waiting.put(rs.getObject("origin_type_id", UUID.class), rs.getLong("n"))).list();
+                .param("id", relationshipId).query((rs, _) -> waiting.put(rs.getObject(ORIGIN_TYPE_ID, UUID.class), rs.getLong("n"))).list();
         return waiting;
     }
 

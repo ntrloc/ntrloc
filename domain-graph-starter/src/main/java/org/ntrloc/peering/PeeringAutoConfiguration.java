@@ -76,7 +76,15 @@ public class PeeringAutoConfiguration {
     PeeringProblems peeringProblems(PeerStates peers, PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringProperties properties,
                                     PeeringDispatcher dispatcher, InboundRefusals inboundRefusals, SchemaService schemaService,
                                     RegisterStoreReader register, ProjectionEngine projections) {
-        return new PeeringProblems(peers, relationships, outbox, properties, dispatcher, inboundRefusals, schemaService, register, projections);
+        return new PeeringProblems(peers, relationships, outbox, properties, dispatcher, inboundRefusals,
+                new PeeringProblems.Naming(schemaService, register, projections));
+    }
+
+    @Bean
+    PeeringAdminViews peeringAdminViews(PeeringRelationshipStore store, InboundRelationships inbound, PeeringTypeLending lending, PeerStates peers,
+                                        PeeringOutbox outbox, PeeringOrigins origins, PeeringProblems problems,
+                                        org.ntrloc.graph.db.partition.register.WithheldItems withheld) {
+        return new PeeringAdminViews(store, inbound, lending, peers, outbox, origins, problems, withheld);
     }
 
     @Bean
@@ -172,14 +180,10 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringAdminController peeringAdminController(PeeringProperties properties, PeeringRelationshipStore store,
-                                                  OutboundRelationships outbound, InboundRelationships inbound,
-                                                  ExternalPrincipalResolver principalResolver, PeeringTypeLending lending,
-                                                  PeerStates peers, PeeringOutbox outbox, PeeringMaintenance maintenance, PeeringDispatcher dispatcher,
-                                                  PeeringOrigins origins, org.ntrloc.graph.db.partition.register.WithheldItems withheld,
-                                                  PeeringProblems problems) {
-        return new PeeringAdminController(properties, store, outbound, inbound, principalResolver, lending, peers, outbox, maintenance, dispatcher,
-                origins, withheld, problems);
+    PeeringAdminController peeringAdminController(PeeringProperties properties, OutboundRelationships outbound, InboundRelationships inbound,
+                                                  ExternalPrincipalResolver principalResolver, PeeringTypeLending lending, PeerStates peers,
+                                                  PeeringMaintenance maintenance, PeeringDispatcher dispatcher, PeeringAdminViews views) {
+        return new PeeringAdminController(properties, outbound, inbound, principalResolver, lending, peers, maintenance, dispatcher, views);
     }
 
     // Every answer to a peer is signed (PeeringResponseSigning); nothing else this domain serves is.

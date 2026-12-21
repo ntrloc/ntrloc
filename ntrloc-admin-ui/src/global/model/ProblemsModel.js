@@ -40,7 +40,7 @@ function load() {
 function start() {
   if (started) return
   started = true
-  load()
+  void load()
   onOperationalProblemsChanged(() => load())
 }
 

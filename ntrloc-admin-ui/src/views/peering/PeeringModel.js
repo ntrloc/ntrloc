@@ -67,18 +67,20 @@ function deliveryFor(o) {
   if (!peer) return o.waiting > 0 ? { tone: 'waiting', text: `Sending: ${waitingText(o.waiting).toLowerCase()}` } : null
   const waiting = waitingText(o.waiting)
   switch (peer.state) {
-    case 'MAINTENANCE':
-      return {
-        tone: 'waiting',
-        text: `Down for maintenance${peer.maintenanceUntil ? ` until ${when(peer.maintenanceUntil)}` : ''}${peer.maintenanceNote ? `: “${peer.maintenanceNote}”` : ''}. ${waiting}; they go once it’s back.`,
-      }
+    case 'MAINTENANCE': {
+      const until = peer.maintenanceUntil ? ` until ${when(peer.maintenanceUntil)}` : ''
+      const note = peer.maintenanceNote ? `: “${peer.maintenanceNote}”` : ''
+      return { tone: 'waiting', text: `Down for maintenance${until}${note}. ${waiting}; they go once it’s back.` }
+    }
     case 'NOT_RECOGNISED':
       return { tone: 'bad', text: `It hasn’t recognised this domain since ${when(peer.since)}: its admin and you need to sort it out. ${waiting}.` }
-    default:
+    default: {
+      const detail = peer.detail ? ` (${peer.detail})` : ''
       return {
         tone: 'bad',
-        text: `Can’t reach it since ${when(peer.since)}: ${OBSERVED[peer.observed] ?? 'it doesn’t answer'}${peer.detail ? ` (${peer.detail})` : ''}. ${waiting}. Trying again ${when(peer.nextTry)}.`,
+        text: `Can’t reach it since ${when(peer.since)}: ${OBSERVED[peer.observed] ?? 'it doesn’t answer'}${detail}. ${waiting}. Trying again ${when(peer.nextTry)}.`,
       }
+    }
   }
 }
 

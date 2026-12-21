@@ -225,37 +225,45 @@ class PeeringReceiverController {
         for (Delivery.Message message : batch.messages()) {
             if (already.contains(message.sequence())) {
                 applied.add(message.sequence());
-                continue;
-            }
-            if (message.after() != null && message.after().stream().anyMatch(notApplied::contains)) {
+            } else if (message.after() != null && message.after().stream().anyMatch(notApplied::contains)) {
                 refused.add(new Delivery.Refused(message.sequence(), Delivery.Reason.WAITING, "Waits for an earlier change that wasn't applied"));
                 notApplied.add(message.sequence());
-                continue;
-            }
-            // Revoked while this batch was being applied: stop, and give back anything applied alongside the release.
-            Inbound current = store.inbound(relationship.id()).orElseThrow();
-            if (current.status() != InboundStatus.ACCEPTED) {
-                relationships.release(current, peer);
-                throw new PeeringException(403, "This relationship is " + current.status().name().toLowerCase());
-            }
-            try {
-                transactions.executeWithoutResult(_ -> {
-                    apply(relationship.id(), message, peer);
-                    store.recordApplied(relationship.id(), message.sequence());
-                });
-                applied.add(message.sequence());
-                refusals.applied(relationship.id(), message);
-            } catch (RuntimeException e) {
-                Delivery.Refused refusal = refusal(message, e, relationship);
-                refused.add(refusal);
-                refusals.refused(relationship.id(), message, refusal);
-                notApplied.add(message.sequence());
+            } else {
+                Delivery.Refused refusal = applyOne(relationship, peer, message);
+                if (refusal == null) {
+                    applied.add(message.sequence());
+                } else {
+                    refused.add(refusal);
+                    notApplied.add(message.sequence());
+                }
             }
         }
         store.recordReceived(relationship.id());
         LOG.info("Received {} message(s) from '{}' over {}: {} applied ({} already), {} not", batch.messages().size(), relationship.requesterName(),
                 relationship.id(), applied.size(), already.size(), refused.size());
         return new Delivery.Outcome(applied, refused);
+    }
+
+    // Applies one message in its own transaction: null if it was, otherwise why not.
+    private Delivery.Refused applyOne(Inbound relationship, NtrlocPrincipal peer, Delivery.Message message) {
+        // Revoked while this batch was being applied: stop, and give back anything applied alongside the release.
+        Inbound current = store.inbound(relationship.id()).orElseThrow();
+        if (current.status() != InboundStatus.ACCEPTED) {
+            relationships.release(current, peer);
+            throw new PeeringException(403, "This relationship is " + current.status().name().toLowerCase());
+        }
+        try {
+            transactions.executeWithoutResult(_ -> {
+                apply(relationship.id(), message, peer);
+                store.recordApplied(relationship.id(), message.sequence());
+            });
+            refusals.applied(relationship.id(), message);
+            return null;
+        } catch (RuntimeException e) {
+            Delivery.Refused refusal = refusal(message, e, relationship);
+            refusals.refused(relationship.id(), message, refusal);
+            return refusal;
+        }
     }
 
     // Why a message wasn't applied, as a reason and in words for an admin on either side, naming the source domain, not

@@ -51,7 +51,7 @@ public class OperationalProblemsService {
             } catch (RuntimeException e) {
                 LOG.warn("Couldn't work out the problems of {}", area.area(), e);
                 String error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                all.add(new Reported(AreaFailed.AREA, "Operations", new AreaFailed(area.area(), area.label(), error, Instant.now())));
+                all.add(new Reported(AreaFailed.OPERATIONS, "Operations", new AreaFailed(area.area(), area.label(), error, Instant.now())));
             }
         }
         all.sort(Comparator.comparing((Reported r) -> r.problem().since()).reversed());

@@ -362,21 +362,26 @@ class PeeringTypeLending implements ApplicationListener<ApplicationReadyEvent> {
         var liveTypes = schemaService.getAdminSchema().items().stream().map(t -> t.id()).collect(java.util.stream.Collectors.toSet());
         for (var lent : outbox.lentTypes(relationshipId).entrySet()) {
             UUID type = lent.getKey();
-            if (!liveTypes.contains(type)) continue;
-            Delivery.Kind kind = lent.getValue() == PeeringOutbox.Sent.MATERIALIZED ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED;
-            int queued = 0;
-            for (UUID item : register.itemIdsOfType(type, Integer.MAX_VALUE)) {
-                if (!sent.contains(item)) {
-                    outbox.enqueue(relationshipId, kind, type, item, kind == Delivery.Kind.ITEM_COPIED ? PeeringOutbox.ARRIVING : null);
-                    if (kind == Delivery.Kind.ITEM_COPIED) copied.put(item, type);
-                    queued++;
-                }
-            }
-            if (queued > 0) LOG.info("Queued {} existing item(s) of type {} over relationship {}", queued, type, relationshipId);
+            if (liveTypes.contains(type)) backfillItemsOf(relationshipId, type, lent.getValue(), sent, copied);
         }
         backfillLinks(relationshipId);
         backfillBinaryLinks(relationshipId);
         copied.forEach((item, type) -> outbox.enqueueSettled(relationshipId, type, item));
+    }
+
+    // A lent type's items not sent yet; each copy among them is added to copied.
+    private void backfillItemsOf(UUID relationshipId, UUID type, PeeringOutbox.Sent sentAs, Set<UUID> sent, Map<UUID, UUID> copied) {
+        boolean asCopies = sentAs == PeeringOutbox.Sent.MATERIALIZED;
+        Delivery.Kind kind = asCopies ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED;
+        int queued = 0;
+        for (UUID item : register.itemIdsOfType(type, Integer.MAX_VALUE)) {
+            if (!sent.contains(item)) {
+                outbox.enqueue(relationshipId, kind, type, item, asCopies ? PeeringOutbox.ARRIVING : null);
+                if (asCopies) copied.put(item, type);
+                queued++;
+            }
+        }
+        if (queued > 0) LOG.info("Queued {} existing item(s) of type {} over relationship {}", queued, type, relationshipId);
     }
 
     // The binaries copies already hold, not held there yet (§9.10).

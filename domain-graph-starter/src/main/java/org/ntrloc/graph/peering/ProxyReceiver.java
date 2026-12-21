@@ -115,11 +115,10 @@ public class ProxyReceiver {
                          @Nullable Map<String, UUID> propertyOrigins) {
         return LentSchemaGuard.receiving(() -> {
             var existing = origins.localTypeId(typeOrigin);
-            UUID made = null;
-            if (existing.isEmpty() || !liveType(existing.get())) requireNameFree(definition.name());
-            if (existing.isEmpty()) made = journal.receiveType(typeOrigin, definition, kind);
-            else if (!liveType(existing.get())) made = journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn, lent again
-            if (made != null) {
+            if (existing.isEmpty() || !liveType(existing.get())) {
+                requireNameFree(definition.name());
+                UUID made = existing.isEmpty() ? journal.receiveType(typeOrigin, definition, kind)
+                        : journal.receiveTypeAgain(typeOrigin, definition, kind); // withdrawn, lent again
                 recordPropertyOrigins(typeOrigin.source(), made, propertyOrigins);
                 return new Lent(made, List.of());
             }

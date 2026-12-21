@@ -27,6 +27,8 @@ class InboundRefusals {
                    Instant since) {
     }
 
+    private static final String ABOUT = "about";
+
     private final JdbcClient jdbc;
     private final PeeringOrigins origins;
     private final SchemaService schemaService;
@@ -59,7 +61,7 @@ class InboundRefusals {
                 VALUES (:id, :about, :level, :type, :name, :reason, :text)
                 ON CONFLICT (inbound_id, about) DO UPDATE SET reason = EXCLUDED.reason, text = EXCLUDED.text, type_name = EXCLUDED.type_name
                 WHERE peering_inbound_refusal.reason IS DISTINCT FROM EXCLUDED.reason OR peering_inbound_refusal.text IS DISTINCT FROM EXCLUDED.text
-                """).param("id", relationshipId).param("about", about).param("level", (typeLevel(message.kind()) ? Level.TYPE : Level.ITEM).name())
+                """).param("id", relationshipId).param(ABOUT, about).param("level", (typeLevel(message.kind()) ? Level.TYPE : Level.ITEM).name())
                 .param("type", message.originTypeId()).param("name", typeName(relationshipId, message)).param("reason", refusal.reason().name())
                 .param("text", refusal.text()).update();
         if (changed > 0) publish();
@@ -69,7 +71,7 @@ class InboundRefusals {
     void applied(UUID relationshipId, Delivery.Message message) {
         UUID about = about(message);
         if (about == null) return;
-        if (jdbc.sql("DELETE FROM peering_inbound_refusal WHERE inbound_id = :id AND about = :about").param("id", relationshipId).param("about", about)
+        if (jdbc.sql("DELETE FROM peering_inbound_refusal WHERE inbound_id = :id AND about = :about").param("id", relationshipId).param(ABOUT, about)
                 .update() > 0) {
             publish();
         }
@@ -77,7 +79,7 @@ class InboundRefusals {
 
     List<Refusal> all() {
         return jdbc.sql("SELECT * FROM peering_inbound_refusal ORDER BY since").query((rs, _) -> new Refusal(rs.getObject("inbound_id", UUID.class),
-                rs.getObject("about", UUID.class), Level.valueOf(rs.getString("level")), rs.getObject("origin_type_id", UUID.class),
+                rs.getObject(ABOUT, UUID.class), Level.valueOf(rs.getString("level")), rs.getObject("origin_type_id", UUID.class),
                 rs.getString("type_name"), Delivery.Reason.valueOf(rs.getString("reason")), rs.getString("text"),
                 rs.getObject("since", OffsetDateTime.class).toInstant())).list();
     }

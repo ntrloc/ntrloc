@@ -1,5 +1,6 @@
 package org.ntrloc.peering;
 
+import java.io.IOException;
 import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
@@ -277,15 +278,15 @@ class PeeringDispatcher implements DisposableBean {
             background.execute(() -> outboundRelationships.getObject().check(id));
             return false;
         }
-        record(id, failure);
+        recordFailure(id, failure);
         return false;
     }
 
     // Records why the peer can't be sent to. A new state that's a problem at once (not unreachable: that waits, so a
     // blip raises nothing) changes the Operations screen.
-    private PeerStates.PeerState record(UUID relationshipId, PeerFailure failure) {
+    private PeerStates.PeerState recordFailure(UUID relationshipId, PeerFailure failure) {
         var before = peers.of(relationshipId).map(PeerStates.PeerState::state).orElse(null);
-        var after = peers.record(relationshipId, failure, clock.instant());
+        var after = peers.recordFailure(relationshipId, failure, clock.instant());
         if (after.state() != before && (after.state() != PeerStates.State.UNREACHABLE || before != null)) problemsChanged();
         return after;
     }
@@ -345,32 +346,41 @@ class PeeringDispatcher implements DisposableBean {
         int refused = 0;
         for (Delivery.Refused r : outcome.refused()) {
             PeeringOutbox.Pending p = bySequence.get(r.sequence());
-            if (p == null || r.reason() == Delivery.Reason.WAITING) continue;
-            refused++;
-            if (r.reason().definite()) {
-                // Asking again gets the same answer until something changes: held until an admin tries again (§3.4, §3.5).
-                outbox.markRefused(p.id(), r.reason(), r.text(), null);
-                changesProblems |= p.refusal() != r.reason();
-                LOG.warn("{} refused {} {} ({}): {}; held until it's tried again", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text());
-                continue;
+            if (p != null && r.reason() != Delivery.Reason.WAITING) {
+                refused++;
+                changesProblems |= refused(relationship, p, r);
             }
-            Duration wait = Duration.ofSeconds(1L << Math.min(p.refusals(), 20));
-            if (wait.compareTo(MAX_RETRY_WAIT) > 0) wait = MAX_RETRY_WAIT;
-            outbox.markRefused(p.id(), r.reason(), r.text(), clock.instant().plus(wait));
-            changesProblems |= p.refusals() + 1 >= PeeringProblems.PERSISTS_AFTER_ATTEMPTS;
-            LOG.warn("{} refused {} {} ({}): {}; sending it again in {}s", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text(),
-                    wait.toSeconds());
         }
         if (changesProblems) problemsChanged();
         LOG.info("Delivered {} message(s) to {} over {}{}", delivered.size(), relationship.targetName(), relationship.relationshipId(),
                 refused == 0 ? "" : ", " + refused + " refused");
     }
 
+    // Records a refusal, and says whether it may change the problems shown.
+    private boolean refused(Outbound relationship, PeeringOutbox.Pending p, Delivery.Refused r) {
+        if (r.reason().definite()) {
+            // Asking again gets the same answer until something changes: held until an admin tries again (§3.4, §3.5).
+            outbox.markRefused(p.id(), r.reason(), r.text(), null);
+            LOG.warn("{} refused {} {} ({}): {}; held until it's tried again", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text());
+            return p.refusal() != r.reason();
+        }
+        Duration wait = retryWait(p.refusals());
+        outbox.markRefused(p.id(), r.reason(), r.text(), clock.instant().plus(wait));
+        LOG.warn("{} refused {} {} ({}): {}; sending it again in {}s", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text(),
+                wait.toSeconds());
+        return p.refusals() + 1 >= PeeringProblems.PERSISTS_AFTER_ATTEMPTS;
+    }
+
+    private static Duration retryWait(int refusals) {
+        Duration wait = Duration.ofSeconds(1L << Math.min(refusals, 20));
+        return wait.compareTo(MAX_RETRY_WAIT) > 0 ? MAX_RETRY_WAIT : wait;
+    }
+
     // Nothing got through: the messages stay pending, and the peer gets only probes until it answers (§3.3).
     private void failed(Outbound relationship, List<UUID> ids, PeerFailure failure) {
         outbox.markFailed(ids, failure.detail());
         if (failure.kind() == PeerFailure.Kind.ENDED) return;
-        var state = record(relationship.relationshipId(), failure);
+        var state = recordFailure(relationship.relationshipId(), failure);
         LOG.warn("Couldn't send to {} over {} ({}: {}); {} message(s) pending, probing again at {}", relationship.targetName(),
                 relationship.relationshipId(), failure.observed() == null ? failure.kind() : failure.observed(), failure.detail(), ids.size(),
                 state.nextProbeAt());
@@ -406,40 +416,11 @@ class PeeringDispatcher implements DisposableBean {
             content.sent(unit.id());
             return;
         }
-        String subject = relationship.relationshipId().toString();
         PeerFailure peerFailure;
         String failure;
         try {
-            PeeringClient.Response answer = client.post(relationship.targetUrl(), "/peering/v1/content-needed", subject, key(relationship),
-                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(List.of(binary)));
-            if (answer.ok()) {
-                if (!objectMapper.readValue(answer.body(), ContentNeeded.class).missing().contains(unit.binaryId())) {
-                    content.sent(unit.id()); // there already
-                    return;
-                }
-                var bytes = lending.getObject().binaryContent(unit.binaryId());
-                if (bytes.isEmpty()) {
-                    content.refused(unit.id(), Delivery.Reason.FAILED, "Its content isn't here", clock.instant().plus(MAX_RETRY_WAIT));
-                    return;
-                }
-                PeeringClient.Response stored;
-                try (var in = bytes.get()) {
-                    stored = client.postContent(relationship.targetUrl(), "/peering/v1/contents", subject, key(relationship),
-                            OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(binary), in);
-                }
-                if (stored.ok()) {
-                    content.sent(unit.id());
-                    LOG.info("Sent binary {} ({} bytes) to {}", unit.binaryId(), binary.length(), relationship.targetName());
-                    return;
-                }
-                if (stored.status() == 400) {
-                    content.refused(unit.id(), Delivery.Reason.CONTENT_MISMATCH, "A file (" + size(binary.length()) + ") arrived at "
-                            + relationship.targetName() + " not matching what was sent", null);
-                    problemsChanged();
-                    return;
-                }
-                answer = stored;
-            }
+            PeeringClient.Response answer = offerFile(relationship, unit, binary);
+            if (answer == null) return;
             peerFailure = PeerFailure.of(answer, objectMapper);
             failure = "HTTP " + answer.status();
         } catch (InterruptedException e) {
@@ -450,15 +431,57 @@ class PeeringDispatcher implements DisposableBean {
             peerFailure = PeerFailure.of(e);
             failure = peerFailure.detail();
         }
+        fileNotSent(relationship, unit, binary, peerFailure, failure);
+    }
+
+    // Offers the file, and sends its bytes if the target lacks them. Null when that settled it (sent, there already, or
+    // refused); otherwise the answer that didn't get through.
+    private PeeringClient.Response offerFile(Outbound relationship, PeeringContentOutbox.Unit unit, Delivery.SentBinary binary)
+            throws IOException, InterruptedException {
+        PeeringContentOutbox content = outbox.content();
+        String subject = relationship.relationshipId().toString();
+        PeeringClient.Response answer = client.post(relationship.targetUrl(), "/peering/v1/content-needed", subject, key(relationship),
+                OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(List.of(binary)));
+        if (!answer.ok()) return answer;
+        if (!objectMapper.readValue(answer.body(), ContentNeeded.class).missing().contains(unit.binaryId())) {
+            content.sent(unit.id()); // there already
+            return null;
+        }
+        var bytes = lending.getObject().binaryContent(unit.binaryId());
+        if (bytes.isEmpty()) {
+            content.refused(unit.id(), Delivery.Reason.FAILED, "Its content isn't here", clock.instant().plus(MAX_RETRY_WAIT));
+            return null;
+        }
+        PeeringClient.Response stored;
+        try (var in = bytes.get()) {
+            stored = client.postContent(relationship.targetUrl(), "/peering/v1/contents", subject, key(relationship),
+                    OutboundRelationships.targetKey(relationship), objectMapper.writeValueAsString(binary), in);
+        }
+        if (stored.ok()) {
+            content.sent(unit.id());
+            LOG.info("Sent binary {} ({} bytes) to {}", unit.binaryId(), binary.length(), relationship.targetName());
+            return null;
+        }
+        if (stored.status() == 400) {
+            content.refused(unit.id(), Delivery.Reason.CONTENT_MISMATCH, "A file (" + size(binary.length()) + ") arrived at "
+                    + relationship.targetName() + " not matching what was sent", null);
+            problemsChanged();
+            return null;
+        }
+        return stored;
+    }
+
+    private void fileNotSent(Outbound relationship, PeeringContentOutbox.Unit unit, Delivery.SentBinary binary, PeerFailure peerFailure,
+                             String failure) {
+        PeeringContentOutbox content = outbox.content();
         if (peerFailure.kind() != PeerFailure.Kind.UNREACHABLE || peerFailure.observed() != PeerFailure.Observed.TIMED_OUT
                 && peerFailure.observed() != PeerFailure.Observed.OTHER) {
             // The peer's, not the file's: it gets probes, and the file goes when it's back.
             content.release(unit.id());
-            if (peerFailure.kind() != PeerFailure.Kind.ENDED) record(relationship.relationshipId(), peerFailure);
+            if (peerFailure.kind() != PeerFailure.Kind.ENDED) recordFailure(relationship.relationshipId(), peerFailure);
             return;
         }
-        Duration wait = Duration.ofSeconds(1L << Math.min(unit.refusals(), 20));
-        if (wait.compareTo(MAX_RETRY_WAIT) > 0) wait = MAX_RETRY_WAIT;
+        Duration wait = retryWait(unit.refusals());
         content.refused(unit.id(), Delivery.Reason.FAILED, "A file (" + size(binary.length()) + ") can't be sent: " + failure, clock.instant().plus(wait));
         if (unit.refusals() + 1 >= PeeringProblems.PERSISTS_AFTER_ATTEMPTS) problemsChanged();
         LOG.warn("Couldn't send binary {} ({} bytes) to {}: {}; trying again in {}s", unit.binaryId(), binary.length(), relationship.targetName(),
@@ -478,19 +501,29 @@ class PeeringDispatcher implements DisposableBean {
     // A copy's values are read now, as they are when sent (an item gone since has none: its reclaim follows); so are a
     // binary's description and a link's names.
     private List<Delivery.Message> messages(List<PeeringOutbox.Pending> pending) {
-        return pending.stream().map(p -> new Delivery.Message(p.deliverySequence(), p.kind(), p.originTypeId(), p.originItemId(),
-                p.payload() == null || NOT_A_TYPE.contains(p.kind()) ? null : objectMapper.readValue(p.payload(), Delivery.LentType.class),
-                p.kind() == Delivery.Kind.LINK_TYPE_LENT ? objectMapper.readValue(p.payload(), Delivery.LentLinkType.class) : null,
-                p.kind() == Delivery.Kind.TYPE_WITHDRAWN ? objectMapper.readValue(p.payload(), Delivery.Withdrawal.class) : null,
-                p.kind() == Delivery.Kind.ITEM_COPIED || p.kind() == Delivery.Kind.ITEM_UPDATED
-                        ? lending.getObject().lentValues(p.originTypeId(), p.originItemId()) : null,
-                p.kind() == Delivery.Kind.LINK_MADE
-                        ? lending.getObject().sentLink(objectMapper.readValue(p.payload(), PeeringOutbox.LinkEnds.class)) : null,
+        return pending.stream().map(this::message).toList();
+    }
+
+    private Delivery.Message message(PeeringOutbox.Pending p) {
+        Delivery.Kind kind = p.kind();
+        PeeringTypeLending lent = lending.getObject();
+        return new Delivery.Message(p.deliverySequence(), kind, p.originTypeId(), p.originItemId(), lentType(p),
+                kind == Delivery.Kind.LINK_TYPE_LENT ? objectMapper.readValue(p.payload(), Delivery.LentLinkType.class) : null,
+                kind == Delivery.Kind.TYPE_WITHDRAWN ? objectMapper.readValue(p.payload(), Delivery.Withdrawal.class) : null,
+                kind == Delivery.Kind.ITEM_COPIED || kind == Delivery.Kind.ITEM_UPDATED ? lent.lentValues(p.originTypeId(), p.originItemId()) : null,
+                kind == Delivery.Kind.LINK_MADE ? lent.sentLink(objectMapper.readValue(p.payload(), PeeringOutbox.LinkEnds.class)) : null,
                 binaryOf(p),
-                p.kind() == Delivery.Kind.DERIVED_LINKED
-                        ? lending.getObject().sentDerivation(p.originItemId(), objectMapper.readValue(p.payload(), PeeringOutbox.DerivationEnds.class))
-                        : null, null,
-                p.kind() == Delivery.Kind.ITEM_COPIED && p.payload() != null && p.payload().contains("arriving") ? Boolean.TRUE : null)).toList();
+                kind == Delivery.Kind.DERIVED_LINKED
+                        ? lent.sentDerivation(p.originItemId(), objectMapper.readValue(p.payload(), PeeringOutbox.DerivationEnds.class)) : null,
+                null, arriving(p));
+    }
+
+    private Delivery.LentType lentType(PeeringOutbox.Pending p) {
+        return p.payload() == null || NOT_A_TYPE.contains(p.kind()) ? null : objectMapper.readValue(p.payload(), Delivery.LentType.class);
+    }
+
+    private static Boolean arriving(PeeringOutbox.Pending p) {
+        return p.kind() == Delivery.Kind.ITEM_COPIED && p.payload() != null && p.payload().contains("arriving") ? Boolean.TRUE : null;
     }
 
     // BINARY_LINKED carries the binary and the copy holding it; BINARY_DESCRIBED, the binary alone.

@@ -29,6 +29,8 @@ class PeeringMaintenance {
     record Notice(@Nullable Instant until, @Nullable String note, Instant since, @Nullable String setBy) {
     }
 
+    private static final String UNTIL = "until";
+
     private final JdbcClient jdbc;
 
     PeeringMaintenance(JdbcClient jdbc) {
@@ -39,7 +41,7 @@ class PeeringMaintenance {
         return jdbc.sql("""
                 SELECT m.until, m.note, m.since, u.display_name FROM peering_maintenance m LEFT JOIN security_user u ON u.id = m.set_by
                 """).query((rs, row) -> {
-            OffsetDateTime until = rs.getObject("until", OffsetDateTime.class);
+            OffsetDateTime until = rs.getObject(UNTIL, OffsetDateTime.class);
             return new Notice(until == null ? null : until.toInstant(), rs.getString("note"), rs.getObject("since", OffsetDateTime.class).toInstant(),
                     rs.getString("display_name"));
         }).optional();
@@ -49,7 +51,7 @@ class PeeringMaintenance {
         jdbc.sql("""
                 INSERT INTO peering_maintenance (only_one, until, note, since, set_by) VALUES (true, :until, :note, now(), :by)
                 ON CONFLICT (only_one) DO UPDATE SET until = EXCLUDED.until, note = EXCLUDED.note, set_by = EXCLUDED.set_by
-                """).param("until", until == null ? null : OffsetDateTime.ofInstant(until, ZoneOffset.UTC))
+                """).param(UNTIL, until == null ? null : OffsetDateTime.ofInstant(until, ZoneOffset.UTC))
                 .param("note", note == null || note.isBlank() ? null : note.strip()).param("by", by).update();
     }
 
@@ -76,7 +78,7 @@ class PeeringMaintenance {
                 return;
             }
             Map<String, Object> said = new LinkedHashMap<>();
-            if (notice.get().until() != null) said.put("until", notice.get().until().toString());
+            if (notice.get().until() != null) said.put(UNTIL, notice.get().until().toString());
             if (notice.get().note() != null) said.put("note", notice.get().note());
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setContentType("application/json");

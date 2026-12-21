@@ -252,7 +252,8 @@ class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProb
     }
 
     private static String waitingText(long waiting) {
-        return waiting == 0 ? "No changes are waiting." : waiting == 1 ? "1 change is waiting to go." : waiting + " changes are waiting to go.";
+        if (waiting == 0) return "No changes are waiting.";
+        return waiting == 1 ? "1 change is waiting to go." : waiting + " changes are waiting to go.";
     }
 
     private final PeerStates peers;
@@ -261,18 +262,13 @@ class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProb
     private final PeeringProperties properties;
     private final PeeringDispatcher dispatcher;
     private final InboundRefusals inboundRefusals;
-    private final SchemaService schemaService;
-    private final RegisterStoreReader register;
-    private final ProjectionEngine projections;
+    private final Naming naming;
     private final Clock clock = Clock.systemUTC();
 
     PeeringProblems(PeerStates peers, PeeringRelationshipStore relationships, PeeringOutbox outbox, PeeringProperties properties,
-                    PeeringDispatcher dispatcher, InboundRefusals inboundRefusals, SchemaService schemaService, RegisterStoreReader register,
-                    ProjectionEngine projections) {
+                    PeeringDispatcher dispatcher, InboundRefusals inboundRefusals, Naming naming) {
         this.inboundRefusals = inboundRefusals;
-        this.schemaService = schemaService;
-        this.register = register;
-        this.projections = projections;
+        this.naming = naming;
         this.peers = peers;
         this.relationships = relationships;
         this.outbox = outbox;
@@ -314,7 +310,7 @@ class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProb
         }
         Names names = new Names();
         held(now, blocked, names, problems);
-        refusedHere(names, problems);
+        refusedHere(problems);
         return problems;
     }
 
@@ -343,23 +339,26 @@ class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProb
             Map<List<Object>, List<PeeringOutbox.Refused>> groups = new LinkedHashMap<>();
             refused.stream().filter(r -> !InboundRefusals.typeLevel(r.kind()) && !typesHeld.containsKey(r.originTypeId()))
                     .forEach(r -> groups.computeIfAbsent(List.of(r.originTypeId(), r.reason()), _ -> new ArrayList<>()).add(r));
-            groups.values().forEach(group -> {
-                var first = group.getFirst();
-                Set<UUID> things = new LinkedHashSet<>();
-                Set<UUID> items = new LinkedHashSet<>();
-                group.forEach(r -> {
-                    things.add(r.originItemId() == null ? r.id() : r.originItemId());
-                    UUID item = itemOf(r);
-                    if (item != null && items.size() < 5) items.add(item);
-                });
-                problems.add(new ItemsFailing(peer, names.type(first.originTypeId()), new Refusal(first.reason(), first.text()),
-                        group.stream().map(PeeringOutbox.Refused::failingSince).min(Instant::compareTo).orElse(first.failingSince()), things.size(),
-                        items.stream().map(this::itemRef).filter(Objects::nonNull).toList()));
-            });
+            groups.values().forEach(group -> problems.add(itemsFailing(peer, names, group)));
         });
     }
 
-    private void refusedHere(Names names, List<PeeringProblem> problems) {
+    // One type's items refused for one reason: how many things, and up to five of the items.
+    private ItemsFailing itemsFailing(Peer peer, Names names, List<PeeringOutbox.Refused> group) {
+        var first = group.getFirst();
+        Set<UUID> things = new LinkedHashSet<>();
+        Set<UUID> items = new LinkedHashSet<>();
+        group.forEach(r -> {
+            things.add(r.originItemId() == null ? r.id() : r.originItemId());
+            UUID item = itemOf(r);
+            if (item != null && items.size() < 5) items.add(item);
+        });
+        return new ItemsFailing(peer, names.type(first.originTypeId()), new Refusal(first.reason(), first.text()),
+                group.stream().map(PeeringOutbox.Refused::failingSince).min(Instant::compareTo).orElse(first.failingSince()), things.size(),
+                items.stream().map(this::itemRef).filter(Objects::nonNull).toList());
+    }
+
+    private void refusedHere(List<PeeringProblem> problems) {
         Map<List<Object>, List<InboundRefusals.Refusal>> groups = new LinkedHashMap<>();
         for (var r : inboundRefusals.all()) {
             groups.computeIfAbsent(r.level() == InboundRefusals.Level.TYPE ? List.of(r.relationshipId(), r.about())
@@ -402,25 +401,29 @@ class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProb
     }
 
     private @Nullable ItemRef itemRef(UUID itemId) {
-        return register.findItemTypeId(itemId).flatMap(type -> projections.projectOne(type, itemId))
+        return naming.register().findItemTypeId(itemId).flatMap(type -> naming.projections().projectOne(type, itemId))
                 .map(item -> new ItemRef(itemId, item.displayLabel() == null || item.displayLabel().isBlank() ? "An item" : item.displayLabel()))
                 .orElse(null);
     }
 
     // This domain's type names, by id: item types, and link types by their definition's id. Read once per working out.
     private final class Names {
-        private Map<UUID, String> names;
+        private Map<UUID, String> byId;
 
         TypeRef type(UUID id) {
-            if (names == null) {
-                names = new HashMap<>();
-                for (var type : schemaService.getAdminSchema().items()) {
-                    names.put(type.id(), type.name());
-                    if (type.links() != null) type.links().forEach((name, views) -> views.forEach(v -> names.putIfAbsent(v.linkId(), name)));
+            if (byId == null) {
+                byId = new HashMap<>();
+                for (var type : naming.schemaService().getAdminSchema().items()) {
+                    byId.put(type.id(), type.name());
+                    if (type.links() != null) type.links().forEach((name, views) -> views.forEach(v -> byId.putIfAbsent(v.linkId(), name)));
                 }
             }
-            return new TypeRef(id, names.getOrDefault(id, "A type no longer here"));
+            return new TypeRef(id, byId.getOrDefault(id, "A type no longer here"));
         }
+    }
+
+    /** Where the names of types and items come from. */
+    record Naming(SchemaService schemaService, RegisterStoreReader register, ProjectionEngine projections) {
     }
 
     @Override

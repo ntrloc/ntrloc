@@ -25,7 +25,6 @@ class PeeringClient {
 
     private static final String CONTENT_TYPE = "Content-Type";
 
-    /** An answer that couldn't be shown to come from the peer: never acted on. */
     /** An answer whose signature doesn't check out: with its status and body, which say something but can't be trusted far. */
     static final class UnverifiedResponse extends IOException {
         private final transient Response response;

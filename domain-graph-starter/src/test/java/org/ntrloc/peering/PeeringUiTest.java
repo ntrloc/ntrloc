@@ -198,7 +198,118 @@ class PeeringUiTest implements UiBrowser.Holder {
         sending.cancel();
     }
 
+    @Test
+    void aTargetDownForMaintenance_tellsTheSource_whichHoldsWhatItWouldSend() {
+        UUID id = accepted(placeholders(book));
+        PeeringPage receiving = peeringAt(target);
+        try {
+            receiving.takeDownForMaintenance("Moving to a new server");
+            assertThat(receiving.maintenanceText()).contains("Down for maintenance since").contains("(“Moving to a new server”)");
+
+            source.item(book, Map.of("title", "Dune"));
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+            assertThat(peeringAt(source).row(id).delivery()).startsWith("Down for maintenance: “Moving to a new server”.");
+
+            var down = operationsAt(source).problem("peering.peer-in-maintenance", "ui_target is down for maintenance");
+            assertThat(down.severity()).isEqualTo("NOTICE");
+            assertThat(down.facts()).containsEntry("Back", "Not said").containsEntry("Its admin says", "Moving to a new server")
+                    .containsEntry("Waiting to go", "1 change, once it’s back");
+            assertThat(down.actions()).containsExactly("Try now");
+            down.follow("Peering");
+            PeeringPage.shown(browser).row(id);
+
+            peeringAt(target).bringBack();
+        } finally {
+            target.delete("/api/admin/peering/maintenance");
+        }
+    }
+
+    @Test
+    void aTypeTheTargetRefuses_isAProblemOnBothSides_andTryAgainSendsItOnceTheCauseIsGone() {
+        target.itemType(book, "isbn"); // the target's own type, by the same name
+        source.item(book, Map.of("title", "Dune"));
+        UUID id = accepted(placeholders(book));
+        await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent() && target.peeringProblem(id).isPresent());
+
+        var sending = peeringAt(source).row(id);
+        assertThat(sending.problems()).startsWith("Changes held up: " + book + " can't be sent to ui_target.");
+        sending.seeProblems();
+        var held = ProblemsCard.shown(browser).problem("peering.type-held", book + " can't be sent to ui_target");
+        assertThat(held.focused()).isTrue();
+        assertThat(held.facts()).containsEntry("Why", "Its own type has that name: This domain already has its own type named " + book)
+                .containsEntry("Waiting to go", "2 changes");
+        assertThat(held.detail()).contains("its admin needs to rename theirs");
+
+        assertThat(peeringAt(target).row(id).problems()).startsWith("Changes refused here: Refusing " + book + " from ui_source.");
+        var refused = operationsAt(target).problem("peering.type-refused", "Refusing " + book + " from ui_source");
+        assertThat(refused.facts()).containsKey("Why");
+        assertThat(refused.actions()).isEmpty();
+
+        target.renameType(book, book + "-own");
+        var tried = operationsAt(source).problem("peering.type-held", book + " can't be sent to ui_target");
+        tried.act("Try again");
+        tried.awaitGone();
+        await().atMost(DELIVERY).until(() -> target.peeringProblem(id).isEmpty());
+    }
+
+    @Test
+    void aPeerThatCantBeReachedForAWhile_isAProblem_sayingWhatWasSeen() {
+        UUID id = accepted(placeholders(book));
+        String url = source.jdbc().sql("SELECT target_url FROM peering_outbound WHERE relationship_id = :id").param("id", id).query(String.class).single();
+        await().atMost(DELIVERY).until(() -> source.outbox(id, "TYPE_LENT").stream().allMatch(m -> Boolean.TRUE.equals(m.get("delivered"))));
+        moveTarget(id, "http://localhost:" + deadPort());
+        try {
+            source.item(book, Map.of("title", "Dune"));
+            await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+
+            assertThat(peeringAt(source).row(id).delivery()).startsWith("Can’t reach it since").contains("Nothing answers at its address (Connection refused). 1 change waiting to go.");
+
+            var unreachable = operationsAt(source).problem("peering.peer-unreachable", "Can't reach ui_target");
+            assertThat(unreachable.severity()).isEqualTo("ALERT");
+            assertThat(unreachable.facts()).containsKeys("Since", "Seen").containsEntry("Waiting to go", "1 change");
+            assertThat(unreachable.facts().get("Address")).startsWith("http://localhost:");
+
+            moveTarget(id, url);
+            unreachable.act("Try now");
+            unreachable.awaitGone();
+        } finally {
+            moveTarget(id, url);
+        }
+    }
+
+    @Test
+    void aPeerThatNoLongerRecognisesTheRelationship_isAProblemAtOnce_withNothingToDoFromHere() {
+        UUID id = accepted(placeholders(book));
+        target.jdbc().sql("DELETE FROM peering_inbound WHERE id = :id").param("id", id).update(); // reset, on its side
+
+        source.item(book, Map.of("title", "Dune"));
+        await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isPresent());
+
+        assertThat(peeringAt(source).row(id).delivery()).startsWith("It hasn’t recognised this domain since");
+        var unknown = operationsAt(source).problem("peering.peer-not-recognised", "ui_target doesn't recognise this domain");
+        assertThat(unknown.facts()).containsKeys("Since", "Waiting to go");
+        assertThat(unknown.detail()).contains("asking for a new relationship may be needed");
+        assertThat(unknown.actions()).isEmpty();
+    }
+
     // ---- Helpers
+
+    private void moveTarget(UUID id, String url) {
+        source.jdbc().sql("UPDATE peering_outbound SET target_url = :url WHERE relationship_id = :id").param("url", url).param("id", id).update();
+    }
+
+    private static int deadPort() {
+        try (var socket = new java.net.ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private ProblemsCard operationsAt(PeeringDomain domain) {
+        signInAt(domain);
+        return ProblemsCard.open(browser);
+    }
 
     private void proposeLendingAuthorToo(PeeringPage sending, UUID id) {
         sending.row(id).click("Edit");
@@ -210,6 +321,11 @@ class PeeringUiTest implements UiBrowser.Holder {
     // The Peering screen at this domain, freshly loaded, signed in as its admin. The browser takes one session at a
     // time, so going to the other domain starts a new one there.
     private PeeringPage peeringAt(PeeringDomain domain) {
+        signInAt(domain);
+        return PeeringPage.open(browser);
+    }
+
+    private void signInAt(PeeringDomain domain) {
         saveCoverageSoFar();
         if (domain != at) {
             if (browser != null) browser.quit();
@@ -218,7 +334,6 @@ class PeeringUiTest implements UiBrowser.Holder {
             browser.openAdminUiAs(admin.email(), admin.password(), "/peering");
             at = domain;
         }
-        return PeeringPage.open(browser);
     }
 
     // A full page load starts the page's coverage afresh, so what it has so far is saved before each.

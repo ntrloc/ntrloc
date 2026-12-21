@@ -45,7 +45,7 @@ class PeerStates {
      * Records why the peer couldn't be sent to (not ENDED: the relationship's check records that), and when to probe
      * next. A peer staying in the same state keeps its since; one entering another starts afresh.
      */
-    PeerState record(UUID relationshipId, PeerFailure failure, Instant now) {
+    PeerState recordFailure(UUID relationshipId, PeerFailure failure, Instant now) {
         State state = State.valueOf(failure.kind().name());
         var before = of(relationshipId).filter(s -> s.state() == state);
         int failures = before.map(PeerState::failures).orElse(0) + 1;

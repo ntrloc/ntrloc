@@ -21,14 +21,14 @@ class PeerStatesTest {
     @Test
     void tryAfterGrowingWaits_upToFiveMinutes_keepingWhenItBegan() {
         UUID relationship = outbound();
-        assertThat(peers.record(relationship, REFUSED, now).nextProbeAt()).isEqualTo(now.plusSeconds(1));
-        assertThat(peers.record(relationship, REFUSED, now.plusSeconds(1)).nextProbeAt()).isEqualTo(now.plusSeconds(3));
+        assertThat(peers.recordFailure(relationship, REFUSED, now).nextProbeAt()).isEqualTo(now.plusSeconds(1));
+        assertThat(peers.recordFailure(relationship, REFUSED, now.plusSeconds(1)).nextProbeAt()).isEqualTo(now.plusSeconds(3));
         PeerStates.PeerState state = null;
-        for (int i = 0; i < 20; i++) state = peers.record(relationship, REFUSED, now.plusSeconds(10));
+        for (int i = 0; i < 20; i++) state = peers.recordFailure(relationship, REFUSED, now.plusSeconds(10));
         assertThat(state.nextProbeAt()).isEqualTo(now.plusSeconds(10).plus(Duration.ofMinutes(5)));
         assertThat(state.since()).as("since it began").isEqualTo(now);
 
-        var other = peers.record(relationship, new PeerFailure(PeerFailure.Kind.NOT_RECOGNISED, null, "no", null, null), now.plusSeconds(20));
+        var other = peers.recordFailure(relationship, new PeerFailure(PeerFailure.Kind.NOT_RECOGNISED, null, "no", null, null), now.plusSeconds(20));
         assertThat(other.since()).as("another state starts afresh").isEqualTo(now.plusSeconds(20));
         assertThat(peers.clear(relationship)).isTrue();
         assertThat(peers.of(relationship)).isEmpty();
@@ -38,7 +38,7 @@ class PeerStatesTest {
     void aPeerInMaintenance_isTriedWhenItSaidItWouldBeBack() {
         UUID relationship = outbound();
         Instant back = now.plus(Duration.ofHours(2));
-        var state = peers.record(relationship, new PeerFailure(PeerFailure.Kind.MAINTENANCE, null, "Down for maintenance", back, "New server"), now);
+        var state = peers.recordFailure(relationship, new PeerFailure(PeerFailure.Kind.MAINTENANCE, null, "Down for maintenance", back, "New server"), now);
         assertThat(state.nextProbeAt()).isEqualTo(back);
         assertThat(state.maintenanceNote()).isEqualTo("New server");
     }

@@ -32,6 +32,9 @@ final class DeliveryScope {
         }
     }
 
+    private static final String ITEM = "item:";
+    private static final String BINARY = "binary:";
+
     private final ObjectMapper objectMapper;
 
     DeliveryScope(ObjectMapper objectMapper) {
@@ -43,17 +46,17 @@ final class DeliveryScope {
         return switch (p.kind()) {
             case TYPE_LENT, TYPE_MATERIALIZED, TYPE_REACHABLE, TYPE_REDEFINED, TYPE_WITHDRAWN -> new Scope(Set.of(type), Set.of());
             case LINK_TYPE_LENT -> new Scope(Set.of("linkType:" + p.originTypeId()), Set.of());
-            case ITEM_CREATED, ITEM_COPIED, ITEM_UPDATED, ITEM_RECLAIMED -> new Scope(Set.of("item:" + p.originItemId()), Set.of(type));
+            case ITEM_CREATED, ITEM_COPIED, ITEM_UPDATED, ITEM_RECLAIMED -> new Scope(Set.of(ITEM + p.originItemId()), Set.of(type));
             // After everything about its item and the group's files: so it goes only once they've all arrived (§3.7).
             case ITEM_SETTLED -> new Scope(settledTouches(p), Set.of(type));
-            case LINK_MADE -> new Scope(Set.of("link:" + p.originItemId(), "item:" + field(p, "itemA"), "item:" + field(p, "itemB")),
+            case LINK_MADE -> new Scope(Set.of("link:" + p.originItemId(), ITEM + field(p, "itemA"), ITEM + field(p, "itemB")),
                     Set.of("linkType:" + p.originTypeId()));
             case LINK_REMOVED -> new Scope(Set.of("link:" + p.originItemId()), Set.of());
-            case BINARY_LINKED -> new Scope(Set.of("binaryLink:" + p.originItemId(), "item:" + field(p, "itemId"), "binary:" + field(p, "binaryId")),
+            case BINARY_LINKED -> new Scope(Set.of("binaryLink:" + p.originItemId(), ITEM + field(p, "itemId"), BINARY + field(p, "binaryId")),
                     Set.of(type));
             case BINARY_UNLINKED -> new Scope(Set.of("binaryLink:" + p.originItemId()), Set.of());
-            case BINARY_DESCRIBED -> new Scope(Set.of("binary:" + p.originItemId()), Set.of());
-            case DERIVED_LINKED -> new Scope(Set.of("derivation:" + p.originItemId(), "binary:" + field(p, "binaryA"), "binary:" + field(p, "binaryB")),
+            case BINARY_DESCRIBED -> new Scope(Set.of(BINARY + p.originItemId()), Set.of());
+            case DERIVED_LINKED -> new Scope(Set.of("derivation:" + p.originItemId(), BINARY + field(p, "binaryA"), BINARY + field(p, "binaryB")),
                     Set.of(type));
             case DERIVED_UNLINKED -> new Scope(Set.of("derivation:" + p.originItemId()), Set.of());
             case UNKNOWN -> throw new IllegalStateException("never queued");
@@ -80,28 +83,28 @@ final class DeliveryScope {
         Set<String> held = new HashSet<>();
         Map<String, List<UUID>> inBatch = new HashMap<>();
         List<Chosen> chosen = new ArrayList<>();
-        for (PeeringOutbox.Pending p : queued) {
+        for (var it = queued.iterator(); it.hasNext() && chosen.size() < limit; ) {
+            PeeringOutbox.Pending p = it.next();
             Scope scope = of(p);
             boolean due = p.due(now) && !needsUnsent(p, unsentContent);
             if (!due || scope.all().stream().anyMatch(held::contains)) {
                 held.addAll(scope.touches());
-                continue;
+            } else {
+                Set<UUID> after = new LinkedHashSet<>();
+                for (String key : scope.all()) after.addAll(inBatch.getOrDefault(key, List.of()));
+                chosen.add(new Chosen(p, after));
+                for (String key : scope.touches()) inBatch.computeIfAbsent(key, _ -> new ArrayList<>()).add(p.id());
             }
-            Set<UUID> after = new LinkedHashSet<>();
-            for (String key : scope.all()) after.addAll(inBatch.getOrDefault(key, List.of()));
-            chosen.add(new Chosen(p, after));
-            for (String key : scope.touches()) inBatch.computeIfAbsent(key, _ -> new ArrayList<>()).add(p.id());
-            if (chosen.size() == limit) break;
         }
         return chosen;
     }
 
     private Set<String> settledTouches(PeeringOutbox.Pending p) {
         Set<String> touches = new java.util.HashSet<>();
-        touches.add("item:" + p.originItemId());
+        touches.add(ITEM + p.originItemId());
         if (p.payload() != null) {
             var binaries = objectMapper.readTree(p.payload()).path("binaries");
-            binaries.forEach(b -> touches.add("binary:" + b.asString()));
+            binaries.forEach(b -> touches.add(BINARY + b.asString()));
         }
         return touches;
     }
