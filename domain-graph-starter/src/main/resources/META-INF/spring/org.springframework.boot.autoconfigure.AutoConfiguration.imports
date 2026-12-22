@@ -1,2 +1,2 @@
 org.ntrloc.graph.peering.NoPeeringAutoConfiguration
-org.ntrloc.peering.PeeringAutoConfiguration
+org.ntrloc.graph.peering.PeeringAutoConfiguration

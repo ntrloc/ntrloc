@@ -4,11 +4,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkPerspective;
-import org.ntrloc.graph.db.partition.binary.schema.BinaryLinkType;
-import org.ntrloc.graph.db.partition.binary.schema.BinaryPropertyDefinition;
-import org.ntrloc.graph.db.partition.binary.schema.BinarySchema;
-import org.ntrloc.graph.db.partition.binary.schema.BinaryType;
+import org.ntrloc.graph.configuration.schema.binarytype.BinaryLinkPerspective;
+import org.ntrloc.graph.configuration.schema.binarytype.BinaryLinkType;
+import org.ntrloc.graph.configuration.schema.binarytype.BinaryPropertyDefinition;
+import org.ntrloc.graph.configuration.schema.binarytype.BinarySchema;
+import org.ntrloc.graph.configuration.schema.binarytype.BinaryType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 // Seeds binaries for the benchmark straight into the binary register with SQL (docs/ntrloc-binary-space-plan.md §7,
@@ -107,7 +107,7 @@ final class BinaryBenchmarkSeeder {
                 .orElseThrow();
     }
 
-    // As BinaryStore.typeTableName and BinaryLinkStore.linkTableName name them.
+    // As BinaryStore.typeTableName and BinaryBinaryLinkStore.linkTableName name them.
     private static String typeTable(UUID binaryTypeId) {
         return "register_binary_" + binaryTypeId.toString().replace("-", "_");
     }

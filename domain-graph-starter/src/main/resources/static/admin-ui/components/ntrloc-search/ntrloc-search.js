@@ -1193,7 +1193,7 @@ class NtrlocSearch extends HTMLElement {
   }
 
   // AND-ed PROPERTY_VALUE/EQUALS predicates, one per filter row that has both a field and a
-  // non-empty value -- matches org.ntrloc.graph.projection's Predicate/PropertyValuePredicate/
+  // non-empty value -- matches org.ntrloc.graph.inventory.lang's Predicate/PropertyValuePredicate/
   // AndPredicate JSON shape exactly (Jackson's @JsonTypeInfo "type" discriminator). A single
   // qualifying row is sent unwrapped rather than as a one-element AND, purely to keep the payload
   // minimal; the backend would accept either shape identically.

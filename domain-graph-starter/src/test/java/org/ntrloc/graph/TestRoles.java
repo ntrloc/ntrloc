@@ -1,12 +1,12 @@
 package org.ntrloc.graph;
 
-import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.RoleService;
-import org.ntrloc.graph.db.partition.authorization.repository.Role;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleBinaryLink;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
+import org.ntrloc.graph.configuration.access.AccessService;
+import org.ntrloc.graph.configuration.access.role.RoleService;
+import org.ntrloc.graph.configuration.access.role.Role;
+import org.ntrloc.graph.configuration.access.role.Role.Kind;
+import org.ntrloc.graph.configuration.access.role.Role.RoleBinaryLink;
+import org.ntrloc.graph.configuration.access.role.Role.RoleLink;
+import org.ntrloc.graph.configuration.access.role.Role.RoleProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

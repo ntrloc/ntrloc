@@ -10,39 +10,32 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.TreeMap;
 
-import org.ntrloc.graph.db.coordinator.JournalRegisterCoordinator;
-import org.ntrloc.graph.db.partition.journal.LinkReceived;
-import org.ntrloc.graph.db.partition.journal.LinkRemoved;
-import org.ntrloc.graph.db.partition.journal.ProxyReceived;
-import org.ntrloc.graph.db.partition.register.RegisterLinkEndpoint;
-import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
-import org.ntrloc.graph.db.partition.journal.ProxyReleased;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
-import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.ImplementTraitMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DeletePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.MovePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.RemoveTraitMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateTraitDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.mutation.ItemLinkDeleteMutation;
-import org.ntrloc.graph.mutation.ItemLinkMutation;
-import org.ntrloc.graph.mutation.MutationRequest;
-import org.ntrloc.graph.mutation.MutationRequestProcessor;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
+import org.ntrloc.graph.inventory.item.RegisterLinkEndpoint;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.inventory.item.RegisterStoreReader;
+import org.ntrloc.graph.configuration.schema.PropertyContainerKind;
+import org.ntrloc.graph.configuration.schema.mutation.AddPropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateTraitDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.DefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.ImplementTraitMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.DeletePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.MovePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.RemoveTraitMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdateTraitDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemLinkDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -72,8 +65,8 @@ public class ProxyReceiver {
 
     public ProxyReceiver(JournalRegisterCoordinator journal, PeeringOrigins origins, RegisterStoreReader registerStore,
                          MutationRequestProcessor mutations, SchemaService schemaService,
-                         org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks,
-                         org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead) {
+                         org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks,
+                         org.ntrloc.graph.inventory.binary.BinaryReadService binaryRead) {
         this.binaryLinks = binaryLinks;
         this.binaryRead = binaryRead;
         this.journal = journal;
@@ -210,7 +203,7 @@ public class ProxyReceiver {
     }
 
     // Its name, description, supertype, abstractness and label pattern, as sent.
-    private void updateType(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
+    private void updateType(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
                             CreateItemDefinitionMutation definition, Changing changing) {
         UUID typeId = type.id();
         String name = definition.name();
@@ -232,7 +225,7 @@ public class ProxyReceiver {
     }
 
     // The traits it's built on, as sent; those it no longer has, to go if nothing else uses them.
-    private List<UUID> reconcileTraits(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
+    private List<UUID> reconcileTraits(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
                                        CreateItemDefinitionMutation definition, Changing changing) {
         UUID typeId = type.id();
         String name = definition.name();
@@ -339,15 +332,15 @@ public class ProxyReceiver {
         return schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
     }
 
-    private java.util.Optional<org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView> trait(UUID traitId) {
+    private java.util.Optional<org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView> trait(UUID traitId) {
         return schemaService.getAdminSchema().traits().stream().filter(t -> t.id().equals(traitId)).findFirst();
     }
 
-    private static String typeName(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, UUID id) {
+    private static String typeName(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, UUID id) {
         return schema.items().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another type");
     }
 
-    private static String traitName(org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminSchemaView schema, UUID id) {
+    private static String traitName(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, UUID id) {
         return schema.traits().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another trait");
     }
 
@@ -516,8 +509,8 @@ public class ProxyReceiver {
         journal.reclaim(new ProxyReclaimed(origin), receiver.id());
     }
 
-    private final org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks;
-    private final org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead;
+    private final org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks;
+    private final org.ntrloc.graph.inventory.binary.BinaryReadService binaryRead;
 
     /**
      * A lent type's own binary links and display binary (materialized-proxies-design §9.10), matched to what its source
@@ -553,7 +546,7 @@ public class ProxyReceiver {
         own.forEach((name, perspective) -> {
             if (sentNames.contains(name)) return;
             removeReceivedBinaryLinks(type.id(), perspective.id(), receiver);
-            batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteBinaryLinkDefinitionMutation(perspective.linkId()));
+            batch.add(new org.ntrloc.graph.configuration.schema.mutation.DeleteBinaryLinkDefinitionMutation(perspective.linkId()));
             changes.add(type.name() + BINARY_LINK_LABEL + name + " removed");
         });
         return changes;
@@ -564,8 +557,8 @@ public class ProxyReceiver {
                                             List<DefinitionMutation> batch) {
         String accepts = acceptable(link.accepts());
         if (current == null) {
-            batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation(
-                    new org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation(itemTypeId, null,
+            batch.add(new org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkDefinitionMutation(
+                    new org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiveDefinitionMutation(itemTypeId, null,
                             link.name(), link.description(), link.minCardinality(), link.maxCardinality(), accepts), List.of(), List.of()));
             return " added";
         }
@@ -573,7 +566,7 @@ public class ProxyReceiver {
                 && Objects.equals(current.minCardinality(), link.minCardinality()) && Objects.equals(current.maxCardinality(), link.maxCardinality())) {
             return null;
         }
-        batch.add(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateBinaryLinkPerspectiveDefinitionMutation(current.id(),
+        batch.add(new org.ntrloc.graph.configuration.schema.mutation.UpdateBinaryLinkPerspectiveDefinitionMutation(current.id(),
                 link.name(), link.description(), link.minCardinality(), link.maxCardinality(), accepts));
         return " changed";
     }
@@ -584,7 +577,7 @@ public class ProxyReceiver {
         UUID display = displayBinary == null || now.binaryLinks() == null || !now.binaryLinks().containsKey(displayBinary)
                 ? null : now.binaryLinks().get(displayBinary).id();
         if (Objects.equals(display, now.displayBinaryPerspectiveId())) return null;
-        schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.SetDisplayBinaryMutation(itemTypeId, display)));
+        schemaService.applyMutations(List.of(new org.ntrloc.graph.configuration.schema.mutation.SetDisplayBinaryMutation(itemTypeId, display)));
         return display == null ? ": no display binary" : ": shown by its " + displayBinary;
     }
 
@@ -604,7 +597,7 @@ public class ProxyReceiver {
             for (var link : binaryLinks.ofItem(item)) {
                 if (!link.perspectiveId().equals(perspectiveId)) continue;
                 origins.linkOrigin(link.linkId()).ifPresent(origin -> journal.removeBinaryLink(
-                        new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(origin), by.id()));
+                        new org.ntrloc.graph.peering.BinaryLinkRemoved(origin), by.id()));
             }
         }
     }
@@ -614,7 +607,7 @@ public class ProxyReceiver {
     private int removeLinks(UUID proxy, NtrlocPrincipal by) {
         for (var link : binaryLinks.ofItem(proxy)) {
             origins.linkOrigin(link.linkId()).ifPresent(origin -> journal.removeBinaryLink(
-                    new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(origin), by.id()));
+                    new org.ntrloc.graph.peering.BinaryLinkRemoved(origin), by.id()));
         }
         List<ItemLinkMutation> linkDeletes = new ArrayList<>();
         int received = 0;
@@ -705,14 +698,14 @@ public class ProxyReceiver {
         var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
         var view = type.binaryLinks() == null ? null : type.binaryLinks().get(perspective);
         if (view == null) throw new IllegalArgumentException("Item type " + type.name() + " has no binary link '" + perspective + "'");
-        return journal.receiveBinaryLink(new org.ntrloc.graph.db.partition.journal.BinaryLinkReceived(linkOrigin, view.linkId(), view.id(),
+        return journal.receiveBinaryLink(new org.ntrloc.graph.peering.BinaryLinkReceived(linkOrigin, view.linkId(), view.id(),
                 proxy, binaryId), receiver.id());
     }
 
     /** A received binary link goes, its source having detached the binary (§9.10). One that isn't here is already gone. */
     public void removeBinaryLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
         if (origins.localLinkId(linkOrigin).isEmpty()) return;
-        journal.removeBinaryLink(new org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved(linkOrigin), receiver.id());
+        journal.removeBinaryLink(new org.ntrloc.graph.peering.BinaryLinkRemoved(linkOrigin), receiver.id());
     }
 
     /** A received link goes, its source having removed it (§9.9). One that isn't here is already gone. */
@@ -724,7 +717,7 @@ public class ProxyReceiver {
     // The link type a perspective of an item's type belongs to (its own, inherited, or from a trait).
     private UUID perspectiveLink(UUID itemTypeId, UUID perspectiveId) {
         var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
-        return (type.links() == null ? Map.<String, List<org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView>>of()
+        return (type.links() == null ? Map.<String, List<org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView>>of()
                 : type.links()).values().stream().flatMap(List::stream).filter(p -> p.id().equals(perspectiveId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Perspective " + perspectiveId + " isn't on item type " + type.name()))
                 .linkId();

@@ -8,8 +8,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.register.RegisterStoreReader;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
+import org.ntrloc.graph.inventory.item.RegisterStoreReader;
+import org.ntrloc.graph.configuration.schema.PropertyType;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** The Inventory view's canvas, end to end: a real admin makes an item on it and saves it, and clears the canvas. */

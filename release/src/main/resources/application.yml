@@ -46,7 +46,6 @@ graph:
     # e.g. `openssl rand -base64 32`. Keep it out of the database and don't lose it.
     secret-key: ${NTRLOC_SECRET_KEY:}
     seed-local-accounts: true
-    seed-test-data: false
   ui:
     mounts:
       - path: /admin

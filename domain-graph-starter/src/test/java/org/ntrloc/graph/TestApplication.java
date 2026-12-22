@@ -1,7 +1,7 @@
 package org.ntrloc.graph;
 
-import org.ntrloc.graph.db.partition.binary.storage.BinaryStorageAdapterConfiguration;
-import org.ntrloc.graph.security.AuthProperties;
+import org.ntrloc.graph.inventory.binary.storage.BinaryStorageAdapterConfiguration;
+import org.ntrloc.graph.security.identity.signin.AuthProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * module currently ships no production Application class of its own. Also scans UI hosting so
  * the admin UI Selenium tests (AbstractUiIntegrationTest) share this one context.
  */
-@SpringBootApplication(scanBasePackages = {"org.ntrloc.graph", "org.ntrloc.ui.hosting"})
+@SpringBootApplication(scanBasePackages = "org.ntrloc.graph")
 @EnableConfigurationProperties({AuthProperties.class, BinaryStorageAdapterConfiguration.class})
 public class TestApplication {
 

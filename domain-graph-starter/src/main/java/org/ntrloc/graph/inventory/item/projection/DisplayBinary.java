@@ -1,0 +1,11 @@
+package org.ntrloc.graph.inventory.item.projection;
+
+import org.springframework.lang.Nullable;
+
+/**
+ * The binary that represents an item visually -- the one it holds through its type's display binary link: its id, mime
+ * type, and where to fetch it. The url is the one to use: for an item held in another domain it
+ * points through this one (peering), not at /api/binary.
+ */
+public record DisplayBinary(String id, @Nullable String mimeType, String url) {
+}

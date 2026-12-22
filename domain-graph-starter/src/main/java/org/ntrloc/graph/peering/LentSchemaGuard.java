@@ -6,10 +6,10 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
-import org.ntrloc.graph.db.partition.schema.event.SchemaApplyingEvent;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
+import org.ntrloc.graph.configuration.schema.SchemaApplyingEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -95,7 +95,7 @@ public class LentSchemaGuard {
     }
 
     // Its own binary links (§9.10), as its source defines them.
-    private static Object ownBinaryLinks(@org.springframework.lang.Nullable Map<String, org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView> links) {
+    private static Object ownBinaryLinks(@org.springframework.lang.Nullable Map<String, org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView> links) {
         Map<String, List<Object>> own = new java.util.TreeMap<>();
         if (links != null) links.forEach((name, v) -> {
             if (v.definedIn() == null) own.put(name, java.util.Arrays.asList(v.id(), v.accepts(), Objects.toString(v.description(), ""), v.minCardinality(), v.maxCardinality()));

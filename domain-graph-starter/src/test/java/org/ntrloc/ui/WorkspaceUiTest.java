@@ -10,16 +10,16 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.authorization.repository.GrantStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.Permission;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.sandbox.SandboxParticipantRecord;
-import org.ntrloc.graph.sandbox.SandboxService;
-import org.ntrloc.graph.changeset.ChangesetApplyService;
-import org.ntrloc.graph.changeset.ChangesetService;
-import org.ntrloc.graph.principal.InternalPrincipalResolver;
+import org.ntrloc.graph.configuration.access.grant.GrantStoreReader;
+import org.ntrloc.graph.configuration.access.grant.Permission;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.security.identity.user.UserStore;
+import org.ntrloc.graph.configuration.access.group.UserGroupStore;
+import org.ntrloc.graph.configuration.sandbox.SandboxParticipantRecord;
+import org.ntrloc.graph.configuration.sandbox.SandboxService;
+import org.ntrloc.graph.configuration.changeset.ChangesetApplyService;
+import org.ntrloc.graph.configuration.changeset.ChangesetService;
+import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
 import org.openqa.selenium.By;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -41,7 +41,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
     private UserGroupStore userGroupStore;
 
     @Autowired
-    private org.ntrloc.graph.db.partition.security.UserService userService;
+    private org.ntrloc.graph.security.identity.user.UserService userService;
 
     @Autowired
     private GrantStoreReader grants;

@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
 import org.springframework.stereotype.Component;
 
 // A PeeringCommitObserver in the shared test context, as an installed peering implementation's would be. Records

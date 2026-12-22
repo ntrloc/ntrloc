@@ -7,9 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.ntrloc.graph.db.partition.journal.JournalEntry;
-import org.ntrloc.graph.db.partition.journal.JournalStoreReader;
-import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

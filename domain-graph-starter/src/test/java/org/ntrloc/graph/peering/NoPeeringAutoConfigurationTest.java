@@ -8,9 +8,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.journal.JournalStoreReader;
-import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
-import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

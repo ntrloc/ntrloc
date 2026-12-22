@@ -14,7 +14,9 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `configuration.schema` | 11 |
 | `configuration.schema.type` | 17 |
 | `configuration.schema.mutation` | 50 |
-| `configuration.schema.view` | 38 |
+| `configuration.schema.view` | 7 |
+| `configuration.schema.view.admin` | 20 |
+| `configuration.schema.view.user` | 11 |
 | `configuration.schema.list` | 7 |
 | `configuration.schema.state` | 4 |
 | `configuration.schema.revision` | 9 |
@@ -24,13 +26,13 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `configuration.access.role` | 20 |
 | `configuration.access.grant` | 10 |
 | `configuration.access.group` | 11 |
-| `configuration.access.category` | 16 |
+| `configuration.access.category` | 17 |
 | `configuration.access.pipeline` | 33 |
 | `configuration.access.lang` | 17 |
 | `configuration.access.lang.predicate` | 43 |
 | `configuration.changeset` | 23 |
 | `configuration.changelog` | 6 |
-| `configuration.sandbox` | 13 |
+| `configuration.sandbox` | 12 |
 | `security.identity.user` | 7 |
 | `security.identity.principal` | 5 |
 | `security.identity.signin` | 21 |
@@ -50,10 +52,7 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `process.dmn` | 7 |
 | `process.script` | 4 |
 | `process.engine` | 29 |
-| `peering` | 8 |
-| `peering.relationship` | 10 |
-| `peering.lending` | 12 |
-| `peering.receiving` | 29 |
+| `peering` | 59 |
 | `runtime.background` | 4 |
 | `runtime.problem` | 9 |
 | `runtime.cluster` | 7 |
@@ -90,14 +89,14 @@ Decided (2026-12-21):
 5. **Background work reports through typed sources** (revised 2026-12-22; plan §3.2). Each area provides a
    `BackgroundWorkSource`, returning records that implement `BackgroundWorkStatus` (kind, label, optional scope,
    started, last progress, done of total), each carrying what's particular to its kind of work. The card collects
-   from every source. `SandboxWorkReport` goes; `SandboxCategories` provides a source. `SandboxCategoryController`,
-   renamed `SandboxCategoryRecalculationProgressController`, returns the statuses scoped to one sandbox, in
-   `configuration.sandbox`. The endpoint's path stays.
+   from every source. `SandboxWorkReport` goes; `SandboxCategories` provides a source. `SandboxCategoryController` stays
+   as it is (2026-12-22): it serves the sandbox's own category state to the people in it, which isn't background
+   work, so it goes with categories in `configuration.access.category`.
 6. **`ItemBinaryContentController` and `BinaryAddresses` go to `inventory.item.projection`**: both reach a binary's
    content through the item and link holding it, with their rights. `BinaryAddresses`, a static utility building
    those paths, is renamed `BinaryContentPaths`.
 7. **`AllowedValue` stays in `configuration.schema.list`, renamed `AllowedControlledListValue`.**
-8. **Peering, by which side runs each class:** `LentKind`, `LentBinaryLink`, `LentNameTakenException`,
+8. **Peering, by which side runs each class** (recorded in the map's notes; the package stays whole, decision 18): `LentKind`, `LentBinaryLink`, `LentNameTakenException`,
    `LentSchemaGuard` and `PeeringBinaryController` are the receiving side's; `PeeringCommitObserver`, `PeerStates`,
    `PeerFailure` and `PeeringLookups` the lending side's; `PeeringMaintenance` and `PeeringCleanup` the
    relationship's.
@@ -109,7 +108,8 @@ Decided (2026-12-21):
      `NtrlocPrincipal`'s package-private constructor keeps guaranteeing it came from resolving a real user; too
      important for an ArchUnit rule. `TestPrincipals` moves to the matching test package.
    - `security.identity.signin`: the sign-in methods and their providers, and creating accounts on first sign-in.
-     `SecurityProperties` folds into `AuthProperties`.
+     `SecurityProperties` moves as it is (2026-12-22): folding it into `AuthProperties` would rename its settings
+     (`graph.security.*` to `graph.auth.*`), which is a configuration change, not a move (plan §4).
    - `security.enforcement`: `SecurityConfig` (the filter chain every request passes) and `MethodSecurityConfig` (a
      principal on every service call). `CsrfController` is placed here, but it's dead while CSRF protection is off
      (known-issues): it's deleted, or made real here, when that's settled.
@@ -140,9 +140,12 @@ Decided (2026-12-21):
     `ChangesetStore`, and stays in `configuration.changeset`.
 17. **Open transitions' progress goes with conformance** (2026-12-22): the `transition` classes count items against
     the schema, so they're in `inventory.item.conformance`; `schema.revision` keeps what defines revisions.
+18. **`peering` stays one package for now** (2026-12-22). Most of its classes are package-private by design; splitting
+    it would make about 28 public. Whether and where to split is decided after the moves (plan §4).
+19. **`configuration.schema.view` keeps today's split** (2026-12-22): `view.admin` and `view.user` moved as they were,
+    four levels below `graph`, leaving 7 classes in `view` itself.
 
-**Renames, done as each class moves:** `SandboxCategoryController` →
-`SandboxCategoryRecalculationProgressController`; `OperationsAdminController` → `ChangeLogRetentionController`;
+**Renames, done as each class moves:** `OperationsAdminController` → `ChangeLogRetentionController`;
 `BinaryAddresses` → `BinaryContentPaths`; `AllowedValue` → `AllowedControlledListValue`; `ProjectionEngine` →
 `ItemProjectionEngine`; `EntityReadService` → `ItemReadService`; `EntityWriteService` → `ItemWriteService`; `GroupReconciler` → `ChangesetGroupReconciler`; binary space's binary–binary link classes → `BinaryBinaryLink…` (`BinaryLinkStore`, `…Reader`, `…Writer`, `BinaryLinkRecord`, `BinaryLinkProjectionSpec`, `ProjectedBinaryLink`; plan §5). In step 0:
 `ChangesetNotice` → `LiveChange`, `ChangesetNoticeStore` → `LiveChangeAcknowledgementStore`, and the notice methods
@@ -159,7 +162,6 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `configuration.schema.mutation` | 50 | One record per schema change | Leave flat: it's a vocabulary, read as a list, and each name says what it changes |
 | `inventory.item.mutation` | 46 | The mutation requests and results, validation, the coordinator, revisions | Leave flat, or split the requests and results (the API's vocabulary) from the coordinator that applies them |
 | `inventory.item.projection` | 40 | Specs, results, facets, the engine, the edit view | Facets could become `item.projection.facet` (four levels below `graph`) |
-| `configuration.schema.view` | 38 | The admin schema views and the user schema views | Keep today's split: `view.admin` and `view.user`, four levels below `graph` |
 | `configuration.access.pipeline` | 33 | Defining pipelines, the pipeline itself, deciding, drafts | Leave as one: each part needs the others |
 
 ## 4. The map
@@ -187,14 +189,24 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 |---|---|---|
 | `db.partition.schema.definition.mutation` | `AddPropertyDefinitionMutation`, `AddPropertyGroupDefinitionMutation`, `ControlledListReference`, `CreateBinaryLinkDefinitionMutation`, `CreateBinaryLinkPerspectiveDefinitionMutation`, `CreateControlledListMutation`, `CreateItemDefinitionMutation`, `CreateLinkDefinitionMutation`, `CreatePerspectiveDefinitionMutation`, `CreatePropertyDefinitionMutation`, `CreatePropertyGroupDefinitionMutation`, `CreateStateMachineMutation`, `CreateStateMutation`, `CreateTraitDefinitionMutation`, `CreateTransitionMutation`, `DefinitionMutation`, `DeleteBinaryLinkDefinitionMutation`, `DeleteControlledListMutation`, `DeleteItemDefinitionMutation`, `DeleteLinkDefinitionMutation`, `DeletePropertyDefinitionMutation`, `DeletePropertyGroupDefinitionMutation`, `DeleteStateMachineMutation`, `DeleteStateMutation`, `DeleteTraitDefinitionMutation`, `DeleteTransitionMutation`, `ExistingControlledListReference`, `ExpectControlledListMutation`, `ExpectItemDefinitionMutation`, `ExpectTraitDefinitionMutation`, `ImplementTraitMutation`, `MovePropertyDefinitionMutation`, `MovePropertyGroupDefinitionMutation`, `NewControlledListReference`, `RemoveTraitMutation`, `ReplaceControlledListMutation`, `RestoreDefinitionMutation`, `SetDisplayBinaryMutation`, `SetPropertyControlledListMutation`, `SetStateMachineLayoutMutation`, `UpdateBinaryLinkPerspectiveDefinitionMutation`, `UpdateControlledListMutation`, `UpdateItemDefinitionMutation`, `UpdatePerspectiveDefinitionMutation`, `UpdatePropertyDefinitionMutation`, `UpdatePropertyGroupDefinitionMutation`, `UpdateStateMachineMutation`, `UpdateStateMutation`, `UpdateTraitDefinitionMutation`, `UpdateTransitionMutation` |  |
 
-### `configuration.schema.view` (38)
+### `configuration.schema.view` (7)
 
 | From | Classes | Note |
 |---|---|---|
 | `db.partition.authorization` | `UserSchemaService` | the schema as one user sees it |
 | `db.partition.schema` | `BinarySchemaAdminViews`, `SchemaAdminViewBuilder`, `SchemaContentResolver` |  |
 | `db.partition.schema.definition.view` | `DefinedInView`, `SortableFieldView`, `TargetEntityView` |  |
+
+### `configuration.schema.view.admin` (20)
+
+| From | Classes | Note |
+|---|---|---|
 | `db.partition.schema.definition.view.admin` | `AdminBinaryBinaryLinkPerspectiveView`, `AdminBinaryBinaryLinkView`, `AdminBinaryLinkPerspectiveView`, `AdminBinaryLinkView`, `AdminBinaryTraitView`, `AdminBinaryTypeView`, `AdminControlledListView`, `AdminItemDefinitionView`, `AdminItemLinkPerspectiveView`, `AdminLinkView`, `AdminPropertyDefinitionView`, `AdminPropertyGroupView`, `AdminScalarPropertyDefinitionView`, `AdminSchemaView`, `AdminStateMachineView`, `AdminStateView`, `AdminTraitDefinitionView`, `AdminTransitionView`, `PropertyTypeView`, `TraitRefView` |  |
+
+### `configuration.schema.view.user` (11)
+
+| From | Classes | Note |
+|---|---|---|
 | `db.partition.schema.definition.view.user` | `CreateBinaryLinkView`, `CreateItemTypeView`, `CreateLinkView`, `CreatePropertyGroupView`, `CreatePropertyView`, `CreateSchemaView`, `ProjectionItemTypeView`, `ProjectionLinkView`, `ProjectionPropertyGroupView`, `ProjectionPropertyView`, `ProjectionSchemaView` |  |
 
 ### `configuration.schema.list` (7)
@@ -267,7 +279,7 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db.partition.security` | `UserGroupAdminController` |  |
 | `db.partition.security.repository` | `UserGroupStore` |  |
 
-### `configuration.access.category` (16)
+### `configuration.access.category` (17)
 
 | From | Classes | Note |
 |---|---|---|
@@ -276,7 +288,7 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db.partition.authorization` | `CategoryAdminController`, `ManualCategoryAssignmentService` |  |
 | `db.partition.authorization.repository` | `CategoryStore`, `CategoryStoreReader`, `CategoryStoreWriter` |  |
 | `mutation` | `CategoryRecalculationController` |  |
-| `sandbox` | `SandboxCategories`, `SandboxCategoryStore` | sandbox form |
+| `sandbox` | `SandboxCategories`, `SandboxCategoryStore`, `SandboxCategoryController` | sandbox form; SandboxCategoryController serves the sandbox's own category state |
 
 ### `configuration.access.pipeline` (33)
 
@@ -317,12 +329,11 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db.partition.changelog` | `OperationsAdminController` | renamed ChangeLogRetentionController: its only job is the log's retention |
 | `db.partition.changelog` | `AccessChangedVisibility` | the event the change log publishes |
 
-### `configuration.sandbox` (13)
+### `configuration.sandbox` (12)
 
 | From | Classes | Note |
 |---|---|---|
 | `sandbox` | `SandboxChangesetAttachments`, `SandboxController`, `SandboxExceptionHandler`, `SandboxParticipantRecord`, `SandboxRecord`, `SandboxScope`, `SandboxScopeResolver`, `SandboxService`, `SandboxStore`, `SandboxStoreReader`, `SandboxStoreWriter`, `SandboxWebConfig` |  |
-| `sandbox` | `SandboxCategoryController` | renamed SandboxCategoryRecalculationProgressController: the sandbox gate over runtime.background's generic progress, for one sandbox; endpoint path unchanged |
 
 ### `security.identity.user` (7)
 
@@ -342,7 +353,7 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | From | Classes | Note |
 |---|---|---|
 | `db.partition.security` | `ExternalUserProvisioner`, `LocalAccountSeeder`, `LocalAuthenticationProvider` |  |
-| `db.partition.security` | `SecurityProperties` | folds into AuthProperties |
+| `db.partition.security` | `SecurityProperties` | moves as it is; folding it into AuthProperties would rename its settings (plan §4) |
 | `db.partition.security.repository` | `LdapConfigurationStore`, `OidcProviderStore`, `SamlProviderStore` |  |
 | `security` | `AuthProperties`, `LdapConfigurationController`, `LdapConfigurationService`, `LoginController`, `NtrlocLdapAuthenticationProvider`, `NtrlocOidcUser`, `NtrlocOidcUserService`, `NtrlocSamlResponseConverter`, `OidcProviderController`, `OidcProviderService`, `ProviderRegistrationIds`, `SamlCertificates`, `SamlProviderController`, `SamlProviderService` |  |
 
@@ -468,40 +479,27 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db.partition.process` | `ProcessEngineConfig` |  |
 | `db.partition.process.persistence` | `AbstractJobDataManager`, `AbstractProcessDataManager`, `ActivityInstanceDataManagerImpl`, `ByteArrayDataManagerImpl`, `DeadLetterJobDataManagerImpl`, `DeploymentDataManagerImpl`, `EventSubscriptionDataManagerImpl`, `EventSubscriptionServiceConfigurator`, `ExecutionDataManagerImpl`, `ExternalWorkerJobDataManagerImpl`, `HistoryJobDataManagerImpl`, `IdentityLinkDataManagerImpl`, `IdentityLinkServiceConfigurator`, `JobDataManagerImpl`, `JobServiceConfigurator`, `ModelDataManagerImpl`, `ProcessDefinitionDataManagerImpl`, `ProcessDefinitionInfoDataManagerImpl`, `ProcessSession`, `ProcessSessionFactory`, `PropertyDataManagerImpl`, `ResourceDataManagerImpl`, `SuspendedJobDataManagerImpl`, `TaskDataManagerImpl`, `TaskServiceConfigurator`, `TimerJobDataManagerImpl`, `VariableInstanceDataManagerImpl`, `VariableServiceConfigurator` |  |
 
-### `peering` (8)
+### `peering` (59)
+
+One package for now (decision 18). The notes say which side runs each class.
 
 | From | Classes | Note |
 |---|---|---|
 | `peering` | `NoPeeringAutoConfiguration`, `package-info` |  |
 | `org.ntrloc.peering` | `Delivery`, `PeeringAutoConfiguration`, `PeeringClient`, `PeeringException`, `PeeringProblems`, `PeeringProperties` | shared by both sides |
-
-### `peering.relationship` (10)
-
-| From | Classes | Note |
-|---|---|---|
-| `org.ntrloc.peering` | `InboundRelationships`, `OutboundRelationships`, `PeerPrincipals`, `PeeringAdminController`, `PeeringAdminViews`, `PeeringRelationshipStore`, `PeeringResponseSigning`, `RequestSigning` |  |
-| `org.ntrloc.peering` | `PeeringCleanup`, `PeeringMaintenance` | taking peering down here; tidying finished relationships |
-
-### `peering.lending` (12)
-
-| From | Classes | Note |
-|---|---|---|
-| `peering` | `PeeringCommitObserver` | hears every change, to queue it for peers |
-| `org.ntrloc.peering` | `DeliveryScope`, `LentDefinitions`, `PeeringContentOutbox`, `PeeringDispatcher`, `PeeringOutbox`, `PeeringOutboxObserver`, `PeeringTypeLending`, `Transfers` |  |
-| `org.ntrloc.peering` | `PeerFailure`, `PeerStates` | a peer's state as the source sees it |
-| `org.ntrloc.peering` | `PeeringLookups` | the source answering a target's lookups |
-
-### `peering.receiving` (29)
-
-| From | Classes | Note |
-|---|---|---|
-| `db.coordinator` | `JournalRegisterCoordinator`, `JournalRegisterCoordinatorImpl` | writes received proxies into the register |
-| `db.partition.journal` | `BinaryLinkReceived`, `BinaryLinkRemoved`, `JournalEntry`, `JournalStoreReader`, `JournalStoreWriter`, `LinkReceived`, `LinkRemoved`, `ProxyReceived`, `ProxyReclaimed`, `ProxyReleased`, `ProxyUpdated` |  |
-| `peering` | `ForeignOrigin`, `PeeringOriginWriter`, `PeeringOrigins`, `ProxyReceiver`, `ProxyResolver` |  |
-| `peering` | `LentBinaryLink`, `LentKind`, `LentNameTakenException` | how a lent type is held here, as received |
-| `peering` | `LentSchemaGuard` | stops admins here editing schema lent to this domain |
-| `org.ntrloc.peering` | `HeldCopies`, `InboundRefusals`, `PeeringJournalStore`, `PeeringOriginStore`, `PeeringProxyResolver`, `PeeringReceiverController` |  |
-| `org.ntrloc.peering` | `PeeringBinaryController` | fetches a display binary from the source and passes it on |
+| `org.ntrloc.peering` | `InboundRelationships`, `OutboundRelationships`, `PeerPrincipals`, `PeeringAdminController`, `PeeringAdminViews`, `PeeringRelationshipStore`, `PeeringResponseSigning`, `RequestSigning` | relationship |
+| `org.ntrloc.peering` | `PeeringCleanup`, `PeeringMaintenance` | relationship: taking peering down here; tidying finished relationships |
+| `peering` | `PeeringCommitObserver` | lending: hears every change, to queue it for peers |
+| `org.ntrloc.peering` | `DeliveryScope`, `LentDefinitions`, `PeeringContentOutbox`, `PeeringDispatcher`, `PeeringOutbox`, `PeeringOutboxObserver`, `PeeringTypeLending`, `Transfers` | lending |
+| `org.ntrloc.peering` | `PeerFailure`, `PeerStates` | lending: a peer's state as the source sees it |
+| `org.ntrloc.peering` | `PeeringLookups` | lending: the source answering a target's lookups |
+| `db.coordinator` | `JournalRegisterCoordinator`, `JournalRegisterCoordinatorImpl` | receiving: writes received proxies into the register |
+| `db.partition.journal` | `BinaryLinkReceived`, `BinaryLinkRemoved`, `JournalEntry`, `JournalStoreReader`, `JournalStoreWriter`, `LinkReceived`, `LinkRemoved`, `ProxyReceived`, `ProxyReclaimed`, `ProxyReleased`, `ProxyUpdated` | receiving |
+| `peering` | `ForeignOrigin`, `PeeringOriginWriter`, `PeeringOrigins`, `ProxyReceiver`, `ProxyResolver` | receiving |
+| `peering` | `LentBinaryLink`, `LentKind`, `LentNameTakenException` | receiving: how a lent type is held here, as received |
+| `peering` | `LentSchemaGuard` | receiving: stops admins here editing schema lent to this domain |
+| `org.ntrloc.peering` | `HeldCopies`, `InboundRefusals`, `PeeringJournalStore`, `PeeringOriginStore`, `PeeringProxyResolver`, `PeeringReceiverController` | receiving |
+| `org.ntrloc.peering` | `PeeringBinaryController` | receiving: fetches a display binary from the source and passes it on |
 
 ### `runtime.background` (4, plus 2 new)
 

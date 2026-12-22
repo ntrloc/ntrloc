@@ -1,8 +1,0 @@
-package org.ntrloc.graph.db.partition.schema.definition.view.admin;
-
-import java.util.List;
-import java.util.UUID;
-
-/** An item–binary link type: its own properties and groups. Its perspective is on the item type or trait it belongs to. */
-public record AdminBinaryLinkView(UUID id, List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
-}

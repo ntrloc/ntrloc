@@ -7,11 +7,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.security.UserService;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.changeset.ChangesetApplyService;
-import org.ntrloc.graph.changeset.ChangesetService;
-import org.ntrloc.graph.principal.InternalPrincipalResolver;
+import org.ntrloc.graph.security.identity.user.UserService;
+import org.ntrloc.graph.configuration.access.group.UserGroupStore;
+import org.ntrloc.graph.configuration.changeset.ChangesetApplyService;
+import org.ntrloc.graph.configuration.changeset.ChangesetService;
+import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**

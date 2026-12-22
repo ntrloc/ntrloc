@@ -7,9 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.ntrloc.graph.AbstractIntegrationTest;
-import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.security.identity.user.UserStore;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,16 +138,16 @@ public abstract class AbstractUiIntegrationTest extends AbstractIntegrationTest 
     }
 
     /** Discards every open changeset, each from where it's worked on: its sandbox while attached, live otherwise. */
-    protected static void discardOpenChangesets(org.ntrloc.graph.changeset.ChangesetService changesets,
-                                                org.ntrloc.graph.changeset.ChangesetApplyService apply, org.ntrloc.graph.principal.NtrlocPrincipal admin) {
+    protected static void discardOpenChangesets(org.ntrloc.graph.configuration.changeset.ChangesetService changesets,
+                                                org.ntrloc.graph.configuration.changeset.ChangesetApplyService apply, org.ntrloc.graph.security.identity.principal.NtrlocPrincipal admin) {
         changesets.openChangesets(admin).forEach(c -> apply.discard(scopeOf(changesets, c, admin)));
     }
 
     /** The scope a changeset is worked on in: through its sandbox while attached, from live otherwise. */
-    protected static org.ntrloc.graph.changeset.ChangesetScope scopeOf(org.ntrloc.graph.changeset.ChangesetService changesets,
-                                                                       org.ntrloc.graph.changeset.ChangesetRecord changeset,
-                                                                       org.ntrloc.graph.principal.NtrlocPrincipal admin) {
-        return new org.ntrloc.graph.changeset.ChangesetScope(changeset, admin,
-                changesets.attachmentOf(changeset.id()).map(org.ntrloc.graph.changeset.ChangesetAttachments.Attachment::sandboxId).orElse(null));
+    protected static org.ntrloc.graph.configuration.changeset.ChangesetScope scopeOf(org.ntrloc.graph.configuration.changeset.ChangesetService changesets,
+                                                                       org.ntrloc.graph.configuration.changeset.ChangesetRecord changeset,
+                                                                       org.ntrloc.graph.security.identity.principal.NtrlocPrincipal admin) {
+        return new org.ntrloc.graph.configuration.changeset.ChangesetScope(changeset, admin,
+                changesets.attachmentOf(changeset.id()).map(org.ntrloc.graph.configuration.changeset.ChangesetAttachments.Attachment::sandboxId).orElse(null));
     }
 }

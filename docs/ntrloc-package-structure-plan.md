@@ -1,6 +1,7 @@
 # ntrloc — Package Structure Plan
 
-> **DRAFT (2026-12-21, revised 2026-12-22 after review).** Nothing has moved yet. This settles where the domain graph's classes live, so that a person
+> **DRAFT (2026-12-21, revised 2026-12-22 after review).** Steps 0–10 done 2026-12-22, each with a full build; not
+> yet committed. Still open: §4. This settles where the domain graph's classes live, so that a person
 > can find what they're looking for. It builds on `ntrloc-architecture-rationalization.md`, which settles what the
 > components are and how they may depend on each other. This doc is only about where they sit.
 
@@ -122,8 +123,7 @@ of changing them and trying changes out (`changeset`, `sandbox`).
   - **the definition**, which the code calls the sandbox registry: which sandboxes exist, who's invited, which
     changeset each shows, open or closed (`SandboxRecord`, `SandboxService`, `SandboxStore`, `SandboxController`,
     `SandboxChangesetAttachments`, `SandboxExceptionHandler`);
-  - **the gate**: how a request comes to be in one (`SandboxScope`, `SandboxScopeResolver`, `SandboxWebConfig`), and
-    a sandbox's view of its own background work (`SandboxCategoryRecalculationProgressController`). The
+  - **the gate**: how a request comes to be in one (`SandboxScope`, `SandboxScopeResolver`, `SandboxWebConfig`). The
     resolver makes a scope only for an open sandbox the user may enter, so holding one is proof of access. It's the
     counterpart of `ChangesetScope`.
 
@@ -159,7 +159,7 @@ A package's name says what it's for, in the terms people use for the system, not
   `content` (which would also clash with a binary's content, its bytes).
 - Where a package is all about one established thing, it takes that thing's name: `inventory.item.ledger` holds the
   ledger and nothing else. Where the thing is one part of the package, the package says what the whole is for:
-  `peering.receiving` holds the journal, and also proxies, origins, refusals and the lent-schema guard.
+  `peering` holds the journal, and also the outbox, proxies, origins, refusals and the lent-schema guard.
 - Class names keep their established, precise terms (`LedgerStore`, `RegisterQueryExecutor`, `JournalEntry`). The
   package says where they belong, and the class says what it is.
 - **Projection and mutation** are the inventory's terms for the requests and the packages that handle them
@@ -224,7 +224,7 @@ org.ntrloc.graph
 │   │   │                Item/Trait/Link/PropertyMutationApplier, SchemaMutationValidation, SchemaTools (MCP)
 │   │   │                SandboxSchemaController                                           (sandbox)
 │   │   ├── mutation     the schema mutation records (today schema/definition/mutation, 50)
-│   │   ├── view         the admin and user schema views, SchemaAdminViewBuilder, UserSchemaService
+│   │   ├── view         SchemaAdminViewBuilder, UserSchemaService; the views in view.admin and view.user
 │   │   ├── list         ControlledListService, ControlledListStore, ControlledListMutationApplier
 │   │   ├── state        state machine definitions: StateMutationApplier, Transitions, TransitionStore
 │   │   ├── revision     structural and cardinality revisions, and the rules about them
@@ -245,7 +245,7 @@ org.ntrloc.graph
 │   │   │                CategoryRecalculationController,
 │   │   │                ChangesetCategoryAdminController, ChangesetCategoryService,
 │   │   │                ChangesetCategoryStore                                             (draft)
-│   │   │                SandboxCategories, SandboxCategoryStore                           (sandbox)
+│   │   │                SandboxCategories, SandboxCategoryStore, SandboxCategoryController (sandbox)
 │   │   ├── pipeline     category decisions: CategoryDecisionPipelineAdminController, PipelineService,
 │   │   │                PipelineRefIds, DefaultPipelineInitializer, CategoryDecisionPipelineStore;
 │   │   │                deciding as an item is written: PipelineCategoryDecisionService,
@@ -265,8 +265,7 @@ org.ntrloc.graph
 │   │                    the record of configuration changes, which changesets reconcile against
 │   └── sandbox          the registry: SandboxController, SandboxService, SandboxStore, SandboxRecord,
 │                        SandboxChangesetAttachments, SandboxExceptionHandler;
-│                        the gate: SandboxScope, SandboxScopeResolver, SandboxWebConfig,
-│                        SandboxCategoryRecalculationProgressController (the gate over runtime's progress)
+│                        the gate: SandboxScope, SandboxScopeResolver, SandboxWebConfig
 ├── security
 │   ├── identity
 │   │   ├── user         UserAdminController, UserService, UserStore, UserAccessCache, AccountController,
@@ -307,10 +306,9 @@ org.ntrloc.graph
 │   ├── dmn              DecisionAdminController, DmnEngineConfig, its persistence
 │   ├── script           ProcessScriptEngineFactory, the Groovy script engine (script tasks)
 │   └── engine           ProcessEngineConfig, the Flowable persistence (28 data managers)
-├── peering
-│   ├── relationship     asking, accepting, keys, PeeringAdminController
-│   ├── lending          the outbox, PeeringDispatcher, Transfers, the content outbox
-│   └── receiving        PeeringReceiverController, ProxyReceiver, the journal, inbound refusals
+├── peering              one package for now (§4): relationships (asking, accepting, keys, PeeringAdminController),
+│                        lending (the outbox, PeeringDispatcher, Transfers, the content outbox), receiving
+│                        (PeeringReceiverController, ProxyReceiver, the journal, inbound refusals)
 ├── runtime
 │   ├── background       BackgroundWorker, BackgroundTask, BackgroundWorkSource, BackgroundWorkStatus,
 │   │                    the Background work card: BackgroundWorkController, BackgroundWorkVisibility
@@ -366,7 +364,9 @@ Two shared packages sit beside the areas. They aren't areas, but a different kin
   - Each kind of work is a record implementing it, carrying what's particular to that work ("copying 1000 items to
     peer Y", "migrated 800 of 200000 items"). Its JSON carries the kind, and the card renders each kind its own way,
     falling back to the common fields for a kind it doesn't know.
-  - A sandbox's view of its own work is the same collection filtered to its scope, in `configuration.sandbox`.
+  - A status's scope says which sandbox it's for. A sandbox's own category state, shown to the people in it
+    (`SandboxCategoryController`: each type's progress and how many items differ from live), isn't background work,
+    and stays with categories.
 - **The change log is configuration's.** It records configuration changes (schema, users, groups, memberships,
   grants), appended by the store making each in the same transaction, and changesets reconcile against it, so it's
   `configuration.changelog`. A `security` store writing to it is a service call across areas, which is allowed.
@@ -441,8 +441,10 @@ Decided class by class in the map (`ntrloc-package-structure-map.md`, "Decisions
 
 | Open | Where it stands | Needed by |
 |---|---|---|
-| Large packages: `item.mutation` (46), `item.projection` (40), `schema.view` (38), `access.pipeline` (33) | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
+| **Splitting `peering`** (about 60 classes) into relationship, lending and receiving | Deferred (2026-12-22). Most of its classes are package-private, so that nothing outside peering reaches its internals, and `PeeringAutoConfiguration` wires them from inside the package. Splitting it would make about 28 classes, and many of their members, public, with an ArchUnit rule standing in for the compiler. To decide after the moves: whether to split, and where, judged against what visibility it costs. A natural line is today's public seam (`ProxyReceiver`, `PeeringOrigins`, the journal, `LentSchemaGuard`), which core already calls | After step 10 |
+| Large packages: `item.mutation` (46), `item.projection` (40), `access.pipeline` (33) | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
 | `CsrfController` | Dead while CSRF protection is off (known-issues): deleted, or made real | Nothing: it moves to `security.enforcement` as it is in step 5; its fate is a security decision |
+| `SecurityProperties` and `AuthProperties` | Two settings classes, `graph.security` (the secret key, auto-provisioning, local accounts) and `graph.auth`. Folding them renames settings every runtime sets, so it's a configuration change of its own; the secret key also isn't sign-in's, and may go to `security.secret` with `SecretStore` | Step 6, or later |
 | The held-copies module's name | Deferred until core is done (§7) | Its own renaming, after step 10 |
 | A common contract for draftable subjects | For when schema drafts arrive (§7) | Not this refactoring |
 | One predicate language or two | A design question (§7) | Not this refactoring |
@@ -507,9 +509,11 @@ Package names also appear as strings in a few places, which an IDE move may not 
 
 - `META-INF/spring/…AutoConfiguration.imports`: `org.ntrloc.graph.peering.NoPeeringAutoConfiguration`,
   `org.ntrloc.peering.PeeringAutoConfiguration`.
+- `META-INF/spring.factories`: the environment post-processors, by class name (`NtrlocTelemetryEnvironmentPostProcessor`,
+  `ForwardedHeadersEnvironmentPostProcessor`, `BinaryUploadMultipartEnvironmentPostProcessor`).
 - `ClusterAutoConfiguration`: `@ComponentScan("org.ntrloc.graph.cluster")`.
-- The test `TestApplication`: `scanBasePackages = {"org.ntrloc.graph", "org.ntrloc.ui.hosting"}`. This becomes just
-  `org.ntrloc.graph` once UI hosting moves in.
+- The tests' `TestApplication` and `PeeringDomainApplication`: they scan `"org.ntrloc.graph", "org.ntrloc.ui.hosting"`.
+  This becomes just `org.ntrloc.graph` once UI hosting moves in.
 - The OpenTelemetry meter name `"org.ntrloc.graph"` (`TransitionSampler`), and `ErrorResponses`' `"org.ntrloc."`
   prefix check. Neither breaks.
 - **Process scripts' import packages**: `graph.process.script.import-packages` lists `org.ntrloc.graph.projection`
@@ -585,11 +589,11 @@ nor dependencies, so either of such a pair may go first.
      promotion, and transition counts due. Instead:
      - `runtime.background` gains the `BackgroundWorkStatus` interface (kind, label, optional scope, started, last
        progress, done of total) and `BackgroundWorkSource`.
-     - Each of today's six sections becomes a status record implementing the interface, carrying what its section
-       shows now, and each subject provides a source.
-     - `BackgroundWorkController` collects from every source. `SandboxCategoryController` is renamed
-       `SandboxCategoryRecalculationProgressController` and returns the statuses scoped to its sandbox; its path
-       stays. `SandboxWorkReport` is deleted.
+     - Each of today's seven sections becomes a kind: a status record implementing the interface, carrying what its
+       section shows now, and each subject provides a source. Recalculation failures and transition counts are kinds
+       too, with no done of total.
+     - `BackgroundWorkController` collects from every source. `SandboxWorkReport` is deleted.
+       `SandboxCategoryController` stays as it is: it serves the sandbox's own category state, not background work.
      - `TransitionSampler`'s counts may not be a `BackgroundTask` today; check how they run when it becomes a source.
      - The Operations screen's card renders each kind with its own component, as each section does now, falling back
        to the common fields for an unknown kind. What it shows doesn't change.
@@ -598,8 +602,9 @@ nor dependencies, so either of such a pair may go first.
    under `graph`. Draft/live isolation switches from packages to names here (§2.6), before any draft or sandbox
    form leaves today's packages: the first is `SandboxSchemaController`, in step 4.
 2. **`configuration.changelog`**: many stores write it, so it moves before them.
-3. **`peering`**: merges `org.ntrloc.peering` and `graph.peering`; the journal moves in. Then the held-copies module
-   is updated.
+3. **`peering`**: merges `org.ntrloc.peering` and `graph.peering` into one package, and the journal and its
+   coordinator move in. Nothing changes visibility: peering's internals stay package-private. Then the held-copies
+   module is updated.
 4. **`configuration.schema`**. Then the runtimes are updated (schema mutation records).
 5. **`security`**: users, the principal, sign-in, enforcement, `SecretCipher`.
 6. **The secret store (§6.4)**, a change of its own. The "only `SecretStore` uses `SecretCipher`" rule arrives with
@@ -618,7 +623,7 @@ nor dependencies, so either of such a pair may go first.
       `ProjectedBinary`'s two constants moved to `BinaryRecord`. Then the DAM module, which uses `BinaryReadService`,
       `BinaryWriteService` and the binary events, is updated.
 
-### 6.4 A store for secrets (step 6, its own change)
+### 6.4 A store for secrets (step 6, its own change; built 2026-12-22)
 
 Secrets ntrloc keeps in its database are columns in their owners' tables today, and only some are encrypted:
 
@@ -639,8 +644,12 @@ one-way hashes, not secrets anyone decrypts.
   the columns above;
 - `SecretCipher` is package-private behind it: the only way to keep a secret is through `SecretStore`, so none ends
   up in plain text, and the two peering keys are encrypted by the same move (closing §11.6);
-- an owner removed removes its secret, in the same transaction (its store calls `SecretStore.remove`); a test checks
-  every `secret` row has exactly one owner;
+- an owner removed removes its secret, in the same transaction: the sign-in services, which encrypted and decrypted
+  before, keep, read and remove theirs; peering's relationship store keeps and removes the two keys. A test
+  (`SecretOwnershipIntegrationTest`, and `PeeringRelationshipStoreTest` for peering) checks every `secret` row has
+  exactly one owner;
+- without `graph.security.secret-key`, nothing that needs a secret can be saved: the sign-in providers refuse, as
+  before, and so does peering, both asking for a relationship and accepting a request;
 - "what secrets do we hold?" has one answer, and rotating `graph.security.secret-key` becomes a single job over one
   table. The rotation job itself isn't part of this step.
 

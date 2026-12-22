@@ -12,32 +12,32 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.schema.AllowedValue;
-import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyGroupDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyGroupDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.ExistingControlledListReference;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkPerspectiveView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminBinaryLinkView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminControlledListView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
+import org.ntrloc.graph.configuration.schema.list.AllowedControlledListValue;
+import org.ntrloc.graph.configuration.schema.list.ControlledListStore;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyContainerKind;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.AddPropertyGroupDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyGroupDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.ExistingControlledListReference;
+import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminControlledListView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -259,7 +259,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
 
         var saved = controlledListStore.getAllLists().stream().filter(l -> l.name().equals(name)).findFirst().orElseThrow();
         assertThat(saved.valueType()).isEqualTo(PropertyType.INTEGER);
-        assertThat(controlledListStore.getValues(saved.id(), PropertyType.INTEGER)).extracting(AllowedValue::value).containsExactly(10L, 2L);
+        assertThat(controlledListStore.getValues(saved.id(), PropertyType.INTEGER)).extracting(AllowedControlledListValue::value).containsExactly(10L, 2L);
         assertThat(driver.getCurrentUrl()).endsWith("/schema/controlled-lists/" + saved.id());
         assertThat(schema.unsavedControlledLists()).isEmpty();
     }
@@ -291,7 +291,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
     }
 
     private List<String> labelsOf(UUID listId) {
-        return controlledListStore.getValues(listId, PropertyType.STRING).stream().map(AllowedValue::label).toList();
+        return controlledListStore.getValues(listId, PropertyType.STRING).stream().map(AllowedControlledListValue::label).toList();
     }
 
     @Test

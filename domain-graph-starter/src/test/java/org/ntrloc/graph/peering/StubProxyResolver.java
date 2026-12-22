@@ -44,11 +44,11 @@ public class StubProxyResolver implements ProxyResolver {
     }
 
     private final Map<String, java.util.List<ReachedItem>> searchable = new ConcurrentHashMap<>();
-    private final Map<String, org.ntrloc.graph.projection.CollectionProjectionSpec> lastSearch = new ConcurrentHashMap<>();
+    private final Map<String, org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec> lastSearch = new ConcurrentHashMap<>();
 
     /** Answers every search of this type (by its id at the source) with these items, whatever it asks. */
     @Override
-    public Found search(String source, UUID originTypeId, org.ntrloc.graph.projection.CollectionProjectionSpec spec, boolean displayBinary) {
+    public Found search(String source, UUID originTypeId, org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec spec, boolean displayBinary) {
         calls.merge(source, 1, Integer::sum);
         lastSearch.put(source, spec);
         if (down.contains(source)) throw new IllegalStateException("source '" + source + "' is down");
@@ -62,7 +62,7 @@ public class StubProxyResolver implements ProxyResolver {
     }
 
     /** The spec of the last search asked of this source. */
-    public org.ntrloc.graph.projection.CollectionProjectionSpec lastSearch(String source) {
+    public org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec lastSearch(String source) {
         return lastSearch.get(source);
     }
 

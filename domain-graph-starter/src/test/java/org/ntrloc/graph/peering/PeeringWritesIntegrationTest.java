@@ -12,39 +12,34 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
-import org.ntrloc.graph.db.partition.journal.JournalStoreReader;
-import org.ntrloc.graph.db.partition.journal.ProxyReceived;
-import org.ntrloc.graph.db.partition.journal.ProxyReclaimed;
-import org.ntrloc.graph.db.partition.journal.ProxyReleased;
-import org.ntrloc.graph.db.partition.schema.SchemaRemovals;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.RestoreDefinitionMutation;
-import org.ntrloc.graph.db.partition.journal.ProxyUpdated;
-import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LedgerStoreReader;
-import org.ntrloc.graph.db.partition.ledger.ItemLinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.ItemLinkDeleteEntry;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.mutation.ExistingItemReference;
-import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.ItemDeleteMutation;
-import org.ntrloc.graph.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
-import org.ntrloc.graph.mutation.MutationRequest;
-import org.ntrloc.graph.mutation.MutationRequestProcessor;
-import org.ntrloc.graph.mutation.MutationValidationException;
-import org.ntrloc.graph.mutation.ValidationError;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
-import org.ntrloc.graph.principal.TestPrincipals;
-import org.ntrloc.graph.projection.ProjectionEngine;
+import org.ntrloc.graph.configuration.schema.history.SchemaRemovals;
+import org.ntrloc.graph.configuration.schema.mutation.RestoreDefinitionMutation;
+import org.ntrloc.graph.inventory.item.ledger.ItemCreateEntry;
+import org.ntrloc.graph.inventory.item.ledger.LedgerStoreReader;
+import org.ntrloc.graph.inventory.item.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.inventory.item.ledger.ItemLinkDeleteEntry;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateTraitDefinitionMutation;
+import org.ntrloc.graph.security.identity.user.UserStore;
+import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.inventory.item.mutation.MutationValidationException;
+import org.ntrloc.graph.inventory.item.mutation.ValidationError;
+import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
+import org.ntrloc.graph.security.identity.principal.TestPrincipals;
+import org.ntrloc.graph.inventory.item.projection.ItemProjectionEngine;
 import org.springframework.beans.factory.annotation.Autowired;
 
 // The peering framework's write side, as a peering implementation uses it. Proxies live in the journal, not the ledger:
@@ -60,13 +55,13 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     private ProxyReceiver receiver;
 
     @Autowired
-    private org.ntrloc.graph.db.partition.binary.BinaryWriteService binaryWrite;
+    private org.ntrloc.graph.inventory.binary.BinaryWriteService binaryWrite;
 
     @Autowired
-    private org.ntrloc.graph.db.partition.binary.BinaryReadService binaryRead;
+    private org.ntrloc.graph.inventory.binary.BinaryReadService binaryRead;
 
     @Autowired
-    private org.ntrloc.graph.db.partition.register.BinaryLinkRegisterReader binaryLinks;
+    private org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks;
 
     @Autowired
     private SchemaService schemaService;
@@ -84,7 +79,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     private JournalStoreReader journal;
 
     @Autowired
-    private ProjectionEngine projectionEngine;
+    private ItemProjectionEngine projectionEngine;
 
     @Autowired
     private RecordingPeeringObserver observer;
@@ -406,12 +401,12 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
                 List.of(property("sku")), null, false, null, List.of()), LentKind.PLACEHOLDER, Map.of("sku", UUID.randomUUID())).id();
         UUID sku = propertyId(type, "sku");
 
-        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation(
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation(
                 sku, "code", "d", PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false))))
                 .hasMessageContaining(name + " is lent by another domain, so it changes only when that domain changes it.");
-        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.DeleteItemDefinitionMutation(type))))
+        assertThatThrownBy(() -> schemaService.applyMutations(List.of(new org.ntrloc.graph.configuration.schema.mutation.DeleteItemDefinitionMutation(type))))
                 .hasMessageContaining("goes only when that domain stops lending it");
-        schemaService.applyMutations(List.of(new org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation(
+        schemaService.applyMutations(List.of(new org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation(
                 sku, "sku", "d", PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, true)));
         assertThat(propertyId(type, "sku")).isEqualTo(sku);
     }
@@ -439,12 +434,12 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID link = receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin);
 
         assertThat(receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin)).as("received once").isEqualTo(link);
-        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.projection.LinkProjectionSpec(null)))
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec(null)))
                 .orElseThrow().links().get("parts")).extracting(l -> l.item().itemId()).containsExactly(bolt);
-        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.LinkReceived.class);
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.LinkReceived.class);
         // Nobody here changes it.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new org.ntrloc.graph.mutation.ItemLinkDeleteMutation(link))), admin))
+                new org.ntrloc.graph.inventory.item.mutation.ItemLinkDeleteMutation(link))), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
         // Between two placeholders, it stays the source's.
@@ -453,8 +448,8 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         // Its end reclaimed: it goes with it, through the journal.
         receiver.reclaim(boltOrigin, admin);
         assertThat(origins.localLinkId(linkOrigin)).isEmpty();
-        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.LinkRemoved.class);
-        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.projection.LinkProjectionSpec(null)))
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.LinkRemoved.class);
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec(null)))
                 .orElseThrow().links().getOrDefault("parts", List.of())).isEmpty();
     }
 
@@ -480,8 +475,8 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         byte[] png = java.util.Arrays.copyOf(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'}, 64);
         System.arraycopy(UUID.randomUUID().toString().getBytes(), 0, png, 16, 36);
-        UUID binary = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, UUID.randomUUID()),
-                new java.io.ByteArrayInputStream(png), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+        UUID binary = binaryWrite.receive(org.ntrloc.graph.inventory.binary.BinaryWriteService.receivedFrom(source, UUID.randomUUID()),
+                new java.io.ByteArrayInputStream(png), new org.ntrloc.graph.inventory.binary.BinaryWriteService.Description("image",
                         Map.of("width", 640, "notHere", 1), Map.of("exif", Map.of("Make", "Canon")), Map.of()));
         assertThat(binaryRead.knownProperties(binary)).containsEntry("width", 640).doesNotContainKey("notHere");
         assertThat(binaryRead.binary(binary).orElseThrow().metadata()).containsKey("extracted");
@@ -495,18 +490,18 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         // Nobody here changes a copy's binaries.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(), List.of(
-                new org.ntrloc.graph.mutation.BinaryLinkDeleteMutation(link)), null), admin))
+                new org.ntrloc.graph.inventory.item.mutation.BinaryLinkDeleteMutation(link)), null), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
         // Its source's description, sent again, replaces it.
-        binaryWrite.describeReceived(binary, new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+        binaryWrite.describeReceived(binary, new org.ntrloc.graph.inventory.binary.BinaryWriteService.Description("image",
                 Map.of("width", 800), Map.of(), Map.of()));
         assertThat(binaryRead.knownProperties(binary)).containsEntry("width", 800);
 
         // The copy reclaimed: its binary link goes with it, through the journal; the binary stays, as content does.
         receiver.reclaim(copyOrigin, admin);
         assertThat(origins.localLinkId(linkOrigin)).isEmpty();
-        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.db.partition.journal.BinaryLinkRemoved.class);
+        assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.BinaryLinkRemoved.class);
         assertThat(binaryRead.binary(binary)).isPresent();
 
         // A binary link no longer sent goes.
@@ -518,16 +513,16 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     void aDerivedBinary_receivedWithItsSourcesProvenance_isFoundByItsIdThere_andLinkedToItsOriginal() throws Exception {
         String source = "relationship-" + UUID.randomUUID();
         UUID originalAtSource = UUID.randomUUID(), renditionAtSource = UUID.randomUUID();
-        UUID original = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, originalAtSource),
-                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
-        UUID rendition = binaryWrite.receive(org.ntrloc.graph.db.partition.binary.BinaryWriteService.receivedFrom(source, renditionAtSource,
+        UUID original = binaryWrite.receive(org.ntrloc.graph.inventory.binary.BinaryWriteService.receivedFrom(source, originalAtSource),
+                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.inventory.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
+        UUID rendition = binaryWrite.receive(org.ntrloc.graph.inventory.binary.BinaryWriteService.receivedFrom(source, renditionAtSource,
                         "dam-renditions", "1", "400", Map.of("format", "jpg"), original),
-                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
+                new java.io.ByteArrayInputStream(uniquePng()), new org.ntrloc.graph.inventory.binary.BinaryWriteService.Description("image", Map.of(), Map.of(), Map.of()));
 
         assertThat(binaryWrite.received(source, renditionAtSource)).contains(rendition);
         assertThat(binaryWrite.received(source, originalAtSource)).contains(original);
         assertThat(binaryWrite.received("elsewhere", renditionAtSource)).isEmpty();
-        var provenance = (org.ntrloc.graph.db.partition.binary.BinaryProvenance.MadeBySystem) binaryRead.binary(rendition).orElseThrow().provenance();
+        var provenance = (org.ntrloc.graph.inventory.binary.BinaryProvenance.MadeBySystem) binaryRead.binary(rendition).orElseThrow().provenance();
         assertThat(provenance.tool()).isEqualTo("dam-renditions");
         assertThat(provenance.profile()).isEqualTo("400");
         assertThat(provenance.madeFrom()).isEqualTo(original);
@@ -541,7 +536,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
             assertThat(l.otherPerspective()).isEqualTo("convertedFrom");
         });
         // Received, so its source's description, sent again, replaces it.
-        binaryWrite.describeReceived(rendition, new org.ntrloc.graph.db.partition.binary.BinaryWriteService.Description("image",
+        binaryWrite.describeReceived(rendition, new org.ntrloc.graph.inventory.binary.BinaryWriteService.Description("image",
                 Map.of("width", 400), Map.of(), Map.of()));
         assertThat(binaryRead.knownProperties(rendition)).containsEntry("width", 400);
     }

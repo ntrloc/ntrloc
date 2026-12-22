@@ -10,28 +10,28 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
-import org.ntrloc.graph.db.EntityReadService;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.mutation.ExistingItemReference;
-import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.ItemLinkCreateMutation;
-import org.ntrloc.graph.mutation.MutationRequest;
-import org.ntrloc.graph.mutation.MutationRequestProcessor;
-import org.ntrloc.graph.principal.NtrlocPrincipal;
-import org.ntrloc.graph.principal.TestPrincipals;
-import org.ntrloc.graph.projection.CollectionProjectionSpec;
-import org.ntrloc.graph.projection.ItemProjectionSpec;
-import org.ntrloc.graph.projection.LinkProjectionSpec;
-import org.ntrloc.graph.projection.ProjectedItem;
-import org.ntrloc.graph.projection.ProjectedProxy;
+import org.ntrloc.graph.inventory.item.projection.ItemReadService;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.security.identity.user.UserStore;
+import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
+import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
+import org.ntrloc.graph.security.identity.principal.TestPrincipals;
+import org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.ProjectedProxy;
 import org.springframework.beans.factory.annotation.Autowired;
 
 // Proxies resolved on demand (§7): a projection asks the installed ProxyResolver for its proxies' data, once per
@@ -39,7 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private EntityReadService reads;
+    private ItemReadService reads;
 
     @Autowired
     private ProxyReceiver receiver;
@@ -141,7 +141,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void proxiesAndReachedItems_carryTheDisplayBinaryTheirSourceSent() {
-        var image = new org.ntrloc.graph.projection.DisplayBinary("b1", "image/png", "/api/peering/binaries/x/b1");
+        var image = new org.ntrloc.graph.inventory.item.projection.DisplayBinary("b1", "image/png", "/api/peering/binaries/x/b1");
         UUID originId = UUID.randomUUID(), coverId = UUID.randomUUID();
         UUID proxy = receiver.receive(new ForeignOrigin(source, originId), productTypeId, Map.of(), admin);
         resolver.answer(source, originId, new ProxyResolver.ResolvedItem(Map.of("name", "Widget"), "Widget", Map.of(COVER, List.of(
@@ -195,7 +195,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
         resolver.searchable(source, productOrigin, List.of(
                 new ProxyResolver.ReachedItem(sentId, productType, Map.of("name", "Widget", "sku", "W-100"), "Widget"),
                 new ProxyResolver.ReachedItem(unsentId, productType, Map.of("name", "Gadget", "sku", "G-200"), "Gadget")));
-        var filter = new org.ntrloc.graph.projection.PropertyValuePredicate("sku", org.ntrloc.graph.projection.Operator.LIKE, "%-%");
+        var filter = new org.ntrloc.graph.inventory.lang.PropertyValuePredicate("sku", org.ntrloc.graph.inventory.lang.Operator.LIKE, "%-%");
 
         var result = reads.project(new CollectionProjectionSpec(productType, null, "name", "ASC", filter, null, null, null, 0, 10, null,
                 List.of("name"), null, null), "http://binary", admin);

@@ -45,7 +45,6 @@ graph:
     # Development only -- encrypts secrets stored in the database (LDAP bind password, OIDC client secrets).
     secret-key: sk/CG7pRY7zUgw5X1StIHXdmcEIVej9FRmng2VMqPio=
     seed-local-accounts: true
-    seed-test-data: false
   ui:
     mounts:
       - path: /admin
@@ -63,8 +62,9 @@ graph:
       # Packages a process script (Groovy or JavaScript) can reference a class from by simple
       # name, e.g. "new SingleItemProjectionSpec(...)" instead of the fully-qualified name.
       import-packages:
-        - org.ntrloc.graph.projection
-        - org.ntrloc.graph.mutation
+        - org.ntrloc.graph.inventory.lang
+        - org.ntrloc.graph.inventory.item.projection
+        - org.ntrloc.graph.inventory.item.mutation
   telemetry:
     # Set true to actually transmit OTel traces/metrics/logs (e.g. to a local Grafana stack).
     enabled: false

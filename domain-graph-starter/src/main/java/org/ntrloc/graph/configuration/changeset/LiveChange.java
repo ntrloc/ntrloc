@@ -1,0 +1,9 @@
+package org.ntrloc.graph.configuration.changeset;
+
+import org.ntrloc.graph.configuration.changelog.ChangeEntries;
+
+/**
+ * A live change a changeset is told about until it acknowledges it (docs/ntrloc-system-model-notes.md §13.6): the latest change to one
+ * element since the changeset started, or since it was last acknowledged, and how many there were.
+ */
+public record LiveChange(ChangeEntries.Entry latest, int changes) {}

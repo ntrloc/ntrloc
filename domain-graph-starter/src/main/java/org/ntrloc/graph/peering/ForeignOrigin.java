@@ -8,7 +8,7 @@ import java.util.UUID;
  * local id: the local id a proxy has is mapped to this, not equal to it.
  *
  * <p>source is opaque to the framework: whatever stable identifier the peering implementation uses for where things
- * come from. org.ntrloc.peering uses the id of the relationship they arrived over, which this domain minted itself, rather
+ * come from. PeeringAutoConfiguration's implementation uses the id of the relationship they arrived over, which this domain minted itself, rather
  * than a name the other domain chose (docs/domain-peering-design-summary.md, section 11.7).
  */
 public record ForeignOrigin(String source, UUID id) {

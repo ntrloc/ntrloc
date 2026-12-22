@@ -7,14 +7,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.ntrloc.graph.db.partition.journal.JournalEntry;
-import org.ntrloc.graph.db.partition.journal.JournalStoreReader;
-import org.ntrloc.graph.db.partition.journal.JournalStoreWriter;
 import org.springframework.stereotype.Component;
 
 /**
- * The starter's tests' journal: in memory, standing in for a peering implementation's (org.ntrloc.peering stores it for
- * real, and tests that storage itself). Writes are undone if their transaction rolls back.
+ * The starter's tests' journal: in memory, standing in for a peering implementation's (PeeringJournalStore stores it for
+ * real, and is tested itself). Writes are undone if their transaction rolls back.
  */
 @Component
 public class InMemoryJournal implements JournalStoreReader, JournalStoreWriter {

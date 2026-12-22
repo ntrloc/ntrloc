@@ -59,7 +59,8 @@ function BackgroundWorkCard() {
       vm.promotions.length === 0 &&
       vm.linkPromotions.length === 0 &&
       vm.cardinalityPromotions.length === 0 &&
-      vm.transitionCountsDue === 0 ? (
+      vm.transitionCountsDue === 0 &&
+      vm.other.length === 0 ? (
         <p className="background-work-empty">Nothing under way.</p>
       ) : (
         <background-work-list>
@@ -180,6 +181,24 @@ function BackgroundWorkCard() {
               )}
             </background-work-row>
           ))}
+          {vm.other.map((w, i) => {
+            const done = w.total ? percent(w.done ?? 0, w.total - (w.done ?? 0)) : null
+            return (
+              <background-work-row key={`${w.kind}:${w.scope ?? ''}:${i}`} data-kind={w.kind}>
+                <background-work-title>{w.label}</background-work-title>
+                {done !== null && (
+                  <background-work-bar role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={100}>
+                    <span style={{ width: `${done}%` }} />
+                  </background-work-bar>
+                )}
+                {w.total != null && <background-work-detail>{(w.done ?? 0).toLocaleString()} of {w.total.toLocaleString()} done</background-work-detail>}
+                {w.startedAt && <background-work-detail>Started {time(w.startedAt)}</background-work-detail>}
+                {w.stalled && (
+                  <background-work-detail className="background-work-warning">No progress since {time(w.progressedAt ?? w.startedAt)}</background-work-detail>
+                )}
+              </background-work-row>
+            )
+          })}
         </background-work-list>
       )}
       {vm.failures.length > 0 && (

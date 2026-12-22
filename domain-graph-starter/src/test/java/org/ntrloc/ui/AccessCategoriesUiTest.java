@@ -11,43 +11,43 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.access.AddCategories;
-import org.ntrloc.graph.access.ComparisonOperator;
-import org.ntrloc.graph.access.Condition;
-import org.ntrloc.graph.access.ConditionGroup;
-import org.ntrloc.graph.access.CountedPredicate;
-import org.ntrloc.graph.access.End;
-import org.ntrloc.graph.access.Filter;
-import org.ntrloc.graph.access.Gate;
-import org.ntrloc.graph.access.IsFalsePredicate;
-import org.ntrloc.graph.access.IsTruePredicate;
-import org.ntrloc.graph.access.NumberPredicate;
-import org.ntrloc.graph.access.Pipeline;
-import org.ntrloc.graph.access.PipelineLayout;
-import org.ntrloc.graph.access.Point;
-import org.ntrloc.graph.access.Quantity;
-import org.ntrloc.graph.access.RemoveCategories;
-import org.ntrloc.graph.access.Route;
-import org.ntrloc.graph.access.Select;
-import org.ntrloc.graph.access.Self;
-import org.ntrloc.graph.access.SetCategories;
-import org.ntrloc.graph.access.Start;
-import org.ntrloc.graph.access.StateEqualsPredicate;
-import org.ntrloc.graph.access.StepToItem;
-import org.ntrloc.graph.access.StepToLink;
-import org.ntrloc.graph.access.StepToProperty;
-import org.ntrloc.graph.access.StepToStateMachine;
-import org.ntrloc.graph.access.StringEqualsPredicate;
-import org.ntrloc.graph.access.TotalityPredicate;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStore;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.configuration.access.lang.predicate.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.predicate.ComparisonOperator;
+import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
+import org.ntrloc.graph.configuration.access.lang.predicate.ConditionGroup;
+import org.ntrloc.graph.configuration.access.lang.predicate.CountedPredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.End;
+import org.ntrloc.graph.configuration.access.lang.predicate.Filter;
+import org.ntrloc.graph.configuration.access.lang.predicate.Gate;
+import org.ntrloc.graph.configuration.access.lang.predicate.IsFalsePredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.IsTruePredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.NumberPredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.predicate.Point;
+import org.ntrloc.graph.configuration.access.lang.predicate.Quantity;
+import org.ntrloc.graph.configuration.access.lang.predicate.RemoveCategories;
+import org.ntrloc.graph.configuration.access.lang.predicate.Route;
+import org.ntrloc.graph.configuration.access.lang.predicate.Select;
+import org.ntrloc.graph.configuration.access.lang.predicate.Self;
+import org.ntrloc.graph.configuration.access.lang.predicate.SetCategories;
+import org.ntrloc.graph.configuration.access.lang.predicate.Start;
+import org.ntrloc.graph.configuration.access.lang.predicate.StateEqualsPredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.StepToItem;
+import org.ntrloc.graph.configuration.access.lang.predicate.StepToLink;
+import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.predicate.StepToStateMachine;
+import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.TotalityPredicate;
+import org.ntrloc.graph.configuration.access.category.CategoryStore;
+import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
+import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStore;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
 import org.ntrloc.ui.UiTestData.Transition;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -81,19 +81,19 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     private SchemaPage schema;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetService changesetService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetService changesetService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetApplyService changesetApplyService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetApplyService changesetApplyService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetCategoryService changesetCategories;
+    private org.ntrloc.graph.configuration.access.category.ChangesetCategoryService changesetCategories;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetPipelineService changesetPipelines;
+    private org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelineService changesetPipelines;
 
     @Autowired
-    private org.ntrloc.graph.principal.InternalPrincipalResolver principals;
+    private org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver principals;
 
     // Categories and pipelines change only in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each test works in
     // one, and reads what it saved from there.
@@ -623,7 +623,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         return changesetCategories.categories(changesetId()).categories().stream().filter(m -> itemTypeId.equals(m.scopeId())).toList();
     }
 
-    private org.ntrloc.graph.changeset.ChangesetPipelines.Entry pipelineOf(String itemTypeName) {
+    private org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelines.Entry pipelineOf(String itemTypeName) {
         return changesetPipelines.pipelines(changesetId()).find(testData.itemType(itemTypeName).id()).orElseThrow();
     }
 

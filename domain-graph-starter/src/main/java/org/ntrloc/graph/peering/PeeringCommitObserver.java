@@ -3,7 +3,7 @@ package org.ntrloc.graph.peering;
 import java.util.List;
 import java.util.UUID;
 
-import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
 
 /**
  * Told of every item and link change as it commits: a peering implementation's way to hear what may need

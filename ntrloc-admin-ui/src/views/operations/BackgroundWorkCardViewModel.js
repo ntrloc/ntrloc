@@ -5,6 +5,17 @@ import { fetchBackgroundWork } from './OperationsDelegate'
 // A pass with nothing done for this long shows as stalled (e.g. the node working it went away).
 export const STALLED_AFTER_MS = 60_000
 
+// Kinds of work the card shows in its own way; any other kind shows by its label and the fields every kind has.
+const KNOWN_KINDS = [
+  'category-recalculation',
+  'category-recalculation-failure',
+  'conformance-promotion',
+  'link-conformance-promotion',
+  'cardinality-promotion',
+  'transition-counts',
+  'sandbox-categories',
+]
+
 // The Background work card: what the system is working on, read again whenever the server says it moved on. While
 // anything is under way, the clock ticks too, so a pass that stops moving shows as stalled.
 export function useBackgroundWorkCardViewModel() {
@@ -32,10 +43,9 @@ export function useBackgroundWorkCardViewModel() {
     }
   }, [])
 
-  const underWay =
-    (work?.recalculations ?? []).length + (work?.sandboxes ?? []).length + (work?.promotions ?? []).length + (work?.linkPromotions ?? []).length +
-      (work?.cardinalityPromotions ?? []).length >
-    0
+  const all = work?.work ?? []
+  const ofKind = (kind) => all.filter((w) => w.kind === kind)
+  const underWay = all.some((w) => w.startedAt)
   useEffect(() => {
     if (!underWay) return undefined
     const timer = setInterval(() => setNow(Date.now()), 15_000)
@@ -43,16 +53,17 @@ export function useBackgroundWorkCardViewModel() {
   }, [underWay])
 
   const stalled = (w) => now - Date.parse(w.progressedAt ?? w.startedAt) > STALLED_AFTER_MS
-  const recalculations = (work?.recalculations ?? []).map((pass) => ({ ...pass, stalled: !pass.stoppedReason && stalled(pass) }))
-  const sandboxes = (work?.sandboxes ?? []).map((sandbox) => ({
+  const recalculations = ofKind('category-recalculation').map((pass) => ({ ...pass, stalled: !pass.stoppedReason && stalled(pass) }))
+  const sandboxes = ofKind('sandbox-categories').map((sandbox) => ({
     ...sandbox,
     itemsLeft: sandbox.types.reduce((sum, t) => sum + t.itemsLeft, 0) + sandbox.itemsQueued,
     stalled: stalled(sandbox),
   }))
-  const promotions = (work?.promotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
-  const linkPromotions = (work?.linkPromotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
-  const cardinalityPromotions = (work?.cardinalityPromotions ?? []).map((pass) => ({ ...pass, stalled: stalled(pass) }))
-  const transitionCountsDue = work?.transitionCountsDue ?? 0
+  const promotions = ofKind('conformance-promotion').map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const linkPromotions = ofKind('link-conformance-promotion').map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const cardinalityPromotions = ofKind('cardinality-promotion').map((pass) => ({ ...pass, stalled: stalled(pass) }))
+  const transitionCountsDue = ofKind('transition-counts').reduce((sum, t) => sum + t.countsLeft, 0)
+  const other = all.filter((w) => !KNOWN_KINDS.includes(w.kind)).map((w) => ({ ...w, stalled: Boolean(w.startedAt) && stalled(w) }))
   return {
     status,
     recalculations,
@@ -61,6 +72,7 @@ export function useBackgroundWorkCardViewModel() {
     linkPromotions,
     cardinalityPromotions,
     transitionCountsDue,
-    failures: work?.failures ?? [],
+    other,
+    failures: ofKind('category-recalculation-failure'),
   }
 }

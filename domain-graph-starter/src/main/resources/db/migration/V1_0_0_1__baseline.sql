@@ -303,6 +303,15 @@ CREATE INDEX schema_element_status_removal_idx ON schema_element_status (removal
 -- email is the user's unique identifier (case-insensitive, via the index below; the stored value
 -- keeps whatever case it was entered with). Anything that references a user stores
 -- security_user.id, never the email.
+-- Every secret ntrloc keeps in its own database (SecretStore), encrypted with the server's graph.security.secret-key,
+-- which lives outside the database. Each has exactly one owner, which holds its id and removes it in the same
+-- transaction as itself.
+CREATE TABLE secret (
+    id              UUID PRIMARY KEY DEFAULT uuidv7(),
+    value_encrypted TEXT NOT NULL,
+    set_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE security_user (
     id           UUID PRIMARY KEY DEFAULT uuidv7(),
     display_name TEXT NOT NULL,
@@ -357,15 +366,14 @@ CREATE TABLE security_personal_access_token (
 -- The one LDAP directory ntrloc signs people in against, edited in the admin UI. A single row (id
 -- is always TRUE); no row means LDAP has never been configured, which reads as disabled. version
 -- goes up on every save, so each node can tell its cached directory connection is stale with one
--- cheap read per login -- no cluster message needed. The bind password is encrypted with the
--- server's graph.security.secret-key (see SecretCipher), never stored in plaintext.
+-- cheap read per login -- no cluster message needed. The bind password is a secret (SecretStore).
 CREATE TABLE security_ldap_config (
     id                      BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
     enabled                 BOOLEAN NOT NULL,
     url                     TEXT NOT NULL,
     base_dn                 TEXT NOT NULL,
     bind_dn                 TEXT NOT NULL,
-    bind_password_encrypted TEXT,
+    bind_password_secret_id UUID REFERENCES secret(id),
     user_search_base        TEXT NOT NULL,
     user_search_filter      TEXT NOT NULL,
     email_attribute         TEXT NOT NULL,
@@ -378,7 +386,7 @@ CREATE TABLE security_ldap_config (
 -- The OpenID Connect providers people can sign in with, edited in the admin UI. registration_id is
 -- part of the redirect URI registered at the provider (/login/oauth2/code/{registration_id}), so
 -- it never changes once created. Confidential clients only: the client secret is required, and
--- encrypted like the LDAP bind password. version goes up on every save, so each node knows to
+-- a secret (SecretStore). version goes up on every save, so each node knows to
 -- rebuild its cached client registration (see security_ldap_config).
 CREATE TABLE security_oidc_provider (
     id                      UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -386,7 +394,7 @@ CREATE TABLE security_oidc_provider (
     display_name            TEXT NOT NULL,
     issuer_uri              TEXT NOT NULL,
     client_id               TEXT NOT NULL,
-    client_secret_encrypted TEXT NOT NULL,
+    client_secret_id        UUID NOT NULL REFERENCES secret(id),
     scopes                  TEXT NOT NULL,
     enabled                 BOOLEAN NOT NULL,
     version                 BIGINT NOT NULL DEFAULT 1,
@@ -411,14 +419,14 @@ CREATE TABLE security_saml_provider (
     updated_by             UUID REFERENCES security_user(id) ON DELETE SET NULL
 );
 
--- ntrloc's own key pairs for a SAML provider, generated or uploaded: the private key encrypted like
--- the other secrets, the certificate (PEM) published in ntrloc's metadata. At most one per role:
+-- ntrloc's own key pairs for a SAML provider, generated or uploaded: the private key a secret
+-- (SecretStore), the certificate (PEM) published in ntrloc's metadata. At most one per role:
 -- ACTIVE signs and decrypts; NEXT is published ahead of a rotation and already decrypts; RETIRING
 -- is the previous ACTIVE, kept only to decrypt what the IdP still encrypts to it.
 CREATE TABLE security_saml_provider_key (
     provider_id           UUID NOT NULL REFERENCES security_saml_provider(id) ON DELETE CASCADE,
     role                  TEXT NOT NULL CHECK (role IN ('ACTIVE', 'NEXT', 'RETIRING')),
-    private_key_encrypted TEXT NOT NULL,
+    private_key_secret_id UUID NOT NULL REFERENCES secret(id),
     certificate           TEXT NOT NULL,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (provider_id, role)
@@ -1642,7 +1650,7 @@ CREATE TABLE peering_outbound (
     relationship_id        UUID PRIMARY KEY,
     target_url             TEXT NOT NULL,
     target_name            TEXT NOT NULL,          -- only what the target calls itself, for display
-    private_key            TEXT,                   -- PKCS#8 DER, base64; null once finished. Not yet encrypted at rest (§11.6).
+    private_key_secret_id  UUID REFERENCES secret(id), -- PKCS#8 DER, base64, as a secret; null once finished.
     public_key             TEXT NOT NULL,          -- X.509 DER, base64
     fingerprint            TEXT NOT NULL,
     status                 TEXT NOT NULL CHECK (status IN ('REQUESTED', 'ACCEPTED', 'REJECTED', 'REVOKED')),
@@ -1687,7 +1695,7 @@ CREATE TABLE peering_inbound (
     lookups_offered       BOOLEAN NOT NULL DEFAULT false,
     -- This domain's key as target, made when the request arrives. The private half never leaves, and stays as long as
     -- the relationship does: a finished relationship still answers (signed) status checks.
-    target_private_key    TEXT,
+    target_private_key_secret_id UUID REFERENCES secret(id),
     target_public_key     TEXT,
     target_fingerprint    TEXT,
     lends                 JSONB,                  -- as the source asked (§11.12), or as changed (§11.13)

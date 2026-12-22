@@ -10,10 +10,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTransitionView;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTransitionView;
 import org.ntrloc.ui.UiTestData.Transition;
 
 /**
