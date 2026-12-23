@@ -29,7 +29,7 @@ import java.util.UUID;
 //    (link3, sharing no perspective name with A/B at all) to reach resolveLinkTypeId's "no common
 //    link" branch.
 @Component
-@ConditionalOnProperty(prefix = "graph.security", name = "seed-test-data", havingValue = "true")
+@ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class MutationRequestProcessorTestDomainInitializer implements DomainInitializer, ApplicationRunner {
 
     private UUID aTypeId;

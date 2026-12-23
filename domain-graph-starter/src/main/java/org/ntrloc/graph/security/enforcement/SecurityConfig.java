@@ -1,6 +1,6 @@
 package org.ntrloc.graph.security.enforcement;
 
-import org.ntrloc.graph.security.identity.signin.AuthProperties;
+import org.ntrloc.graph.security.identity.IdentityProperties;
 import org.ntrloc.graph.security.identity.signin.LdapConfigurationService;
 import org.ntrloc.graph.security.identity.signin.NtrlocLdapAuthenticationProvider;
 import org.ntrloc.graph.security.identity.signin.NtrlocOidcUserService;
@@ -67,7 +67,8 @@ public class SecurityConfig {
 
     private static final String LOGIN_PATH = "/login";
 
-    private final AuthProperties authProperties;
+    private final IdentityProperties identityProperties;
+    private final EnforcementProperties enforcementProperties;
     private final UserStore userStore;
     private final ExternalPrincipalResolver principals;
     private final ExternalUserProvisioner provisioner;
@@ -75,11 +76,12 @@ public class SecurityConfig {
     private final OidcProviderService oidcProviders;
     private final SamlProviderService samlProviders;
 
-    public SecurityConfig(AuthProperties authProperties, UserStore userStore,
+    public SecurityConfig(IdentityProperties identityProperties, EnforcementProperties enforcementProperties, UserStore userStore,
                            ExternalPrincipalResolver principals, ExternalUserProvisioner provisioner,
                            LdapConfigurationService ldapConfiguration, OidcProviderService oidcProviders,
                            SamlProviderService samlProviders) {
-        this.authProperties = authProperties;
+        this.identityProperties = identityProperties;
+        this.enforcementProperties = enforcementProperties;
         this.userStore = userStore;
         this.principals = principals;
         this.provisioner = provisioner;
@@ -89,11 +91,11 @@ public class SecurityConfig {
     }
 
     // LDAP, OIDC and SAML are configured in the admin UI, and a bad save there can leave no one able to
-    // sign in. graph.auth.local.enabled is the way back: turn it on and restart.
+    // sign in. graph.security.identity.local.enabled is the way back: turn it on and restart.
     @PostConstruct
     public void warnWithoutLocalLogin() {
-        if (!authProperties.getLocal().isEnabled()) {
-            LOG.warn("Local login is off (graph.auth.local.enabled): if LDAP, OIDC and SAML sign-in stop working, "
+        if (!identityProperties.getLocal().isEnabled()) {
+            LOG.warn("Local login is off (graph.security.identity.local.enabled): if LDAP, OIDC and SAML sign-in stop working, "
                     + "turn it back on and restart to reach the admin UI");
         }
     }
@@ -107,7 +109,7 @@ public class SecurityConfig {
         // (so this must never be replaced by an explicit http.authenticationManager(...)). A
         // BadCredentialsException from one moves on to the next.
         http.authenticationProvider(new NtrlocLdapAuthenticationProvider(ldapConfiguration, principals, provisioner));
-        if (authProperties.getLocal().isEnabled()) {
+        if (identityProperties.getLocal().isEnabled()) {
             http.authenticationProvider(new LocalAuthenticationProvider(principals, userStore));
         }
 
@@ -194,7 +196,7 @@ public class SecurityConfig {
         // no session involved — a different shape than form login, so it gets its own filter
         // rather than folding into compositeAuthenticationManager() (which is specifically for
         // the POST /login form submission). Unconditional, same as httpBasic() above: PATs are
-        // always available once security is enabled, no AuthProperties toggle.
+        // always available once security is enabled, no setting to turn it off.
         http.addFilterAt(patFilter(), BasicAuthenticationFilter.class);
 
         return http.build();
@@ -203,8 +205,8 @@ public class SecurityConfig {
     // "/login" is always open; an application's openPaths only add to it.
     private String[] openPathPatterns() {
         List<String> patterns = new ArrayList<>(List.of(LOGIN_PATH));
-        if (authProperties.getOpenPaths() != null) {
-            patterns.addAll(authProperties.getOpenPaths());
+        if (enforcementProperties.getOpenPaths() != null) {
+            patterns.addAll(enforcementProperties.getOpenPaths());
         }
         return patterns.toArray(new String[0]);
     }

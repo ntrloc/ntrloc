@@ -180,7 +180,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
     private UUID keep(String clientSecret) {
         if (!secrets.canKeep()) {
             throw new IllegalArgumentException("The client secret can't be saved: this server has no "
-                    + "graph.security.secret-key to encrypt it with");
+                    + "graph.security.secret.key to encrypt it with");
         }
         return secrets.keep(clientSecret);
     }

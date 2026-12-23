@@ -36,9 +36,9 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspecti
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.peering.ForeignOrigin;
-import org.ntrloc.graph.peering.LentBinaryLink;
+import org.ntrloc.graph.peering.exchange.inbound.LentBinaryLink;
 import org.ntrloc.graph.peering.LentKind;
-import org.ntrloc.graph.peering.ProxyReceiver;
+import org.ntrloc.graph.peering.exchange.inbound.ProxyReceiver;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;

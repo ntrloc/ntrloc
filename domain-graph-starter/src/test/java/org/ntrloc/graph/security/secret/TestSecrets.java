@@ -1,6 +1,5 @@
 package org.ntrloc.graph.security.secret;
 
-import org.ntrloc.graph.security.identity.signin.SecurityProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.List;
@@ -15,8 +14,8 @@ public final class TestSecrets {
     }
 
     public static SecretStore store(JdbcClient jdbc) {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setSecretKey(KEY);
+        SecretProperties properties = new SecretProperties();
+        properties.setKey(KEY);
         return new SecretStore(jdbc, new SecretCipher(properties));
     }
 

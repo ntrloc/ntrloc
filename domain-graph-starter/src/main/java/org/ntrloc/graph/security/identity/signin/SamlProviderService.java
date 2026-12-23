@@ -121,7 +121,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         validate(provider);
         if (!secrets.canKeep()) {
             throw new IllegalArgumentException("The provider can't be saved: this server has no "
-                    + "graph.security.secret-key to encrypt its signing key with");
+                    + "graph.security.secret.key to encrypt its signing key with");
         }
         try {
             store.insert(rowOf(provider), updatedBy);
@@ -297,7 +297,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     private void insertKey(String registrationId, KeyRole role, SamlCertificates.SigningPair pair) {
         if (!secrets.canKeep()) {
             throw new IllegalArgumentException("The key can't be saved: this server has no "
-                    + "graph.security.secret-key to encrypt it with");
+                    + "graph.security.secret.key to encrypt it with");
         }
         store.insertKey(registrationId, role, secrets.keep(pair.privateKeyPem()), pair.certificatePem());
     }

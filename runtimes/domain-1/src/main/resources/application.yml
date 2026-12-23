@@ -38,13 +38,14 @@ cluster:
 graph:
   branding:
     display-name: domain-1
-  auth:
-    local:
-      enabled: true
   security:
-    # Development only -- encrypts secrets stored in the database (LDAP bind password, OIDC client secrets).
-    secret-key: sk/CG7pRY7zUgw5X1StIHXdmcEIVej9FRmng2VMqPio=
-    seed-local-accounts: true
+    identity:
+      local:
+        enabled: true
+      seed-local-accounts: true
+    secret:
+      # Development only -- encrypts secrets stored in the database (LDAP bind password, OIDC client secrets).
+      key: sk/CG7pRY7zUgw5X1StIHXdmcEIVej9FRmng2VMqPio=
   ui:
     mounts:
       - path: /admin

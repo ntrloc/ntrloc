@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(prefix = "graph.security", name = "seed-local-accounts", havingValue = "true")
+@ConditionalOnProperty(prefix = "graph.security.identity", name = "seed-local-accounts", havingValue = "true")
 @DependsOn("localAccountSeeder")
 @DependsOnDatabaseInitialization
 public class ProcessGroupSeeder {

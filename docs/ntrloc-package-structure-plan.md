@@ -262,20 +262,26 @@ org.ntrloc.graph
 │   │                    ChangesetScope, ChangesetApplyService, ChangesetCloneService,
 │   │                    ChangesetImpactService, ChangesetReconcileController, ChangesetChangeLog,
 │   │                    ChangesetAttachments, LiveChange, LiveChangeAcknowledgementStore
+│   ├── peering          the configuration of peers and what's lent to them: PeeringRelationshipStore and its
+│   │                    Outbound/InboundRelationshipRecord, PeeringRelationshipService (the admin's decisions),
+│   │                    PeeringLendingService (what's lent, what may be), PeerPrincipals, PeeringMaintenance,
+│   │                    PeeringAdminController, PeeringAdminViews
 │   ├── changelog        ChangeLog, ChangeEntries, ChangeLogRetention, ChangeLogRetentionController:
 │   │                    the record of configuration changes, which changesets reconcile against
 │   └── sandbox          the registry: SandboxController, SandboxService, SandboxStore, SandboxRecord,
 │                        SandboxChangesetAttachments, SandboxExceptionHandler;
 │                        the gate: SandboxScope, SandboxScopeResolver, SandboxWebConfig
 ├── security
-│   ├── identity
+│   ├── identity         IdentityProperties (graph.security.identity.*: local sign-in, auto-provisioning)
 │   │   ├── user         UserAdminController, UserService, UserStore, UserAccessCache, AccountController,
 │   │   │                PersonalAccessTokenController, PersonalAccessTokenService
 │   │   ├── principal    NtrlocPrincipal and its resolvers: the user as they act right now
 │   │   └── signin       LoginController, LocalAuthenticationProvider, LDAP/OIDC/SAML and their stores,
-│   │                    ExternalUserProvisioner (accounts made on first sign-in), AuthProperties
-│   ├── enforcement      SecurityConfig, MethodSecurityConfig: the gates every request and call passes
-│   └── secret           SecretStore (step 6, §6.4), SecretCipher (package-private)
+│   │                    ExternalUserProvisioner (accounts made on first sign-in)
+│   ├── enforcement      SecurityConfig, MethodSecurityConfig: the gates every request and call passes;
+│   │                    EnforcementProperties (graph.security.enforcement.open-paths)
+│   └── secret           SecretStore (step 6, §6.4), SecretCipher (package-private), SecretProperties
+│                        (graph.security.secret.key)
 ├── inventory
 │   ├── lang             the filter language every projection, and transition guards, use: Predicate,
 │   │                    And/Or/NotPredicate, PropertyExistence/PropertyValue/StateValuePredicate,
@@ -308,9 +314,18 @@ org.ntrloc.graph
 │   ├── dmn              DecisionAdminController, DmnEngineConfig, its persistence
 │   ├── script           ProcessScriptEngineFactory, the Groovy script engine (script tasks)
 │   └── engine           ProcessEngineConfig, the Flowable persistence (28 data managers)
-├── peering              one package for now (§4): relationships (asking, accepting, keys, PeeringAdminController),
-│                        lending (the outbox, PeeringDispatcher, Transfers, the content outbox), receiving
-│                        (PeeringReceiverController, ProxyReceiver, the journal, inbound refusals)
+├── peering              fulfilling peering, the face the rest of the graph uses: ForeignOrigin, PeeringOrigins,
+│   │                    ProxyResolver, LentKind, PeeringCommitObserver, NoPeeringAutoConfiguration
+│   └── exchange         what both sides share: Delivery, PeeringClient, request and response signing, the
+│       │                handshakes, PeeringProblems, PeeringMaintenanceFilter, PeeringAutoConfiguration
+│       ├── outbound     lending to peers: the outbox and content outbox stores, PeeringOutboxObserver,
+│       │                PeeringDispatcher, Transfers, OutboundStateStore, PeerFailure, PeeringTypeLending,
+│       │                PeeringLookups
+│       └── inbound      receiving from peers: InboundDeliveryService, ProxyReceiver, its controllers,
+│           │            InboundStateStore, InboundRefusalStore and InboundRefusalService, PeeringOriginStore,
+│           │            held copies, the journal's coordinator, LentSchemaGuard
+│           └── journal  what was received, as the ledger is to items: the entries, JournalStoreReader/Writer,
+│                        PeeringJournalStore
 ├── runtime
 │   ├── background       BackgroundWorker, BackgroundTask, BackgroundWorkSource, BackgroundWorkStatus,
 │   │                    the Background work card: BackgroundWorkController, BackgroundWorkVisibility
@@ -332,11 +347,11 @@ org.ntrloc.graph
 
 | Area | What it's about |
 |---|---|
-| `configuration` | Configuring the system, and changing configuration safely: the schema, access rules (roles, grants, groups, categories, category decisions), changesets that draft changes to them, the change log they reconcile against, and sandboxes to try them out in |
+| `configuration` | Configuring the system, and changing configuration safely: the schema, access rules (roles, grants, groups, categories, category decisions), peers and what's lent to them, changesets that draft changes, the change log they reconcile against, and sandboxes to try them out in |
 | `security` | Who someone is (users, signing in, the principal), the gates that make access hold, and keeping secrets safe. What people may do is `configuration.access` |
 | `inventory` | What the domain holds, by kind: items and binaries, each with its links, its projections and mutations, and (for items) their ledger and conformance; and the filter language projections share |
 | `process` | Processes started by an event, a schedule or a person, outside the write (rationalization §6.1): tasks, DMN, scripts, the engine |
-| `peering` | Lending to and receiving from other domains |
+| `peering` | Fulfilling peering: lending to and receiving from other domains, as `configuration.peering` sets it up |
 | `runtime` | The system as a whole: cluster, events, errors, problems, background work, MCP, telemetry, startup. It spans the areas: error handling, the Background work card and seeding a domain each touch several |
 
 Two shared packages sit beside the areas. They aren't areas, but a different kind of package:
@@ -443,10 +458,10 @@ Decided class by class in the map (`ntrloc-package-structure-map.md`, "Decisions
 
 | Open | Where it stands | Needed by |
 |---|---|---|
-| **Splitting `peering`** (about 60 classes) into relationship, lending and receiving | Deferred (2026-12-22). Most of its classes are package-private, so that nothing outside peering reaches its internals, and `PeeringAutoConfiguration` wires them from inside the package. Splitting it would make about 28 classes, and many of their members, public, with an ArchUnit rule standing in for the compiler. To decide after the moves: whether to split, and where, judged against what visibility it costs. A natural line is today's public seam (`ProxyReceiver`, `PeeringOrigins`, the journal, `LentSchemaGuard`), which core already calls | After step 10 |
+| Splitting `peering` | Done (2026-12-22): the configuration of peers is `configuration.peering`, the fulfilment stays in `peering`, as the schema is to the inventory (map decision 23); `peering` keeps the face the graph uses; `peering.exchange` what both sides share, with `exchange.outbound`, `exchange.inbound` and `inbound.journal` (decisions 24, 25) | |
 | Large packages | Done (2026-12-22): `item.mutation` and `item.projection` keep what they're asked and answer in their `lang`; the pipeline's shapes joined the conditions in `access.lang` | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
 | `CsrfController` | Dead while CSRF protection is off (known-issues): deleted, or made real | Nothing: it moves to `security.enforcement` as it is in step 5; its fate is a security decision |
-| `SecurityProperties` and `AuthProperties` | Two settings classes, `graph.security` (the secret key, auto-provisioning, local accounts) and `graph.auth`. Folding them renames settings every runtime sets, so it's a configuration change of its own; the secret key also isn't sign-in's, and may go to `security.secret` with `SecretStore` | Step 6, or later |
+| `SecurityProperties` and `AuthProperties` | Done (2026-12-23): every setting is under `graph.security.*`, by the package that reads it: `IdentityProperties`, `EnforcementProperties`, `SecretProperties` (map decision 26) | |
 | The held-copies module's name | Deferred until core is done (§7) | Its own renaming, after step 10 |
 | A common contract for draftable subjects | For when schema drafts arrive (§7) | Not this refactoring |
 | One predicate language or two | A design question (§7) | Not this refactoring |
@@ -650,9 +665,9 @@ one-way hashes, not secrets anyone decrypts.
   before, keep, read and remove theirs; peering's relationship store keeps and removes the two keys. A test
   (`SecretOwnershipIntegrationTest`, and `PeeringRelationshipStoreTest` for peering) checks every `secret` row has
   exactly one owner;
-- without `graph.security.secret-key`, nothing that needs a secret can be saved: the sign-in providers refuse, as
+- without `graph.security.secret.key`, nothing that needs a secret can be saved: the sign-in providers refuse, as
   before, and so does peering, both asking for a relationship and accepting a request;
-- "what secrets do we hold?" has one answer, and rotating `graph.security.secret-key` becomes a single job over one
+- "what secrets do we hold?" has one answer, and rotating `graph.security.secret.key` becomes a single job over one
   table. The rotation job itself isn't part of this step.
 
 It changes the schema, so it's a step of its own, not part of the moves. It goes into the baseline migration, and

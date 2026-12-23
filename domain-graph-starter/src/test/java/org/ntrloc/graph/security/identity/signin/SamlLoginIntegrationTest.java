@@ -20,7 +20,7 @@ class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "SamlLoginIntegrationTest");
-        registry.add("graph.security.auto-provision.enabled", () -> "false");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "false");
     }
 
     @Autowired

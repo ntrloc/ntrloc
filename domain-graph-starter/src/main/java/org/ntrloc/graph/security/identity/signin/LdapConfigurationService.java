@@ -105,7 +105,7 @@ public class LdapConfigurationService {
             password = previousPassword;
         } else if (!secrets.canKeep()) {
             throw new IllegalArgumentException("The bind password can't be saved: this server has no "
-                    + "graph.security.secret-key to encrypt it with");
+                    + "graph.security.secret.key to encrypt it with");
         } else {
             password = secrets.keep(newPassword);
         }

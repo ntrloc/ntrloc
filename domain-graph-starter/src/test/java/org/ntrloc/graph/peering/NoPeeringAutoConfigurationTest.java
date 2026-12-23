@@ -1,5 +1,9 @@
 package org.ntrloc.graph.peering;
 
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreReader;
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreWriter;
+import org.ntrloc.graph.peering.exchange.inbound.PeeringOriginWriter;
+import org.ntrloc.graph.peering.exchange.inbound.journal.ProxyReclaimed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

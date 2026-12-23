@@ -19,7 +19,7 @@ class LdapAutoProvisioningIntegrationTest extends AbstractLdapIntegrationTest {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "LdapAutoProvisioningIntegrationTest");
-        registry.add("graph.security.auto-provision.enabled", () -> "true");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "true");
     }
 
     @Autowired

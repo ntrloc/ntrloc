@@ -1,5 +1,7 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.identity.IdentityProperties;
+
 import org.ntrloc.graph.security.identity.user.UserService;
 import org.ntrloc.graph.security.identity.principal.ExternalPrincipalResolver;
 
@@ -16,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Optional;
 
 // Creates the ntrloc account for someone an external identity provider has authenticated but who
-// has never logged in before, if graph.security.auto-provision.enabled is on. The account has no
+// has never logged in before, if graph.security.identity.auto-provision.enabled is on. The account has no
 // local credentials (the person can only log in through that provider until an admin gives it
 // some), joins the default user group, and is never an admin -- admin is only ever granted from
 // within ntrloc, by another admin. Its profile is set once, here; later logins don't re-sync it.
@@ -29,21 +31,21 @@ public class ExternalUserProvisioner {
     private final DefaultUserGroupInitializer defaultUserGroupInitializer;
     private final ExternalPrincipalResolver principals;
     private final TransactionTemplate transactionTemplate;
-    private final SecurityProperties securityProperties;
+    private final IdentityProperties identityProperties;
 
     public ExternalUserProvisioner(UserService userService, DefaultUserGroupInitializer defaultUserGroupInitializer,
                                    ExternalPrincipalResolver principals, TransactionTemplate transactionTemplate,
-                                   SecurityProperties securityProperties) {
+                                   IdentityProperties identityProperties) {
         this.userService = userService;
         this.defaultUserGroupInitializer = defaultUserGroupInitializer;
         this.principals = principals;
         this.transactionTemplate = transactionTemplate;
-        this.securityProperties = securityProperties;
+        this.identityProperties = identityProperties;
     }
 
     /** The new account's principal, or empty if auto-provisioning is off. */
     public Optional<NtrlocPrincipal> provisionIfEnabled(String email, String displayName) {
-        if (!securityProperties.getAutoProvision().isEnabled()) {
+        if (!identityProperties.getAutoProvision().isEnabled()) {
             return Optional.empty();
         }
         return Optional.of(provision(email, displayName));

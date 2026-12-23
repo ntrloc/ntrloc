@@ -39,7 +39,7 @@ import java.util.List;
 @ExtendWith(UiBrowser.FailureCapture.class)
 class SamlAdminUiTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.security.seed-test-data in the test config).
+    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
     private static final String REGISTRATION_ID = "corporate-saml";
 
@@ -56,8 +56,8 @@ class SamlAdminUiTest implements UiBrowser.Holder {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "SamlAdminUiTest");
-        registry.add("graph.auth.local.enabled", () -> "false");
-        registry.add("graph.security.auto-provision.enabled", () -> "false");
+        registry.add("graph.security.identity.local.enabled", () -> "false");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "false");
     }
 
     @LocalServerPort

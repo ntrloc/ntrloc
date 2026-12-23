@@ -1,5 +1,7 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.identity.IdentityProperties;
+
 import org.ntrloc.graph.ui.BrandingProperties;
 import org.springframework.http.MediaType;
 import org.ntrloc.graph.security.identity.signin.OidcProviderService.OidcProvider;
@@ -19,16 +21,16 @@ public class LoginController {
 
     private record SignInButton(String pathPrefix, String registrationId, String label) {}
 
-    private final AuthProperties authProperties;
+    private final IdentityProperties identityProperties;
     private final BrandingProperties brandingProperties;
     private final OidcProviderService oidcProviders;
     private final SamlProviderService samlProviders;
     private final LdapConfigurationService ldapConfiguration;
 
-    public LoginController(AuthProperties authProperties, BrandingProperties brandingProperties,
+    public LoginController(IdentityProperties identityProperties, BrandingProperties brandingProperties,
                            OidcProviderService oidcProviders, SamlProviderService samlProviders,
                            LdapConfigurationService ldapConfiguration) {
-        this.authProperties = authProperties;
+        this.identityProperties = identityProperties;
         this.brandingProperties = brandingProperties;
         this.oidcProviders = oidcProviders;
         this.samlProviders = samlProviders;
@@ -134,7 +136,7 @@ public class LoginController {
         }
 
         // Local last
-        if (authProperties.getLocal().isEnabled()) {
+        if (identityProperties.getLocal().isEnabled()) {
             if (!first) {
                 html.append("""
                     <div class="divider"><span>or</span></div>

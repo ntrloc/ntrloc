@@ -19,7 +19,7 @@ import java.util.List;
 // response; the email it asserts -- the provider's email attribute, or the NameID -- then decides
 // which ntrloc account this is. SAML has no equivalent of OIDC's email_verified, so the IdP is
 // trusted as an admin configured it, like an LDAP directory. An email with no ntrloc account is
-// provisioned or rejected, per graph.security.auto-provision.enabled. Nothing else from the IdP
+// provisioned or rejected, per graph.security.identity.auto-provision.enabled. Nothing else from the IdP
 // affects what the user can do in ntrloc.
 public class NtrlocSamlResponseConverter implements Converter<ResponseToken, Saml2AssertionAuthentication> {
 

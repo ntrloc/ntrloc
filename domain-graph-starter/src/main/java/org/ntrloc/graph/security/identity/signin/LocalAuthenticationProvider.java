@@ -23,7 +23,7 @@ import java.util.Optional;
 //
 // Deliberately not a Spring bean: Spring Security would put a lone AuthenticationProvider bean into
 // its global fallback AuthenticationManager, where it would accept local logins even with
-// graph.auth.local.enabled off. SecurityConfig constructs it only when local login is enabled.
+// graph.security.identity.local.enabled off. SecurityConfig constructs it only when local login is enabled.
 public class LocalAuthenticationProvider implements AuthenticationProvider {
 
     private final ExternalPrincipalResolver principals;

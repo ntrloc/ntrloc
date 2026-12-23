@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 /**
- * Every secret ntrloc keeps in its own database (table secret), encrypted with graph.security.secret-key, which lives
+ * Every secret ntrloc keeps in its own database (table secret), encrypted with graph.security.secret.key, which lives
  * outside it. It's the only way to keep one: SecretCipher is package-private behind it, so none ends up in plain text.
  * Each secret has exactly one owner, which holds its id, and keeps and removes it in the same transaction as itself
  * (docs/ntrloc-package-structure-plan.md §6.4).
@@ -26,7 +26,7 @@ public class SecretStore {
         this.cipher = cipher;
     }
 
-    /** Whether a secret can be kept: false without graph.security.secret-key. */
+    /** Whether a secret can be kept: false without graph.security.secret.key. */
     public boolean canKeep() {
         return cipher.isConfigured();
     }

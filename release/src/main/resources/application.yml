@@ -38,14 +38,15 @@ cluster:
 graph:
   branding:
     display-name: ntrloc
-  auth:
-    local:
-      enabled: true
   security:
-    # Encrypts secrets stored in the database (LDAP bind password, OIDC client secrets): base64 of 32 random bytes,
-    # e.g. `openssl rand -base64 32`. Keep it out of the database and don't lose it.
-    secret-key: ${NTRLOC_SECRET_KEY:}
-    seed-local-accounts: true
+    identity:
+      local:
+        enabled: true
+      seed-local-accounts: true
+    secret:
+      # Encrypts secrets stored in the database (LDAP bind password, OIDC client secrets): base64 of 32 random bytes,
+      # e.g. `openssl rand -base64 32`. Keep it out of the database and don't lose it.
+      key: ${NTRLOC_SECRET_KEY:}
   ui:
     mounts:
       - path: /admin

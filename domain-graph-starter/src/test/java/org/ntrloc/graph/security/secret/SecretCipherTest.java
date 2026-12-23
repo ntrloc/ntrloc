@@ -1,7 +1,6 @@
 package org.ntrloc.graph.security.secret;
 
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.security.identity.signin.SecurityProperties;
 
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -55,8 +54,8 @@ class SecretCipherTest {
     }
 
     private static SecretCipher cipherWith(String key) {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setSecretKey(key);
+        SecretProperties properties = new SecretProperties();
+        properties.setKey(key);
         return new SecretCipher(properties);
     }
 

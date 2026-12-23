@@ -303,7 +303,7 @@ CREATE INDEX schema_element_status_removal_idx ON schema_element_status (removal
 -- email is the user's unique identifier (case-insensitive, via the index below; the stored value
 -- keeps whatever case it was entered with). Anything that references a user stores
 -- security_user.id, never the email.
--- Every secret ntrloc keeps in its own database (SecretStore), encrypted with the server's graph.security.secret-key,
+-- Every secret ntrloc keeps in its own database (SecretStore), encrypted with the server's graph.security.secret.key,
 -- which lives outside the database. Each has exactly one owner, which holds its id and removes it in the same
 -- transaction as itself.
 CREATE TABLE secret (
@@ -1657,9 +1657,6 @@ CREATE TABLE peering_outbound (
     requested_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
     requested_by           UUID NOT NULL REFERENCES security_user(id),
     status_changed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_checked_at        TIMESTAMPTZ,
-    last_check_error       TEXT,
-    last_delivery_sequence BIGINT NOT NULL DEFAULT 0,  -- see peering_outbox.delivery_sequence
     lookups_offered        BOOLEAN NOT NULL DEFAULT false,
     -- The target's key (§2), made by the target for every relationship: it signs everything the target says over it.
     target_public_key      TEXT,
@@ -1689,8 +1686,6 @@ CREATE TABLE peering_inbound (
     decided_at            TIMESTAMPTZ,
     decided_by            UUID REFERENCES security_user(id),
     -- The highest delivery sequence applied: anything at or below it is a replay or a resend, and is skipped.
-    last_applied_sequence BIGINT NOT NULL DEFAULT 0,
-    last_received_at      TIMESTAMPTZ,
     source_url            TEXT,                   -- where the source answers lookups (§11.9)
     lookups_offered       BOOLEAN NOT NULL DEFAULT false,
     -- This domain's key as target, made when the request arrives. The private half never leaves, and stays as long as
@@ -1716,7 +1711,15 @@ CREATE TABLE peering_inbound_change (
 );
 CREATE INDEX peering_inbound_change_idx ON peering_inbound_change (relationship_id, changed_at DESC);
 
--- What a target has applied over a relationship, above peering_inbound.last_applied_sequence (below which everything
+-- How receiving over an inbound relationship is going, made on first use: the mark below which every message has been
+-- applied (peering_inbound_applied holds those above it), and when anything last arrived.
+CREATE TABLE peering_inbound_state (
+    inbound_id            UUID PRIMARY KEY REFERENCES peering_inbound(id) ON DELETE CASCADE,
+    last_applied_sequence BIGINT NOT NULL DEFAULT 0,
+    last_received_at      TIMESTAMPTZ
+);
+
+-- What a target has applied over a relationship, above peering_inbound_state.last_applied_sequence (below which everything
 -- is): messages arrive out of sequence, those held at the source coming later. Folded into the mark as gaps fill
 -- (docs/ntrloc-operational-problems-design.md §3.6).
 CREATE TABLE peering_inbound_applied (
@@ -1811,19 +1814,25 @@ CREATE TABLE peering_content_outbox (
 );
 CREATE INDEX peering_content_outbox_unsent_idx ON peering_content_outbox (relationship_id, created_at) WHERE sent_at IS NULL;
 
--- On the source, a peer nothing can be sent to now (§3.3): it can't be reached, it's down for maintenance, or it
--- doesn't recognise this domain. Nothing is sent to it but a probe, at next_probe_at; answered, the row goes and
--- delivery resumes. since: when it entered this state; observed and detail: what was seen, for the admin.
-CREATE TABLE peering_peer_state (
-    relationship_id   UUID PRIMARY KEY REFERENCES peering_outbound(relationship_id) ON DELETE CASCADE,
-    state             TEXT NOT NULL CHECK (state IN ('UNREACHABLE', 'MAINTENANCE', 'NOT_RECOGNISED')),
-    since             TIMESTAMPTZ NOT NULL,
-    observed          TEXT,
-    detail            TEXT,
-    maintenance_until TIMESTAMPTZ,
-    maintenance_note  TEXT,
-    failures          INT NOT NULL DEFAULT 0,
-    next_probe_at     TIMESTAMPTZ NOT NULL
+-- How sending over an outbound relationship is going, made on first use: the last delivery sequence handed out (see
+-- peering_outbox.delivery_sequence), the last status check and what went wrong with it, and whether the peer can't be
+-- sent to now (§3.3): state set when it can't be reached, is down for maintenance, or doesn't recognise this domain.
+-- Such a peer gets nothing but a probe, at next_probe_at; answered, state is cleared and delivery resumes. since: when
+-- it entered its state; observed and detail: what was seen, for the admin.
+CREATE TABLE peering_outbound_state (
+    relationship_id        UUID PRIMARY KEY REFERENCES peering_outbound(relationship_id) ON DELETE CASCADE,
+    last_delivery_sequence BIGINT NOT NULL DEFAULT 0,
+    last_checked_at        TIMESTAMPTZ,
+    last_check_error       TEXT,
+    state                  TEXT CHECK (state IN ('UNREACHABLE', 'MAINTENANCE', 'NOT_RECOGNISED')),
+    since                  TIMESTAMPTZ,
+    observed               TEXT,
+    detail                 TEXT,
+    maintenance_until      TIMESTAMPTZ,
+    maintenance_note       TEXT,
+    failures               INT NOT NULL DEFAULT 0,
+    next_probe_at          TIMESTAMPTZ,
+    CHECK ((state IS NULL) = (since IS NULL) AND (state IS NULL) = (next_probe_at IS NULL))
 );
 
 -- What's foreign here (§11.3), behind PeeringOrigins / PeeringOriginWriter. A proxy is an ordinary local item of an

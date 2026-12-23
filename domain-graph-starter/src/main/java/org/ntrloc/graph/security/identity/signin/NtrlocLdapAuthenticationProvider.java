@@ -18,7 +18,7 @@ import java.util.Optional;
 
 // LDAP login: the directory checks the password (search for the user, then bind as them), and the
 // entry's email attribute decides which ntrloc account this is. An email with no ntrloc account is
-// provisioned or rejected, per graph.security.auto-provision.enabled. Nothing else from the
+// provisioned or rejected, per graph.security.identity.auto-provision.enabled. Nothing else from the
 // directory -- groups in particular -- affects what the user can do in ntrloc.
 //
 // Always registered; the directory itself comes from LdapConfigurationService on each login, so an

@@ -21,7 +21,7 @@ import java.util.UUID;
 // SchemaMutationValidation.requireConsistentPerspectiveTarget for what makes both possible now
 // that schema_item_item_link_perspective's old UNIQUE(entity_id, link_definition_id) is gone.
 @Component
-@ConditionalOnProperty(prefix = "graph.security", name = "seed-test-data", havingValue = "true")
+@ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class SelfLinkTestDomainInitializer implements DomainInitializer, ApplicationRunner {
 
     private UUID personTypeId;

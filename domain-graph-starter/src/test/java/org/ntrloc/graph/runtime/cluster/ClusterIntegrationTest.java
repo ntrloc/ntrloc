@@ -713,7 +713,7 @@ class ClusterIntegrationTest {
                 "--spring.datasource.url=" + DATABASE,
                 "--spring.datasource.username=" + TestDatabases.username(),
                 "--spring.datasource.password=" + TestDatabases.password(),
-                "--graph.security.seed-test-data=" + seed,
+                "--graph.test.seed-data=" + seed,
                 "--cluster.name=cluster-test",
                 "--cluster.strategy=tcp-ip",
                 "--cluster.port=" + hazelcastPort,

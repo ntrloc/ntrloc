@@ -1,5 +1,8 @@
 package org.ntrloc.graph.peering;
 
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalEntry;
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreReader;
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreWriter;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;

@@ -27,7 +27,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "OidcProviderIntegrationTest");
-        registry.add("graph.security.auto-provision.enabled", () -> "false");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "false");
     }
 
     @Autowired

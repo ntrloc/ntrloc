@@ -1,11 +1,11 @@
 package org.ntrloc.graph;
 
-import org.ntrloc.graph.peering.JournalRegisterCoordinator;
-import org.ntrloc.graph.peering.JournalRegisterCoordinatorImpl;
-import org.ntrloc.graph.peering.JournalStoreWriter;
+import org.ntrloc.graph.peering.exchange.inbound.JournalRegisterCoordinator;
+import org.ntrloc.graph.peering.exchange.inbound.JournalRegisterCoordinatorImpl;
+import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreWriter;
 import org.ntrloc.graph.peering.NoPeeringAutoConfiguration;
-import org.ntrloc.graph.peering.PeeringOriginWriter;
-import org.ntrloc.graph.peering.ProxyReceiver;
+import org.ntrloc.graph.peering.exchange.inbound.PeeringOriginWriter;
+import org.ntrloc.graph.peering.exchange.inbound.ProxyReceiver;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -102,7 +102,7 @@ class ArchitectureRulesTest {
                     LedgerStore.class, RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class,
                     NoPeeringAutoConfiguration.class, NoPeeringAutoConfiguration.NoJournal.class)
             // The journal's own store, package-private in peering.
-            .and().doNotHaveFullyQualifiedName("org.ntrloc.graph.peering.PeeringJournalStore")
+            .and().doNotHaveFullyQualifiedName("org.ntrloc.graph.peering.exchange.inbound.journal.PeeringJournalStore")
             .should().dependOnClassesThat().belongToAnyOf(RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class)
             .because("only the ledger/register and journal/register coordinators may write the ledger, the journal or the register");
 
@@ -365,6 +365,16 @@ class ArchitectureRulesTest {
             .and().resideOutsideOfPackage(pkg("org.ntrloc.graph.inventory.binary.storage.."))
             .should().dependOnClassesThat().belongToAnyOf(org.ntrloc.graph.inventory.binary.storage.BinaryStorageAdapter.class)
             .because("only BinaryStore reaches the storage adapter (docs/ntrloc-package-structure-plan.md §2.2)");
+
+    // Peering's configuration and its exchange with other domains use each other's classes, public for that across the
+    // package line; the rest of the graph reaches peering only through its face in graph.peering (origins, proxy
+    // resolution, the commit hook).
+    @ArchTest
+    static final ArchRule peeringsInternalsStayInPeering = noClasses()
+            .that().resideOutsideOfPackages(pkg("org.ntrloc.graph.peering.."), pkg("org.ntrloc.graph.configuration.peering.."))
+            .should().dependOnClassesThat().resideInAnyPackage(pkg("org.ntrloc.graph.peering.exchange.."),
+                    pkg("org.ntrloc.graph.configuration.peering.."))
+            .because("the rest of the graph reaches peering through its face (docs/ntrloc-package-structure-plan.md §3)");
 
     // Plan §6.4: the only way to keep a secret is through SecretStore, which alone uses the (package-private) cipher.
     @ArchTest

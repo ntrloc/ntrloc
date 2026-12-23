@@ -11,7 +11,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(prefix = "graph.security", name = "seed-local-accounts", havingValue = "true")
+@ConditionalOnProperty(prefix = "graph.security.identity", name = "seed-local-accounts", havingValue = "true")
 @DependsOnDatabaseInitialization
 public class LocalAccountSeeder {
 

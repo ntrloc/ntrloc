@@ -54,7 +54,12 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `process.dmn` | 7 |
 | `process.script` | 4 |
 | `process.engine` | 29 |
-| `peering` | 59 |
+| `configuration.peering` | 9 |
+| `peering` | 7 |
+| `peering.exchange` | 12 |
+| `peering.exchange.outbound` | 11 |
+| `peering.exchange.inbound` | 16 |
+| `peering.exchange.inbound.journal` | 12 |
 | `runtime.background` | 4 |
 | `runtime.problem` | 9 |
 | `runtime.cluster` | 7 |
@@ -157,6 +162,50 @@ Decided (2026-12-21):
     diagram, which an admin saves, sit beside the conditions its gates test, as the one language category decisions
     are written in (30). `access.pipeline` (20) keeps defining, evaluating, deciding and drafts. Also corrected that
     day: step 7 had put all of today's `graph/access` in `lang.predicate`; it's now split as decision 14 says.
+23. **Peering splits into its configuration and its fulfilment** (2026-12-22, after the moves), as the schema is to the
+    inventory. `configuration.peering` (9): `PeeringRelationshipStore` with top-level `OutboundRelationshipRecord` and
+    `InboundRelationshipRecord`, `PeeringRelationshipService` (every read and write of relationships: the inbound
+    decisions checked, the rest straight to the store), `PeeringLendingService` (what's lent and what may be),
+    `PeerPrincipals`, `PeeringMaintenance`, `PeeringAdminController`, `PeeringAdminViews`. `peering` (55) keeps the
+    fulfilment. Done first, in place: the relationship rows' delivery state moved to `peering_outbound_state` (was
+    `peering_peer_state`) and a new `peering_inbound_state` (`PeerStates`, new `InboundStates`); `OutboundRelationships`
+    became `OutboundHandshake` and `InboundRelationships` `InboundHandshake`, its decisions going to the service; the
+    lending rules left `PeeringTypeLending`. What crosses the line is public, and an ArchUnit rule keeps the rest of the
+    graph out of it.
+24. **`peering` keeps its face; `peering.exchange` the rest** (2026-12-22, after decision 23). `peering` (7) is what
+    the rest of the graph uses: `ForeignOrigin`, `PeeringOrigins`, `ProxyResolver`, `LentKind`,
+    `PeeringCommitObserver`, `NoPeeringAutoConfiguration`. `peering.exchange` (36) talks to peers and applies what
+    arrives; it isn't split by side, since both sides share the client, signing and lookups and the auto-configuration
+    builds everything (11 classes would turn public). `peering.exchange.journal` (12) is what was received, as
+    `item.ledger` is to items: the eight entries, `JournalEntry`, `JournalStoreReader`/`Writer`,
+    `PeeringJournalStore`; `JournalRegisterCoordinator` stays in `exchange`, as `LedgerRegisterCoordinator` stays in
+    `item.mutation`. The ArchUnit rule keeps the graph outside `peering` and `configuration.peering` out of
+    `exchange`.
+25. **`exchange` splits into `outbound` and `inbound`; what runs SQL is a store** (2026-12-23, revising decision 24).
+    `exchange` (12) keeps what both sides share; `exchange.outbound` (11) lends; `exchange.inbound` (15) receives,
+    with the journal under it as `inbound.journal`, since only receiving writes it. Named for the subject, as the
+    tables and records are; not `persistence`, a layer. Every class that runs SQL is a `…Store` and does CRUD only:
+    `InboundStates` → `InboundStateStore`, `PeerStates` → `OutboundStateStore`, `PeeringOutbox` →
+    `PeeringOutboxStore`, `PeeringContentOutbox` → `PeeringContentOutboxStore`, `InboundRefusals` →
+    `InboundRefusalStore`, `PeeringMaintenance` → `PeeringMaintenanceStore`. What they did besides moved out: a peer's
+    backoff to `PeerFailure.after`; naming the refused type and publishing problems to a new `InboundRefusalService`;
+    queueing a binary link's file to `PeeringTypeLending.sendBinaryLink` (the content outbox is its own bean); the
+    maintenance filter to `exchange.PeeringMaintenanceFilter`. All but three of the exchange's classes are public
+    (`PeeringCleanup`, `PeeringResponseSigning`, `DeliveryScope` aren't), most because the auto-configuration builds
+    them; the ArchUnit rule still keeps the rest of the graph out.
+    Then, for the rule that controllers hold no domain logic: what `PeeringReceiverController` did with a delivery
+    (applying its messages in order, each in its own transaction; releasing a relationship revoked mid-batch; turning
+    failures into refusals) and with a copy's binary's bytes (which are missing; checking them against their
+    description) moved to a new `InboundDeliveryService`. The controller authenticates, reads the body and hands off.
+
+26. **Security's settings are under `graph.security.*`, by the package that reads them** (2026-12-23).
+    `SecurityProperties` (`graph.security.*`) and `AuthProperties` (`graph.auth.*`) mixed sign-in settings across both,
+    and held the secret key with them. Now `security.identity.IdentityProperties`
+    (`graph.security.identity.local.enabled`, `…identity.auto-provision.enabled`; `…identity.seed-local-accounts` is
+    read by `LocalAccountSeeder`'s and `ProcessGroupSeeder`'s conditions), `security.enforcement.EnforcementProperties`
+    (`graph.security.enforcement.open-paths`) and `security.secret.SecretProperties` (`graph.security.secret.key`).
+    Each is a component, so applications no longer list one in `@EnableConfigurationProperties`. The test-only
+    `graph.security.seed-test-data` is `graph.test.seed-data`: it seeds every area, not security's.
 
 **Renames, done as each class moves:** `OperationsAdminController` → `ChangeLogRetentionController`;
 `BinaryAddresses` → `BinaryContentPaths`; `AllowedValue` → `AllowedControlledListValue`; `ProjectionEngine` →
@@ -508,9 +557,9 @@ What a caller sends, what each change came to, and the answer to each call (deci
 | `db.partition.process` | `ProcessEngineConfig` |  |
 | `db.partition.process.persistence` | `AbstractJobDataManager`, `AbstractProcessDataManager`, `ActivityInstanceDataManagerImpl`, `ByteArrayDataManagerImpl`, `DeadLetterJobDataManagerImpl`, `DeploymentDataManagerImpl`, `EventSubscriptionDataManagerImpl`, `EventSubscriptionServiceConfigurator`, `ExecutionDataManagerImpl`, `ExternalWorkerJobDataManagerImpl`, `HistoryJobDataManagerImpl`, `IdentityLinkDataManagerImpl`, `IdentityLinkServiceConfigurator`, `JobDataManagerImpl`, `JobServiceConfigurator`, `ModelDataManagerImpl`, `ProcessDefinitionDataManagerImpl`, `ProcessDefinitionInfoDataManagerImpl`, `ProcessSession`, `ProcessSessionFactory`, `PropertyDataManagerImpl`, `ResourceDataManagerImpl`, `SuspendedJobDataManagerImpl`, `TaskDataManagerImpl`, `TaskServiceConfigurator`, `TimerJobDataManagerImpl`, `VariableInstanceDataManagerImpl`, `VariableServiceConfigurator` |  |
 
-### `peering` (59)
+### `peering` (59 at the moves; now 55 — decisions 23–25)
 
-One package for now (decision 18). The notes say which side runs each class.
+The notes say which side runs each class. Since decision 23, the relationship classes are `configuration.peering`'s; since decision 24, everything but `peering`'s face (`ForeignOrigin`, `PeeringOrigins`, `ProxyResolver`, `LentKind`, `PeeringCommitObserver`, `NoPeeringAutoConfiguration`) is in `peering.exchange`, then split into `exchange.outbound` and `exchange.inbound` (decision 25), the journal's classes and `PeeringJournalStore` in `exchange.inbound.journal`. The classes below keep the names they had at the moves; decision 25 renames the stores.
 
 | From | Classes | Note |
 |---|---|---|

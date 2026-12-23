@@ -1,6 +1,5 @@
 package org.ntrloc.graph.security.secret;
 
-import org.ntrloc.graph.security.identity.signin.SecurityProperties;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -13,7 +12,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-// Encrypts the secrets SecretStore keeps with graph.security.secret-key, which lives outside the database, so a
+// Encrypts the secrets SecretStore keeps with graph.security.secret.key, which lives outside the database, so a
 // database dump alone doesn't reveal them. Package-private: only SecretStore uses it. AES-GCM, so a
 // tampered value fails to decrypt rather than decrypting to garbage. The "v1:" prefix leaves room
 // to change the scheme later without guessing how an old value was written.
@@ -28,8 +27,8 @@ class SecretCipher {
     private final SecretKey key;
     private final SecureRandom random = new SecureRandom();
 
-    SecretCipher(SecurityProperties properties) {
-        String encoded = properties.getSecretKey();
+    SecretCipher(SecretProperties properties) {
+        String encoded = properties.getKey();
         if (encoded == null || encoded.isBlank()) {
             this.key = null;
             return;
@@ -38,10 +37,10 @@ class SecretCipher {
         try {
             bytes = Base64.getDecoder().decode(encoded.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("graph.security.secret-key isn't valid base64", e);
+            throw new IllegalStateException("graph.security.secret.key isn't valid base64", e);
         }
         if (bytes.length != 32) {
-            throw new IllegalStateException("graph.security.secret-key must be 32 bytes, base64-encoded "
+            throw new IllegalStateException("graph.security.secret.key must be 32 bytes, base64-encoded "
                     + "(e.g. the output of `openssl rand -base64 32`), not " + bytes.length);
         }
         this.key = new SecretKeySpec(bytes, "AES");
@@ -77,14 +76,14 @@ class SecretCipher {
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES));
             return new String(cipher.doFinal(bytes, IV_BYTES, bytes.length - IV_BYTES), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Couldn't decrypt a stored secret: graph.security.secret-key "
+            throw new IllegalStateException("Couldn't decrypt a stored secret: graph.security.secret.key "
                     + "isn't the key it was encrypted with, or the value was altered", e);
         }
     }
 
     private void requireKey() {
         if (key == null) {
-            throw new IllegalStateException("graph.security.secret-key isn't set");
+            throw new IllegalStateException("graph.security.secret.key isn't set");
         }
     }
 }

@@ -28,7 +28,7 @@ import java.util.UUID;
 // machine chain of its own) rather than extending it, same reasoning every other dedicated fixture in
 // this test tree already uses.
 @Component
-@ConditionalOnProperty(prefix = "graph.security", name = "seed-test-data", havingValue = "true")
+@ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class CountedPredicateTestDomainInitializer implements DomainInitializer, ApplicationRunner {
 
     public static final String PUBLICATION_MACHINE = "Publication";

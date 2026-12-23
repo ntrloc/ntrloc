@@ -51,7 +51,7 @@ may not be the priority) versus surfacing/inspecting rule-applied markers once s
   mapped from `domain-graph-starter/src/main/resources/static/admin-ui/` — not a separate process,
   see `runtimes/domain-1/src/main/resources/application.yml`).
 - Login: seeded local account **`admin` / `admin`** (`LocalAccountSeeder`, active when
-  `graph.security.seed-local-accounts: true`, which it is in `runtimes/domain-1`'s config).
+  `graph.security.identity.seed-local-accounts: true`, which it is in `runtimes/domain-1`'s config).
 - Admin UI top nav observed: Search, Schema, Processes, Tasks, Access. The Access tab is presumably
   where marker/grant management would live, but as of this conversation it has not been inspected
   in depth, and instance-level marker assignment has no UI at all yet (only ever driven directly

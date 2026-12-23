@@ -56,7 +56,7 @@ public abstract class AbstractOidcIntegrationTest {
     // SSO only, as an OIDC deployment typically is: no local login, no LDAP.
     @DynamicPropertySource
     static void registerOidcProperties(DynamicPropertyRegistry registry) {
-        registry.add("graph.auth.local.enabled", () -> "false");
+        registry.add("graph.security.identity.local.enabled", () -> "false");
     }
 
     @LocalServerPort

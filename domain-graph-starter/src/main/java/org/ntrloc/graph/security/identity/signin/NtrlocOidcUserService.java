@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 // provider's *verified* email then decides which ntrloc account this is. An unverified email is
 // never trusted -- otherwise anyone at a provider that lets users set their own email could sign
 // in as an existing ntrloc user. An email with no ntrloc account is provisioned or rejected, per
-// graph.security.auto-provision.enabled. Nothing else from the provider affects what the user can
+// graph.security.identity.auto-provision.enabled. Nothing else from the provider affects what the user can
 // do in ntrloc.
 public class NtrlocOidcUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
 
