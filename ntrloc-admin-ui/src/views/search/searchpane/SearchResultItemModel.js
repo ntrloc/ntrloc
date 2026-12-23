@@ -5,6 +5,7 @@ export function toSearchResultItemModel(rawItem) {
     itemId: rawItem.itemId,
     itemType: rawItem.itemType,
     displayLabel: rawItem.displayLabel,
+    displayBinary: rawItem.displayBinary ?? null,
     properties: rawItem.properties,
     permissions: rawItem.permissions,
   }

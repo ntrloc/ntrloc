@@ -20,6 +20,8 @@ export class ItemPaneModel {
         itemTypeName,
         itemId,
         includeStates: true,
+        // The inventory inspector refreshes its node's thumbnail from this.
+        includeDisplayBinary: true,
       })
       if (item === null) {
         this.#status = 'notFound'

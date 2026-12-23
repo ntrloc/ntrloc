@@ -26,8 +26,6 @@
         <opentelemetry.instrumentation.version>2.29.0</opentelemetry.instrumentation.version>
         <spring-ai.version>2.0.0</spring-ai.version>
         <hazelcast.version>5.7.0</hazelcast.version>
-        <!-- Must match media-processor-api's grpc.version: all io.grpc artifacts share one version -->
-        <grpc.version>1.85.1</grpc.version>
         <!-- Set to true (e.g. -Dfrontend.skip=true) to skip the React admin UI build when
              iterating purely on Java; same flag name/purpose as ntrloc-admin-ui's own pom. -->
         <frontend.skip>false</frontend.skip>
@@ -36,11 +34,18 @@
     <dependencies>
 
         <!-- Build-order only: no classes, nothing on the classpath, not passed on to consumers.
-             Makes the reactor build ntrloc-admin-ui first, so its clean can't delete the UI test
-             coverage this module's build writes into ntrloc-admin-ui/target/ afterwards. -->
+             Makes the reactor build the UIs first, so their clean can't delete what this module's
+             build writes into their target/ afterwards (the UI test coverage, among it). -->
         <dependency>
             <groupId>org.ntrloc</groupId>
             <artifactId>ntrloc-admin-ui</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.ntrloc</groupId>
+            <artifactId>ntrloc-default-ui</artifactId>
             <version>${project.version}</version>
             <type>pom</type>
             <scope>provided</scope>
@@ -147,6 +152,14 @@
             <groupId>org.apache.httpcomponents.core5</groupId>
             <artifactId>httpcore5-h2</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <!-- Same reasoning as the HttpClient declarations above: httpclient5 5.6.x declares
+             slf4j-api 1.7.36, which (being nearest) otherwise wins in projects outside this build
+             over the 2.x Logback needs, failing startup with "LoggerFactory is not a Logback
+             LoggerContext". Declared here, at the root pom's managed version, so it's nearer still. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
 
         <!-- SpEL evaluation of item-type display-label patterns (RegisterPartitionManager). Both
@@ -312,25 +325,6 @@
             <groupId>com.hazelcast.spring</groupId>
             <artifactId>hazelcast-spring-session</artifactId>
             <version>4.0.0</version>
-        </dependency>
-
-        <!-- Media processor client (org.ntrloc.graph.mediaprocessor): optional at the deployment
-             level only. media-processor-api and grpc-stub/grpc-protobuf/protobuf-java (transitive
-             through it) are always on the classpath, same as Hazelcast above for clustering.
-             MediaProcessorClientConfiguration only opens a channel and creates client beans when
-             media-processor.url is actually configured. grpc-netty-shaded is the one dependency
-             this app needs beyond what media-processor-api brings: the client-side Netty
-             transport, mirroring ntrloc-media-processor's own server-side choice of the same
-             artifact. -->
-        <dependency>
-            <groupId>org.ntrloc</groupId>
-            <artifactId>media-processor-api</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.grpc</groupId>
-            <artifactId>grpc-netty-shaded</artifactId>
-            <version>${grpc.version}</version>
         </dependency>
 
         <!-- Scalar -->
@@ -520,17 +514,33 @@
                             <arguments>run build</arguments>
                         </configuration>
                     </execution>
+                    <!-- The default UI (ntrloc-default-ui), built the same way, with the same Node. -->
+                    <execution>
+                        <id>npm install (default ui)</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                            <arguments>install</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm build (default ui)</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                            <arguments>run build</arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
-            <!-- Copies the just-built target/dist/ into this module's own packaged resources, at the
-                 classpath location UiHostingConfiguration's /admin-react mount serves from
-                 (runtimes/domain-1's application.yml); so the React UI is genuinely bundled
-                 into this jar, same as the existing vanilla-JS admin-ui already is, rather than
-                 served from an external file:// path that only exists on this one checkout.
-                 copy-resources defaults to the process-resources phase, which already runs after
-                 generate-resources (frontend-maven-plugin's own default binding above), so the
-                 npm build is guaranteed to have already produced target/dist/ by the time this runs. -->
+            <!-- Bundles the just-built target/dist/ into this jar at classpath:/static/admin/, which
+                 UiHostingProperties mounts at /admin by default. process-resources runs after the
+                 npm build above (generate-resources). -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
@@ -544,10 +554,27 @@
                         </goals>
                         <configuration>
                             <skip>${frontend.skip}</skip>
-                            <outputDirectory>${project.build.outputDirectory}/static/admin-react</outputDirectory>
+                            <outputDirectory>${project.build.outputDirectory}/static/admin</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.basedir}/../ntrloc-admin-ui/target/dist</directory>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <!-- The default UI, at classpath:/static/ui/: UiHostingProperties mounts it at /ui. -->
+                    <execution>
+                        <id>copy default ui build output</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${frontend.skip}</skip>
+                            <outputDirectory>${project.build.outputDirectory}/static/ui</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../ntrloc-default-ui/target/dist</directory>
                                 </resource>
                             </resources>
                         </configuration>
@@ -558,11 +585,11 @@
     </build>
 
     <profiles>
-        <!-- Selenium tests for the React admin UI (*UiTest) run with the ordinary unit tests unless
-             -DskipUiTests is given. This profile builds an Istanbul-instrumented copy of the UI into
-             ntrloc-admin-ui/target/dist-coverage/ (never the target/dist/ bundled into this jar)
-             before the tests, then merges the window.__coverage__ dumps they write into
-             ntrloc-admin-ui/target/coverage/lcov.info for Sonar. The report runs in the test phase too,
+        <!-- Selenium tests for the React UIs (*UiTest) run with the ordinary unit tests unless
+             -DskipUiTests is given. This profile builds an Istanbul-instrumented copy of each UI into
+             its target/dist-coverage/ (never the target/dist/ bundled into this jar) before the
+             tests, then merges the window.__coverage__ dumps they write into each UI's
+             target/coverage/lcov.info for Sonar. The report runs in the test phase too,
              after surefire, since surefire is declared ahead of frontend-maven-plugin above. -->
         <profile>
             <id>ui-tests</id>
@@ -589,12 +616,34 @@
                                 </configuration>
                             </execution>
                             <execution>
+                                <id>npm build coverage (default ui)</id>
+                                <phase>generate-test-resources</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                                    <arguments>run build:coverage</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
                                 <id>npm coverage report</id>
                                 <phase>test</phase>
                                 <goals>
                                     <goal>npm</goal>
                                 </goals>
                                 <configuration>
+                                    <arguments>run coverage:report</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm coverage report (default ui)</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
                                     <arguments>run coverage:report</arguments>
                                 </configuration>
                             </execution>

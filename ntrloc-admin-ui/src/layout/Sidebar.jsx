@@ -13,7 +13,7 @@ function navItemClassName({ isActive }) {
 // (see useSidebarViewModel for how the state itself is composed); this component only supplies
 // the nav content and its own item styling.
 function Sidebar({ extensions = [] }) {
-  const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive } =
+  const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive, problemCount } =
     useSidebarViewModel()
   // What the tab's changeset changes, by where it's shown: Access (groups, memberships, roles), Schema (categories,
   // pipelines).
@@ -139,6 +139,29 @@ function Sidebar({ extensions = [] }) {
             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
           </svg>
           <span className="sidebar-nav-label">Operations</span>
+          {problemCount > 0 && (
+            <span className="sidebar-nav-count" title={`${problemCount} ${problemCount === 1 ? 'problem' : 'problems'}`}>
+              {problemCount}
+            </span>
+          )}
+        </NavLink>
+        <NavLink to="/peering" aria-label="Peering" className={navItemClassName}>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="12" r="3" />
+            <line x1="9" y1="12" x2="15" y2="12" />
+          </svg>
+          <span className="sidebar-nav-label">Peering</span>
         </NavLink>
         {extensions.map(({ navPath, navLabel }) => (
           <NavLink key={navPath} to={navPath} aria-label={navLabel} className={navItemClassName}>

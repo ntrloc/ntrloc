@@ -2,9 +2,19 @@ import { useSyncExternalStore } from 'react'
 import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
 import { useTraitModel } from '../../../global/model/TraitModel'
 import { useLinkModel } from '../../../global/model/LinkModel'
+import { useAcceptableBinaries, useBinaryLinkModel } from '../../../global/model/BinaryLinkModel'
 import { useControlledListModel } from '../../../global/model/ControlledListModel'
 import { getRawSchema } from '../../../global/model/SchemaCache'
-import { deleteDefinition, linksDeletedWith, groupCreateSpec, linkCreateMutation, propertyCreateSpec, sortByName, structureEditing } from '../SchemaEditing'
+import {
+  binaryLinkCreateMutation,
+  deleteDefinition,
+  linksDeletedWith,
+  groupCreateSpec,
+  linkCreateMutation,
+  propertyCreateSpec,
+  sortByName,
+  structureEditing,
+} from '../SchemaEditing'
 
 const OVERVIEW_LABELS = { name: 'Trait name', description: 'Description' }
 
@@ -23,6 +33,7 @@ function createMutations(draftId, fields, state) {
         .map((g) => groupCreateSpec(g, state.newGroups, state.newProperties)),
     },
     ...state.newLinks.map((link) => linkCreateMutation({ itemRefId: draftId }, link, state)),
+    ...state.newBinaryLinks.map((link) => binaryLinkCreateMutation({ itemRefId: draftId }, link, state)),
   ]
 }
 
@@ -53,6 +64,8 @@ export function useTraitDetailViewModel(traitViewModels, traitId, navigation) {
   const { getTrait, getTraits, getTraitPropertyTree } = useTraitModel()
   const { getTraitLinkDetails, getLinkPropertyTree } = useLinkModel()
   const { getControlledLists } = useControlledListModel()
+  const { getTraitBinaryLinkDetails, getBinaryLinkPropertyTree } = useBinaryLinkModel()
+  const acceptableBinaries = useAcceptableBinaries()
 
   const draft = traitViewModels.getDraft(traitId)
   const trait = draft ? draftTrait(draft) : getTrait(traitId)
@@ -69,7 +82,8 @@ export function useTraitDetailViewModel(traitViewModels, traitId, navigation) {
     owner: { kind: 'TRAIT', id: trait.id, name: trait.name },
     savedTree: draft ? { properties: [], groups: [] } : getTraitPropertyTree(trait.id),
     links: draft ? [] : getTraitLinkDetails(trait.id),
-    models: { getLinkPropertyTree, getItemTypes, getTraits, getControlledLists },
+    binaryLinks: draft ? [] : getTraitBinaryLinkDetails(trait.id),
+    models: { getLinkPropertyTree, getBinaryLinkPropertyTree, getItemTypes, getTraits, getControlledLists, acceptableBinaries },
   })
 
   // A field someone else saved a new value for since this edit was made, as for an item type.
@@ -96,7 +110,7 @@ export function useTraitDetailViewModel(traitViewModels, traitId, navigation) {
     deletion: draft
       ? null
       : {
-          consequence: linksDeletedWith(structure.view.links),
+          consequence: linksDeletedWith(structure.view.links, structure.view.binaryLinks),
           restorable: true,
           confirm: async () => {
             await deleteDefinition({ type: 'DELETE_TRAIT', id: trait.id })

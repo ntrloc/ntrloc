@@ -1,0 +1,22 @@
+package org.ntrloc.graph.security.secret;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+// graph.security.secret: the key SecretCipher encrypts stored secrets with.
+@Component
+@ConfigurationProperties(prefix = "graph.security.secret")
+public class SecretProperties {
+
+    // Base64 of a 32-byte AES key (e.g. `openssl rand -base64 32`), kept outside the database. Without one, nothing
+    // that needs a secret can be saved.
+    private String key;
+
+    public String getKey() {
+        return key;
+    }
+
+    public void setKey(String key) {
+        this.key = key;
+    }
+}

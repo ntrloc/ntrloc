@@ -36,6 +36,32 @@ function perspectiveFields(perspective) {
 
 const samePerspective = (a, b) => Object.keys(a).every((key) => a[key] === b[key])
 
+// What the binary link editor can change on a binary link (its item end, the only perspective it has).
+function binaryPerspectiveFields(link) {
+  return {
+    name: link.name,
+    description: link.description ?? '',
+    minCardinality: link.cardinality.min ?? 0,
+    maxCardinality: link.cardinality.max ?? null,
+    accepts: link.accepts ?? null,
+  }
+}
+
+// A binary link as it should be shown, with any pending edits.
+function withBinaryPerspectiveChange(link, change) {
+  if (!change) return link
+  const values = change.values
+  return {
+    ...link,
+    name: values.name,
+    description: values.description,
+    accepts: values.accepts,
+    cardinality: { min: values.minCardinality, max: values.maxCardinality },
+    target: { name: values.accepts ?? 'any binary', kind: 'binary' },
+    edited: true,
+  }
+}
+
 // A perspective as it should be shown, with any pending edits.
 function withPerspectiveChange(perspective, change) {
   if (!change) return perspective
@@ -162,9 +188,11 @@ let nextNewId = 1
 const NEW_PROPERTY_PREFIX = 'new-property-'
 const NEW_GROUP_PREFIX = 'new-group-'
 const NEW_LINK_PREFIX = 'new-link-'
+const NEW_BINARY_LINK_PREFIX = 'new-binary-link-'
 const isNewProperty = (id) => id.startsWith(NEW_PROPERTY_PREFIX)
 const isNewGroup = (id) => id.startsWith(NEW_GROUP_PREFIX)
 const isNewLink = (id) => id.startsWith(NEW_LINK_PREFIX)
+const isNewBinaryLink = (id) => id.startsWith(NEW_BINARY_LINK_PREFIX)
 
 // One direction of a new link, as the server's create payload.
 const perspectiveCreateSpec = (itemId, values) => ({
@@ -192,6 +220,47 @@ export function linkCreateMutation(owner, link, state) {
   }
 }
 
+// A new binary link, with anything new on it, as one mutation. `owner` as for linkCreateMutation.
+export function binaryLinkCreateMutation(owner, link, state) {
+  const { values } = link
+  return {
+    type: 'CREATE_BINARY_LINK',
+    perspective: {
+      itemId: null,
+      ...owner,
+      name: values.name,
+      description: values.description || null,
+      minCardinality: values.minCardinality,
+      maxCardinality: values.maxCardinality,
+      accepts: values.accepts,
+    },
+    properties: state.newProperties.filter((p) => p.parentId === link.id).map((p) => propertyCreateSpec(p.values)),
+    groups: state.newGroups
+      .filter((g) => g.parentId === link.id)
+      .map((g) => groupCreateSpec(g, state.newGroups, state.newProperties)),
+  }
+}
+
+// A new binary link shaped like BinaryLinkModel's saved ones; its temporary id is both its perspective id and link id.
+function newBinaryLinkDetails(link) {
+  const { values } = link
+  return {
+    id: link.id,
+    linkId: link.id,
+    name: values.name,
+    description: values.description,
+    accepts: values.accepts,
+    cardinality: { min: values.minCardinality, max: values.maxCardinality },
+    target: { name: values.accepts ?? 'any binary', kind: 'binary' },
+    reverse: null,
+    symmetric: false,
+    inherited: false,
+    source: null,
+    edited: true,
+    isNew: true,
+  }
+}
+
 // A new link shaped like ItemTypeModel's saved ones, so it shows in the list the same way. It uses
 // its temporary id as both its perspective id and its link id.
 function newLinkDetails(link, target) {
@@ -214,11 +283,12 @@ function newLinkDetails(link, target) {
   }
 }
 
-// Where something new is added: the item type or trait itself (parentId null), one of its links (the
+// Where something new is added: the item type or trait itself (parentId null), one of its links or binary links (the
 // link's id), or a saved group.
-function savedParent(owner, parentId, linkIds) {
+function savedParent(owner, parentId, linkIds, binaryLinkIds) {
   if (parentId === null) return { parentKind: owner.kind, parentId: owner.id }
-  return { parentKind: linkIds.has(parentId) ? 'LINK' : 'GROUP', parentId }
+  if (linkIds.has(parentId)) return { parentKind: 'ITEM_LINK', parentId }
+  return { parentKind: binaryLinkIds.has(parentId) ? 'BINARY_LINK' : 'GROUP', parentId }
 }
 
 export function sortByName(nodes) {
@@ -256,7 +326,7 @@ function propertyMutations(property, values) {
   return mutations
 }
 
-// The pending edits to an item type's or trait's structure -- its properties, groups and links -- as
+// The pending edits to an item type's or trait's structure -- its properties, groups, links and binary links -- as
 // one mutation batch; `owner` is { kind: 'ITEM' | 'TRAIT', id }. Deletes go first, so a name freed up
 // by one can be taken by another in the same save -- the server checks names as each mutation is
 // applied. Edits to a property that's since been deleted, or is being deleted here, are dropped.
@@ -264,15 +334,17 @@ function propertyMutations(property, values) {
 // one; anything new added inside it is dropped. New properties and groups come after deletes and
 // edits, so they can take a name those free up; anything new inside a new group goes out as part of
 // that group's own mutation, and anything new on a new link as part of its CREATE_LINK. Property
-// edits and additions on a link being deleted are dropped along with it. The owner's own fields
-// (its Overview) are the caller's to add.
-function contentMutations(owner, state, savedTree, linkTrees, savedPerspectives) {
+// edits and additions on a link being deleted are dropped along with it. Binary links work the same way as links.
+// The owner's own fields (its Overview) are the caller's to add.
+function contentMutations(owner, state, savedTree, linkTrees, savedPerspectives, binaryLinkTrees, savedBinaryPerspectives) {
   const keptLinks = linkTrees.filter(({ linkId }) => !state.deletedLinkIds.has(linkId))
   const keptLinkIds = new Set(keptLinks.map(({ linkId }) => linkId))
+  const keptBinaryLinks = binaryLinkTrees.filter(({ linkId }) => !state.deletedBinaryLinkIds.has(linkId))
+  const keptBinaryLinkIds = new Set(keptBinaryLinks.map(({ linkId }) => linkId))
   const savedProperties = new Map()
   const savedGroups = new Map()
   const deletedContents = { propertyIds: [], groupIds: [] }
-  for (const tree of [savedTree, ...keptLinks.map((link) => link.tree)]) {
+  for (const tree of [savedTree, ...keptLinks.map((link) => link.tree), ...keptBinaryLinks.map((link) => link.tree)]) {
     ownProperties(tree, savedProperties)
     ownGroups(tree, savedGroups)
     const contents = deletedGroupContents(tree, state.deletedGroupIds)
@@ -284,31 +356,50 @@ function contentMutations(owner, state, savedTree, linkTrees, savedPerspectives)
   )
   const deletedGroupIds = new Set(deletedContents.groupIds)
   const addedUnder = (parentId) =>
-    parentId === null || keptLinkIds.has(parentId) || (savedGroups.has(parentId) && !deletedGroupIds.has(parentId))
+    parentId === null ||
+    keptLinkIds.has(parentId) ||
+    keptBinaryLinkIds.has(parentId) ||
+    (savedGroups.has(parentId) && !deletedGroupIds.has(parentId))
   return [
     ...[...deletedPropertyIds].map((id) => ({ type: 'DELETE_PROPERTY', id })),
     ...deletedContents.groupIds.map((id) => ({ type: 'DELETE_PROPERTY_GROUP', id })),
     ...[...state.deletedLinkIds].map((id) => ({ type: 'DELETE_LINK', id })),
+    ...[...state.deletedBinaryLinkIds].map((id) => ({ type: 'DELETE_BINARY_LINK', id })),
     ...Object.entries(state.propertyChanges)
       .filter(([id]) => savedProperties.has(id) && !deletedPropertyIds.has(id))
       .flatMap(([id, change]) => propertyMutations(savedProperties.get(id), change.values)),
     ...Object.entries(state.perspectiveChanges)
       .filter(([id]) => savedPerspectives.has(id) && !state.deletedLinkIds.has(savedPerspectives.get(id).linkId))
       .map(([id, { values }]) => ({ type: 'UPDATE_PERSPECTIVE', id, ...values, description: values.description || null })),
+    ...Object.entries(state.binaryPerspectiveChanges)
+      .filter(
+        ([id]) => savedBinaryPerspectives.has(id) && !state.deletedBinaryLinkIds.has(savedBinaryPerspectives.get(id).linkId),
+      )
+      .map(([id, { values }]) => ({
+        type: 'UPDATE_BINARY_LINK_PERSPECTIVE',
+        id,
+        ...values,
+        description: values.description || null,
+      })),
     ...Object.entries(state.groupChanges)
       .filter(([id]) => savedGroups.has(id) && !deletedGroupIds.has(id))
       .map(([id, values]) => ({ type: 'UPDATE_PROPERTY_GROUP', id, name: values.name, description: values.description || null })),
     ...state.newProperties
       .filter((p) => addedUnder(p.parentId))
-      .map((p) => ({ type: 'ADD_PROPERTY', ...savedParent(owner, p.parentId, keptLinkIds), ...propertyCreateSpec(p.values) })),
+      .map((p) => ({
+        type: 'ADD_PROPERTY',
+        ...savedParent(owner, p.parentId, keptLinkIds, keptBinaryLinkIds),
+        ...propertyCreateSpec(p.values),
+      })),
     ...state.newGroups
       .filter((g) => addedUnder(g.parentId))
       .map((g) => ({
         type: 'ADD_PROPERTY_GROUP',
-        ...savedParent(owner, g.parentId, keptLinkIds),
+        ...savedParent(owner, g.parentId, keptLinkIds, keptBinaryLinkIds),
         ...groupCreateSpec(g, state.newGroups, state.newProperties),
       })),
     ...state.newLinks.map((link) => linkCreateMutation({ itemId: owner.id }, link, state)),
+    ...state.newBinaryLinks.map((link) => binaryLinkCreateMutation({ itemId: owner.id }, link, state)),
   ]
 }
 
@@ -334,6 +425,8 @@ export class SchemaEditorViewModel {
     removedTraitIds: new Set(),
     deletedPropertyIds: new Set(),
     deletedLinkIds: new Set(),
+    // Saved binary links marked for deletion, by binary link type id.
+    deletedBinaryLinkIds: new Set(),
     propertyChanges: {},
     // A saved group's new name and description, by id. Unlike a property's, not checked for
     // someone else's change made meanwhile.
@@ -342,10 +435,16 @@ export class SchemaEditorViewModel {
     // Each direction of a link (a perspective) with pending edits, by perspective id, kept like a
     // property's: { values, base }.
     perspectiveChanges: {},
+    // A saved binary link with pending edits, by perspective id, kept as a perspective's: { values, base }.
+    binaryPerspectiveChanges: {},
     newProperties: [],
     newGroups: [],
     // New links: { id, targetId, forward, reverse }, each direction's values as the link editor's.
     newLinks: [],
+    // New binary links: { id, values }, the values as the binary link editor's.
+    newBinaryLinks: [],
+    // The binary link editor, while open: { mode: 'create' }, or { id } of the binary link it was opened from.
+    binaryLinkEditor: null,
     // The link editor, while open: { mode: 'create' }, or { id } of the link perspective it was
     // opened from.
     linkEditor: null,
@@ -521,6 +620,57 @@ export class SchemaEditorViewModel {
     this.#update({ perspectiveChanges })
   }
 
+  openBinaryLinkEditor = (perspectiveId) => this.#update({ binaryLinkEditor: { id: perspectiveId } })
+
+  openNewBinaryLinkEditor = () => this.#update({ binaryLinkEditor: { mode: 'create' } })
+
+  closeBinaryLinkEditor = () => this.#update({ binaryLinkEditor: null })
+
+  addBinaryLink = (values) =>
+    this.#update({
+      newBinaryLinks: [...this.#snapshot.newBinaryLinks, { id: `${NEW_BINARY_LINK_PREFIX}${nextNewId++}`, values }],
+      binaryLinkEditor: null,
+    })
+
+  updateNewBinaryLink = (id, values) =>
+    this.#update({
+      newBinaryLinks: this.#snapshot.newBinaryLinks.map((link) => (link.id === id ? { ...link, values } : link)),
+      binaryLinkEditor: null,
+    })
+
+  // Applies the binary link editor's values to a saved binary link; values matching what's saved drop the change.
+  setBinaryPerspective = (id, values, savedValues) => {
+    const binaryPerspectiveChanges = { ...this.#snapshot.binaryPerspectiveChanges }
+    if (samePerspective(values, savedValues)) delete binaryPerspectiveChanges[id]
+    else binaryPerspectiveChanges[id] = { values, base: binaryPerspectiveChanges[id]?.base ?? savedValues }
+    this.#update({ binaryPerspectiveChanges, binaryLinkEditor: null })
+  }
+
+  keepMyBinaryPerspective = (id, savedValues) => {
+    const change = this.#snapshot.binaryPerspectiveChanges[id]
+    this.#update({
+      binaryPerspectiveChanges: { ...this.#snapshot.binaryPerspectiveChanges, [id]: { ...change, base: savedValues } },
+    })
+  }
+
+  useTheirBinaryPerspective = (id) => {
+    const binaryPerspectiveChanges = { ...this.#snapshot.binaryPerspectiveChanges }
+    delete binaryPerspectiveChanges[id]
+    this.#update({ binaryPerspectiveChanges })
+  }
+
+  // A binary link's trash button: a new one is dropped outright, with anything new on it; a saved one is marked.
+  toggleDeletedBinaryLink = (linkId) => {
+    if (!isNewBinaryLink(linkId)) {
+      this.#update({ deletedBinaryLinkIds: toggled(this.#snapshot.deletedBinaryLinkIds, linkId) })
+      return
+    }
+    this.#update({
+      ...this.#withoutNew(linkId),
+      newBinaryLinks: this.#snapshot.newBinaryLinks.filter((link) => link.id !== linkId),
+    })
+  }
+
   // A saved group's trash button: marks it, and everything inside it, for deletion.
   toggleDeletedGroup = (id) => this.#update({ deletedGroupIds: toggled(this.#snapshot.deletedGroupIds, id) })
 
@@ -593,14 +743,18 @@ export class SchemaEditorViewModel {
       removedTraitIds: new Set(),
       deletedPropertyIds: new Set(),
       deletedLinkIds: new Set(),
+      deletedBinaryLinkIds: new Set(),
       propertyChanges: {},
       groupChanges: {},
       deletedGroupIds: new Set(),
       perspectiveChanges: {},
+      binaryPerspectiveChanges: {},
       newProperties: [],
       newGroups: [],
       newLinks: [],
+      newBinaryLinks: [],
       linkEditor: null,
+      binaryLinkEditor: null,
       propertyEditor: null,
       groupEditor: null,
       valuesChange: null,
@@ -617,13 +771,16 @@ export class SchemaEditorViewModel {
       next.removedTraitIds.size > 0 ||
       next.deletedPropertyIds.size > 0 ||
       next.deletedLinkIds.size > 0 ||
+      next.deletedBinaryLinkIds.size > 0 ||
       Object.keys(next.propertyChanges).length > 0 ||
       Object.keys(next.groupChanges).length > 0 ||
       next.deletedGroupIds.size > 0 ||
       Object.keys(next.perspectiveChanges).length > 0 ||
+      Object.keys(next.binaryPerspectiveChanges).length > 0 ||
       next.newProperties.length > 0 ||
       next.newGroups.length > 0 ||
       next.newLinks.length > 0 ||
+      next.newBinaryLinks.length > 0 ||
       next.valuesChange !== null
     this.#snapshot = next
     this.#onChange()
@@ -731,6 +888,59 @@ function perspectiveConflictsFor(vm, state, savedPerspectives) {
       },
     ]
   })
+}
+
+// The same for binary links.
+function binaryPerspectiveConflictsFor(vm, state, savedBinaryPerspectives) {
+  return Object.entries(state.binaryPerspectiveChanges).flatMap(([id, change]) => {
+    const perspective = savedBinaryPerspectives.get(id)
+    const label = `Binary link ${change.base.name}`
+    if (!perspective) {
+      return [{ key: id, label, note: 'was deleted by someone else', useTheirs: () => vm.useTheirBinaryPerspective(id) }]
+    }
+    if (samePerspective(change.base, perspective.fields) || samePerspective(change.values, perspective.fields)) return []
+    return [
+      {
+        key: id,
+        label,
+        note: 'was changed by someone else',
+        keepMine: () => vm.keepMyBinaryPerspective(id, perspective.fields),
+        useTheirs: () => vm.useTheirBinaryPerspective(id),
+      },
+    ]
+  })
+}
+
+const BLANK_BINARY_LINK = { name: '', description: '', minCardinality: 0, maxCardinality: null, accepts: null }
+
+// The binary link editor's starting point, or null when it's closed: a fresh binary link, a new one already added, or
+// a saved one with any pending edits. `acceptable` lists what a binary link can accept.
+function binaryLinkEditorFor(vm, state, binaryLinks, acceptable) {
+  if (!state.binaryLinkEditor) return null
+  const acceptOptions = [
+    { value: '', label: 'Any binary' },
+    ...acceptable.map((a) => ({ value: a.name, label: a.kind === 'TRAIT' ? `${a.name} (trait)` : a.name })),
+  ]
+  const added = state.newBinaryLinks.find((link) => link.id === state.binaryLinkEditor.id)
+  if (state.binaryLinkEditor.mode === 'create' || added) {
+    return {
+      isNew: true,
+      acceptOptions,
+      values: added?.values ?? BLANK_BINARY_LINK,
+      apply: (values) => (added ? vm.updateNewBinaryLink(added.id, values) : vm.addBinaryLink(values)),
+      cancel: vm.closeBinaryLinkEditor,
+    }
+  }
+  const edited = binaryLinks.find((link) => link.id === state.binaryLinkEditor.id && !link.inherited)
+  if (!edited) return null
+  const savedValues = binaryPerspectiveFields(edited)
+  return {
+    isNew: false,
+    acceptOptions,
+    values: { ...savedValues, ...state.binaryPerspectiveChanges[edited.id]?.values },
+    apply: (values) => vm.setBinaryPerspective(edited.id, values, savedValues),
+    cancel: vm.closeBinaryLinkEditor,
+  }
 }
 
 const BLANK_PERSPECTIVE = {
@@ -845,21 +1055,30 @@ export async function deleteDefinition(mutation) {
   await reloadSchema('after delete')
 }
 
-// What deleting an item type or trait does to the links its Links card shows (structureEditing's
-// view.links): its own go with it, so they're named.
-export function linksDeletedWith(links) {
-  const names = links.filter((link) => !link.inherited && !link.isNew).map((link) => `${link.name} (to ${link.target.name})`)
-  return names.length > 0 ? `Its links go with it: ${names.join(', ')}.` : null
+// What deleting an item type or trait does to the links and binary links its cards show (structureEditing's
+// view.links and view.binaryLinks): its own go with it, so they're named.
+export function linksDeletedWith(links, binaryLinks = []) {
+  const saved = (list) => list.filter((link) => !link.inherited && !link.isNew)
+  const names = saved(links).map((link) => `${link.name} (to ${link.target.name})`)
+  const binaryNames = saved(binaryLinks).map((link) => link.name)
+  const parts = [
+    names.length > 0 && `Its item links go with it: ${names.join(', ')}.`,
+    binaryNames.length > 0 && `Its binary links go with it: ${binaryNames.join(', ')}.`,
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
-export function structureEditing({ vm, state, owner, savedTree, links, models }) {
-  const { getLinkPropertyTree, getItemTypes, getTraits, getControlledLists } = models
-  // The property trees of the links this owner declares itself, which it edits along with its own.
+export function structureEditing({ vm, state, owner, savedTree, links, binaryLinks, models }) {
+  const { getLinkPropertyTree, getBinaryLinkPropertyTree, getItemTypes, getTraits, getControlledLists, acceptableBinaries } = models
+  // The property trees of the links and binary links this owner declares itself, which it edits along with its own.
   // Something new at a link's top level has the link's id as its parentId.
   const linkTrees = links.filter((link) => !link.inherited).map((link) => ({ linkId: link.linkId, tree: getLinkPropertyTree(link.linkId) }))
+  const binaryLinkTrees = binaryLinks
+    .filter((link) => !link.inherited)
+    .map((link) => ({ linkId: link.linkId, tree: getBinaryLinkPropertyTree(link.linkId) }))
   const savedProperties = ownProperties(savedTree)
   const savedGroups = ownGroups(savedTree)
-  for (const { tree } of linkTrees) {
+  for (const { tree } of [...linkTrees, ...binaryLinkTrees]) {
     ownProperties(tree, savedProperties)
     ownGroups(tree, savedGroups)
   }
@@ -870,6 +1089,9 @@ export function structureEditing({ vm, state, owner, savedTree, links, models })
     savedPerspectives.set(link.id, { linkId: link.linkId, fields: perspectiveFields(link) })
     if (link.reverse) savedPerspectives.set(link.reverse.id, { linkId: link.linkId, fields: perspectiveFields(link.reverse) })
   }
+  const savedBinaryPerspectives = new Map(
+    binaryLinks.filter((l) => !l.inherited).map((link) => [link.id, { linkId: link.linkId, fields: binaryPerspectiveFields(link) }]),
+  )
   // A property tree as it should be shown, pending edits and additions included.
   const shownTree = (tree, parentId) =>
     withNewNodes(withPendingEdits(tree, state.propertyChanges, state.groupChanges), parentId, state.newGroups, state.newProperties)
@@ -882,13 +1104,19 @@ export function structureEditing({ vm, state, owner, savedTree, links, models })
   ]
   const targetNamed = (id) => targets.find((t) => t.id === id)
   const linkEditor = linkEditorFor(vm, state, owner, links, targets)
+  const binaryLinkEditor = binaryLinkEditorFor(vm, state, binaryLinks, acceptableBinaries)
   const propertyEditor = propertyEditorFor(vm, state, savedProperties)
   const groupEditor = groupEditorFor(vm, state, savedGroups)
   const controlledLists = getControlledLists()
 
   return {
-    conflicts: [...propertyConflictsFor(vm, state, savedProperties), ...perspectiveConflictsFor(vm, state, savedPerspectives)],
-    mutations: () => contentMutations(owner, state, savedTree, linkTrees, savedPerspectives),
+    conflicts: [
+      ...propertyConflictsFor(vm, state, savedProperties),
+      ...perspectiveConflictsFor(vm, state, savedPerspectives),
+      ...binaryPerspectiveConflictsFor(vm, state, savedBinaryPerspectives),
+    ],
+    mutations: () =>
+      contentMutations(owner, state, savedTree, linkTrees, savedPerspectives, binaryLinkTrees, savedBinaryPerspectives),
     view: {
       propertyTree: shownTree(savedTree, null),
       propertyDeletion: {
@@ -919,6 +1147,21 @@ export function structureEditing({ vm, state, owner, savedTree, links, models })
       newLink: vm.openNewLinkEditor,
       linkEditor,
       linkDeletion: { isMarked: (id) => state.deletedLinkIds.has(id), onToggle: vm.toggleDeletedLink },
+      // The same for binary links, each with its property tree.
+      binaryLinks: sortByName([
+        ...binaryLinks.map((link) => ({
+          ...withBinaryPerspectiveChange(link, state.binaryPerspectiveChanges[link.id]),
+          propertyTree: shownTree(getBinaryLinkPropertyTree(link.linkId), link.linkId),
+        })),
+        ...state.newBinaryLinks.map((link) => ({
+          ...newBinaryLinkDetails(link),
+          propertyTree: shownTree({ properties: [], groups: [] }, link.id),
+        })),
+      ]),
+      editBinaryLink: vm.openBinaryLinkEditor,
+      newBinaryLink: vm.openNewBinaryLinkEditor,
+      binaryLinkEditor,
+      binaryLinkDeletion: { isMarked: (id) => state.deletedBinaryLinkIds.has(id), onToggle: vm.toggleDeletedBinaryLink },
     },
   }
 }

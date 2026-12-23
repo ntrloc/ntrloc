@@ -1,0 +1,57 @@
+package org.ntrloc.graph.process;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+
+// "Is this process key still pointed at from somewhere in the schema?" -- the delete guard for
+// ProcessAdminController. A process key is stored as a plain string (not an FK), so nothing in the DB stops a definition being deleted out
+// from under a state machine; this scanner is what makes those deletes a hard "not in use" gate
+// instead, matching how schema item-type / trait deletion already works.
+//
+// Read-only, and deliberately cross-partition (schema_* + authorization_*) via one JdbcClient:
+// this is a short reference lookup for a delete check, not domain logic that belongs to either
+// partition's repository.
+@Component
+public class WorkflowReferenceScanner {
+
+    private static final String COL_MACHINE = "machine";
+    private static final String IN_STATE_MACHINE = "\" in state machine \"";
+
+    private final JdbcClient jdbcClient;
+
+    WorkflowReferenceScanner(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    // Human-readable descriptions of everything currently referencing this process id. Empty means
+    // "safe to delete".
+    public List<String> processReferences(String processId) {
+        List<String> refs = new ArrayList<>();
+        jdbcClient.sql("""
+                SELECT sm.name AS machine, s.name AS state,
+                       CASE WHEN s.entry_process_id = :key THEN 'entry' ELSE 'exit' END AS role
+                FROM schema_state s
+                JOIN schema_state_machine sm ON sm.id = s.state_machine_id
+                WHERE (s.entry_process_id = :key OR s.exit_process_id = :key) AND s.removal_id IS NULL
+                """)
+                .param("key", processId)
+                .query((rs, _) -> "state \"" + rs.getString("state") + IN_STATE_MACHINE
+                        + rs.getString(COL_MACHINE) + "\" (" + rs.getString("role") + " process)")
+                .list().forEach(refs::add);
+        jdbcClient.sql("""
+                SELECT sm.name AS machine, t.name AS transition
+                FROM schema_state_transition t
+                JOIN schema_state fs ON fs.id = t.from_state_id
+                JOIN schema_state_machine sm ON sm.id = fs.state_machine_id
+                WHERE t.process_id = :key AND t.removal_id IS NULL
+                """)
+                .param("key", processId)
+                .query((rs, _) -> "transition \"" + rs.getString("transition") + IN_STATE_MACHINE
+                        + rs.getString(COL_MACHINE) + "\"")
+                .list().forEach(refs::add);
+        return refs;
+    }
+}

@@ -18,7 +18,7 @@ export function propertiesOf(schema, itemTypeId) {
   return properties
 }
 
-// An item type's links, one per perspective from its side: { id, name, targetItemTypeId, targetName,
+// An item type's links, one per perspective from its side: { id, linkId, name, targetItemTypeId, targetName,
 // toMany }. A perspective names its target type by name; targetItemTypeId is null for one whose target
 // isn't an item type (a trait).
 export function linksOf(schema, itemTypeId) {
@@ -29,6 +29,7 @@ export function linksOf(schema, itemTypeId) {
       const targetItem = target?.kind === 'item' ? schema.items.find((it) => it.name === target.name) : null
       return {
         id: p.id,
+        linkId: p.linkId,
         name,
         targetItemTypeId: targetItem?.id ?? null,
         targetName: target?.name ?? null,
@@ -36,6 +37,18 @@ export function linksOf(schema, itemTypeId) {
       }
     }),
   )
+}
+
+// A link's own properties, its groups' included.
+export function linkPropertiesOf(schema, linkId) {
+  const properties = []
+  function walk(container) {
+    properties.push(...(container.properties ?? []))
+    for (const g of container.groups ?? []) walk(g)
+  }
+  const link = schema?.links?.find((l) => l.id === linkId)
+  if (link) walk(link)
+  return properties
 }
 
 export function stateMachinesOf(schema, itemTypeId) {

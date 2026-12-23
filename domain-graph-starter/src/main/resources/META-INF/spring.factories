@@ -1,4 +1,4 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-org.ntrloc.telemetry.NtrlocTelemetryEnvironmentPostProcessor,\
-org.ntrloc.graph.db.partition.binary.BinaryUploadMultipartEnvironmentPostProcessor,\
-org.ntrloc.graph.cluster.ForwardedHeadersEnvironmentPostProcessor
+org.ntrloc.graph.runtime.telemetry.NtrlocTelemetryEnvironmentPostProcessor,\
+org.ntrloc.graph.inventory.binary.BinaryUploadMultipartEnvironmentPostProcessor,\
+org.ntrloc.graph.runtime.cluster.ForwardedHeadersEnvironmentPostProcessor

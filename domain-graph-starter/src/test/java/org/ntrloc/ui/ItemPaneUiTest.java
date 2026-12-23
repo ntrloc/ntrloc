@@ -11,21 +11,21 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.authorization.ManualCategoryAssignmentService;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.NewControlledListReference;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemLinkPerspectiveView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
-import org.ntrloc.graph.principal.InternalPrincipalResolver;
+import org.ntrloc.graph.configuration.access.category.ManualCategoryAssignmentService;
+import org.ntrloc.graph.configuration.access.category.CategoryStore;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.NewControlledListReference;
+import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
 import org.ntrloc.ui.UiTestData.Transition;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -76,7 +76,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
 
         assertThat(item.title()).isEqualTo(GADGET_TYPE + ": " + name);
         // No state machine on this type, so there's no States tab at all.
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "Categories");
+        assertThat(item.tabs()).containsExactly("Properties", "Linked items", "Categories");
         assertThat(item.groupPaths()).containsExactly("dimensions");
         assertThat(item.value(null, "name")).isEqualTo(name);
         assertThat(item.value(null, "quantity")).isEqualTo("3");
@@ -171,7 +171,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         UUID partId = testData.createItem(partTypeId, Map.of(propertyId(testData.itemType(PART_TYPE), "name"), "Hex bolt"));
         testData.createLink(linkTypeId, gadgetPartsPerspectiveId, gadget.id(), partGadgetsPerspectiveId, partId);
 
-        ItemPanePage item = openItem(gadget.name()).openTab("Links");
+        ItemPanePage item = openItem(gadget.name()).openTab("Linked items");
 
         assertThat(item.tabText()).contains("parts").contains("Hex bolt");
     }
@@ -181,7 +181,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         String name = createGadget().name();
         ItemPanePage item = openItem(name);
 
-        assertThat(item.openTab("Links").tabText()).isEqualTo("No links.");
+        assertThat(item.openTab("Linked items").tabText()).isEqualTo("No linked items.");
         assertThat(item.openTab("Categories").categories()).isEqualTo("No categories.");
     }
 
@@ -281,7 +281,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         SearchPanePage.openNew(driver).selectItemType(TICKET_TYPE).filter("name", "EQUALS", name).search().openResult(name);
         ItemPanePage item = ItemPanePage.titled(driver, TICKET_TYPE + ": " + name).awaitLoaded();
 
-        assertThat(item.tabs()).containsExactly("Properties", "Links", "States", "Categories");
+        assertThat(item.tabs()).containsExactly("Properties", "Linked items", "States", "Categories");
         assertThat(item.openTab("States").states()).containsExactly(Map.entry("Workflow", "Open"));
     }
 

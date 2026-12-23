@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '../../controls/button/Button'
+import { fetchBinaryTypePerspectives } from '../../global/delegate/SchemaDelegate'
+import { useItemTypeModel } from '../../global/model/ItemTypeModel'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { guardActingForChange } from '../../global/viewmodel/actingFor'
 import SearchPaneControlsView from '../search/searchpane/SearchPaneControlsView'
 import SearchPaneResultsView from '../search/searchpane/SearchPaneResultsView'
 import { useSearchPaneViewModel } from '../search/searchpane/SearchPaneViewModel'
+import BinaryInspector from './BinaryInspector'
+import BinaryLinkInspector from './BinaryLinkInspector'
 import ChooseExistingDialog from './ChooseExistingDialog'
 import GuidancePanel from './GuidancePanel'
 import InventoryCanvas from './InventoryCanvas'
@@ -22,10 +26,35 @@ import './InventoryView.css'
 // links between nodes wait on the canvas until Save sends them all in one request.
 const READ_ONLY = "Items can't be changed in a sandbox."
 
+// Each binary type's binary links, by type name, fetched as its first node comes onto the canvas.
+function useBinaryPerspectives(nodes) {
+  const [perspectives, setPerspectives] = useState({})
+  const requested = useRef(new Set())
+  const typesKey = [...new Set(nodes.filter((n) => n.kind === 'binary').map((n) => n.binary.binaryType))].join('|')
+  useEffect(() => {
+    const unrequested = typesKey.split('|').filter((type) => type && !requested.current.has(type))
+    for (const type of unrequested) {
+      requested.current.add(type)
+      fetchBinaryTypePerspectives(type)
+        .then((found) => setPerspectives((current) => ({ ...current, [type]: found })))
+        .catch(() => requested.current.delete(type))
+    }
+  }, [typesKey])
+  return perspectives
+}
+
+function saveLabel(canvas) {
+  if (canvas.saving) return 'Saving…'
+  if (canvas.uploading) return 'Uploading…'
+  return `Save (${canvas.pendingCount})`
+}
+
 function InventoryView() {
   const { searchStatus, results, runSearch, pageable } = useSearchPaneViewModel()
   const canvas = useInventoryViewModel()
   const { getLinkOptions, getLinkEnds } = useUserSchemaModel()
+  const { getBinaryLinks } = useItemTypeModel()
+  const binaryPerspectives = useBinaryPerspectives(canvas.nodes)
   // Items can't be written in a sandbox yet (docs/ntrloc-changesets-plan.md Phase 5): it shows them, read
   // through the sandbox, but makes and links nothing.
   const { inSandbox } = useWorkspace()
@@ -37,7 +66,7 @@ function InventoryView() {
   // Choosing an existing item to link, as guidance offered: { from, link, itemType, categories }.
   const [choosingExisting, setChoosingExisting] = useState(null)
 
-  const nodeById = (id) => canvas.nodes.find((n) => n.itemId === id)
+  const nodeById = (id) => canvas.nodes.find((n) => n.id === id)
 
   function select(kind, id) {
     canvas.select(kind, id)
@@ -51,6 +80,10 @@ function InventoryView() {
     }
     const from = nodeById(fromId)
     const to = nodeById(toId)
+    if (from.kind === 'binary' || to.kind === 'binary') {
+      setNotice("Binaries can't be linked here yet.")
+      return
+    }
     const options = getLinkOptions(from.itemType, to.itemType)
     setNotice(null)
     if (options.length === 0) setNotice(`No link joins a ${from.itemType} to a ${to.itemType}.`)
@@ -58,15 +91,42 @@ function InventoryView() {
     else setChoosingLink({ from, to, options })
   }
 
-  // A node's link lists, as its type's user schema has them.
+  // What a node's expand menu offers, each { id, name, target, kind }: an item's links, as its type's user schema has
+  // them, then its binary links; a binary's binary links, then the items holding it (`linkedItems`), for a binary an
+  // item can hold -- one not made from another.
   function perspectivesOf(node) {
-    return getLinkEnds(node.itemType)
+    if (node.kind === 'binary') {
+      const own = (binaryPerspectives[node.binary.binaryType] ?? []).map((p) => ({
+        id: `binary:${p.name}`,
+        name: p.name,
+        target: { name: p.target },
+        kind: 'binaries',
+      }))
+      const held = node.binary.provenance?.madeFrom
+        ? []
+        : [{ id: 'linkedItems', name: 'linkedItems', target: { name: 'items' }, kind: 'linkedItems' }]
+      return [...own, ...held]
+    }
+    const binaryLinks = getBinaryLinks(node.itemType).map((l) => ({
+      id: `binaryLink:${l.name}`,
+      name: l.name,
+      target: { name: l.accepts ?? 'binaries' },
+      kind: 'binaryLink',
+    }))
+    return [...getLinkEnds(node.itemType), ...binaryLinks]
+  }
+
+  function expandBy(node, perspective) {
+    if (perspective.kind === 'binaryLink') return canvas.expandBinaryLink(node, perspective.name)
+    if (perspective.kind === 'binaries') return canvas.expandBinaries(node, perspective.name)
+    if (perspective.kind === 'linkedItems') return canvas.expandLinkedItems(node)
+    return canvas.expand(node, perspective)
   }
 
   async function expand(node, perspective) {
     setNotice(null)
     try {
-      const count = await canvas.expand(node, perspective)
+      const count = await expandBy(node, perspective)
       if (count === 0) setNotice(`${node.displayLabel} has no ${perspective.name}.`)
     } catch (e) {
       setNotice(e.message)
@@ -81,6 +141,13 @@ function InventoryView() {
     setNotice(null)
   }
 
+  // Everything off the canvas -- after asking, if there are changes not saved, which go with it.
+  function clearCanvas() {
+    if (canvas.pendingCount > 0 && !window.confirm('Clear the canvas? The changes not saved yet are discarded.')) return
+    canvas.clearAll()
+    setNotice(null)
+  }
+
   // Asked by the user menu before it impersonates someone else, or stops.
   useEffect(() => guardActingForChange(beforeActingForChanges))
 
@@ -89,13 +156,16 @@ function InventoryView() {
     setInspectorOpen(true)
   }
 
-  const { selectedNode, selectedLink } = canvas
+  const { selectedNode, selectedLink, selectedBinaryLink } = canvas
   let title = 'Inspector'
-  if (selectedNode) title = `${selectedNode.itemType}: ${selectedNode.displayLabel}`
+  if (selectedNode?.kind === 'binary') title = `Binary: ${selectedNode.displayLabel}`
+  else if (selectedNode) title = `${selectedNode.itemType}: ${selectedNode.displayLabel}`
   else if (selectedLink) title = `Link: ${selectedLink.fromName}`
-  const selection = selectedNode
-    ? { kind: 'node', id: selectedNode.itemId }
-    : selectedLink && { kind: 'link', id: selectedLink.id }
+  else if (selectedBinaryLink) title = `Binary link: ${selectedBinaryLink.fromName}`
+  let selection = null
+  if (selectedNode) selection = { kind: 'node', id: selectedNode.id }
+  else if (selectedLink) selection = { kind: 'link', id: selectedLink.id }
+  else if (selectedBinaryLink) selection = { kind: 'binaryLink', id: selectedBinaryLink.id }
 
   return (
     <inventory-view>
@@ -106,23 +176,33 @@ function InventoryView() {
       <InventoryCanvas
         nodes={canvas.nodes}
         links={canvas.links.map((l) => (canvas.isChanged(l) ? { ...l, changed: true } : l))}
+        binaryLinks={canvas.binaryLinks}
         selection={selection}
         onDropItem={canvas.dropItem}
         onMoveNode={canvas.moveNode}
+        onImageError={canvas.dropImage}
         onSelect={select}
         onLinkNodes={linkNodes}
         perspectivesOf={perspectivesOf}
         onExpand={(node, perspective) => void expand(node, perspective)}
         toolbar={
           inSandbox ? (
-            <span className="inventory-read-only">{READ_ONLY}</span>
+            <>
+              <span className="inventory-read-only">{READ_ONLY}</span>
+              <Button variant="ghost-secondary" disabled={canvas.nodes.length === 0 || canvas.saving} onClick={clearCanvas}>
+                Clear
+              </Button>
+            </>
           ) : (
             <>
               <Button variant="secondary" icon="plus" onClick={() => setChoosingType(true)}>
                 New item
               </Button>
-              <Button disabled={canvas.pendingCount === 0 || canvas.saving} onClick={() => void canvas.save()}>
-                {canvas.saving ? 'Saving…' : `Save (${canvas.pendingCount})`}
+              <Button
+                disabled={canvas.pendingCount === 0 || canvas.saving || canvas.uploading}
+                onClick={() => void canvas.save()}
+              >
+                {saveLabel(canvas)}
               </Button>
               <Button
                 variant="ghost-secondary"
@@ -130,6 +210,9 @@ function InventoryView() {
                 onClick={canvas.discardAll}
               >
                 Discard
+              </Button>
+              <Button variant="ghost-secondary" disabled={canvas.nodes.length === 0 || canvas.saving} onClick={clearCanvas}>
+                Clear
               </Button>
             </>
           )
@@ -215,15 +298,29 @@ function InventoryView() {
   )
 }
 
-// What the inspector shows for the selection: a new item's form, an existing item, or a link.
+// What the inspector shows for the selection: a new item's form, an existing item, a binary, a link, or a binary link.
 function InspectorBody({ canvas, nodeById }) {
-  const { selectedNode, selectedLink } = canvas
+  const { selectedNode, selectedLink, selectedBinaryLink } = canvas
+  if (selectedNode?.kind === 'binary') return <BinaryInspector key={selectedNode.id} node={selectedNode} />
+  if (selectedBinaryLink) {
+    return (
+      <BinaryLinkInspector
+        key={selectedBinaryLink.id}
+        link={selectedBinaryLink}
+        from={nodeById(selectedBinaryLink.from)}
+        to={nodeById(selectedBinaryLink.to)}
+      />
+    )
+  }
   if (selectedNode?.isNew) {
     return (
       <NewItemInspector
         key={selectedNode.itemId}
         node={selectedNode}
         onChange={canvas.setNodeDraft}
+        onAddBinary={canvas.addNodeBinary}
+        onBinaryChange={canvas.setNodeBinaryDraft}
+        onRemoveBinary={canvas.removeNodeBinary}
         onRemove={canvas.removeNode}
       />
     )
@@ -252,7 +349,7 @@ function InspectorBody({ canvas, nodeById }) {
       />
     )
   }
-  return <p className="inventory-inspector-message">Click an item or a link on the canvas to see it here.</p>
+  return <p className="inventory-inspector-message">Click an item, a binary or a link on the canvas to see it here.</p>
 }
 
 export default InventoryView

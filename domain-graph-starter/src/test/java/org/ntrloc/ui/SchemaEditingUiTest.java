@@ -12,28 +12,32 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.schema.AllowedValue;
-import org.ntrloc.graph.db.partition.schema.repository.ControlledListStore;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyContainerKind;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.AddPropertyGroupDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyGroupDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.ExistingControlledListReference;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.UpdatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminControlledListView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyGroupView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
+import org.ntrloc.graph.configuration.schema.list.AllowedControlledListValue;
+import org.ntrloc.graph.configuration.schema.list.ControlledListStore;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyContainerKind;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.AddPropertyGroupDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyGroupDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.ExistingControlledListReference;
+import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminControlledListView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -75,7 +79,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         schema.edit();
         assertThat(schema.overviewEditable()).isTrue();
         assertThat(schema.topLevelAddButtons()).containsExactly("Add group", "Add property");
-        assertThat(schema.cardActions("Links")).containsExactly("New link");
+        assertThat(schema.cardActions("Item links")).containsExactly("New item link");
 
         schema.typeInto("Description", "Changed").toggleSwitch("Abstract type").toggleDeleteProperty("pages").toggleDeleteLink("authors");
         assertThat(schema.itemTypeOverview()).contains(entry("Description", "Changed"), entry("Abstract type", "Yes"));
@@ -155,7 +159,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.edit().canDelete()).isFalse();
         schema.cancel();
 
-        assertThat(schema.startDelete()).isEqualTo("Its links go with it: authors (to " + authorType + "). It can be restored from Removed.");
+        assertThat(schema.startDelete()).isEqualTo("Its item links go with it: authors (to " + authorType + "). It can be restored from Removed.");
         schema.cancelDelete();
         assertThat(schemaService.getAdminSchema().items()).extracting(AdminItemDefinitionView::name).contains(bookType);
 
@@ -255,7 +259,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
 
         var saved = controlledListStore.getAllLists().stream().filter(l -> l.name().equals(name)).findFirst().orElseThrow();
         assertThat(saved.valueType()).isEqualTo(PropertyType.INTEGER);
-        assertThat(controlledListStore.getValues(saved.id(), PropertyType.INTEGER)).extracting(AllowedValue::value).containsExactly(10L, 2L);
+        assertThat(controlledListStore.getValues(saved.id(), PropertyType.INTEGER)).extracting(AllowedControlledListValue::value).containsExactly(10L, 2L);
         assertThat(driver.getCurrentUrl()).endsWith("/schema/controlled-lists/" + saved.id());
         assertThat(schema.unsavedControlledLists()).isEmpty();
     }
@@ -287,7 +291,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
     }
 
     private List<String> labelsOf(UUID listId) {
-        return controlledListStore.getValues(listId, PropertyType.STRING).stream().map(AllowedValue::label).toList();
+        return controlledListStore.getValues(listId, PropertyType.STRING).stream().map(AllowedControlledListValue::label).toList();
     }
 
     @Test
@@ -442,7 +446,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(schema.overviewEditable()).isFalse();
         assertThat(schema.itemTypeOverview()).contains(entry("Description", "Saved from the UI"), entry("Abstract type", "Yes"));
         assertThat(schema.propertyNames()).containsExactly("title");
-        assertThat(schema.cardText("Links")).isEqualTo("No links yet.");
+        assertThat(schema.cardText("Item links")).isEqualTo("No item links yet.");
         assertThat(schema.unsavedItemTypes()).isEmpty();
     }
 
@@ -569,7 +573,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         String forward = bookType + " to " + authorType;
         String back = authorType + " back to " + bookType;
         schema.edit().editLink("authors");
-        assertThat(schema.propertyEditorTitle()).isEqualTo("Edit link authors");
+        assertThat(schema.propertyEditorTitle()).isEqualTo("Edit item link authors");
         assertThat(schema.linkEditorFields()).containsExactly(
                 entry("Links to", authorType),
                 entry(forward + ": Name", "authors"),
@@ -600,7 +604,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         String forward = bookType + " to " + authorType;
         String back = authorType + " back to " + bookType;
         schema.edit().newLink();
-        assertThat(schema.propertyEditorTitle()).isEqualTo("New link");
+        assertThat(schema.propertyEditorTitle()).isEqualTo("New item link");
         assertThat(schema.propertyEditorCanApply()).isFalse();
 
         schema.chooseInPropertyEditor("Links to", authorType)
@@ -878,5 +882,67 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         AdminItemDefinitionView itemType = testData.itemType(itemTypeName);
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(itemType.id(), itemType.name(), description,
                 itemType.supertypeId(), itemType.abstractType(), displayLabelPattern)));
+    }
+
+    @Test
+    void aNewBinaryLinkIsSavedWithItsLimitsWhatItAcceptsAndItsProperties() {
+        schema.edit().newBinaryLink();
+        assertThat(schema.propertyEditorTitle()).isEqualTo("New binary link");
+        schema.typeInPropertyEditor("Name", "cover").typeInPropertyEditor("Description", "The front of the book")
+                .chooseInPropertyEditor("Accepts", "image").typeInPropertyEditor("Maximum", "1").applyPropertyEditor();
+        schema.newLinkProperty("cover").typeInPropertyEditor("Name", "caption").applyPropertyEditor();
+        schema.save();
+
+        AdminBinaryLinkPerspectiveView cover = testData.itemType(bookType).binaryLinks().get("cover");
+        assertThat(cover.description()).isEqualTo("The front of the book");
+        assertThat(cover.accepts()).isEqualTo("image");
+        assertThat(cover.minCardinality()).isZero();
+        assertThat(cover.maxCardinality()).isEqualTo(1);
+        assertThat(binaryLinkProperties(cover)).containsExactly("caption");
+    }
+
+    @Test
+    void theBinaryLinkEditorSaysWhatsWrongWithItsLimits() {
+        schema.edit().newBinaryLink();
+        assertThat(schema.propertyEditorCanApply()).as("it needs a name").isFalse();
+
+        schema.typeInPropertyEditor("Name", "scans").typeInPropertyEditor("Minimum", "a few");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its minimum must be a whole number.");
+        schema.typeInPropertyEditor("Minimum", "2").typeInPropertyEditor("Maximum", "1");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its maximum can't be less than its minimum.");
+        schema.typeInPropertyEditor("Maximum", "0");
+        assertThat(schema.propertyEditorError()).isEqualTo("Its maximum must be blank (any) or at least 1.");
+        assertThat(schema.propertyEditorCanApply()).isFalse();
+
+        schema.typeInPropertyEditor("Maximum", "");
+        assertThat(schema.propertyEditorError()).isEmpty();
+        assertThat(schema.propertyEditorCanApply()).isTrue();
+        schema.cancelPropertyEditor().cancel();
+        assertThat(testData.itemType(bookType).binaryLinks()).isEmpty();
+    }
+
+    @Test
+    void aSavedBinaryLinkIsEditedGivenAPropertyAndThenDeleted() {
+        schemaService.applyMutations(List.of(new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(
+                testData.itemType(bookType).id(), null, "scans", "UI test fixture", 0, null, null), List.of(), List.of())));
+        schema.awaitLinkCard("scans");
+
+        schema.edit().editBinaryLink("scans").typeInPropertyEditor("Maximum", "5").applyPropertyEditor();
+        schema.expandLink("scans").newLinkProperty("scans").typeInPropertyEditor("Name", "page")
+                .chooseInPropertyEditor("Type", "Integer").applyPropertyEditor();
+        schema.save();
+        AdminBinaryLinkPerspectiveView scans = testData.itemType(bookType).binaryLinks().get("scans");
+        assertThat(scans.maxCardinality()).isEqualTo(5);
+        assertThat(binaryLinkProperties(scans)).containsExactly("page");
+
+        schema.edit().toggleDeleteLink("scans");
+        assertThat(schema.linkMarkedForDelete("scans")).isTrue();
+        schema.save();
+        assertThat(testData.itemType(bookType).binaryLinks()).isEmpty();
+    }
+
+    private List<String> binaryLinkProperties(AdminBinaryLinkPerspectiveView perspective) {
+        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst()
+                .map(AdminBinaryLinkView::properties).orElseThrow().stream().map(AdminPropertyDefinitionView::name).toList();
     }
 }

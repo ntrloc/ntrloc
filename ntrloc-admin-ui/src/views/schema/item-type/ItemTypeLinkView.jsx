@@ -49,7 +49,8 @@ function ArrowLabel({ perspective }) {
 // call it the same), and then the link's properties --
 // shown and edited the same way as the item type's own, in a box with its own heading and filter.
 // The triangle folds the box down to just the arrows. An inherited link says where it comes from,
-// linking there, and can't be changed here.
+// linking there, and can't be changed here. A binary link (`noun` 'binary link') has the one arrow, to the binary type
+// or trait it accepts.
 //
 // `expanded`/`propertiesExpanded` and their toggles are owned by the caller, so they last while
 // browsing. onToggleDelete and onEdit, when given, add delete/undo and edit buttons for the link
@@ -57,6 +58,7 @@ function ArrowLabel({ perspective }) {
 // editable, adding at their top level adding to the link itself.
 function ItemTypeLinkView({
   link,
+  noun = 'item link',
   expanded,
   onToggleExpanded,
   propertiesExpanded,
@@ -81,7 +83,7 @@ function ItemTypeLinkView({
           type="button"
           className="item-type-link-toggle"
           aria-expanded={expanded}
-          aria-label={`${link.name} link`}
+          aria-label={`${link.name} ${noun}`}
           onClick={onToggleExpanded}
         >
           <TriangleIcon expanded={expanded} />
@@ -122,7 +124,7 @@ function ItemTypeLinkView({
           <div className="item-type-link-arrow item-type-link-arrow-forward" />
           <div className="item-type-link-arrow-middle">
             {onEdit && !markedForDelete && (
-              <IconButton icon="edit" label={`Edit link ${link.name}`} variant="secondary" onClick={onEdit} />
+              <IconButton icon="edit" label={`Edit ${noun} ${link.name}`} variant="secondary" onClick={onEdit} />
             )}
           </div>
           {link.reverse && (
@@ -144,6 +146,7 @@ function ItemTypeLinkView({
         <div className="item-type-link-box">
           {targetName}
           {link.target?.kind === 'trait' && <span className="item-type-link-box-kind"> (trait)</span>}
+          {link.target?.kind === 'binary' && <span className="item-type-link-box-kind"> (binary)</span>}
         </div>
       </div>
       {expanded && (

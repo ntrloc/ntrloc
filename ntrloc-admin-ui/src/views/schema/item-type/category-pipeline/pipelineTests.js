@@ -3,17 +3,20 @@
 // predicate type, sometimes with its operator fixed ("is greater than"), sometimes with the operator
 // left to choose (a list's "sum" can be compared any way).
 import { describeConditionSubject } from './pipelineConditionText'
-import { propertiesOf } from './pipelineSchema'
+import { linkPropertiesOf, propertiesOf } from './pipelineSchema'
 
 // What a subject ends on, for choosing its tests: { kind: 'self' } | { kind: 'item', itemTypeId } |
 // { kind: 'stateMachine', machine } | { kind: 'property', property }.
 export function subjectEnd(schema, itemTypeId, subject) {
   const chain = describeConditionSubject(schema, itemTypeId, subject ?? { type: 'SELF' })
   if (chain.terminal.kind === 'stateMachine') return { kind: 'stateMachine', machine: chain.terminal.machine }
+  if (chain.terminal.kind === 'link') return { kind: 'link', link: chain.terminal.link }
   if (chain.terminal.kind === 'property') {
     let last = subject
     while (last.next && last.next.type !== 'SELF') last = last.next
-    return { kind: 'property', property: propertiesOf(schema, chain.itemTypeId).find((p) => p.id === last.propertyId) ?? null }
+    // A link's own property, or an item's.
+    const properties = chain.terminal.link ? linkPropertiesOf(schema, chain.terminal.link.linkId) : propertiesOf(schema, chain.itemTypeId)
+    return { kind: 'property', property: properties.find((p) => p.id === last.propertyId) ?? null }
   }
   // A chain ending on a linked item stands on that item's type.
   return chain.path.length > 0 ? { kind: 'item', itemTypeId: chain.itemTypeId } : { kind: 'self' }
@@ -113,6 +116,8 @@ export function testsFor(end, rootItemTypeId) {
         { id: 'not-exists', label: 'is absent', type: 'NOT_EXISTS' },
         { id: 'in-state', label: 'is', type: 'STATE_EQUALS', valueKind: 'state', field: 'stateId' },
       ]
+    case 'link':
+      return EXISTS
     case 'item':
       // "Is the item itself" only means something for a link back to the same item type.
       return end.itemTypeId === rootItemTypeId ? [...EXISTS, { id: 'self', label: 'is the item itself', type: 'EQUALS_SELF' }] : EXISTS

@@ -11,8 +11,8 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.openqa.selenium.By;
 
 /**

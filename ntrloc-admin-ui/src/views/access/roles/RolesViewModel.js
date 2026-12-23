@@ -10,7 +10,7 @@ import { reconcileRoleChange } from '../../../global/delegate/WorkspaceDelegate'
 
 // The Roles tab's data: the roles -- live's, or in a sandbox, its changeset's (whose changes are its own) -- resolved
 // against the schema, the categories, and the users and groups, into what the screens read: item types with their
-// properties, property groups and link lists; assignees by id; and each role with what it includes, keyed by those
+// properties, property groups, link lists and binary link lists; assignees by id; and each role with what it includes, keyed by those
 // ids, and how the changeset changes it (`changed`). Roles change only in a changeset (docs/ntrloc-changesets-plan.md
 // Phase 1): with none, the screen reads live and asks for one before any change.
 
@@ -96,6 +96,22 @@ function shapeItemType(item, schema, allCategories) {
       }
     }),
   )
+  // A binary link has no categories at its far end: a binary has none.
+  const binaryLinkTypes = new Map((schema.binaryLinks ?? []).map((l) => [l.id, l]))
+  const binaryLinkLists = Object.entries(item.binaryLinks ?? {}).map(([name, p]) => {
+    const linkType = binaryLinkTypes.get(p.linkId)
+    return {
+      id: p.id,
+      name,
+      description: p.description,
+      target: p.accepts ?? 'any binary',
+      min: p.minCardinality ?? 0,
+      max: p.maxCardinality,
+      properties: propertyTree(linkType?.properties, linkType?.groups),
+      farCategories: [],
+      binary: true,
+    }
+  })
   const transitions = new Map(
     (item.stateMachines ?? []).flatMap((m) =>
       m.states.flatMap((s) => (s.transitions ?? []).map((t) => [t.id, t.name])),
@@ -106,6 +122,7 @@ function shapeItemType(item, schema, allCategories) {
     name: item.name,
     properties: propertyTree(item.properties, item.groups),
     linkLists,
+    binaryLinkLists,
     categories: categoriesFor(item, schema, allCategories),
     transitionName: (id) => transitions.get(id) ?? id,
   }
@@ -173,6 +190,22 @@ function linkBodies(savedLinks, links, type) {
   })
 }
 
+// The role's binary links for the server (BinaryLinkBody), as linkBodies, with no far categories.
+function binaryLinkBodies(savedLinks, links, type) {
+  return Object.entries(links).map(([perspectiveId, grant]) => {
+    const saved = savedLinks.find((l) => l.perspectiveId === perspectiveId)
+    const tree = type.binaryLinkLists.find((l) => l.id === perspectiveId)?.properties ?? []
+    return {
+      perspectiveId,
+      canAdd: grant.add,
+      canEdit: grant.edit,
+      canRemove: grant.remove,
+      properties: propertyBodies(saved?.properties ?? [], grant.properties, tree, grant.available, grant.selected),
+      addProperties: propertyBodies(saved?.addProperties ?? [], grant.addProperties, tree, grant.addAvailable),
+    }
+  })
+}
+
 // Selected values by property id, for the role properties that pre-fill any.
 const selectedOf = (roleProperties) =>
   Object.fromEntries(
@@ -186,6 +219,20 @@ const allowedOf = (roleProperties) =>
   Object.fromEntries(
     roleProperties.filter((c) => c.propertyId && c.allowedValues?.length).map((c) => [c.propertyId, c.allowedValues]),
   )
+
+// A role's grant on a link list or binary link list, as the screens read it.
+const shapeLinkGrant = (l) => ({
+  id: l.perspectiveId,
+  add: l.canAdd,
+  edit: l.canEdit,
+  remove: l.canRemove,
+  farCategories: l.farCategoryIds ?? [],
+  properties: (l.properties ?? []).map(rolePropertyId),
+  addProperties: (l.addProperties ?? []).map(rolePropertyId),
+  available: allowedOf(l.properties ?? []),
+  addAvailable: allowedOf(l.addProperties ?? []),
+  selected: selectedOf(l.properties ?? []),
+})
 
 function shapeRole(role, type) {
   return {
@@ -203,18 +250,8 @@ function shapeRole(role, type) {
       allowed: p.allowedValues?.length ? p.allowedValues : undefined,
       selected: selectedValues(p.prefill),
     })),
-    links: role.links.map((l) => ({
-      id: l.perspectiveId,
-      add: l.canAdd,
-      edit: l.canEdit,
-      remove: l.canRemove,
-      farCategories: l.farCategoryIds ?? [],
-      properties: (l.properties ?? []).map(rolePropertyId),
-      addProperties: (l.addProperties ?? []).map(rolePropertyId),
-      available: allowedOf(l.properties ?? []),
-      addAvailable: allowedOf(l.addProperties ?? []),
-      selected: selectedOf(l.properties ?? []),
-    })),
+    links: role.links.map(shapeLinkGrant),
+    binaryLinks: (role.binaryLinks ?? []).map(shapeLinkGrant),
     canDelete: role.canDelete,
     transitions: role.transitionIds.length ? role.transitionIds.map((id) => type?.transitionName(id) ?? id) : undefined,
   }
@@ -293,7 +330,7 @@ export function useRolesViewModel() {
   // the role's id.
   async function saveRole(
     role,
-    { name, description, categories, properties, available, selected, links, canDelete, assignees, version },
+    { name, description, categories, properties, available, selected, links, binaryLinks, canDelete, assignees, version },
   ) {
     const same = (set, ids) => set.size === ids.length && ids.every((id) => set.has(id))
     // Values by property id (available or selected); none and an empty list alike.
@@ -301,23 +338,14 @@ export function useRolesViewModel() {
       [...new Set([...Object.keys(draft), ...Object.keys(saved)])].every((id) =>
         same(new Set(draft[id] ?? []), saved[id] ?? []),
       )
-    const definitionChanged =
-      name !== role.name ||
-      description !== (role.description ?? '') ||
-      !same(categories, role.categories) ||
+    // Whether the draft's grants on these link lists differ from the role's saved ones.
+    const linksChanged = (draft, saved) =>
       !same(
-        properties,
-        role.properties.map((c) => c.id),
+        new Set(Object.keys(draft)),
+        saved.map((l) => l.id),
       ) ||
-      role.properties.some((c) => !same(new Set(available[c.id] ?? []), c.allowed ?? [])) ||
-      !sameAvailable(selected, Object.fromEntries(role.properties.map((c) => [c.id, c.selected]))) ||
-      canDelete !== Boolean(role.canDelete) ||
-      !same(
-        new Set(Object.keys(links)),
-        role.links.map((l) => l.id),
-      ) ||
-      role.links.some((l) => {
-        const grant = links[l.id]
+      saved.some((l) => {
+        const grant = draft[l.id]
         return (
           grant &&
           (grant.add !== l.add ||
@@ -331,6 +359,19 @@ export function useRolesViewModel() {
             !sameAvailable(grant.selected, l.selected))
         )
       })
+    const definitionChanged =
+      name !== role.name ||
+      description !== (role.description ?? '') ||
+      !same(categories, role.categories) ||
+      !same(
+        properties,
+        role.properties.map((c) => c.id),
+      ) ||
+      role.properties.some((c) => !same(new Set(available[c.id] ?? []), c.allowed ?? [])) ||
+      !sameAvailable(selected, Object.fromEntries(role.properties.map((c) => [c.id, c.selected]))) ||
+      canDelete !== Boolean(role.canDelete) ||
+      linksChanged(links, role.links) ||
+      linksChanged(binaryLinks, role.binaryLinks)
     const type = shaped.itemTypes.find((t) => t.id === role.itemType)
     const principalType = (id) => (shaped.principals[id]?.kind === 'group' ? 'USER_GROUP' : 'USER')
     const assignments = [...assignees].map((id) => ({ principalType: principalType(id), principalId: id }))
@@ -340,7 +381,7 @@ export function useRolesViewModel() {
       // A role is saved whole, who holds it included, with the version it was read at (`version`, from when editing
       // started): one change, refused if someone else has changed the role in the changeset since.
       if (!role.id) {
-        const empty = { properties: [], links: [], transitionIds: [], stateMachineStartIds: [] }
+        const empty = { properties: [], links: [], binaryLinks: [], transitionIds: [], stateMachineStartIds: [] }
         const created = await createRole(changesetId, {
           ...empty,
           itemTypeId: role.itemType,
@@ -350,6 +391,7 @@ export function useRolesViewModel() {
           categoryIds: [...categories],
           properties: propertyBodies([], properties, type.properties, available, selected),
           links: linkBodies([], links, type),
+          binaryLinks: binaryLinkBodies([], binaryLinks, type),
           canDelete,
           assignments,
         })
@@ -365,6 +407,7 @@ export function useRolesViewModel() {
           categoryIds: [...categories],
           properties: propertyBodies(definition.properties, properties, type.properties, available, selected),
           links: linkBodies(definition.links, links, type),
+          binaryLinks: binaryLinkBodies(definition.binaryLinks ?? [], binaryLinks, type),
           canDelete,
           assignments,
           version,

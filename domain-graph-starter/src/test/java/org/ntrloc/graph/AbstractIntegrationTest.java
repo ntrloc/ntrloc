@@ -4,8 +4,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.ntrloc.graph.db.partition.security.PersonalAccessTokenService;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.security.identity.user.PersonalAccessTokenService;
+import org.ntrloc.graph.security.identity.user.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;

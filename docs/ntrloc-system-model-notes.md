@@ -423,7 +423,8 @@ Collision to resolve: the admin UI uses "draft" for an editor's unsaved, browser
 - **Each store has exactly one service that writes it**; services may read more widely. So a service is at
   least as large as the stores it writes. Opposing force: every service has a draft twin. Agreed
   (2026-11-10): services needn't match stores one to one — `AccessService` writes both `GrantStore` and
-  `MarkerStore`, since a marker's rules (its grants go before it) span both.
+  `MarkerStore`, since a marker's rules (its grants go before it) span both. Dropped (2026-12-23): several
+  writers of a store are fine; a service exists only where there's real logic before a save or after a read.
 - **View**: one per kind of consumer, named for what it carries (`MarkerPermissionsView`), rather than one
   view everyone picks from (`SchemaView`).
 

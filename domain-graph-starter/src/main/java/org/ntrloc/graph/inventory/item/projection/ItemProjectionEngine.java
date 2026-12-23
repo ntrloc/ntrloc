@@ -1,0 +1,1430 @@
+package org.ntrloc.graph.inventory.item.projection;
+
+import org.ntrloc.graph.inventory.item.projection.lang.AvailableTransition;
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.DateRangeFacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.FacetBucket;
+import org.ntrloc.graph.inventory.item.projection.lang.FacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemPermissions;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemState;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
+import org.ntrloc.graph.inventory.item.projection.lang.RangeFacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.TermsFacetFilter;
+import org.ntrloc.graph.inventory.lang.AndPredicate;
+import org.ntrloc.graph.inventory.lang.NotPredicate;
+import org.ntrloc.graph.inventory.lang.OrPredicate;
+import org.ntrloc.graph.inventory.lang.Predicate;
+import org.ntrloc.graph.inventory.lang.PropertyExistencePredicate;
+import org.ntrloc.graph.inventory.lang.PropertyValuePredicate;
+import org.ntrloc.graph.inventory.lang.StateValuePredicate;
+import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
+import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
+import org.ntrloc.graph.inventory.item.conformance.InUse;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.Access;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.Condition;
+import org.ntrloc.graph.sql.Page;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.Sort;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.SortKey;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.StateMachineFacet;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.TermsFacet;
+import org.ntrloc.graph.inventory.item.ExplicitProjection.TermsFilter;
+import org.ntrloc.graph.sql.ValueType;
+import org.ntrloc.graph.inventory.item.ExplicitProjection;
+import org.ntrloc.graph.inventory.item.CategorySource;
+import org.ntrloc.graph.inventory.item.CollectionProjectionResult;
+import org.ntrloc.graph.inventory.item.CollectionProjectionResult.ItemProjectionResult;
+import org.ntrloc.graph.inventory.item.CollectionProjectionResult.LinkProjectionResult;
+import org.ntrloc.graph.inventory.item.CollectionProjectionResult.ValueCount;
+import org.ntrloc.graph.inventory.item.RegisterQueryExecutor;
+import org.ntrloc.graph.configuration.schema.list.ControlledListLabels;
+import org.ntrloc.graph.configuration.schema.list.ControlledListService;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTransitionView;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.expression.MapAccessor;
+import org.springframework.expression.Expression;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.SimpleEvaluationContext;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+// Entity Read's projection engine (docs/ntrloc-architecture-rationalization.md §5.1): resolves a client's
+// ProjectionSpec against the schema into an ExplicitProjection, has RegisterQueryExecutor project it, and assembles
+// the records it returns into ProjectedItems -- names, read grants, controlled-list labels,
+// states, edit permissions and display labels.
+@Component
+public class ItemProjectionEngine {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ItemProjectionEngine.class);
+    private static final String PARAM_ITEM_ID = "itemId";
+    private static final String COL_FACET_VALUE = "value";
+    private static final String PARAM_CREATED_DATE = "createdDate";
+    private static final String PARAM_CREATED_BY = "createdBy";
+    private static final String PARAM_UPDATED_DATE = "updatedDate";
+    private static final String PARAM_UPDATED_BY = "updatedBy";
+    // Sortable system fields by client name. "itemType" is handled separately (it needs the names).
+    private static final String SORT_FIELD_ITEM_TYPE = "itemType";
+    private static final Map<String, SortKey.Column> SYSTEM_SORT_COLUMNS = Map.of(
+            PARAM_ITEM_ID,      SortKey.Column.ITEM_ID,
+            PARAM_CREATED_DATE, SortKey.Column.CREATED_DATE,
+            PARAM_CREATED_BY,   SortKey.Column.CREATED_BY,
+            PARAM_UPDATED_DATE, SortKey.Column.UPDATED_DATE,
+            PARAM_UPDATED_BY,   SortKey.Column.UPDATED_BY,
+            "visibilityState",  SortKey.Column.VISIBILITY_STATE
+    );
+    // Applied when CollectionProjectionSpec.limit()/offset() are null or out of range, rather than
+    // ever running the main SELECT unbounded -- a projection with no filter narrow enough (or an
+    // MCP tool call from an LLM that never thinks to set one) would otherwise return every
+    // COMMITTED row of the item type in one response.
+    private static final int DEFAULT_LIMIT = 50;
+    private static final int MAX_LIMIT = 500;
+    // Each dot-separated segment (one per level of property-group nesting) follows the same
+    // identifier shape as a bare field name did before dot-paths existed. Quantifiers are
+    // possessive (++/*+) so the engine never backtracks into them -- each segment's own \w*+ can't
+    // be re-split against the outer repetition, which is what a client-controlled field name would
+    // need to trigger catastrophic backtracking on a pathological input.
+    private static final Pattern SAFE_FIELD_NAME = Pattern.compile("^[a-zA-Z]\\w*+(?:\\.[a-zA-Z]\\w*+)*+$");
+    private static final Pattern DISPLAY_LABEL_SEPARATOR_TRIM = Pattern.compile("(^[\\s,\\-/|]+)|([\\s,\\-/|]+$)");
+    private static final Pattern DISPLAY_LABEL_WHITESPACE_RUN = Pattern.compile("\\s+");
+    private static final String STATE_KIND_NORMAL = "NORMAL";
+    private static final String STATE_KIND_START = "START";
+
+    private final CategoryStoreReader categoryStore;
+    private final SchemaService schemaService;
+    private final ControlledListService controlledListService;
+    private final RegisterQueryExecutor registerQueryExecutor;
+    private final InUse inUse;
+    // Keyed by pattern *string*, not item type -- a pure function cache (the same SpEL text always
+    // compiles to the same Expression), so it needs no invalidation hook when a pattern is edited;
+    // an edited pattern is simply a different string, a new cache entry. Unbounded is fine: the
+    // realistic number of distinct patterns ever authored across a schema's lifetime is small.
+    private final Map<String, Expression> compiledPatternCache = new ConcurrentHashMap<>();
+    private final SpelExpressionParser spelParser = new SpelExpressionParser();
+    private final AtomicReference<DisplayLabelPatternsCache> displayLabelPatternsCache =
+            new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
+
+    public ItemProjectionEngine(CategoryStoreReader categoryStore, SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
+                            InUse inUse) {
+        this.categoryStore = categoryStore;
+        this.schemaService = schemaService;
+        this.controlledListService = controlledListService;
+        this.registerQueryExecutor = registerQueryExecutor;
+        this.inUse = inUse;
+    }
+
+    // Memoizes resolveEffectiveDisplayLabelPatterns() by reference-identity of the last-seen
+    // AdminSchemaView -- schemaService.getAdminSchema() only ever returns a new instance when
+    // rebuildCache() runs (on any schema mutation), so a normal run of project()/projectOne()/
+    // projectAcrossTypes() (which each call assembleProjectedItems, and thus this resolution,
+    // once) is a cache hit rather than an O(item types) supertype-chain walk every time.
+    // schema and resolved are updated together as a pair, so they're held in one AtomicReference
+    // rather than two volatile fields -- otherwise a racing reader could see the new schema but
+    // the stale resolved map (or vice versa).
+    private record DisplayLabelPatternsCache(AdminSchemaView schema, Map<String, String> resolved) {
+    }
+
+    private int effectiveOffset(CollectionProjectionSpec spec) {
+        return spec.offset() != null && spec.offset() > 0 ? spec.offset() : 0;
+    }
+
+    private int effectiveLimit(CollectionProjectionSpec spec) {
+        if (spec.limit() == null || spec.limit() <= 0) return DEFAULT_LIMIT;
+        return Math.min(spec.limit(), MAX_LIMIT);
+    }
+
+    private List<String> facetableFieldsFor(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(item -> collectFacetableFieldNames(item.properties(), item.groups(), ""))
+                .orElse(List.of());
+    }
+
+    // Recurses through property groups so a nested facetable property (e.g. "dimensions.unit", or a
+    // trait's "File.mimeType") is auto-discovered by facets: [] the same as a top-level one, using
+    // the same dot-path naming resolvePropertyId understands for explicit facet requests. Groups are
+    // structural and never facetable themselves. No cardinality guard needed on the recursion: a
+    // group holds each of its properties at most once per item, so a child's value is never
+    // multi-valued through nesting (LIST/SET cardinality is ruled out by isTermsFacetable).
+    private List<String> collectFacetableFieldNames(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, String pathPrefix) {
+        List<String> names = new ArrayList<>();
+        for (AdminPropertyDefinitionView p : properties) {
+            if (isTermsFacetable(p)) {
+                names.add(pathPrefix + p.name());
+            }
+        }
+        for (AdminPropertyGroupView g : groups) {
+            names.addAll(collectFacetableFieldNames(g.properties(), g.groups(), pathPrefix + g.name() + "."));
+        }
+        return names;
+    }
+
+    // spec.facets() empty (not null) means "every facetable property" -- auto-populated, same
+    // "give me everything you can" semantics as an empty/null explicit properties list elsewhere,
+    // so an unreadable one is silently excluded here rather than rejected. A non-empty list is an
+    // explicit request naming specific fields, which has to be a loud rejection instead if any of
+    // them is unreadable -- same rule filter/sort already apply, via the same check.
+    private List<String> resolveRequestedFacets(CollectionProjectionSpec spec, UUID itemTypeId, UserGrantsView permissions) {
+        if (spec.facets() == null) return List.of();
+        if (spec.facets().isEmpty()) {
+            return facetableFieldsFor(itemTypeId).stream()
+                    .filter(name -> isPropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, name)))
+                    .toList();
+        }
+        spec.facets().forEach(field -> requirePropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, sanitizeFieldName(field)), field));
+        return spec.facets();
+    }
+
+    // Facetable is an explicit admin declaration (schema_property.facetable), not inferred purely
+    // from shape -- see SchemaMutationValidation.requireFacetableEligible's own comment on why.
+    // The structural check stays here too, not just at mutation time: it's what keeps an admin's
+    // "facetable" flag from ever being treated as usable before a controlled-list-backed
+    // property's list is actually attached (a real, normal sequencing gap in the admin workflow --
+    // attaching a list requires the property to already have an id), rather than rejecting that
+    // sequencing outright the way mutation-time validation does for combinations that could never
+    // be valid. Not restricted to STRING -- any type a controlled list can back (see the admin
+    // UI's own CONTROLLED_LIST_TYPES) is eligible once one is actually attached; BOOLEAN is the
+    // one type that's facetable without a controlled list at all, since true/false is already a
+    // closed set.
+    private boolean isTermsFacetable(AdminPropertyDefinitionView p) {
+        if (!p.facetable() || p.cardinality() != PropertyCardinality.SINGLE) return false;
+        return p.type() == PropertyType.BOOLEAN || p.controlledListId() != null;
+    }
+
+    private String sanitizeFieldName(String field) {
+        if (field == null || !SAFE_FIELD_NAME.matcher(field).matches()) {
+            throw new IllegalArgumentException("Invalid facet field name: " + field);
+        }
+        return field;
+    }
+
+    // The client's sort resolved against the schema. Property names resolve against resolveAgainst
+    // (the one type, or a cross-type query's representative); itemTypeIds are every type queried, for
+    // sorting by type name.
+    private Sort toSort(CollectionProjectionSpec spec, UUID resolveAgainst, Collection<UUID> itemTypeIds,
+                        UserGrantsView permissions) {
+        String field = spec.sortField();
+        if (field == null || field.isBlank()) return Sort.DEFAULT;
+        boolean descending = "DESC".equalsIgnoreCase(spec.sortDirection());
+        if (SORT_FIELD_ITEM_TYPE.equals(field)) {
+            Map<UUID, String> names = new HashMap<>();
+            itemTypeIds.forEach(id -> names.put(id, itemTypeName(id)));
+            return new Sort(new SortKey.ItemTypeName(names), descending);
+        }
+        SortKey.Column column = SYSTEM_SORT_COLUMNS.get(field);
+        if (column != null) return new Sort(column, descending);
+
+        AdminPropertyDefinitionView property = resolveProperty(resolveAgainst, field);
+        requirePropertyReadableByAnyCategory(permissions, property.id(), field);
+        // Decision 35: a property some item may hold as a list has no one value to order by.
+        if (inUse.mayHoldList(property.id(), property.cardinality())) {
+            throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
+        }
+        return new Sort(new SortKey.Property(property.id(), valueType(property.type())), descending);
+    }
+
+    private static ValueType valueType(PropertyType type) {
+        return switch (type) {
+            case STRING -> ValueType.TEXT;
+            case INTEGER -> ValueType.INTEGER;
+            case DECIMAL -> ValueType.DECIMAL;
+            case DATE -> ValueType.DATE;
+            case DATETIME -> ValueType.DATETIME;
+            case BOOLEAN -> ValueType.BOOLEAN;
+        };
+    }
+
+    private String itemTypeName(UUID itemTypeId) {
+        String name = itemTypeNameOrNull(itemTypeId);
+        if (name == null) throw new IllegalStateException("Register row for unknown item type " + itemTypeId);
+        return name;
+    }
+
+    private @Nullable String itemTypeNameOrNull(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .map(AdminItemDefinitionView::name)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec) {
+        return project(itemTypeId, spec, UserGrantsView.forAdmin());
+    }
+
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions) {
+        return project(itemTypeId, spec, permissions, CategorySource.Live.INSTANCE);
+    }
+
+    /** As project(itemTypeId, spec, permissions), with items' categories read from `categories`. */
+    public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions,
+                                    CategorySource categories) {
+        Condition filter = toCondition(spec.filter(), itemTypeId, permissions);
+        List<TermsFilter> termsFilters = toTermsFilters(spec, itemTypeId, permissions);
+        Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
+        resolveRequestedFacets(spec, itemTypeId, permissions)
+                .forEach(field -> facetProperties.put(field, resolveProperty(itemTypeId, sanitizeFieldName(field))));
+        // Never auto-populated: only machines the client named (see CollectionProjectionSpec.stateMachineFacets).
+        Map<String, UUID> stateMachineIds = new LinkedHashMap<>();
+        (spec.stateMachineFacets() != null ? spec.stateMachineFacets() : List.<String>of())
+                .forEach(name -> stateMachineIds.put(name, schemaService.resolveStateMachineId(itemTypeId, name)));
+
+        CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions, spec.categories(), categories), termsFilters,
+                facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(),
+                stateMachineIds.entrySet().stream().map(e -> new StateMachineFacet(e.getKey(), e.getValue())).toList(),
+                toSort(spec, itemTypeId, Set.of(itemTypeId), permissions),
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
+
+        Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
+        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
+        Map<String, List<FacetBucket>> stateMachineFacets = stateMachineIds.isEmpty() ? null : new LinkedHashMap<>();
+        stateMachineIds.forEach((name, stateMachineId) ->
+                stateMachineFacets.put(name, stateMachineBuckets(result.stateMachineFacetCounts().get(name), stateMachineId)));
+
+        long totalCount = result.counts().total();
+        long facetedCount = result.counts().faceted();
+        if (facetedCount == 0) {
+            return new ProjectionResult(List.of(), totalCount, 0, facets, stateMachineFacets);
+        }
+        List<ItemProjectionResult> itemResults = result.items();
+
+        Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
+        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(AdminItemDefinitionView::stateMachines)
+                .orElse(null);
+        var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
+                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
+                        categories));
+        return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
+    }
+
+    // --- Cross-type (trait/supertype-scoped) queries ---
+
+    // Parallel to project(), not a refactor of it: the single-table path is proven and
+    // read-performance-critical, and reshaping it to always route through an N-branch code path
+    // risked destabilizing it for the (still overwhelmingly common) case of a type with no
+    // descendants. ItemReadService only calls this once a resolved type set actually has more
+    // than one member.
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec) {
+        return projectAcrossTypes(itemTypeIds, spec, UserGrantsView.forAdmin());
+    }
+
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions) {
+        return projectAcrossTypes(itemTypeIds, spec, permissions, CategorySource.Live.INSTANCE);
+    }
+
+    /** As projectAcrossTypes(itemTypeIds, spec, permissions), with items' categories read from `categories`. */
+    public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions,
+                                               CategorySource categories) {
+        List<UUID> branches = List.copyOf(itemTypeIds);
+        // Property/sort/facet field names resolve against a single representative branch, not each
+        // one individually -- deliberate: every branch in a resolved set is guaranteed (by
+        // construction of SchemaService's resolvers) to have inherited whichever properties are
+        // common to the whole set, so any single member resolves them identically. A field valid on
+        // only one specific sibling branch correctly fails to resolve here, same as it would
+        // against project() for that branch alone -- querying it means querying that concrete type
+        // directly, not polymorphically. Known minor wrinkle: Set has no defined order, so an empty
+        // spec.facets() ("auto-populate every facetable property") auto-populates from whichever
+        // branch happens to land here, not necessarily the query's literal root -- for a supertype
+        // query that can pull in a sibling's own facetable property alongside the shared ones. Not
+        // incorrect (branches lacking that property just contribute no values to it), just
+        // possibly slightly more inclusive than strictly necessary in that one case.
+        UUID representativeItemTypeId = branches.getFirst();
+
+        Condition filter = toCondition(spec.filter(), representativeItemTypeId, permissions);
+        List<TermsFilter> termsFilters = toTermsFilters(spec, representativeItemTypeId, permissions);
+        Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
+        resolveRequestedFacets(spec, representativeItemTypeId, permissions)
+                .forEach(field -> facetProperties.put(field, resolveProperty(representativeItemTypeId, sanitizeFieldName(field))));
+
+        // No state-machine facets across types: a machine belongs to one item type, so naming one isn't
+        // meaningful across an arbitrary branch set.
+        CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories(), categories), termsFilters,
+                facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
+                toSort(spec, representativeItemTypeId, branches, permissions),
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
+
+        Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
+        facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
+        Map<String, List<FacetBucket>> stateMachineFacets = null;
+
+        long totalCount = result.counts().total();
+        long facetedCount = result.counts().faceted();
+        if (facetedCount == 0) {
+            return new ProjectionResult(List.of(), totalCount, 0, facets, stateMachineFacets);
+        }
+        List<ItemProjectionResult> itemResults = result.items();
+
+        // Merged, not per-row-resolved: property ids are globally unique across the whole schema
+        // (never scoped per type), so unioning each branch's own name lookup is a safe, unambiguous
+        // merge -- see assembleProjectedItems' own comment on why an over-inclusive stateMachines
+        // list is equally safe.
+        Map<UUID, List<String>> mergedPropertyNames = new HashMap<>();
+        Map<UUID, AdminPropertyDefinitionView> mergedPropertyViews = new HashMap<>();
+        List<AdminStateMachineView> mergedStateMachines = new ArrayList<>();
+        for (UUID branchId : branches) {
+            mergedPropertyNames.putAll(propertyPathsByIdForItemType(branchId));
+            mergedPropertyViews.putAll(propertyViewsByIdForItemType(branchId));
+            schemaService.getAdminSchema().items().stream()
+                    .filter(item -> item.id().equals(branchId))
+                    .findFirst()
+                    .map(AdminItemDefinitionView::stateMachines)
+                    .ifPresent(mergedStateMachines::addAll);
+        }
+
+        var items = assembleProjectedItems(itemResults, mergedPropertyNames, mergedPropertyViews,
+                mergedStateMachines.isEmpty() ? null : mergedStateMachines,
+                new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
+                        categories));
+        return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
+    }
+
+    // Empty when the property isn't controlled-list-backed, or its list has no labels at all (see
+    // ControlledListService.getLabels).
+    private ControlledListLabels labelsForFacetProperty(AdminPropertyDefinitionView property) {
+        return property.controlledListId() == null ? new ControlledListLabels(property.type(), Map.of())
+                : controlledListService.getLabels(property.controlledListId(), property.type());
+    }
+
+    private String labelFor(String value, ControlledListLabels labels) {
+        if (value == null) return null;
+        String label = labels.labelFor(value);
+        return label == null ? value : label;
+    }
+
+    private List<FacetBucket> labelledTermsBuckets(List<ValueCount> counts, AdminPropertyDefinitionView property) {
+        ControlledListLabels labels = labelsForFacetProperty(property);
+        return counts.stream().map(c -> new FacetBucket(c.value(), labelFor(c.value(), labels), c.count())).toList();
+    }
+
+    // Each bucket's value is a state id, which a state predicate filters on; its label is the state's name.
+    // Buckets are ordered by distance from START, then by name. Unreachable states come after
+    // reachable ones, and the null bucket (items never in this machine) always comes last.
+    private List<FacetBucket> stateMachineBuckets(List<ValueCount> counts, UUID stateMachineId) {
+        AdminStateMachineView machine = stateMachineView(stateMachineId);
+        Map<UUID, String> stateNames = machine.states().stream()
+                .collect(Collectors.toMap(AdminStateView::id, AdminStateView::name));
+        Map<UUID, Integer> rankByStateId = rankStatesByDistanceFromStart(machine);
+        Comparator<FacetBucket> byWorkflowPosition = Comparator
+                .comparing((FacetBucket b) -> b.value() == null)
+                .thenComparing(b -> b.value() == null ? Integer.MAX_VALUE
+                        : rankByStateId.getOrDefault(UUID.fromString(b.value()), Integer.MAX_VALUE))
+                .thenComparing(b -> b.label() == null ? "" : b.label(), String.CASE_INSENSITIVE_ORDER);
+        return counts.stream()
+                .map(c -> new FacetBucket(c.value(), c.value() == null ? null : stateNames.get(UUID.fromString(c.value())), c.count()))
+                .sorted(byWorkflowPosition)
+                .toList();
+    }
+
+    private AdminStateMachineView stateMachineView(UUID stateMachineId) {
+        return schemaService.getAdminSchema().items().stream()
+                .flatMap(item -> Optional.ofNullable(item.stateMachines()).orElse(List.of()).stream())
+                .filter(m -> m.id().equals(stateMachineId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown state machine: " + stateMachineId));
+    }
+
+    // BFS distance from the machine's START pseudostate, one hop per transition. A machine's states
+    // form a graph, not a line (branches are normal, and re-entry after END is valid so cycles are
+    // possible too) -- this is a best-effort rank, not a true total order, but it matches how the
+    // diagram itself lays states out and needs no schema change to compute.
+    private Map<UUID, Integer> rankStatesByDistanceFromStart(AdminStateMachineView machine) {
+        Map<UUID, Integer> distanceByStateId = new HashMap<>();
+        Optional<AdminStateView> start = machine.states().stream()
+                .filter(s -> STATE_KIND_START.equals(s.kind()))
+                .findFirst();
+        if (start.isEmpty()) {
+            return distanceByStateId;
+        }
+        Map<UUID, List<UUID>> outgoingByStateId = machine.states().stream()
+                .collect(Collectors.toMap(AdminStateView::id,
+                        s -> s.transitions().stream().map(AdminTransitionView::toStateId).toList()));
+        Deque<UUID> frontier = new ArrayDeque<>();
+        distanceByStateId.put(start.get().id(), 0);
+        frontier.add(start.get().id());
+        while (!frontier.isEmpty()) {
+            UUID current = frontier.poll();
+            int nextDistance = distanceByStateId.get(current) + 1;
+            for (UUID next : outgoingByStateId.getOrDefault(current, List.of())) {
+                distanceByStateId.computeIfAbsent(next, k -> {
+                    frontier.add(k);
+                    return nextDistance;
+                });
+            }
+        }
+        return distanceByStateId;
+    }
+
+    // The client's facet filters, one per property (a later filter on the same field replaces an
+    // earlier one), each property checked readable. A filter selecting nothing (no values, no null)
+    // narrows nothing, so it's dropped unresolved.
+    private List<TermsFilter> toTermsFilters(CollectionProjectionSpec spec, UUID itemTypeId, UserGrantsView permissions) {
+        if (spec.facetFilters() == null) return List.of();
+        Map<UUID, TermsFilter> byProperty = new LinkedHashMap<>();
+        for (FacetFilter facetFilter : spec.facetFilters()) {
+            switch (facetFilter) {
+                case TermsFacetFilter f -> {
+                    List<String> values = f.values() != null ? f.values() : List.of();
+                    if (values.isEmpty() && !f.includeNull()) continue;
+                    UUID propertyId = resolvePropertyId(itemTypeId, sanitizeFieldName(f.field()));
+                    requirePropertyReadableByAnyCategory(permissions, propertyId, f.field());
+                    byProperty.put(propertyId, new TermsFilter(propertyId, values, f.includeNull()));
+                }
+                case RangeFacetFilter _ -> throw new UnsupportedOperationException("Range facet filters not yet supported");
+                case DateRangeFacetFilter _ -> throw new UnsupportedOperationException("Date range facet filters not yet supported");
+            }
+        }
+        return List.copyOf(byProperty.values());
+    }
+
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId) {
+        return projectOne(itemTypeId, itemId, null, UserGrantsView.forAdmin());
+    }
+
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
+                                               @Nullable Map<String, LinkProjectionSpec> requestedLinks) {
+        return projectOne(itemTypeId, itemId, requestedLinks, UserGrantsView.forAdmin());
+    }
+
+    // Kept at "always include everything" -- unlike ProjectionSpec's HTTP-facing "default false"
+    // policy (see its own comment), this overload has no spec to consult and predates
+    // includePermissions/includeStates entirely; it's what every direct-Java caller (mostly tests)
+    // already relied on. ItemReadService.project, the real HTTP-facing caller, goes through
+    // the RenderOptions overload below instead, with real flags read off the caller's own spec.
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
+                                               @Nullable Map<String, LinkProjectionSpec> requestedLinks,
+                                               UserGrantsView permissions) {
+        return projectOne(itemTypeId, itemId, new RenderOptions(requestedLinks, permissions, true, true, null));
+    }
+
+    // permissions here only filters this item's *links* (see toLinkAccess) -- the item's own
+    // existence isn't gated by this method at all, deliberately: unlike a paginated collection,
+    // there's no totalCount/pagination correctness that requires it to be baked into this query,
+    // so the caller (ItemReadService) checks UserGrantsView.mayReadItem before ever calling
+    // this, exactly like it already does for the type-level requireReadAccess check -- cheaper,
+    // since a denied request never pays for fetching the item's own (possibly large) properties.
+    public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, RenderOptions options) {
+        ExplicitProjection.LinkSelection links = toLinkSelection(options.requestedLinks());
+        List<ItemProjectionResult> itemResults = registerQueryExecutor.project(ExplicitProjection.singleItem(itemTypeId, itemId,
+                options.linkStandings() ? links.withStandings() : links, toLinkAccess(options.permissions()), options.categories())).items();
+        if (itemResults.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
+        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(AdminItemDefinitionView::stateMachines)
+                .orElse(null);
+        return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
+                options).getFirst());
+    }
+
+    // --- Mode-2 (field/capability-affecting) permission resolution: batched per-page category
+    // lookup + in-memory set arithmetic against UserGrantsView's grant maps. Never a
+    // WHERE-clause concern (see toAccess's own comment on the mode split).
+
+    // Union of a grant map's values across the categories a row actually carries -- the core mode-2
+    // computation, reused for property:read/write, link_property:read/write, and (for the
+    // perspective-keyed maps) link:read/delete alike, just with a different (categoryIds,
+    // grantsByCategory) pair each time.
+    private Set<UUID> unionGrantedIds(Set<UUID> categoryIds, Map<UUID, Set<UUID>> grantsByCategory) {
+        if (categoryIds.isEmpty() || grantsByCategory.isEmpty()) return Set.of();
+        Set<UUID> result = new HashSet<>();
+        for (UUID categoryId : categoryIds) {
+            Set<UUID> granted = grantsByCategory.get(categoryId);
+            if (granted != null) result.addAll(granted);
+        }
+        return result;
+    }
+
+    // Unlike filterPropertiesByReadGrant (gated by a specific item's own categories), filter/sort
+    // resolution has no single item in play -- a query spans every instance of a type. So this asks
+    // the coarser question "could this principal ever read this property, via *any* category they
+    // hold at all" rather than "can they read it on this one item." Rejecting a filter/sort target
+    // this way can't leak which instances exist or what's on them (the response is still reduced to
+    // whatever the real per-item checks allow); it only ever rejects a query shape the principal has
+    // no conceivable use for, same spirit as resolvePropertyPath's own "unknown property" rejection
+    // just above -- both are IllegalArgumentException, both map to 400 the same way.
+    private boolean isPropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId) {
+        if (permissions.isAdmin()) return true;
+        return permissions.propertyReadGrantsByCategory().values().stream().anyMatch(ids -> ids.contains(propertyId));
+    }
+
+    private void requirePropertyReadableByAnyCategory(UserGrantsView permissions, UUID propertyId, String propertyName) {
+        if (!isPropertyReadableByAnyCategory(permissions, propertyId)) {
+            throw new IllegalArgumentException("Not permitted to filter, sort, or facet on property: " + propertyName);
+        }
+    }
+
+    // Filters a still-property-ID-keyed JSONB map down to what's readable, before namesForIds
+    // resolves it -- redaction has to happen at the ID level, namesForIds has no concept of
+    // permission. propertyReadGrantsByCategory == null means "don't filter at all" (admin).
+    // Applies the same whether or not the caller named the property: an item whose categories don't
+    // grant it simply comes back without it, so a response never reveals what a caller can't see.
+    private Map<String, Object> filterPropertiesByReadGrant(Map<String, Object> propertiesById, Set<UUID> categoryIds,
+                                                              @Nullable Map<UUID, Set<UUID>> propertyReadGrantsByCategory) {
+        if (propertyReadGrantsByCategory == null) return propertiesById;
+        Set<UUID> readable = unionGrantedIds(categoryIds, propertyReadGrantsByCategory);
+        if (readable.isEmpty()) return Map.of();
+        Map<String, Object> filtered = new HashMap<>();
+        propertiesById.forEach((idString, value) -> {
+            if (readable.contains(UUID.fromString(idString))) filtered.put(idString, value);
+        });
+        return filtered;
+    }
+
+    // edit is a nested tree mirroring the item type's own property structure -- see
+    // ProjectedItemPermissions' own comment for the exact shape and why. delete is a plain
+    // capability flag. Admin goes through the same buildEditTree walk as everyone else
+    // (buildFullEditTree just never has to check a granted-id set to know the answer is "yes") --
+    // no shortcut, so edit's shape never depends on who's asking.
+    private ProjectedItemPermissions buildPermissions(UserGrantsView permissions, Set<UUID> categoryIds,
+                                                        Map<UUID, Set<UUID>> writeGrantsByCategory, Set<UUID> deleteGrantedCategoryIds,
+                                                        PropertyRoot rootProperties,
+                                                        Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectives) {
+        if (permissions.isAdmin()) {
+            List<String> allPerspectiveNames = linkPerspectives.isEmpty() ? null : List.copyOf(linkPerspectives.keySet());
+            return new ProjectedItemPermissions(buildFullEditTree(rootProperties), true, allPerspectiveNames);
+        }
+        Set<UUID> grantedIds = unionGrantedIds(categoryIds, writeGrantsByCategory);
+        Map<String, Object> edit = grantedIds.isEmpty() ? null : buildEditTree(rootProperties, grantedIds);
+        boolean canDelete = !Collections.disjoint(categoryIds, deleteGrantedCategoryIds);
+        List<String> createLinks = creatableLinkPerspectiveNames(categoryIds, permissions.linkPerspectiveCreateGrantsByCategory(), linkPerspectives);
+        return new ProjectedItemPermissions(edit, canDelete, createLinks);
+    }
+
+    // Advisory only, like ProjectedItemState.startable -- names the perspectives this item's category
+    // set grants link:create on, without regard to whether any *specific* target would actually be
+    // creatable through them (target readability can only be checked once a real target id is on the
+    // table, at actual mutation time -- see ProjectedItemPermissions' own comment). A perspective
+    // name appears once even if multiple AdminItemLinkPerspectiveView entries share it.
+    private List<String> creatableLinkPerspectiveNames(Set<UUID> categoryIds, Map<UUID, Set<UUID>> createGrantsByCategory,
+                                                         Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectives) {
+        Set<UUID> grantedPerspectiveIds = unionGrantedIds(categoryIds, createGrantsByCategory);
+        if (grantedPerspectiveIds.isEmpty()) return null;
+        List<String> names = new ArrayList<>();
+        for (var entry : linkPerspectives.entrySet()) {
+            if (entry.getValue().stream().anyMatch(p -> grantedPerspectiveIds.contains(p.id()))) {
+                names.add(entry.getKey());
+            }
+        }
+        return names.isEmpty() ? null : names;
+    }
+
+    // What sits at one level of the schema tree: leaf properties and the property groups beside
+    // them. An item type's trait contributions are groups here (one per trait, named for it).
+    private record PropertyRoot(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+        static final PropertyRoot EMPTY = new PropertyRoot(List.of(), List.of());
+    }
+
+    private Map<String, Object> buildEditTree(PropertyRoot root, Set<UUID> grantedIds) {
+        return buildEditTree(root.properties(), root.groups(), grantedIds);
+    }
+
+    private Map<String, Object> buildFullEditTree(PropertyRoot root) {
+        return buildFullEditTree(root.properties(), root.groups());
+    }
+
+    // Bottom-up: a node whose own scalar children are ALL granted collapses its "scalars" entry to
+    // ["*"] rather than naming each one; a group with nothing writable anywhere beneath it is
+    // omitted from "groups" entirely, same as a fully-uncovered node returns null and is omitted by
+    // its own parent. Every node keeps the same {scalars, groups} shape regardless of how much of it
+    // is granted. Advisory only: dynamic properties never appear here, and a group is only ever
+    // structure -- it is listed because something inside it is writable, never as a grant of its own.
+    private Map<String, Object> buildEditTree(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, Set<UUID> grantedIds) {
+        List<String> grantedScalarNames = new ArrayList<>();
+        Map<String, Object> groupChildren = new LinkedHashMap<>();
+
+        for (AdminPropertyDefinitionView p : properties) {
+            if (grantedIds.contains(p.id())) grantedScalarNames.add(p.name());
+        }
+        for (AdminPropertyGroupView g : groups) {
+            Map<String, Object> childNode = buildEditTree(g.properties(), g.groups(), grantedIds);
+            if (childNode != null) groupChildren.put(g.name(), childNode);
+        }
+
+        if (grantedScalarNames.isEmpty() && groupChildren.isEmpty()) return null;
+
+        Map<String, Object> node = new LinkedHashMap<>();
+        if (!grantedScalarNames.isEmpty()) {
+            node.put("scalars", grantedScalarNames.size() == properties.size() ? List.of("*") : List.copyOf(grantedScalarNames));
+        }
+        if (!groupChildren.isEmpty()) {
+            node.put("groups", groupChildren);
+        }
+        return node;
+    }
+
+    // Admin's counterpart to buildEditTree -- every scalar is granted by definition, so this
+    // never needs a granted-id set, but keeps the identical {scalars, groups} shape (always "*",
+    // never a per-name list) so a client can't tell which principal it's looking at from edit's
+    // shape alone. Only returns null for a node with nothing at all, which real schema content
+    // never produces.
+    private Map<String, Object> buildFullEditTree(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+        Map<String, Object> groupChildren = new LinkedHashMap<>();
+        for (AdminPropertyGroupView g : groups) {
+            Map<String, Object> childNode = buildFullEditTree(g.properties(), g.groups());
+            if (childNode != null) groupChildren.put(g.name(), childNode);
+        }
+
+        if (properties.isEmpty() && groupChildren.isEmpty()) return null;
+
+        Map<String, Object> node = new LinkedHashMap<>();
+        if (!properties.isEmpty()) node.put("scalars", List.of("*"));
+        if (!groupChildren.isEmpty()) node.put("groups", groupChildren);
+        return node;
+    }
+
+    private PropertyRoot rootPropertiesForItemType(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(item -> new PropertyRoot(item.properties(), item.groups()))
+                .orElse(PropertyRoot.EMPTY);
+    }
+
+    private Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectivesForItemType(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(AdminItemDefinitionView::links)
+                .orElse(Map.of());
+    }
+
+    private PropertyRoot rootPropertiesForLinkType(UUID linkTypeId) {
+        return schemaService.getAdminSchema().links().stream()
+                .filter(link -> link.id().equals(linkTypeId))
+                .findFirst()
+                .map(link -> new PropertyRoot(link.properties(), link.groups()))
+                .orElse(PropertyRoot.EMPTY);
+    }
+
+    // A link's own permissions differ from buildPermissions' shape in exactly one way: delete is
+    // perspective-keyed (category_grant_item_item_link_perspective.can_delete), not a flat category set, since
+    // link:delete is anchored to the source item's category via the specific perspective traversed --
+    // same reasoning as link:read's own filtering above. Edit (link_property:write) uses the same
+    // tree shape as buildPermissions, since link properties can sit inside groups too.
+    private ProjectedItemPermissions buildLinkPermissions(UserGrantsView permissions, Set<UUID> sourceCategoryIds, UUID perspectiveId,
+                                                            PropertyRoot linkRootProperties) {
+        if (permissions.isAdmin()) {
+            return new ProjectedItemPermissions(buildFullEditTree(linkRootProperties), true, null);
+        }
+        Set<UUID> grantedIds = unionGrantedIds(sourceCategoryIds, permissions.linkPropertyWriteGrantsByCategory());
+        Map<String, Object> edit = grantedIds.isEmpty() ? null : buildEditTree(linkRootProperties, grantedIds);
+        boolean canDelete = unionGrantedIds(sourceCategoryIds, permissions.linkPerspectiveDeleteGrantsByCategory()).contains(perspectiveId);
+        return new ProjectedItemPermissions(edit, canDelete, null);
+    }
+
+    // The register's JSONB property columns are keyed by property id (stringified), never by name
+    // -- ids are stable, names are mutable (renameable via UpdatePropertyDefinitionMutation), and a
+    // register row has to keep meaning the same thing across a rename with zero data migration.
+    // This is the write-side half of that: LedgerEntry already carries properties keyed by id, so
+    // there's nothing to resolve here, just a key-type change for JSON (object keys must be
+    // strings). The read side (propertyPathsByIdForItemType/ForLinkType, used via namesForIds) is
+    // the mirror image, resolving back to names only at the point a client-facing response is
+    // assembled -- see assembleProjectedItems and fetchPropertiesByRegisterItemId.
+    private Map<String, Object> keysToStrings(Map<UUID, Object> propertiesById) {
+        Map<String, Object> byIdString = new HashMap<>();
+        propertiesById.forEach((propertyId, value) -> byIdString.put(propertyId.toString(), value));
+        return byIdString;
+    }
+
+    // Returns each leaf property's full name path from root to leaf, not just its own name --
+    // storage is flat (a leaf's own id), but two leaves nested under different object properties
+    // can share a name (e.g. dimensions.length vs packagingDimensions.length), so only the full
+    // path is unambiguous. A group's own id never appears here: nothing is ever stored
+    // under a group's id, only under each of its leaf properties'. A trait's contributions sit
+    // under a path segment named for the trait.
+    private Map<UUID, List<String>> propertyPathsByIdForItemType(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(item -> propertyPaths(item.properties(), item.groups()))
+                .orElse(Map.of());
+    }
+
+    // Sibling to propertyPathsByIdForItemType/propertyPaths, collecting the view objects themselves
+    // instead of their paths, for controlled-list labels.
+    private Map<UUID, AdminPropertyDefinitionView> propertyViewsByIdForItemType(UUID itemTypeId) {
+        return schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(item -> propertyViewsById(item.properties(), item.groups()))
+                .orElse(Map.of());
+    }
+
+    private Map<UUID, AdminPropertyDefinitionView> propertyViewsById(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+        Map<UUID, AdminPropertyDefinitionView> result = new HashMap<>();
+        for (AdminPropertyDefinitionView p : properties) {
+            result.put(p.id(), p);
+        }
+        for (AdminPropertyGroupView g : groups) {
+            result.putAll(propertyViewsById(g.properties(), g.groups()));
+        }
+        return result;
+    }
+
+    // Restricts a full property-path map down to just the caller-requested subset (dot-notation
+    // paths matching the same names ItemDefinitionView.projectableFields already exposes, e.g.
+    // "File.name") -- null means unfiltered (today's behavior); non-null, even empty, keeps only
+    // matches. Applied once, up front, rather than inside assembleProjectedItem: namesForIds
+    // already silently skips any propertyId absent from the map handed to it, so trimming the map
+    // here is sufficient to restrict the final response with no other change to assembly. Only ever
+    // applied to a top-level item's own property map -- never to a linked item's (see
+    // ProjectionSpec.properties()'s own comment on why that's out of scope for now).
+    //
+    // A match is either exact, or the requested string names a *prefix* of the leaf's path (e.g.
+    // requesting "dimensions" keeps a leaf whose path is "dimensions.widthCm") -- unambiguous the
+    // same way a bare group name already is elsewhere: a group is never itself a leaf, so there's no
+    // competing "return this as a scalar value" reading to collide with.
+    private Map<UUID, List<String>> restrictToRequestedProperties(Map<UUID, List<String>> ownPropertyNames,
+                                                                     @Nullable List<String> requestedProperties) {
+        if (requestedProperties == null) {
+            return ownPropertyNames;
+        }
+        Set<String> requested = Set.copyOf(requestedProperties);
+        Map<UUID, List<String>> filtered = new HashMap<>();
+        ownPropertyNames.forEach((id, path) -> {
+            String joined = String.join(".", path);
+            if (requested.stream().anyMatch(r -> joined.equals(r) || joined.startsWith(r + "."))) {
+                filtered.put(id, path);
+            }
+        });
+        return filtered;
+    }
+
+    private Map<UUID, List<String>> propertyPathsByIdForLinkType(UUID linkTypeId) {
+        return schemaService.getAdminSchema().links().stream()
+                .filter(link -> link.id().equals(linkTypeId))
+                .findFirst()
+                .map(link -> propertyPaths(link.properties(), link.groups()))
+                .orElse(Map.of());
+    }
+
+    // Sibling to propertyPathsByIdForLinkType, same reasoning as propertyViewsByIdForItemType's own
+    // comment -- fetchPropertiesByRegisterItemId needs the views themselves (not just paths) to
+    // resolve controlled-list labels for a link's own properties.
+    private Map<UUID, AdminPropertyDefinitionView> propertyViewsByIdForLinkType(UUID linkTypeId) {
+        return schemaService.getAdminSchema().links().stream()
+                .filter(link -> link.id().equals(linkTypeId))
+                .findFirst()
+                .map(link -> propertyViewsById(link.properties(), link.groups()))
+                .orElse(Map.of());
+    }
+
+    private Map<UUID, List<String>> propertyPaths(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
+        Map<UUID, List<String>> result = new HashMap<>();
+        for (AdminPropertyDefinitionView p : properties) {
+            result.put(p.id(), List.of(p.name()));
+        }
+        for (AdminPropertyGroupView g : groups) {
+            propertyPaths(g.properties(), g.groups()).forEach((id, childPath) -> {
+                List<String> fullPath = new ArrayList<>();
+                fullPath.add(g.name());
+                fullPath.addAll(childPath);
+                result.put(id, fullPath);
+            });
+        }
+        return result;
+    }
+
+    // The inverse lookup -- a client-supplied property *name* (in a filter, sort field, or facet
+    // field) has to resolve to the id the register actually stores before it can be used in SQL.
+    // This also gives predicate/sort/facet validation for free: an unknown name now fails clearly
+    // here instead of silently generating a condition that matches nothing.
+    //
+    // propertyName may be a dot-separated path (e.g. "dimensions.length") reaching into one or more
+    // property groups -- mirrors the write-side walk in
+    // MutationRequestProcessor.resolveGroupValue, which resolves each segment against the
+    // *containing* object property's own children rather than a global name index. That scoping is
+    // required, not just mirrored for consistency: propertyPaths' own comment notes two leaves
+    // nested under different groups can share a name (dimensions.length vs
+    // packagingDimensions.length), so only the full path is unambiguous.
+    private UUID resolvePropertyId(UUID itemTypeId, String propertyName) {
+        return resolveProperty(itemTypeId, propertyName).id();
+    }
+
+    private AdminPropertyDefinitionView resolveProperty(UUID itemTypeId, String propertyName) {
+        PropertyRoot root = schemaService.getAdminSchema().items().stream()
+                .filter(item -> item.id().equals(itemTypeId))
+                .findFirst()
+                .map(item -> new PropertyRoot(item.properties(), item.groups()))
+                .orElse(PropertyRoot.EMPTY);
+        return resolvePropertyPath(root.properties(), root.groups(), propertyName.split("\\."), propertyName);
+    }
+
+    private AdminPropertyDefinitionView resolvePropertyPath(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
+                                                            String[] pathSegments, String fullPath) {
+        boolean isLastSegment = pathSegments.length == 1;
+        if (isLastSegment) {
+            return properties.stream()
+                    .filter(p -> p.name().equals(pathSegments[0]))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            groups.stream().anyMatch(g -> g.name().equals(pathSegments[0]))
+                                    ? "Property is a group, not a leaf value: " + fullPath
+                                    : "Unknown property: " + fullPath));
+        }
+        AdminPropertyGroupView group = groups.stream()
+                .filter(g -> g.name().equals(pathSegments[0]))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown property: " + fullPath));
+        return resolvePropertyPath(group.properties(), group.groups(), Arrays.copyOfRange(pathSegments, 1, pathSegments.length), fullPath);
+    }
+
+    // Converts an id-keyed properties map (as read straight from the register's JSONB, always
+    // flat -- storage never nests) into the nested name-keyed map a client actually wants to see,
+    // by walking each stored leaf's full path and inserting it at the right depth, creating
+    // intermediate maps as needed. A key that no longer resolves (the property was deleted from
+    // the schema after this row was written) is silently dropped, same as before. The unchecked
+    // cast is safe: only a group's name ever occupies a non-final path segment, and a
+    // group's own id is never a storage key (see propertyPaths), so a segment can't be both an
+    // intermediate map and a leaf value at once.
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> namesForIds(Map<String, Object> propertiesById, Map<UUID, List<String>> idToPath) {
+        Map<String, Object> byName = new HashMap<>();
+        propertiesById.forEach((idString, value) -> {
+            List<String> path = idToPath.get(UUID.fromString(idString));
+            if (path == null) return;
+            Map<String, Object> cursor = byName;
+            for (int i = 0; i < path.size() - 1; i++) {
+                cursor = (Map<String, Object>) cursor.computeIfAbsent(path.get(i), k -> new HashMap<String, Object>());
+            }
+            cursor.put(path.getLast(), value);
+        });
+        return byName;
+    }
+
+    // Same walk-and-create-intermediate-maps merge as namesForIds' own inner loop, extracted for
+    // a single (already-resolved) path/value pair.
+    @SuppressWarnings("unchecked")
+    private void putAtPath(Map<String, Object> target, List<String> path, Object value) {
+        Map<String, Object> cursor = target;
+        for (int i = 0; i < path.size() - 1; i++) {
+            cursor = (Map<String, Object>) cursor.computeIfAbsent(path.get(i), k -> new HashMap<String, Object>());
+        }
+        cursor.put(path.getLast(), value);
+    }
+
+    // Projection rule (4): resolved once per request against whatever properties the caller is
+    // actually about to receive (ownPropertyNames, already restricted by restrictToRequestedProperties
+    // where applicable) rather than per row -- a controlled-list label lookup is a real query, and a
+    // page of results shares the same schema, so paying for it once per property id here (not once
+    // per property id per row) is what keeps this from becoming an N+1. Only properties that are both
+    // controlled-list-backed AND whose list actually has labels (ControlledListService.getLabels
+    // returns non-empty) end up with an entry -- an absent entry means applyControlledListLabels
+    // leaves that property's value exactly as namesForIds already produced it.
+    private Map<UUID, ControlledListLabels> resolveControlledListLabels(
+            Map<UUID, List<String>> ownPropertyNames, Map<UUID, AdminPropertyDefinitionView> propertyViewsById) {
+        Map<UUID, ControlledListLabels> result = new HashMap<>();
+        for (UUID propertyId : ownPropertyNames.keySet()) {
+            AdminPropertyDefinitionView view = propertyViewsById.get(propertyId);
+            if (view == null || view.controlledListId() == null) continue;
+            ControlledListLabels labels = controlledListService.getLabels(view.controlledListId(), view.type());
+            if (!labels.isEmpty()) {
+                result.put(propertyId, labels);
+            }
+        }
+        return result;
+    }
+
+    // Walks only the (typically tiny, or empty) set of properties resolveControlledListLabels found
+    // to actually need wrapping, overwriting each leaf namesForIds already placed -- never creates a
+    // new intermediate map (getAtPath returning non-null already proves the path exists), and skips a
+    // property whose value is absent from this particular item (getAtPath returns null) rather than
+    // writing one in.
+    private void applyControlledListLabels(Map<String, Object> props, Map<UUID, List<String>> idToPath,
+                                             Map<UUID, ControlledListLabels> labelsByPropertyId) {
+        for (var entry : labelsByPropertyId.entrySet()) {
+            List<String> path = idToPath.get(entry.getKey());
+            if (path == null) continue;
+            Object current = getAtPath(props, path);
+            if (current != null) {
+                putAtPath(props, path, wrapControlledListValue(current, entry.getValue()));
+            }
+        }
+    }
+
+    // A SET/LIST-cardinality leaf stores a List<Object> rather than a single scalar -- each element
+    // is wrapped independently, though validateEntries' all-or-nothing labeling rule (rule 2 of the
+    // controlled-list design) means every element of a given property's list either has a label or
+    // none do in practice.
+    private Object wrapControlledListValue(Object rawValue, ControlledListLabels labels) {
+        if (rawValue instanceof List<?> list) {
+            return list.stream().map(v -> wrapControlledListScalar(v, labels)).toList();
+        }
+        return wrapControlledListScalar(rawValue, labels);
+    }
+
+    private Object wrapControlledListScalar(Object value, ControlledListLabels labels) {
+        if (value == null) return null;
+        String label = labels.labelFor(value);
+        return label == null ? value : Map.of(COL_FACET_VALUE, value, "label", label);
+    }
+
+    // Every item type's EFFECTIVE display-label pattern (own, or inherited from the nearest
+    // supertype that defines one), keyed by type name (schema_item.name is NOT NULL UNIQUE, so
+    // this is unambiguous). Resolved for the whole schema, not just the branch(es) a given call is
+    // querying: a linked item reachable via linksByItem below can be of a type completely
+    // unrelated to the outer query, so a branch-scoped resolution (like the property-name merge
+    // projectAcrossTypes already does) wouldn't cover it. Mirrors SchemaService's own
+    // implementsTraitInChain walk-up-supertype-chain idiom.
+    private Map<String, String> resolveEffectiveDisplayLabelPatterns() {
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        DisplayLabelPatternsCache cached = displayLabelPatternsCache.get();
+        if (schema == cached.schema()) {
+            return cached.resolved();
+        }
+        Map<UUID, AdminItemDefinitionView> itemById = schema.items().stream()
+                .collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i));
+        Map<String, String> resolved = new HashMap<>();
+        for (AdminItemDefinitionView item : schema.items()) {
+            AdminItemDefinitionView current = item;
+            while (current != null && current.displayLabelPattern() == null) {
+                current = current.supertypeId() == null ? null : itemById.get(current.supertypeId());
+            }
+            if (current != null) {
+                resolved.put(item.name(), current.displayLabelPattern());
+            }
+        }
+        displayLabelPatternsCache.set(new DisplayLabelPatternsCache(schema, resolved));
+        return resolved;
+    }
+
+    // pattern is the EFFECTIVE (already supertype-resolved) pattern for this item's type, or null
+    // if none exists anywhere in its chain. A broken pattern (bad SpEL syntax, a property that
+    // isn't actually a Map key so evaluation throws for some other reason) must never break
+    // projection -- caught broadly and logged, not propagated. Evaluated with
+    // SimpleEvaluationContext (not the default StandardEvaluationContext): no method calls, no
+    // `new`, no type/bean references -- MapAccessor is registered so a pattern can reference
+    // property names directly (`lastName`) rather than needing `['lastName']` map-index syntax.
+    private String computeDisplayLabel(UUID itemId, Map<String, Object> props, String pattern) {
+        if (pattern != null && !pattern.isBlank()) {
+            try {
+                Expression expression = compiledPatternCache.computeIfAbsent(pattern, spelParser::parseExpression);
+                var context = SimpleEvaluationContext.forPropertyAccessors(new MapAccessor()).build();
+                Object result = expression.getValue(context, props);
+                String cleaned = DISPLAY_LABEL_WHITESPACE_RUN.matcher(
+                        DISPLAY_LABEL_SEPARATOR_TRIM.matcher(String.valueOf(result == null ? "" : result)).replaceAll(""))
+                        .replaceAll(" ").trim();
+                if (!cleaned.isEmpty()) {
+                    return cleaned;
+                }
+            } catch (Exception e) {
+                LOG.info("Display label pattern \"{}\" failed to evaluate for item {}: {}", pattern, itemId, e.getMessage());
+            }
+        }
+        // No pattern anywhere in the chain, evaluation failed, or the cleaned result was empty --
+        // a deliberate "fail loud" signal (the item's own id) that this type has no usable display
+        // label configured, rather than silently guessing from a title/name-ish property.
+        return itemId.toString();
+    }
+
+    // The client's requested links as perspective ids. null: every direct link, not nested. Empty: none.
+    // Otherwise the named perspectives -- a name means every perspective with that name, since a name is
+    // only unique within an item type -- nested where a perspective's own spec names further links.
+    private ExplicitProjection.LinkSelection toLinkSelection(@Nullable Map<String, LinkProjectionSpec> requestedLinks) {
+        if (requestedLinks == null) return ExplicitProjection.LinkSelection.ALL_DIRECT;
+        if (requestedLinks.isEmpty()) return ExplicitProjection.LinkSelection.NONE;
+        Map<String, Set<UUID>> perspectiveIdsByName = new HashMap<>();
+        perspectiveNamesById().forEach((id, name) -> perspectiveIdsByName.computeIfAbsent(name, k -> new HashSet<>()).add(id));
+        Set<UUID> perspectiveIds = new HashSet<>();
+        Map<UUID, ExplicitProjection.LinkSelection> nested = new HashMap<>();
+        requestedLinks.forEach((name, spec) -> {
+            Set<UUID> named = perspectiveIdsByName.getOrDefault(name, Set.of());
+            perspectiveIds.addAll(named);
+            Map<String, LinkProjectionSpec> childLinks = spec != null ? spec.links() : null;
+            if (childLinks != null && !childLinks.isEmpty()) {
+                ExplicitProjection.LinkSelection child = toLinkSelection(childLinks);
+                named.forEach(id -> nested.put(id, child));
+            }
+        });
+        return new ExplicitProjection.LinkSelection(perspectiveIds, nested);
+    }
+
+    // A link is visible only if the caller may read it through its source's categories, and may read the
+    // target's item type and the target itself; otherwise it's left out as if absent, whether or not the
+    // client named its perspective.
+    private static ExplicitProjection.LinkAccess toLinkAccess(UserGrantsView permissions) {
+        return permissions.isAdmin() ? ExplicitProjection.LinkAccess.Unrestricted.INSTANCE
+                : new ExplicitProjection.LinkAccess.Granted(permissions.linkPerspectiveReadGrantsByCategory(),
+                        permissions.readableItemTypeIds(), permissions.grantedItemReadCategoryIds());
+    }
+
+    private Map<UUID, String> perspectiveNamesById() {
+        Map<UUID, String> names = new HashMap<>();
+        schemaService.getAdminSchema().items().forEach(item -> Optional.ofNullable(item.links()).orElse(Map.of())
+                .forEach((name, perspectives) -> perspectives.forEach(perspective -> names.put(perspective.id(), name))));
+        return names;
+    }
+
+    // What assembling a tree of links needs, resolved once per request. itemReadGrants/linkReadGrants
+    // are null for an admin (nothing filtered). The two maps cache each item or link type's property
+    // paths and controlled-list labels across the tree.
+    private record LinkAssembly(UserGrantsView permissions, boolean includePermissions, Map<String, String> displayLabelPatterns,
+                                Map<UUID, String> perspectiveNamesById,
+                                @Nullable Map<UUID, Set<UUID>> itemReadGrants, @Nullable Map<UUID, Set<UUID>> linkReadGrants,
+                                Map<UUID, TypeProperties> itemTypes, Map<UUID, TypeProperties> linkTypes) {}
+
+    private record TypeProperties(Map<UUID, List<String>> paths, Map<UUID, ControlledListLabels> labels) {}
+
+    private TypeProperties itemTypeProperties(UUID itemTypeId, LinkAssembly ctx) {
+        return ctx.itemTypes().computeIfAbsent(itemTypeId, id -> {
+            Map<UUID, List<String>> paths = propertyPathsByIdForItemType(id);
+            return new TypeProperties(paths, resolveControlledListLabels(paths, propertyViewsByIdForItemType(id)));
+        });
+    }
+
+    private TypeProperties linkTypeProperties(UUID linkTypeId, LinkAssembly ctx) {
+        return ctx.linkTypes().computeIfAbsent(linkTypeId, id -> {
+            Map<UUID, List<String>> paths = propertyPathsByIdForLinkType(id);
+            return new TypeProperties(paths, resolveControlledListLabels(paths, propertyViewsByIdForLinkType(id)));
+        });
+    }
+
+    // One source item's links, by perspective name. A link whose perspective or target type is no longer
+    // in the schema is left out.
+    private Map<String, List<ProjectedLink>> assembleLinks(Set<UUID> sourceCategoryIds, Map<UUID, List<LinkProjectionResult>> linksByPerspective,
+                                                           LinkAssembly ctx) {
+        Map<String, List<ProjectedLink>> result = new HashMap<>();
+        linksByPerspective.forEach((perspectiveId, links) -> {
+            String perspectiveName = ctx.perspectiveNamesById().get(perspectiveId);
+            if (perspectiveName == null) return;
+            for (LinkProjectionResult link : links) {
+                ProjectedLink projected = toProjectedLink(link, sourceCategoryIds, ctx);
+                if (projected != null) result.computeIfAbsent(perspectiveName, k -> new ArrayList<>()).add(projected);
+            }
+        });
+        return result;
+    }
+
+    // The linked item's own properties are gated by property:read through its own categories (it's still
+    // an item); the link's properties by link_property:read through the source item's categories, since a
+    // link has no categories of its own. A linked item's states and categories aren't returned.
+    private @Nullable ProjectedLink toProjectedLink(LinkProjectionResult link, Set<UUID> sourceCategoryIds, LinkAssembly ctx) {
+        ItemProjectionResult target = link.target();
+        String targetTypeName = itemTypeNameOrNull(target.itemTypeId());
+        if (targetTypeName == null) return null;
+
+        TypeProperties itemType = itemTypeProperties(target.itemTypeId(), ctx);
+        Map<String, Object> targetProperties = namesForIds(
+                filterPropertiesByReadGrant(keysToStrings(target.properties()), target.categoryIds(), ctx.itemReadGrants()), itemType.paths());
+        applyControlledListLabels(targetProperties, itemType.paths(), itemType.labels());
+
+        TypeProperties linkType = linkTypeProperties(link.linkTypeId(), ctx);
+        Map<String, Object> linkProperties = namesForIds(
+                filterPropertiesByReadGrant(keysToStrings(link.properties()), sourceCategoryIds, ctx.linkReadGrants()), linkType.paths());
+        applyControlledListLabels(linkProperties, linkType.paths(), linkType.labels());
+
+        UserGrantsView permissions = ctx.permissions();
+        ProjectedItem targetItem = new ProjectedItem(
+                target.itemId(),
+                targetTypeName,
+                targetProperties,
+                assembleLinks(target.categoryIds(), target.linksByPerspective(), ctx),
+                null,
+                ctx.includePermissions()
+                        ? buildPermissions(permissions, target.categoryIds(),
+                                permissions.propertyWriteGrantsByCategory(), permissions.itemDeleteGrantedCategoryIds(),
+                                rootPropertiesForItemType(target.itemTypeId()), linkPerspectivesForItemType(target.itemTypeId()))
+                        : null,
+                computeDisplayLabel(target.itemId(), targetProperties, ctx.displayLabelPatterns().get(targetTypeName)),
+                null, // categories: not populated for a linked item yet -- see ProjectedItem's own comment
+                // createdBy/updatedBy left null -- see assembleProjectedItem's own comment.
+                target.audit().createdDate(), target.audit().createdBy(), null, target.audit().updatedDate(), target.audit().updatedBy(), null);
+        return new ProjectedLink(
+                link.linkId(),
+                linkProperties,
+                targetItem,
+                ctx.includePermissions()
+                        ? buildLinkPermissions(permissions, sourceCategoryIds, link.perspectiveId(), rootPropertiesForLinkType(link.linkTypeId()))
+                        : null,
+                link.audit().createdDate(), link.audit().createdBy(), null, link.audit().updatedDate(), link.audit().updatedBy(), null,
+                null, link.standing() != null && link.standing().behind()
+                        ? new ProjectedLink.Behind(link.linkTypeId(), link.standing().revision(), link.standing().latest(), link.properties())
+                        : null, null);
+    }
+
+    // ownPropertyNames/stateMachines are pre-resolved by the caller rather than looked up here from
+    // a single itemTypeId -- the single-table project()/projectOne() resolve them from their one
+    // known type; projectAcrossTypes resolves a merged view across every branch instead (property
+    // ids are globally unique across the whole schema, so a plain union of each branch's own
+    // lookup is a safe, unambiguous merge -- an over-inclusive stateMachines list is likewise safe,
+    // since buildProjectedItemStates already skips any machine a given row's states don't mention).
+    // RenderOptions: what the caller asked to see, shared by project(), projectAcrossTypes() and
+    // projectOne().
+    // categories: where items' categories are read from, and named.
+    // linkStandings: read where the item's own links stand against their link types' revisions, for a single-item
+    // projection (docs/ntrloc-schema-evolution-plan.md step 4.6); a link behind carries it in ProjectedLink.behind.
+    public record RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                                  boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
+                                  CategorySource categories, boolean linkStandings) {
+
+        public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                             boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties) {
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, CategorySource.Live.INSTANCE, false);
+        }
+
+        public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
+                             boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
+                             CategorySource categories) {
+            this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, categories, false);
+        }
+    }
+
+    // allPropertyNames is every property path of the item type(s), unrestricted: the response's
+    // properties are narrowed to options.requestedProperties() here, but each display label is
+    // computed from all of the item's readable properties (see assembleProjectedItem).
+    private List<ProjectedItem> assembleProjectedItems(List<ItemProjectionResult> itemResults, Map<UUID, List<String>> allPropertyNames,
+                                                         Map<UUID, AdminPropertyDefinitionView> propertyViewsById,
+                                                         List<AdminStateMachineView> stateMachines, RenderOptions options) {
+        // Nothing to assemble -- and every batch fetch below binds `... IN (:ids)`, which Postgres
+        // rejects as a syntax error when the list is empty. A page whose offset lands past the last
+        // row (offset >= totalCount) reaches here with an empty list; it must come back as [], not 500.
+        if (itemResults.isEmpty()) return List.of();
+        Map<UUID, List<String>> ownPropertyNames = restrictToRequestedProperties(allPropertyNames, options.requestedProperties());
+        UserGrantsView permissions = options.permissions();
+        boolean includePermissions = options.includePermissions();
+        Map<String, String> displayLabelPatterns = resolveEffectiveDisplayLabelPatterns();
+        Map<UUID, Set<UUID>> categoryIdsByRegisterItemId = itemResults.stream()
+                .collect(Collectors.toMap(ItemProjectionResult::registerItemId, ItemProjectionResult::categoryIds, (a, b) -> a));
+        // Names for every category we might surface on a projected item: all of them for an admin,
+        // or just the caller's item:read-granted subset for everyone else. A non-admin only ever
+        // sees an item because one of its categories is granted (toAccess), so a
+        // visible item's disclosable list is non-empty in practice.
+        Set<UUID> categoryIdsToName = permissions.isAdmin()
+                ? categoryIdsByRegisterItemId.values().stream().flatMap(Set::stream).collect(Collectors.toSet())
+                : permissions.grantedItemReadCategoryIds();
+        Map<UUID, String> categoryNamesById = categoryNames(categoryIdsToName, options.categories());
+
+        // Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against
+        // that item's categories below. Editing implies reading, and compiled editor grants already carry read
+        // (docs/ntrloc-roles-plan.md A.3), so read grants alone are the answer.
+        Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null : permissions.propertyReadGrantsByCategory();
+
+        LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, displayLabelPatterns,
+                perspectiveNamesById(), effectiveReadGrants,
+                permissions.isAdmin() ? null : permissions.linkPropertyReadGrantsByCategory(),
+                new HashMap<>(), new HashMap<>());
+        Map<UUID, Map<String, List<ProjectedLink>>> linksByItem = new HashMap<>();
+        itemResults.forEach(itemResult -> linksByItem.put(itemResult.registerItemId(), assembleLinks(itemResult.categoryIds(), itemResult.linksByPerspective(), linkAssembly)));
+
+        Map<UUID, ControlledListLabels> controlledListLabelsByPropertyId = resolveControlledListLabels(allPropertyNames, propertyViewsById);
+
+        AssemblyContext ctx = new AssemblyContext(allPropertyNames, ownPropertyNames, controlledListLabelsByPropertyId, stateMachines, displayLabelPatterns,
+                linksByItem, categoryIdsByRegisterItemId, effectiveReadGrants,
+                categoryNamesById, permissions, includePermissions, options.includeStates(), options.requestedProperties());
+        return itemResults.stream().map(itemResult -> assembleProjectedItem(itemResult, ctx)).toList();
+    }
+
+    private record AssemblyContext(
+            Map<UUID, List<String>> allPropertyNames,
+            Map<UUID, List<String>> ownPropertyNames,
+            Map<UUID, ControlledListLabels> controlledListLabelsByPropertyId,
+            List<AdminStateMachineView> stateMachines,
+            Map<String, String> displayLabelPatterns,
+            Map<UUID, Map<String, List<ProjectedLink>>> linksByItem,
+            Map<UUID, Set<UUID>> categoryIdsByRegisterItemId,
+            @Nullable Map<UUID, Set<UUID>> effectiveReadGrants,
+            Map<UUID, String> categoryNamesById,
+            UserGrantsView permissions,
+            boolean includePermissions,
+            boolean includeStates,
+            @Nullable List<String> requestedProperties) {}
+
+    // The label identifies the item, so it reads every property the caller may see, not just the
+    // requested subset. With no restriction, props already is exactly that.
+    private Map<String, Object> displayLabelInput(Map<String, Object> props, Map<String, Object> readableProps, AssemblyContext ctx) {
+        if (ctx.requestedProperties() == null) {
+            return props;
+        }
+        Map<String, Object> all = namesForIds(readableProps, ctx.allPropertyNames());
+        applyControlledListLabels(all, ctx.allPropertyNames(), ctx.controlledListLabelsByPropertyId());
+        return all;
+    }
+
+    private ProjectedItem assembleProjectedItem(ItemProjectionResult itemResult, AssemblyContext ctx) {
+        String itemTypeName = itemTypeName(itemResult.itemTypeId());
+        Set<UUID> categoryIds = itemResult.categoryIds();
+        Map<String, Object> readableProps = filterPropertiesByReadGrant(keysToStrings(itemResult.properties()), categoryIds, ctx.effectiveReadGrants());
+        Map<String, Object> props = new HashMap<>(namesForIds(readableProps, ctx.ownPropertyNames()));
+        applyControlledListLabels(props, ctx.ownPropertyNames(), ctx.controlledListLabelsByPropertyId());
+        var itemPermissions = ctx.includePermissions()
+                ? buildPermissions(ctx.permissions(), categoryIds,
+                        ctx.permissions().propertyWriteGrantsByCategory(), ctx.permissions().itemDeleteGrantedCategoryIds(),
+                        rootPropertiesForItemType(itemResult.itemTypeId()),
+                        linkPerspectivesForItemType(itemResult.itemTypeId()))
+                : null;
+        // Admin sees every category on the item; anyone else sees only the ones they hold an
+        // item:read grant on -- never the mere existence of categories they can't read.
+        Set<UUID> disclosableCategoryIds = ctx.permissions().isAdmin()
+                ? categoryIds
+                : categoryIds.stream().filter(ctx.permissions().grantedItemReadCategoryIds()::contains).collect(Collectors.toSet());
+        List<String> categoryNames = disclosableCategoryIds.stream()
+                .map(ctx.categoryNamesById()::get).filter(Objects::nonNull).sorted().toList();
+        return new ProjectedItem(
+                itemResult.itemId(),
+                itemTypeName,
+                props,
+                ctx.linksByItem().getOrDefault(itemResult.registerItemId(), Map.of()),
+                ctx.includeStates() ? buildProjectedItemStates(itemResult.currentStateIds(), ctx.stateMachines(), categoryIds, ctx.permissions()) : null,
+                itemPermissions,
+                computeDisplayLabel(itemResult.itemId(), displayLabelInput(props, readableProps, ctx), ctx.displayLabelPatterns().get(itemTypeName)),
+                categoryNames,
+                // createdBy/updatedBy are left null here -- RegisterStore must never
+                // resolve or import anything security-related; ItemReadService fills these in
+                // afterward from createdByUserId/updatedByUserId, batched across the whole page.
+                itemResult.audit().createdDate(), itemResult.audit().createdBy(), null, itemResult.audit().updatedDate(), itemResult.audit().updatedBy(), null);
+    }
+
+    // One ProjectedItemState per state machine that's either active on this item, or inactive but
+    // startable by this principal -- a machine that's neither (inactive, and this principal holds
+    // no state-machine:start grant for it) has nothing to tell the caller: no current state to
+    // report, no Start affordance to offer, so its entry is omitted entirely, same "absence means
+    // nothing" convention buildEditTree uses. Returns null (not an empty map) when nothing survives
+    // that filter -- either the type has no machines at all, or every machine on it does.
+    private Map<String, ProjectedItemState> buildProjectedItemStates(Map<UUID, UUID> currentStateIds,
+            List<AdminStateMachineView> stateMachines, Set<UUID> categoryIds, UserGrantsView permissions) {
+        if (stateMachines == null || stateMachines.isEmpty()) {
+            return null;
+        }
+        Set<UUID> startGrantedSmIds = permissions.isAdmin() ? Set.of()
+                : unionGrantedIds(categoryIds, permissions.stateMachineStartGrantsByCategory());
+        Set<UUID> executeGrantedTransitionIds = permissions.isAdmin() ? Set.of()
+                : unionGrantedIds(categoryIds, permissions.transitionExecuteGrantsByCategory());
+
+        Map<String, ProjectedItemState> result = new LinkedHashMap<>();
+        for (AdminStateMachineView machine : stateMachines) {
+            Optional<AdminStateView> currentState = currentStateOf(machine, currentStateIds.get(machine.id()));
+            if (currentState.isPresent()) {
+                AdminStateView cs = currentState.get();
+                Map<UUID, String> kindByStateId = machine.states().stream()
+                        .collect(Collectors.toMap(AdminStateView::id, AdminStateView::kind));
+                List<AvailableTransition> available = cs.transitions().stream()
+                        .filter(t -> permissions.isAdmin() || executeGrantedTransitionIds.contains(t.id()))
+                        .map(t -> new AvailableTransition(t.id(), t.name(), t.toStateName(),
+                                kindByStateId.getOrDefault(t.toStateId(), STATE_KIND_NORMAL)))
+                        .toList();
+                result.put(machine.name(), new ProjectedItemState(cs.name(), null, false, available));
+            } else {
+                boolean startable = permissions.isAdmin() || startGrantedSmIds.contains(machine.id());
+                if (!startable) continue;
+                result.put(machine.name(), new ProjectedItemState(null, null, startable, List.of()));
+            }
+        }
+        return result.isEmpty() ? null : result;
+    }
+
+    // The item's current AdminStateView in this machine, or empty when the machine isn't active
+    // (or the recorded state id no longer exists in the schema -- a dangling id is dropped, same
+    // as namesForIds does for properties).
+    private Optional<AdminStateView> currentStateOf(AdminStateMachineView machine, @Nullable UUID currentStateId) {
+        if (currentStateId == null) return Optional.empty();
+        return machine.states().stream().filter(s -> s.id().equals(currentStateId)).findFirst();
+    }
+
+    // Read counterpart to putAtPath -- walks a nested map by path, returning null (not throwing) if
+    // any segment is missing or isn't itself a map.
+    private Object getAtPath(Map<String, Object> source, List<String> path) {
+        Object cursor = source;
+        for (String segment : path) {
+            if (!(cursor instanceof Map<?, ?> map)) return null;
+            cursor = map.get(segment);
+        }
+        return cursor;
+    }
+
+    // The client's predicate resolved against the schema: names to ids, and each property it reads
+    // checked as readable (a request error otherwise). RegisterStore compiles the result.
+    private Condition toCondition(@Nullable Predicate predicate, UUID itemTypeId, UserGrantsView permissions) {
+        if (predicate == null) return Condition.All.INSTANCE;
+        return switch (predicate) {
+            case AndPredicate and -> new Condition.And(and.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
+            case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
+            case NotPredicate not -> new Condition.Not(toCondition(not.predicate(), itemTypeId, permissions));
+            case PropertyExistencePredicate p -> new Condition.PropertyExists(readablePropertyId(itemTypeId, p.propertyName(), permissions));
+            case PropertyValuePredicate p -> {
+                AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
+                requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
+                yield new Condition.PropertyCompare(property.id(), p.operator().comparison(), p.value(),
+                        inUse.mayHoldList(property.id(), property.cardinality()));
+            }
+            case StateValuePredicate p -> {
+                UUID stateMachineId = schemaService.resolveStateMachineId(itemTypeId, p.stateMachineName());
+                yield new Condition.InState(stateMachineId, schemaService.resolveStateId(stateMachineId, p.stateName()));
+            }
+        };
+    }
+
+    private UUID readablePropertyId(UUID itemTypeId, String propertyName, UserGrantsView permissions) {
+        UUID propertyId = resolvePropertyId(itemTypeId, propertyName);
+        requirePropertyReadableByAnyCategory(permissions, propertyId, propertyName);
+        return propertyId;
+    }
+
+    // Mode-1 (existence-affecting) item:read, applied in SQL so every count, facet and page reflects
+    // it -- never a post-fetch filter (see docs/ntrloc-acl-design-notes.md "Performance model").
+    // Access, narrowed to the categories a collection asks for by name (of those readable, for a non-admin).
+    private Access toAccess(UserGrantsView permissions, @Nullable List<String> categoryNames, CategorySource categories) {
+        Access access = toAccess(permissions);
+        if (categoryNames == null) return access;
+        Set<String> names = Set.copyOf(categoryNames);
+        Map<UUID, String> all = categories instanceof CategorySource.Sandbox sandbox ? sandbox.categoryNames()
+                : categoryStore.getAllCategories().stream().collect(Collectors.toMap(CategoryStoreReader.CategoryRecord::id, CategoryStoreReader.CategoryRecord::name));
+        Set<UUID> wanted = all.entrySet().stream().filter(c -> names.contains(c.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
+        if (access instanceof Access.AnyCategory readable) wanted.retainAll(readable.categoryIds());
+        return new Access.AnyCategory(wanted);
+    }
+
+    // A sandbox names categories as its changeset has them.
+    private Map<UUID, String> categoryNames(Set<UUID> categoryIds, CategorySource categories) {
+        if (!(categories instanceof CategorySource.Sandbox sandbox)) return categoryStore.getCategoryNames(categoryIds);
+        Map<UUID, String> names = new HashMap<>();
+        categoryIds.forEach(id -> {
+            String name = sandbox.categoryNames().get(id);
+            if (name != null) names.put(id, name);
+        });
+        return names;
+    }
+
+    private static Access toAccess(UserGrantsView permissions) {
+        return permissions.isAdmin() ? Access.Unrestricted.INSTANCE : new Access.AnyCategory(permissions.grantedItemReadCategoryIds());
+    }
+}

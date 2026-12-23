@@ -14,11 +14,20 @@ dialog-view {
   flex-direction: column;
   gap: 20px;
   width: min(560px, calc(100vw - 40px));
+  /* Never taller than the window: a long body scrolls, the title and actions stay in view. */
+  max-height: calc(100vh - 40px);
+  box-sizing: border-box;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
   box-shadow: var(--shadow);
+}
+
+/* For a form with more across than a few fields, such as a row of choices per item. */
+dialog-view[data-size='medium'] {
+  width: min(800px, calc(100vw - 40px));
+  box-sizing: border-box;
 }
 
 dialog-view[data-size='large'] {
@@ -39,6 +48,8 @@ dialog-view[data-size='large'] dialog-body {
 
 dialog-body {
   display: block;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 dialog-actions {

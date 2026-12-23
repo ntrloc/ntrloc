@@ -34,6 +34,9 @@ function ItemTypeDetailView({
 
   if (!itemType) return <p>Item type not found.</p>
 
+  // What the server keeps of an item type it has saved: none yet for a draft.
+  const once = (view) => (vm.isDraft ? <p className="item-type-detail-unsaved">Available once the item type is saved.</p> : view)
+
   // The item type's own shape -- everything schema editing will cover -- grouped under one tab,
   // apart from State Machines and Access Categories, which are edited separately.
   const structureCards = [
@@ -64,8 +67,8 @@ function ItemTypeDetailView({
     },
     {
       key: 'links',
-      label: 'Links',
-      actions: editing && <IconButton icon="plus" label="New link" variant="secondary" onClick={vm.newLink} />,
+      label: 'Item links',
+      actions: editing && <IconButton icon="plus" label="New item link" variant="secondary" onClick={vm.newLink} />,
       view: (
         <ItemTypeLinksView
           links={vm.links}
@@ -84,14 +87,36 @@ function ItemTypeDetailView({
       ),
     },
     {
+      key: 'binaryLinks',
+      label: 'Binary links',
+      actions: editing && <IconButton icon="plus" label="New binary link" variant="secondary" onClick={vm.newBinaryLink} />,
+      view: (
+        <ItemTypeLinksView
+          links={vm.binaryLinks}
+          noun="binary link"
+          collapsed={collapsedStructureCards}
+          onToggleCollapsed={onToggleStructureCard}
+          onSelectTrait={onSelectTrait}
+          onSelectItemType={onSelectItemType}
+          deletion={editing ? vm.binaryLinkDeletion : undefined}
+          onEdit={editing ? vm.editBinaryLink : undefined}
+          propertyEditing={
+            editing
+              ? { deletion: vm.propertyDeletion, onEdit: vm.editRow, onAddProperty: vm.newProperty, onAddGroup: vm.newGroup }
+              : undefined
+          }
+        />
+      ),
+    },
+    {
       key: 'revisions',
       label: 'Revisions',
-      view: <ItemTypeRevisionsView itemTypeId={itemType.id} />,
+      view: once(<ItemTypeRevisionsView itemTypeId={itemType.id} />),
     },
     {
       key: 'transitions',
       label: 'Transitions',
-      view: <ItemTypeTransitionsView itemTypeId={itemType.id} />,
+      view: once(<ItemTypeTransitionsView itemTypeId={itemType.id} />),
     },
   ]
 
@@ -136,8 +161,8 @@ function ItemTypeDetailView({
     {
       key: 'accessCategories',
       label: 'Access Categories',
-      view: <AccessCategoriesView itemTypeId={itemType.id} itemTypeName={itemType.name} />,
-      padding: 0,
+      view: once(<AccessCategoriesView itemTypeId={itemType.id} itemTypeName={itemType.name} />),
+      padding: vm.isDraft ? undefined : 0,
     },
   ]
 

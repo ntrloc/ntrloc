@@ -25,6 +25,20 @@ function ItemTypeOverviewView({ overview, editable }) {
         value={editable ? fields.displayLabelPattern : fields.displayLabelPattern || 'Default'}
         onChange={(e) => overview.setDisplayLabelPattern(e.target.value)}
       />
+      {overview.canSetDisplayBinary && (
+        <PopoverButton name="Display binary" editable={editable} summary={overview.displayBinarySummary}>
+          {({ close }) => (
+            <OptionList
+              options={overview.displayBinaryOptions}
+              value={fields.displayBinaryPerspectiveId}
+              onChange={(value) => {
+                overview.setDisplayBinaryPerspectiveId(value)
+                close()
+              }}
+            />
+          )}
+        </PopoverButton>
+      )}
       <Switch name="Abstract type" editable={editable} on={fields.abstractType} onChange={overview.setAbstractType} />
       <PopoverButton name="Parent type" editable={editable} summary={overview.supertypeSummary}>
         {({ close }) => (

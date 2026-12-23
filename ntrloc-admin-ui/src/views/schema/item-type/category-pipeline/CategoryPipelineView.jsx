@@ -281,10 +281,11 @@ function FilterNode({ id, rect, label, outputConnected, gateConnected, editable,
 // always the synthetic Otherwise branch -- no chips, just the "(Otherwise)" text (see
 // CategoryPipelineViewModel's blockLabel) -- a plain routing pin, not a category-adding action, so it's
 // rendered distinctly from a real row's dashed category chips.
-function SelectNode({ rect, label, outputConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
+function SelectNode({ id, rect, label, outputConnected, gateConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const rightStripX = rect.x + rect.width - STRIP_WIDTH
   const midY = bodyMidY(rect)
   const { centerX, titleY, headerBottom, propertyChip, rows, icons } = selectRowLayout(rect, label.rows, label.subjectLabel, editable)
+  const ports = label.conditional ? conditionalPortLayout(rect) : null
 
   return (
     <g
@@ -332,10 +333,20 @@ function SelectNode({ rect, label, outputConnected, editable, selected, invalid,
           </g>
         )
       )}
-      <Pin cx={rect.x + STRIP_WIDTH / 2} cy={midY} shape="arrow" />
-      {rows.map((row) => (
-        <Pin key={row.id} cx={rightStripX + STRIP_WIDTH / 2} cy={row.midY} empty={!outputConnected(row.id)} />
-      ))}
+      {ports ? (
+        <>
+          <line className="mp-node-divider" x1={rect.x} y1={ports.dividerY} x2={rect.x + STRIP_WIDTH} y2={ports.dividerY} />
+          <Pin cx={ports.input.x} cy={ports.input.y} shape="arrow" />
+          <Pin cx={ports.ifPort.x} cy={ports.ifPort.y} variant="signal" empty={!gateConnected(id)} />
+        </>
+      ) : (
+        <Pin cx={rect.x + STRIP_WIDTH / 2} cy={midY} shape="arrow" />
+      )}
+      {label.separateOutputs ? (
+        rows.map((row) => <Pin key={row.id} cx={rightStripX + STRIP_WIDTH / 2} cy={row.midY} empty={!outputConnected(row.id)} />)
+      ) : (
+        <Pin cx={rightStripX + STRIP_WIDTH / 2} cy={midY} empty={!outputConnected(id)} />
+      )}
     </g>
   )
 }
@@ -350,8 +361,9 @@ function SignalNode({ rect, node, description, pinRead, editable, selected, inva
   const bodyRight = rect.x + rect.width - STRIP_WIDTH
   const isGroup = node.isGroup
 
-  const groupLayout = isGroup ? signalRowLayout(rect, node.pinIds, description, editable) : null
-  const conditionLayout = isGroup ? null : signalConditionLayout(rect, description, editable)
+  const groupLayout = isGroup ? signalRowLayout(rect, node.pinIds, description, editable, node.otherwiseId) : null
+  const conditionLayout = isGroup ? null : signalConditionLayout(rect, description, editable, Boolean(node.otherwiseId))
+  const otherwiseRow = conditionLayout?.otherwiseRow
   const { centerX, titleY, headerBottom, icons } = groupLayout ?? conditionLayout
 
   return (
@@ -378,6 +390,11 @@ function SignalNode({ rect, node, description, pinRead, editable, selected, inva
           {groupLayout.rows.map((row) => (
             <g key={row.id}>
               {row.labelChip && <TextChip chip={row.labelChip} />}
+              {row.otherwise && (
+                <text className="mp-select-otherwise-text" x={(rect.x + bodyRight) / 2} y={row.labelY}>
+                  (Otherwise)
+                </text>
+              )}
               <Pin cx={bodyRight + STRIP_WIDTH / 2} cy={row.midY} variant="signal" empty={!pinRead(row.id)} />
             </g>
           ))}
@@ -388,6 +405,15 @@ function SignalNode({ rect, node, description, pinRead, editable, selected, inva
           {conditionLayout.testChip && <TextChip chip={conditionLayout.testChip} />}
           <PredicateBox box={conditionLayout.box} />
           <Pin cx={bodyRight + STRIP_WIDTH / 2} cy={conditionLayout.pinY} variant="signal" empty={!pinRead(node.pinIds[0])} />
+          {otherwiseRow && (
+            <>
+              <line className="mp-signal-node-divider" x1={rect.x} y1={otherwiseRow.top} x2={bodyRight} y2={otherwiseRow.top} />
+              <text className="mp-select-otherwise-text" x={(rect.x + bodyRight) / 2} y={otherwiseRow.labelY}>
+                (Otherwise)
+              </text>
+              <Pin cx={bodyRight + STRIP_WIDTH / 2} cy={otherwiseRow.midY} variant="signal" empty={!pinRead(node.otherwiseId)} />
+            </>
+          )}
         </>
       )}
     </g>

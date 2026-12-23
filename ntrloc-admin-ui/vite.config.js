@@ -12,9 +12,9 @@ const BASE_PATH_PLACEHOLDER = '__NTRLOC_UI_BASE_PATH__'
 // in the document then resolves against this, not the document's own request URL. In the
 // production build this is the bare placeholder above, with NO trailing slash added here --
 // MountBasePathResourceTransformer's own basePath already carries its own trailing slash (it's
-// UiHostingConfiguration's normalized mount path, e.g. "/admin-react/"), so it's the complete
+// UiHostingConfiguration's normalized mount path, e.g. "/admin/"), so it's the complete
 // replacement value on its own; appending another "/" here would double it up
-// ("/admin-react//"). In dev this is just "/", since the dev server always serves from its own
+// ("/admin//"). In dev this is just "/", since the dev server always serves from its own
 // root with no mount-path concept at all.
 function injectBaseHrefPlaceholder(command) {
   return {

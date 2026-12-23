@@ -3,21 +3,21 @@ package org.ntrloc.ui;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.access.AddCategories;
-import org.ntrloc.graph.access.End;
-import org.ntrloc.graph.access.Gate;
-import org.ntrloc.graph.access.Pipeline;
-import org.ntrloc.graph.access.PipelineLayout;
-import org.ntrloc.graph.access.Route;
-import org.ntrloc.graph.access.Start;
-import org.ntrloc.graph.background.BackgroundWorker;
-import org.ntrloc.graph.db.coordinator.CoordinatorTestDomainInitializer;
-import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.PipelineService;
-import org.ntrloc.graph.db.partition.changelog.ChangeLogRetention;
-import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LedgerEntry;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.runtime.background.BackgroundWorker;
+import org.ntrloc.graph.inventory.item.mutation.CoordinatorTestDomainInitializer;
+import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
+import org.ntrloc.graph.configuration.access.AccessService;
+import org.ntrloc.graph.configuration.access.pipeline.PipelineService;
+import org.ntrloc.graph.configuration.changelog.ChangeLogRetention;
+import org.ntrloc.graph.inventory.item.ledger.ItemCreateEntry;
+import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebElement;
@@ -112,7 +112,8 @@ class OperationsUiTest extends AbstractUiIntegrationTest {
 
     @Test
     void aRecalculationUnderWay_isListedWithWhatsLeft_untilItsDone() {
-        assertThat(backgroundWork().getText()).contains("Nothing under way.");
+        // Work left from startup (a type moving up to a new revision) may still be finishing.
+        await().until(d -> backgroundWork().getText().contains("Nothing under way."));
         worker.stop();
         createProducts(3);
         UUID category = accessService.createCategory("Background " + UUID.randomUUID(), null, "ITEM_TYPE", fixture.productTypeId()).id();

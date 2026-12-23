@@ -9,6 +9,7 @@ import SecurityView from './views/security/SecurityView'
 import OperationsView from './views/operations/OperationsView'
 import AccountView from './views/account/AccountView'
 import InventoryView from './views/inventory/InventoryView'
+import PeeringView from './views/peering/PeeringView'
 import './App.css'
 
 // Every top-level view stays mounted forever once first activated -- visibility (not mounting)
@@ -60,6 +61,9 @@ function App({ extensions = [] }) {
         </ViewGate>
         <ViewGate active={path.startsWith('/operations')}>
           <OperationsView />
+        </ViewGate>
+        <ViewGate active={path === '/peering'}>
+          <PeeringView />
         </ViewGate>
         <ViewGate active={path === '/account'}>
           <AccountView />

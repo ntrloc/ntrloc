@@ -7,28 +7,28 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.ntrloc.graph.db.coordinator.LedgerRegisterCoordinator;
-import org.ntrloc.graph.db.partition.ledger.ItemCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkCreateEntry;
-import org.ntrloc.graph.db.partition.ledger.LinkEndpoint;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyGroupDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateStateMachineMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateStateMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTraitDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateTransitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminPropertyDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminTraitDefinitionView;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
+import org.ntrloc.graph.inventory.item.ledger.ItemCreateEntry;
+import org.ntrloc.graph.inventory.item.ledger.ItemLinkCreateEntry;
+import org.ntrloc.graph.inventory.item.ledger.ItemLinkEndpoint;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyGroupDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateStateMachineMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateStateMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateTraitDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateTransitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.DefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
+import org.ntrloc.graph.security.identity.user.UserStore;
 
 /**
  * Creates the schema and items a UI test needs, through the same SchemaService and ledger paths the
@@ -159,8 +159,8 @@ final class UiTestData {
 
     void createLink(UUID linkTypeId, UUID perspectiveA, UUID itemA, UUID perspectiveB, UUID itemB) {
         UUID txn = UUID.randomUUID();
-        coordinator.prepare(List.of(new LinkCreateEntry(UUID.randomUUID(), linkTypeId,
-                new LinkEndpoint(perspectiveA, itemA), new LinkEndpoint(perspectiveB, itemB), Map.of())),
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(UUID.randomUUID(), linkTypeId,
+                new ItemLinkEndpoint(perspectiveA, itemA), new ItemLinkEndpoint(perspectiveB, itemB), Map.of())),
                 txn, actorId(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
     }

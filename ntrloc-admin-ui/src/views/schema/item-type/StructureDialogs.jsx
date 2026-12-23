@@ -1,8 +1,9 @@
 import PropertyEditDialog from './PropertyEditDialog'
 import GroupEditDialog from './GroupEditDialog'
 import LinkEditDialog from './LinkEditDialog'
+import BinaryLinkEditDialog from './BinaryLinkEditDialog'
 
-// Whichever of the property, group and link editors is open on an item type or a trait. `vm` is that
+// Whichever of the property, group, link and binary link editors is open on an item type or a trait. `vm` is that
 // editor's view model.
 function StructureDialogs({ vm }) {
   return (
@@ -28,6 +29,15 @@ function StructureDialogs({ vm }) {
           reverse={vm.linkEditor.reverse}
           onApply={vm.linkEditor.apply}
           onCancel={vm.linkEditor.cancel}
+        />
+      )}
+      {vm.binaryLinkEditor && (
+        <BinaryLinkEditDialog
+          isNew={vm.binaryLinkEditor.isNew}
+          acceptOptions={vm.binaryLinkEditor.acceptOptions}
+          values={vm.binaryLinkEditor.values}
+          onApply={vm.binaryLinkEditor.apply}
+          onCancel={vm.binaryLinkEditor.cancel}
         />
       )}
       {vm.propertyEditor && (

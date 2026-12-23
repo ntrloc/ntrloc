@@ -85,7 +85,8 @@ Stores:  Register  Ledger  Binary  Schema  Access  User  Process (Flowable)
 | **Process Service** | Typed boundary around Flowable (§6). |
 | **Stores** | Register, Ledger, Binary, Schema, Access (grants, markers), User (users, groups, memberships), Process (Flowable's definitions and instances — our tables, Flowable the only writer). |
 
-There is no BinaryService or UserService: no logic sits on top of those stores beyond what's listed.
+There is no UserService: no logic sits on top of that store beyond what's listed. Binaries have
+`BinaryReadService` and `BinaryWriteService` (docs/ntrloc-binary-space-plan.md §4).
 
 ---
 
@@ -154,9 +155,8 @@ returns rows keyed by id.
 - **LedgerStore** (was `LedgerPartitionManager`) implements `LedgerStoreReader` and `LedgerStoreWriter`; only
   the coordinator holds the writer. It's hidden from projections; property
   history (`LedgerPropertyHistoryService`) is an audit-style reader beside the item component.
-- **BinaryStore** (was `BinaryPartitionManager`) is one class for now, with no reader/writer split, and the
-  BinaryReader / BinaryWriter services are on hold too: both wait on how BinaryStore fits with the
-  register (§10 q7).
+- **BinaryStore** (was `BinaryPartitionManager`) implements `BinaryStoreReader` and `BinaryStoreWriter`, all
+  package-private: only `BinaryReadService` and `BinaryWriteService` use them (docs/ntrloc-binary-space-plan.md).
 - **The write side reads its own stores directly, unfiltered.** Validation and marker decisions need the
   true data, independent of who's writing. Projections are always someone's question, so they're always
   filtered.
@@ -216,7 +216,7 @@ write path, returning a result.
 `GET /api/binary/{id}` today streams any binary to any caller with its id, with no item-permission
 check. Target: binaries are read as "property X of item Y" through Entity Read, so item permissions
 apply. Binary properties are SINGLE only and properties are leaves (no OBJECT type), so item + property
-is a complete address. Uploads stay direct to Binary Store (no item exists yet); an upload is unreadable
+is a complete address. Uploads go straight to `BinaryWriteService` (no item exists yet); an upload is unreadable
 until a mutation attaches it. Internal readers (enrichment) read by id.
 
 ---
@@ -370,8 +370,8 @@ The item component first — everything else calls it or is called by it.
    5. The remaining write-side SQL moves into RegisterStore; `RegisterPartitionManager` goes away.
       *(Done.)* Read/write interface segregation on RegisterStore is step 4's.
 2. **Rename `LedgerPartitionManager` → LedgerStore**, with read and write interfaces. *(Done.)*
-3. **Rename `BinaryPartitionManager` → BinaryStore.** *(Done.)* The reader/writer split (and the
-   BinaryReader / BinaryWriter services) waits on §10 q7.
+3. **Rename `BinaryPartitionManager` → BinaryStore.** *(Done.)* The reader/writer split and the binary
+   services: done 2026-12-14 (docs/ntrloc-binary-space-plan.md, phase 1).
 4. **Entity Read and Entity Write.** Split `EntityManager` along the two themes; I/O callers depend on the
    side they need. Add ArchUnit rules for store write interfaces and read/write direction. *(Done:
    `EntityReadService` (process-accessible as `${entityReadService}` for now) and `EntityWriteService`;
@@ -433,8 +433,8 @@ bound, so they're features, not refactor steps.
    reached only through items, and the features that cross the line (sort by binary metadata, reference
    counts) need both. Against: the register is derived (rebuildable by posting the ledger) while binary
    content is source data with its own lifecycle (uploaded before attachment, content-addressed and
-   shared, rewritten by enrichment, bytes behind storage adapters). Undecided; separate for now.
-   BinaryStore's reader/writer interfaces, and the BinaryReader / BinaryWriter services, wait on this.
+   shared, rewritten by enrichment, bytes behind storage adapters). **Decided 2026-12-14: separate**, as its
+   own subsystem (docs/ntrloc-binary-space-plan.md).
 8. **Filtering on a property some items don't grant (revisit).** Filter, sort and facets accept a property
    the caller can read through *any* marker, then apply it to every item, including items whose markers
    don't grant it. Filtering `color = 'red'` can return a product whose color the caller can't see,

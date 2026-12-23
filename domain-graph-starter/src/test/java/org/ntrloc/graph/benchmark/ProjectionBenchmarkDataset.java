@@ -10,33 +10,37 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
-import org.ntrloc.graph.access.AddCategories;
-import org.ntrloc.graph.access.CarrierBlock;
-import org.ntrloc.graph.access.Condition;
-import org.ntrloc.graph.access.End;
-import org.ntrloc.graph.access.Gate;
-import org.ntrloc.graph.access.Pipeline;
-import org.ntrloc.graph.access.Route;
-import org.ntrloc.graph.access.Self;
-import org.ntrloc.graph.access.SignalBlock;
-import org.ntrloc.graph.access.Start;
-import org.ntrloc.graph.access.StepToProperty;
-import org.ntrloc.graph.access.StringEqualsPredicate;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateItemDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePropertyDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.DefinitionMutation;
-import org.ntrloc.graph.mutation.ExistingItemReference;
-import org.ntrloc.graph.mutation.ItemCreateMutation;
-import org.ntrloc.graph.mutation.ItemMutation;
-import org.ntrloc.graph.mutation.LinkCreateMutation;
-import org.ntrloc.graph.mutation.LinkMutation;
-import org.ntrloc.graph.mutation.MutationRequest;
-import org.ntrloc.graph.mutation.NewItemReference;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.CarrierBlock;
+import org.ntrloc.graph.configuration.access.lang.Condition;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.SignalBlock;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.DefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiveDefinitionMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 
 import tools.jackson.databind.JsonNode;
 
@@ -60,13 +64,15 @@ final class ProjectionBenchmarkDataset {
     static final String PRODUCTS = "products";
     static final List<String> REGIONS = List.of("North", "South", "East", "West");
     static final String VISIBLE_REGION = "North";
+    static final String VIDEO = "BenchVideo";
+    static final String MEDIA = "media";
 
     private static final int BATCH_SIZE = 250;
 
     record Size(int products, int parts, int suppliers) {}
 
     // What the scenarios need to know about what was seeded.
-    record Seeded(Size size, String userToken, UUID visibleProductId, long seedMillis) {
+    record Seeded(Size size, String userToken, String readerGroupId, UUID visibleProductId, long seedMillis) {
 
         long visibleProducts() {
             return regionCount(size.products());
@@ -104,13 +110,13 @@ final class ProjectionBenchmarkDataset {
             setRegionPipeline(itemTypeId(schema, type), regionPropertyId(schema, type, regionPropertyId),
                     type.equals(SUPPLIER) ? supplierCategories : assetCategories);
         }
-        String userToken = createReader(schema, assetCategories.get(VISIBLE_REGION), supplierCategories.get(VISIBLE_REGION));
+        Reader reader = createReader(schema, assetCategories.get(VISIBLE_REGION), supplierCategories.get(VISIBLE_REGION));
 
         List<UUID> suppliers = createItems(SUPPLIER, size.suppliers(), null);
         List<UUID> products = createItems(PRODUCT, size.products(), suppliers);
         createItems(PART, size.parts(), null);
         long seedMillis = (System.nanoTime() - started) / 1_000_000;
-        return new Seeded(size, userToken, products.getFirst(), seedMillis);
+        return new Seeded(size, reader.token(), reader.groupId(), products.getFirst(), seedMillis);
     }
 
     private void createSchema() {
@@ -193,9 +199,11 @@ final class ProjectionBenchmarkDataset {
         http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
     }
 
+    private record Reader(String token, String groupId) {}
+
     // A non-admin who can read North items, their properties and their links -- and nothing else: one viewer
     // role per type (docs/ntrloc-roles-plan.md A.4), held through a group.
-    private String createReader(JsonNode schema, UUID visibleAssetCategoryId, UUID visibleSupplierCategoryId) {
+    private Reader createReader(JsonNode schema, UUID visibleAssetCategoryId, UUID visibleSupplierCategoryId) {
         JsonNode everyone = null;
         for (JsonNode group : http.get(adminToken, "/api/admin/user-groups")) {
             if (group.get("name").asString().equals("everyone")) {
@@ -222,8 +230,8 @@ final class ProjectionBenchmarkDataset {
         viewerRole(schema, PART, visibleAssetCategoryId, assetProperties, null, groupId);
         viewerRole(schema, PRODUCT, visibleAssetCategoryId, assetProperties, perspectiveId(schema, PRODUCT, SUPPLIERS), groupId);
         viewerRole(schema, SUPPLIER, visibleSupplierCategoryId, properties(schema, SUPPLIER), perspectiveId(schema, SUPPLIER, PRODUCTS), groupId);
-        return http.post(adminToken, "/api/admin/users/" + userId + "/tokens",
-                Map.of("name", "projection-benchmark")).get("token").asString();
+        return new Reader(http.post(adminToken, "/api/admin/users/" + userId + "/tokens",
+                Map.of("name", "projection-benchmark")).get("token").asString(), groupId);
     }
 
     private static List<Map<String, Object>> properties(JsonNode schema, String type) {
@@ -236,6 +244,11 @@ final class ProjectionBenchmarkDataset {
 
     private void viewerRole(JsonNode schema, String type, UUID categoryId, List<Map<String, Object>> properties, UUID perspectiveId,
                             String groupId) {
+        viewerRole(schema, type, categoryId, properties, perspectiveId, List.of(), groupId);
+    }
+
+    private void viewerRole(JsonNode schema, String type, UUID categoryId, List<Map<String, Object>> properties, UUID perspectiveId,
+                            List<Map<String, Object>> binaryLinks, String groupId) {
         Map<String, Object> role = new HashMap<>();
         role.put("itemTypeId", itemTypeId(schema, type));
         role.put("name", "Bench " + type + " reader");
@@ -243,6 +256,7 @@ final class ProjectionBenchmarkDataset {
         role.put("categoryIds", List.of(categoryId));
         role.put("properties", properties);
         role.put("links", perspectiveId == null ? List.of() : List.of(Map.of("perspectiveId", perspectiveId)));
+        role.put("binaryLinks", binaryLinks);
         // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one per role, applied at once.
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + type)).get("id").asString();
         // Made whole, with who holds it.
@@ -251,18 +265,60 @@ final class ProjectionBenchmarkDataset {
         http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
     }
 
+    // Videos (docs/ntrloc-binary-space-plan.md §7, phase 7): BenchVideo, holding one video through its `media` binary
+    // link, with region categories as the assets have, and the reader's group seeing North videos and their media.
+    void createVideoSchema(String readerGroupId) {
+        http.postList(adminToken, "/api/admin/schema/mutations", List.<DefinitionMutation>of(
+                new CreateItemDefinitionMutation(VIDEO, "Benchmark video", List.of(
+                        property("name", PropertyType.STRING, false),
+                        property("region", PropertyType.STRING, true)), null, false, null)), DefinitionMutation.class);
+        JsonNode schema = http.get(adminToken, "/api/admin/schema");
+        UUID videoType = itemTypeId(schema, VIDEO);
+        http.postList(adminToken, "/api/admin/schema/mutations", List.<DefinitionMutation>of(new CreateBinaryLinkDefinitionMutation(
+                new CreateBinaryLinkPerspectiveDefinitionMutation(videoType, null, MEDIA, "Benchmark", 0, 1, "video"), List.of(), List.of())),
+                DefinitionMutation.class);
+        Map<String, UUID> categories = createRegionCategories(videoType, "Bench video");
+        setRegionPipeline(videoType, propertyId(schema, VIDEO, "region"), categories);
+        schema = http.get(adminToken, "/api/admin/schema");
+        String media = itemType(schema, VIDEO).get("binaryLinks").get(MEDIA).get("id").asString();
+        viewerRole(schema, VIDEO, categories.get(VISIBLE_REGION), properties(schema, VIDEO), null,
+                List.of(Map.of("perspectiveId", media, "canAdd", false, "canEdit", false, "canRemove", false,
+                        "properties", List.of(), "addProperties", List.of())), readerGroupId);
+    }
+
+    // Videos numbered from `from`, one per binary in `binaries`, each holding it through `media`. Returns their ids,
+    // in order, so video i has region REGIONS[i % 4].
+    List<UUID> createVideos(int from, List<UUID> binaries) {
+        List<UUID> ids = new ArrayList<>(binaries.size());
+        for (int start = 0; start < binaries.size(); start += BATCH_SIZE) {
+            List<ItemMutation> items = new ArrayList<>();
+            List<BinaryLinkMutation> held = new ArrayList<>();
+            for (int i = start; i < Math.min(start + BATCH_SIZE, binaries.size()); i++) {
+                int n = from + i;
+                String refId = "v" + n;
+                items.add(new ItemCreateMutation(refId, VIDEO, Map.of("name", "%s %06d".formatted(VIDEO, n), "region", REGIONS.get(n % REGIONS.size()))));
+                held.add(new BinaryLinkCreateMutation(new NewItemReference(refId), MEDIA, binaries.get(i), Map.of()));
+            }
+            JsonNode response = http.post(adminToken, "/api/mutation", new MutationRequest(items, List.of(), held, null));
+            for (JsonNode item : response.get("items")) {
+                ids.add(UUID.fromString(item.get("itemId").asString()));
+            }
+        }
+        return ids;
+    }
+
     // Creates `count` items in batches; products each link to a supplier. Returns ids in creation
     // order, so item i has region REGIONS[i % 4].
     private List<UUID> createItems(String type, int count, List<UUID> suppliers) {
         List<UUID> ids = new ArrayList<>(count);
         for (int start = 0; start < count; start += BATCH_SIZE) {
             List<ItemMutation> items = new ArrayList<>();
-            List<LinkMutation> links = new ArrayList<>();
+            List<ItemLinkMutation> links = new ArrayList<>();
             for (int i = start; i < Math.min(start + BATCH_SIZE, count); i++) {
                 String refId = "i" + i;
                 items.add(new ItemCreateMutation(refId, type, properties(type, i)));
                 if (suppliers != null) {
-                    links.add(new LinkCreateMutation(
+                    links.add(new ItemLinkCreateMutation(
                             new NewItemReference(refId), SUPPLIERS, new ExistingItemReference(suppliers.get(i % suppliers.size())),
                             Map.of()));
                 }
@@ -287,7 +343,7 @@ final class ProjectionBenchmarkDataset {
         return properties;
     }
 
-    private static JsonNode itemType(JsonNode schema, String name) {
+    static JsonNode itemType(JsonNode schema, String name) {
         for (JsonNode item : schema.get("items")) {
             if (item.get("name").asString().equals(name)) {
                 return item;
@@ -296,11 +352,11 @@ final class ProjectionBenchmarkDataset {
         throw new IllegalStateException("No item type " + name);
     }
 
-    private static UUID itemTypeId(JsonNode schema, String name) {
+    static UUID itemTypeId(JsonNode schema, String name) {
         return UUID.fromString(itemType(schema, name).get("id").asString());
     }
 
-    private static UUID propertyId(JsonNode schema, String itemType, String property) {
+    static UUID propertyId(JsonNode schema, String itemType, String property) {
         for (JsonNode p : itemType(schema, itemType).get("properties")) {
             if (p.get("name").asString().equals(property)) {
                 return UUID.fromString(p.get("id").asString());
@@ -309,7 +365,7 @@ final class ProjectionBenchmarkDataset {
         throw new IllegalStateException("No property " + itemType + "." + property);
     }
 
-    private static UUID perspectiveId(JsonNode schema, String itemType, String perspective) {
+    static UUID perspectiveId(JsonNode schema, String itemType, String perspective) {
         return UUID.fromString(itemType(schema, itemType).get("links").get(perspective).get(0).get("id").asString());
     }
 }

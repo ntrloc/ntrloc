@@ -70,3 +70,18 @@ collapsible-panel[data-collapsed]:not([data-floating]) .sidebar-nav-item.active 
 .sidebar-nav-item .modified-dot {
   margin-left: -4px;
 }
+
+/* How many problems the server has (Operations): pushed to the item's end, still there when the rail is collapsed. */
+.sidebar-nav-count {
+  flex: none;
+  min-width: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}

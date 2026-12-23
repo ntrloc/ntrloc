@@ -1,7 +1,0 @@
-package org.ntrloc.graph.db;
-
-import java.util.Set;
-import java.util.UUID;
-
-/** What's in use changed for these item types and link types (InUse; docs/ntrloc-schema-evolution-plan.md step 5.3). */
-public record InUseChanged(Set<UUID> ownerIds) {}

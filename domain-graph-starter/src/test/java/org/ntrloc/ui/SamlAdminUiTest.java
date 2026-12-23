@@ -7,10 +7,10 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.TestDatabases;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.security.KeycloakContainers;
-import org.ntrloc.graph.security.SamlProviderService;
-import org.ntrloc.graph.security.SamlProviderService.SamlProvider;
+import org.ntrloc.graph.security.identity.user.UserStore;
+import org.ntrloc.graph.security.identity.signin.KeycloakContainers;
+import org.ntrloc.graph.security.identity.signin.SamlProviderService;
+import org.ntrloc.graph.security.identity.signin.SamlProviderService.SamlProvider;
 import org.openqa.selenium.By;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +39,7 @@ import java.util.List;
 @ExtendWith(UiBrowser.FailureCapture.class)
 class SamlAdminUiTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.security.seed-test-data in the test config).
+    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
     private static final String REGISTRATION_ID = "corporate-saml";
 
@@ -56,8 +56,8 @@ class SamlAdminUiTest implements UiBrowser.Holder {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "SamlAdminUiTest");
-        registry.add("graph.auth.local.enabled", () -> "false");
-        registry.add("graph.security.auto-provision.enabled", () -> "false");
+        registry.add("graph.security.identity.local.enabled", () -> "false");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "false");
     }
 
     @LocalServerPort
@@ -112,7 +112,7 @@ class SamlAdminUiTest implements UiBrowser.Holder {
         signInAtIdp("plain.user");
         browser.await().until(ExpectedConditions.not(ExpectedConditions.urlContains(idpUrl())));
 
-        browser.driver().get(browser.serverUrl("/logout"));
+        browser.signOut();
         browser.await().until(ExpectedConditions.urlToBe(browser.serverUrl("/login")));
         clickSamlButton();
 

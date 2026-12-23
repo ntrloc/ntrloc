@@ -11,42 +11,43 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.access.AddCategories;
-import org.ntrloc.graph.access.ComparisonOperator;
-import org.ntrloc.graph.access.Condition;
-import org.ntrloc.graph.access.ConditionGroup;
-import org.ntrloc.graph.access.CountedPredicate;
-import org.ntrloc.graph.access.End;
-import org.ntrloc.graph.access.Filter;
-import org.ntrloc.graph.access.Gate;
-import org.ntrloc.graph.access.IsFalsePredicate;
-import org.ntrloc.graph.access.IsTruePredicate;
-import org.ntrloc.graph.access.NumberPredicate;
-import org.ntrloc.graph.access.Pipeline;
-import org.ntrloc.graph.access.PipelineLayout;
-import org.ntrloc.graph.access.Point;
-import org.ntrloc.graph.access.Quantity;
-import org.ntrloc.graph.access.RemoveCategories;
-import org.ntrloc.graph.access.Route;
-import org.ntrloc.graph.access.Select;
-import org.ntrloc.graph.access.Self;
-import org.ntrloc.graph.access.SetCategories;
-import org.ntrloc.graph.access.Start;
-import org.ntrloc.graph.access.StateEqualsPredicate;
-import org.ntrloc.graph.access.StepToItem;
-import org.ntrloc.graph.access.StepToProperty;
-import org.ntrloc.graph.access.StepToStateMachine;
-import org.ntrloc.graph.access.StringEqualsPredicate;
-import org.ntrloc.graph.access.TotalityPredicate;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStore;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryStoreReader;
-import org.ntrloc.graph.db.partition.authorization.repository.CategoryDecisionPipelineStore;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminItemDefinitionView;
-import org.ntrloc.graph.db.partition.schema.definition.view.admin.AdminStateMachineView;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.ComparisonOperator;
+import org.ntrloc.graph.configuration.access.lang.Condition;
+import org.ntrloc.graph.configuration.access.lang.ConditionGroup;
+import org.ntrloc.graph.configuration.access.lang.predicate.CountedPredicate;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Filter;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.predicate.IsFalsePredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.IsTruePredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.NumberPredicate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Point;
+import org.ntrloc.graph.configuration.access.lang.Quantity;
+import org.ntrloc.graph.configuration.access.lang.RemoveCategories;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Select;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.SetCategories;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.configuration.access.lang.predicate.StateEqualsPredicate;
+import org.ntrloc.graph.configuration.access.lang.StepToItem;
+import org.ntrloc.graph.configuration.access.lang.StepToLink;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.StepToStateMachine;
+import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
+import org.ntrloc.graph.configuration.access.lang.predicate.TotalityPredicate;
+import org.ntrloc.graph.configuration.access.category.CategoryStore;
+import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
+import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStore;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
 import org.ntrloc.ui.UiTestData.Transition;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -80,19 +81,19 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     private SchemaPage schema;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetService changesetService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetService changesetService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetApplyService changesetApplyService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetApplyService changesetApplyService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetCategoryService changesetCategories;
+    private org.ntrloc.graph.configuration.access.category.ChangesetCategoryService changesetCategories;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetPipelineService changesetPipelines;
+    private org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelineService changesetPipelines;
 
     @Autowired
-    private org.ntrloc.graph.principal.InternalPrincipalResolver principals;
+    private org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver principals;
 
     // Categories and pipelines change only in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each test works in
     // one, and reads what it saved from there.
@@ -451,6 +452,86 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         page.cancelLayout();
     }
 
+    // --- Counting conditions, link properties, otherwise ---
+
+    @Test
+    void aCountingCondition_countsTheLinkedItemsThatPassItsTest() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Linked items, for each: contributors (" + REVIEWER_TYPE + ")")
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill")
+                .chooseHowMany("at least")
+                .typeHowMany(2);
+        assertThat(page.howMany()).isEqualTo("at least");
+        assertThat(page.diagramTexts()).contains("count", "linked item: contributors", "property: name", "= bill", "at least 2 match");
+        page.saveLayout();
+
+        Condition saved = (Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst();
+        assertThat(saved.predicate()).isEqualTo(new CountedPredicate(new StepToItem(contributorsOf(type), true, new Self()),
+                new StringEqualsPredicate(propertyStep(reviewerName()), "bill"),
+                new NumberPredicate(null, ComparisonOperator.GREATER_THAN_OR_EQUAL, 2, null)));
+    }
+
+    // "All of them" counts the links that fail, wanting none.
+    @Test
+    void countingLinks_testsEachLinksOwnProperty() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Links, for each: contributors (their properties)")
+                .chooseInDetails("Reads", "Link property: role")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("Author")
+                .chooseHowMany("all of them");
+        assertThat(page.diagramTexts()).contains("link: contributors", "link property: role", "= Author", "all match");
+        page.saveLayout();
+
+        Condition saved = (Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst();
+        assertThat(saved.predicate()).isEqualTo(new CountedPredicate(new StepToLink(contributorsOf(type), true, new Self()),
+                new StringEqualsPredicate(propertyStep(roleOf(type)), "Author"),
+                new NumberPredicate(null, ComparisonOperator.EQUALS, 0, null), CountedPredicate.Counts.FAILING));
+    }
+
+    @Test
+    void countingLinks_canReadEachLinksTarget() {
+        String type = createScratchTypeWithContributors();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Counting condition", 0.3, 0.8)
+                .chooseInDetails("Subject", "Links, for each: contributors (their properties)")
+                .chooseInDetails("Reads", "Its " + REVIEWER_TYPE)
+                .chooseInDetails("Reads", 1, "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill");
+        assertThat(page.diagramTexts()).contains("link: contributors", "target property: name", "= bill");
+        page.saveLayout();
+
+        CountedPredicate saved = (CountedPredicate) ((Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst()).predicate();
+        assertThat(saved.subPredicate()).isEqualTo(new StringEqualsPredicate(
+                new StepToItem(contributorsOf(type), false, propertyStep(reviewerName())), "bill"));
+    }
+
+    @Test
+    void aConditionsOtherwiseSwitch_givesItAnOtherwisePin() {
+        String type = createScratchTypeWithAddBlock();
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram().editLayout();
+
+        page.addFromPalette("Conditions", "Condition", 0.3, 0.8)
+                .chooseInDetails("Reads", "Property: name")
+                .chooseInDetails("Test", "equals")
+                .typeTestValue("bill")
+                .toggleSwitch("Otherwise");
+        assertThat(page.diagramTexts()).contains("name = bill", "(Otherwise)");
+        page.saveLayout();
+
+        assertThat(((Condition) pipelineOf(type).pipeline().topLevelSignals().getFirst()).otherwiseId()).isNotNull();
+    }
+
     @Test
     void deletingAConditionDisconnectsIt_andDeletingABlockTakesItsConnections() {
         String type = createScratchTypeWithAddBlock();
@@ -542,7 +623,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         return changesetCategories.categories(changesetId()).categories().stream().filter(m -> itemTypeId.equals(m.scopeId())).toList();
     }
 
-    private org.ntrloc.graph.changeset.ChangesetPipelines.Entry pipelineOf(String itemTypeName) {
+    private org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelines.Entry pipelineOf(String itemTypeName) {
         return changesetPipelines.pipelines(changesetId()).find(testData.itemType(itemTypeName).id()).orElseThrow();
     }
 
@@ -573,6 +654,29 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id())))));
         return name;
+    }
+
+    /** As createScratchTypeWithAddBlock, linked to any number of reviewers ("contributors"), each link with a role. */
+    private String createScratchTypeWithContributors() {
+        String name = createScratchTypeWithAddBlock();
+        schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(property("role", PropertyType.STRING)), List.of(
+                new CreatePerspectiveDefinitionMutation(testData.itemType(name).id(), "contributors", "UI test", 0, null),
+                new CreatePerspectiveDefinitionMutation(testData.itemType(REVIEWER_TYPE).id(), "credits-" + tag, "UI test", 0, null)), List.of())));
+        return name;
+    }
+
+    private UUID contributorsOf(String itemTypeName) {
+        return testData.itemType(itemTypeName).links().get("contributors").get(0).id();
+    }
+
+    private UUID roleOf(String itemTypeName) {
+        UUID linkId = testData.itemType(itemTypeName).links().get("contributors").get(0).linkId();
+        return schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+                .properties().getFirst().id();
+    }
+
+    private UUID reviewerName() {
+        return UiTestData.propertyId(testData.itemType(REVIEWER_TYPE), "name");
     }
 
     // Every item type is created with a pass-through pipeline, and may only have one.
@@ -627,7 +731,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
         AddCategories draftRow = new AddCategories(UUID.randomUUID(), Gate.of(draft.id()), List.of(internal));
         AddCategories finalRow = new AddCategories(UUID.randomUUID(), Gate.of(fin.id()), List.of(publicCategory));
-        Select select = new Select(UUID.randomUUID(), new Gate(List.of(draft.id(), fin.id()), Quantity.NONE), List.of(draftRow, finalRow));
+        Select select = new Select(UUID.randomUUID(), null, List.of(draftRow, finalRow));
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(highScore.id()));
         RemoveCategories remove = new RemoveCategories(UUID.randomUUID(), Gate.of(yes.id()), List.of(publicCategory));
         SetCategories set = new SetCategories(UUID.randomUUID(), new Gate(List.of(approved.id(), inRange.id()), Quantity.ANY), List.of(restricted, archived));

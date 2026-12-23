@@ -10,9 +10,10 @@ const linkPropertiesKey = (link) => `link-properties:${link.id}`
 // type's links read at a glance -- so for them, linkKey's presence means unfolded. A new one starts
 // unfolded, ready for its properties. `deletion` ({ isMarked, onToggle }), when given, gives each of this
 // item type's own links a delete/undo toggle, `onEdit` an edit button, and `propertyEditing` makes
-// their properties editable (see ItemTypeLinkView).
+// their properties editable (see ItemTypeLinkView). Binary links show the same way (`noun` 'binary link').
 function ItemTypeLinksView({
   links,
+  noun = 'item link',
   collapsed,
   onToggleCollapsed,
   onSelectTrait,
@@ -21,7 +22,7 @@ function ItemTypeLinksView({
   onEdit,
   propertyEditing,
 }) {
-  if (links.length === 0) return <p>No links yet.</p>
+  if (links.length === 0) return <p>{`No ${noun}s yet.`}</p>
 
   return (
     <div className="item-type-links-view">
@@ -29,6 +30,7 @@ function ItemTypeLinksView({
         <ItemTypeLinkView
           key={link.id}
           link={link}
+          noun={noun}
           expanded={collapsed.has(linkKey(link)) !== Boolean(link.isNew)}
           onToggleExpanded={() => onToggleCollapsed(linkKey(link))}
           propertiesExpanded={!collapsed.has(linkPropertiesKey(link))}

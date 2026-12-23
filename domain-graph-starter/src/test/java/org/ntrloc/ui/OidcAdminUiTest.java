@@ -7,9 +7,9 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.TestDatabases;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
-import org.ntrloc.graph.security.KeycloakContainers;
-import org.ntrloc.graph.security.OidcProviderService;
+import org.ntrloc.graph.security.identity.user.UserStore;
+import org.ntrloc.graph.security.identity.signin.KeycloakContainers;
+import org.ntrloc.graph.security.identity.signin.OidcProviderService;
 import org.openqa.selenium.By;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(UiBrowser.FailureCapture.class)
 class OidcAdminUiTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.security.seed-test-data in the test config).
+    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
 
     private static final GenericContainer<?> KEYCLOAK = KeycloakContainers.shared();
@@ -64,8 +64,8 @@ class OidcAdminUiTest implements UiBrowser.Holder {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         TestDatabases.registerFresh(registry, "OidcAdminUiTest");
-        registry.add("graph.auth.local.enabled", () -> "false");
-        registry.add("graph.security.auto-provision.enabled", () -> "false");
+        registry.add("graph.security.identity.local.enabled", () -> "false");
+        registry.add("graph.security.identity.auto-provision.enabled", () -> "false");
     }
 
     @LocalServerPort

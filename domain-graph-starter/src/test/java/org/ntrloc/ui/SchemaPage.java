@@ -244,7 +244,7 @@ class SchemaPage {
         return settled(() -> text(card(title).findElement(By.tagName("collapsible-card-body"))));
     }
 
-    /** The buttons in a Structure card's title bar by accessible name, e.g. "New link" while editing. */
+    /** The buttons in a Structure card's title bar by accessible name, e.g. "New item link" while editing. */
     List<String> cardActions(String title) {
         return card(title).findElements(By.cssSelector("collapsible-card-actions button")).stream()
                 .map(button -> button.getDomAttribute("aria-label") != null ? button.getDomAttribute("aria-label") : text(button))
@@ -714,6 +714,13 @@ class SchemaPage {
                 .toList();
     }
 
+    /** Waits for a link's card to show, e.g. after a schema change made elsewhere arrives. */
+    SchemaPage awaitLinkCard(String perspectiveName) {
+        await().until(d -> !content().findElements(By.xpath(".//item-type-link-view[.//span[contains(@class,'item-type-link-arrow-label')]"
+                + "[starts-with(.,'" + perspectiveName + " (')]]")).isEmpty());
+        return this;
+    }
+
     /** Unfolds a link, if it isn't already -- saved links start folded down to their arrows. */
     SchemaPage expandLink(String perspectiveName) {
         if (!linkExpanded(perspectiveName)) {
@@ -754,12 +761,22 @@ class SchemaPage {
 
     /** Opens the link editor from a link's edit button. */
     SchemaPage editLink(String perspectiveName) {
-        return openEditor(linkCard(perspectiveName).findElement(By.cssSelector("button[aria-label='Edit link " + perspectiveName + "']")));
+        return openEditor(linkCard(perspectiveName).findElement(By.cssSelector("button[aria-label='Edit item link " + perspectiveName + "']")));
     }
 
     /** Opens the link editor for a new link, from the Links card's title bar. */
     SchemaPage newLink() {
-        return openEditor(card("Links").findElement(By.cssSelector("collapsible-card-actions button[aria-label='New link']")));
+        return openEditor(card("Item links").findElement(By.cssSelector("collapsible-card-actions button[aria-label='New item link']")));
+    }
+
+    /** Opens the binary link editor for a new binary link, from the Binary links card's title bar. */
+    SchemaPage newBinaryLink() {
+        return openEditor(card("Binary links").findElement(By.cssSelector("collapsible-card-actions button[aria-label='New binary link']")));
+    }
+
+    /** Opens the binary link editor from a binary link's edit button. */
+    SchemaPage editBinaryLink(String name) {
+        return openEditor(linkCard(name).findElement(By.cssSelector("button[aria-label='Edit binary link " + name + "']")));
     }
 
     /**

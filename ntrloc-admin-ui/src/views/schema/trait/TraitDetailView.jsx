@@ -59,8 +59,8 @@ function TraitDetailView({
     },
     {
       key: 'links',
-      label: 'Links',
-      actions: editing && <IconButton icon="plus" label="New link" variant="secondary" onClick={vm.newLink} />,
+      label: 'Item links',
+      actions: editing && <IconButton icon="plus" label="New item link" variant="secondary" onClick={vm.newLink} />,
       view: (
         <ItemTypeLinksView
           links={vm.links}
@@ -70,6 +70,28 @@ function TraitDetailView({
           onSelectItemType={onSelectItemType}
           deletion={editing ? vm.linkDeletion : undefined}
           onEdit={editing ? vm.editLink : undefined}
+          propertyEditing={
+            editing
+              ? { deletion: vm.propertyDeletion, onEdit: vm.editRow, onAddProperty: vm.newProperty, onAddGroup: vm.newGroup }
+              : undefined
+          }
+        />
+      ),
+    },
+    {
+      key: 'binaryLinks',
+      label: 'Binary links',
+      actions: editing && <IconButton icon="plus" label="New binary link" variant="secondary" onClick={vm.newBinaryLink} />,
+      view: (
+        <ItemTypeLinksView
+          links={vm.binaryLinks}
+          noun="binary link"
+          collapsed={collapsed}
+          onToggleCollapsed={onToggleCollapsed}
+          onSelectTrait={onSelectTrait}
+          onSelectItemType={onSelectItemType}
+          deletion={editing ? vm.binaryLinkDeletion : undefined}
+          onEdit={editing ? vm.editBinaryLink : undefined}
           propertyEditing={
             editing
               ? { deletion: vm.propertyDeletion, onEdit: vm.editRow, onAddProperty: vm.newProperty, onAddGroup: vm.newGroup }

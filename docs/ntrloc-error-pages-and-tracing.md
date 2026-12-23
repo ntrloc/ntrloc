@@ -68,6 +68,6 @@ Raised by the user 2026-12-03 (during changesets Phase 5, deferred); built 2026-
 
 - The admin UI shows a 5xx's message, which ends with "(trace …)"; it doesn't show ids for other errors.
 - The LDAP, OIDC and SAML "test connection" results show the directory's or provider's error text, and the LDAP
-  configuration's refusal names the `graph.security.secret-key` setting. Kept (user, 2026-12-04): fine while they're
+  configuration's refusal names the `graph.security.secret.key` setting. Kept (user, 2026-12-04): fine while they're
   admin-only, which they are (`/api/admin/**` in the security filter chain, and each method's own check), pinned by
   `AdminApiGuardIntegrationTest.aNonAdmin_isRefusedTheSignInProvidersConnectionTests`.

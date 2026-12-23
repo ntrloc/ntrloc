@@ -19,6 +19,9 @@ import {
   isConditional,
   addSignalConnection,
   setBlockConditional,
+  setSelectSeparateOutputs,
+  setSignalOtherwise,
+  within,
   moveCarrierEnd,
   moveSignalEnd,
   nodeIdOf,
@@ -35,6 +38,7 @@ import {
   withPositionsFixed,
   without,
 } from './pipelineDraft'
+import { withCountQuantifier } from './countQuantifiers'
 import { subjectEnd, testOf, testsFor, testValueProblem } from './pipelineTests'
 import { useSchemaSnapshot } from '../../../../global/model/SchemaCache'
 import { computeLayout, inlinedConditionGroupFor, orthogonalPath, signalNodes } from './categoryPipelineLayout'
@@ -93,8 +97,11 @@ function blockLabel(block, ctx) {
       // synthetic trailing row standing in for the block's own primary pin -- the (Otherwise)
       // branch, which adds no categories of its own (see categoryPipelineLayout's own comment on
       // label.rows and Select.java's doc comment on why id() doubles as that pin).
+      const separateOutputs = block.separateOutputs !== false
       return {
         title: 'Select',
+        conditional: conditional(block),
+        separateOutputs,
         subjectLabel,
         rows: [
           // A row with no categories yet shows "…", marked as missing them.
@@ -105,7 +112,8 @@ function blockLabel(block, ctx) {
             otherwise: false,
             conditionLabel: conditionLabelFor(add.gate),
           })),
-          { id: block.id, categoryNames: [], otherwise: true, conditionLabel: null },
+          // With one output, Otherwise leaves through it too: no row of its own.
+          ...(separateOutputs ? [{ id: block.id, categoryNames: [], otherwise: true, conditionLabel: null }] : []),
         ],
       }
     }
@@ -118,19 +126,26 @@ function blockLabel(block, ctx) {
 function pinDescriptionsOf(schema, itemTypeId, pipeline) {
   const descriptions = new Map()
   for (const signal of pipeline.topLevelSignals ?? []) {
-    if (signal.type === 'CONDITION_GROUP') {
-      const subject = describeConditionSubject(schema, itemTypeId, signal.subject).path.join('.')
-      for (const c of signal.conditions) {
-        const pill = describeTestPill(schema, itemTypeId, c, signal.subject)
-        descriptions.set(c.id, pill ? [subject, pill.lead, pill.text].filter(Boolean).join(' ') : '')
-      }
-    } else {
-      const box = describeCondition(schema, itemTypeId, signal)
-      // Nothing until it has a test: a subject alone doesn't say when it holds.
-      descriptions.set(signal.id, box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : '')
-    }
+    if (signal.type === 'CONDITION_GROUP') describeGroupPins(schema, itemTypeId, signal, descriptions)
+    else descriptions.set(signal.id, describeConditionPin(schema, itemTypeId, signal))
+    if (signal.otherwiseId) descriptions.set(signal.otherwiseId, 'Otherwise')
   }
   return descriptions
+}
+
+// A group's conditions: its shared subject, then each one's test.
+function describeGroupPins(schema, itemTypeId, group, descriptions) {
+  const subject = describeConditionSubject(schema, itemTypeId, group.subject).path.join('.')
+  for (const c of group.conditions) {
+    const pill = describeTestPill(schema, itemTypeId, c, group.subject)
+    descriptions.set(c.id, pill ? [subject, pill.lead, pill.text].filter(Boolean).join(' ') : '')
+  }
+}
+
+// A lone condition -- nothing until it has a test: a subject alone doesn't say when it holds.
+function describeConditionPin(schema, itemTypeId, condition) {
+  const box = describeCondition(schema, itemTypeId, condition)
+  return box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : ''
 }
 
 // A standalone signal node's own text -- a ConditionGroup's shared subject plus each member's own
@@ -213,7 +228,10 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
   const { pipeline, positions: effectivePositions, edgeBends: effectiveEdgeBends } = shownPipeline(pipelineView, draft)
   // What a test reads -- its own subject, if it has one, or else its context (the condition's, or
   // group's, or a group of tests' own) -- and so which tests it can be.
-  const testsOfPredicate = (predicate, context) => testsFor(subjectEnd(schema, itemTypeId, predicate?.subject ?? context), itemTypeId)
+  // scope: within a counting condition, the items it counts ({ items }, see countedScope), which the test's own
+  // subject and context are relative to; null elsewhere.
+  const testsOfPredicate = (predicate, context, scope = null) =>
+    testsFor(subjectEnd(schema, itemTypeId, within(scope?.items ?? null, predicate?.subject ?? context)), itemTypeId)
   const testSubjectOf = (signal, condition) => condition.predicate?.subject ?? subjectOf(signal)
   const testsOf = (signal, condition) => testsOfPredicate(condition.predicate, subjectOf(signal))
   // What's wrong with a single test, if anything: a value missing, or a test what it reads can't have.
@@ -710,16 +728,29 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     changeStructure((d) => setBlockConditional(d, blockId, on))
   }
 
-  function setConditionSubject(nodeId, subject) {
+  function setSeparateOutputs(selectId, separate) {
+    changeStructure((d) => setSelectSeparateOutputs(d, selectId, separate))
+  }
+
+  // A counting condition's quantifier (see countQuantifiers), and n for those that take one. key: typing n.
+  function setCountQuantifier(conditionId, value, n, key = null) {
+    history.change((d) => changePredicateAt(withPositionsFixed(d, layout.rects), conditionId, [], (p) => withCountQuantifier(p, value, n)), key)
+  }
+
+  function setOtherwise(nodeId, on) {
+    changeStructure((d) => setSignalOtherwise(d, nodeId, on))
+  }
+
+    function setConditionSubject(nodeId, subject) {
     const tests = testsFor(subjectEnd(schema, itemTypeId, subject), itemTypeId)
     changeStructure((d) => setSubject(d, nodeId, subject, (predicate) => testOf(predicate, tests) !== null))
   }
 
   // What a test under the item itself reads (see the inspector's Reads) -- the one at path within
   // condition's test: its test kept if it still fits, else cleared. context: what it reads otherwise.
-  function setTestSubjectAt(condition, path, context, subject) {
+  function setTestSubjectAt(condition, path, context, subject, scope = null) {
     const own = subject && subject.type !== 'SELF' ? subject : null
-    const tests = testsFor(subjectEnd(schema, itemTypeId, own ?? context), itemTypeId)
+    const tests = testsOfPredicate({ subject: own }, context, scope)
     const previous = predicateAt(condition.predicate, path)
     const kept = previous?.type && testOf(previous, tests) ? without(previous, 'subject') : null
     setTestAt(condition.id, path, own ? { ...kept, subject: own } : kept)
@@ -792,6 +823,8 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     schema,
     itemTypeId,
     setConditionSubject,
+    setOtherwise,
+    setCountQuantifier,
     setConditionTest,
     setTestSubject,
     setTestSubjectAt,
@@ -856,6 +889,7 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     onSignalPinPointerDown,
     newConnectionIsSignal,
     setConditional,
+    setSeparateOutputs,
     // Whether the draft differs from what's saved: undone back to it, it doesn't.
     hasChanges: editable && history.canUndo,
     emptyOutputPins,

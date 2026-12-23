@@ -330,6 +330,43 @@ class AccessCategoriesPage {
         return this;
     }
 
+    /**
+     * Chooses an option in one row of a Details picker whose subject passes through several things: row 0 is the first
+     * dropdown, row 1 the one that appears for what row 0 chose (an item, or a link), and so on.
+     */
+    AccessCategoriesPage chooseInDetails(String fieldLabel, int row, String option) {
+        WebElement field = details().findElement(By.xpath(".//subject-picker[span[contains(@class,'input-control-name')][.='" + fieldLabel + "']]"));
+        await().until(d -> field.findElements(By.cssSelector(".popover-button-trigger")).size() > row);
+        field.findElements(By.cssSelector(".popover-button-trigger")).get(row).click();
+        await().until(d -> field.findElement(By.xpath(".//button[contains(@class,'option-list-option')][normalize-space(.)='" + option + "']"))).click();
+        return this;
+    }
+
+    /** A counting condition's "How many": "any of them", "all of them", "at least", ... */
+    AccessCategoriesPage chooseHowMany(String label) {
+        WebElement header = howManyHeader();
+        header.findElement(By.cssSelector(".popover-button-trigger")).click();
+        await().until(d -> header.findElement(By.xpath(".//button[contains(@class,'option-list-option')][normalize-space(.)='" + label + "']"))).click();
+        return this;
+    }
+
+    String howMany() {
+        return howManyHeader().findElement(By.cssSelector(".popover-button-trigger")).getText();
+    }
+
+    /** The count "at least", "at most" and "exactly" take, replacing the one there. */
+    AccessCategoriesPage typeHowMany(int count) {
+        WebElement input = details().findElement(By.cssSelector("input[aria-label='How many']"));
+        input.sendKeys(Keys.BACK_SPACE, String.valueOf(count));
+        return this;
+    }
+
+    /** Flips one of the Details panel's switches by its name, e.g. "Otherwise". */
+    AccessCategoriesPage toggleSwitch(String label) {
+        details().findElement(By.cssSelector("[role='switch'][aria-label='" + label + "']")).click();
+        return this;
+    }
+
     /** What the Details panel says the selection is, e.g. "Select" or "Condition group". */
     String detailsKind() {
         return details().findElement(By.cssSelector(".diagram-inspector-kind")).getText();
@@ -469,6 +506,10 @@ class AccessCategoriesPage {
     private WebElement diagram() {
         List<WebElement> editor = driver.findElements(EDITOR);
         return editor.isEmpty() ? driver.findElement(DIAGRAM) : editor.getFirst().findElement(DIAGRAM);
+    }
+
+    private WebElement howManyHeader() {
+        return details().findElement(By.xpath(".//test-section-header[span[contains(@class,'input-control-name')][.='How many']]"));
     }
 
     private WebElement details() {

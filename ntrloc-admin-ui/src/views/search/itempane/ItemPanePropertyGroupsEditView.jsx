@@ -80,9 +80,8 @@ function ControlledListPicker({ leaf, list: controlledList, value, onChange }) {
 }
 
 // Every leaf renders through the shared Input control (name label + plain-text/underlined-field
-// switch) -- BINARY (not editable) and BOOLEAN (a checkbox, not a text field) both still get that
-// same name label and view-mode text for free, via Input's own `children` override for the actual
-// editing widget.
+// switch) -- BOOLEAN (a checkbox, not a text field) still gets that same name label and view-mode
+// text for free, via Input's own `children` override for the actual editing widget.
 function ItemPanePropertyInput({ leaf, value, onChange }) {
   if (!leaf.editable) {
     return <Input name={leaf.name} editable={false} value={formatReadOnly(leaf.value)} />
@@ -90,10 +89,6 @@ function ItemPanePropertyInput({ leaf, value, onChange }) {
 
   if (leaf.controlledListId || leaf.values) {
     return <ControlledListPropertyInput leaf={leaf} value={value} onChange={onChange} />
-  }
-
-  if (leaf.type === 'BINARY') {
-    return <BinaryPropertyInput leaf={leaf} value={value} onChange={onChange} />
   }
 
   if (leaf.type === 'BOOLEAN') {
@@ -125,31 +120,6 @@ function ItemPanePropertyInput({ leaf, value, onChange }) {
     default:
       return <Input name={leaf.name} type="text" value={value} onChange={(e) => onChange(e.target.value)} />
   }
-}
-
-// A file to store in a BINARY property: what it holds now, and a file chooser; the chosen file (`value`) is
-// uploaded when the item is saved.
-function BinaryPropertyInput({ leaf, value, onChange }) {
-  const current = leaf.value?.id ? describeBinary(leaf.value.mimeType, leaf.value.length) : 'None'
-  return (
-    <Input name={leaf.name} value={current}>
-      <span className="item-pane-binary-input">
-        <span>{value instanceof File ? `${value.name} (${describeBinary(value.type, value.size)}), saved with the item` : current}</span>
-        <input type="file" aria-label={`Choose a file for ${leaf.name}`} onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
-      </span>
-    </Input>
-  )
-}
-
-function describeBinary(mimeType, length) {
-  const size = typeof length === 'number' ? ` · ${formatSize(length)}` : ''
-  return `${mimeType || 'file'}${size}`
-}
-
-function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 // The PopoverButton trigger's own closed-state label -- resolves selected value(s) to their list

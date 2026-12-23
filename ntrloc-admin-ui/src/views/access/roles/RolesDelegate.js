@@ -26,7 +26,7 @@ export async function fetchRoleWarnings(changesetId, roleId) {
 }
 
 // What of an item type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1): [{ kind: 'CATEGORY' |
-// 'PROPERTY' | 'LINK_LIST' | 'LINK_PROPERTY', name, linkList, unheld }]; unheld: only roles nobody holds include it.
+// 'PROPERTY' | 'LINK_LIST' | 'LINK_PROPERTY' | 'BINARY_LINK' | 'BINARY_LINK_PROPERTY', name, linkList, unheld }]; unheld: only roles nobody holds include it.
 export async function fetchUnseen(changesetId, itemTypeId) {
   const res = await fetch(`${rolesBase(changesetId)}/unseen?itemTypeId=${itemTypeId}`, { credentials: 'same-origin' })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to check the item type (${res.status})`))

@@ -7,6 +7,10 @@ import SchemaTraitsView from './trait/SchemaTraitsView'
 import TraitDetailView from './trait/TraitDetailView'
 import SchemaControlledListsView from './controlled-list/SchemaControlledListsView'
 import ControlledListDetailView from './controlled-list/ControlledListDetailView'
+import BinaryDefinitionList from './binary-type/BinaryDefinitionList'
+import BinaryTypeDetailView from './binary-type/BinaryTypeDetailView'
+import BinaryTraitDetailView from './binary-type/BinaryTraitDetailView'
+import { useBinaryTypeModel } from '../../global/model/BinaryTypeModel'
 import SchemaRemovedView from './removed/SchemaRemovedView'
 import RemovalDetailView from './removed/RemovalDetailView'
 import './SchemaView.css'
@@ -33,6 +37,10 @@ function SchemaView() {
     controlledListNavigation,
     controlledListViewModels,
     dirtyControlledListIds,
+    selectedBinaryTypeId,
+    selectBinaryType,
+    selectedBinaryTraitId,
+    selectBinaryTrait,
     selectedRemovalId,
     selectRemoval,
     removalNavigation,
@@ -45,6 +53,7 @@ function SchemaView() {
     traitViewModels,
     dirtyTraitIds,
   } = useSchemaViewModel()
+  const { binaryTypes, binaryTraits } = useBinaryTypeModel()
 
   if (status === 'error') return <p className="schema-view-error">Failed to load schema.</p>
   if (status !== 'ready') return <p>Loading…</p>
@@ -86,6 +95,30 @@ function SchemaView() {
           dirtyControlledListIds={dirtyControlledListIds}
           drafts={draftControlledLists}
           onCreateControlledList={createControlledList}
+        />
+      ),
+    },
+    {
+      key: 'binaryTypes',
+      label: 'Binary Types',
+      view: (
+        <BinaryDefinitionList
+          definitions={binaryTypes}
+          noun="binary type"
+          selectedId={selectedBinaryTypeId}
+          onSelect={selectBinaryType}
+        />
+      ),
+    },
+    {
+      key: 'binaryTraits',
+      label: 'Binary Traits',
+      view: (
+        <BinaryDefinitionList
+          definitions={binaryTraits}
+          noun="binary trait"
+          selectedId={selectedBinaryTraitId}
+          onSelect={selectBinaryTrait}
         />
       ),
     },
@@ -137,6 +170,24 @@ function SchemaView() {
             onToggleCollapsed={toggleStructureCard}
           />
         )}
+        {activeSection === 'binaryTypes' && selectedBinaryTypeId && (
+          <BinaryTypeDetailView
+            binaryTypeId={selectedBinaryTypeId}
+            onSelectBinaryType={selectBinaryType}
+            onSelectBinaryTrait={selectBinaryTrait}
+            collapsed={collapsedStructureCards}
+            onToggleCollapsed={toggleStructureCard}
+          />
+        )}
+        {activeSection === 'binaryTraits' && selectedBinaryTraitId && (
+          <BinaryTraitDetailView
+            binaryTraitId={selectedBinaryTraitId}
+            onSelectBinaryType={selectBinaryType}
+            onSelectBinaryTrait={selectBinaryTrait}
+            collapsed={collapsedStructureCards}
+            onToggleCollapsed={toggleStructureCard}
+          />
+        )}
         {activeSection === 'removed' && selectedRemovalId && (
           <RemovalDetailView removalId={selectedRemovalId} navigation={removalNavigation} />
         )}
@@ -144,15 +195,24 @@ function SchemaView() {
           (activeSection === 'itemTypes' && selectedItemTypeId) ||
           (activeSection === 'traits' && selectedTraitId) ||
           (activeSection === 'controlledLists' && selectedControlledListId) ||
+          (activeSection === 'binaryTypes' && selectedBinaryTypeId) ||
+          (activeSection === 'binaryTraits' && selectedBinaryTraitId) ||
           (activeSection === 'removed' && selectedRemovalId)
         ) && (
           <p className="schema-view-placeholder">
-            {activeSection === 'removed' ? 'Select something removed.' : 'Select an item type, trait, or controlled list.'}
+            {placeholderFor(activeSection)}
           </p>
         )}
       </schema-view-content>
     </schema-view>
   )
+}
+
+function placeholderFor(section) {
+  if (section === 'removed') return 'Select something removed.'
+  if (section === 'binaryTypes') return 'Select a binary type.'
+  if (section === 'binaryTraits') return 'Select a binary trait.'
+  return 'Select an item type, trait, or controlled list.'
 }
 
 export default SchemaView

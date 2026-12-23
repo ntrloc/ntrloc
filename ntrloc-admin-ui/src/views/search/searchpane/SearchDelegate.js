@@ -33,17 +33,17 @@ export async function deleteItem(itemId) {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
-    body: JSON.stringify({ items: [{ type: 'DELETE', itemId }], links: [] }),
+    body: JSON.stringify({ items: [{ type: 'DELETE', itemId }], itemLinks: [] }),
   })
   if (!res.ok) throw new Error(`Failed to delete item (${res.status})`)
   return res.json()
 }
 
-// A file stored as a binary, for a BINARY property to name: resolves to its id.
+// A file stored as a binary, for a binary link to attach: resolves to its id.
 export async function uploadBinary(file) {
   const body = new FormData()
   body.append('file', file, file.name)
-  const res = await fetch('/api/binary/upload', { method: 'POST', credentials: 'same-origin', body })
+  const res = await fetch('/api/binary/upload', { method: 'POST', credentials: 'same-origin', headers: onBehalfOfHeaders(), body })
   if (!res.ok) throw new Error(`Failed to upload ${file.name} (${res.status})`)
   return (await res.json()).id
 }
@@ -54,7 +54,7 @@ export async function deleteItems(itemIds) {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
-    body: JSON.stringify({ items: itemIds.map((itemId) => ({ type: 'DELETE', itemId })), links: [] }),
+    body: JSON.stringify({ items: itemIds.map((itemId) => ({ type: 'DELETE', itemId })), itemLinks: [] }),
   })
   if (!res.ok) throw new Error(`Failed to delete (${res.status})`)
   return res.json()
@@ -71,9 +71,9 @@ export async function recalculateCategories(itemId) {
   return res.json()
 }
 
-// Any mutation request ({ items, links }), sent as one: { ok: true, response } once applied, or
+// Any mutation request ({ items, itemLinks }), sent as one: { ok: true, response } once applied, or
 // { ok: false, errors } when the server refuses it (a missing required property, a role that
-// doesn't allow it, ...), like updateItem.
+// doesn't allow it, ...).
 export async function sendMutation(request) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
@@ -103,27 +103,6 @@ export async function validateMutation(request) {
   return res.json()
 }
 
-// An UPDATE mutation, same endpoint. `properties` is the diff ItemUpdateMutation itself expects --
-// an absent key leaves that property unchanged, a null value clears it, nested groups are nested
-// objects (see ItemPaneViewModel.buildPropertyDiff, which is the one place that actually builds
-// this shape). Unlike deleteItem, a 400 here is a real, expected outcome -- a validation failure
-// the user can see and fix -- so it comes back as { ok: false, errors } rather than throwing; only
-// an unexpected failure (network, 5xx) throws.
-export async function updateItem(itemId, properties) {
-  const res = await fetch('/api/mutation', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...onBehalfOfHeaders() },
-    body: JSON.stringify({ items: [{ type: 'UPDATE', itemId, properties }], links: [] }),
-  })
-  if (res.status === 400) {
-    const body = await res.json()
-    return { ok: false, errors: body.errors }
-  }
-  if (!res.ok) throw new Error(`Failed to update item (${res.status})`)
-  return { ok: true }
-}
-
 async function postProjection(url, spec) {
   const res = await fetch(url, {
     method: 'POST',
@@ -133,4 +112,16 @@ async function postProjection(url, spec) {
   })
   if (!res.ok) throw new Error(`Failed to run projection (${res.status})`)
   return res.json()
+}
+
+// The binaries the user could attach through an item type's binary link ({ itemTypeName, binaryLink, offset, limit }):
+// those items already hold where the user may see them, and their own uploads, of the type the link accepts, newest
+// first. Resolves to { binaries, more }, `more` saying older ones follow.
+export async function fetchAttachableBinaries(spec) {
+  return postProjection('/api/projection/binary/attachable', spec)
+}
+
+// The items holding a binary, as far as the caller may see: { items: [{ itemId, itemType, displayLabel, binaryLink, linkId }], totalCount }.
+export async function fetchLinkedItems(spec) {
+  return postProjection('/api/projection/binary/linked-items', spec)
 }

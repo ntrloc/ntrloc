@@ -5,9 +5,10 @@ import DiagramInspector, { InspectorField } from '../../../../controls/diagram/D
 import CheckboxOptionList from '../../../../controls/option-list/CheckboxOptionList'
 import OptionList from '../../../../controls/option-list/OptionList'
 import PopoverButton from '../../../../controls/popover-button/PopoverButton'
-import { nodeIdOf, predicateAt, subjectOf } from './pipelineDraft'
+import { countedScope, nodeIdOf, predicateAt, subjectOf, within } from './pipelineDraft'
 import SubjectPicker from './SubjectPicker'
-import TestPicker from './TestPicker'
+import TestPicker, { NumberField } from './TestPicker'
+import { COUNT_QUANTIFIERS, countQuantifierOf } from './countQuantifiers'
 import { subjectEnd } from './pipelineTests'
 
 const QUANTITY_JOIN = { ALL: ' and ', ANY: ' or ' }
@@ -62,7 +63,7 @@ function BlockDetails({ block, label, pinDescriptions, vm }) {
       </>
     )
   }
-  if (block.type === 'SELECT' && vm.selectGroupOf(block.id)) return <SelectDetails select={block} group={vm.selectGroupOf(block.id)} vm={vm} />
+  if (block.type === 'SELECT' && vm.selectGroupOf(block.id)) return <SelectDetails select={block} group={vm.selectGroupOf(block.id)} label={label} vm={vm} />
   if (block.type === 'SELECT') {
     // One whose tests aren't its own (read from conditions elsewhere too): shown, not edited.
     return (
@@ -73,6 +74,7 @@ function BlockDetails({ block, label, pinDescriptions, vm }) {
           <InspectorField key={row.id} name={describeGate(row.gate, pinDescriptions)} value={label.rows[i].categoryNames.join(', ')} />
         ))}
         <InspectorField name="Otherwise" value="Passes items on unchanged" />
+        <SelectSwitches select={block} label={label} vm={vm} />
       </>
     )
   }
@@ -86,9 +88,21 @@ function conditionKind(signal) {
   return 'Condition'
 }
 
+// Conditional: the Select is evaluated only when the conditions connected to its "if" hold; otherwise no
+// test is, and items pass on through Otherwise. Separate outputs: one per test plus Otherwise; off, one
+// output carrying every matched test's categories (and items unchanged when none matched).
+function SelectSwitches({ select, label, vm }) {
+  return (
+    <>
+      <Switch name="Conditional" on={label.conditional} onChange={(on) => vm.setConditional(select.id, on)} />
+      <Switch name="Separate outputs" on={label.separateOutputs} onChange={(on) => vm.setSeparateOutputs(select.id, on)} />
+    </>
+  )
+}
+
 // A Select: the subject its tests read, and each test with the categories it adds -- every test that
 // holds adds its categories, on its own row; when none does, Otherwise passes items on unchanged.
-function SelectDetails({ select, group, vm }) {
+function SelectDetails({ select, group, label, vm }) {
   const conditionOf = (row) => group.conditions.find((c) => c.id === row.gate?.conditionOutputPinIds?.[0])
   return (
     <>
@@ -120,6 +134,7 @@ function SelectDetails({ select, group, vm }) {
         Add test
       </Button>
       <InspectorField name="Otherwise" value="Passes items on unchanged" />
+      <SelectSwitches select={select} label={label} vm={vm} />
     </>
   )
 }
@@ -170,7 +185,10 @@ const QUANTITIES = [
 // which can be moved into a group of its own, or a group -- all, any or none of its tests, each one
 // of these again. context: what a test reads unless it reads its own. onRemove: its group's remove
 // button (none when it's the group's last test).
-function TestEditor({ signal, condition, path, context, onRemove, vm }) {
+// scope: within a counting condition, the items or links it counts ({ items, start }: their chain from the pipeline's
+// item, and what each is -- see SubjectPicker's start), which this test's subject and context are relative to; null
+// elsewhere.
+function TestEditor({ condition, path, context, scope = null, onRemove, vm }) {
   const predicate = predicateAt(condition.predicate, path)
   const trash = onRemove && <IconButton icon="trash" label="Remove test" onClick={onRemove} />
   if (predicate?.type === 'TOTALITY') {
@@ -197,10 +215,10 @@ function TestEditor({ signal, condition, path, context, onRemove, vm }) {
         {tests.map((_, i) => (
           <TestEditor
             key={[...path, i].join('.')}
-            signal={signal}
             condition={condition}
             path={[...path, i]}
             context={inner}
+            scope={scope}
             onRemove={tests.length > 1 ? () => vm.removeTestAt(condition.id, path, i) : null}
             vm={vm}
           />
@@ -218,8 +236,9 @@ function TestEditor({ signal, condition, path, context, onRemove, vm }) {
       </test-section>
     )
   }
-  // Reads only under the item itself: otherwise every test reads the condition's subject.
-  const itself = !subjectOf(signal) || subjectOf(signal).type === 'SELF'
+  // Reads only under an item itself (the condition's, or each counted one): otherwise every test reads what the
+  // condition does.
+  const itself = !context || context.type === 'SELF'
   return (
     <test-section>
       {/* At the top right, in line with the section's first field. */}
@@ -229,16 +248,17 @@ function TestEditor({ signal, condition, path, context, onRemove, vm }) {
           name="Reads"
           schema={vm.schema}
           itemTypeId={vm.itemTypeId}
+          start={scope?.start ?? null}
           subject={predicate?.subject ?? null}
           counting={false}
           itselfAllowed={false}
-          onChange={(subject) => vm.setTestSubjectAt(condition, path, context, subject)}
+          onChange={(subject) => vm.setTestSubjectAt(condition, path, context, subject, scope)}
         />
       )}
       <TestPicker
         name="Test"
-        tests={vm.testsOfPredicate(predicate, context)}
-        end={subjectEnd(vm.schema, vm.itemTypeId, predicate?.subject ?? context)}
+        tests={vm.testsOfPredicate(predicate, context, scope)}
+        end={subjectEnd(vm.schema, vm.itemTypeId, within(scope?.items ?? null, predicate?.subject ?? context))}
         predicate={predicate}
         onChange={(p, key) => vm.setTestAt(condition.id, path, p, key && `${condition.id}-${path.join('.')}-${key}`)}
       />
@@ -249,12 +269,51 @@ function TestEditor({ signal, condition, path, context, onRemove, vm }) {
   )
 }
 
-function SignalDetails({ signal, nodeId, pinDescriptions, vm }) {
+// A counting condition, once it reads a link to several items: how many of them must pass (and n, where it takes
+// one), and its test of each item -- relative to that item.
+function CountingEditor({ condition, vm }) {
+  const counted = condition.predicate
+  const quantifier = countQuantifierOf(counted)
+  const choice = COUNT_QUANTIFIERS.find((q) => q.value === quantifier?.value)
+  const { items, tail } = countedScope(counted.subject)
+  const end = subjectEnd(vm.schema, vm.itemTypeId, items)
+  if (end.kind !== 'item' && end.kind !== 'link') return null
+  // Each counted item, or link, is what its test's Reads starts from.
+  const scope = { items, start: end.kind === 'link' ? { kind: 'link', link: end.link } : { kind: 'item', itemTypeId: end.itemTypeId } }
+  return (
+    <>
+      <test-section>
+        <test-section-header>
+          <span className="input-control-name">How many</span>
+          <PopoverButton summary={choice?.label ?? 'Choose…'}>
+            {({ close }) => (
+              <OptionList
+                options={COUNT_QUANTIFIERS}
+                value={quantifier?.value ?? null}
+                onChange={(value) => {
+                  vm.setCountQuantifier(condition.id, value, quantifier?.n ?? 1)
+                  close()
+                }}
+              />
+            )}
+          </PopoverButton>
+        </test-section-header>
+        {choice?.withN && (
+          <NumberField whole label="How many" value={quantifier.n} onChange={(n) => vm.setCountQuantifier(condition.id, choice.value, n, `${condition.id}-count`)} />
+        )}
+      </test-section>
+      <TestEditor condition={condition} path={[0]} context={tail} scope={scope} vm={vm} />
+    </>
+  )
+}
+
+function SignalDetails({ signal, nodeId, vm }) {
   const isGroup = signal.type === 'CONDITION_GROUP'
   const conditions = isGroup ? signal.conditions : [signal]
   return (
     <>
       <p className="diagram-inspector-kind">{conditionKind(signal)}</p>
+      <Switch name="Otherwise" on={Boolean(signal.otherwiseId)} onChange={(on) => vm.setOtherwise(nodeId, on)} />
       <SubjectPicker
         schema={vm.schema}
         itemTypeId={vm.itemTypeId}
@@ -263,11 +322,10 @@ function SignalDetails({ signal, nodeId, pinDescriptions, vm }) {
         onChange={(subject) => vm.setConditionSubject(nodeId, subject)}
       />
       {conditions.map((c, i) => {
-        // Counting tests aren't editable yet.
-        if (c.predicate?.type === 'COUNTED') return <InspectorField key={c.id} name="Test" value={pinDescriptions.get(c.id)} />
+        if (c.predicate?.type === 'COUNTED') return <CountingEditor key={c.id} condition={c} vm={vm} />
         // A lone condition's test, which can become a group of tests (a group's or Select's rows are
         // a test each).
-        if (!isGroup) return <TestEditor key={c.id} signal={signal} condition={c} path={[]} context={subjectOf(signal)} vm={vm} />
+        if (!isGroup) return <TestEditor key={c.id} condition={c} path={[]} context={subjectOf(signal)} vm={vm} />
         return (
           <ConditionEditor
             key={c.id}
@@ -345,7 +403,7 @@ function CategoryPipelineInspector({ pipeline, vm, panel }) {
     const block = pipeline.carrierBlocks.find((b) => b.id === nodeId)
     const signalNode = vm.layout.signalNodes.find((n) => n.id === nodeId)
     if (block) details = <BlockDetails block={block} label={vm.blocks.get(block.id)} pinDescriptions={vm.pinDescriptions} vm={vm} />
-    else if (signalNode) details = <SignalDetails signal={signalNode.signal} nodeId={nodeId} pinDescriptions={vm.pinDescriptions} vm={vm} />
+    else if (signalNode) details = <SignalDetails signal={signalNode.signal} nodeId={nodeId} vm={vm} />
   }
   if (vm.selection?.kind === 'edge') {
     const edge = [...vm.layout.edges, ...vm.layout.signalEdges].find((e) => e.key === vm.selection.id)

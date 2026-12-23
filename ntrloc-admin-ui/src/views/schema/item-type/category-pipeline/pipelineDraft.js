@@ -17,15 +17,15 @@ export function initialDraft(pipelineView) {
 const CATEGORY_BLOCK_TYPES = new Set(['ADD_CATEGORIES', 'REMOVE_CATEGORIES', 'SET_CATEGORIES'])
 export const isCategoryBlock = (block) => CATEGORY_BLOCK_TYPES.has(block.type)
 
-// An Add/Remove/Set block applies only when its conditions hold -- it has an "if" pin. Saved, that's
-// one with conditions connected; while editing, also one switched on but not connected yet (see
-// conditionalIds).
+// An Add/Remove/Set block or a Select applies only when its conditions hold -- it has an "if" pin.
+// Saved, that's one with conditions connected; while editing, also one switched on but not connected
+// yet (see conditionalIds).
 export function isConditional(block) {
-  return isCategoryBlock(block) && (block.gate?.conditionOutputPinIds ?? []).length > 0
+  return (isCategoryBlock(block) || block.type === 'SELECT') && (block.gate?.conditionOutputPinIds ?? []).length > 0
 }
 
-// An Add/Remove/Set block made conditional, or not -- no longer conditional, its conditions are
-// disconnected from it.
+// An Add/Remove/Set block or Select made conditional, or not -- no longer conditional, its conditions
+// are disconnected from it.
 export function setBlockConditional(draft, blockId, on) {
   const conditionalIds = new Set(draft.conditionalIds)
   if (on) {
@@ -38,6 +38,19 @@ export function setBlockConditional(draft, blockId, on) {
   for (const pin of pins) edgeBends.delete(`signal:${pin}=>${blockId}`)
   const pipeline = withGate(draft.pipeline, blockId, (g) => ({ ...g, conditionOutputPinIds: [] }))
   return { ...draft, pipeline, conditionalIds, edgeBends }
+}
+
+// A Select's outputs: one per test plus Otherwise (separate), or one for the whole block. Made one,
+// the connections leaving its tests go.
+export function setSelectSeparateOutputs(draft, selectId, separate) {
+  const select = draft.pipeline.carrierBlocks.find((b) => b.id === selectId)
+  if (select?.type !== 'SELECT') return draft
+  const carrierBlocks = draft.pipeline.carrierBlocks.map((b) => (b === select ? { ...b, separateOutputs: separate } : b))
+  if (separate) return { ...draft, pipeline: { ...draft.pipeline, carrierBlocks } }
+  const rowIds = new Set(select.adds.map((row) => row.id))
+  const routes = draft.pipeline.routes.filter((r) => !rowIds.has(r.outputPinId))
+  const edgeBends = new Map([...draft.edgeBends].filter(([key]) => ![...rowIds].some((id) => key.startsWith(`${id}->`))))
+  return { ...draft, edgeBends, pipeline: { ...draft.pipeline, carrierBlocks, routes } }
 }
 
 // A new condition connection: condition pin pinId read by the gate of ownerId (see withGate).
@@ -69,7 +82,7 @@ export const NEW_NODES = {
   SELECT: (ref) => {
     const test = condition(ref('condition'))
     return {
-      block: { type: 'SELECT', id: ref('block'), gate: gate('NONE', [test.id]), adds: [selectRow(ref('block'), test.id)] },
+      block: { type: 'SELECT', id: ref('block'), gate: gate(), adds: [selectRow(ref('block'), test.id)] },
       signal: { type: 'CONDITION_GROUP', subject: null, conditions: [test] },
     }
   },
@@ -117,12 +130,12 @@ function withSelect(draft, selectId, fn) {
   return { ...draft, pipeline: { ...draft.pipeline, carrierBlocks, topLevelSignals } }
 }
 
-// One more test, with nothing to test yet and no categories -- also counted in its Otherwise.
+// One more test, with nothing to test yet and no categories.
 export function addSelectTest(draft, selectId) {
   const conditionId = `new-condition-${draft.nextRef}`
   const rowId = `new-block-${draft.nextRef + 1}`
   const changed = withSelect(draft, selectId, (select, group) => [
-    { ...select, gate: addPin(conditionId)(select.gate), adds: [...select.adds, selectRow(rowId, conditionId)] },
+    { ...select, adds: [...select.adds, selectRow(rowId, conditionId)] },
     { ...group, conditions: [...group.conditions, condition(conditionId)] },
   ])
   return changed === draft ? draft : { ...changed, nextRef: draft.nextRef + 2 }
@@ -135,7 +148,7 @@ export function removeSelectTest(draft, selectId, rowId) {
     if (!row || select.adds.length <= 1) return [select, group]
     const pins = new Set(row.gate?.conditionOutputPinIds ?? [])
     return [
-      { ...select, gate: withoutPins(select.gate, pins), adds: select.adds.filter((r) => r !== row) },
+      { ...select, adds: select.adds.filter((r) => r !== row) },
       { ...group, conditions: group.conditions.filter((c) => !pins.has(c.id)) },
     ]
   })
@@ -171,6 +184,26 @@ function withGroupConditions(draft, nodeId, fn) {
 export function addGroupCondition(draft, nodeId) {
   const id = `new-condition-${draft.nextRef}`
   return { ...withGroupConditions(draft, nodeId, (conditions) => [...conditions, condition(id)]), nextRef: draft.nextRef + 1 }
+}
+
+// Every pin a top-level condition or group has: each condition's, and its otherwise pin if it has one.
+export function signalPinsOf(signal) {
+  const pins = signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id]
+  return signal.otherwiseId ? [...pins, signal.otherwiseId] : pins
+}
+
+// A condition or group's otherwise pin (it holds when none of its conditions does) switched on or off; off, it's
+// dropped from every gate reading it.
+export function setSignalOtherwise(draft, nodeId, on) {
+  const signal = (draft.pipeline.topLevelSignals ?? []).find((s) => nodeIdOf({ signal: s }) === nodeId)
+  if (!signal || Boolean(signal.otherwiseId) === on) return draft
+  const otherwiseId = on ? `new-otherwise-${draft.nextRef}` : null
+  const topLevelSignals = draft.pipeline.topLevelSignals.map((s) => (s === signal ? { ...s, otherwiseId } : s))
+  if (on) return { ...draft, nextRef: draft.nextRef + 1, pipeline: { ...draft.pipeline, topLevelSignals } }
+  const pins = new Set([signal.otherwiseId])
+  const carrierBlocks = draft.pipeline.carrierBlocks.map((b) => withoutGatePins(b, pins))
+  const edgeBends = new Map([...draft.edgeBends].filter(([key]) => !key.startsWith(`signal:${signal.otherwiseId}=>`)))
+  return { ...draft, edgeBends, pipeline: { ...draft.pipeline, topLevelSignals, carrierBlocks } }
 }
 
 // A condition out of a group (which keeps at least one), and out of every gate reading it.
@@ -298,7 +331,7 @@ export function deleteNode(draft, nodeId) {
   }
   const signal = (pipeline.topLevelSignals ?? []).find((s) => nodeIdOf({ signal: s }) === nodeId)
   if (!signal) return draft
-  const pins = new Set(signal.type === 'CONDITION_GROUP' ? signal.conditions.map((c) => c.id) : [signal.id])
+  const pins = new Set(signalPinsOf(signal))
   const carrierBlocks = pipeline.carrierBlocks.map((b) => withoutGatePins(b, pins))
   return {
     ...draft,
@@ -368,14 +401,44 @@ export function setSubject(draft, nodeId, subject, keeps = () => true) {
 // --- Tests within tests: a condition's test can be a group (all / any / none of its tests) ---
 
 // The test at path within predicate: the indexes of each group's test down to it ([] is predicate).
+// A counting condition's test of each item is its one child (index 0).
 export function predicateAt(predicate, path) {
-  return path.reduce((p, i) => p?.subPredicates?.[i], predicate)
+  return path.reduce((p, i) => (p?.type === 'COUNTED' ? p.subPredicate : p?.subPredicates?.[i]), predicate)
 }
 
 function updateAt(predicate, path, fn) {
   if (path.length === 0) return fn(predicate)
   const [i, ...rest] = path
+  if (predicate.type === 'COUNTED') return { ...predicate, subPredicate: updateAt(predicate.subPredicate, rest, fn) }
   return { ...predicate, subPredicates: predicate.subPredicates.map((p, j) => (j === i ? updateAt(p, rest, fn) : p)) }
+}
+
+// --- What a counting condition counts ---
+
+const chainOf = (steps) => steps.reduceRight((next, step) => ({ ...step, next }), { type: 'SELF' })
+
+// A counting condition's subject, split where it reaches the things it counts -- items, or links: `items`, the steps
+// up to and including the last onto an item or a link (ending on those), and `tail`, what it reads of each (null:
+// the thing itself). Its test of each reads relative to that item or link.
+export function countedScope(subject) {
+  const steps = subjectSteps(subject)
+  const last = steps.findLastIndex((step) => step.type === 'STEP_TO_ITEM' || step.type === 'STEP_TO_LINK')
+  return { items: chainOf(steps.slice(0, last + 1)), tail: last + 1 < steps.length ? chainOf(steps.slice(last + 1)) : null }
+}
+
+// A subject relative to the counted items (`items`, see countedScope) as one from the pipeline's own item.
+export function within(items, relative) {
+  if (!items) return relative
+  return chainOf([...subjectSteps(items), ...(relative ? subjectSteps(relative) : [])])
+}
+
+// A test of each counted item with its subjects as ones from the pipeline's own item -- for what reads them by the
+// pipeline's item type (which tests fit, what's missing).
+function fromPipelineItem(predicate, items) {
+  if (!predicate) return predicate
+  const subject = predicate.subject ? within(items, predicate.subject) : predicate.subject
+  if (predicate.type === 'TOTALITY') return { ...predicate, subject, subPredicates: predicate.subPredicates.map((p) => fromPipelineItem(p, items)) }
+  return { ...predicate, subject }
 }
 
 function conditionById(pipeline, conditionId) {
@@ -411,7 +474,10 @@ function testProblem(predicate, context, leafProblem) {
   if (!predicate?.type) return 'Choose what it tests.'
   if (predicate.type === 'COUNTED' && !hasEach(predicate.subject)) return 'Count over a link to several items.'
   if (predicate.type === 'COUNTED' && !predicate.subPredicate) return 'Choose what it counts.'
-  if (predicate.type === 'COUNTED') return null
+  if (predicate.type === 'COUNTED') {
+    const { items, tail } = countedScope(predicate.subject)
+    return testProblem(fromPipelineItem(predicate.subPredicate, items), within(items, tail), leafProblem)
+  }
   if (predicate.type === 'TOTALITY') {
     if ((predicate.subPredicates ?? []).length === 0) return 'Add a test to the group.'
     const inner = predicate.subject ?? context
@@ -425,7 +491,7 @@ function blockProblems(pipeline, block, fedIds, leadingIds, conditionalIds) {
   const hasIf = block.type === 'FILTER' || conditionalIds.has(block.id)
   return [
     !leadingIds.has(block.id) && 'Connect its output to something.',
-    block.type === 'SELECT' && block.adds.some((r) => !leadingIds.has(r.id)) && "Connect each test's output to something.",
+    block.type === 'SELECT' && block.separateOutputs !== false && block.adds.some((r) => !leadingIds.has(r.id)) && "Connect each test's output to something.",
     block.categoryIds?.length === 0 && 'Choose at least one category.',
     hasIf && gatePinsOf(pipeline, block.id).length === 0 && 'Connect a condition to its "if".',
     block.type === 'SELECT' && block.adds.length === 0 && 'Add at least one row.',

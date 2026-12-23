@@ -35,3 +35,20 @@ export async function fetchSchemaRemovals() {
   if (!res.ok) throw new Error(`Failed to fetch removals (${res.status})`)
   return res.json()
 }
+
+// What a binary link can accept: every binary type and binary trait, each { name, kind: 'TYPE' | 'TRAIT', description }.
+export async function fetchAcceptableBinaries() {
+  const res = await fetch('/api/admin/binary-schema/acceptable', { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`Failed to fetch binary types (${res.status})`)
+  return res.json()
+}
+
+// The binary links binaries of a binary type have, by name: each { name, description, target, max }, `target` the
+// binary type or trait at the other end.
+export async function fetchBinaryTypePerspectives(binaryTypeName) {
+  const res = await fetch(`/api/admin/binary-schema/types/${encodeURIComponent(binaryTypeName)}/perspectives`, {
+    credentials: 'same-origin',
+  })
+  if (!res.ok) throw new Error(`Failed to fetch the binary links of ${binaryTypeName} (${res.status})`)
+  return res.json()
+}

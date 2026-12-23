@@ -57,3 +57,7 @@ item-type-structure-cards {
 item-type-structure-cards collapsible-card-actions filter-view {
   width: 240px;
 }
+
+.item-type-detail-unsaved {
+  margin: 0;
+}

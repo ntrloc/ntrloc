@@ -10,23 +10,23 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.db.partition.authorization.AccessService;
-import org.ntrloc.graph.db.partition.authorization.RoleService;
-import org.ntrloc.graph.db.partition.authorization.repository.Role;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.Kind;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleLink;
-import org.ntrloc.graph.db.partition.authorization.repository.Role.RoleProperty;
-import org.ntrloc.graph.db.partition.schema.SchemaService;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyCardinality;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyType;
-import org.ntrloc.graph.db.partition.schema.definition.PropertyUsage;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateControlledListMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreateLinkDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.CreatePerspectiveDefinitionMutation;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.NewControlledListReference;
-import org.ntrloc.graph.db.partition.schema.definition.mutation.SetPropertyControlledListMutation;
-import org.ntrloc.graph.db.partition.security.repository.UserGroupStore;
-import org.ntrloc.graph.db.partition.security.repository.UserStore;
+import org.ntrloc.graph.configuration.access.AccessService;
+import org.ntrloc.graph.configuration.access.role.RoleService;
+import org.ntrloc.graph.configuration.access.role.Role;
+import org.ntrloc.graph.configuration.access.role.Role.Kind;
+import org.ntrloc.graph.configuration.access.role.Role.RoleLink;
+import org.ntrloc.graph.configuration.access.role.Role.RoleProperty;
+import org.ntrloc.graph.configuration.schema.type.SchemaService;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
+import org.ntrloc.graph.configuration.schema.PropertyType;
+import org.ntrloc.graph.configuration.schema.PropertyUsage;
+import org.ntrloc.graph.configuration.schema.mutation.CreateControlledListMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
+import org.ntrloc.graph.configuration.schema.mutation.NewControlledListReference;
+import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListMutation;
+import org.ntrloc.graph.configuration.access.group.UserGroupStore;
+import org.ntrloc.graph.security.identity.user.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -70,16 +70,16 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     private RoleService roleService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetService changesetService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetService changesetService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetApplyService changesetApplyService;
+    private org.ntrloc.graph.configuration.changeset.ChangesetApplyService changesetApplyService;
 
     @Autowired
-    private org.ntrloc.graph.changeset.ChangesetRoleService changesetRoleService;
+    private org.ntrloc.graph.configuration.access.role.ChangesetRoleService changesetRoleService;
 
     @Autowired
-    private org.ntrloc.graph.principal.InternalPrincipalResolver principals;
+    private org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver principals;
 
     @Autowired
     private UserStore userStore;
@@ -171,7 +171,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
     }
 
     // The roles as the open changeset has them: where the screen saves.
-    private org.ntrloc.graph.changeset.ChangesetRoles saved() {
+    private org.ntrloc.graph.configuration.access.role.ChangesetRoles saved() {
         var admin = principals.byId(admin().id()).orElseThrow();
         return changesetRoleService.roles(changesetService.openChangesets(admin).getFirst().id());
     }

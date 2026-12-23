@@ -6,6 +6,8 @@ const SECTION_PATHS = {
   itemTypes: 'item-types',
   traits: 'traits',
   controlledLists: 'controlled-lists',
+  binaryTypes: 'binary-types',
+  binaryTraits: 'binary-traits',
   removed: 'removed',
 }
 
@@ -14,13 +16,22 @@ const SECTION_PATHS = {
 // back from another top-level view doesn't unmount it; a stray /search or /schema/whatever-unknown
 // path should just mean nothing's selected, not garbage parsed out of an unrelated URL.
 function parseSchemaLocation(pathname) {
-  const none = { selectedItemTypeId: null, selectedTraitId: null, selectedControlledListId: null, selectedRemovalId: null }
+  const none = {
+    selectedItemTypeId: null,
+    selectedTraitId: null,
+    selectedControlledListId: null,
+    selectedBinaryTypeId: null,
+    selectedBinaryTraitId: null,
+    selectedRemovalId: null,
+  }
   if (!pathname.startsWith('/schema')) return { ...none, activeSection: 'itemTypes' }
   const [segment, id] = pathname.slice('/schema'.length).replace(/^\//, '').split('/')
   if (segment === 'traits') return { ...none, activeSection: 'traits', selectedTraitId: id || null }
   if (segment === 'controlled-lists') {
     return { ...none, activeSection: 'controlledLists', selectedControlledListId: id || null }
   }
+  if (segment === 'binary-traits') return { ...none, activeSection: 'binaryTraits', selectedBinaryTraitId: id || null }
+  if (segment === 'binary-types') return { ...none, activeSection: 'binaryTypes', selectedBinaryTypeId: id || null }
   if (segment === 'removed') return { ...none, activeSection: 'removed', selectedRemovalId: id || null }
   return { ...none, activeSection: 'itemTypes', selectedItemTypeId: id || null }
 }
@@ -68,9 +79,15 @@ export function useSchemaViewModel() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [hasUnsavedChanges])
 
-  const { activeSection, selectedItemTypeId, selectedTraitId, selectedControlledListId, selectedRemovalId } = parseSchemaLocation(
-    location.pathname,
-  )
+  const {
+    activeSection,
+    selectedItemTypeId,
+    selectedTraitId,
+    selectedControlledListId,
+    selectedBinaryTypeId,
+    selectedBinaryTraitId,
+    selectedRemovalId,
+  } = parseSchemaLocation(location.pathname)
 
   function toggleStructureCard(key) {
     setCollapsedStructureCards((prev) => {
@@ -118,6 +135,14 @@ export function useSchemaViewModel() {
     closeControlledList: () => void navigate('/schema/controlled-lists', { replace: true }),
   }
 
+  function selectBinaryType(binaryTypeId) {
+    void navigate(`/schema/binary-types/${binaryTypeId}`)
+  }
+
+  function selectBinaryTrait(binaryTraitId) {
+    void navigate(`/schema/binary-traits/${binaryTraitId}`)
+  }
+
   function selectRemoval(removalId) {
     void navigate(`/schema/removed/${removalId}`)
   }
@@ -159,6 +184,10 @@ export function useSchemaViewModel() {
     controlledListNavigation,
     controlledListViewModels,
     dirtyControlledListIds,
+    selectedBinaryTypeId,
+    selectBinaryType,
+    selectedBinaryTraitId,
+    selectBinaryTrait,
     selectedRemovalId,
     selectRemoval,
     removalNavigation,
