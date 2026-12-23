@@ -137,9 +137,19 @@ public abstract class AbstractSamlIntegrationTest {
             return LOGIN_FORM_ACTION.matcher(response.body()).find();
         }
 
-        /** Logs out of ntrloc, following single logout through the IdP; returns the URL it ends at. */
+        /**
+         * Logs out of ntrloc as its UIs do, posting the sign-out form with the CSRF token ntrloc's pages carry, and
+         * follows single logout through the IdP; returns the URL it ends at.
+         */
         public String logOut() {
-            return follow(send(http, get(appUrl("/logout")))).request().uri().toString();
+            return follow(send(http, form(appUrl("/logout"), "_csrf=" + encode(csrfToken())))).request().uri().toString();
+        }
+
+        private String csrfToken() {
+            return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
+                    .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                    .map(HttpCookie::getValue)
+                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
         }
 
         /** Opens a URL, following it as far as a browser would; returns the final response. */

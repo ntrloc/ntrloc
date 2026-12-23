@@ -6,6 +6,7 @@ import { fetchMe } from '../global/delegate/AccountDelegate'
 import { changeActingFor, useActingFor } from '../global/viewmodel/actingFor'
 import { fetchUsers } from '../views/access/AccessDelegate'
 import './UserMenu.css'
+import { signOut } from '../global/csrf'
 
 // Who's signed in -- or, while an admin impersonates someone, who they're acting as. Opened: Logout
 // (Stop impersonation while impersonating), and for an admin the users who aren't admins, to
@@ -71,8 +72,7 @@ function UserMenuOptions({ me, actingFor, close }) {
             Stop impersonation
           </Button>
         ) : (
-          // GET /logout ends the session (and any identity provider's, where it has one).
-          <Button variant="ghost-secondary" onClick={() => window.location.assign('/logout')}>
+          <Button variant="ghost-secondary" onClick={signOut}>
             Logout
           </Button>
         )}

@@ -45,7 +45,8 @@ class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
     @Test
     void theSessionCookie_leavesSameSiteToTheBrowser_soTheIdpsPostCarriesIt() {
         String setCookie = webTestClient.get().uri("/saml2/authenticate/" + REGISTRATION_ID).exchange()
-                .returnResult(Void.class).getResponseHeaders().getFirst("Set-Cookie");
+                .returnResult(Void.class).getResponseHeaders().get("Set-Cookie").stream()
+                .filter(cookie -> cookie.startsWith("SESSION=")).findFirst().orElseThrow();
 
         assertThat(setCookie).startsWith("SESSION=").doesNotContainIgnoringCase("SameSite");
     }

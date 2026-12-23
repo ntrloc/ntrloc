@@ -1,5 +1,6 @@
 package org.ntrloc.graph.runtime.cluster;
 
+import org.ntrloc.graph.security.BrowserSession;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -246,7 +247,7 @@ class ClusterIntegrationTest {
             me(a, session.getValue()).expectStatus().isOk();
             me(b, session.getValue()).expectStatus().isOk();
 
-            b.get().uri("/logout").cookie(session.getName(), session.getValue()).exchange().expectStatus().is3xxRedirection();
+            BrowserSession.of(b, session).signOut(b).expectStatus().is3xxRedirection();
 
             me(a, session.getValue()).expectStatus().is3xxRedirection();
             me(b, session.getValue()).expectStatus().is3xxRedirection();
@@ -349,8 +350,7 @@ class ClusterIntegrationTest {
         void sessionCookieIsSecure() {
             String email = createLocalUser();
 
-            HttpResponse<String> response = new SsoBrowser(loadBalancer).post(loadBalancer.url("/login"),
-                    "username=" + URLEncoder.encode(email, StandardCharsets.UTF_8) + "&password=" + PASSWORD);
+            HttpResponse<String> response = new SsoBrowser(loadBalancer).signInLocally(email, PASSWORD);
 
             assertThat(response.headers().allValues("Set-Cookie"))
                     .anySatisfy(cookie -> assertThat(cookie).startsWith("SESSION=").containsIgnoringCase("; Secure"));
@@ -388,7 +388,7 @@ class ClusterIntegrationTest {
         void staysSignedInAcrossRoundRobin() {
             String email = createLocalUser();
             SsoBrowser browser = new SsoBrowser(loadBalancer);
-            browser.post(loadBalancer.url("/login"), "username=" + URLEncoder.encode(email, StandardCharsets.UTF_8) + "&password=" + PASSWORD);
+            browser.signInLocally(email, PASSWORD);
             String me = "/api/account/me?check=" + UUID.randomUUID();
 
             for (int i = 0; i < 6; i++) {
@@ -805,12 +805,7 @@ class ClusterIntegrationTest {
     }
 
     private static ResponseCookie logIn(WebTestClient node, String email) {
-        ResponseCookie session = node.post().uri("/login")
-                .body(BodyInserters.fromFormData("username", email).with("password", PASSWORD))
-                .exchange()
-                .expectStatus().is3xxRedirection()
-                .returnResult(Void.class)
-                .getResponseCookies().getFirst("SESSION");
+        ResponseCookie session = BrowserSession.submitSignIn(node, email, PASSWORD).getResponseCookies().getFirst("SESSION");
         assertThat(session).isNotNull();
         return session;
     }

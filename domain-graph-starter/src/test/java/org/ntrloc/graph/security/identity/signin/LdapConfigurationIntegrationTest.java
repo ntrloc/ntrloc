@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
@@ -109,9 +110,9 @@ class LdapConfigurationIntegrationTest extends AbstractLdapIntegrationTest {
         ResponseCookie nonAdmin = logIn(localAccount(false), "local-secret");
 
         get(nonAdmin).expectStatus().isForbidden();
-        webTestClient.put().uri(API).cookie(nonAdmin.getName(), nonAdmin.getValue())
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.put().uri(API))
                 .bodyValue(request(disabled(directorySettings()), null)).exchange().expectStatus().isForbidden();
-        webTestClient.post().uri(API + "/test").cookie(nonAdmin.getName(), nonAdmin.getValue())
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.post().uri(API + "/test"))
                 .bodyValue(request(directorySettings(), null)).exchange().expectStatus().isForbidden();
         logIn("existing.user", LDAP_PASSWORD);
     }
@@ -154,12 +155,12 @@ class LdapConfigurationIntegrationTest extends AbstractLdapIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec put(Map<String, Object> body) {
-        return webTestClient.put().uri(API).cookie(admin.getName(), admin.getValue()).bodyValue(body).exchange();
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.put().uri(API)).bodyValue(body).exchange();
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> test(Map<String, Object> body) {
-        return webTestClient.post().uri(API + "/test").cookie(admin.getName(), admin.getValue()).bodyValue(body)
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(API + "/test")).bodyValue(body)
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }
 }

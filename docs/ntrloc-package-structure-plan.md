@@ -173,12 +173,12 @@ A package's name says what it's for, in the terms people use for the system, not
 
 ### 2.6 Enforced
 
-The rationalization's rules are already enforced by ArchUnit (§2 rule 7). Package rules join them:
+The rationalization's rules are already enforced by ArchUnit (§2 rule 7), except one writing service per store, dropped
+(2026-12-23): several writers of a store are fine. Package rules join them:
 
 - nothing outside `org.ntrloc.graph` in the starter;
 - no package named for a layer (`controller`, `service`, `store`, `repository`, `impl`);
 - no more than 8 children in a package, and no more than 4 levels below `graph`;
-- a subject's store writers are used only by that subject (rationalization §2 rule 2);
 - `sql` uses nothing else in the graph;
 - a kind's root package (`inventory.item`, `inventory.binary`) doesn't use its own `projection` or `mutation`
   (§3.2), except `BinaryReadService`, which is binary space's interface over `binary.projection`;
@@ -278,7 +278,8 @@ org.ntrloc.graph
 │   │   ├── principal    NtrlocPrincipal and its resolvers: the user as they act right now
 │   │   └── signin       LoginController, LocalAuthenticationProvider, LDAP/OIDC/SAML and their stores,
 │   │                    ExternalUserProvisioner (accounts made on first sign-in)
-│   ├── enforcement      SecurityConfig, MethodSecurityConfig: the gates every request and call passes;
+│   ├── enforcement      SecurityConfig (with CSRF protection), MethodSecurityConfig: the gates every request
+│   │                    and call passes;
 │   │                    EnforcementProperties (graph.security.enforcement.open-paths)
 │   └── secret           SecretStore (step 6, §6.4), SecretCipher (package-private), SecretProperties
 │                        (graph.security.secret.key)
@@ -460,7 +461,7 @@ Decided class by class in the map (`ntrloc-package-structure-map.md`, "Decisions
 |---|---|---|
 | Splitting `peering` | Done (2026-12-22): the configuration of peers is `configuration.peering`, the fulfilment stays in `peering`, as the schema is to the inventory (map decision 23); `peering` keeps the face the graph uses; `peering.exchange` what both sides share, with `exchange.outbound`, `exchange.inbound` and `inbound.journal` (decisions 24, 25) | |
 | Large packages | Done (2026-12-22): `item.mutation` and `item.projection` keep what they're asked and answer in their `lang`; the pipeline's shapes joined the conditions in `access.lang` | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
-| `CsrfController` | Dead while CSRF protection is off (known-issues): deleted, or made real | Nothing: it moves to `security.enforcement` as it is in step 5; its fate is a security decision |
+| `CsrfController` | Done (2026-12-23): deleted. CSRF protection is on: the XSRF-TOKEN cookie, sent back by the UIs as the X-XSRF-TOKEN header or a form's `_csrf` field; requests with an Authorization header are exempt; sign-out is a POST (`SecurityConfig`) | |
 | `SecurityProperties` and `AuthProperties` | Done (2026-12-23): every setting is under `graph.security.*`, by the package that reads it: `IdentityProperties`, `EnforcementProperties`, `SecretProperties` (map decision 26) | |
 | The held-copies module's name | Deferred until core is done (§7) | Its own renaming, after step 10 |
 | A common contract for draftable subjects | For when schema drafts arrive (§7) | Not this refactoring |

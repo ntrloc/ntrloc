@@ -6,9 +6,12 @@ import * as ReactRouterDOM from 'react-router-dom'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
+import { installCsrfHeader } from './global/csrf'
 import * as NtrlocAdminUI from './extension-api'
 import { loadAdminUiExtensions } from './global/viewmodel/loadAdminUiExtensions'
 import { loadOptionalViews } from './global/viewmodel/loadOptionalViews'
+
+installCsrfHeader()
 
 // Exposed so dynamically-loaded extension bundles (built with these externalized, not bundled)
 // resolve their imports to these exact instances instead of loading a second copy of React.

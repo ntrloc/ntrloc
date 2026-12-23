@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.enforcement;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -52,12 +53,7 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
 
     // Signs in through the real /login form and returns the resulting session cookie.
     private ResponseCookie logIn(String email) {
-        ResponseCookie session = webTestClient.post().uri("/login")
-                .body(BodyInserters.fromFormData("username", email).with("password", PASSWORD))
-                .exchange()
-                .expectStatus().is3xxRedirection()
-                .returnResult(Void.class)
-                .getResponseCookies().getFirst("SESSION");
+        ResponseCookie session = BrowserSession.submitSignIn(webTestClient, email, PASSWORD).getResponseCookies().getFirst("SESSION");
         assertThat(session).isNotNull();
         return session;
     }

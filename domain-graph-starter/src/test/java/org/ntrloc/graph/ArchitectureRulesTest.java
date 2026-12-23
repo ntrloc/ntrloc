@@ -20,21 +20,15 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.inventory.item.projection.ItemReadService;
 import org.ntrloc.graph.inventory.item.mutation.ItemWriteService;
 import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
 import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinatorImpl;
 import org.ntrloc.graph.configuration.access.AccessService;
 import org.ntrloc.graph.configuration.access.group.ChangesetGroupStore;
 import org.ntrloc.graph.configuration.changeset.LiveChangeAcknowledgementStore;
-import org.ntrloc.graph.configuration.changeset.ChangesetService;
 import org.ntrloc.graph.configuration.changeset.ChangesetStore;
-import org.ntrloc.graph.configuration.changeset.ChangesetStoreWriter;
 import org.ntrloc.graph.configuration.changeset.ChangesetTopics;
-import org.ntrloc.graph.configuration.access.group.ChangesetUserService;
-import org.ntrloc.graph.configuration.sandbox.SandboxService;
 import org.ntrloc.graph.configuration.sandbox.SandboxStore;
-import org.ntrloc.graph.configuration.sandbox.SandboxStoreWriter;
 import org.ntrloc.graph.security.identity.user.UserService;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.configuration.access.group.UserGroupStore;
@@ -249,40 +243,6 @@ class ArchitectureRulesTest {
                             com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching(
                                     "create(Root)?UserGroup|createUser|updateUser(Group)?|deleteUser(Group)?|setParent|addUserToUserGroup|removeUserFromUserGroup|addAllUsersToUserGroup"))))
             .because("a change to users or groups is logged in the same transaction, which UserService provides (notes §13.6)");
-
-    // A store and the one service allowed to write it. `writeAccess` is what writing takes: the store's
-    // writer interface, or the store itself if it has none. Listed as each partition is restructured.
-    private record SingleWriter(Class<?> writeAccess, Class<?> writer) {}
-
-    private static final List<SingleWriter> SINGLE_WRITERS = List.of(
-            new SingleWriter(GrantStoreWriter.class, AccessService.class),
-            new SingleWriter(CategoryStoreWriter.class, AccessService.class),
-            new SingleWriter(RoleStoreWriter.class, RoleService.class),
-            new SingleWriter(ChangesetStoreWriter.class, ChangesetService.class),
-            new SingleWriter(LiveChangeAcknowledgementStore.class, ChangesetService.class),
-            new SingleWriter(ChangesetGroupStore.class, ChangesetUserService.class),
-            new SingleWriter(SandboxStoreWriter.class, SandboxService.class),
-            new SingleWriter(org.ntrloc.graph.configuration.access.role.ChangesetRoleStoreWriter.class, org.ntrloc.graph.configuration.access.role.ChangesetRoleService.class),
-            new SingleWriter(org.ntrloc.graph.configuration.access.category.ChangesetCategoryStoreWriter.class, org.ntrloc.graph.configuration.access.category.ChangesetCategoryService.class),
-            new SingleWriter(org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelineStoreWriter.class, org.ntrloc.graph.configuration.access.pipeline.ChangesetPipelineService.class),
-            new SingleWriter(org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreWriter.class,
-                    org.ntrloc.graph.configuration.access.pipeline.PipelineService.class),
-            new SingleWriter(org.ntrloc.graph.configuration.access.category.SandboxCategoryStore.class, org.ntrloc.graph.configuration.access.category.SandboxCategories.class),
-            new SingleWriter(PeeringOriginWriter.class, JournalRegisterCoordinatorImpl.class));
-
-    // §8.6: each store has exactly one service that writes it (a service may own several stores).
-    @ArchTest
-    static void eachStoreHasOneWritingService(JavaClasses classes) {
-        for (SingleWriter entry : SINGLE_WRITERS) {
-            noClasses()
-                    .that().doNotBelongToAnyOf(entry.writer(), entry.writeAccess())
-                    .and().areNotAssignableTo(entry.writeAccess())
-                    .should().dependOnClassesThat().belongToAnyOf(entry.writeAccess())
-                    .because(entry.writer().getSimpleName() + " is the only service that writes through "
-                            + entry.writeAccess().getSimpleName())
-                    .check(classes);
-        }
-    }
 
     // Stores covered by the transaction rule below. Listed as each partition is restructured.
     private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, ChangesetStore.class, LiveChangeAcknowledgementStore.class,

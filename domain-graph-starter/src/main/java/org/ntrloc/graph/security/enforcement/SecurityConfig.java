@@ -52,6 +52,11 @@ import org.springframework.security.web.authentication.LoginUrlAuthenticationEnt
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -114,7 +119,10 @@ public class SecurityConfig {
         }
 
         http
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        .requireCsrfProtectionMatcher(SESSION_WRITES))
                 .authorizeHttpRequests(auth -> auth
                         // An error response from any filter below (e.g. patFilter()'s
                         // sendError(401) on an invalid bearer token) triggers the /error
@@ -180,7 +188,7 @@ public class SecurityConfig {
         http.saml2Metadata(metadata -> metadata.metadataUrl(SamlProviderService.METADATA_PATH));
         // The IdP's side of single logout, at SamlProviderService.SLO_PATH: its response to ntrloc's
         // LogoutRequest, and its own LogoutRequests when someone signs out elsewhere. Starting a
-        // logout is logoutSuccessHandler()'s job, for GET and POST /logout alike, so Spring's own
+        // logout is logoutSuccessHandler()'s job, on POST /logout, so Spring's own
         // POST-only trigger is moved off /logout, where it would answer an IdP without single
         // logout with a bare 401.
         http.saml2Logout(logout -> logout
@@ -198,11 +206,31 @@ public class SecurityConfig {
         // the POST /login form submission). Unconditional, same as httpBasic() above: PATs are
         // always available once security is enabled, no setting to turn it off.
         http.addFilterAt(patFilter(), BasicAuthenticationFilter.class);
+        http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 
         return http.build();
     }
 
     // "/login" is always open; an application's openPaths only add to it.
+    // CSRF protection (2026-12-23): the browser UIs sign in with a session cookie, which any site can make
+    // the browser send. The token is the XSRF-TOKEN cookie, readable by the UIs' own scripts, which send it back as the
+    // X-XSRF-TOKEN header (or the _csrf field of a form, such as sign-in and sign-out). Unmasked, so the same value
+    // serves both. A request carrying its own credentials in the Authorization header (a personal access token, basic
+    // auth) has no ambient session to forge, and another site can't add that header, so it's not asked for one.
+    private static final RequestMatcher SESSION_WRITES = request ->
+            CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request) && request.getHeader(HttpHeaders.AUTHORIZATION) == null;
+
+    // Tokens are made lazily; reading it here makes sure the cookie is there for the UIs from the first page on,
+    // including the one after sign-in, which replaces it.
+    private static final class CsrfCookieFilter extends OncePerRequestFilter {
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            if (request.getAttribute(CsrfToken.class.getName()) instanceof CsrfToken token) token.getToken();
+            chain.doFilter(request, response);
+        }
+    }
+
     private String[] openPathPatterns() {
         List<String> patterns = new ArrayList<>(List.of(LOGIN_PATH));
         if (enforcementProperties.getOpenPaths() != null) {

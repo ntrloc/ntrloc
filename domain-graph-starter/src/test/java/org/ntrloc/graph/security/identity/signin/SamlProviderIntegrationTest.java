@@ -1,5 +1,7 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.springframework.http.HttpMethod;
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
@@ -51,7 +53,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
 
     @Test
     void aProviderCreatedThroughTheApi_signsPeopleIn() {
-        webTestClient.delete().uri(PROVIDER).cookie(admin.getName(), admin.getValue()).exchange()
+        BrowserSession.of(webTestClient, admin).on(webTestClient.delete().uri(PROVIDER)).exchange()
                 .expectStatus().isNoContent();
 
         post(request(true)).expectStatus().isOk();
@@ -118,9 +120,9 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         ResponseCookie nonAdmin = logInLocally(false);
 
         webTestClient.get().uri(API).cookie(nonAdmin.getName(), nonAdmin.getValue()).exchange().expectStatus().isForbidden();
-        webTestClient.put().uri(PROVIDER).cookie(nonAdmin.getName(), nonAdmin.getValue()).bodyValue(request(false))
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.put().uri(PROVIDER)).bodyValue(request(false))
                 .exchange().expectStatus().isForbidden();
-        webTestClient.delete().uri(PROVIDER).cookie(nonAdmin.getName(), nonAdmin.getValue()).exchange()
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.delete().uri(PROVIDER)).exchange()
                 .expectStatus().isForbidden();
         assertThat(list()).contains("\"enabled\":true");
     }
@@ -142,7 +144,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
     @Test
     void activatingTheNextKey_switchesSigning_andKeepsTheOldKeyForDecryption() {
         addNextKey(Map.of()).expectStatus().isOk();
-        keyAction(webTestClient.post().uri(PROVIDER + "/keys/activate")).expectStatus().isOk();
+        keyAction(HttpMethod.POST, PROVIDER + "/keys/activate").expectStatus().isOk();
 
         assertThat(roles()).containsExactlyInAnyOrder("ACTIVE", "RETIRING");
         assertThat(samlProviders.findByRegistrationId(REGISTRATION_ID).getDecryptionX509Credentials()).hasSize(2);
@@ -150,7 +152,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         registerAtIdp(false);
         assertThat(new Browser().idpAsksForPassword()).isTrue();
 
-        keyAction(webTestClient.delete().uri(PROVIDER + "/keys/retiring")).expectStatus().isOk();
+        keyAction(HttpMethod.DELETE, PROVIDER + "/keys/retiring").expectStatus().isOk();
         assertThat(roles()).containsExactly("ACTIVE");
         assertThat(samlProviders.findByRegistrationId(REGISTRATION_ID).getDecryptionX509Credentials()).hasSize(1);
     }
@@ -160,7 +162,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         SamlCertificates.SigningPair own = SamlCertificates.generate("Corporate PKI");
 
         addNextKey(Map.of("privateKey", own.privateKeyPem(), "certificate", own.certificatePem())).expectStatus().isOk();
-        keyAction(webTestClient.post().uri(PROVIDER + "/keys/activate")).expectStatus().isOk();
+        keyAction(HttpMethod.POST, PROVIDER + "/keys/activate").expectStatus().isOk();
         registerAtIdp(false);
 
         assertThat(spMetadata()).contains(own.certificatePem().lines()
@@ -178,21 +180,21 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         assertRejected(addNextKey(Map.of("privateKey", one.privateKeyPem(), "certificate", two.certificatePem())),
                 "doesn't belong");
         assertRejected(addNextKey(Map.of("privateKey", "not a key", "certificate", one.certificatePem())), "PEM");
-        assertRejected(keyAction(webTestClient.post().uri(PROVIDER + "/keys/activate")), "no next key");
-        assertRejected(keyAction(webTestClient.delete().uri(PROVIDER + "/keys/retiring")), "no retiring key");
+        assertRejected(keyAction(HttpMethod.POST, PROVIDER + "/keys/activate"), "no next key");
+        assertRejected(keyAction(HttpMethod.DELETE, PROVIDER + "/keys/retiring"), "no retiring key");
         addNextKey(Map.of()).expectStatus().isOk();
         assertRejected(addNextKey(Map.of()), "already a next key");
 
-        keyAction(webTestClient.delete().uri(PROVIDER + "/keys/next")).expectStatus().isOk();
+        keyAction(HttpMethod.DELETE, PROVIDER + "/keys/next").expectStatus().isOk();
         assertThat(roles()).containsExactly("ACTIVE");
     }
 
     private WebTestClient.ResponseSpec addNextKey(Map<String, String> body) {
-        return webTestClient.post().uri(PROVIDER + "/keys").cookie(admin.getName(), admin.getValue()).bodyValue(body).exchange();
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(PROVIDER + "/keys")).bodyValue(body).exchange();
     }
 
-    private WebTestClient.ResponseSpec keyAction(WebTestClient.RequestHeadersSpec<?> request) {
-        return request.cookie(admin.getName(), admin.getValue()).exchange();
+    private WebTestClient.ResponseSpec keyAction(HttpMethod method, String path) {
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.method(method).uri(path)).exchange();
     }
 
     private List<String> roles() {
@@ -212,11 +214,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         String email = "local-" + UUID.randomUUID() + "@example.com";
         var user = userStore.createUser("Local User", email, isAdmin);
         userStore.createLocalCredentials(user.id(), "{bcrypt}" + new BCryptPasswordEncoder().encode("local-secret"));
-        return webTestClient.post().uri("/login")
-                .body(BodyInserters.fromFormData("username", email).with("password", "local-secret"))
-                .exchange()
-                .expectStatus().is3xxRedirection()
-                .returnResult(Void.class).getResponseCookies().getFirst("SESSION");
+        return BrowserSession.submitSignIn(webTestClient, email, "local-secret").getResponseCookies().getFirst("SESSION");
     }
 
     private static Map<String, Object> request(boolean enabled) {
@@ -236,7 +234,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec post(Map<String, Object> body) {
-        return webTestClient.post().uri(API).cookie(admin.getName(), admin.getValue()).bodyValue(body).exchange();
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(API)).bodyValue(body).exchange();
     }
 
     private static void assertRejected(WebTestClient.ResponseSpec response, String reason) {
@@ -246,7 +244,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> test(String metadataUri) {
-        return webTestClient.post().uri(API + "/test").cookie(admin.getName(), admin.getValue())
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(API + "/test"))
                 .bodyValue(Map.of("metadataUri", metadataUri))
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }

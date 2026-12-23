@@ -112,7 +112,7 @@ class SamlAdminUiTest implements UiBrowser.Holder {
         signInAtIdp("plain.user");
         browser.await().until(ExpectedConditions.not(ExpectedConditions.urlContains(idpUrl())));
 
-        browser.driver().get(browser.serverUrl("/logout"));
+        browser.signOut();
         browser.await().until(ExpectedConditions.urlToBe(browser.serverUrl("/login")));
         clickSamlButton();
 

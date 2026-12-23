@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
@@ -114,11 +115,11 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
 
     @Test
     void aDeletedProvider_isGoneFromTheLoginPage() {
-        webTestClient.delete().uri(PROVIDER).cookie("SESSION", admin).exchange().expectStatus().isNoContent();
+        BrowserSession.of(webTestClient, admin).on(webTestClient.delete().uri(PROVIDER)).exchange().expectStatus().isNoContent();
 
         assertThat(loginPage()).doesNotContain("Sign In with Corporate SSO");
         assertSignInEndsAtTheLoginError();
-        webTestClient.delete().uri(PROVIDER).cookie("SESSION", admin).exchange().expectStatus().isNotFound();
+        BrowserSession.of(webTestClient, admin).on(webTestClient.delete().uri(PROVIDER)).exchange().expectStatus().isNotFound();
     }
 
     @Test
@@ -134,9 +135,9 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
         String nonAdmin = logIn("existing.user");
 
         webTestClient.get().uri(API).cookie("SESSION", nonAdmin).exchange().expectStatus().isForbidden();
-        webTestClient.put().uri(PROVIDER).cookie("SESSION", nonAdmin).bodyValue(provider(false)).exchange()
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.put().uri(PROVIDER)).bodyValue(provider(false)).exchange()
                 .expectStatus().isForbidden();
-        webTestClient.delete().uri(PROVIDER).cookie("SESSION", nonAdmin).exchange().expectStatus().isForbidden();
+        BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.delete().uri(PROVIDER)).exchange().expectStatus().isForbidden();
         assertThat(loginPage()).contains("Sign In with Corporate SSO");
     }
 
@@ -169,13 +170,13 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
     private WebTestClient.ResponseSpec put(Map<String, Object> body, String clientSecret) {
         Map<String, Object> withSecret = new HashMap<>(body);
         withSecret.put("clientSecret", clientSecret);
-        return webTestClient.put().uri(PROVIDER).cookie("SESSION", admin).bodyValue(withSecret).exchange();
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.put().uri(PROVIDER)).bodyValue(withSecret).exchange();
     }
 
     private WebTestClient.ResponseSpec post(Map<String, Object> body, String clientSecret) {
         Map<String, Object> withSecret = new HashMap<>(body);
         withSecret.put("clientSecret", clientSecret);
-        return webTestClient.post().uri(API).cookie("SESSION", admin).bodyValue(withSecret).exchange();
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(API)).bodyValue(withSecret).exchange();
     }
 
     private static void assertRejected(WebTestClient.ResponseSpec response, String reason) {
@@ -185,7 +186,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> test(String issuerUri) {
-        return webTestClient.post().uri(API + "/test").cookie("SESSION", admin).bodyValue(Map.of("issuerUri", issuerUri))
+        return BrowserSession.of(webTestClient, admin).on(webTestClient.post().uri(API + "/test")).bodyValue(Map.of("issuerUri", issuerUri))
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }
 }

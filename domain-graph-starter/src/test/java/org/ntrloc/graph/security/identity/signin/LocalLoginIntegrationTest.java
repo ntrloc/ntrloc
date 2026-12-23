@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.security.identity.user.UserStore;
@@ -38,19 +39,15 @@ class LocalLoginIntegrationTest extends AbstractIntegrationTest {
         return email;
     }
 
-    private WebTestClient.ResponseSpec submitLogin(String username, String password) {
-        return webTestClient.post().uri("/login")
-                .body(BodyInserters.fromFormData("username", username).with("password", password))
-                .exchange();
+    private String submitLogin(String username, String password) {
+        return BrowserSession.submitSignIn(webTestClient, username, password).getResponseHeaders().getFirst(HttpHeaders.LOCATION);
     }
 
     @Test
     void signingInWithTheEmail_succeeds() {
         String email = createLocalUser();
 
-        submitLogin(email, PASSWORD)
-                .expectStatus().is3xxRedirection()
-                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).doesNotContain("error"));
+        assertThat(submitLogin(email, PASSWORD)).doesNotContain("error");
     }
 
     // What a request before signing in leaves behind for signing in to lead back to: its session's cookies, and
@@ -66,11 +63,7 @@ class LocalLoginIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String whereSigningInLeads(MultiValueMap<String, String> cookies, String email) {
-        return webTestClient.post().uri("/login").cookies(c -> c.addAll(cookies))
-                .body(BodyInserters.fromFormData("username", email).with("password", PASSWORD))
-                .exchange()
-                .expectStatus().is3xxRedirection()
-                .returnResult(Void.class).getResponseHeaders().getFirst(HttpHeaders.LOCATION);
+        return BrowserSession.submitSignIn(webTestClient, cookies, email, PASSWORD).getResponseHeaders().getFirst(HttpHeaders.LOCATION);
     }
 
     @Test
@@ -96,24 +89,18 @@ class LocalLoginIntegrationTest extends AbstractIntegrationTest {
     void signingInWithTheEmailInADifferentCase_succeeds() {
         String email = createLocalUser();
 
-        submitLogin(email.toLowerCase(), PASSWORD)
-                .expectStatus().is3xxRedirection()
-                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).doesNotContain("error"));
+        assertThat(submitLogin(email.toLowerCase(), PASSWORD)).doesNotContain("error");
     }
 
     @Test
     void signingInWithAWrongPassword_fails() {
         String email = createLocalUser();
 
-        submitLogin(email, "wrong")
-                .expectStatus().is3xxRedirection()
-                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login?error"));
+        assertThat(submitLogin(email, "wrong")).endsWith("/login?error");
     }
 
     private void assertLoginFails(String username, String password) {
-        submitLogin(username, password)
-                .expectStatus().is3xxRedirection()
-                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login?error"));
+        assertThat(submitLogin(username, password)).endsWith("/login?error");
     }
 
     @Test

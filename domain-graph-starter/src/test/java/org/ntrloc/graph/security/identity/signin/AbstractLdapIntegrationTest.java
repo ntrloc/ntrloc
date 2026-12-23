@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.security.identity.signin.LdapConfigurationService.LdapSettings;
@@ -77,12 +78,7 @@ public abstract class AbstractLdapIntegrationTest {
 
     /** Submits the real /login form; the redirect's target tells success from failure. */
     protected EntityExchangeResult<Void> submitLogin(String username, String password) {
-        return webTestClient.post().uri("/login")
-                .body(BodyInserters.fromFormData("username", username).with("password", password))
-                .exchange()
-                .expectStatus().is3xxRedirection()
-                .expectBody(Void.class)
-                .returnResult();
+        return BrowserSession.submitSignIn(webTestClient, username, password);
     }
 
     /** Logs in and returns the session cookie, asserting the login succeeded. */

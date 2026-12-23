@@ -179,9 +179,7 @@ class NtrlocNav extends HTMLElement {
   }
 
   logout() {
-    // CSRF is disabled repo-wide (SecurityConfig), and /logout's requiresLogout matcher isn't
-    // restricted to POST, so a plain navigation is enough -- no form/fetch needed.
-    window.location.href = '/logout';
+    window.ntrlocSignOut();
   }
 
   // openItemMutationDialog (ntrloc-item-mutation-dialog.js) resolves the MutationResponse on a

@@ -6,6 +6,7 @@ import org.ntrloc.graph.ui.BrandingProperties;
 import org.springframework.http.MediaType;
 import org.ntrloc.graph.security.identity.signin.OidcProviderService.OidcProvider;
 import org.ntrloc.graph.security.identity.signin.SamlProviderService.SamlProvider;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriUtils;
 
@@ -39,7 +40,9 @@ public class LoginController {
 
     @GetMapping(value = "/login", produces = MediaType.TEXT_HTML_VALUE)
     public String loginPage(
-            @RequestParam(required = false) String error) {
+            @RequestParam(required = false) String error, CsrfToken csrf) {
+        String csrfField = "<input type=\"hidden\" name=\"%s\" value=\"%s\" />"
+                .formatted(HtmlUtils.htmlEscape(csrf.getParameterName()), HtmlUtils.htmlEscape(csrf.getToken()));
 
         String displayName = brandingProperties.displayName();
         StringBuilder html = new StringBuilder();
@@ -119,6 +122,7 @@ public class LoginController {
             html.append("""
                 <div class="section-label">Directory Login</div>
                 <form action="/login" method="post">
+                    %CSRF%
                     <div class="form-group">
                         <label>Username</label>
                         <input type="text" name="username" required />
@@ -131,7 +135,7 @@ public class LoginController {
                         Sign In with Directory
                     </button>
                 </form>
-                """);
+                """.replace("%CSRF%", csrfField));
             first = false;
         }
 
@@ -145,6 +149,7 @@ public class LoginController {
             html.append("""
                 <div class="section-label">Local Account</div>
                 <form action="/login" method="post">
+                    %CSRF%
                     <div class="form-group">
                         <label>Email</label>
                         <input type="text" name="username" autocomplete="username" required />
@@ -155,7 +160,7 @@ public class LoginController {
                     </div>
                     <button type="submit" class="btn btn-primary">Sign In</button>
                 </form>
-                """);
+                """.replace("%CSRF%", csrfField));
         }
 
         html.append("</div></body></html>");

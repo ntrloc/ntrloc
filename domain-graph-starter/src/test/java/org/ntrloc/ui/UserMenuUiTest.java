@@ -141,6 +141,7 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
         openAdminUiAs(admin(), "/search");
 
         UserMenuPage.of(driver).logout();
+        await().until(ExpectedConditions.urlToBe(serverUrl("/login")));
         forgetSignIn();
 
         driver.get(serverUrl(ADMIN_UI_PATH + "/search"));

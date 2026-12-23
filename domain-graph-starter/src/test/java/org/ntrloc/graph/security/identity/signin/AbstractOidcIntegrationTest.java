@@ -115,18 +115,32 @@ public abstract class AbstractOidcIntegrationTest {
             return response.statusCode() == 200 && LOGIN_FORM_ACTION.matcher(response.body()).find();
         }
 
-        /** Logs out of ntrloc, following every redirect; returns the URL it ends at. */
+        /**
+         * Logs out of ntrloc as its UIs do, posting the sign-out form with the CSRF token ntrloc's pages carry, and
+         * follows every redirect; returns the URL it ends at.
+         */
         public String logOut() {
+            call(() -> send(http, get(appUrl("/api/account/me")))); // a page of ntrloc's open, as Logout is on one
             String location = appUrl("/logout");
+            HttpRequest next = form(location, "_csrf=" + encode(csrfToken()));
             for (int hop = 0; hop < 5; hop++) {
                 String current = location;
-                HttpResponse<String> response = call(() -> send(http, get(current)));
+                HttpRequest request = next;
+                HttpResponse<String> response = call(() -> send(http, request));
                 if (response.statusCode() < 300 || response.statusCode() > 399) {
                     return current;
                 }
                 location = URI.create(current).resolve(response.headers().firstValue("Location").orElseThrow()).toString();
+                next = get(location);
             }
             return location;
+        }
+
+        private String csrfToken() {
+            return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
+                    .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                    .map(HttpCookie::getValue)
+                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
         }
 
         public Optional<String> sessionId() {
@@ -189,6 +203,13 @@ public abstract class AbstractOidcIntegrationTest {
 
     private static HttpRequest get(String url) {
         return HttpRequest.newBuilder(URI.create(url)).GET().build();
+    }
+
+    private static HttpRequest form(String url, String body) {
+        return HttpRequest.newBuilder(URI.create(url))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
     }
 
     private static HttpResponse<String> send(HttpClient http, HttpRequest request) throws IOException, InterruptedException {

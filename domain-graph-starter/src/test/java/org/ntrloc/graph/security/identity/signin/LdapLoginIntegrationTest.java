@@ -1,5 +1,6 @@
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
 import org.ntrloc.graph.security.identity.user.UserStore;
@@ -93,7 +94,7 @@ class LdapLoginIntegrationTest extends AbstractLdapIntegrationTest {
                 .orElseGet(() -> userStore.createUser("Resync User", "resync.user@example.org", false));
         ResponseCookie session = logIn("resync.user", LDAP_PASSWORD);
 
-        webTestClient.get().uri("/logout").cookie(session.getName(), session.getValue()).exchange()
+        BrowserSession.of(webTestClient, session).signOut(webTestClient)
                 .expectStatus().is3xxRedirection()
                 .expectHeader().value("Location", location -> assertThat(location).endsWith("/login"));
         webTestClient.get().uri("/api/account/me").cookie(session.getName(), session.getValue()).exchange()

@@ -109,6 +109,26 @@ public final class UiBrowser {
         return driver;
     }
 
+    /**
+     * Signs out from whatever ntrloc page is open, as the UIs' Logout does (csrf.js): the sign-out form posted with
+     * the CSRF token from the XSRF-TOKEN cookie. For a page with no Logout of its own, such as a non-admin's.
+     */
+    public void signOut() {
+        ((JavascriptExecutor) driver).executeScript("""
+                const token = decodeURIComponent((document.cookie.match(/(?:^|;\\s*)XSRF-TOKEN=([^;]*)/) || [])[1] || '');
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = '/logout';
+                const field = document.createElement('input');
+                field.type = 'hidden';
+                field.name = '_csrf';
+                field.value = token;
+                form.appendChild(field);
+                document.body.appendChild(form);
+                form.submit();
+                """);
+    }
+
     public String serverUrl(String path) {
         return "http://host.testcontainers.internal:" + port + path;
     }

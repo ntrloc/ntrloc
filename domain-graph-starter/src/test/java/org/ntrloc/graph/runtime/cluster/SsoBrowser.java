@@ -59,6 +59,20 @@ final class SsoBrowser {
         return send(form(url, formBody));
     }
 
+    /**
+     * Signs in with a local account through ntrloc's own form, as a person would: the page opened first, which hands
+     * the browser its CSRF token, then the form posted with it. Not followed.
+     */
+    HttpResponse<String> signInLocally(String email, String password) {
+        get(loadBalancer.resolve("/login").toString());
+        String token = cookies.getCookieStore().get(loadBalancer).stream()
+                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                .map(HttpCookie::getValue)
+                .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
+        return post(loadBalancer.resolve("/login").toString(),
+                "username=" + encode(email) + "&password=" + encode(password) + "&_csrf=" + encode(token));
+    }
+
     /** Opens a URL and follows it as far as a browser would, e.g. to the provider's login form. */
     HttpResponse<String> open(String url) {
         return follow(get(url));
