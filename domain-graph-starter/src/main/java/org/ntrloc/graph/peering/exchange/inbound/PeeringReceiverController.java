@@ -37,14 +37,16 @@ public class PeeringReceiverController {
 
     private final InboundHandshake relationships;
     private final InboundDeliveryService deliveries;
+    private final InboundContentService contents;
     private final PeeringLookups lookups;
     private final ObjectMapper objectMapper;
     private final String domainName;
 
-    public PeeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries, PeeringLookups lookups,
-                                     ObjectMapper objectMapper, String domainName) {
+    public PeeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries, InboundContentService contents,
+                                     PeeringLookups lookups, ObjectMapper objectMapper, String domainName) {
         this.relationships = relationships;
         this.deliveries = deliveries;
+        this.contents = contents;
         this.lookups = lookups;
         this.objectMapper = objectMapper;
         this.domainName = domainName;
@@ -117,7 +119,7 @@ public class PeeringReceiverController {
                                       @RequestBody String body) {
         InboundRelationshipRecord relationship = authenticate(relationshipId, timestamp, body, signature);
         List<Delivery.SentBinary> binaries = objectMapper.readValue(body, new tools.jackson.core.type.TypeReference<List<Delivery.SentBinary>>() {});
-        return Map.of("missing", deliveries.missingContent(relationship, binaries));
+        return Map.of("missing", contents.missingContent(relationship, binaries));
     }
 
     /** A copy's binary's bytes, pushed (§9.10), signed over its description (CONTENT_HEADER). */
@@ -130,7 +132,7 @@ public class PeeringReceiverController {
         String description = new String(java.util.Base64.getDecoder().decode(descriptionBase64), java.nio.charset.StandardCharsets.UTF_8);
         InboundRelationshipRecord relationship = authenticate(relationshipId, timestamp, description, signature);
         Delivery.SentBinary binary = objectMapper.readValue(description, Delivery.SentBinary.class);
-        deliveries.receiveContent(relationship, binary, http.getInputStream());
+        contents.receiveContent(relationship, binary, http.getInputStream());
         return Map.of("binary", binary.binaryId(), "stored", true);
     }
 

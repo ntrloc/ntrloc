@@ -58,6 +58,8 @@ public class OutboundHandshake {
     private final TransactionTemplate transactions;
     private final OutboundStateStore peers;
 
+    // Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the relationship, the lending, the client, delivery and state.
+    @SuppressWarnings("java:S107")
     OutboundHandshake(PeeringProperties properties, PeeringRelationshipService store, PeeringClient client, PeeringTypeLending lending,
                           PeeringDispatcher dispatcher, ObjectMapper objectMapper, TransactionTemplate transactions, OutboundStateStore peers, PeeringLendingService lendingService) {
         this.lendingService = lendingService;

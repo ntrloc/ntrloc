@@ -86,6 +86,8 @@ public class PeeringLookups {
     private final ObjectMapper objectMapper;
     private final DisplayBinaries displayBinaries;
 
+    // Many collaborators by nature (java:S107): answering a target reads the relationship, what it may see, the register and projections.
+    @SuppressWarnings("java:S107")
     public PeeringLookups(PeeringRelationshipService store, PeeringTypeLending lending, RegisterStoreReader register, ItemProjectionEngine projections,
                    SchemaService schemaService, ObjectMapper objectMapper, DisplayBinaries displayBinaries, PeeringLendingService lendingService) {
         this.lendingService = lendingService;

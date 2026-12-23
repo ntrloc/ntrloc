@@ -8,9 +8,17 @@ function Content({ binary }) {
   if (type.startsWith('image/') && type !== 'image/tiff')
     return <img className="inventory-binary-content" src={binary.url} alt="" />
   if (type.startsWith('video/'))
-    return <video className="inventory-binary-content" src={binary.url} controls preload="metadata" />
+    return (
+      <video className="inventory-binary-content" src={binary.url} controls preload="metadata">
+        <track kind="captions" />
+      </video>
+    )
   if (type.startsWith('audio/'))
-    return <audio className="inventory-binary-content" src={binary.url} controls preload="metadata" />
+    return (
+      <audio className="inventory-binary-content" src={binary.url} controls preload="metadata">
+        <track kind="captions" />
+      </audio>
+    )
   return (
     <a href={binary.url} target="_blank" rel="noreferrer">
       Open the content

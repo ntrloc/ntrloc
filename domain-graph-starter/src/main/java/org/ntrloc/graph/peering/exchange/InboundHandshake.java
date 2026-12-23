@@ -1,6 +1,5 @@
 package org.ntrloc.graph.peering.exchange;
 
-import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.configuration.peering.InboundRelationshipRecord;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipService;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore;
@@ -11,7 +10,6 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.ntrloc.graph.configuration.schema.type.SchemaService;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.InboundStatus;
 import org.springframework.lang.Nullable;
@@ -41,8 +39,6 @@ public class InboundHandshake {
     private final PeeringProperties properties;
     private final PeeringRelationshipService store;
     private final ObjectMapper objectMapper;
-    private final PeeringOrigins origins;
-    private final SchemaService schemaService;
     private final boolean holdsCopies;
     private final TransactionTemplate transactions;
 
@@ -51,12 +47,9 @@ public class InboundHandshake {
         return holdsCopies;
     }
 
-    InboundHandshake(PeeringProperties properties, PeeringRelationshipService store, ObjectMapper objectMapper,
-                         PeeringOrigins origins, SchemaService schemaService, boolean holdsCopies, TransactionTemplate transactions) {
+    InboundHandshake(PeeringProperties properties, PeeringRelationshipService store, ObjectMapper objectMapper, boolean holdsCopies, TransactionTemplate transactions) {
         this.holdsCopies = holdsCopies;
         this.transactions = transactions;
-        this.origins = origins;
-        this.schemaService = schemaService;
         this.properties = properties;
         this.store = store;
         this.objectMapper = objectMapper;

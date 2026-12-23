@@ -7,7 +7,9 @@ import org.ntrloc.graph.peering.exchange.inbound.InboundStateStore;
 import org.ntrloc.graph.peering.exchange.inbound.PeeringBinaryController;
 import org.ntrloc.graph.peering.exchange.inbound.PeeringOriginStore;
 import org.ntrloc.graph.peering.exchange.inbound.PeeringProxyResolver;
+import org.ntrloc.graph.peering.exchange.inbound.InboundContentService;
 import org.ntrloc.graph.peering.exchange.inbound.InboundDeliveryService;
+import org.ntrloc.graph.peering.exchange.inbound.InboundMessageApplier;
 import org.ntrloc.graph.peering.exchange.inbound.PeeringReceiverController;
 import org.ntrloc.graph.peering.exchange.inbound.ProxyReceiver;
 import org.ntrloc.graph.peering.exchange.outbound.OutboundStateStore;
@@ -125,10 +127,10 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringAdminViews peeringAdminViews(PeeringRelationshipService store, InboundHandshake inbound, PeeringTypeLending lending, OutboundStateStore peers,
+    PeeringAdminViews peeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
                                         PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems,
                                         org.ntrloc.graph.inventory.item.WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService) {
-        return new PeeringAdminViews(store, inbound, lending, peers, outbox, origins, problems, withheld, states, lendingService);
+        return new PeeringAdminViews(store, peers, outbox, origins, problems, withheld, states, lendingService);
     }
 
     @Bean
@@ -148,13 +150,13 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringTypeLending peeringTypeLending(PeeringProperties properties, PeeringRelationshipService relationships, SchemaService schemaService,
-                                          PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringOrigins origins,
+    PeeringTypeLending peeringTypeLending(PeeringRelationshipService relationships, SchemaService schemaService,
+                                          PeeringOutboxStore outbox, PeeringContentOutboxStore content,
                                           RegisterStoreReader register, ObjectMapper objectMapper,
                                           PlatformTransactionManager transactions,
                                           org.ntrloc.graph.inventory.binary.BinaryReadService binaries,
                                           org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks, PeeringLendingService lendingService) {
-        return new PeeringTypeLending(properties, relationships, schemaService, outbox, content, origins, register, objectMapper,
+        return new PeeringTypeLending(relationships, schemaService, outbox, content, register, objectMapper,
                 new TransactionTemplate(transactions), binaries, binaryLinks, lendingService);
     }
 
@@ -177,17 +179,16 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    InboundHandshake inboundHandshake(PeeringProperties properties, PeeringRelationshipService store, ObjectMapper objectMapper,
-                                      PeeringOrigins origins, SchemaService schemaService, ObjectProvider<HeldCopies> copies,
+    InboundHandshake inboundHandshake(PeeringProperties properties, PeeringRelationshipService store, ObjectMapper objectMapper, ObjectProvider<HeldCopies> copies,
                                       PlatformTransactionManager transactions) {
-        return new InboundHandshake(properties, store, objectMapper, origins, schemaService, copies.getIfAvailable() != null,
+        return new InboundHandshake(properties, store, objectMapper, copies.getIfAvailable() != null,
                 new TransactionTemplate(transactions));
     }
 
     @Bean
-    PeeringCleanup peeringCleanup(PeeringRelationshipService store, InboundHandshake inbound, PeerPrincipals peerPrincipals,
+    PeeringCleanup peeringCleanup(PeeringRelationshipService store, PeerPrincipals peerPrincipals,
                                   InternalPrincipalResolver principals, PlatformTransactionManager transactions) {
-        return new PeeringCleanup(store, inbound, peerPrincipals, principals, new TransactionTemplate(transactions));
+        return new PeeringCleanup(store, peerPrincipals, principals, new TransactionTemplate(transactions));
     }
 
     @Bean
@@ -196,18 +197,29 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringReceiverController peeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries, PeeringLookups lookups,
+    PeeringReceiverController peeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries,
+                                                        InboundContentService contents, PeeringLookups lookups,
                                                         ObjectMapper objectMapper, PeeringProperties properties) {
-        return new PeeringReceiverController(relationships, deliveries, lookups, objectMapper, properties.domain());
+        return new PeeringReceiverController(relationships, deliveries, contents, lookups, objectMapper, properties.domain());
     }
 
     @Bean
-    InboundDeliveryService inboundDeliveryService(PeeringRelationshipService relationships, ProxyReceiver receiver, PeeringOrigins origins,
-                                                  PeerPrincipals peerPrincipals, ObjectProvider<HeldCopies> copies, PeeringProperties properties,
+    InboundMessageApplier inboundMessageApplier(PeeringRelationshipService relationships, ProxyReceiver receiver, PeeringOrigins origins,
+                                                ObjectProvider<HeldCopies> copies, PeeringProperties properties,
+                                                org.ntrloc.graph.inventory.item.WithheldItems withheld) {
+        return new InboundMessageApplier(relationships, receiver, origins, copies.getIfAvailable(), properties.domain(), withheld);
+    }
+
+    @Bean
+    InboundDeliveryService inboundDeliveryService(PeeringRelationshipService relationships, PeerPrincipals peerPrincipals,
                                                   PlatformTransactionManager transactions, InboundRefusalService refusals,
-                                                  org.ntrloc.graph.inventory.item.WithheldItems withheld, InboundStateStore states) {
-        return new InboundDeliveryService(relationships, receiver, origins, peerPrincipals, copies.getIfAvailable(), properties.domain(),
-                new TransactionTemplate(transactions), refusals, withheld, states);
+                                                  InboundStateStore states, InboundMessageApplier applier) {
+        return new InboundDeliveryService(relationships, peerPrincipals, new TransactionTemplate(transactions), refusals, states, applier);
+    }
+
+    @Bean
+    InboundContentService inboundContentService(ObjectProvider<HeldCopies> copies) {
+        return new InboundContentService(copies.getIfAvailable());
     }
 
     @Bean
@@ -242,9 +254,9 @@ public class PeeringAutoConfiguration {
 
     @Bean
     PeeringAdminController peeringAdminController(PeeringProperties properties, OutboundHandshake outbound, InboundHandshake inbound,
-                                                  ExternalPrincipalResolver principalResolver, PeeringTypeLending lending, OutboundStateStore peers,
+                                                  ExternalPrincipalResolver principalResolver, OutboundStateStore peers,
                                                   PeeringMaintenanceStore maintenance, PeeringDispatcher dispatcher, PeeringAdminViews views, PeeringRelationshipService relationships, PeeringLendingService lendingService) {
-        return new PeeringAdminController(properties, outbound, inbound, principalResolver, lending, peers, maintenance, dispatcher, views, relationships, lendingService);
+        return new PeeringAdminController(properties, outbound, inbound, principalResolver, peers, maintenance, dispatcher, views, relationships, lendingService);
     }
 
     // Every answer to a peer is signed (PeeringResponseSigning); nothing else this domain serves is.

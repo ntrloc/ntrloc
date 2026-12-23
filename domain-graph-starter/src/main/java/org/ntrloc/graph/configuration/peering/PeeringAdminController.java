@@ -7,7 +7,6 @@ import org.ntrloc.graph.peering.exchange.outbound.OutboundStateStore;
 import org.ntrloc.graph.peering.exchange.outbound.PeeringDispatcher;
 import org.ntrloc.graph.peering.exchange.PeeringException;
 import org.ntrloc.graph.peering.exchange.PeeringProperties;
-import org.ntrloc.graph.peering.exchange.outbound.PeeringTypeLending;
 import org.ntrloc.graph.peering.exchange.inbound.ProxyReceiver;
 import java.time.Instant;
 import java.util.List;
@@ -55,7 +54,6 @@ public class PeeringAdminController {
     private final OutboundHandshake outbound;
     private final InboundHandshake inbound;
     private final ExternalPrincipalResolver principalResolver;
-    private final PeeringTypeLending lending;
     private final OutboundStateStore peers;
     private final PeeringMaintenanceStore maintenance;
     private final PeeringDispatcher dispatcher;
@@ -63,7 +61,7 @@ public class PeeringAdminController {
     private final PeeringRelationshipService relationships;
 
     public PeeringAdminController(PeeringProperties properties, OutboundHandshake outbound, InboundHandshake inbound,
-                           ExternalPrincipalResolver principalResolver, PeeringTypeLending lending, OutboundStateStore peers,
+                           ExternalPrincipalResolver principalResolver, OutboundStateStore peers,
                            PeeringMaintenanceStore maintenance, PeeringDispatcher dispatcher, PeeringAdminViews views, PeeringRelationshipService relationships, PeeringLendingService lendingService) {
         this.lendingService = lendingService;
         this.relationships = relationships;
@@ -71,7 +69,6 @@ public class PeeringAdminController {
         this.outbound = outbound;
         this.inbound = inbound;
         this.principalResolver = principalResolver;
-        this.lending = lending;
         this.peers = peers;
         this.maintenance = maintenance;
         this.dispatcher = dispatcher;

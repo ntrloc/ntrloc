@@ -4,8 +4,15 @@
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 export function csrfToken() {
-  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/)
+  const match = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/.exec(document.cookie)
   return match ? decodeURIComponent(match[1]) : null
+}
+
+// What fetch was asked for, as a URL string: a Request's, a URL's, or the string given.
+function urlOf(input) {
+  if (input instanceof Request) return input.url
+  if (input instanceof URL) return input.href
+  return input
 }
 
 export function installCsrfHeader() {
@@ -13,7 +20,7 @@ export function installCsrfHeader() {
   window.fetch = (input, init = {}) => {
     const request = input instanceof Request ? input : null
     const method = (init.method ?? request?.method ?? 'GET').toUpperCase()
-    const url = new URL(request ? request.url : String(input), window.location.href)
+    const url = new URL(urlOf(input), window.location.href)
     const token = csrfToken()
     if (UNSAFE.has(method) && url.origin === window.location.origin && token) {
       const headers = new Headers(init.headers ?? request?.headers)

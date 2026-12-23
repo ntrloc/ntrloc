@@ -1,13 +1,11 @@
 package org.ntrloc.graph.configuration.peering;
 
 import org.ntrloc.graph.peering.exchange.Delivery;
-import org.ntrloc.graph.peering.exchange.InboundHandshake;
 import org.ntrloc.graph.peering.exchange.inbound.InboundStateStore;
 import org.ntrloc.graph.peering.exchange.outbound.OutboundStateStore;
 import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.peering.exchange.outbound.PeeringOutboxStore;
 import org.ntrloc.graph.peering.exchange.PeeringProblems;
-import org.ntrloc.graph.peering.exchange.outbound.PeeringTypeLending;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -76,8 +74,6 @@ public class PeeringAdminViews {
 
     private final PeeringLendingService lendingService;
     private final PeeringRelationshipService store;
-    private final InboundHandshake inbound;
-    private final PeeringTypeLending lending;
     private final OutboundStateStore peers;
     private final InboundStateStore states;
     private final PeeringOutboxStore outbox;
@@ -85,13 +81,13 @@ public class PeeringAdminViews {
     private final PeeringProblems problems;
     private final WithheldItems withheld;
 
-    public PeeringAdminViews(PeeringRelationshipService store, InboundHandshake inbound, PeeringTypeLending lending, OutboundStateStore peers,
+    // Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting changes, arriving copies and problems.
+    @SuppressWarnings("java:S107")
+    public PeeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
                       PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems, WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService) {
         this.lendingService = lendingService;
         this.states = states;
         this.store = store;
-        this.inbound = inbound;
-        this.lending = lending;
         this.peers = peers;
         this.outbox = outbox;
         this.origins = origins;

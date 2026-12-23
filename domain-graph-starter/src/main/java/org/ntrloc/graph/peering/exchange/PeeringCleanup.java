@@ -22,15 +22,13 @@ class PeeringCleanup implements ApplicationListener<ApplicationReadyEvent> {
     private static final Logger LOG = LoggerFactory.getLogger(PeeringCleanup.class);
 
     private final PeeringRelationshipService store;
-    private final InboundHandshake inbound;
     private final PeerPrincipals peerPrincipals;
     private final InternalPrincipalResolver principals;
     private final TransactionTemplate transactions;
 
-    PeeringCleanup(PeeringRelationshipService store, InboundHandshake inbound, PeerPrincipals peerPrincipals,
+    PeeringCleanup(PeeringRelationshipService store, PeerPrincipals peerPrincipals,
                    InternalPrincipalResolver principals, TransactionTemplate transactions) {
         this.store = store;
-        this.inbound = inbound;
         this.peerPrincipals = peerPrincipals;
         this.principals = principals;
         this.transactions = transactions;

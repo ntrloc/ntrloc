@@ -1,9 +1,7 @@
 package org.ntrloc.graph.peering.exchange.outbound;
 
 import org.ntrloc.graph.peering.exchange.Delivery;
-import org.ntrloc.graph.peering.exchange.PeeringProperties;
 import org.ntrloc.graph.peering.LentKind;
-import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.configuration.peering.PeeringLendingService;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipService;
 import org.ntrloc.graph.inventory.binary.BinaryRecord;
@@ -45,27 +43,23 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
     private static final Logger LOG = LoggerFactory.getLogger(PeeringTypeLending.class);
 
     private final PeeringLendingService lendingService;
-    private final PeeringProperties properties;
     private final PeeringRelationshipService relationships;
     private final SchemaService schemaService;
     private final PeeringOutboxStore outbox;
     private final PeeringContentOutboxStore content;
-    private final PeeringOrigins origins;
     private final RegisterStoreReader register;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactions;
     private final org.ntrloc.graph.inventory.binary.BinaryReadService binaries;
     private final org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks;
 
-    public PeeringTypeLending(PeeringProperties properties, PeeringRelationshipService relationships, SchemaService schemaService, PeeringOutboxStore outbox,
-                       PeeringContentOutboxStore content, PeeringOrigins origins, RegisterStoreReader register, ObjectMapper objectMapper, TransactionTemplate transactions,
+    public PeeringTypeLending(PeeringRelationshipService relationships, SchemaService schemaService, PeeringOutboxStore outbox,
+                       PeeringContentOutboxStore content, RegisterStoreReader register, ObjectMapper objectMapper, TransactionTemplate transactions,
                        org.ntrloc.graph.inventory.binary.BinaryReadService binaries,
                        org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks, PeeringLendingService lendingService) {
         this.lendingService = lendingService;
         this.binaries = binaries;
         this.binaryLinks = binaryLinks;
-        this.origins = origins;
-        this.properties = properties;
         this.relationships = relationships;
         this.schemaService = schemaService;
         this.outbox = outbox;

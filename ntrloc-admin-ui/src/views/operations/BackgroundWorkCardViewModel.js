@@ -6,7 +6,7 @@ import { fetchBackgroundWork } from './OperationsDelegate'
 export const STALLED_AFTER_MS = 60_000
 
 // Kinds of work the card shows in its own way; any other kind shows by its label and the fields every kind has.
-const KNOWN_KINDS = [
+const KNOWN_KINDS = new Set([
   'category-recalculation',
   'category-recalculation-failure',
   'conformance-promotion',
@@ -14,7 +14,7 @@ const KNOWN_KINDS = [
   'cardinality-promotion',
   'transition-counts',
   'sandbox-categories',
-]
+])
 
 // The Background work card: what the system is working on, read again whenever the server says it moved on. While
 // anything is under way, the clock ticks too, so a pass that stops moving shows as stalled.
@@ -63,7 +63,7 @@ export function useBackgroundWorkCardViewModel() {
   const linkPromotions = ofKind('link-conformance-promotion').map((pass) => ({ ...pass, stalled: stalled(pass) }))
   const cardinalityPromotions = ofKind('cardinality-promotion').map((pass) => ({ ...pass, stalled: stalled(pass) }))
   const transitionCountsDue = ofKind('transition-counts').reduce((sum, t) => sum + t.countsLeft, 0)
-  const other = all.filter((w) => !KNOWN_KINDS.includes(w.kind)).map((w) => ({ ...w, stalled: Boolean(w.startedAt) && stalled(w) }))
+  const other = all.filter((w) => !KNOWN_KINDS.has(w.kind)).map((w) => ({ ...w, stalled: Boolean(w.startedAt) && stalled(w) }))
   return {
     status,
     recalculations,

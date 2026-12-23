@@ -275,6 +275,8 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
     private final Naming naming;
     private final Clock clock = Clock.systemUTC();
 
+    // Many collaborators by nature (java:S107): problems are read from every source of trouble: peers, both outboxes, refusals and relationships.
+    @SuppressWarnings("java:S107")
     PeeringProblems(OutboundStateStore peers, PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringProperties properties,
                     PeeringDispatcher dispatcher, InboundRefusalService inboundRefusals, Naming naming) {
         this.inboundRefusals = inboundRefusals;

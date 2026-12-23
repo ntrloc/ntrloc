@@ -4,8 +4,14 @@
   var UNSAFE = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
   function token() {
-    var match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+    var match = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/.exec(document.cookie);
     return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  function urlOf(input) {
+    if (input instanceof Request) return input.url;
+    if (input instanceof URL) return input.href;
+    return input;
   }
 
   var original = window.fetch;
@@ -13,7 +19,7 @@
     init = init || {};
     var request = input instanceof Request ? input : null;
     var method = (init.method || (request && request.method) || 'GET').toUpperCase();
-    var url = new URL(request ? request.url : String(input), window.location.href);
+    var url = new URL(urlOf(input), window.location.href);
     var value = token();
     if (UNSAFE.indexOf(method) >= 0 && url.origin === window.location.origin && value) {
       var headers = new Headers(init.headers || (request && request.headers) || undefined);
