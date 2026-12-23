@@ -1641,15 +1641,28 @@ CREATE TABLE transition_sample (
 
 -- ==== Peering (org.ntrloc.peering; docs/domain-peering-design-summary.md, materialized-proxies-design.md)
 --
--- Created in every domain, used only by one with peering on (ntrloc.peering.domain). A relationship is one direction of
--- one channel (§2, §11.7); its id is minted by the receiving domain when the request arrives, never a name either chose.
+-- A relationship is one direction of one channel (§2, §11.7); its id is minted by the receiving domain when the request
+-- arrives, never a name either chose.
+
+-- What this domain calls itself to peers, and where they reach it: set on the Peering screen. Peers can be set up only
+-- once both are; while any relationship is open they can be changed (peers are told) but not removed.
+CREATE TABLE peering_self (
+    only_one   BOOLEAN PRIMARY KEY DEFAULT true CHECK (only_one),
+    name       TEXT NOT NULL,
+    url        TEXT NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    changed_by UUID REFERENCES security_user(id)
+);
 
 -- Relationships this domain sends over: it asked for them and holds their private keys. A finished relationship
 -- (rejected or revoked) is final: its private key is deleted and what was queued is dropped; the row stays, as history.
 CREATE TABLE peering_outbound (
     relationship_id        UUID PRIMARY KEY,
-    target_url             TEXT NOT NULL,
-    target_name            TEXT NOT NULL,          -- only what the target calls itself, for display
+    target_url             TEXT NOT NULL,          -- as the target last said, in a signed answer, or as first asked at
+    target_name            TEXT NOT NULL,          -- only what the target calls itself, for display, as it last said
+    -- This domain's name and URL (if lookups are offered) as the target last heard them, in a status check it answered.
+    told_name              TEXT,
+    told_url               TEXT,
     private_key_secret_id  UUID REFERENCES secret(id), -- PKCS#8 DER, base64, as a secret; null once finished.
     public_key             TEXT NOT NULL,          -- X.509 DER, base64
     fingerprint            TEXT NOT NULL,
@@ -1678,7 +1691,7 @@ CREATE TABLE peering_outbound (
 -- fingerprint with the requester's admin by other means -- the request itself proves nothing about who sent it.
 CREATE TABLE peering_inbound (
     id                    UUID PRIMARY KEY DEFAULT uuidv7(),
-    requester_name        TEXT NOT NULL,
+    requester_name        TEXT NOT NULL,          -- what the source calls itself, as it last said
     public_key            TEXT NOT NULL,          -- X.509 DER, base64
     fingerprint           TEXT NOT NULL,
     status                TEXT NOT NULL CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'REVOKED')),
@@ -1686,7 +1699,10 @@ CREATE TABLE peering_inbound (
     decided_at            TIMESTAMPTZ,
     decided_by            UUID REFERENCES security_user(id),
     -- The highest delivery sequence applied: anything at or below it is a replay or a resend, and is skipped.
-    source_url            TEXT,                   -- where the source answers lookups (§11.9)
+    source_url            TEXT,                   -- where the source answers lookups (§11.9), as it last said
+    -- This domain's name and URL as the source last heard them, in an answer to its status check.
+    told_name             TEXT,
+    told_url              TEXT,
     lookups_offered       BOOLEAN NOT NULL DEFAULT false,
     -- This domain's key as target, made when the request arrives. The private half never leaves, and stays as long as
     -- the relationship does: a finished relationship still answers (signed) status checks.

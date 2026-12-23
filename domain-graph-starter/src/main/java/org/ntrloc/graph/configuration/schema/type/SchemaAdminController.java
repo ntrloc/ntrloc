@@ -1,6 +1,5 @@
 package org.ntrloc.graph.configuration.schema.type;
 
-import org.ntrloc.graph.configuration.schema.SchemaChangeBroadcaster;
 import org.ntrloc.graph.configuration.schema.history.SchemaRemovals;
 import org.ntrloc.graph.configuration.schema.list.AllowedControlledListValue;
 import org.ntrloc.graph.configuration.schema.list.ControlledListService;
@@ -13,7 +12,6 @@ import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListM
 import org.ntrloc.graph.configuration.schema.mutation.UpdateControlledListMutation;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,7 +20,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.UUID;
@@ -35,14 +32,12 @@ public class SchemaAdminController {
 
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
-    private final SchemaChangeBroadcaster broadcaster;
     private final SchemaRemovals removals;
 
     public SchemaAdminController(SchemaService schemaService, ControlledListService controlledListService,
-                                  SchemaChangeBroadcaster broadcaster, SchemaRemovals removals) {
+                                  SchemaRemovals removals) {
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
-        this.broadcaster = broadcaster;
         this.removals = removals;
     }
 
@@ -55,13 +50,6 @@ public class SchemaAdminController {
     @GetMapping("/removals")
     ResponseEntity<List<SchemaRemovals.Removal>> getRemovals() {
         return ResponseEntity.ok(removals.all());
-    }
-
-    // A trivial "something changed" signal, not a data channel -- every connected client just
-    // re-fetches GET /api/admin/schema (see SchemaChangeBroadcaster for why).
-    @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter schemaEvents() {
-        return broadcaster.register();
     }
 
     // Fetch one list's values by list id -- the schema editor's controlled-list detail pane

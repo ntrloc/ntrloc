@@ -54,8 +54,8 @@ public class ProcessEngineConfig {
         SpringProcessEngineConfiguration config = new SpringProcessEngineConfiguration();
         config.setDataSource(dataSource);
         config.setTransactionManager(transactionManager);
-        // Feeds TaskEventBroadcaster (-> the /tasks/events SSE stream) whenever a task is
-        // created/assigned/completed -- see TaskEventListener for why just these three types.
+        // TaskEventListener: signals taskChanged (ClusterEventBroadcaster) when a task is created,
+        // assigned or completed.
         // ProcessRunAsUserListener: injects a declared principal for a process started with no
         // HTTP caller (a timer, e.g.) -- see that class's own comment.
         config.setEventListeners(List.of(taskEventListener, processRunAsUserListener));

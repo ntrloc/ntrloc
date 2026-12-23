@@ -21,7 +21,6 @@ import org.ntrloc.graph.peering.exchange.outbound.PeeringOutboxStore;
 import org.ntrloc.graph.peering.exchange.outbound.PeeringTypeLending;
 import org.ntrloc.graph.peering.exchange.outbound.Transfers;
 import org.ntrloc.graph.peering.exchange.inbound.journal.PeeringJournalStore;
-import org.ntrloc.graph.peering.NoPeeringAutoConfiguration;
 import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.configuration.peering.PeerPrincipals;
 import org.ntrloc.graph.configuration.peering.PeeringAdminController;
@@ -30,6 +29,8 @@ import org.ntrloc.graph.configuration.peering.PeeringLendingService;
 import org.ntrloc.graph.configuration.peering.PeeringMaintenanceStore;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipService;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore;
+import org.ntrloc.graph.configuration.peering.PeeringSelfService;
+import org.ntrloc.graph.configuration.peering.PeeringSelfStore;
 import org.ntrloc.graph.inventory.item.projection.DisplayBinaries;
 import org.ntrloc.graph.inventory.item.RegisterStoreReader;
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
@@ -40,13 +41,11 @@ import org.ntrloc.graph.security.secret.SecretStore;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.security.identity.principal.ExternalPrincipalResolver;
 import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.ntrloc.graph.runtime.problem.ProblemsChanged;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -59,20 +58,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The peering implementation, plugged into domain-graph-starter's peering framework. Registered through
- * META-INF/spring/...AutoConfiguration.imports and active only when this domain has a peering identity
- * (ntrloc.peering.domain): unconfigured, it does nothing. Every bean is declared here, for runtimes that don't scan org.ntrloc; the
- * controllers, which a scan of org.ntrloc also finds, carry the same condition, and the beans here replace them.
+ * Peering, in every domain: registered through META-INF/spring/...AutoConfiguration.imports. Peers can be set up once an
+ * admin has given this domain a name and URL (PeeringSelfService). Every bean is declared here, for runtimes that don't
+ * scan org.ntrloc; the controllers, which a scan of org.ntrloc also finds, are replaced by the beans here.
  */
-@AutoConfiguration(before = NoPeeringAutoConfiguration.class)
-@ConditionalOnProperty(prefix = "ntrloc.peering", name = "domain")
+@AutoConfiguration
 @EnableConfigurationProperties(PeeringProperties.class)
 public class PeeringAutoConfiguration {
 
-    private static final Logger LOG = LoggerFactory.getLogger(PeeringAutoConfiguration.class);
+    @Bean
+    PeeringSelfStore peeringSelfStore(JdbcClient jdbc) {
+        return new PeeringSelfStore(jdbc);
+    }
 
-    PeeringAutoConfiguration(PeeringProperties properties) {
-        LOG.info("Peering active as domain '{}', lending {}", properties.domain(), properties.lendTypes());
+    @Bean
+    PeeringSelfService peeringSelfService(PeeringSelfStore store, PeeringRelationshipService relationships, ApplicationEventPublisher events) {
+        return new PeeringSelfService(store, relationships, events);
     }
 
     @Bean
@@ -129,8 +130,9 @@ public class PeeringAutoConfiguration {
     @Bean
     PeeringAdminViews peeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
                                         PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems,
-                                        org.ntrloc.graph.inventory.item.WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService) {
-        return new PeeringAdminViews(store, peers, outbox, origins, problems, withheld, states, lendingService);
+                                        org.ntrloc.graph.inventory.item.WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService,
+                                        PeeringSelfService self) {
+        return new PeeringAdminViews(store, peers, outbox, origins, problems, withheld, states, lendingService, self);
     }
 
     @Bean
@@ -161,13 +163,13 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    OutboundHandshake outboundHandshake(PeeringProperties properties, PeeringRelationshipService store, PeeringClient client,
+    OutboundHandshake outboundHandshake(PeeringSelfService self, PeeringRelationshipService store, PeeringClient client,
                                                 PeeringTypeLending lending, PeeringDispatcher dispatcher, ObjectMapper objectMapper,
                                                 PlatformTransactionManager transactions, OutboundStateStore peers, PeeringLendingService lendingService) {
-        return new OutboundHandshake(properties, store, client, lending, dispatcher, objectMapper, new TransactionTemplate(transactions), peers, lendingService);
+        return new OutboundHandshake(self, store, client, lending, dispatcher, objectMapper, new TransactionTemplate(transactions), peers, lendingService);
     }
 
-    // What's foreign here, and the journal of what was received: the peering tables in the baseline. Ordered before NoPeeringAutoConfiguration, whose defaults (nothing is foreign) give way to these.
+    // What's foreign here, and the journal of what was received: the peering tables in the baseline.
     @Bean
     PeeringOriginStore peeringOriginStore(JdbcClient jdbcClient) {
         return new PeeringOriginStore(jdbcClient);
@@ -179,9 +181,9 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    InboundHandshake inboundHandshake(PeeringProperties properties, PeeringRelationshipService store, ObjectMapper objectMapper, ObjectProvider<HeldCopies> copies,
+    InboundHandshake inboundHandshake(PeeringSelfService self, PeeringRelationshipService store, ObjectMapper objectMapper, ObjectProvider<HeldCopies> copies,
                                       PlatformTransactionManager transactions) {
-        return new InboundHandshake(properties, store, objectMapper, copies.getIfAvailable() != null,
+        return new InboundHandshake(self, store, objectMapper, copies.getIfAvailable() != null,
                 new TransactionTemplate(transactions));
     }
 
@@ -199,15 +201,15 @@ public class PeeringAutoConfiguration {
     @Bean
     PeeringReceiverController peeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries,
                                                         InboundContentService contents, PeeringLookups lookups,
-                                                        ObjectMapper objectMapper, PeeringProperties properties) {
-        return new PeeringReceiverController(relationships, deliveries, contents, lookups, objectMapper, properties.domain());
+                                                        ObjectMapper objectMapper, PeeringSelfService self) {
+        return new PeeringReceiverController(relationships, deliveries, contents, lookups, objectMapper, self);
     }
 
     @Bean
     InboundMessageApplier inboundMessageApplier(PeeringRelationshipService relationships, ProxyReceiver receiver, PeeringOrigins origins,
-                                                ObjectProvider<HeldCopies> copies, PeeringProperties properties,
+                                                ObjectProvider<HeldCopies> copies, PeeringSelfService self,
                                                 org.ntrloc.graph.inventory.item.WithheldItems withheld) {
-        return new InboundMessageApplier(relationships, receiver, origins, copies.getIfAvailable(), properties.domain(), withheld);
+        return new InboundMessageApplier(relationships, receiver, origins, copies.getIfAvailable(), self, withheld);
     }
 
     @Bean
@@ -253,10 +255,10 @@ public class PeeringAutoConfiguration {
     }
 
     @Bean
-    PeeringAdminController peeringAdminController(PeeringProperties properties, OutboundHandshake outbound, InboundHandshake inbound,
+    PeeringAdminController peeringAdminController(PeeringSelfService self, OutboundHandshake outbound,
                                                   ExternalPrincipalResolver principalResolver, OutboundStateStore peers,
                                                   PeeringMaintenanceStore maintenance, PeeringDispatcher dispatcher, PeeringAdminViews views, PeeringRelationshipService relationships, PeeringLendingService lendingService) {
-        return new PeeringAdminController(properties, outbound, inbound, principalResolver, peers, maintenance, dispatcher, views, relationships, lendingService);
+        return new PeeringAdminController(self, outbound, principalResolver, peers, maintenance, dispatcher, views, relationships, lendingService);
     }
 
     // Every answer to a peer is signed (PeeringResponseSigning); nothing else this domain serves is.

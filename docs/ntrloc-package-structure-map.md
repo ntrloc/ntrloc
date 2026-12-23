@@ -174,7 +174,8 @@ Decided (2026-12-21):
     graph out of it.
 24. **`peering` keeps its face; `peering.exchange` the rest** (2026-12-22, after decision 23). `peering` (7) is what
     the rest of the graph uses: `ForeignOrigin`, `PeeringOrigins`, `ProxyResolver`, `LentKind`,
-    `PeeringCommitObserver`, `NoPeeringAutoConfiguration`. `peering.exchange` (36) talks to peers and applies what
+    `PeeringCommitObserver` (and `NoPeeringAutoConfiguration`, deleted 2026-12-23 when peering became always on).
+    `peering.exchange` (36) talks to peers and applies what
     arrives; it isn't split by side, since both sides share the client, signing and lookups and the auto-configuration
     builds everything (11 classes would turn public). `peering.exchange.journal` (12) is what was received, as
     `item.ledger` is to items: the eight entries, `JournalEntry`, `JournalStoreReader`/`Writer`,

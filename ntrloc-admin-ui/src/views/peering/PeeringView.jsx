@@ -37,22 +37,19 @@ function PeeringView() {
     )
   }
 
-  const { domain, url, lendable, outbound, inbound, past } = vm.overview
+  const { lendable, outbound, inbound, past, ready } = vm.overview
   return (
     <peering-view>
       <peering-card>
         <h3>This domain</h3>
-        <peering-fields>
-          <Input name="Known to peers as" editable={false} value={domain} />
-          <Input name="Reached by peers at" editable={false} value={url || 'Not set (ntrloc.peering.url): lookups can’t be offered'} />
-        </peering-fields>
-        <MaintenancePanel vm={vm} maintenance={vm.overview.maintenance} />
+        <SelfPanel vm={vm} overview={vm.overview} />
+        {ready && <MaintenancePanel vm={vm} maintenance={vm.overview.maintenance} />}
       </peering-card>
 
       <peering-card>
         <peering-card-header>
           <h3>Sending to</h3>
-          <Button variant="primary" onClick={vm.openAdd}>
+          <Button variant="primary" onClick={vm.openAdd} disabled={!ready} title={ready ? undefined : 'Set this domain’s name and URL first'}>
             Add peer
           </Button>
         </peering-card-header>
@@ -75,6 +72,11 @@ function PeeringView() {
                       Edit
                     </Button>
                   )}
+                  {r.canMove && (
+                    <Button variant="ghost-secondary" onClick={() => vm.openMove(r)}>
+                      Change URL
+                    </Button>
+                  )}
                   <Button variant="ghost-secondary" onClick={() => void vm.check(r)} disabled={vm.busyId === r.id}>
                     {vm.busyId === r.id ? 'Checking…' : 'Check now'}
                   </Button>
@@ -91,6 +93,11 @@ function PeeringView() {
                   </p>
                 )}
                 <ProblemsPointer pointer={r.pointer} />
+                {r.notHeard && (
+                  <p className="peering-delivery" data-testid="peering-not-heard">
+                    {r.notHeard}
+                  </p>
+                )}
                 <GrantsTable grants={r.grants} />
                 <ProposalNote proposal={r.proposal} />
                 <peering-detail>
@@ -167,6 +174,11 @@ function PeeringView() {
                   </p>
                 )}
                 <ProblemsPointer pointer={r.pointer} />
+                {r.notHeard && (
+                  <p className="peering-delivery" data-testid="peering-not-heard">
+                    {r.notHeard}
+                  </p>
+                )}
                 <ChangesHere name={r.name} changes={r.changesHere} />
                 <peering-detail>
                   <span>
@@ -218,8 +230,102 @@ function PeeringView() {
       )}
 
       {vm.editorOpen && <PeerDialog vm={vm} lendable={lendable} />}
+      {vm.moveOpen && <MoveDialog vm={vm} />}
       <ModalPopupView open={vm.confirmation != null} message={vm.confirmation} onConfirm={vm.confirm} onCancel={vm.cancelDecision} />
     </peering-view>
+  )
+}
+
+// What this domain calls itself to peers and where they reach it, set here. Peers can be set up once both are; a
+// change is told to every peer, and while any relationship is open they can't be removed.
+function SelfPanel({ vm, overview }) {
+  if (!vm.editingSelf) {
+    return (
+      <peering-self data-testid="peering-self">
+        <peering-fields>
+          <Input name="Known to peers as" editable={false} value={overview.domain} />
+          <Input name="Reached by peers at" editable={false} value={overview.url} />
+        </peering-fields>
+        <peering-maintenance-actions>
+          {overview.removable && (
+            <Button variant="ghost-danger" onClick={() => void vm.removeSelf()} disabled={vm.busyId === 'self'}>
+              Remove
+            </Button>
+          )}
+          <Button variant="secondary" onClick={vm.changeSelf}>
+            Change
+          </Button>
+        </peering-maintenance-actions>
+      </peering-self>
+    )
+  }
+  return (
+    <peering-self data-testid="peering-self" data-editing="true">
+      <p className="peering-hint">
+        {overview.ready
+          ? 'Peers are told at their next check, within a minute. Keep the old URL working until each shows it has heard.'
+          : 'What peers will know this domain as, and the URL they reach it at. Peers can be set up once both are set.'}
+      </p>
+      <peering-fields>
+        <Input
+          name="Known to peers as"
+          value={vm.selfName}
+          onChange={(e) => vm.setSelfName(e.target.value)}
+          placeholder="Warehouse"
+          aria-label="Known to peers as"
+        />
+        <Input
+          name="Reached by peers at"
+          value={vm.selfUrl}
+          onChange={(e) => vm.setSelfUrl(e.target.value)}
+          placeholder="https://warehouse.example.com"
+          aria-label="Reached by peers at"
+        />
+      </peering-fields>
+      {vm.selfUrl.trim() !== '' && vm.selfUrlError && <p className="peering-message">{vm.selfUrlError}</p>}
+      {vm.selfError && <p className="peering-error">{vm.selfError}</p>}
+      <peering-maintenance-actions>
+        {overview.ready && (
+          <Button variant="ghost-secondary" onClick={vm.cancelSelf}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" onClick={vm.saveSelf} disabled={!vm.canSaveSelf}>
+          {vm.selfBusy ? 'Saving…' : 'Save'}
+        </Button>
+      </peering-maintenance-actions>
+    </peering-self>
+  )
+}
+
+// Where a peer this domain sends to is reached: it says so itself when it moves, so this is for one that moved before
+// it could.
+function MoveDialog({ vm }) {
+  return (
+    <Dialog
+      title={`Where ${vm.moving.name} is reached`}
+      onCancel={vm.closeMove}
+      actions={
+        <>
+          <Button variant="ghost-secondary" onClick={vm.closeMove}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={vm.submitMove} disabled={!vm.canMove}>
+            Change
+          </Button>
+        </>
+      }
+    >
+      <peering-dialog>
+        <p className="peering-hint">
+          {vm.moving.name} tells this domain itself when its URL changes. Change it here only if it moved before it could, and
+          this domain can’t reach it any more.
+        </p>
+        <Input name="URL" value={vm.moveUrl} onChange={(e) => vm.setMoveUrl(e.target.value)} aria-label="URL" />
+        {vm.moveUrl.trim() !== '' && vm.moveUrlError && <p className="peering-message">{vm.moveUrlError}</p>}
+        {vm.moveError && <p className="peering-error">{vm.moveError}</p>}
+      </peering-dialog>
+    </Dialog>
   )
 }
 

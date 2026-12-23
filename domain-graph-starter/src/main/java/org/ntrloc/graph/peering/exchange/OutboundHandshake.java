@@ -7,6 +7,8 @@ import org.ntrloc.graph.configuration.peering.OutboundRelationshipRecord;
 import org.ntrloc.graph.configuration.peering.PeeringLendingService;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipService;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore;
+import org.ntrloc.graph.configuration.peering.PeeringSelfRecord;
+import org.ntrloc.graph.configuration.peering.PeeringSelfService;
 import java.net.URI;
 import java.security.KeyPair;
 import java.util.List;
@@ -17,6 +19,8 @@ import java.util.UUID;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.OutboundStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
+import org.springframework.lang.Nullable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -37,8 +41,12 @@ import tools.jackson.databind.ObjectMapper;
 // compared by the admins before anyone accepts.
 //
 // Lookups (§11.9): the request may also let the target look up, live, what's sent over the relationship -- what makes
-// an empty proxy worth having. It carries where this domain answers them (ntrloc.peering.url); the target signs its
-// lookups with the same target key.
+// an empty proxy worth having. It carries where this domain answers them (its URL, PeeringSelfService); the target signs
+// its lookups with the same target key.
+//
+// Names and URLs: every status check tells the target what this domain calls itself now (and its URL, if it answers
+// lookups), and the target's signed answer says the same of it, which this domain takes. So a change on either side
+// reaches the other at its next check; one made here is checked at once, for every open relationship.
 //
 // Changing what's lent (§11.13): an accepted relationship's grants change by consensus. This domain proposes the new
 // grants (checked as a request's are), the target's admin accepts or declines, and this domain learns which through the
@@ -49,7 +57,7 @@ public class OutboundHandshake {
     private static final Logger LOG = LoggerFactory.getLogger(OutboundHandshake.class);
 
     private final PeeringLendingService lendingService;
-    private final PeeringProperties properties;
+    private final PeeringSelfService self;
     private final PeeringRelationshipService store;
     private final PeeringClient client;
     private final PeeringTypeLending lending;
@@ -60,11 +68,11 @@ public class OutboundHandshake {
 
     // Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the relationship, the lending, the client, delivery and state.
     @SuppressWarnings("java:S107")
-    OutboundHandshake(PeeringProperties properties, PeeringRelationshipService store, PeeringClient client, PeeringTypeLending lending,
+    OutboundHandshake(PeeringSelfService self, PeeringRelationshipService store, PeeringClient client, PeeringTypeLending lending,
                           PeeringDispatcher dispatcher, ObjectMapper objectMapper, TransactionTemplate transactions, OutboundStateStore peers, PeeringLendingService lendingService) {
         this.lendingService = lendingService;
         this.peers = peers;
-        this.properties = properties;
+        this.self = self;
         this.store = store;
         this.client = client;
         this.lending = lending;
@@ -78,16 +86,14 @@ public class OutboundHandshake {
         String url = normalize(targetUrl);
         lendingService.validate(lends);
         boolean offerLookups = lookupsAsked || lends.stream().anyMatch(Delivery.Lend::accessible);
-        if (offerLookups && (properties.url() == null || properties.url().isBlank())) {
-            throw new PeeringException(400, "To let a peer look up what's sent, set ntrloc.peering.url to where peers reach this domain");
-        }
+        PeeringSelfRecord us = self.require();
         if (!store.canKeepKeys()) {
             throw new PeeringException(400, "Peering needs graph.security.secret.key set on this server, to keep its keys");
         }
         KeyPair keys = RequestSigning.generateKeyPair();
         String publicKey = RequestSigning.encode(keys.getPublic());
-        String body = objectMapper.writeValueAsString(new Delivery.RelationshipRequest(properties.domain(), publicKey,
-                offerLookups ? normalize(properties.url()) : null, offerLookups, lends));
+        String body = objectMapper.writeValueAsString(new Delivery.RelationshipRequest(us.name(), publicKey,
+                offerLookups ? us.url() : null, offerLookups, lends));
         PeeringClient.Unchecked unchecked;
         try {
             unchecked = client.postForKey(url, "/peering/v1/requests", RequestSigning.REQUEST_SUBJECT, keys.getPrivate(), body);
@@ -99,7 +105,7 @@ public class OutboundHandshake {
         }
         PeeringClient.Response response = unchecked.response();
         if (response.status() == 404) {
-            throw new PeeringException(502, url + " doesn't accept peering requests (is peering configured there?)");
+            throw new PeeringException(502, url + " doesn't accept peering requests (is it an ntrloc domain?)");
         }
         if (!response.ok()) {
             throw new PeeringException(502, url + " refused the request: HTTP " + response.status() + " " + abbreviate(response.body()));
@@ -130,6 +136,7 @@ public class OutboundHandshake {
         transactions.executeWithoutResult(_ -> {
             store.insertOutbound(outbound);
             store.recordHoldsCopies(answer.relationshipId(), answer.holdsCopies());
+            store.recordToldTarget(answer.relationshipId(), us.name(), offerLookups ? us.url() : null);
         });
         LOG.info("Asked {} ({}) for a relationship; it's {}, fingerprint {}", answer.name(), url, answer.relationshipId(),
                 RequestSigning.fingerprint(keys.getPublic()));
@@ -204,26 +211,38 @@ public class OutboundHandshake {
         OutboundRelationshipRecord relationship = store.outbound(relationshipId)
                 .orElseThrow(() -> new PeeringException(404, "No relationship " + relationshipId));
         if (relationship.status().finished()) return relationship; // final: nothing more to learn, and no key to ask with
-        StatusAnswer answer = askStatus(relationship);
-        boolean accepted = Boolean.TRUE.equals(transactions.execute(_ -> recordAnswer(relationship, answer)));
+        Delivery.Identity told = toldOf(relationship);
+        StatusAnswer answer = askStatus(relationship, told);
+        boolean accepted = Boolean.TRUE.equals(transactions.execute(_ -> recordAnswer(relationship, answer, told)));
         if (accepted) dispatcher.nudge();
         if (answer.status() != null && answer.status().finished()) dispatcher.forget(relationshipId);
         return store.outbound(relationshipId).orElseThrow();
     }
 
     // What the target said of the relationship: its status, or why it couldn't be learned; and the rest of its answer.
-    private record StatusAnswer(@org.springframework.lang.Nullable OutboundStatus status, @org.springframework.lang.Nullable String error,
-                                Map<?, ?> answered) {
-        @org.springframework.lang.Nullable Boolean holdsCopies() {
+    private record StatusAnswer(@Nullable OutboundStatus status, @Nullable String error, Map<?, ?> answered) {
+        @Nullable Boolean holdsCopies() {
             Object holds = answered.get("holdsCopies");
             return holds == null ? null : Boolean.valueOf(String.valueOf(holds));
         }
+
+        @Nullable String said(String key) {
+            Object value = answered.get(key);
+            return value == null ? null : String.valueOf(value);
+        }
     }
 
-    private StatusAnswer askStatus(OutboundRelationshipRecord relationship) {
+    // This domain as told to the target: its URL only if it answers lookups there. Empty if it has none to tell.
+    private Delivery.Identity toldOf(OutboundRelationshipRecord relationship) {
+        return self.current().map(us -> new Delivery.Identity(us.name(), relationship.lookupsOffered() ? us.url() : null))
+                .orElse(new Delivery.Identity(null, null));
+    }
+
+    private StatusAnswer askStatus(OutboundRelationshipRecord relationship, Delivery.Identity told) {
         try {
+            String body = told.name() == null ? "" : objectMapper.writeValueAsString(told);
             PeeringClient.Response response = client.post(relationship.targetUrl(), "/peering/v1/status", relationship.relationshipId().toString(),
-                    RequestSigning.decodePrivateKey(store.privateKey(relationship)), targetKey(relationship), "");
+                    RequestSigning.decodePrivateKey(store.privateKey(relationship)), targetKey(relationship), body);
             if (response.status() == 401) return new StatusAnswer(null, "The target doesn't recognize this relationship or its key", Map.of());
             if (!response.ok()) return new StatusAnswer(null, "HTTP " + response.status() + " " + abbreviate(response.body()), Map.of());
             Map<?, ?> answered = objectMapper.readValue(response.body(), Map.class);
@@ -238,12 +257,15 @@ public class OutboundHandshake {
     }
 
     // Records the answer; true if there's something new to deliver (just accepted, or a change accepted).
-    private boolean recordAnswer(OutboundRelationshipRecord relationship, StatusAnswer answer) {
+    private boolean recordAnswer(OutboundRelationshipRecord relationship, StatusAnswer answer, Delivery.Identity told) {
         UUID relationshipId = relationship.relationshipId();
         OutboundStatus status = answer.status();
         boolean changed = store.recordStatus(relationshipId, status);
         peers.recordCheck(relationshipId, answer.error());
+        if (status == null) return false;
         store.recordHoldsCopies(relationshipId, answer.holdsCopies());
+        if (told.name() != null) store.recordToldTarget(relationshipId, told.name(), told.url());
+        recordTarget(relationship, answer.said("name"), answer.said("url"));
         if (changed) LOG.info("Relationship {} with {} is now {}", relationshipId, relationship.targetName(), status);
         if (changed && status == OutboundStatus.ACCEPTED) {
             lending.lendOver(relationshipId);
@@ -251,6 +273,42 @@ public class OutboundHandshake {
         }
         if (changed && status.finished()) transactions.executeWithoutResult(_ -> store.finishOutbound(relationshipId));
         return status == OutboundStatus.ACCEPTED && learnDecision(relationship, answer.answered());
+    }
+
+    // What the target says it calls itself, and where it's reached, now: taken, if it's said and makes sense.
+    private void recordTarget(OutboundRelationshipRecord relationship, @Nullable String name, @Nullable String url) {
+        String newName = name == null || name.isBlank() || name.strip().length() > PeeringSelfService.MAX_NAME_LENGTH ? relationship.targetName() : name.strip();
+        String newUrl = relationship.targetUrl();
+        if (url != null) {
+            try {
+                newUrl = normalize(url);
+            } catch (PeeringException e) {
+                LOG.warn("{} said it's reached at '{}', which isn't an http(s) URL; still reaching it at {}", relationship.targetName(), url, newUrl);
+            }
+        }
+        if (store.recordTarget(relationship.relationshipId(), newName, newUrl)) {
+            LOG.info("Relationship {}: the target is now '{}', reached at {} (was '{}', {})", relationship.relationshipId(), newName, newUrl,
+                    relationship.targetName(), relationship.targetUrl());
+        }
+    }
+
+    // A new name or URL here: every open relationship's target hears it now, not at its next check. Off the admin's
+    // request, since each is a round trip to a peer.
+    @EventListener
+    void onSelfChanged(PeeringSelfService.Changed changed) {
+        Thread.ofVirtual().name("peering-identity").start(this::checkOpen);
+    }
+
+    private void checkOpen() {
+        for (OutboundStatus status : List.of(OutboundStatus.REQUESTED, OutboundStatus.ACCEPTED)) {
+            store.outbound(status).forEach(r -> {
+                try {
+                    check(r.relationshipId());
+                } catch (RuntimeException e) {
+                    LOG.warn("Couldn't tell {} this domain's new name or URL: {}", r.targetName(), e.getMessage());
+                }
+            });
+        }
     }
 
     // The target's decision on the change pending, if it's made one (§11.13). Accepted: the change is the relationship's
@@ -288,7 +346,8 @@ public class OutboundHandshake {
         store.outbound(OutboundStatus.ACCEPTED).forEach(r -> check(r.relationshipId()));
     }
 
-    private static String normalize(String url) {
+    /** An http(s) URL, without trailing slashes; a 400 PeeringException if it isn't one. */
+    public static String normalize(String url) {
         String trimmed = url == null ? "" : withoutTrailingSlashes(url.strip());
         try {
             URI uri = URI.create(trimmed);

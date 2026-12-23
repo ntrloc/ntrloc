@@ -262,6 +262,14 @@ public final class Delivery {
     public record About(String name, boolean holdsCopies) {
     }
 
+    /**
+     * What a domain calls itself now, and where it's reached, told to a peer in every status check: the source in the
+     * check (its url only if it answers lookups), the target in its answer. Signed either way, so a peer that hears a
+     * new one takes it, a new url included. Empty from a peer too old to say.
+     */
+    public record Identity(@Nullable String name, @Nullable String url) {
+    }
+
     /** A lookup (§11.9): the target asks for items by their ids at the source, and links to follow from them (§11.10). */
     public record Lookup(List<UUID> itemIds, @Nullable List<String> links) {
     }

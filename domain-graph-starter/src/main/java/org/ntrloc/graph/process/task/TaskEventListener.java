@@ -20,14 +20,9 @@ public class TaskEventListener extends AbstractFlowableEventListener {
             FlowableEngineEventType.TASK_ASSIGNED,
             FlowableEngineEventType.TASK_COMPLETED);
 
-    private final TaskEventBroadcaster broadcaster;
-    // New, parallel signal -- see ClusterEventBroadcaster's own comment. Published alongside
-    // broadcaster above, not instead of it, while the new SSE relay is proven out (mirrors
-    // SchemaService.refreshCache()'s same additive change for schemaChanged).
     private final ClusterEventBroadcaster clusterEventBroadcaster;
 
-    public TaskEventListener(TaskEventBroadcaster broadcaster, ClusterEventBroadcaster clusterEventBroadcaster) {
-        this.broadcaster = broadcaster;
+    public TaskEventListener(ClusterEventBroadcaster clusterEventBroadcaster) {
         this.clusterEventBroadcaster = clusterEventBroadcaster;
     }
 
@@ -39,7 +34,6 @@ public class TaskEventListener extends AbstractFlowableEventListener {
     @Override
     public void onEvent(FlowableEvent event) {
         if (TYPES.contains(event.getType())) {
-            broadcaster.publish(event.getType().toString());
             clusterEventBroadcaster.publish("taskChanged", event.getType().toString());
         }
     }

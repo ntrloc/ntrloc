@@ -9,13 +9,16 @@ import org.ntrloc.graph.peering.exchange.PeeringProblems;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.ntrloc.graph.inventory.item.WithheldItems;
 import org.springframework.lang.Nullable;
 
-// The Peering screen's views of relationships: each with its grants, its peer's state, what's waiting or arriving, and
-// a pointer to its problems.
+// The Peering screen's views of relationships: each with its grants, its peer's state, what's waiting or arriving, a
+// pointer to its problems, and whether its peer has heard this domain's name and URL as they are now (upToDate; null
+// for a finished relationship, or with none set).
 public class PeeringAdminViews {
 
     /** A peer nothing can be sent to now (§3.3 of the operational problems design): why, since when, and when it's next tried. */
@@ -31,12 +34,15 @@ public class PeeringAdminViews {
                         @Nullable String requestedBy, Instant statusChangedAt, @Nullable Instant lastCheckedAt, @Nullable String lastCheckError,
                         boolean lookupsOffered, @Nullable String targetFingerprint, List<Delivery.Lend> lends,
                         @Nullable PeeringRelationshipStore.Proposal proposal, @Nullable Boolean targetHoldsCopies,
-                        @Nullable PeerView peer, long waiting, @Nullable ProblemsPointer problems) {
+                        @Nullable PeerView peer, long waiting, @Nullable ProblemsPointer problems, @Nullable Boolean upToDate) {
         static OutboundView of(OutboundRelationshipRecord o, OutboundStateStore.LastCheck check, List<Delivery.Lend> lends, @Nullable PeerView peer, long waiting,
-                               @Nullable ProblemsPointer problems) {
+                               @Nullable ProblemsPointer problems, Optional<PeeringSelfRecord> us) {
+            // The target hears this domain's URL only if it may look up what's sent.
+            Boolean upToDate = o.status().finished() ? null : us.map(u -> u.name().equals(o.toldName())
+                    && Objects.equals(o.lookupsOffered() ? u.url() : null, o.toldUrl())).orElse(null);
             return new OutboundView(o.relationshipId(), o.targetName(), o.targetUrl(), o.fingerprint(), o.status().name(), o.requestedAt(),
                     o.requestedByName(), o.statusChangedAt(), check.at(), check.error(), o.lookupsOffered(), o.targetFingerprint(),
-                    lends, o.proposal(), o.targetHoldsCopies(), peer, waiting, problems);
+                    lends, o.proposal(), o.targetHoldsCopies(), peer, waiting, problems, upToDate);
         }
     }
 
@@ -45,12 +51,13 @@ public class PeeringAdminViews {
                        boolean lookupsOffered, @Nullable String sourceUrl, @Nullable String targetFingerprint,
                        @Nullable List<Delivery.Lend> lends, @Nullable PeeringRelationshipStore.Proposal proposal,
                        List<PeeringRelationshipStore.ChangeHere> changesHere, @Nullable Arriving arriving,
-                       @Nullable ProblemsPointer problems) {
+                       @Nullable ProblemsPointer problems, @Nullable Boolean upToDate) {
         static InboundView of(InboundRelationshipRecord i, InboundStateStore.InboundState state, @Nullable List<Delivery.Lend> lends,
-                              List<PeeringRelationshipStore.ChangeHere> changesHere, @Nullable Arriving arriving, @Nullable ProblemsPointer problems) {
+                              List<PeeringRelationshipStore.ChangeHere> changesHere, @Nullable Arriving arriving, @Nullable ProblemsPointer problems,
+                              @Nullable Boolean upToDate) {
             return new InboundView(i.id(), i.requesterName(), i.fingerprint(), i.status().name(), i.requestedAt(), i.decidedAt(),
                     i.decidedByName(), state.lastAppliedSequence(), state.lastReceivedAt(), i.lookupsOffered(), i.sourceUrl(), i.targetFingerprint(),
-                    lends, i.proposal(), changesHere, arriving, problems);
+                    lends, i.proposal(), changesHere, arriving, problems, upToDate);
         }
     }
 
@@ -80,11 +87,14 @@ public class PeeringAdminViews {
     private final PeeringOrigins origins;
     private final PeeringProblems problems;
     private final WithheldItems withheld;
+    private final PeeringSelfService self;
 
     // Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting changes, arriving copies and problems.
     @SuppressWarnings("java:S107")
     public PeeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
-                      PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems, WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService) {
+                      PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems, WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService,
+                      PeeringSelfService self) {
+        this.self = self;
         this.lendingService = lendingService;
         this.states = states;
         this.store = store;
@@ -97,7 +107,8 @@ public class PeeringAdminViews {
 
     All all() {
         var pointers = pointers();
-        return new All(store.outbound().stream().map(o -> outboundView(o, pointers)).toList(), inboundViews(store.inbound(), pointers));
+        var us = self.current();
+        return new All(store.outbound().stream().map(o -> outboundView(o, pointers, us)).toList(), inboundViews(store.inbound(), pointers, us));
     }
 
     // Each relationship's problems, by how much they ask; the first alert's headline.
@@ -113,7 +124,7 @@ public class PeeringAdminViews {
     }
 
     // Each relationship's copies arriving, read once for all.
-    private List<InboundView> inboundViews(List<InboundRelationshipRecord> all, Map<UUID, ProblemsPointer> pointers) {
+    private List<InboundView> inboundViews(List<InboundRelationshipRecord> all, Map<UUID, ProblemsPointer> pointers, Optional<PeeringSelfRecord> us) {
         var arriving = withheld.all(WithheldItems.ARRIVING);
         var from = origins.itemOrigins(arriving.stream().map(WithheldItems.Withheld::itemId).toList());
         Map<String, Arriving> bySource = new java.util.HashMap<>();
@@ -122,26 +133,28 @@ public class PeeringAdminViews {
             if (origin == null) continue;
             bySource.merge(origin.source(), new Arriving(1, item.since()), (a, b) -> new Arriving(a.items() + b.items(), a.since()));
         }
-        return all.stream().map(i -> inboundView(i, bySource.get(i.id().toString()), pointers.get(i.id()))).toList();
+        return all.stream().map(i -> inboundView(i, bySource.get(i.id().toString()), pointers.get(i.id()), us)).toList();
     }
 
     // An accepted relationship's grants as in force here; a pending one's as asked for.
     InboundView inbound(InboundRelationshipRecord i) {
-        return inboundViews(List.of(i), pointers()).getFirst();
+        return inboundViews(List.of(i), pointers(), self.current()).getFirst();
     }
 
-    private InboundView inboundView(InboundRelationshipRecord i, @Nullable Arriving arriving, @Nullable ProblemsPointer pointer) {
+    private InboundView inboundView(InboundRelationshipRecord i, @Nullable Arriving arriving, @Nullable ProblemsPointer pointer,
+                                    Optional<PeeringSelfRecord> us) {
+        Boolean upToDate = i.status().finished() ? null : us.map(u -> u.name().equals(i.toldName()) && u.url().equals(i.toldUrl())).orElse(null);
         return InboundView.of(i, states.of(i.id()), i.status() == PeeringRelationshipStore.InboundStatus.ACCEPTED ? lendingService.lendsInForce(i) : i.lends(),
-                store.changesHere(i.id(), 20), arriving, pointer);
+                store.changesHere(i.id(), 20), arriving, pointer, upToDate);
     }
 
     OutboundView outbound(OutboundRelationshipRecord o) {
-        return outboundView(o, pointers());
+        return outboundView(o, pointers(), self.current());
     }
 
-    private OutboundView outboundView(OutboundRelationshipRecord o, Map<UUID, ProblemsPointer> pointers) {
+    private OutboundView outboundView(OutboundRelationshipRecord o, Map<UUID, ProblemsPointer> pointers, Optional<PeeringSelfRecord> us) {
         return OutboundView.of(o, peers.lastCheck(o.relationshipId()), lendingService.lendsOf(o.relationshipId()), peers.of(o.relationshipId()).map(PeerView::of).orElse(null),
                 o.status() == PeeringRelationshipStore.OutboundStatus.ACCEPTED ? outbox.waiting(o.relationshipId()) : 0,
-                pointers.get(o.relationshipId()));
+                pointers.get(o.relationshipId()), us);
     }
 }

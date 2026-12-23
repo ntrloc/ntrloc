@@ -7,13 +7,13 @@ import org.ntrloc.graph.peering.exchange.PeeringException;
 import org.ntrloc.graph.peering.exchange.RequestSigning;
 import org.ntrloc.graph.peering.exchange.outbound.PeeringLookups;
 import org.ntrloc.graph.configuration.peering.InboundRelationshipRecord;
+import org.ntrloc.graph.configuration.peering.PeeringSelfService;
 import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,13 +24,13 @@ import tools.jackson.databind.ObjectMapper;
 // What peers call (§2, §11.7). Every answer is signed, by PeeringResponseSigning. Authenticated by signature alone -- PeeringAutoConfiguration's security chain lets
 // /peering/** past the starter's login -- against the public key held for the relationship the request names:
 //   requests   ask for a relationship (signed with the key it carries, which proves only that the sender holds it)
-//   status     how a relationship stands; any status, so a requester learns of acceptance, rejection or revocation
+//   status     how a relationship stands; any status, so a requester learns of acceptance, rejection or revocation;
+//              and each side's name and URL, as they are now (Delivery.Identity)
 //   lookups    the target asking for items it may see, signed with its lookup key, if lookups were offered (§11.9)
 //   searches   the target searching a type it may see, signed the same way (§11.12)
 //   changes    the source proposing new grants for an accepted relationship (§11.13); status answers the decision
 //   deliveries messages over an accepted relationship, applied by InboundDeliveryService
 @RestController
-@ConditionalOnProperty(prefix = "ntrloc.peering", name = "domain")
 public class PeeringReceiverController {
 
     private static final Logger LOG = LoggerFactory.getLogger(PeeringReceiverController.class);
@@ -40,16 +40,16 @@ public class PeeringReceiverController {
     private final InboundContentService contents;
     private final PeeringLookups lookups;
     private final ObjectMapper objectMapper;
-    private final String domainName;
+    private final PeeringSelfService self;
 
     public PeeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries, InboundContentService contents,
-                                     PeeringLookups lookups, ObjectMapper objectMapper, String domainName) {
+                                     PeeringLookups lookups, ObjectMapper objectMapper, PeeringSelfService self) {
         this.relationships = relationships;
         this.deliveries = deliveries;
         this.contents = contents;
         this.lookups = lookups;
         this.objectMapper = objectMapper;
-        this.domainName = domainName;
+        this.self = self;
     }
 
     @PostMapping("/peering/v1/requests")
@@ -64,17 +64,16 @@ public class PeeringReceiverController {
                                @RequestHeader(RequestSigning.TIMESTAMP_HEADER) long timestamp,
                                @RequestHeader(RequestSigning.SIGNATURE_HEADER) String signature,
                                @RequestBody(required = false) String body) {
-        InboundRelationshipRecord relationship = authenticate(relationshipId, timestamp, body == null ? "" : body, signature);
-        String holds = Boolean.toString(relationships.holdsCopies());
-        if (relationship.proposal() == null) return Map.of("status", relationship.status().name(), "holdsCopies", holds);
-        return Map.of("status", relationship.status().name(), "changeId", relationship.proposal().id().toString(),
-                "change", relationship.proposal().status().name(), "holdsCopies", holds);
+        String said = body == null ? "" : body;
+        return relationships.answerStatus(authenticate(relationshipId, timestamp, said, signature), said);
     }
 
-    // Anyone may ask, before any relationship: unsigned, so only a hint for the asker's screen (Delivery.About).
+    // Anyone may ask, before any relationship: unsigned, so only a hint for the asker's screen (Delivery.About). Not
+    // found until this domain is set up for peering.
     @org.springframework.web.bind.annotation.GetMapping("/peering/v1/about")
-    Delivery.About about() {
-        return new Delivery.About(domainName, relationships.holdsCopies());
+    ResponseEntity<Delivery.About> about() {
+        return self.current().map(us -> ResponseEntity.ok(new Delivery.About(us.name(), relationships.holdsCopies())))
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/peering/v1/changes")

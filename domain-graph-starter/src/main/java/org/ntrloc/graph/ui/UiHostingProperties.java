@@ -10,17 +10,14 @@ import java.util.List;
 // with an index.html fallback for client-side routing. General-purpose -- any domain runtime can
 // register as many mounts as it needs, each independently configured.
 //
-// The bundled admin-ui is the one exception to "general-purpose, no built-in opinion": every
-// domain runtime gets it mounted at ADMIN_UI_PATH for free, from this starter's own classpath,
-// so a runtime with no graph.ui config at all still has a working admin console. A runtime that
-// declares its own mount at ADMIN_UI_PATH (to point at a different build, e.g. a local checkout
-// for live-reload during admin-ui development, or to replace it with a custom UI entirely)
-// overrides the default rather than colliding with it.
+// The admin UI (ntrloc-admin-ui, bundled into this starter's jar) is mounted at ADMIN_UI_PATH by
+// default, so a runtime with no graph.ui config still has one. A mount a runtime declares at
+// ADMIN_UI_PATH (another build of it, say) replaces the default.
 @ConfigurationProperties(prefix = "graph.ui")
 public record UiHostingProperties(List<Mount> mounts) {
 
     public static final String ADMIN_UI_PATH = "/admin";
-    public static final String ADMIN_UI_DEFAULT_LOCATION = "classpath:/static/admin-ui/";
+    public static final String ADMIN_UI_DEFAULT_LOCATION = "classpath:/static/admin/";
 
     public UiHostingProperties {
         mounts = mounts == null ? List.of() : mounts;

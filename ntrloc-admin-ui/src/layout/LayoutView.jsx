@@ -5,14 +5,14 @@ import Sidebar from './Sidebar'
 import Content from './Content'
 import './LayoutView.css'
 
-function LayoutView({ extensions = [], optionalViews = {}, children }) {
+function LayoutView({ extensions = [], children }) {
   return (
     <layout-view>
       <Navbar />
       <DraftNoticeBar />
       <SandboxCategoryNotice />
       <layout-view-body>
-        <Sidebar extensions={extensions} optionalViews={optionalViews} />
+        <Sidebar extensions={extensions} />
         <Content>{children}</Content>
       </layout-view-body>
     </layout-view>

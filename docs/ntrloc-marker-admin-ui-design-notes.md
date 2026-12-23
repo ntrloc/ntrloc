@@ -48,7 +48,8 @@ may not be the priority) versus surfacing/inspecting rule-applied markers once s
 - `domain-1` backend started via `mvn -q -pl runtimes/domain-1 spring-boot:run`, port **9090**.
   Depends on Postgres on 5432 (already running via Docker).
 - Admin UI served by the backend itself at **`http://localhost:9090/admin`** (static resources
-  mapped from `domain-graph-starter/src/main/resources/static/admin-ui/` — not a separate process,
+  mapped from `domain-graph-starter/src/main/resources/static/admin-ui/`, since removed (the React
+  admin UI is served at `/admin` now) — not a separate process,
   see `runtimes/domain-1/src/main/resources/application.yml`).
 - Login: seeded local account **`admin` / `admin`** (`LocalAccountSeeder`, active when
   `graph.security.identity.seed-local-accounts: true`, which it is in `runtimes/domain-1`'s config).

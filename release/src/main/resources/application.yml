@@ -11,10 +11,8 @@ spring:
       enabled: false
   web:
     resources:
-      # Spring Boot's own default static-resource handler otherwise serves classpath:/static/**
-      # (which includes the admin-ui, physically under .../static/admin-ui/) at the URL root,
-      # ambiently exposing it at /admin-ui/** with none of graph.ui.mounts' caching, SPA fallback,
-      # or SecurityConfig's "/admin/**" hasRole("ADMIN") check -- /admin is the one intended path.
+      # Off: Spring Boot would otherwise serve all of classpath:/static/** at the URL root, bypassing
+      # graph.ui.mounts (the admin UI's /admin mount among them) and its SPA fallback.
       add-mappings: false
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ntrloc}
@@ -47,10 +45,6 @@ graph:
       # Encrypts secrets stored in the database (LDAP bind password, OIDC client secrets): base64 of 32 random bytes,
       # e.g. `openssl rand -base64 32`. Keep it out of the database and don't lose it.
       key: ${NTRLOC_SECRET_KEY:}
-  ui:
-    mounts:
-      - path: /admin
-        location: "classpath:/static/admin-ui/"
 
 binary:
   storage:

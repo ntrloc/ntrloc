@@ -95,8 +95,6 @@ final class PeeringDomain implements AutoCloseable {
                 "--spring.datasource.password=" + TestDatabases.password(),
                 "--cluster.name=peering-" + name,
                 "--binary.storage.block.location=target/test-binary-storage-peering-" + name,
-                "--ntrloc.peering.domain=" + name,
-                "--ntrloc.peering.url=" + url(),
                 // Tests ask for a relationship's status themselves, when they mean to learn it.
                 "--ntrloc.peering.request-poll-interval=3600000",
                 "--ntrloc.peering.accepted-poll-interval=3600000",
@@ -109,6 +107,8 @@ final class PeeringDomain implements AutoCloseable {
         this.admin = TestPrincipals.of(root.id(), root.displayName(), root.email(), Set.of(), true);
         this.adminToken = tokenFor(ADMIN);
         this.nonAdminToken = tokenFor(NON_ADMIN);
+        // Named and reachable, as its admin sets it up on the Peering screen.
+        put("/api/admin/peering/self", Map.of("name", name, "url", url())).ok();
     }
 
     static PeeringDomain start(String name) {
@@ -156,6 +156,10 @@ final class PeeringDomain implements AutoCloseable {
 
     Response post(String path, @Nullable Object body) {
         return call(HttpMethod.POST, path, body, adminToken);
+    }
+
+    Response put(String path, @Nullable Object body) {
+        return call(HttpMethod.PUT, path, body, adminToken);
     }
 
     /** What a GET answers, as bytes; it must succeed. */

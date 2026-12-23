@@ -1,5 +1,7 @@
 package org.ntrloc.graph.peering.exchange.inbound;
 
+import org.ntrloc.graph.configuration.peering.PeeringSelfRecord;
+import org.ntrloc.graph.configuration.peering.PeeringSelfService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,7 +35,7 @@ public class InboundMessageApplier {
     private final ProxyReceiver receiver;
     private final PeeringOrigins origins;
     private final @Nullable HeldCopies copies;
-    private final String domainName;
+    private final PeeringSelfService self;
     private final WithheldItems withheld;
 
     // A message that can't be applied here, and why (UNKNOWN_MESSAGE: a kind this domain doesn't know).
@@ -47,12 +49,12 @@ public class InboundMessageApplier {
     }
 
     public InboundMessageApplier(PeeringRelationshipService relationships, ProxyReceiver receiver, PeeringOrigins origins,
-                                 @Nullable HeldCopies copies, String domainName, WithheldItems withheld) {
+                                 @Nullable HeldCopies copies, PeeringSelfService self, WithheldItems withheld) {
         this.relationships = relationships;
         this.receiver = receiver;
         this.origins = origins;
         this.copies = copies;
-        this.domainName = domainName;
+        this.self = self;
         this.withheld = withheld;
     }
 
@@ -90,7 +92,7 @@ public class InboundMessageApplier {
             case DERIVED_LINKED -> receiveDerivation(source, message, peer);
             case DERIVED_UNLINKED -> copies().removeDerivation(new ForeignOrigin(source, message.originItemId()));
             case UNKNOWN -> throw new Unapplicable(Delivery.Reason.UNKNOWN_MESSAGE,
-                    "'" + domainName + "' runs a version of ntrloc that can't receive this kind of change; it needs upgrading");
+                    "'" + self.current().map(PeeringSelfRecord::name).orElse("This domain") + "' runs a version of ntrloc that can't receive this kind of change; it needs upgrading");
         }
     }
 

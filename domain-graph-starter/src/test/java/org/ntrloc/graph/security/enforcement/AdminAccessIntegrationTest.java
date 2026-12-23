@@ -2,8 +2,6 @@ package org.ntrloc.graph.security.enforcement;
 
 import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,14 +17,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// SecurityConfig's admin-only rule for both admin UIs (/admin/**, /admin-react/**) must follow
+// SecurityConfig's admin-only rule for the admin UI (/admin/**) must follow
 // security_user.is_admin for every way of logging in -- a personal access token and a local login
 // session alike -- since admin is only ever granted from within ntrloc.
 class AdminAccessIntegrationTest extends AbstractIntegrationTest {
 
-    // The vanilla-JS admin UI and the React admin UI; both are admin-only.
     private static final String ADMIN_UI_PAGE = "/admin/index.html";
-    private static final String REACT_ADMIN_UI_PAGE = "/admin-react/index.html";
     private static final String PASSWORD = "s3cret!";
 
     @Autowired
@@ -68,36 +64,32 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
                 .expectStatus().isOk();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_UI_PAGE, REACT_ADMIN_UI_PAGE})
-    void anAdminsToken_canOpenTheAdminUi(String page) {
+    @Test
+    void anAdminsToken_canOpenTheAdminUi() {
         var admin = createUser(true);
 
-        getWithToken(page, admin.email()).expectStatus().isOk();
+        getWithToken(ADMIN_UI_PAGE, admin.email()).expectStatus().isOk();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_UI_PAGE, REACT_ADMIN_UI_PAGE})
-    void aRegularUsersToken_isForbiddenFromTheAdminUi(String page) {
+    @Test
+    void aRegularUsersToken_isForbiddenFromTheAdminUi() {
         var user = createUser(false);
 
-        getWithToken(page, user.email()).expectStatus().isForbidden();
+        getWithToken(ADMIN_UI_PAGE, user.email()).expectStatus().isForbidden();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_UI_PAGE, REACT_ADMIN_UI_PAGE})
-    void anAdminsLoginSession_canOpenTheAdminUi(String page) {
+    @Test
+    void anAdminsLoginSession_canOpenTheAdminUi() {
         var admin = createUser(true);
 
-        getWithSession(page, logIn(admin.email())).expectStatus().isOk();
+        getWithSession(ADMIN_UI_PAGE, logIn(admin.email())).expectStatus().isOk();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_UI_PAGE, REACT_ADMIN_UI_PAGE})
-    void aRegularUsersLoginSession_isForbiddenFromTheAdminUi(String page) {
+    @Test
+    void aRegularUsersLoginSession_isForbiddenFromTheAdminUi() {
         var user = createUser(false);
 
-        getWithSession(page, logIn(user.email())).expectStatus().isForbidden();
+        getWithSession(ADMIN_UI_PAGE, logIn(user.email())).expectStatus().isForbidden();
     }
 
     // A token re-resolves its user on every request, so a change an admin makes applies to the
@@ -114,10 +106,9 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
         getWithToken(ADMIN_UI_PAGE, user.email()).expectStatus().isForbidden();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_UI_PAGE, REACT_ADMIN_UI_PAGE})
-    void anAnonymousRequest_isSentToTheLoginPage(String page) {
-        webTestClient.get().uri(page)
+    @Test
+    void anAnonymousRequest_isSentToTheLoginPage() {
+        webTestClient.get().uri(ADMIN_UI_PAGE)
                 .exchange()
                 .expectStatus().is3xxRedirection()
                 .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/login"));

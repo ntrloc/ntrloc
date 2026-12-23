@@ -139,6 +139,38 @@ public class PeeringRelationshipService {
         store.recordHoldsCopies(relationshipId, holdsCopies);
     }
 
+    public boolean recordTarget(UUID relationshipId, String name, String url) {
+        return store.recordTarget(relationshipId, name, url);
+    }
+
+    public void recordToldTarget(UUID relationshipId, String name, @Nullable String url) {
+        store.recordToldTarget(relationshipId, name, url);
+    }
+
+    public boolean recordSource(UUID id, String name, @Nullable String url) {
+        return store.recordSource(id, name, url);
+    }
+
+    public void recordToldSource(UUID id, String name, @Nullable String url) {
+        store.recordToldSource(id, name, url);
+    }
+
+    /**
+     * Where the target is reached, set by an admin here: for a target that moved before this domain heard it say so.
+     * Only while the relationship is open; it says its own URL again in its next answer.
+     */
+    public OutboundRelationshipRecord moveTarget(UUID relationshipId, String url) {
+        OutboundRelationshipRecord relationship = store.outbound(relationshipId)
+                .orElseThrow(() -> new PeeringException(404, NO_RELATIONSHIP + relationshipId));
+        if (relationship.status().finished()) {
+            throw new PeeringException(409, "The relationship with " + relationship.targetName() + " is over");
+        }
+        if (store.recordTarget(relationshipId, relationship.targetName(), url)) {
+            LOG.info("Relationship {} with {}: now reached at {}", relationshipId, relationship.targetName(), url);
+        }
+        return store.outbound(relationshipId).orElseThrow();
+    }
+
     public void finishOutbound(UUID relationshipId) {
         store.finishOutbound(relationshipId);
     }

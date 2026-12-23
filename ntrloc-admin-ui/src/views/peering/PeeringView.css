@@ -258,6 +258,21 @@ peering-maintenance {
     background: var(--secondary-bg);
   }
 }
+peering-self {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+
+  .peering-hint {
+    margin: 0;
+  }
+
+  peering-maintenance-actions {
+    justify-content: flex-end;
+  }
+}
+
 peering-maintenance-actions {
   display: flex;
   gap: 10px;

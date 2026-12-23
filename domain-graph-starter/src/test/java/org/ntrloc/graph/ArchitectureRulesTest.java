@@ -3,7 +3,6 @@ package org.ntrloc.graph;
 import org.ntrloc.graph.peering.exchange.inbound.JournalRegisterCoordinator;
 import org.ntrloc.graph.peering.exchange.inbound.JournalRegisterCoordinatorImpl;
 import org.ntrloc.graph.peering.exchange.inbound.journal.JournalStoreWriter;
-import org.ntrloc.graph.peering.NoPeeringAutoConfiguration;
 import org.ntrloc.graph.peering.exchange.inbound.PeeringOriginWriter;
 import org.ntrloc.graph.peering.exchange.inbound.ProxyReceiver;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -89,12 +88,11 @@ class ArchitectureRulesTest {
 
     // Rule 2/7: the coordinators keep the register consistent with what it's materialized from -- the ledger (this
     // domain's own facts) and the peering journal (proxies, held on loan) -- so they alone write them. The journal's
-    // store is the peering implementation's; the starter's only implementation is the no-peering default, which refuses.
+    // store is peering's own.
     @ArchTest
     static final ArchRule onlyTheCoordinatorsWriteTheLedgerJournalAndRegister = noClasses()
             .that().doNotBelongToAnyOf(LedgerRegisterCoordinatorImpl.class, JournalRegisterCoordinatorImpl.class, RegisterStore.class,
-                    LedgerStore.class, RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class,
-                    NoPeeringAutoConfiguration.class, NoPeeringAutoConfiguration.NoJournal.class)
+                    LedgerStore.class, RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class)
             // The journal's own store, package-private in peering.
             .and().doNotHaveFullyQualifiedName("org.ntrloc.graph.peering.exchange.inbound.journal.PeeringJournalStore")
             .should().dependOnClassesThat().belongToAnyOf(RegisterStoreWriter.class, LedgerStoreWriter.class, JournalStoreWriter.class)

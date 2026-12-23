@@ -57,11 +57,6 @@ public class SchemaService {
     // that made the change, subscribes; the publishing node's rebuild already happened locally
     // (see applyMutations), so its own message is filtered out by publishing-member comparison
     // rather than skipped some other way.
-    //
-    // SchemaChangeBroadcaster independently listens on this same topic (same name, obtained the
-    // same way) to relay every message to the admin UI over SSE -- deliberately without this
-    // class's self-publishing-member filter, since a local admin's own edit should still refresh
-    // their own other browser tabs, not just other cluster nodes.
     private static final String SCHEMA_CHANGED_TOPIC = "schemaChanged";
 
     private final ControlledListService controlledListService;
@@ -77,8 +72,7 @@ public class SchemaService {
     private final AccessService accessService;
     private final ClusterService clusterService;
     private final ITopic<String> schemaChangedTopic;
-    // New, parallel signal -- see ClusterEventBroadcaster's own comment. Published alongside
-    // schemaChangedTopic above, not instead of it, while the new SSE relay is proven out.
+    // Tells the admin UI (over /api/events) the schema changed.
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher events;

@@ -9,7 +9,6 @@ import App from './App.jsx'
 import { installCsrfHeader } from './global/csrf'
 import * as NtrlocAdminUI from './extension-api'
 import { loadAdminUiExtensions } from './global/viewmodel/loadAdminUiExtensions'
-import { loadOptionalViews } from './global/viewmodel/loadOptionalViews'
 
 installCsrfHeader()
 
@@ -31,11 +30,11 @@ function resolveBasename() {
   return href === '/' ? href : href.replace(/\/$/, '')
 }
 
-const [extensions, optionalViews] = await Promise.all([loadAdminUiExtensions(), loadOptionalViews()])
+const extensions = await loadAdminUiExtensions()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter basename={resolveBasename()}>
-      <App extensions={extensions} optionalViews={optionalViews} />
+      <App extensions={extensions} />
     </BrowserRouter>
   </StrictMode>,
 )

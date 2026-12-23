@@ -316,7 +316,7 @@ org.ntrloc.graph
 │   ├── script           ProcessScriptEngineFactory, the Groovy script engine (script tasks)
 │   └── engine           ProcessEngineConfig, the Flowable persistence (28 data managers)
 ├── peering              fulfilling peering, the face the rest of the graph uses: ForeignOrigin, PeeringOrigins,
-│   │                    ProxyResolver, LentKind, PeeringCommitObserver, NoPeeringAutoConfiguration
+│   │                    ProxyResolver, LentKind, PeeringCommitObserver
 │   └── exchange         what both sides share: Delivery, PeeringClient, request and response signing, the
 │       │                handshakes, PeeringProblems, PeeringMaintenanceFilter, PeeringAutoConfiguration
 │       ├── outbound     lending to peers: the outbox and content outbox stores, PeeringOutboxObserver,
@@ -525,8 +525,7 @@ Other modules import from the starter, so each move breaks something outside cor
 
 Package names also appear as strings in a few places, which an IDE move may not update:
 
-- `META-INF/spring/…AutoConfiguration.imports`: `org.ntrloc.graph.peering.NoPeeringAutoConfiguration`,
-  `org.ntrloc.peering.PeeringAutoConfiguration`.
+- `META-INF/spring/…AutoConfiguration.imports`: `org.ntrloc.graph.peering.exchange.PeeringAutoConfiguration`.
 - `META-INF/spring.factories`: the environment post-processors, by class name (`NtrlocTelemetryEnvironmentPostProcessor`,
   `ForwardedHeadersEnvironmentPostProcessor`, `BinaryUploadMultipartEnvironmentPostProcessor`).
 - `ClusterAutoConfiguration`: `@ComponentScan("org.ntrloc.graph.cluster")`.

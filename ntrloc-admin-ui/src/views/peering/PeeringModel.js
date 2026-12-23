@@ -126,6 +126,9 @@ export function shapeOverview(overview) {
       changedAt: o.statusChangedAt,
       delivery: deliveryFor(o),
       pointer: pointerFor(o.problems, o.relationshipId, 'Changes held up', Boolean(o.peer)),
+      // Checked at once after a change here, and every minute.
+      notHeard: o.upToDate === false ? 'It hasn’t heard this domain’s new name or URL yet.' : null,
+      canMove: !FINISHED.has(o.status),
     }))
   // Pending first: they're the ones waiting on someone here.
   const inbound = [...overview.inbound]
@@ -149,12 +152,17 @@ export function shapeOverview(overview) {
         arriving: arrivingText(i.arriving, i.requesterName),
         pointer: pointerFor(i.problems, i.relationshipId, 'Changes refused here', false),
         proposal: proposalFor(i.proposal, i.lends, 'inbound'),
+        // It hears at its next status check: within a minute, or seconds while a request or change is pending.
+        notHeard: i.upToDate === false ? 'It hasn’t heard this domain’s new name or URL yet; it will when it next checks in.' : null,
         direction: 'Receiving from',
         changedAt: i.decidedAt,
       }))
   return {
     domain: overview.domain,
     url: overview.url,
+    // Peers can be set up only once this domain has both; while any relationship is open they can't be removed.
+    ready: Boolean(overview.domain && overview.url),
+    removable: overview.removable,
     lendable: overview.lendable,
     brought: overview.broughtByCopies ?? {},
     maintenance: maintenanceFor(overview.maintenance),

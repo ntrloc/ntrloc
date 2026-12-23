@@ -29,7 +29,7 @@ function ViewGate({ active, children }) {
   return <view-gate data-active={active || undefined}>{everActive.current ? children : null}</view-gate>
 }
 
-function App({ extensions = [], optionalViews = {} }) {
+function App({ extensions = [] }) {
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -43,7 +43,7 @@ function App({ extensions = [], optionalViews = {} }) {
 
   return (
     <WorkspaceProvider>
-      <LayoutView extensions={extensions} optionalViews={optionalViews}>
+      <LayoutView extensions={extensions}>
         <ViewGate active={path === '/' || path === '/search'}>
           <SearchView />
         </ViewGate>
@@ -62,11 +62,9 @@ function App({ extensions = [], optionalViews = {} }) {
         <ViewGate active={path.startsWith('/operations')}>
           <OperationsView />
         </ViewGate>
-        {optionalViews.peering && (
-          <ViewGate active={path === '/peering'}>
-            <PeeringView />
-          </ViewGate>
-        )}
+        <ViewGate active={path === '/peering'}>
+          <PeeringView />
+        </ViewGate>
         <ViewGate active={path === '/account'}>
           <AccountView />
         </ViewGate>

@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 // wrong directory.
 //
 // A no-op for any resource that doesn't actually contain the placeholder -- every non-HTML
-// asset, and the vanilla-JS admin-ui's own index.html, which was never built with it. Safe to
+// asset, and any HTML not built with it. Safe to
 // register on every mount uniformly; this class doesn't need to know which mount(s) actually use
 // the mechanism.
 public class MountBasePathResourceTransformer implements ResourceTransformer {

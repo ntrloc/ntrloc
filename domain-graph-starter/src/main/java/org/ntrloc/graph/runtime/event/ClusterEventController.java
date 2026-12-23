@@ -12,11 +12,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 import java.util.Set;
 
-// New, parallel SSE relay proving out ClusterEventBroadcaster end to end (schemaChanged only, for
-// now) alongside the existing /api/admin/schema/events, which this does not touch. Each client
-// declares which event types it wants via ?types=; filtering happens server-side, per connection,
-// before anything is written to that client's stream -- no scoping predicate needed yet since
-// schemaChanged carries no client-specific scope (every authenticated user sees it).
+// The UIs' one SSE stream of ClusterEventBroadcaster's change signals. Each client asks for the
+// event types it wants (?types=), filtered here per connection before anything is written.
 //
 // No explicit security config: falls under SecurityConfig's default .anyRequest().authenticated()
 // same as every other endpoint not under /admin/** or the open paths.

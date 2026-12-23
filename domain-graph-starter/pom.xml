@@ -510,14 +510,9 @@
                 </executions>
             </plugin>
 
-            <!-- Copies the just-built target/dist/ into this module's own packaged resources, at the
-                 classpath location UiHostingConfiguration's /admin-react mount serves from
-                 (runtimes/domain-1's application.yml); so the React UI is genuinely bundled
-                 into this jar, same as the existing vanilla-JS admin-ui already is, rather than
-                 served from an external file:// path that only exists on this one checkout.
-                 copy-resources defaults to the process-resources phase, which already runs after
-                 generate-resources (frontend-maven-plugin's own default binding above), so the
-                 npm build is guaranteed to have already produced target/dist/ by the time this runs. -->
+            <!-- Bundles the just-built target/dist/ into this jar at classpath:/static/admin/, which
+                 UiHostingProperties mounts at /admin by default. process-resources runs after the
+                 npm build above (generate-resources). -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
@@ -531,7 +526,7 @@
                         </goals>
                         <configuration>
                             <skip>${frontend.skip}</skip>
-                            <outputDirectory>${project.build.outputDirectory}/static/admin-react</outputDirectory>
+                            <outputDirectory>${project.build.outputDirectory}/static/admin</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.basedir}/../ntrloc-admin-ui/target/dist</directory>

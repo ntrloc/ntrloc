@@ -16,17 +16,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
-// The one standard mechanism for publishing app-wide change signals across the cluster, for
-// anything that wants to notify connected UIs -- built directly on a Hazelcast ITopic so publishing
-// here is unconditionally cluster-wide, with no local-only variant to accidentally reach for
-// instead (see TaskEventBroadcaster: it only ever delivers within its own JVM, so a client
-// connected to a different node never hears about a change made on this one -- exactly the gap
-// this class exists to not repeat).
-//
-// SseEmitterRegistry's own direct-delivery, drop-on-failure semantics are what
-// Sinks.Many.directBestEffort() used to provide here -- see SseEmitterRegistry's own comment for
-// why this is a live tap, and TaskEventBroadcaster's for the specific failure mode that rules out
-// a buffered alternative.
+// The one mechanism for app-wide change signals to connected UIs: on a Hazelcast ITopic, so every
+// publish reaches clients on every node, never just this one. A live tap, not a buffered queue
+// (see SseEmitterRegistry).
 @Component
 public class ClusterEventBroadcaster {
 

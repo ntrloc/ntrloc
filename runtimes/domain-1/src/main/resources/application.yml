@@ -11,10 +11,8 @@ spring:
   # from, or look like a model to copy for, the thing that's now actually enforced one level down.
   web:
     resources:
-      # Spring Boot's own default static-resource handler otherwise serves classpath:/static/**
-      # (which includes the admin-ui, physically under .../static/admin-ui/) at the URL root,
-      # ambiently exposing it at /admin-ui/** with none of graph.ui.mounts' caching, SPA fallback,
-      # or SecurityConfig's "/admin/**" hasRole("ADMIN") check -- /admin is the one intended path.
+      # Off: Spring Boot would otherwise serve all of classpath:/static/** at the URL root, bypassing
+      # graph.ui.mounts (the admin UI's /admin mount among them) and its SPA fallback.
       add-mappings: false
   datasource:
     url: jdbc:postgresql://localhost:5432/ntrloc
@@ -46,18 +44,6 @@ graph:
     secret:
       # Development only -- encrypts secrets stored in the database (LDAP bind password, OIDC client secrets).
       key: sk/CG7pRY7zUgw5X1StIHXdmcEIVej9FRmng2VMqPio=
-  ui:
-    mounts:
-      - path: /admin
-        location: "file:///Users/michaelcoddington/Documents/Projects/ntrloc/domain-graph-starter/src/main/resources/static/admin-ui/"
-      # Experimental React admin UI (ntrloc-admin-ui) -- genuinely bundled into
-      # domain-graph-starter's own jar now (see that module's pom.xml: frontend-maven-plugin runs
-      # ntrloc-admin-ui's npm build, maven-resources-plugin copies dist/ into this module's own
-      # classpath resources), not served from an external file:// path -- refreshing it needs a
-      # domain-graph-starter rebuild, not just `npm run build` in ntrloc-admin-ui. Matches
-      # vite.config.js's base: '/admin-react/' for the production build.
-      - path: /admin-react
-        location: "classpath:/static/admin-react/"
   process:
     script:
       # Packages a process script (Groovy or JavaScript) can reference a class from by simple

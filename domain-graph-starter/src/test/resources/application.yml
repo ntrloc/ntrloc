@@ -16,13 +16,9 @@ graph:
       key: Sghf3zoi5J8HWMXMLRrt3pfmY28x6gFncKH+qVW+iEM=
   ui:
     mounts:
-      # The vanilla-JS admin UI at the same /admin path the release runtime mounts it, so tests
-      # exercise SecurityConfig's /admin/** admin-only rule against real pages.
-      - path: /admin
-        location: "classpath:/static/admin-ui/"
-      # Istanbul-instrumented React admin UI build for the Selenium tests (AbstractUiIntegrationTest);
+      # The admin UI's Istanbul-instrumented build, for the Selenium tests (AbstractUiIntegrationTest);
       # relative to this module's directory, the working directory under Maven.
-      - path: /admin-react
+      - path: /admin
         location: "file:../ntrloc-admin-ui/target/dist-coverage/"
 
 binary:

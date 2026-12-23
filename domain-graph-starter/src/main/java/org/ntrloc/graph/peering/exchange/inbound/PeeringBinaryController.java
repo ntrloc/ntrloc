@@ -16,7 +16,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +29,6 @@ import tools.jackson.databind.ObjectMapper;
 // checks the item is one the target may see, and serves only the binary the item holds through its display binary
 // link. Admins only, as lookups are (§11.6).
 @RestController
-@ConditionalOnProperty(prefix = "ntrloc.peering", name = "domain")
 public class PeeringBinaryController {
 
     static final String PATH = "/api/peering/binaries";

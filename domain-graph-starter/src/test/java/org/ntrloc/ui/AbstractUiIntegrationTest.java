@@ -26,7 +26,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
  * the page's storage cleared. Signing in as anyone else signs the session in afresh.
  *
  * Shares AbstractIntegrationTest's application context (TestApplication scans UI hosting, and the
- * /admin-react mount is in the test application.yml): a second context against the same Postgres
+ * /admin mount is in the test application.yml): a second context against the same Postgres
  * container would re-run startup seeding and break every integration test after it.
  */
 @ExtendWith(UiBrowser.FailureCapture.class)

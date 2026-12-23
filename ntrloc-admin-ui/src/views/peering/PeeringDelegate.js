@@ -15,13 +15,11 @@ async function call(path, options = {}) {
 }
 
 export const fetchOverview = () => call('')
-// Whether this domain has peering on: its admin API is there only when it is.
-// Only its own answer counts: a redirect to sign-in, or the app page served for unknown paths, isn't peering.
-export const fetchInstalled = () =>
-  fetch(BASE + '/self', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-    .then((res) => (res.ok && res.headers.get('Content-Type')?.includes('json') ? res.json() : null))
-    .then((self) => typeof self?.name === 'string')
-    .catch(() => false)
+// What this domain calls itself to peers, and where they reach it: set or changed (peers are told), or removed.
+export const saveSelf = (name, url) => call('/self', { method: 'PUT', body: JSON.stringify({ name, url }) })
+export const removeSelf = () => call('/self', { method: 'DELETE' })
+// Where a peer this domain sends to is reached, for one that moved before it could say so.
+export const moveTarget = (id, url) => call(`/outbound/${id}/url`, { method: 'PUT', body: JSON.stringify({ url }) })
 export const requestRelationship = (url, lookups, lends) =>
   call('/outbound', { method: 'POST', body: JSON.stringify({ url, lookups, lends }) })
 export const proposeChange = (id, lends) => call(`/outbound/${id}/change`, { method: 'POST', body: JSON.stringify({ lends }) })

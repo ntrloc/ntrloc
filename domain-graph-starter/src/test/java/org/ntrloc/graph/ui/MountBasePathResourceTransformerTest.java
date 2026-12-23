@@ -35,7 +35,7 @@ class MountBasePathResourceTransformerTest {
     };
 
     private final HttpServletRequest request = mock(HttpServletRequest.class);
-    private final MountBasePathResourceTransformer transformer = new MountBasePathResourceTransformer("/admin-react/");
+    private final MountBasePathResourceTransformer transformer = new MountBasePathResourceTransformer("/admin/");
 
     private Resource htmlResource(String content, String filename) {
         return new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)) {
@@ -57,7 +57,7 @@ class MountBasePathResourceTransformerTest {
         Resource result = transformer.transform(request, input, PASS_THROUGH);
 
         String content = new String(result.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(content).contains("<base href=\"/admin-react/\">");
+        assertThat(content).contains("<base href=\"/admin/\">");
         assertThat(content).doesNotContain(MountBasePathResourceTransformer.PLACEHOLDER);
     }
 
@@ -75,8 +75,7 @@ class MountBasePathResourceTransformerTest {
 
     @Test
     void indexHtmlWithoutThePlaceholder_isReturnedUnchanged() throws IOException {
-        // The vanilla-JS admin-ui's own index.html was never built with this placeholder at all
-        // -- registering this transformer on every mount uniformly must be a safe no-op there.
+        // A mount's UI not built with the placeholder: the transformer is on every mount, so it must be a no-op there.
         Resource input = htmlResource("<head></head>", "index.html");
 
         Resource result = transformer.transform(request, input, PASS_THROUGH);

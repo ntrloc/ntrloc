@@ -213,6 +213,10 @@ already holds, to different degrees, across all three mechanisms:
 
 ## 9. The New Admin UI — Current State (Updated July 2026)
 
+> **Superseded (2026-12-23):** this vanilla-JS admin UI was removed. The React admin UI
+> (`ntrloc-admin-ui`, bundled into domain-graph-starter's jar at `static/admin/`) is the one admin UI,
+> served at `/admin`. Its BPMN/DMN editor is parked in `parked/bpmn-dmn-editor/` for rebuilding in React.
+
 Mounted at `/admin` (`domain-graph-experimental/admin-ui/`) via the static multi-mount mechanism
 from Section 3, alongside the still-running Angular app (its own separate `ng serve` dev server,
 not this mount registry) — kept side-by-side deliberately, as a live visual/behavioral reference

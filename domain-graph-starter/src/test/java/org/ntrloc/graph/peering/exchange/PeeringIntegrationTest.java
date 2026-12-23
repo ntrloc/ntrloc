@@ -62,7 +62,7 @@ class PeeringIntegrationTest {
         void aDomainSaysWhoItIs() {
             assertThat(source.get("/api/admin/peering/about?url=" + target.url()).ok())
                     .containsEntry("name", "target").containsEntry("holdsCopies", false);
-            assertThat(source.get("/api/admin/peering/self").ok()).containsEntry("name", "source");
+            assertThat(source.get("/api/admin/peering").ok()).containsEntry("domain", "source").containsEntry("url", source.url());
             assertThat(source.get("/api/admin/peering/about?url=http://localhost:1").status()).isEqualTo(404);
         }
 

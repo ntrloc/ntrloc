@@ -179,7 +179,7 @@ public abstract class AbstractOidcIntegrationTest {
     }
 
     protected WebTestClient.ResponseSpec getAdminPage(String sessionId) {
-        return webTestClient.get().uri("/admin-react/index.html").cookie("SESSION", sessionId).exchange();
+        return webTestClient.get().uri("/admin/index.html").cookie("SESSION", sessionId).exchange();
     }
 
     private interface HttpCall<T> {

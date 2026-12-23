@@ -8,8 +8,11 @@ import {
   fetchAbout,
   fetchOverview,
   fetchRevocationPreview,
+  moveTarget,
   proposeChange,
+  removeSelf,
   requestRelationship,
+  saveSelf,
 } from './PeeringDelegate'
 import {
   choiceFromLends,
@@ -49,6 +52,10 @@ export function usePeeringViewModel() {
   const [pastExpanded, setPastExpanded] = useState(false)
   // Taking peering down for maintenance: null, or { until (a datetime-local value, '' if not known), note, busy, error }
   const [maintenanceForm, setMaintenanceForm] = useState(null)
+  // Changing this domain's name and URL: null, or { name, url, busy, error }. Open whenever they aren't set yet.
+  const [selfForm, setSelfForm] = useState(null)
+  // Where a peer this domain sends to is reached: null, or { relationship, url, busy, error }
+  const [moveForm, setMoveForm] = useState(null)
 
   const reload = useCallback(async () => {
     try {
@@ -118,6 +125,29 @@ export function usePeeringViewModel() {
     }
   }
 
+  async function submitSelf() {
+    const form = selfForm ?? { name: '', url: '' }
+    setSelfForm({ ...form, busy: true, error: null })
+    try {
+      await saveSelf(form.name.trim(), form.url.trim())
+      setSelfForm(null)
+      await reload()
+    } catch (e) {
+      setSelfForm({ ...form, busy: false, error: e.message })
+    }
+  }
+
+  async function submitMove() {
+    setMoveForm((f) => ({ ...f, busy: true, error: null }))
+    try {
+      await moveTarget(moveForm.relationship.id, moveForm.url.trim())
+      setMoveForm(null)
+      await reload()
+    } catch (e) {
+      setMoveForm((f) => f && { ...f, busy: false, error: e.message })
+    }
+  }
+
   // Peers are told until when as an instant: the time typed is the admin's own.
   async function takeDown() {
     const { until, note } = maintenanceForm
@@ -151,9 +181,40 @@ export function usePeeringViewModel() {
     }
   }
 
+  // Unset, the form is always open, empty: there's nothing else to show.
+  const editingSelf = selfForm != null || (overview != null && !overview.ready)
+  const selfValues = selfForm ?? { name: '', url: '', busy: false, error: null }
+  const selfUrlError = editingSelf ? validateUrl(selfValues.url) : null
+  const moveUrlError = moveForm ? validateUrl(moveForm.url) : null
+
   return {
     status,
     overview,
+    // This domain's name and URL
+    editingSelf,
+    selfName: selfValues.name,
+    selfUrl: selfValues.url,
+    setSelfName: (name) => setSelfForm((f) => ({ ...(f ?? { url: '', busy: false, error: null }), name })),
+    setSelfUrl: (url) => setSelfForm((f) => ({ ...(f ?? { name: '', busy: false, error: null }), url })),
+    selfUrlError,
+    selfError: selfValues.error ?? null,
+    selfBusy: selfValues.busy ?? false,
+    canSaveSelf: !selfValues.busy && selfValues.name.trim() !== '' && selfValues.url.trim() !== '' && !selfUrlError,
+    changeSelf: () => setSelfForm({ name: overview.domain, url: overview.url, busy: false, error: null }),
+    cancelSelf: () => setSelfForm(null),
+    saveSelf: () => void submitSelf(),
+    removeSelf: () => run('self', removeSelf),
+    // Where a peer is reached
+    moveOpen: moveForm != null,
+    moving: moveForm?.relationship ?? null,
+    moveUrl: moveForm?.url ?? '',
+    setMoveUrl: (url) => setMoveForm((f) => ({ ...f, url })),
+    moveUrlError,
+    moveError: moveForm?.error ?? null,
+    canMove: moveForm != null && !moveForm.busy && moveForm.url.trim() !== '' && !moveUrlError && moveForm.url.trim() !== moveForm.relationship.url,
+    openMove: (relationship) => setMoveForm({ relationship, url: relationship.url, busy: false, error: null }),
+    closeMove: () => setMoveForm(null),
+    submitMove: () => void submitMove(),
     // The add/edit dialog
     editorOpen: editor != null,
     editing,

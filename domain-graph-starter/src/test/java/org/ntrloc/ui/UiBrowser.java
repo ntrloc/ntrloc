@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
  */
 public final class UiBrowser {
 
-    public static final String ADMIN_UI_PATH = "/admin-react";
+    public static final String ADMIN_UI_PATH = "/admin";
     private static final Path ADMIN_UI_DIR = Path.of("..", "ntrloc-admin-ui").toAbsolutePath().normalize();
     private static final Path INSTRUMENTED_BUILD_DIR = ADMIN_UI_DIR.resolve("target/dist-coverage");
     private static final Path COVERAGE_OUTPUT_DIR = ADMIN_UI_DIR.resolve("target/coverage-data");

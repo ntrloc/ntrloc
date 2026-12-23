@@ -144,6 +144,20 @@ public class PeeringRelationshipStore {
                 .param("id", relationshipId).param("holds", holdsCopies).update();
     }
 
+    /** What the target calls itself and where it's reached, as it last said; true if either changed. */
+    public boolean recordTarget(UUID relationshipId, String name, String url) {
+        return jdbc.sql("""
+                UPDATE peering_outbound SET target_name = :name, target_url = :url
+                WHERE relationship_id = :id AND (target_name <> :name OR target_url <> :url)
+                """).param("id", relationshipId).param("name", name).param("url", url).update() > 0;
+    }
+
+    /** This domain as the target last heard it. */
+    public void recordToldTarget(UUID relationshipId, String name, @Nullable String url) {
+        jdbc.sql("UPDATE peering_outbound SET told_name = :name, told_url = :url WHERE relationship_id = :id")
+                .param("id", relationshipId).param("name", name).param("url", url).update();
+    }
+
     /**
      * Ends this domain's side of a finished relationship: the private key goes (nothing can be signed with it again),
      * and with it everything queued or sent over it. Needs the caller's transaction.
@@ -175,7 +189,7 @@ public class PeeringRelationshipStore {
                 instant(rs, "requested_at"), rs.getString("requested_by_name"), instant(rs, "status_changed_at"),
                 rs.getBoolean("lookups_offered"),
                 rs.getString("target_public_key"), rs.getString("target_fingerprint"), lends(rs.getString(PARAM_LENDS)), proposal(rs),
-                rs.getObject("target_holds_copies", Boolean.class));
+                rs.getObject("target_holds_copies", Boolean.class), rs.getString("told_name"), rs.getString("told_url"));
     }
 
     private static @Nullable Proposal proposal(ResultSet rs) throws SQLException {
@@ -289,6 +303,20 @@ public class PeeringRelationshipStore {
         return jdbc.sql(INBOUND_SELECT + " WHERE i.id = :id").param("id", id).query(PeeringRelationshipStore::mapInbound).optional();
     }
 
+    /** What the source calls itself and where it answers lookups, as it last said; true if either changed. */
+    public boolean recordSource(UUID id, String name, @Nullable String url) {
+        return jdbc.sql("""
+                UPDATE peering_inbound SET requester_name = :name, source_url = :url
+                WHERE id = :id AND (requester_name <> :name OR source_url IS DISTINCT FROM :url)
+                """).param("id", id).param("name", name).param("url", url).update() > 0;
+    }
+
+    /** This domain as the source last heard it. */
+    public void recordToldSource(UUID id, String name, @Nullable String url) {
+        jdbc.sql("UPDATE peering_inbound SET told_name = :name, told_url = :url WHERE id = :id")
+                .param("id", id).param("name", name).param("url", url).update();
+    }
+
     /** Moves a relationship from one status to another; false if it wasn't in the expected one. */
     public boolean decide(UUID id, InboundStatus from, InboundStatus to, UUID by) {
         return jdbc.sql("""
@@ -301,7 +329,8 @@ public class PeeringRelationshipStore {
                 rs.getString(PARAM_FINGERPRINT), InboundStatus.valueOf(rs.getString(PARAM_STATUS)), instant(rs, "requested_at"),
                 instant(rs, "decided_at"), rs.getObject("decided_by", UUID.class), rs.getString("decided_by_name"),
                 rs.getString("source_url"), rs.getBoolean("lookups_offered"),
-                rs.getObject("target_private_key_secret_id", UUID.class), rs.getString("target_fingerprint"), lends(rs.getString(PARAM_LENDS)), proposal(rs));
+                rs.getObject("target_private_key_secret_id", UUID.class), rs.getString("target_fingerprint"), lends(rs.getString(PARAM_LENDS)), proposal(rs),
+                rs.getString("told_name"), rs.getString("told_url"));
     }
 
     private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {

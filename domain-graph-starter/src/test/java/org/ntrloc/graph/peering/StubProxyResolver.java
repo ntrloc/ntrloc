@@ -6,11 +6,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-// A ProxyResolver in the shared test context, as an installed peering implementation's would be. Answers only for
-// sources a test has set up (by origin id), and fails for one it has marked down; any other source answers nothing.
+// The shared test context's stand-in for the sources proxies point to, in place of peering's own resolver (which asks
+// them over HTTP; the two-domain tests use it). Answers only for sources a test has set up (by origin id), and fails
+// for one it has marked down; any other source answers nothing.
 @Component
+@Primary
 public class StubProxyResolver implements ProxyResolver {
 
     private final Map<String, Map<UUID, ResolvedItem>> answers = new ConcurrentHashMap<>();

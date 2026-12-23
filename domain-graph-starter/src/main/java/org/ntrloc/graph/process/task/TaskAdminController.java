@@ -9,7 +9,6 @@ import org.flowable.engine.TaskService;
 import org.flowable.task.api.Task;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.ExternalPrincipalResolver;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +16,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Date;
 import java.util.List;
@@ -45,24 +43,13 @@ public class TaskAdminController {
     private final ProcessGroupStore groupStore;
     private final ExternalPrincipalResolver principalResolver;
     private final TaskViewAssembler taskViews;
-    private final TaskEventBroadcaster broadcaster;
 
     public TaskAdminController(TaskService taskService, ProcessGroupStore groupStore,
-            ExternalPrincipalResolver principalResolver, TaskViewAssembler taskViews,
-            TaskEventBroadcaster broadcaster) {
+            ExternalPrincipalResolver principalResolver, TaskViewAssembler taskViews) {
         this.taskService = taskService;
         this.groupStore = groupStore;
         this.principalResolver = principalResolver;
         this.taskViews = taskViews;
-        this.broadcaster = broadcaster;
-    }
-
-    // A trivial "something changed" signal, not a data channel -- every connected client just
-    // re-fetches GET /tasks (see TaskEventBroadcaster for why), so this needs no per-principal
-    // filtering of its own.
-    @GetMapping(value = "/api/process/tasks/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter taskEvents() {
-        return broadcaster.register();
     }
 
     // Admins see every task (useful with only a couple of seed accounts to test with);

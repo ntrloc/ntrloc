@@ -10,11 +10,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-// Shared fanout mechanism for ClusterEventBroadcaster/TaskEventBroadcaster/SchemaChangeBroadcaster,
-// all three of which follow the identical shape: some upstream source (a Hazelcast topic listener,
-// a direct publish() call) feeds every currently-connected SSE client the same event. Each
-// broadcaster owns one instance of this, parameterized by how it turns its own event type into an
-// SSE payload -- the registry itself only knows about delivery and cleanup, never event shape.
+// Fanout to every connected SSE client (ClusterEventBroadcaster's): the owner says how an event
+// becomes an SSE payload; the registry only knows about delivery and cleanup, never event shape.
 //
 // Direct delivery, not a buffered queue: a slow/dead client must never grow an unbounded backlog
 // for everyone else, matching the directBestEffort() semantics the old Sinks.Many-based
