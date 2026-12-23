@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useCollapsiblePanel } from '../controls/collapsible-panel/useCollapsiblePanel'

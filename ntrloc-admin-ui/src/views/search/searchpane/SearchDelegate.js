@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Owns the calls to the projection API -- what the Search view shows the user is really a
 // collection or single-item projection over the graph, not a distinct "search" concept on the
 // backend. In a draft, projections read live's items with the user's draft grants. Projections and

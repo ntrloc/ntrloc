@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Ids reach request URLs, so each is checked to be what the server issues (a UUID) before it's used;
 // anything else is refused rather than sent.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

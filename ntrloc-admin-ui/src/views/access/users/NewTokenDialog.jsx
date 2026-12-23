@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useState } from 'react'
 import Button from '../../../controls/button/Button'
 import Dialog from '../../../controls/dialog/Dialog'

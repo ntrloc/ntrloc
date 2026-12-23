@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
 import { selectUpward } from '../../../controls/checkbox-tree/checkboxTreeSelection'
 import { useUserGroupsViewModel } from './UserGroupsViewModel'

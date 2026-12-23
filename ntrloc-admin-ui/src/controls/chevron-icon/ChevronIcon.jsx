@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import './ChevronIcon.css'
 
 // Shared by any collapse/expand toggle -- points right collapsed, rotates to point down expanded.

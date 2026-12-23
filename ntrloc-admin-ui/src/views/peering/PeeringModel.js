@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Shapes the peering overview for the screen: what each status means to an admin, in each direction, and what can be
 // done about it. Plain data in, plain data out.
 

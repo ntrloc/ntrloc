@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+    SPDX-License-Identifier: Apache-2.0
+
+-->
+<!-- XML_STYLE, but after the doctype rather than before it. -->
+<additionalHeaders>
+    <html_style>
+        <firstLine><![CDATA[<!--EOL]]></firstLine>
+        <beforeEachLine>    </beforeEachLine>
+        <endLine><![CDATA[EOL-->]]></endLine>
+        <skipLine><![CDATA[^<!(DOCTYPE|doctype)[^>]*>$]]></skipLine>
+        <firstLineDetectionPattern><![CDATA[(\s|\t)*<!--.*$]]></firstLineDetectionPattern>
+        <lastLineDetectionPattern><![CDATA[.*-->(\s|\t)*$]]></lastLineDetectionPattern>
+        <allowBlankLines>false</allowBlankLines>
+        <isMultiline>true</isMultiline>
+    </html_style>
+</additionalHeaders>

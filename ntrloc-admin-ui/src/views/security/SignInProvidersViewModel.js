@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useState } from 'react'
 
 // A list of sign-in providers (OIDC or SAML) and one-at-a-time editing of them. api supplies the

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { edgeLabelSize } from './diagramText'
 
 // Everything a diagram draws, as { minX, minY, width, height } with `padding` all round: its boxes

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useSyncExternalStore } from 'react'
 
 // Who the admin is acting for: a user ({ id, displayName, email }), or null when acting as themselves.

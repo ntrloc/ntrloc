@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useRef } from 'react'
 
 // What a view is showing now (e.g. the changeset it reads through, or null for live), as a ref an async answer can

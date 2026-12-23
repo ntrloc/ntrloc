@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Navbar from './Navbar'
 import DraftNoticeBar from './DraftNoticeBar'
 import SandboxCategoryNotice from './SandboxCategoryNotice'

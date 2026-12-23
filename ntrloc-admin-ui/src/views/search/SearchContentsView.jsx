@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import SearchPaneView from './searchpane/SearchPaneView'
 import ItemPaneView from './itempane/ItemPaneView'
 import './SearchContentsView.css'

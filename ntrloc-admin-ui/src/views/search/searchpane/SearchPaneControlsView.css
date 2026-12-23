@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Sizing/positioning within SearchPane (flex: none) is owned by SearchPane.css, its container --
    this file only governs how search-pane-controls-view arranges/styles its own content. */
 search-pane-controls-view {

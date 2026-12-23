@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // A draft's group and membership changes (/changes: groups, memberships), for the trail of marks and for
 // showing each item to reconcile beside what it's about (docs/ntrloc-system-model-notes.md §13.4.1).
 

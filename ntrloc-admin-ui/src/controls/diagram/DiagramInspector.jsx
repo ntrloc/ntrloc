@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import CollapsiblePanel from '../collapsible-panel/CollapsiblePanel'
 import Input from '../input/Input'
 import './DiagramInspector.css'

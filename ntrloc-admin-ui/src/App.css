@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Inactive views stay mounted (not routed in/out via <Routes>) so their state -- open search
    panes, the schema editor's selected item type, etc. -- survives switching away and back. Only
    display toggles; nothing here ever unmounts. */

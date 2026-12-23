@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ItemPaneModel } from './ItemPaneModel'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'

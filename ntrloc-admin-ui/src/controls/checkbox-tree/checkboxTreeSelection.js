@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Selection models for CheckboxTree. A model decides what each node shows and what a click does:
 //   stateOf(node, ancestors, selectedKeys) -> { checked, indeterminate, implied, disabled }
 //   toggle(node, ancestors, selectedKeys) -> the new selectedKeys (a new Set)

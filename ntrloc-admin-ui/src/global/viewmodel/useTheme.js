@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useCallback, useState } from 'react'
 
 // Must match index.html's own inline script, which applies whatever's stored here to <html>'s

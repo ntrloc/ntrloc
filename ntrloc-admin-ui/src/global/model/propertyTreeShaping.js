@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Where something inherited comes from -- { kind: 'trait' | 'supertype', id, name } -- found by name,
 // which is all the server's definedIn carries.
 export function toSource(adminSchema, definedIn) {

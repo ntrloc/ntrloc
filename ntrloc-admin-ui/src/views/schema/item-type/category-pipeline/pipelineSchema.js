@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // What a pipeline's conditions can read, from the raw admin schema snapshot (useSchemaSnapshot): an
 // item type's properties, links and state machines, by id. Shared by the condition text (what a
 // subject says) and the subject picker (what a subject can be).

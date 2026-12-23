@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import ItemPanePropertyGroupsEditView from '../search/itempane/ItemPanePropertyGroupsEditView'
 import { EditTarget, ItemPaneLinkConformance } from '../search/itempane/ItemPaneView'

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Input from '../../../controls/input/Input'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
 import { isWideLeaf } from './ItemPaneViewModel'

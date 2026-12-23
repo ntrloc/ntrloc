@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Owns every call behind the workspace (docs/ntrloc-changesets-plan.md): changesets -- held sets of changes, for
 // admins, applied to live as a whole -- and sandboxes -- environments overlaying live, optionally showing a changeset,
 // where invited users work. Neither needs the other (notes §22). Each list is for the current user: an admin sees

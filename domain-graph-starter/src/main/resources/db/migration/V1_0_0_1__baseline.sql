@@ -1,3 +1,8 @@
+--
+-- SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+-- SPDX-License-Identifier: Apache-2.0
+--
+
 -- Baseline: a faithful transcription of every table/index previously created ad hoc by the
 -- *Initializer @PostConstruct classes (SchemaInitializer, RegisterInitializer, SecurityInitializer,
 -- AuthorizationInitializer, BinaryInitializer, LedgerInitializer, ProcessGroupInitializer,

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Divided into full-width bars -- not a nav-item list (no left indent, no per-item rounding, no
    expand/collapse glyph): each tab is its own solid pane spanning the accordion's full width,
    matching the "stack of labeled boxes" look this replaces a tree-like appearance with. */

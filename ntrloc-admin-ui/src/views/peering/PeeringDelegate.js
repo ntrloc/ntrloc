@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Owns every call to the peering admin API (PeeringAdminController) -- every other layer works with plain data.
 const BASE = '/api/admin/peering'
 

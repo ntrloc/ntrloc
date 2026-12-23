@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useSyncExternalStore } from 'react'
 import { onOperationalProblemsChanged } from '../delegate/ClusterEventDelegate'
 import { actOnProblem, fetchProblems } from '../delegate/ProblemsDelegate'

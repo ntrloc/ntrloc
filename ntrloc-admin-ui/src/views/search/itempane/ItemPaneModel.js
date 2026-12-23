@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { fetchItemProjection } from '../searchpane/SearchDelegate'
 
 // Owns this pane's single-item fetch -- one instance per pane (see ItemPaneViewModel), not a

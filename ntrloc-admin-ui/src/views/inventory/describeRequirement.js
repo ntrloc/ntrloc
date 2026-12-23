@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // A guidance requirement (/api/mutation/validate) put in words, for the panels that show them.
 
 // What the subject must be, in words; `current` (what it is now) where it says something.

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import NewNamedDialog from './NewNamedDialog'
 

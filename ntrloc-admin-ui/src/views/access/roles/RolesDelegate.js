@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Every call the Roles tab makes: roles and who they're assigned to. Each read takes the changeset to read them as
 // (its id), or null for live (/api/admin/roles). Every change goes into a changeset (/api/changesets/{id}/roles,
 // docs/ntrloc-changesets-plan.md Phase 1). A role there is one element, who holds it included, read with its version

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Pushed to the right end of the detail header, centred on the heading rather than its baseline. */
 definition-actions {
   display: flex;

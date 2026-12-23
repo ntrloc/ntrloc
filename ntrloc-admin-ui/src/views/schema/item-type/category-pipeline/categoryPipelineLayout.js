@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Pure layout math for a category decision pipeline diagram -- a pipeline (+ its own saved
 // PipelineLayout.positions, if any, + each carrier block's category names, + each signal block's own
 // condition text) in, concrete node rects and edge point-lists out. No React, no DOM, no mutable

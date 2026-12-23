@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /**
  * Operational problems (docs/ntrloc-operational-problems-design.md §2): anything the server can't do that needs an
  * admin, shown in one place, the Operations screen. "Problem" is a general contract ({@link

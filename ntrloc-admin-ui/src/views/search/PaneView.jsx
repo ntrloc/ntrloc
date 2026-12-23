@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import './PaneView.css'
 
 // Shared shell for a pane in the search view: header (title + minimize/maximize/close) plus

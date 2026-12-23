@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useSearchViewModel } from './SearchViewModel'
 import SearchHeaderView from './SearchHeaderView'
 import SearchContentsView from './SearchContentsView'

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Sizing of SearchPaneView's own body children (flex: none/1, min-height) lives here since it's
    their container -- each child's own appearance stays with its own rule/file. PaneView owns the
    shell/header these sit below. */

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { logInfo } from '../log'
 
 // Owns every call to the schema API -- every other layer works with plain data, never fetch.

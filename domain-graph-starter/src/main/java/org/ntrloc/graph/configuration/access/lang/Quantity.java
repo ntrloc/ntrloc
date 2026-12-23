@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.configuration.access.lang;
 
 // How much of a set of booleans needs to hold -- ALL = completely, ANY = at least partially, NONE =

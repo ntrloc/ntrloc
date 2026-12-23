@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Grid, not flex-wrap: a wrapped flex line's cross-size (height, for this row-direction container)
    is computed from its tallest item's content size regardless of min-height: 0 -- that override
    only applies along the flex container's main axis (width here), a well-known flexbox asymmetry

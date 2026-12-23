@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Pure logic over permissions and groups. A principal's grants are a list of permissions (the grants
 // API's shape), each described by:
 //   { kind: 'itemType', itemTypeId, op }                     op: 'read' | 'create'

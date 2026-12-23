@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Shared by both the item type and trait editors' Overview tab -- a plain dt/dd list, some values
    being links to another entity (a parent type, an implemented trait, an implementing item type). */
 .entity-overview-list {

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Button from '../../controls/button/Button'
 import Input from '../../controls/input/Input'
 import ModalPopupView from '../../controls/modal/ModalPopupView'

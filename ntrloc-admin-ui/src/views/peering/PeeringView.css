@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* The Peering screen's own layout; controls are the admin UI's, styled by the host. Theme colours come from the host's
    variables, so light and dark both work. */
 peering-view {

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Every call about the server's problems (/api/admin/operations/problems), admins only.
 
 async function readErrorMessage(res, fallback) {

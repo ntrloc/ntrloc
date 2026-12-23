@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // How the item pane says what keeps an item or link from its type's latest revision (docs/ntrloc-schema-evolution-plan.md
 // step 5.6): the read gives requirements, not prose (decisions 37, 39); these put them in words.
 

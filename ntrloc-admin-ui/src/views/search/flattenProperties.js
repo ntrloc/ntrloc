@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { isControlledListValue } from '../../global/model/ControlledListValue'
 
 // Properties can nest (e.g. "dimensions.widthCm"), so this flattens to dot-path/value pairs for

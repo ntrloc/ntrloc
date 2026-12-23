@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Turns a flat list of dot-notation property paths (e.g. "dimensions.widthCm", as returned
 // by ItemTypeModel.getProjectableProperties) into the recursive { key, label, children } shape
 // CheckboxTree expects, with one synthetic root node standing in for "everything."

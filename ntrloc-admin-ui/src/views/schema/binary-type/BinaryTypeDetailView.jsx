@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Input from '../../../controls/input/Input'
 import Switch from '../../../controls/switch/Switch'
 import { useBinaryTypeModel } from '../../../global/model/BinaryTypeModel'

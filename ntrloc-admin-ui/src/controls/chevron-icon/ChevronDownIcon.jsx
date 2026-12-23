@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // A static downward chevron -- the "this is a dropdown" affordance shared by every select-style
 // trigger (Select's own native <select>, PopoverButton) so they all render one
 // visually identical indicator, regardless of whether the control underneath is a native <select>

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Every call to the sign-in configuration API. Secrets (the LDAP bind password, OIDC client
 // secrets) are write-only: sent when the admin typed one, never returned by the server.
 

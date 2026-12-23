@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Owns every call to the category decision pipeline API: an item type's pipeline (every type has one), read in live
 // (/api/admin/category-decision-pipelines) or as a changeset has it (/api/changesets/{id}/pipelines), and saved whole
 // only in a changeset (docs/ntrloc-changesets-plan.md Phase 3), sending back the version it was read at.

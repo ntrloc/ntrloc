@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // One shared EventSource for the whole app, opened only once the page has fully finished loading
 // (window 'load', not on React mount) so it never competes with other page resources for one of the
 // browser's limited per-origin HTTP/1.1 connections while the page is still coming up.

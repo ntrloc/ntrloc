@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { fetchAdminUiExtensions } from '../delegate/AdminUiExtensionDelegate'
 
 // Extensions are discovered by classpath convention on the backend (see AdminUiExtensionScanner)

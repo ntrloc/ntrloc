@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useState } from 'react'
 
 // What's selected in a diagram editor -- { kind, id }, the kinds being the diagram's own (a state, a

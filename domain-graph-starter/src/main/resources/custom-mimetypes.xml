@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
+
+    SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+    SPDX-License-Identifier: Apache-2.0
+
+-->
+<!--
   Additions to Tika's own content signatures (tika-mimetypes.xml), read from here: the root of the classpath, by
   Tika 3. Loaded by ContentTypeDetector's Tika, which sees only a file's first bytes (as many as Tika's furthest
   signature reaches, 64 KB), never a file name.

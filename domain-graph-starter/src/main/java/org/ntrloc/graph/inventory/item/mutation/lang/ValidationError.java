@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.inventory.item.mutation.lang;
 
 // path identifies which part of the request failed, e.g. "items[1].itemTypeName" or

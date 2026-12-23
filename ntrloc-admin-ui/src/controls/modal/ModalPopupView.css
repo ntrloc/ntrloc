@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Fixed, not a portal -- nothing in this app transforms an ancestor, so this stays positioned
    against the viewport same as PopoverButton's own popover does without one. */
 modal-popup-backdrop {

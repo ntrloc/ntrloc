@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Every call the Access screens make for users, groups and membership. Users are live's (/api/admin/users). Groups
 // and memberships are read in live (/api/admin/user-groups) or as a changeset has them (/api/changesets/{id}/admin/...),
 // and change only in a changeset (docs/ntrloc-changesets-plan.md Phase 4): a group is one element, its members

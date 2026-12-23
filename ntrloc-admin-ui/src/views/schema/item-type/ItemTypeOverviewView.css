@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Two rows of three: the text fields (name, description, display label), then the type's
    relationships (abstract, parent, traits). */
 item-type-overview {

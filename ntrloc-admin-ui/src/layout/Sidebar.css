@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Structural/positioning rules (width, collapse/float mechanics, the toggle button) now live in
    CollapsiblePanel.css, shared with any other CollapsiblePanel usage -- this file only styles the
    nav content itself. */

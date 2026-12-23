@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import './OptionList.css'
 
 // A flat single-select list of options -- the non-hierarchical, single-select counterpart to

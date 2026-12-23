@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import DiagramCanvas from '../../../../controls/diagram/DiagramCanvas'
 import { useDiagramView } from '../../../../controls/diagram/useDiagramView'
 import StateMachineShapes from './StateMachineShapes'

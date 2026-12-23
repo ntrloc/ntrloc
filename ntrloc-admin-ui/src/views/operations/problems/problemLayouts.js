@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { ItemsFailing, PeerInMaintenance, PeerNotRecognised, PeerUnreachable, Refused, TypeHeld } from './PeeringProblems'
 
 // Layouts of their own for kinds the admin UI knows (docs/ntrloc-operational-problems-design.md §2.5), by kind as the

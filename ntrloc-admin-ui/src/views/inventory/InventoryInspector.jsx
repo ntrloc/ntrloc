@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect } from 'react'
 import { ItemPaneContent } from '../search/itempane/ItemPaneView'
 import { useItemPaneViewModel } from '../search/itempane/ItemPaneViewModel'

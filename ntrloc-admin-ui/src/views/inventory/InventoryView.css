@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Inventory: search on the left, the canvas in the middle, the inspector on the right. */
 
 /* A node's background (--inventory-node-bg): black in the dark theme, so nodes stand out from the canvas. */

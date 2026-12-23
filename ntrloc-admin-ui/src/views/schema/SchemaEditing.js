@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { reload as reloadSchema } from '../../global/model/SchemaCache'
 import { applySchemaMutations, SchemaConflictError } from '../../global/delegate/SchemaDelegate'
 

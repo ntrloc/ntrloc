@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { Link } from 'react-router-dom'
 import { OBSERVED } from '../../peering/PeeringModel'
 import { time } from './problemTime'

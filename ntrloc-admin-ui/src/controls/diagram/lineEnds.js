@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { ALL_SIDES, nearestPort } from './orthogonalRoutes'
 
 // Dragging a line's end from box to box. On screen pixels, so they feel the same at any zoom: how far

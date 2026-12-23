@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
   tag: (

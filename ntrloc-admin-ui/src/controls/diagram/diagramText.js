@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Text sizing for diagrams, estimated rather than measured, so layout stays a pure function: about
 // 0.57em per character, plus a little slack.
 export function estimateTextWidth(text, fontSize = 12) {

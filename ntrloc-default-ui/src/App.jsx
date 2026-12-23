@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { Route, Routes } from 'react-router-dom'
 import LayoutView from './layout/LayoutView'
 

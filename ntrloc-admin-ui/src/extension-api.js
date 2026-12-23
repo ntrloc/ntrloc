@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // The admin UI's public API for extensions: what an extension bundle may use from the host page, exposed as
 // window.NtrlocAdminUI by main.jsx and imported by extensions as '@ntrloc/admin-ui' (externalized to that global in
 // their Vite build, like react -- see runtimes/domain-1/admin-ui-extensions/example/vite.config.js).

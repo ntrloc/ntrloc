@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import FieldLabel from '../../../../controls/field-label/FieldLabel'
 import OptionList from '../../../../controls/option-list/OptionList'
 import PopoverButton from '../../../../controls/popover-button/PopoverButton'

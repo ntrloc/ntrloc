@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Switch from '../../../../controls/switch/Switch'
 import Button from '../../../../controls/button/Button'
 import IconButton from '../../../../controls/icon-button/IconButton'

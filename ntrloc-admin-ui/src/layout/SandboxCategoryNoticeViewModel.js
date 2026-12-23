@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useState } from 'react'
 import { onBackgroundWorkChanged, onChangesetChanged } from '../global/delegate/ClusterEventDelegate'
 import { fetchSandboxCategoryStatus } from '../global/delegate/WorkspaceDelegate'

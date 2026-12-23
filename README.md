@@ -21,3 +21,8 @@ its own Postgres instance:
 ```bash
 docker compose up
 ```
+
+### License
+
+ntrloc is licensed under the [Apache License, Version 2.0](./LICENSE). Each source file starts with an SPDX
+copyright and license header, and the build fails on one that doesn't; `mvn -N license:format` adds it.

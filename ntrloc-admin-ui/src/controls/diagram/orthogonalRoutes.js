@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Manhattan routing between boxes: every line is a run of horizontal and vertical segments, leaving
 // and entering its boxes square to a side. Pure geometry -- rects in, point lists out.
 //

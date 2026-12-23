@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* The cards on the user and group Overview tabs, and the rows inside them. */
 access-panels {
   display: grid;

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 const isNode = (value) => value !== null && typeof value === 'object'
 
 // Properties as found, structure and all: each scalar as a row, each group or list (a list's entries by position) as a

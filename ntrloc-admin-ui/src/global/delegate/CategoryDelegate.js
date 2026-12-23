@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Owns every call to the category API. Categories are read in live (/api/admin/categories) or as a changeset has
 // them (/api/changesets/{id}/categories), and change only in a changeset (docs/ntrloc-changesets-plan.md Phase 3):
 // each one an element, read with its version and changed sending that version back.

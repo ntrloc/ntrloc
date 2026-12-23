@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useStateMachineModel } from '../../../../global/model/StateMachineModel'
 
 // Alphabetical order is this view's own presentation concern -- StateMachineModel's accessor stays

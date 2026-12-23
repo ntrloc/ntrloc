@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // The pipeline editor's draft -- { pipeline, positions, edgeBends, conditionalIds, nextRef } -- and the changes made
 // to it, each returning a new draft (one undo step each; see useUndoable). New blocks and conditions
 // are named by refIds (new-block-N, new-condition-N) until saving creates them.

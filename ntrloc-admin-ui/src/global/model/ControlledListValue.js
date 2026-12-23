@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // A controlled-list-backed property whose list actually has labels projects as {value,label}
 // rather than a bare scalar (domain-graph-starter's ControlledListManager.getLabelsByValue /
 // RegisterPartitionManager.applyControlledListLabels) -- a list with no labels at all still

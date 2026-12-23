@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useState } from 'react'
 
 // Owns which tab is active -- split out from TabView.jsx for the same view/view-model split used

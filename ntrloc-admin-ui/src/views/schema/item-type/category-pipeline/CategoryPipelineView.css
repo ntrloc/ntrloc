@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* This diagram's own fixed palette -- deliberately independent of the host app's --bg/--code-bg
    light/dark tokens (see the design discussion this was built from). Colors are the "where to look"
    cue for an admin, so they're kept explicit and local to this component rather than aliased from

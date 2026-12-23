@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // How property types, cardinalities and usages read in the UI -- shared by the property table's
 // summary column and the property editor's own fields.
 

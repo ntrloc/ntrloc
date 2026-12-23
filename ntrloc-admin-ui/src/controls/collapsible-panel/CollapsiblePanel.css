@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Width/collapsed-width are CSS custom properties, not literals, so a usage site can override them
    by setting --collapsible-panel-width/--collapsible-panel-collapsed-width on an ancestor -- the
    nav Sidebar's own 220/56 become this control's defaults, not a nav-specific constant baked in

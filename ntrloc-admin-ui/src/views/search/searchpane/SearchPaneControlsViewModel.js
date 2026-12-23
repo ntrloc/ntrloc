@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useState } from 'react'
 import { useUserSchemaStatus } from '../../../global/model/UserSchemaCache'
 import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'

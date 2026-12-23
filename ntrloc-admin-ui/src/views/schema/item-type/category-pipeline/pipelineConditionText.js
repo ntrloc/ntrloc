@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Turns a Condition/ConditionGroup's own subject chain + predicate tree into the short, readable
 // text the diagram shows inside a signal block -- the one place in this diagram that *does* surface
 // gate/condition detail, deliberately, since a Condition has no admin-authored name of its own the

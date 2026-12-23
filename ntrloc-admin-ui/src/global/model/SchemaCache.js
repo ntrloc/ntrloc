@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useSyncExternalStore } from 'react'
 import { fetchAdminSchema } from '../delegate/SchemaDelegate'
 import { onSchemaChanged } from '../delegate/ClusterEventDelegate'

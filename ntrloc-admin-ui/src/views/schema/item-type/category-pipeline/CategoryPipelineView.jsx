@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useState } from 'react'
 import { useCollapsiblePanel } from '../../../../controls/collapsible-panel/useCollapsiblePanel'
 import Dialog from '../../../../controls/dialog/Dialog'

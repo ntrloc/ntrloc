@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import PropertyEditDialog from './PropertyEditDialog'
 import GroupEditDialog from './GroupEditDialog'
 import LinkEditDialog from './LinkEditDialog'

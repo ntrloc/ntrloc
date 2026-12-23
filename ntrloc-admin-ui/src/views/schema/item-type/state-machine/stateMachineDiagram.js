@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { diagramBounds } from '../../../../controls/diagram/diagramBounds'
 import { estimateTextWidth, wrapText } from '../../../../controls/diagram/diagramText'
 import { routeEdges } from '../../../../controls/diagram/orthogonalRoutes'

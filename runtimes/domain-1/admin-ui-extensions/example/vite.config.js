@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { defineConfig } from 'vite'
 
 // Builds straight into this module's own target/classes/static/ -- no manual copy step, and

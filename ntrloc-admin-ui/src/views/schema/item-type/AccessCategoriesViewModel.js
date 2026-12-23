@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useCategoryModel } from '../../../global/model/CategoryModel'
 
 // Item-type-scoped categories only (scopeKind === 'ITEM_TYPE') -- a category's scope determines which

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import './DiagramCanvas.css'
 
 // The surface a diagram is drawn on: an SVG showing the part of the diagram `canvas` (from

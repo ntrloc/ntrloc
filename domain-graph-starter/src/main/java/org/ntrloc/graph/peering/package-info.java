@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /**
  * Domain peering: lending to and receiving from other domains, and what the rest of a domain uses to tell foreign
  * things from local ones. Always on; peers can be set up once an admin has given this domain a name and URL

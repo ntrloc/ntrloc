@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Fixed, not a portal -- as with ModalPopupView, nothing in this app transforms an ancestor. */
 dialog-backdrop {
   position: fixed;

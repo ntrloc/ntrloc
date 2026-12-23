@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.configuration.schema;
 
 // What directly owns a property or a property group: an item type, a trait, an item link type, a binary link type, or

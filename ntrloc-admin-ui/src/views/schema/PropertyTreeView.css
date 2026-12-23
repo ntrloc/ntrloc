@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* The tree's top level and every group are boxes of the same kind, each group nested inside its
    parent's. No right padding, so the edit/delete buttons line up down the right edge at every
    depth. */

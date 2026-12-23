@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Sizing/positioning within SearchView (height, flex) is owned by SearchView.css, its container --
    this file only governs how search-header-view arranges/styles its own content. */
 search-header-view {

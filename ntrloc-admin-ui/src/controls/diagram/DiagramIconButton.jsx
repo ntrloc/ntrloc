@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 const RADIUS = 7
 
 // A small round icon on a diagram -- 'add' (a plus) or 'delete' (a cross) -- centered on (x, y).

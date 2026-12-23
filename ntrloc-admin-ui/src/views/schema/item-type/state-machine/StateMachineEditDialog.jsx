@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Button from '../../../../controls/button/Button'
 import DiagramCanvas from '../../../../controls/diagram/DiagramCanvas'
 import Dialog from '../../../../controls/dialog/Dialog'

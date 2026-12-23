@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useMemo } from 'react'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { indexGroupChanges } from '../groups/groupChangesModel'

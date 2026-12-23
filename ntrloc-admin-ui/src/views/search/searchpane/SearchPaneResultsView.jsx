@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import Pager from '../../../controls/pager/Pager'
 import SearchResultItemView from './SearchResultItemView'
 import './SearchPaneResultsView.css'

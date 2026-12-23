@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Plain data shape for one projected search result item -- no I/O.
 
 export function toSearchResultItemModel(rawItem) {

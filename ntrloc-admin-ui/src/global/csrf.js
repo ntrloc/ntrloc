@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // CSRF protection (SecurityConfig): every write this page makes to its own server carries the XSRF-TOKEN cookie's value
 // as the X-XSRF-TOKEN header. Installed by main.jsx before anything renders, so every fetch -- the admin UI's own and any
 // extension's -- sends it without knowing.

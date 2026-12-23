@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useRef, useState } from 'react'
 
 // Owns the set of currently-open panes -- the one thing SearchView itself needs to track. A pane is

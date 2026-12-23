@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* Formerly #root's rules in index.css -- LayoutView now owns its own outer shell instead of
    relying on the page's mount point to establish it, since #root itself renders no markup of its
    own (index.html's empty <div id="root">) and has nothing else that would need these.

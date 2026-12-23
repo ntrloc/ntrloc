@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { displayImageUrl } from '../../global/model/DisplayImage'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'

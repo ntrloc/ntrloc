@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useRef, useState } from 'react'
 import FieldLabel from '../field-label/FieldLabel'
 import ChevronDownIcon from '../chevron-icon/ChevronDownIcon'

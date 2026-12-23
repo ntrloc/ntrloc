@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Every call the Operations screen makes (/api/admin/operations), admins only.
 
 async function readErrorMessage(res, fallback) {

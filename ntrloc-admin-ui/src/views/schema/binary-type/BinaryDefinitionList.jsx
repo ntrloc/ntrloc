@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import '../trait/SchemaTraitsView.css'
 
 // The binary types or traits there are, to look at: declared in code, so there's nothing to add here.

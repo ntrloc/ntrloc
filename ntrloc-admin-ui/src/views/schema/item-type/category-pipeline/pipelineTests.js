@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // The tests a condition can make of its subject, by what the subject ends on: a property (by its type,
 // and whether it holds one value or a list), a linked item, or a state machine. Each test is one
 // predicate type, sometimes with its operator fixed ("is greater than"), sometimes with the operator

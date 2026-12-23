@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useSchemaSnapshot } from './SchemaCache'
 
 // A machine as the admin UI draws and inspects it: its states and transitions with their details

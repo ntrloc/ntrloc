@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { buildDraft, buildPropertyDiff, leafKey, mergeEditableGroups } from './ItemPaneViewModel'
 
 // The binaries an item holds through each of its type's binary links (docs/ntrloc-binary-space-plan.md §5.3), and,

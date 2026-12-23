@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
 // Mirrors NumberListPredicate -- size/min/max are meaningful for a list of dates; sum/avg aren't, so

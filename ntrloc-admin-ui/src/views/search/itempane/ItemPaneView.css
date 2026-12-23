@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /* ItemPaneView is PaneView's only body child, so (unlike SearchPaneView, which has two children
    needing different flex values) it owns its own top-level sizing here rather than leaving it to a
    parent -- flex: 1 fills the remaining height below PaneView's header. overflow: auto remains a

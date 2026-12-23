@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { controlledListDisplayValue, isControlledListValue } from '../../global/model/ControlledListValue'
 import './PropertyTreeView.css'
 

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useState } from 'react'
 import IconButton from '../../../controls/icon-button/IconButton'
 import PopoverButton from '../../../controls/popover-button/PopoverButton'

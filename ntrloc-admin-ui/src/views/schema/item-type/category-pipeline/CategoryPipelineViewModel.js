@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { dragLineEnd } from '../../../../controls/diagram/lineEnds'
 import { startDiagramDrag } from '../../../../controls/diagram/startDiagramDrag'

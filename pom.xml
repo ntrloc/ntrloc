@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+    SPDX-License-Identifier: Apache-2.0
+
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
@@ -238,6 +244,72 @@
                 <configuration>
                     <argLine>@{jacocoArgLine} -Djunit.jupiter.extensions.autodetection.enabled=true -Xms1024m -Xmx2048m</argLine>
                 </configuration>
+            </plugin>
+            <!-- Every source file carries the SPDX copyright and license header (.license/header.txt); the build fails on
+                 one that doesn't. mvn license:format adds it. Checked once from the root, over the whole tree. -->
+            <plugin>
+                <groupId>com.mycila</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <version>5.1.2</version>
+                <inherited>false</inherited>
+                <configuration>
+                    <licenseSets>
+                        <licenseSet>
+                            <header>.license/header.txt</header>
+                            <headerDefinitions>
+                                <headerDefinition>.license/html-style.xml</headerDefinition>
+                            </headerDefinitions>
+                            <includes>
+                                <include>**/*.java</include>
+                                <include>**/*.js</include>
+                                <include>**/*.jsx</include>
+                                <include>**/*.css</include>
+                                <include>**/*.html</include>
+                                <include>**/*.xml</include>
+                                <include>**/*.yml</include>
+                                <include>**/*.proto</include>
+                                <include>**/*.sql</include>
+                                <include>**/*.ldif</include>
+                            </includes>
+                            <excludes>
+                                <!-- Not ours: kept as it was, vendored code included. -->
+                                <exclude>parked/**</exclude>
+                                <!-- Flowable won't read a DMN file with a comment before its root element. -->
+                                <exclude>**/*.dmn</exclude>
+                                <exclude>docs/**</exclude>
+                                <exclude>artwork/**</exclude>
+                                <exclude>benchmark-results/**</exclude>
+                                <exclude>**/target/**</exclude>
+                                <exclude>**/node/**</exclude>
+                                <exclude>**/node_modules/**</exclude>
+                                <exclude>**/dist/**</exclude>
+                                <exclude>**/.nyc_output/**</exclude>
+                                <exclude>.idea/**</exclude>
+                                <exclude>.claude/**</exclude>
+                            </excludes>
+                        </licenseSet>
+                    </licenseSets>
+                    <mapping>
+                        <java>SLASHSTAR_STYLE</java>
+                        <js>SLASHSTAR_STYLE</js>
+                        <jsx>SLASHSTAR_STYLE</jsx>
+                        <css>SLASHSTAR_STYLE</css>
+                        <proto>SLASHSTAR_STYLE</proto>
+                        <html>HTML_STYLE</html>
+                        <ldif>SCRIPT_STYLE</ldif>
+                    </mapping>
+                    <strictCheck>true</strictCheck>
+                    <aggregate>true</aggregate>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>check-license-headers</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

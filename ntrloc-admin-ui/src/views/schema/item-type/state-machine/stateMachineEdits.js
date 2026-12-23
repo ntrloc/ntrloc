@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 // Pending edits to a machine's states and transitions: Map<state or transition id, { name,
 // description }>, the fields as typed.
 

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.configuration.schema;
 
 // The schema no longer matches what a mutation batch expected it to be (see

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
 // Presence stays split; size and every aggregate function (sum/avg/min/max) reduce to a number, so

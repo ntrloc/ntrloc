@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { CONTROLLED_LIST_TYPES, TYPE_LABELS } from '../propertyLabels'
 
 // How a controlled list's values are entered, checked, compared and shown, by the list's value

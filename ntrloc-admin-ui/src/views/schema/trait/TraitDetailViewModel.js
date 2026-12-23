@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import { useSyncExternalStore } from 'react'
 import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
 import { useTraitModel } from '../../../global/model/TraitModel'
