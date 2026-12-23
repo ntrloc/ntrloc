@@ -1,5 +1,18 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.AvailableTransition;
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.DateRangeFacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.FacetBucket;
+import org.ntrloc.graph.inventory.item.projection.lang.FacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemPermissions;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemState;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
+import org.ntrloc.graph.inventory.item.projection.lang.RangeFacetFilter;
+import org.ntrloc.graph.inventory.item.projection.lang.TermsFacetFilter;
 import org.ntrloc.graph.inventory.lang.AndPredicate;
 import org.ntrloc.graph.inventory.lang.NotPredicate;
 import org.ntrloc.graph.inventory.lang.OrPredicate;

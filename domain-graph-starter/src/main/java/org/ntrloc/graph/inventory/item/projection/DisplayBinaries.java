@@ -1,5 +1,9 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -104,7 +108,7 @@ public class DisplayBinaries {
     // Every item whose binaries are held here, at the top or reached through links: local items, and copies, whose
     // binaries are received with them (materialized-proxies-design §9.10). Another proxy's display binary is its source's.
     private static boolean heldHere(ProjectedItem item) {
-        return item.proxy() == null || item.proxy().status() == org.ntrloc.graph.inventory.item.projection.ProjectedProxy.Status.HELD;
+        return item.proxy() == null || item.proxy().status() == org.ntrloc.graph.inventory.item.projection.lang.ProjectedProxy.Status.HELD;
     }
 
     private static void forEachOwn(List<ProjectedItem> items, Consumer<ProjectedItem> action) {

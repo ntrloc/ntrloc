@@ -18,10 +18,10 @@ import org.ntrloc.graph.configuration.schema.mutation.CreateItemDefinitionMutati
 import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.BinaryLinkCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;

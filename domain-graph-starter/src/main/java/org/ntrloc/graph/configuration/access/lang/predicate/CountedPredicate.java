@@ -1,5 +1,11 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.Context;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.StepToItem;
+import org.ntrloc.graph.configuration.access.lang.StepToLink;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.StepToStateMachine;
 import org.springframework.lang.Nullable;
 
 // Replaces CountedSignal -- wraps exactly one sub-predicate, evaluated repeatedly (once per instance

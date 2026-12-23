@@ -1,5 +1,16 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.ntrloc.graph.inventory.item.projection.ItemProjectionEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +35,7 @@ import org.ntrloc.graph.configuration.schema.mutation.UpdateItemDefinitionMutati
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.projection.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authorization.AuthorizationDeniedException;

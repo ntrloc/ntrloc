@@ -1,5 +1,11 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.TermsFacetFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
@@ -240,7 +246,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     // (docs/ntrloc-schema-evolution-plan.md step 5.7), checked at the end of this section.
 
     // The product as a collection read with permissions lists it.
-    private java.util.Optional<org.ntrloc.graph.inventory.item.projection.ProjectedItem> listed(UUID productId, NtrlocPrincipal principal,
+    private java.util.Optional<org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem> listed(UUID productId, NtrlocPrincipal principal,
                                                                                 @org.springframework.lang.Nullable Map<String, LinkProjectionSpec> links) {
         return itemReadService.project(new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null, null, null, null, null, null, 500,
                 links, true, false), "http://binary", principal).items().stream().filter(i -> i.itemId().equals(productId)).findFirst();

@@ -1,5 +1,11 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedProxy;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

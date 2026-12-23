@@ -21,8 +21,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.ntrloc.graph.inventory.item.projection.ProjectedItem;
-import org.ntrloc.graph.inventory.item.projection.ProjectedProxy;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedProxy;
 import org.ntrloc.graph.peering.PeeringDomain.Lend;
 import org.ntrloc.graph.peering.PeeringDomain.Response;
 

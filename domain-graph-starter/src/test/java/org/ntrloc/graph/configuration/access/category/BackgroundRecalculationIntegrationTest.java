@@ -5,16 +5,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
-import org.ntrloc.graph.configuration.access.lang.predicate.AddCategories;
-import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
-import org.ntrloc.graph.configuration.access.lang.predicate.Gate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
-import org.ntrloc.graph.configuration.access.lang.predicate.Route;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.Condition;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 import org.ntrloc.graph.inventory.item.mutation.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
@@ -139,7 +139,7 @@ class BackgroundRecalculationIntegrationTest extends AbstractIntegrationTest {
         await().atMost(PASS).until(() -> work("category-recalculation").isEmpty());
         worker.stop();
 
-        applyPipeline(pipeline, new PipelineLayout(Map.of(pipeline.start().id().toString(), new org.ntrloc.graph.configuration.access.lang.predicate.Point(40, 40)), Map.of()));
+        applyPipeline(pipeline, new PipelineLayout(Map.of(pipeline.start().id().toString(), new org.ntrloc.graph.configuration.access.lang.Point(40, 40)), Map.of()));
 
         assertThat(work("category-recalculation")).isEmpty();
     }

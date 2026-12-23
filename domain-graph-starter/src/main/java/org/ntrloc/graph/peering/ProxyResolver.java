@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec;
-import org.ntrloc.graph.inventory.item.projection.DisplayBinary;
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 import org.springframework.lang.Nullable;
 
 /**

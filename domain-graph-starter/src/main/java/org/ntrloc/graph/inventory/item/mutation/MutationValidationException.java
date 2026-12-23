@@ -1,5 +1,6 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import java.util.List;
 
 // Carries every validation error found across the whole request, not just the first -- a

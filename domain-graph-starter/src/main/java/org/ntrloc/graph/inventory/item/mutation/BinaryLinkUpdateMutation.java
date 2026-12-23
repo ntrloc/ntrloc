@@ -1,9 +1,0 @@
-package org.ntrloc.graph.inventory.item.mutation;
-
-import org.springframework.lang.Nullable;
-
-import java.util.Map;
-import java.util.UUID;
-
-public record BinaryLinkUpdateMutation(UUID linkId, @Nullable Map<String, Object> properties) implements BinaryLinkMutation {
-}

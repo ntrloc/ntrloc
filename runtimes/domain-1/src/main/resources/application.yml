@@ -64,7 +64,9 @@ graph:
       import-packages:
         - org.ntrloc.graph.inventory.lang
         - org.ntrloc.graph.inventory.item.projection
+        - org.ntrloc.graph.inventory.item.projection.lang
         - org.ntrloc.graph.inventory.item.mutation
+        - org.ntrloc.graph.inventory.item.mutation.lang
   telemetry:
     # Set true to actually transmit OTel traces/metrics/logs (e.g. to a local Grafana stack).
     enabled: false

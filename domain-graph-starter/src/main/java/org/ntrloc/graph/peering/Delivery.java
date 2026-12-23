@@ -1,6 +1,6 @@
 package org.ntrloc.graph.peering;
 
-import org.ntrloc.graph.inventory.item.projection.DisplayBinary;
+import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 
 import java.util.List;
 import java.util.Map;

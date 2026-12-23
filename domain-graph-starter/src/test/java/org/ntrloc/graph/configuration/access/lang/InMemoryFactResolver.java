@@ -1,6 +1,5 @@
 package org.ntrloc.graph.configuration.access.lang;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

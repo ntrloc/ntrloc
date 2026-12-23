@@ -3,7 +3,7 @@ package org.ntrloc.graph.inventory.binary.projection;
 import org.ntrloc.graph.inventory.binary.BinaryProvenance;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import org.ntrloc.graph.inventory.item.projection.UserInfo;
+import org.ntrloc.graph.inventory.item.projection.lang.UserInfo;
 import org.springframework.lang.Nullable;
 
 import java.util.Map;

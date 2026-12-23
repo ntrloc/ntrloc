@@ -1,9 +1,8 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineSource;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths.ReadPath;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.ReadPaths;
+import org.ntrloc.graph.configuration.access.lang.ReadPaths.ReadPath;
 import org.ntrloc.graph.inventory.item.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
 import org.ntrloc.graph.inventory.item.ledger.ItemLinkUpdateEntry;

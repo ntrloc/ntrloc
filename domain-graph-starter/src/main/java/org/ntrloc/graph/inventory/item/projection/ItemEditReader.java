@@ -1,5 +1,10 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedConformance;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemPermissions;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
 import org.ntrloc.graph.inventory.item.conformance.ConformanceRegister;
 import org.ntrloc.graph.inventory.item.RegisterStoreReader;
@@ -18,7 +23,7 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionV
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.ntrloc.graph.configuration.schema.revision.StructuralRevisionStore.Latest;
-import org.ntrloc.graph.inventory.item.projection.ItemEdit.ToMeet;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit.ToMeet;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 

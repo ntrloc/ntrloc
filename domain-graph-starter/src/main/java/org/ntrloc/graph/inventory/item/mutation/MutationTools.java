@@ -1,5 +1,7 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
 import org.ntrloc.graph.runtime.mcp.McpPrincipalResolverAdapter;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.slf4j.Logger;

@@ -1,4 +1,7 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.ComparisonOperator;
+import org.ntrloc.graph.configuration.access.lang.Context;
+
 public record NumberListSizePredicate(Context subject, ComparisonOperator operator, int value, int valueTo) implements NumberListPredicate {
 }

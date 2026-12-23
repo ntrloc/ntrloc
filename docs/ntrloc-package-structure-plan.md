@@ -250,11 +250,12 @@ org.ntrloc.graph
 │   │   │                PipelineRefIds, DefaultPipelineInitializer, CategoryDecisionPipelineStore;
 │   │   │                deciding as an item is written: PipelineCategoryDecisionService,
 │   │   │                PipelineReach, CategoryPathFinder, PrefetchedFacts;
-│   │   │                the pipeline itself: Pipeline, Start, End, Route, Select, Filter, Gate,
-│   │   │                Add/Set/RemoveCategories, PipelineEvaluator, WatchDerivation, PipelineLayout;
+│   │   │                evaluating a pipeline: PipelineEvaluator, WatchDerivation;
 │   │   │                ChangesetPipelineAdminController, ChangesetPipelineService,
 │   │   │                ChangesetPipelineStore                                             (draft)
-│   │   └── lang         the condition language: Condition, ConditionGroup, SignalEvaluator, Quantity,
+│   │   └── lang         the language category decisions are written in: the pipeline's shapes (Pipeline,
+│   │       │            Start, End, Route, Select, Filter, Gate, Add/Set/RemoveCategories, PipelineLayout)
+│   │       │            and its conditions: Condition, ConditionGroup, SignalEvaluator, Quantity,
 │   │       │            Context and its steps, ContextResolver, FactResolver, PredicateEvaluator, the operators
 │   │       └── predicate   the predicates, one per value type and test (43)
 │   ├── changeset        ChangesetController, ChangesetService, ChangesetStore, ChangesetRecord,
@@ -283,12 +284,13 @@ org.ntrloc.graph
 │   │   │                CollectionProjectionResult, WithheldItems, CategorySource; an item's links, to items
 │   │   │                (LinkedItemsQuery) and to binaries (BinaryLinkRegister)
 │   │   ├── projection   ItemReadService, ItemProjectionEngine, ProjectionController,
-│   │   │                ItemBinaryContentController, the specs and results, facets, the edit view,
-│   │   │                ProjectionTools (MCP)
-│   │   │                SandboxProjectionController                                       (sandbox)
-│   │   ├── mutation     ItemWriteService, MutationController, ItemController, the mutation requests,
-│   │   │                LedgerRegisterCoordinator, ItemDeleteCascadeExpander, running state machines
-│   │   │                (entry, exit, transition) as steps of the mutation, MutationTools (MCP)
+│   │   │   │            ItemBinaryContentController, ProjectionTools (MCP), the edit view's readers
+│   │   │   │            SandboxProjectionController                                       (sandbox)
+│   │   │   └── lang     what's asked and what comes back: the specs, facet filters, results, ItemEdit
+│   │   ├── mutation     ItemWriteService, MutationController, ItemController, MutationRequestProcessor,
+│   │   │   │            LedgerRegisterCoordinator, ItemDeleteCascadeExpander, running state machines
+│   │   │   │            (entry, exit, transition) as steps of the mutation, MutationTools (MCP)
+│   │   │   └── lang     what's sent, what each change came to, and the answers: requests, results, responses
 │   │   ├── ledger       LedgerStore, LedgerPropertyHistoryController, LedgerPropertyHistoryService,
 │   │   │                the ledger's entries, CategoryAttribution and its two sources
 │   │   └── conformance  how the items stand against their type's revisions: InUse, ConformanceRegister,
@@ -442,7 +444,7 @@ Decided class by class in the map (`ntrloc-package-structure-map.md`, "Decisions
 | Open | Where it stands | Needed by |
 |---|---|---|
 | **Splitting `peering`** (about 60 classes) into relationship, lending and receiving | Deferred (2026-12-22). Most of its classes are package-private, so that nothing outside peering reaches its internals, and `PeeringAutoConfiguration` wires them from inside the package. Splitting it would make about 28 classes, and many of their members, public, with an ArchUnit rule standing in for the compiler. To decide after the moves: whether to split, and where, judged against what visibility it costs. A natural line is today's public seam (`ProxyReceiver`, `PeeringOrigins`, the journal, `LentSchemaGuard`), which core already calls | After step 10 |
-| Large packages: `item.mutation` (46), `item.projection` (40), `access.pipeline` (33) | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
+| Large packages | Done (2026-12-22): `item.mutation` and `item.projection` keep what they're asked and answer in their `lang`; the pipeline's shapes joined the conditions in `access.lang` | After the moves, when the classes are easier to survey in place (map, "Large packages") | Nothing: they move as they are |
 | `CsrfController` | Dead while CSRF protection is off (known-issues): deleted, or made real | Nothing: it moves to `security.enforcement` as it is in step 5; its fate is a security decision |
 | `SecurityProperties` and `AuthProperties` | Two settings classes, `graph.security` (the secret key, auto-provisioning, local accounts) and `graph.auth`. Folding them renames settings every runtime sets, so it's a configuration change of its own; the secret key also isn't sign-in's, and may go to `security.secret` with `SecretStore` | Step 6, or later |
 | The held-copies module's name | Deferred until core is done (§7) | Its own renaming, after step 10 |
@@ -519,7 +521,7 @@ Package names also appear as strings in a few places, which an IDE move may not 
 - **Process scripts' import packages**: `graph.process.script.import-packages` lists `org.ntrloc.graph.projection`
   and `org.ntrloc.graph.mutation` in `runtimes/domain-1`, `product-domain` and `warehouse-domain`, so script tasks
   can name their classes simply. Step 10 changes them to `inventory.lang`, `inventory.item.projection` and
-  `inventory.item.mutation`. An out-of-date entry only fails when a script runs, so step 0 makes
+  `inventory.item.mutation`; `inventory.item.projection.lang` and `inventory.item.mutation.lang` join them after the moves. An out-of-date entry only fails when a script runs, so step 0 makes
   `ProcessScriptEngineFactory` refuse to start on an entry with no classes.
 - **Logging levels**: the starter's test `application.yml` names `org.ntrloc.graph.events` (becomes `runtime.event`)
   and `org.ntrloc.graph.db.partition.schema.SchemaManager`, which no longer exists; that line goes. Nothing breaks,

@@ -1,13 +1,14 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
-import org.ntrloc.graph.inventory.item.mutation.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
 import org.ntrloc.graph.configuration.access.group.DefaultUserGroupInitializer;
 import org.ntrloc.graph.configuration.access.category.ManualCategoryAssignmentService;
 import org.ntrloc.graph.configuration.access.grant.GrantStore;

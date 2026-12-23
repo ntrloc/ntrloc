@@ -1,5 +1,7 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.ntrloc.graph.configuration.access.lang.predicate.Predicate;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryPathFinder;
 import org.ntrloc.graph.configuration.access.role.RoleChecks;
@@ -22,9 +24,9 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor.NewItemInfo;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor.RequestState;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Requirement;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Subject;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Way;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Requirement;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Subject;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Way;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
@@ -80,7 +82,7 @@ public class MutationGuide {
         this.controlledLists = controlledLists;
     }
 
-    MutationValidation guide(RequestState state, NtrlocPrincipal principal) {
+    MutationValidationResponse guide(RequestState state, NtrlocPrincipal principal) {
         Guidance guidance = new Guidance(state, principal, schemaService.getAdminSchema());
         List<Map.Entry<UUID, NewItemInfo>> items = new ArrayList<>(state.newItems.entrySet());
         items.sort(Comparator.comparing(e -> e.getValue().path()));
@@ -91,7 +93,7 @@ public class MutationGuide {
         problems.addAll(guidance.unmeetable);
         List<Requirement> requirements = guidance.requirements();
         List<Requirement> warnings = guidance.warnings(items, requirements);
-        return new MutationValidation(requirements.isEmpty() && problems.isEmpty(), requirements, problems, warnings);
+        return new MutationValidationResponse(requirements.isEmpty() && problems.isEmpty(), requirements, problems, warnings);
     }
 
     // One request's guidance, built item by item.

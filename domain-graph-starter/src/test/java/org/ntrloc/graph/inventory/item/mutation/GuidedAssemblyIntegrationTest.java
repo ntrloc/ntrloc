@@ -1,19 +1,30 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutationResult;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
-import org.ntrloc.graph.configuration.access.lang.predicate.AddCategories;
-import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
-import org.ntrloc.graph.configuration.access.lang.predicate.Gate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
-import org.ntrloc.graph.configuration.access.lang.predicate.Route;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.Condition;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStore;
 import org.ntrloc.graph.configuration.access.role.Role;
@@ -32,9 +43,9 @@ import org.ntrloc.graph.configuration.schema.mutation.NewControlledListReference
 import org.ntrloc.graph.configuration.schema.mutation.SetPropertyControlledListMutation;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Requirement;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Subject;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation.Way;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Requirement;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Subject;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse.Way;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,7 +130,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aCoverAlone_needsAProduct_anExistingTradeProduct_orANewOneOwnedByTrade() {
-        MutationValidation validation = validate(author, coverItem());
+        MutationValidationResponse validation = validate(author, coverItem());
 
         assertThat(validation.ready()).isFalse();
         Requirement needsProduct = only(validation);
@@ -171,7 +182,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aTradeProduct_makesTheRequestReady_andItExecutes() {
         Object[] parts = {coverItem(), productItem(Map.of("owner", "Trade")), coverToProduct()};
-        MutationValidation validation = validate(author, parts);
+        MutationValidationResponse validation = validate(author, parts);
         assertThat(validation.ready()).isTrue();
         assertThat(validation.requirements()).isEmpty();
         assertThat(validation.problems()).isEmpty();
@@ -218,7 +229,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void creatingAProductNoneOfYourRolesSee_isReady_butWarned_withTheLinkToItToo() {
-        MutationValidation validation = validate(author, coverItem(), productItem(Map.of("owner", "Trade")), coverToProduct());
+        MutationValidationResponse validation = validate(author, coverItem(), productItem(Map.of("owner", "Trade")), coverToProduct());
 
         assertThat(validation.ready()).isTrue();
         Requirement unseen = warningOn("$product", validation);
@@ -261,7 +272,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         roles.editor(type(product).id()).categories(tradeProduct).properties(type(product).properties().getFirst().id())
                 .grantToUser(tradeEditor.id());
 
-        MutationValidation validation = validate(tradeEditor, new ItemUpdateMutation(productId, Map.of("owner", "Education")));
+        MutationValidationResponse validation = validate(tradeEditor, new ItemUpdateMutation(productId, Map.of("owner", "Education")));
 
         assertThat(validation.ready()).isTrue();
         Requirement unseen = onlyWarning(validation);
@@ -319,7 +330,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         NtrlocPrincipal deleter = person("Deleter");
         roles.editor(type(product).id()).categories(tradeProduct).deletes().grantToUser(deleter.id());
 
-        MutationValidation validation = validate(deleter, new ItemDeleteMutation(made.product()));
+        MutationValidationResponse validation = validate(deleter, new ItemDeleteMutation(made.product()));
 
         assertThat(validation.ready()).isFalse();
         assertThat(validation.requirements()).isEmpty();
@@ -347,18 +358,18 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return type(product).properties().getFirst().id();
     }
 
-    private static Requirement onlyWarning(MutationValidation validation) {
+    private static Requirement onlyWarning(MutationValidationResponse validation) {
         assertThat(validation.warnings()).hasSize(1);
         return validation.warnings().getFirst();
     }
 
-    private Requirement warningOn(String item, MutationValidation validation) {
+    private Requirement warningOn(String item, MutationValidationResponse validation) {
         List<Requirement> warnings = warningsOn(item, validation);
         assertThat(warnings).hasSize(1);
         return warnings.getFirst();
     }
 
-    private List<Requirement> warningsOn(String item, MutationValidation validation) {
+    private List<Requirement> warningsOn(String item, MutationValidationResponse validation) {
         return validation.warnings().stream().filter(w -> w.subject().item().equals(item)).toList();
     }
 
@@ -395,7 +406,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return new ItemLinkCreateMutation(new NewItemReference("cover"), "product", new NewItemReference("product"), Map.of());
     }
 
-    private MutationValidation validate(NtrlocPrincipal principal, Object... parts) {
+    private MutationValidationResponse validate(NtrlocPrincipal principal, Object... parts) {
         return processor.validate(request(parts), principal);
     }
 
@@ -409,7 +420,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return new MutationRequest(items, links);
     }
 
-    private static Requirement only(MutationValidation validation) {
+    private static Requirement only(MutationValidationResponse validation) {
         assertThat(validation.problems()).isEmpty();
         assertThat(validation.requirements()).hasSize(1);
         return validation.requirements().getFirst();

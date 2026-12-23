@@ -12,8 +12,8 @@ class ProcessScriptEngineFactoryTest {
     @Test
     void thePackagesARuntimeImportsAreAccepted() {
         assertThat(ProcessScriptEngineFactory.build(new ProcessScriptProperties(
-                List.of("org.ntrloc.graph.inventory.lang", "org.ntrloc.graph.inventory.item.projection",
-                        "org.ntrloc.graph.inventory.item.mutation")))).isNotNull();
+                List.of("org.ntrloc.graph.inventory.lang", "org.ntrloc.graph.inventory.item.projection", "org.ntrloc.graph.inventory.item.projection.lang",
+                        "org.ntrloc.graph.inventory.item.mutation", "org.ntrloc.graph.inventory.item.mutation.lang")))).isNotNull();
     }
 
     @Test

@@ -1,5 +1,7 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.ComparisonOperator;
+import org.ntrloc.graph.configuration.access.lang.DateComparisonOperator;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 

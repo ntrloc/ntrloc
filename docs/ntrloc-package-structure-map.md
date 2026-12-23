@@ -27,8 +27,8 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `configuration.access.grant` | 10 |
 | `configuration.access.group` | 11 |
 | `configuration.access.category` | 17 |
-| `configuration.access.pipeline` | 33 |
-| `configuration.access.lang` | 17 |
+| `configuration.access.pipeline` | 20 |
+| `configuration.access.lang` | 30 |
 | `configuration.access.lang.predicate` | 43 |
 | `configuration.changeset` | 23 |
 | `configuration.changelog` | 6 |
@@ -37,11 +37,13 @@ it's under it. **Check** marks a judgment call to confirm before moving.
 | `security.identity.principal` | 5 |
 | `security.identity.signin` | 21 |
 | `security.enforcement` | 3 |
-| `security.secret` | 1 |
+| `security.secret` | 2 |
 | `inventory.lang` | 9 |
 | `inventory.item` | 19 |
-| `inventory.item.projection` | 40 |
-| `inventory.item.mutation` | 46 |
+| `inventory.item.projection` | 14 |
+| `inventory.item.projection.lang` | 26 |
+| `inventory.item.mutation` | 19 |
+| `inventory.item.mutation.lang` | 27 |
 | `inventory.item.ledger` | 21 |
 | `inventory.item.conformance` | 16 |
 | `inventory.binary` | 26 |
@@ -144,6 +146,17 @@ Decided (2026-12-21):
     it would make about 28 public. Whether and where to split is decided after the moves (plan §4).
 19. **`configuration.schema.view` keeps today's split** (2026-12-22): `view.admin` and `view.user` moved as they were,
     four levels below `graph`, leaving 7 classes in `view` itself.
+20. **`inventory.item.mutation.lang`** (2026-12-22, after the moves): what a caller sends (the requests), what each change
+    came to (the results) and the answer to each call (the responses), 27 public records. `MutationValidation` is
+    renamed `MutationValidationResponse`. What carries a request out (19) stays in `item.mutation`. `lang` is the
+    vocabulary a subject is spoken to in, an expression language or a message's shape; `item.projection` follows suit.
+21. **`inventory.item.projection.lang`** (2026-12-22, after the moves): what's asked (specs and facet filters) and
+    what comes back (results, the projected shapes, the edit view), 26 public records. The predicates stay in
+    `inventory.lang`, shared with binaries. What carries a projection out (14) stays in `item.projection`.
+22. **The pipeline's shapes join `configuration.access.lang`** (2026-12-22, after the moves): its blocks, routes and
+    diagram, which an admin saves, sit beside the conditions its gates test, as the one language category decisions
+    are written in (30). `access.pipeline` (20) keeps defining, evaluating, deciding and drafts. Also corrected that
+    day: step 7 had put all of today's `graph/access` in `lang.predicate`; it's now split as decision 14 says.
 
 **Renames, done as each class moves:** `OperationsAdminController` → `ChangeLogRetentionController`;
 `BinaryAddresses` → `BinaryContentPaths`; `AllowedValue` → `AllowedControlledListValue`; `ProjectionEngine` →
@@ -160,9 +173,6 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 |---|---:|---|---|
 | `configuration.access.lang.predicate` | 43 | One predicate per value type and test | Decided: leave flat, a vocabulary like the schema mutations |
 | `configuration.schema.mutation` | 50 | One record per schema change | Leave flat: it's a vocabulary, read as a list, and each name says what it changes |
-| `inventory.item.mutation` | 46 | The mutation requests and results, validation, the coordinator, revisions | Leave flat, or split the requests and results (the API's vocabulary) from the coordinator that applies them |
-| `inventory.item.projection` | 40 | Specs, results, facets, the engine, the edit view | Facets could become `item.projection.facet` (four levels below `graph`) |
-| `configuration.access.pipeline` | 33 | Defining pipelines, the pipeline itself, deciding, drafts | Leave as one: each part needs the others |
 
 ## 4. The map
 
@@ -290,21 +300,22 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `mutation` | `CategoryRecalculationController` |  |
 | `sandbox` | `SandboxCategories`, `SandboxCategoryStore`, `SandboxCategoryController` | sandbox form; SandboxCategoryController serves the sandbox's own category state |
 
-### `configuration.access.pipeline` (33)
+### `configuration.access.pipeline` (20)
 
 | From | Classes | Note |
 |---|---|---|
-| `access` | `AddCategories`, `CarrierBlock`, `End`, `Filter`, `Gate`, `Pipeline`, `PipelineEvaluator`, `PipelineLayout`, `PipelineSource`, `Point`, `RemoveCategories`, `Route`, `Select`, `SetCategories`, `Start`, `WatchDerivation` | the pipeline itself: its blocks and routes, evaluating it, its diagram |
+| `access` | `PipelineEvaluator`, `PipelineSource`, `WatchDerivation` | evaluating a pipeline, and what it watches |
 | `changeset` | `ChangesetPipelineAdminController`, `ChangesetPipelineService`, `ChangesetPipelineStore`, `ChangesetPipelineStoreReader`, `ChangesetPipelineStoreWriter`, `ChangesetPipelines` | draft |
 | `db.coordinator` | `CategoryPathFinder`, `PipelineCategoryDecisionService`, `PipelineReach`, `PrefetchedFacts` | deciding as an item is mutated |
 | `db.partition.authorization` | `CategoryDecisionPipelineAdminController`, `DefaultPipelineInitializer`, `PipelineRefIds`, `PipelineService` |  |
 | `db.partition.authorization.repository` | `CategoryDecisionPipelineStore`, `CategoryDecisionPipelineStoreReader`, `CategoryDecisionPipelineStoreWriter` |  |
 
-### `configuration.access.lang` (17)
+### `configuration.access.lang` (30)
 
 | From | Classes | Note |
 |---|---|---|
 | `access` | `ComparisonOperator`, `Condition`, `ConditionGroup`, `Context`, `ContextResolver`, `DateComparisonOperator`, `FactResolver`, `PredicateEvaluator`, `Quantity`, `ReadPaths`, `Self`, `SignalBlock`, `SignalEvaluator`, `StepToItem`, `StepToLink`, `StepToProperty`, `StepToStateMachine` | the condition language: conditions, what they read from, how they're evaluated |
+| `access` | `AddCategories`, `CarrierBlock`, `End`, `Filter`, `Gate`, `Pipeline`, `PipelineLayout`, `Point`, `RemoveCategories`, `Route`, `Select`, `SetCategories`, `Start` | the pipeline's shapes: its blocks and routes, and its diagram (decision 22) |
 
 ### `configuration.access.lang.predicate` (43)
 
@@ -364,11 +375,12 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `security` | `CsrfController` | dead while CSRF protection is off (known-issues); deleted, or made real here |
 | `security` | `MethodSecurityConfig`, `SecurityConfig` | the gates every request and service call passes |
 
-### `security.secret` (1)
+### `security.secret` (2)
 
 | From | Classes | Note |
 |---|---|---|
-| `security` | `SecretCipher` | package-private behind SecretStore, built in step 6 |
+| `security` | `SecretCipher` | package-private behind SecretStore |
+| (new, step 6) | `SecretStore` | every secret ntrloc keeps; owners hold a secret's id (plan §6.4) |
 
 ### `inventory.lang` (9)
 
@@ -385,7 +397,7 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db.partition.register` | `CollectionProjectionResult`, `ExplicitProjection`, `RegisterQueryExecutor` | the register's own SQL for a resolved projection, and its raw output (rationalization §2 rule 6) |
 | `db.partition.register.event` | `ItemBinaryLinkEvent`, `ItemBinaryLinkListener` |  |
 
-### `inventory.item.projection` (40)
+### `inventory.item.projection` (14)
 
 | From | Classes | Note |
 |---|---|---|
@@ -394,11 +406,19 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db` | `EntityReadService` | renamed ItemReadService |
 | `db` | `ItemBinaryContentController` | content through the item and link holding it, with their rights (ItemReadService.binaryContent) |
 | `db` | `BinaryAddresses` | renamed BinaryContentPaths: builds the paths a binary's content is fetched from, through the item and link holding it |
-| `projection` | `AttachableBinariesResult`, `AttachableBinariesSpec`, `AvailableTransition`, `CollectionProjectionSpec`, `DateRangeFacetFilter`, `DisplayBinary`, `FacetBucket`, `FacetFilter`, `ItemBinaryLinkProjectionSpec`, `ItemEdit`, `ItemProjectionSpec`, `LinkProjectionSpec`, `LinkedItemsResult`, `LinkedItemsSpec`, `ProjectedConformance`, `ProjectedItem`, `ProjectedItemBinaryLink`, `ProjectedItemPermissions`, `ProjectedItemState`, `ProjectedLink`, `ProjectedProxy`, `ProjectionController`, `ProjectionResult`, `ProjectionSpec`, `RangeFacetFilter`, `TermsFacetFilter`, `UserInfo` |  |
+| `projection` | `ProjectionController` |  |
 | `projection` | `ProjectionEngine` | renamed ItemProjectionEngine |
 | `sandbox` | `SandboxProjectionController` | sandbox form |
 
-### `inventory.item.mutation` (46)
+### `inventory.item.projection.lang` (26)
+
+What's asked (specs, facet filters) and what comes back (results, projected shapes, the edit view) (decision 21).
+
+| From | Classes | Note |
+|---|---|---|
+| `projection` | `AttachableBinariesResult`, `AttachableBinariesSpec`, `AvailableTransition`, `CollectionProjectionSpec`, `DateRangeFacetFilter`, `DisplayBinary`, `FacetBucket`, `FacetFilter`, `ItemBinaryLinkProjectionSpec`, `ItemEdit`, `ItemProjectionSpec`, `LinkProjectionSpec`, `LinkedItemsResult`, `LinkedItemsSpec`, `ProjectedConformance`, `ProjectedItem`, `ProjectedItemBinaryLink`, `ProjectedItemPermissions`, `ProjectedItemState`, `ProjectedLink`, `ProjectedProxy`, `ProjectionResult`, `ProjectionSpec`, `RangeFacetFilter`, `TermsFacetFilter`, `UserInfo` |  |
+
+### `inventory.item.mutation` (19)
 
 | From | Classes | Note |
 |---|---|---|
@@ -406,7 +426,16 @@ The plan calls flat, large packages a sign the structure isn't saying anything (
 | `db` | `ItemController` |  |
 | `db` | `EntityWriteService` | renamed ItemWriteService |
 | `db.coordinator` | `ItemCardinality`, `ItemDeleteCascadeExpander`, `ItemRevisions`, `LedgerRegisterCoordinator`, `LedgerRegisterCoordinatorImpl`, `LinkRevisions`, `NoOpMutationFilter` |  |
-| `mutation` | `AbortResponse`, `BinaryLinkCreateMutation`, `BinaryLinkDeleteMutation`, `BinaryLinkMutation`, `BinaryLinkMutationResult`, `BinaryLinkMutations`, `BinaryLinkUpdateMutation`, `CommitResponse`, `ExistingItemReference`, `ItemCreateMutation`, `ItemDeleteMutation`, `ItemLinkCreateMutation`, `ItemLinkDeleteMutation`, `ItemLinkEndpointResolver`, `ItemLinkMutation`, `ItemLinkMutationResult`, `ItemLinkUpdateMutation`, `ItemMutation`, `ItemMutationResult`, `ItemReference`, `ItemUpdateMutation`, `MutationController`, `MutationErrorResponse`, `MutationGuide`, `MutationOperation`, `MutationRequest`, `MutationRequestProcessor`, `MutationResponse`, `MutationValidation`, `MutationValidationException`, `NewItemReference`, `PropertyScope`, `PropertyValidator`, `StateTransitionMutationAdvisor`, `StateTransitionRequest`, `ValidationError` | item–binary link mutations are item mutations: those links live in the item register |
+| `mutation` | `BinaryLinkMutations`, `ItemLinkEndpointResolver`, `MutationController`, `MutationGuide`, `MutationRequestProcessor`, `MutationValidationException`, `PropertyScope`, `PropertyValidator`, `StateTransitionMutationAdvisor` |  |
+
+### `inventory.item.mutation.lang` (27)
+
+What a caller sends, what each change came to, and the answer to each call (decision 20).
+
+| From | Classes | Note |
+|---|---|---|
+| `mutation` | `AbortResponse`, `BinaryLinkCreateMutation`, `BinaryLinkDeleteMutation`, `BinaryLinkMutation`, `BinaryLinkMutationResult`, `BinaryLinkUpdateMutation`, `CommitResponse`, `ExistingItemReference`, `ItemCreateMutation`, `ItemDeleteMutation`, `ItemLinkCreateMutation`, `ItemLinkDeleteMutation`, `ItemLinkMutation`, `ItemLinkMutationResult`, `ItemLinkUpdateMutation`, `ItemMutation`, `ItemMutationResult`, `ItemReference`, `ItemUpdateMutation`, `MutationErrorResponse`, `MutationOperation`, `MutationRequest`, `MutationResponse`, `NewItemReference`, `StateTransitionRequest`, `ValidationError` | item–binary link mutations are item mutations: those links live in the item register |
+| `mutation` | `MutationValidation` | renamed MutationValidationResponse: the answer to /api/mutation/validate |
 
 ### `inventory.item.ledger` (21)
 

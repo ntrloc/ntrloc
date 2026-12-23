@@ -1,7 +1,5 @@
 package org.ntrloc.graph.configuration.access.lang;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.ComparisonOperator;
-import org.ntrloc.graph.configuration.access.lang.predicate.DateComparisonOperator;
 import org.ntrloc.graph.configuration.access.lang.predicate.DateListMaxPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.DateListMinPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.DatePredicate;
@@ -18,7 +16,6 @@ import org.ntrloc.graph.configuration.access.lang.predicate.NumberListMinPredica
 import org.ntrloc.graph.configuration.access.lang.predicate.NumberListSumPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.NumberPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.Predicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.PredicateEvaluator;
 import org.ntrloc.graph.configuration.access.lang.predicate.StateEqualsPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringLikePredicate;

@@ -1,7 +1,7 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths.ReadPath;
+import org.ntrloc.graph.configuration.access.lang.FactResolver;
+import org.ntrloc.graph.configuration.access.lang.ReadPaths.ReadPath;
 import org.ntrloc.graph.inventory.item.RegisterStoreReader;
 
 import java.util.Collection;

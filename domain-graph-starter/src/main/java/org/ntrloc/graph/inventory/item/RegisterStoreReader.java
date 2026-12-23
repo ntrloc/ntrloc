@@ -1,6 +1,6 @@
 package org.ntrloc.graph.inventory.item;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver;
+import org.ntrloc.graph.configuration.access.lang.FactResolver;
 
 import java.util.List;
 import java.util.Map;

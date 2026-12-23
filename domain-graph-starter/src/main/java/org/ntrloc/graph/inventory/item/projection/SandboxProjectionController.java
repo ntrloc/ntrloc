@@ -1,5 +1,9 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import org.ntrloc.graph.configuration.sandbox.SandboxScope;
 import org.ntrloc.graph.configuration.access.SandboxAccessService;
 import org.ntrloc.graph.configuration.access.category.SandboxCategories;

@@ -1,31 +1,16 @@
 package org.ntrloc.graph.configuration.access.lang;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.ComparisonOperator;
-import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
-import org.ntrloc.graph.configuration.access.lang.predicate.ConditionGroup;
-import org.ntrloc.graph.configuration.access.lang.predicate.Context;
 import org.ntrloc.graph.configuration.access.lang.predicate.CountedPredicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
 import org.ntrloc.graph.configuration.access.lang.predicate.ExistsPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.IsTruePredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.LinkCountPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.NumberPredicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
 import org.ntrloc.graph.configuration.access.lang.predicate.Predicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Quantity;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.SignalBlock;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
 import org.ntrloc.graph.configuration.access.lang.predicate.StateEqualsPredicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToItem;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToLink;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToStateMachine;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 import org.ntrloc.graph.configuration.access.lang.predicate.TotalityPredicate;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths.ReadPath;
+import org.ntrloc.graph.configuration.access.lang.ReadPaths.ReadPath;
 
 import java.util.List;
 import java.util.Set;

@@ -20,12 +20,12 @@ import org.ntrloc.graph.configuration.access.group.UserGroupStore;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
-import org.ntrloc.graph.inventory.item.projection.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
 import org.ntrloc.graph.configuration.schema.revision.StructuralDefinitions.Kind;
 import org.ntrloc.graph.configuration.schema.mutation.AddPropertyDefinitionMutation;
 import org.ntrloc.graph.configuration.schema.PropertyContainerKind;
-import org.ntrloc.graph.inventory.item.projection.ItemEdit;
-import org.ntrloc.graph.inventory.item.projection.ProjectedConformance;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedConformance;
 import org.ntrloc.graph.configuration.access.group.DefaultUserGroupInitializer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -234,7 +234,7 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
                 PropertyUsage.REQUIRED, false)));
     }
 
-    private org.ntrloc.graph.inventory.item.projection.ProjectedItem read(UUID item, NtrlocPrincipal principal) {
+    private org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem read(UUID item, NtrlocPrincipal principal) {
         return itemReadService.project(new ItemProjectionSpec(typeName, item, null, null, false, false), "http://binary", principal)
                 .orElseThrow();
     }

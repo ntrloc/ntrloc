@@ -3,7 +3,7 @@ package org.ntrloc.graph.configuration.access.category;
 import org.ntrloc.graph.configuration.sandbox.SandboxRecord;
 import org.ntrloc.graph.configuration.sandbox.SandboxScope;
 import org.ntrloc.graph.configuration.sandbox.SandboxStoreReader;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
 import org.ntrloc.graph.runtime.background.BackgroundTask;
 import org.ntrloc.graph.runtime.background.BackgroundWorkSource;
 import org.ntrloc.graph.runtime.background.BackgroundWorkStatus;

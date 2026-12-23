@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 import org.ntrloc.graph.configuration.schema.mutation.CreateLinkDefinitionMutation;
 import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitionMutation;
 import org.ntrloc.graph.inventory.item.mutation.MutationValidationException;
-import org.ntrloc.graph.inventory.item.mutation.ValidationError;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.peering.PeeringRelationshipStore.Inbound;
 import org.ntrloc.graph.peering.PeeringRelationshipStore.InboundStatus;

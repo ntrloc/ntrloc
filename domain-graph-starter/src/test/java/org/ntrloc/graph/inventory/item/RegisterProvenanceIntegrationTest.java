@@ -12,9 +12,9 @@ import org.ntrloc.graph.inventory.item.ledger.ItemLinkEndpoint;
 import org.ntrloc.graph.inventory.item.ledger.ItemLinkUpdateEntry;
 import org.ntrloc.graph.inventory.item.projection.ItemProjectionEngine;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec;
-import org.ntrloc.graph.inventory.item.projection.ProjectedItem;
-import org.ntrloc.graph.inventory.item.projection.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.OffsetDateTime;

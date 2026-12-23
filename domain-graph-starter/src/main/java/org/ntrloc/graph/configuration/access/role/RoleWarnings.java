@@ -84,9 +84,9 @@ public class RoleWarnings {
      * type, the pipelines that decide an item's categories.
      */
     public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRecord> categories,
-                          Map<UUID, List<org.ntrloc.graph.configuration.access.lang.predicate.Pipeline>> pipelines) {
+                          Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines) {
 
-        public List<org.ntrloc.graph.configuration.access.lang.predicate.Pipeline> pipelinesFor(UUID itemTypeId) {
+        public List<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelinesFor(UUID itemTypeId) {
             return pipelines.getOrDefault(itemTypeId, List.of());
         }
     }
@@ -234,7 +234,7 @@ public class RoleWarnings {
 
     /** Live's roles, assignments, categories and pipelines. */
     public RoleSet live() {
-        Map<UUID, List<org.ntrloc.graph.configuration.access.lang.predicate.Pipeline>> pipelines = new HashMap<>();
+        Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines = new HashMap<>();
         pipelineReader.getAllPipelines()
                 .forEach(p -> pipelines.computeIfAbsent(p.itemTypeId(), k -> new ArrayList<>()).add(p.pipeline()));
         return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments(), categoryReader.getAllCategories(), pipelines);

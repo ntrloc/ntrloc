@@ -1,5 +1,10 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -33,11 +38,11 @@ import org.ntrloc.graph.configuration.schema.mutation.UpdateBinaryLinkPerspectiv
 import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.BinaryLinkCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemLinkCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;

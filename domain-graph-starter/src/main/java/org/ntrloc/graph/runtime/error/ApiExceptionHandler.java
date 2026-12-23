@@ -5,7 +5,7 @@ import org.ntrloc.graph.configuration.access.role.RoleValidator;
 import org.ntrloc.graph.configuration.access.role.RoleValidator.InvalidRoleException;
 import org.ntrloc.graph.configuration.schema.SchemaConflictException;
 import org.ntrloc.graph.inventory.item.mutation.MutationValidationException;
-import org.ntrloc.graph.inventory.item.mutation.ValidationError;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;

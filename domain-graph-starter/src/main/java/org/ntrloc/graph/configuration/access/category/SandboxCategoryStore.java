@@ -1,6 +1,6 @@
 package org.ntrloc.graph.configuration.access.category;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Repository;

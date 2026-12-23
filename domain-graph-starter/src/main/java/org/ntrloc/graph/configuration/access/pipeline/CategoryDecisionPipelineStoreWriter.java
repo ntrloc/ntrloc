@@ -1,8 +1,8 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
 
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
 import java.util.Optional;
 import java.util.UUID;
 

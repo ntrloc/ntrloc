@@ -130,7 +130,7 @@ public class AccessService {
      * Refuses (IllegalArgumentException) while any of these roles or pipelines names the category: a role as its own
      * or a link list's far category, a pipeline in a block. Shared with changesets, which pass theirs.
      */
-    public static void requireUnused(String name, UUID categoryId, Collection<Role> roles, Collection<org.ntrloc.graph.configuration.access.lang.predicate.Pipeline> pipelines) {
+    public static void requireUnused(String name, UUID categoryId, Collection<Role> roles, Collection<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelines) {
         List<String> users = roles.stream()
                 .filter(r -> r.categoryIds().contains(categoryId) || r.links().stream().anyMatch(l -> l.farCategoryIds().contains(categoryId)))
                 .map(r -> "'" + r.name() + "'").toList();

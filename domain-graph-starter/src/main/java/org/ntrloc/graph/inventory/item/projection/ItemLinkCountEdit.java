@@ -1,5 +1,7 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedConformance;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
 import org.ntrloc.graph.inventory.item.conformance.ConformanceRegister.CardinalityStanding;
 import org.ntrloc.graph.inventory.item.conformance.ConformanceRegister.Standing;
@@ -9,8 +11,8 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.ntrloc.graph.configuration.schema.revision.CardinalityRevisionStore.Revision;
-import org.ntrloc.graph.inventory.item.projection.ItemEdit.ToMeet;
-import org.ntrloc.graph.inventory.item.projection.ProjectedConformance.PerspectiveStanding;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit.ToMeet;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedConformance.PerspectiveStanding;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 

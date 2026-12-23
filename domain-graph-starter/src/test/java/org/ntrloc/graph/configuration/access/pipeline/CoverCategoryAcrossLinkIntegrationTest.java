@@ -1,22 +1,22 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Start;
 import org.ntrloc.graph.inventory.item.mutation.LedgerRegisterCoordinator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.TestRoles;
-import org.ntrloc.graph.configuration.access.lang.predicate.AddCategories;
-import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
-import org.ntrloc.graph.configuration.access.lang.predicate.Gate;
+import org.ntrloc.graph.configuration.access.lang.Condition;
 import org.ntrloc.graph.configuration.access.lang.predicate.IsTruePredicate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
-import org.ntrloc.graph.configuration.access.lang.predicate.Route;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToItem;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.StepToItem;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.category.CategoryStore;
 import org.ntrloc.graph.inventory.item.ledger.ItemUpdateEntry;
 import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
@@ -25,17 +25,17 @@ import org.ntrloc.graph.inventory.item.conformance.ConformanceRegister;
 import org.ntrloc.graph.inventory.item.conformance.LinkConformanceRegister;
 import org.ntrloc.graph.inventory.item.RegisterStore;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemLinkCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemLinkDeleteMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
-import org.ntrloc.graph.inventory.item.mutation.MutationResponse;
-import org.ntrloc.graph.inventory.item.mutation.MutationValidation;
-import org.ntrloc.graph.inventory.item.mutation.NewItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -250,7 +250,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         MutationRequest request = new MutationRequest(List.of(product("p", true), cover("c")),
                 List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
 
-        MutationValidation validation = processor.validate(request, viewer);
+        MutationValidationResponse validation = processor.validate(request, viewer);
 
         assertThat(validation.ready()).isTrue();
         assertThat(validation.warnings()).noneMatch(w -> w.subject().item().equals("$c"));
@@ -263,7 +263,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         MutationRequest request = new MutationRequest(List.of(product("p", false), cover("c")),
                 List.of(new ItemLinkCreateMutation(new NewItemReference("c"), "product", new NewItemReference("p"), Map.of())));
 
-        MutationValidation validation = processor.validate(request, embargoedCoverViewer());
+        MutationValidationResponse validation = processor.validate(request, embargoedCoverViewer());
 
         assertThat(validation.warnings()).anyMatch(w -> w.subject().item().equals("$c"));
     }

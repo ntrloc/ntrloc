@@ -1,5 +1,10 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

@@ -13,8 +13,8 @@ import org.ntrloc.graph.configuration.schema.mutation.UpdatePerspectiveDefinitio
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.configuration.schema.revision.CardinalityRevisionStore.Revision;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,4 +1,7 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.ComparisonOperator;
+import org.ntrloc.graph.configuration.access.lang.Context;
+
 public record NumberListAvgPredicate(Context subject, ComparisonOperator operator, Number value, Number valueTo) implements NumberListPredicate {
 }

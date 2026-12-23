@@ -1,5 +1,7 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.Context;
+import org.ntrloc.graph.configuration.access.lang.Quantity;
 import java.util.List;
 
 // Replaces CompoundSignal -- any/all/none across 1..n sub-predicates, each itself any predicate kind

@@ -1,6 +1,6 @@
 package org.ntrloc.graph.inventory.item;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver.LinkRef;
+import org.ntrloc.graph.configuration.access.lang.FactResolver.LinkRef;
 
 import org.ntrloc.graph.configuration.schema.SchemaChangeEvent;
 import org.ntrloc.graph.configuration.schema.SchemaChangeListener;

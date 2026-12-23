@@ -1,5 +1,7 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.Context;
+import org.ntrloc.graph.configuration.access.lang.DateComparisonOperator;
 import java.time.Instant;
 
 // Dates get before/after instead of reusing generic >/< -- same reasoning as startsWith existing

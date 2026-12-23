@@ -1,5 +1,12 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;

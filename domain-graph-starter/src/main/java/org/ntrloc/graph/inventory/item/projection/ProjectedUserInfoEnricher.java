@@ -1,5 +1,9 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedLink;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
+import org.ntrloc.graph.inventory.item.projection.lang.UserInfo;
 import org.ntrloc.graph.inventory.binary.projection.ProjectedBinary;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.springframework.lang.Nullable;

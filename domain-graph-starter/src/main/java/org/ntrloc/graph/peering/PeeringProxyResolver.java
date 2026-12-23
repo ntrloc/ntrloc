@@ -10,8 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
-import org.ntrloc.graph.inventory.item.projection.CollectionProjectionSpec;
-import org.ntrloc.graph.inventory.item.projection.DisplayBinary;
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 import org.springframework.lang.Nullable;
 import org.ntrloc.graph.peering.PeeringRelationshipStore.Inbound;
 

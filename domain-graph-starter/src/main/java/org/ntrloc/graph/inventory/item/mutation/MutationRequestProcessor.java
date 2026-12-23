@@ -1,5 +1,24 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.AbortResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutationResult;
+import org.ntrloc.graph.inventory.item.mutation.lang.CommitResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutationResult;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutationResult;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationOperation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.StateTransitionRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.ntrloc.graph.peering.ForeignOrigin;
 import org.ntrloc.graph.peering.PeeringOrigins;
 import org.ntrloc.graph.configuration.access.pipeline.PipelineCategoryDecisionService;
@@ -138,7 +157,7 @@ public class MutationRequestProcessor {
     // Not read-only: categories are decided in a preview, staged and rolled back.
     @Transactional
     @PreAuthorize("#principal != null")
-    public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
+    public MutationValidationResponse validate(MutationRequest request, NtrlocPrincipal principal) {
         return guide.guide(assemble(request, principal, true), principal);
     }
 

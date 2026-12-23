@@ -1,16 +1,16 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Gate;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Select;
+import org.ntrloc.graph.configuration.access.lang.Start;
 import org.junit.jupiter.api.Test;
-import org.ntrloc.graph.configuration.access.lang.predicate.AddCategories;
-import org.ntrloc.graph.configuration.access.lang.predicate.Condition;
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
-import org.ntrloc.graph.configuration.access.lang.predicate.Gate;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.Route;
-import org.ntrloc.graph.configuration.access.lang.predicate.Select;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
+import org.ntrloc.graph.configuration.access.lang.Condition;
+import org.ntrloc.graph.configuration.access.lang.Self;
+import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 
 import java.util.List;

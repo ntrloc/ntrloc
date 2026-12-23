@@ -1,5 +1,8 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ItemBinaryLinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemBinaryLink;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
 import org.ntrloc.graph.inventory.binary.BinaryReadService;
 import org.ntrloc.graph.inventory.binary.projection.ProjectedBinary;

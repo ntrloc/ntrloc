@@ -1,5 +1,6 @@
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+import org.ntrloc.graph.configuration.access.lang.Context;
 import java.util.UUID;
 
 // Compares the current state, by id, within whatever state machine the enclosing StepToStateMachine

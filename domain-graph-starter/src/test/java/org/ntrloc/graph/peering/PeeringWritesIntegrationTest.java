@@ -28,15 +28,15 @@ import org.ntrloc.graph.configuration.schema.mutation.CreatePerspectiveDefinitio
 import org.ntrloc.graph.configuration.schema.mutation.CreatePropertyDefinitionMutation;
 import org.ntrloc.graph.configuration.schema.mutation.CreateTraitDefinitionMutation;
 import org.ntrloc.graph.security.identity.user.UserStore;
-import org.ntrloc.graph.inventory.item.mutation.ExistingItemReference;
-import org.ntrloc.graph.inventory.item.mutation.ItemCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemDeleteMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemUpdateMutation;
-import org.ntrloc.graph.inventory.item.mutation.ItemLinkCreateMutation;
-import org.ntrloc.graph.inventory.item.mutation.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.inventory.item.mutation.MutationValidationException;
-import org.ntrloc.graph.inventory.item.mutation.ValidationError;
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.ntrloc.graph.inventory.item.projection.ItemProjectionEngine;
@@ -434,12 +434,12 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID link = receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin);
 
         assertThat(receiver.receiveLink(linkOrigin, kit, partsPerspective, bolt, usedInPerspective, admin)).as("received once").isEqualTo(link);
-        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec(null)))
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec(null)))
                 .orElseThrow().links().get("parts")).extracting(l -> l.item().itemId()).containsExactly(bolt);
         assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.LinkReceived.class);
         // Nobody here changes it.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
-                new org.ntrloc.graph.inventory.item.mutation.ItemLinkDeleteMutation(link))), admin))
+                new org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation(link))), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
         // Between two placeholders, it stays the source's.
@@ -449,7 +449,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         receiver.reclaim(boltOrigin, admin);
         assertThat(origins.localLinkId(linkOrigin)).isEmpty();
         assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.LinkRemoved.class);
-        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.LinkProjectionSpec(null)))
+        assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec(null)))
                 .orElseThrow().links().getOrDefault("parts", List.of())).isEmpty();
     }
 
@@ -490,7 +490,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         // Nobody here changes a copy's binaries.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(), List.of(
-                new org.ntrloc.graph.inventory.item.mutation.BinaryLinkDeleteMutation(link)), null), admin))
+                new org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkDeleteMutation(link)), null), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
         // Its source's description, sent again, replaces it.

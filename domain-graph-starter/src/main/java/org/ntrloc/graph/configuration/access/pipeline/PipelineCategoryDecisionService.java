@@ -1,10 +1,8 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineEvaluator;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineSource;
-import org.ntrloc.graph.configuration.access.lang.predicate.ReadPaths;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.FactResolver;
+import org.ntrloc.graph.configuration.access.lang.ReadPaths;
 import org.ntrloc.graph.inventory.item.ledger.CategoryAttribution;
 import org.ntrloc.graph.inventory.item.ledger.ItemCreateEntry;
 import org.ntrloc.graph.inventory.item.ledger.ItemDeleteEntry;

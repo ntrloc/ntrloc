@@ -1,5 +1,7 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.ntrloc.graph.security.identity.principal.ExternalPrincipalResolver;
 import org.springframework.lang.Nullable;
@@ -42,7 +44,7 @@ public class MutationController {
     // The same request, checked and not executed: whether it's ready, and what it still needs
     // (docs/ntrloc-conformance-discussion-notes.md §50). For a UI assembling a request, and for API clients alike.
     @PostMapping("/validate")
-    ResponseEntity<MutationValidation> validate(@RequestBody MutationRequest request, Authentication authentication,
+    ResponseEntity<MutationValidationResponse> validate(@RequestBody MutationRequest request, Authentication authentication,
                                                 @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf) {
         NtrlocPrincipal principal = principalResolver.resolveOnBehalf(authentication, onBehalfOf);
         return ResponseEntity.ok(itemWriteService.validate(request, principal));

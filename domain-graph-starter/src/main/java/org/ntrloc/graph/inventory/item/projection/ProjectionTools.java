@@ -1,5 +1,7 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import org.ntrloc.graph.runtime.mcp.McpPrincipalResolverAdapter;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.slf4j.Logger;

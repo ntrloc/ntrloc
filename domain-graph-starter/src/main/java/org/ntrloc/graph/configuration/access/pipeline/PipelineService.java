@@ -1,10 +1,10 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.End;
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
-import org.ntrloc.graph.configuration.access.lang.predicate.Route;
-import org.ntrloc.graph.configuration.access.lang.predicate.Start;
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Start;
 import org.ntrloc.graph.configuration.access.category.CategoryRecalculations;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader.PipelineRecord;
 import org.ntrloc.graph.configuration.changelog.ChangeLog;

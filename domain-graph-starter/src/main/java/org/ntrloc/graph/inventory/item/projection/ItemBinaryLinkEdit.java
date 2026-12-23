@@ -1,5 +1,6 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;

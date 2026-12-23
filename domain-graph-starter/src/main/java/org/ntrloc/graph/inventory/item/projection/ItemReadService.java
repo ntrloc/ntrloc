@@ -1,5 +1,13 @@
 package org.ntrloc.graph.inventory.item.projection;
 
+import org.ntrloc.graph.inventory.item.projection.lang.AttachableBinariesResult;
+import org.ntrloc.graph.inventory.item.projection.lang.AttachableBinariesSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkedItemsResult;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkedItemsSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
+import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import org.ntrloc.graph.inventory.item.CategorySource;
 import org.ntrloc.graph.configuration.access.AccessService;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;

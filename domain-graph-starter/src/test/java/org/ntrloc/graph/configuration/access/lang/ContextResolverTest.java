@@ -1,13 +1,5 @@
 package org.ntrloc.graph.configuration.access.lang;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.Context;
-import org.ntrloc.graph.configuration.access.lang.predicate.ContextResolver;
-import org.ntrloc.graph.configuration.access.lang.predicate.FactResolver;
-import org.ntrloc.graph.configuration.access.lang.predicate.Self;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToItem;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToLink;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToProperty;
-import org.ntrloc.graph.configuration.access.lang.predicate.StepToStateMachine;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,5 +1,11 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.AbortResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.CommitResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationValidationResponse;
+import org.ntrloc.graph.inventory.item.mutation.lang.StateTransitionRequest;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -25,7 +31,7 @@ public class ItemWriteService {
 
     /** What the request still needs before it can be executed; nothing is written (docs/ntrloc-conformance-discussion-notes.md §50). */
     @PreAuthorize("#principal != null")
-    public MutationValidation validate(MutationRequest request, NtrlocPrincipal principal) {
+    public MutationValidationResponse validate(MutationRequest request, NtrlocPrincipal principal) {
         return mutationRequestProcessor.validate(request, principal);
     }
 

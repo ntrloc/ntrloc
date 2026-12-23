@@ -1,7 +1,7 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
-import org.ntrloc.graph.configuration.access.lang.predicate.Pipeline;
-import org.ntrloc.graph.configuration.access.lang.predicate.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader.PipelineRecord;
 import org.ntrloc.graph.security.identity.principal.ExternalPrincipalResolver;
 import org.springframework.http.HttpStatus;
@@ -17,7 +17,7 @@ import java.util.UUID;
 
 // Category decision pipelines in live, one per item type, read-only: they change only through a changeset
 // (/api/changesets/{id}/pipelines, docs/ntrloc-changesets-plan.md Phase 3). The graph travels as the
-// org.ntrloc.graph.configuration.access.lang.predicate.Pipeline JSON its sealed-interface Jackson annotations give.
+// org.ntrloc.graph.configuration.access.lang.Pipeline JSON its sealed-interface Jackson annotations give.
 @RestController
 @RequestMapping("/api/admin/category-decision-pipelines")
 public class CategoryDecisionPipelineAdminController {

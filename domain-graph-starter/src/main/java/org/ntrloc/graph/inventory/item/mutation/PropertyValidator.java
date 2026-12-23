@@ -1,5 +1,6 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
+import org.ntrloc.graph.inventory.item.mutation.lang.ValidationError;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
