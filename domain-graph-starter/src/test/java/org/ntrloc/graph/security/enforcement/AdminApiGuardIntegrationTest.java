@@ -37,7 +37,6 @@ class AdminApiGuardIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("alice@example.com", HttpMethod.POST, "/api/admin/schema/mutations")).isEqualTo(403);
         assertThat(status("alice@example.com", HttpMethod.GET, "/api/admin/process/definitions")).isEqualTo(403);
         assertThat(status("alice@example.com", HttpMethod.GET, "/api/admin/dmn/decisions")).isEqualTo(403);
-        assertThat(status("alice@example.com", HttpMethod.GET, "/api/admin/branding")).isEqualTo(403);
         assertThat(status("alice@example.com", HttpMethod.GET, "/api/admin/ui-extensions")).isEqualTo(403);
         assertThat(status("alice@example.com", HttpMethod.GET,
                 "/api/admin/items/" + ANY_ID + "/properties/" + ANY_ID + "/history")).isEqualTo(403);
@@ -55,7 +54,7 @@ class AdminApiGuardIntegrationTest extends AbstractIntegrationTest {
     @Test
     void anAdmin_isLetThrough() {
         assertThat(status("root@example.com", HttpMethod.GET, "/api/admin/schema")).isEqualTo(200);
-        assertThat(status("root@example.com", HttpMethod.GET, "/api/admin/branding")).isEqualTo(200);
+        assertThat(status("root@example.com", HttpMethod.GET, "/api/admin/ui-extensions")).isEqualTo(200);
         assertThat(status("root@example.com", HttpMethod.GET,
                 "/api/admin/items/" + ANY_ID + "/properties/" + ANY_ID + "/history")).isEqualTo(200);
     }

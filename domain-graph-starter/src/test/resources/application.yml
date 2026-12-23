@@ -16,10 +16,12 @@ graph:
       key: Sghf3zoi5J8HWMXMLRrt3pfmY28x6gFncKH+qVW+iEM=
   ui:
     mounts:
-      # The admin UI's Istanbul-instrumented build, for the Selenium tests (AbstractUiIntegrationTest);
+      # The UIs' Istanbul-instrumented builds, for the Selenium tests (AbstractUiIntegrationTest);
       # relative to this module's directory, the working directory under Maven.
       - path: /admin
         location: "file:../ntrloc-admin-ui/target/dist-coverage/"
+      - path: /ui
+        location: "file:../ntrloc-default-ui/target/dist-coverage/"
 
 binary:
   storage:

@@ -4,11 +4,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The admin UI's nav bar is a static asset with no server-side templating, so it fetches the
-// configured display name at runtime rather than having it injected server-side (see
-// LoginController, which is server-rendered and can substitute it directly).
+// The domain's display name, for the UIs' headers: they're static assets, so they ask for it (LoginController, which
+// is server-rendered, puts it in directly). Any signed-in user may.
 @RestController
-@RequestMapping("/api/admin/branding")
+@RequestMapping("/api/branding")
 public class BrandingController {
 
     public record BrandingView(String displayName) {}

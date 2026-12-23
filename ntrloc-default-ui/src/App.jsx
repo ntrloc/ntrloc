@@ -1,0 +1,17 @@
+import { Route, Routes } from 'react-router-dom'
+import LayoutView from './layout/LayoutView'
+
+// The default UI: what a domain's users work in, when the domain has no UI of its own (one that has mounts it at /ui
+// instead). Its pages come as they're built.
+function App() {
+  return (
+    <LayoutView>
+      <Routes>
+        <Route path="/" element={null} />
+        <Route path="*" element={<p className="layout-not-found">There's no page here.</p>} />
+      </Routes>
+    </LayoutView>
+  )
+}
+
+export default App

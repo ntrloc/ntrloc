@@ -24,12 +24,12 @@ jobs:
           cache: maven
 
       # Maven's own repository is already cached by setup-java above. npm's download cache, for the
-      # admin UI's npm install.
+      # UIs' npm installs.
       - name: Cache npm packages
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('ntrloc-admin-ui/package-lock.json') }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('ntrloc-admin-ui/package-lock.json', 'ntrloc-default-ui/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-npm-
 
@@ -65,8 +65,8 @@ jobs:
             -Dsonar.organization=ntrloc
             -Dsonar.java.binaries=**/target/classes
             -Dsonar.coverage.jacoco.xmlReportPaths=**/target/site/jacoco/jacoco.xml
-            -Dsonar.javascript.lcov.reportPaths=ntrloc-admin-ui/target/coverage/lcov.info
-            -Dsonar.exclusions=.github/**/*,runtimes/**/*,release/**/*,ntrloc-admin-ui/target/**/*,**/*Test.java,**/*Configuration.java,**/*ConfigurationFactory.java,domain-graph-starter/**/*.js,domain-graph-starter/**/*.html,parked/**/*,domain-graph-starter/src/test/**/*
+            -Dsonar.javascript.lcov.reportPaths=ntrloc-admin-ui/target/coverage/lcov.info,ntrloc-default-ui/target/coverage/lcov.info
+            -Dsonar.exclusions=.github/**/*,runtimes/**/*,release/**/*,ntrloc-admin-ui/target/**/*,ntrloc-default-ui/target/**/*,**/*Test.java,**/*Configuration.java,**/*ConfigurationFactory.java,domain-graph-starter/**/*.js,domain-graph-starter/**/*.html,parked/**/*,domain-graph-starter/src/test/**/*
             -Dsonar.plsql.file.suffixes=
             -Dsonar.postgres.file.suffixes=sql,pgsql,psql
 

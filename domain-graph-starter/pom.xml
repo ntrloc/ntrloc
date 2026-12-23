@@ -34,11 +34,18 @@
     <dependencies>
 
         <!-- Build-order only: no classes, nothing on the classpath, not passed on to consumers.
-             Makes the reactor build ntrloc-admin-ui first, so its clean can't delete the UI test
-             coverage this module's build writes into ntrloc-admin-ui/target/ afterwards. -->
+             Makes the reactor build the UIs first, so their clean can't delete what this module's
+             build writes into their target/ afterwards (the UI test coverage, among it). -->
         <dependency>
             <groupId>org.ntrloc</groupId>
             <artifactId>ntrloc-admin-ui</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.ntrloc</groupId>
+            <artifactId>ntrloc-default-ui</artifactId>
             <version>${project.version}</version>
             <type>pom</type>
             <scope>provided</scope>
@@ -507,6 +514,27 @@
                             <arguments>run build</arguments>
                         </configuration>
                     </execution>
+                    <!-- The default UI (ntrloc-default-ui), built the same way, with the same Node. -->
+                    <execution>
+                        <id>npm install (default ui)</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                            <arguments>install</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm build (default ui)</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                            <arguments>run build</arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -534,17 +562,34 @@
                             </resources>
                         </configuration>
                     </execution>
+                    <!-- The default UI, at classpath:/static/ui/: UiHostingProperties mounts it at /ui. -->
+                    <execution>
+                        <id>copy default ui build output</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${frontend.skip}</skip>
+                            <outputDirectory>${project.build.outputDirectory}/static/ui</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../ntrloc-default-ui/target/dist</directory>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
     </build>
 
     <profiles>
-        <!-- Selenium tests for the React admin UI (*UiTest) run with the ordinary unit tests unless
-             -DskipUiTests is given. This profile builds an Istanbul-instrumented copy of the UI into
-             ntrloc-admin-ui/target/dist-coverage/ (never the target/dist/ bundled into this jar)
-             before the tests, then merges the window.__coverage__ dumps they write into
-             ntrloc-admin-ui/target/coverage/lcov.info for Sonar. The report runs in the test phase too,
+        <!-- Selenium tests for the React UIs (*UiTest) run with the ordinary unit tests unless
+             -DskipUiTests is given. This profile builds an Istanbul-instrumented copy of each UI into
+             its target/dist-coverage/ (never the target/dist/ bundled into this jar) before the
+             tests, then merges the window.__coverage__ dumps they write into each UI's
+             target/coverage/lcov.info for Sonar. The report runs in the test phase too,
              after surefire, since surefire is declared ahead of frontend-maven-plugin above. -->
         <profile>
             <id>ui-tests</id>
@@ -571,12 +616,34 @@
                                 </configuration>
                             </execution>
                             <execution>
+                                <id>npm build coverage (default ui)</id>
+                                <phase>generate-test-resources</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
+                                    <arguments>run build:coverage</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
                                 <id>npm coverage report</id>
                                 <phase>test</phase>
                                 <goals>
                                     <goal>npm</goal>
                                 </goals>
                                 <configuration>
+                                    <arguments>run coverage:report</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm coverage report (default ui)</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <workingDirectory>${project.basedir}/../ntrloc-default-ui</workingDirectory>
                                     <arguments>run coverage:report</arguments>
                                 </configuration>
                             </execution>

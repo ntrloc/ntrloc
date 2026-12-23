@@ -30,13 +30,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * One test's browser session against the React admin UI (ntrloc-admin-ui), for any Spring context
- * a Selenium test runs in -- AbstractUiIntegrationTest's shared one, or a test with its own (an
- * LDAP-enabled one, e.g.). The browser runs in a container and reaches the server through
- * host.testcontainers.internal. The UI is served from the Istanbul-instrumented build in
- * ntrloc-admin-ui/target/dist-coverage/ (npm run build:coverage), and each test's
- * window.__coverage__ is written to ntrloc-admin-ui/target/coverage-data/ for
- * npm run coverage:report to merge into an LCOV file.
+ * One test's browser session against the React UIs -- the admin UI (ntrloc-admin-ui) and the default UI
+ * (ntrloc-default-ui) -- for any Spring context a Selenium test runs in -- AbstractUiIntegrationTest's
+ * shared one, or a test with its own (an LDAP-enabled one, e.g.). The browser runs in a container and
+ * reaches the server through host.testcontainers.internal. Each UI is served from its Istanbul-instrumented
+ * build in its target/dist-coverage/ (npm run build:coverage), and each page's window.__coverage__ is
+ * written to the target/coverage-data/ of the UI that served it, for that UI's npm run coverage:report to
+ * merge into an LCOV file.
  *
  * The browser container is a JVM-wide singleton, like the Postgres ones. A failing test leaves a
  * screenshot, the page's HTML, the browser console and the server's log in target/ui-test-failures/ (see
@@ -45,9 +45,9 @@ import java.util.stream.Collectors;
 public final class UiBrowser {
 
     public static final String ADMIN_UI_PATH = "/admin";
+    public static final String DEFAULT_UI_PATH = "/ui";
     private static final Path ADMIN_UI_DIR = Path.of("..", "ntrloc-admin-ui").toAbsolutePath().normalize();
-    private static final Path INSTRUMENTED_BUILD_DIR = ADMIN_UI_DIR.resolve("target/dist-coverage");
-    private static final Path COVERAGE_OUTPUT_DIR = ADMIN_UI_DIR.resolve("target/coverage-data");
+    private static final Path DEFAULT_UI_DIR = Path.of("..", "ntrloc-default-ui").toAbsolutePath().normalize();
     private static final Path FAILURE_OUTPUT_DIR = Path.of("target", "ui-test-failures").toAbsolutePath();
     // Multi-arch (unlike selenium/standalone-chrome), so it runs natively on Apple Silicon too.
     private static final DockerImageName BROWSER_IMAGE = DockerImageName
@@ -60,9 +60,12 @@ public final class UiBrowser {
             .withEnv("SE_SCREEN_HEIGHT", "1000");
 
     static {
-        if (!Files.isRegularFile(INSTRUMENTED_BUILD_DIR.resolve("index.html"))) {
-            throw new IllegalStateException("No instrumented admin UI build at " + INSTRUMENTED_BUILD_DIR
-                    + " -- run `npm run build:coverage` in ntrloc-admin-ui, or a Maven build without -DskipUiTests");
+        for (Path ui : List.of(ADMIN_UI_DIR, DEFAULT_UI_DIR)) {
+            Path build = ui.resolve("target/dist-coverage");
+            if (!Files.isRegularFile(build.resolve("index.html"))) {
+                throw new IllegalStateException("No instrumented UI build at " + build + " -- run `npm run build:coverage` in "
+                        + ui.getFileName() + ", or a Maven build without -DskipUiTests");
+            }
         }
         BROWSER.start();
     }
@@ -172,9 +175,13 @@ public final class UiBrowser {
         if (coverage == null) {
             return;
         }
+        // The UI the page is from: its own coverage only.
+        String path = java.net.URI.create(driver.getCurrentUrl()).getPath();
+        Path output = (path.equals(DEFAULT_UI_PATH) || path.startsWith(DEFAULT_UI_PATH + "/") ? DEFAULT_UI_DIR : ADMIN_UI_DIR)
+                .resolve("target/coverage-data");
         try {
-            Files.createDirectories(COVERAGE_OUTPUT_DIR);
-            Files.writeString(COVERAGE_OUTPUT_DIR.resolve(name + ".json"), coverage.toString());
+            Files.createDirectories(output);
+            Files.writeString(output.resolve(name + ".json"), coverage.toString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

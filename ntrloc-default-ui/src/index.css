@@ -1,0 +1,29 @@
+:root {
+  --text: #d6d8de;
+  --text-muted: #9a9ea8;
+  --bg: #545862;
+  --bg-header: #2e2f34;
+  --accent: #b8822c;
+  --border: #1f2024;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  font-family: var(--sans);
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--bg-header);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}

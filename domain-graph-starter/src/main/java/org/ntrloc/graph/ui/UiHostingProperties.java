@@ -4,28 +4,33 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 // Multi-mount static UI hosting: each mount serves a directory of precompiled/static UI assets
 // (an Angular/React/etc. build output, or hand-written HTML/JS) at a configurable path prefix,
 // with an index.html fallback for client-side routing. General-purpose -- any domain runtime can
 // register as many mounts as it needs, each independently configured.
 //
-// The admin UI (ntrloc-admin-ui, bundled into this starter's jar) is mounted at ADMIN_UI_PATH by
-// default, so a runtime with no graph.ui config still has one. A mount a runtime declares at
-// ADMIN_UI_PATH (another build of it, say) replaces the default.
+// Two UIs are bundled in this starter's jar and mounted by default: the admin UI (ntrloc-admin-ui) at ADMIN_UI_PATH,
+// and the default UI for a domain's users (ntrloc-default-ui) at UI_PATH, where / redirects (RootRedirectController).
+// A mount a runtime declares at either path replaces the bundled one: a domain with a UI of its own mounts it at /ui.
 @ConfigurationProperties(prefix = "graph.ui")
 public record UiHostingProperties(List<Mount> mounts) {
 
     public static final String ADMIN_UI_PATH = "/admin";
-    public static final String ADMIN_UI_DEFAULT_LOCATION = "classpath:/static/admin/";
+    public static final String UI_PATH = "/ui";
+
+    private static final Map<String, String> BUNDLED = Map.of(
+            ADMIN_UI_PATH, "classpath:/static/admin/",
+            UI_PATH, "classpath:/static/ui/");
 
     public UiHostingProperties {
-        mounts = mounts == null ? List.of() : mounts;
-        if (mounts.stream().noneMatch(m -> normalize(m.path()).equals(ADMIN_UI_PATH))) {
-            List<Mount> withDefault = new ArrayList<>(mounts);
-            withDefault.add(new Mount(ADMIN_UI_PATH, ADMIN_UI_DEFAULT_LOCATION));
-            mounts = List.copyOf(withDefault);
-        }
+        List<Mount> declared = mounts == null ? List.of() : mounts;
+        List<Mount> withBundled = new ArrayList<>(declared);
+        BUNDLED.forEach((path, location) -> {
+            if (declared.stream().noneMatch(m -> normalize(m.path()).equals(path))) withBundled.add(new Mount(path, location));
+        });
+        mounts = List.copyOf(withBundled);
     }
 
     private static String normalize(String path) {
