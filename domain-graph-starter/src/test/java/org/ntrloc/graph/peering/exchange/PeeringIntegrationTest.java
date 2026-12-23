@@ -509,7 +509,9 @@ class PeeringIntegrationTest {
             target.renameType(book, book + "-own");
             source.post("/api/admin/operations/problems/" + held.get("key") + "/actions/try-again", null);
             await().atMost(DELIVERY).until(() -> target.proxyFor(id, dune).isPresent());
-            assertThat(source.outbox(id, "TYPE_LENT")).allSatisfy(m -> assertThat(m).containsEntry("delivered", true));
+            // Marked delivered once the target's answer arrives, just after it applied them.
+            await().atMost(DELIVERY).untilAsserted(() ->
+                    assertThat(source.outbox(id, "TYPE_LENT")).allSatisfy(m -> assertThat(m).containsEntry("delivered", true)));
             await().atMost(DELIVERY).until(() -> source.peeringProblem(id).isEmpty() && target.peeringProblem(id).isEmpty());
             assertThat(source.outbound(id).get("problems")).as("nothing to point to").isNull();
         }
