@@ -8,8 +8,8 @@ export function useLayoutViewModel() {
 
   useEffect(() => {
     let current = true
-    fetchBranding().then((branding) => current && setDomain(branding?.displayName ?? ''))
-    fetchMe().then((me) => current && setUser(me?.email ?? ''))
+    void fetchBranding().then((branding) => current && setDomain(branding?.displayName ?? ''))
+    void fetchMe().then((me) => current && setUser(me?.email ?? ''))
     return () => {
       current = false
     }

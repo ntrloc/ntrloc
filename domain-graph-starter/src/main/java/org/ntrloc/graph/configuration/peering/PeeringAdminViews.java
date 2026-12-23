@@ -37,9 +37,12 @@ public class PeeringAdminViews {
                         @Nullable PeerView peer, long waiting, @Nullable ProblemsPointer problems, @Nullable Boolean upToDate) {
         static OutboundView of(OutboundRelationshipRecord o, OutboundStateStore.LastCheck check, List<Delivery.Lend> lends, @Nullable PeerView peer, long waiting,
                                @Nullable ProblemsPointer problems, Optional<PeeringSelfRecord> us) {
-            // The target hears this domain's URL only if it may look up what's sent.
-            Boolean upToDate = o.status().finished() ? null : us.map(u -> u.name().equals(o.toldName())
-                    && Objects.equals(o.lookupsOffered() ? u.url() : null, o.toldUrl())).orElse(null);
+            Boolean upToDate = null;
+            if (!o.status().finished()) {
+                // The target hears this domain's URL only if it may look up what's sent.
+                upToDate = us.map(u -> u.name().equals(o.toldName())
+                        && Objects.equals(o.lookupsOffered() ? u.url() : null, o.toldUrl())).orElse(null);
+            }
             return new OutboundView(o.relationshipId(), o.targetName(), o.targetUrl(), o.fingerprint(), o.status().name(), o.requestedAt(),
                     o.requestedByName(), o.statusChangedAt(), check.at(), check.error(), o.lookupsOffered(), o.targetFingerprint(),
                     lends, o.proposal(), o.targetHoldsCopies(), peer, waiting, problems, upToDate);
