@@ -27,9 +27,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Item types' and traits' structural revisions (docs/ntrloc-schema-evolution-plan.md step 2.1): revision 1 when made;
-// a new revision only for a change that could leave items not conforming; any other change kept in the latest
-// revision's copy; a trait's or supertype's new revision reaching every type that has its properties.
+/**
+ * Item types' and traits' structural revisions: revision 1 when made; a new revision only for a change that could leave
+ * items not conforming; any other change kept in the latest revision's copy; a trait's or supertype's new revision
+ * reaching every type that has its properties.
+ */
 class StructuralRevisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

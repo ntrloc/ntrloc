@@ -93,7 +93,7 @@ public class LoginController {
 
         boolean first = true;
 
-        // Single sign-on first: one button per enabled OpenID Connect and SAML provider.
+        /** Single sign-on first: one button per enabled OpenID Connect and SAML provider. */
         List<SignInButton> buttons = new ArrayList<>();
         for (OidcProvider provider : oidcProviders.enabledProviders()) {
             buttons.add(new SignInButton("/oauth2/authorization/", provider.registrationId(), provider.displayName()));

@@ -7,12 +7,10 @@ package org.ntrloc.graph.process.engine;
 import org.flowable.common.engine.impl.ServiceConfigurator;
 import org.flowable.variable.service.VariableServiceConfiguration;
 
-// VariableServiceConfiguration is shared infrastructure (used by BPMN/CMMN/DMN alike) that
-// ProcessEngineConfigurationImpl always recreates from scratch during buildEngine() -- pre-setting
-// a custom instance on the engine config beforehand gets silently overwritten. beforeInit() is the
-// officially supported hook that runs before VariableServiceConfiguration.initDataManagers() (which
-// only creates its default MyBatis-backed manager if the field is still null), so setting our
-// custom one here is what actually sticks.
+/**
+ * Installs the variable data manager before VariableServiceConfiguration creates its default: set any earlier, it's
+ * overwritten.
+ */
 public class VariableServiceConfigurator implements ServiceConfigurator<VariableServiceConfiguration> {
 
     @Override

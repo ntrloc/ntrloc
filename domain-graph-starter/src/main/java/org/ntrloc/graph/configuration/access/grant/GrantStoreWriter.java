@@ -8,10 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Writing the Grant Store. Grants are compiled from roles (docs/ntrloc-roles-plan.md A.3); nothing grants
- * anything directly (A.4). See GrantStore.
- */
+/** Writing the Grant Store. Grants are compiled from roles; nothing grants anything directly (A.4). See GrantStore. */
 public interface GrantStoreWriter {
 
     /** Replaces every grant compiled from this role with these, in the caller's transaction. */

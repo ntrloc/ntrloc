@@ -23,11 +23,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers SchemaAdminController's schema/controlled-list/mutation endpoints. Uses a fresh,
-// UUID-suffixed item type + property per test (via SchemaService directly) rather than
-// CoordinatorTestDomainInitializer's shared fixture, since the controlled-list tests mutate a
-// specific property's controlled-list state and shouldn't risk perturbing another test class's
-// assumptions about that fixture.
+/**
+ * SchemaAdminController's schema, controlled-list and mutation endpoints, each test with its own item type and
+ * property, so changing a property's list disturbs no other test.
+ */
 class SchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -121,14 +120,7 @@ class SchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.values.length()").isEqualTo(2);
     }
 
-    // Regression test: createOrReplaceControlledList used to write controlled lists directly,
-    // bypassing schemaService.applyMutations (and therefore its cache-rebuild-and-broadcast tail)
-    // entirely. Without an explicit refresh, GET /api/admin/schema kept serving its pre-write
-    // cached snapshot -- controlledListId still null -- indefinitely, confirmed live against a
-    // running dev server before SchemaService.refreshCache existed. This asserts the fix by
-    // reading back through the same cached path (schemaService.getAdminSchema()), not just the
-    // dedicated GET .../controlled-list endpoint (which always re-queries the DB fresh and so
-    // would never have caught this).
+    /** Setting a property's list shows in the cached admin schema at once, read the way clients read it. */
     @Test
     void createOrReplaceControlledList_refreshesTheCachedAdminSchema() {
         UUID propertyId = createProperty();

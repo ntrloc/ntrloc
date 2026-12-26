@@ -6,14 +6,11 @@ import Button from '../../controls/button/Button'
 import { describe } from './describeRequirement'
 import './GuidancePanel.css'
 
-// PROTOTYPE: guided assembly (docs/ntrloc-conformance-discussion-notes.md §50). What the changes on the
-// canvas still need before they can be saved, as the server says (/api/mutation/validate): each
-// requirement put as something to do, on the item it's about, with buttons for the ways the server offers
-// (link an existing item, create one, set a value), then any warnings: an item the user won't see once it's
-// saved, with what would keep it in sight. `guidance` is { ready, requirements, problems, warnings }.
-//
-// Requirements name items as the request does: `$<refId>` for a new item on the canvas (its node id),
-// `$new` for one a way would create, an id for an existing item.
+/**
+ * PROTOTYPE: guided assembly. What the canvas's changes still need, as /api/mutation/validate says: each requirement as
+ * something to do on its item, with the server's ways to do it, then warnings. guidance: { ready, requirements,
+ * problems, warnings }. Items are named "$<refId>" (new on the canvas), "$new" (one a way would create), or by id.
+ */
 function GuidancePanel({ guidance, nodes, onSelect, onSetValue, onCreateLinked, onChooseExisting }) {
   if (!guidance) return null
   const nodeOf = (ref) => nodes.find((n) => n.itemId === (ref?.startsWith('$') ? ref.slice(1) : ref))
@@ -87,7 +84,7 @@ function RequirementItem({ requirement, label, actions }) {
   )
 }
 
-// An item the user won't see once it's saved, why, and the values that would keep it in sight.
+/** An item the user won't see once it's saved, why, and the values that would keep it in sight. */
 function WarningItem({ warning, label, actions }) {
   const { subject, because = [], ways = [] } = warning
   const node = actions.nodeOf(subject.item)
@@ -119,7 +116,7 @@ function WarningItem({ warning, label, actions }) {
   )
 }
 
-// One way to meet a requirement: a button where the canvas can do it, otherwise words.
+/** One way to meet a requirement: a button where the canvas can do it, otherwise words. */
 function WayItem({ way, requirement, label, actions }) {
   const { subject } = requirement
   const node = actions.nodeOf(subject.item)
@@ -159,7 +156,7 @@ function WayItem({ way, requirement, label, actions }) {
   }
 }
 
-// "Set owner to Trade", for each value the server names on a new item on the canvas.
+/** "Set owner to Trade", for each value the server names on a new item on the canvas. */
 function SetValueButton({ requirement, node, onSetValue }) {
   const { subject, predicate } = requirement
   if (!node?.isNew || !subject.property || subject.link) return null

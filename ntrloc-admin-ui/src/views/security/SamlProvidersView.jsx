@@ -18,7 +18,7 @@ const FIELDS = [
   { key: 'displayNameAttribute', name: 'Display name attribute', placeholder: 'displayName', hint: 'Optional' },
 ]
 
-// ntrloc's entity ID is its metadata URL; most IdPs can import everything from it, certificate included.
+/** ntrloc's entity ID is its metadata URL; most IdPs can import everything from it, certificate included. */
 const REGISTERED = [
   {
     name: 'ntrloc metadata URL (entity ID)',
@@ -35,7 +35,7 @@ const REGISTERED = [
 
 const SOURCE = { name: 'Metadata', valueOf: (p) => p.metadataUri }
 
-// The SAML 2.0 identity providers people can sign in with.
+/** The SAML 2.0 identity providers people can sign in with. */
 function SamlProvidersView() {
   const vm = useSamlProvidersViewModel()
   return (

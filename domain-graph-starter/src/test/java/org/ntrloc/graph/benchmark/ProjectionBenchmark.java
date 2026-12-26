@@ -41,23 +41,29 @@ import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.VIDEO;
 import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.PRODUCT;
 import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.SUPPLIERS;
 
-// Live projection performance benchmark. Not a test: the name doesn't end in "Test", so ordinary
-// builds never run it. Run it on its own with the `benchmarks` profile:
-//
-//   mvn -pl domain-graph-starter test -Dbenchmarks -DskipUiTests -Dfrontend.skip=true
-//
-// It seeds a dataset through the HTTP APIs (ProjectionBenchmarkDataset), analyzes it, times each projection
-// scenario as an admin and as a non-admin who can see a quarter of the data, saves the results
-// (BenchmarkResults) and compares them with an earlier run. Options, as -D properties:
-//
-//   benchmarks.products / .parts / .suppliers   dataset size (default 10000 / 5000 / 100)
-//   benchmarks.videos                           videos for the binary scenarios (default 10000; see binaryScenarios)
-//   benchmarks.warmup / .iterations             requests per scenario (default 10 / 40)
-//   benchmarks.label                            name this run, e.g. "baseline"
-//   benchmarks.compareTo                        "previous" (default), a label, or a file name
-//   benchmarks.threshold                        regression threshold on the median, % (default 15)
-//   benchmarks.failOnRegression                 fail the run on a regression (default false)
-//   benchmarks.dir                              results directory (the profile sets it)
+/**
+ * Live projection performance benchmark. Not a test: the name doesn't end in "Test", so ordinary
+ * builds never run it. Run it on its own with the `benchmarks` profile:
+ *
+ * <pre>
+ *   mvn -pl domain-graph-starter test -Dbenchmarks -DskipUiTests -Dfrontend.skip=true
+ * </pre>
+ *
+ * It seeds a dataset through the HTTP APIs (ProjectionBenchmarkDataset), analyzes it, times each projection
+ * scenario as an admin and as a non-admin who can see a quarter of the data, saves the results
+ * (BenchmarkResults) and compares them with an earlier run. Options, as -D properties:
+ *
+ * <pre>
+ *   benchmarks.products / .parts / .suppliers   dataset size (default 10000 / 5000 / 100)
+ *   benchmarks.videos                           videos for the binary scenarios (default 10000; see binaryScenarios)
+ *   benchmarks.warmup / .iterations             requests per scenario (default 10 / 40)
+ *   benchmarks.label                            name this run, e.g. "baseline"
+ *   benchmarks.compareTo                        "previous" (default), a label, or a file name
+ *   benchmarks.threshold                        regression threshold on the median, % (default 15)
+ *   benchmarks.failOnRegression                 fail the run on a regression (default false)
+ *   benchmarks.dir                              results directory (the profile sets it)
+ * </pre>
+ */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ProjectionBenchmark {
 
@@ -133,13 +139,13 @@ class ProjectionBenchmark {
         assertThat(notFlat).as("binary scenarios that didn't stay flat").isEmpty();
     }
 
-    // The binary scenarios (docs/ntrloc-binary-space-plan.md §7, phase 7), timed twice: with 1% of the videos, then all
-    // of them. Binaries are seeded with SQL (BinaryBenchmarkSeeder), the videos holding them through the HTTP API.
-    // Traversal should stay flat: each scenario's median with every video within FLATNESS times its median with 1%. For
-    // a page of videos, what's held to that is what binaries add (the page with them, less the page without): the
-    // page itself -- sorting every video by name to find the first 50 -- is the item projection's, and grows with it,
-    // as a page of products does. Under a millisecond counts as one, so noise in a tiny difference isn't read as growth.
-    // Returns the scenarios that didn't stay flat; adds both timings to `timings`, the 1% ones named for their size.
+    // The binary scenarios, timed twice: with 1% of the videos, then all of them. Binaries are seeded with SQL
+    // (BinaryBenchmarkSeeder), the videos holding them through the HTTP API. Traversal should stay flat: each
+    // scenario's median with every video within FLATNESS times its median with 1%. For a page of videos, what's held to
+    // that is what binaries add (the page with them, less the page without): the page itself -- sorting every video by
+    // name to find the first 50 -- is the item projection's, and grows with it, as a page of products does. Under a
+    // millisecond counts as one, so noise in a tiny difference isn't read as growth. Returns the scenarios that didn't
+    // stay flat; adds both timings to `timings`, the 1% ones named for their size.
     private List<String> binaryScenarios(BenchmarkHttp http, ProjectionBenchmarkDataset dataset, Seeded seeded,
                                          Map<String, String> principals, int warmup, int iterations, List<Timing> timings) {
         int videos = intProperty("benchmarks.videos", 10_000);
@@ -202,7 +208,10 @@ class ProjectionBenchmark {
     private static final double FLATNESS = 2.0;
     private static final int VIDEO_BATCH = 2_000;
 
-    // Each binary scenario as each principal, with the counts checked: the admin sees every video, the reader a quarter.
+    /**
+     * Each binary scenario as each principal, with the counts checked: the admin sees every video, the reader a
+     * quarter.
+     */
     private List<Timing> timeVideos(BenchmarkHttp http, Map<String, String> principals, int warmup, int iterations, UUID visibleVideo,
                                     UUID visibleBinary, int videos) {
         ToLongFunction<JsonNode> total = r -> r.get("totalCount").asLong();
@@ -286,7 +295,7 @@ class ProjectionBenchmark {
         return Timing.of(scenario.name(), principal, resultCount, nanos);
     }
 
-    // A fast answer only counts if it's the right one: the counts prove permission filtering held.
+    /** A fast answer only counts if it's the right one: the counts prove permission filtering held. */
     private static void checkCounts(List<Timing> timings, Seeded seeded) {
         for (Timing t : timings) {
             boolean admin = t.principal().equals("admin");

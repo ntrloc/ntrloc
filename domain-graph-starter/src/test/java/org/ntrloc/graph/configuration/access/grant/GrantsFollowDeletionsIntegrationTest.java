@@ -22,9 +22,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Live stays consistent on its own (docs/ntrloc-system-model-notes.md §13.2): when a user or a group goes, so
-// do its role assignments and the grants compiled for it -- in the tables and in the grant view permission
-// checks read. (What a role names can't go while it does: RolesHoldOffSchemaChangesIntegrationTest.)
+/**
+ * Live stays consistent on its own: when a user or a group goes, so do its role assignments and the grants compiled for
+ * it -- in the tables and in the grant view permission checks read. (What a role names can't go while it does:
+ * RolesHoldOffSchemaChangesIntegrationTest.)
+ */
 class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -61,7 +63,7 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         return accessService.createCategory("deletions-" + UUID.randomUUID(), "", "ITEM_TYPE", products.productTypeId()).id();
     }
 
-    // Grant rows and role assignments for the principal.
+    /** Grant rows and role assignments for the principal. */
     private long grantRows(UUID principalId) {
         return jdbcClient.sql("""
                 SELECT (SELECT COUNT(*) FROM authorization_role_assignment WHERE principal_id = :id)
@@ -77,8 +79,10 @@ class GrantsFollowDeletionsIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(products.productTypeId()).categories(newCategory()).grantTo(principalType, principalId);
     }
 
-    // Groups are deleted in live by applying a changeset that deletes them (docs/ntrloc-changesets-plan.md Phase 4): the
-    // changeset's delete answers with its status; a refused one leaves nothing to apply, and the changeset is discarded.
+    /**
+     * Groups are deleted in live by applying a changeset that deletes them: the changeset's delete answers with its
+     * status; a refused one leaves nothing to apply, and the changeset is discarded.
+     */
     @SuppressWarnings("unchecked")
     private int deleteGroup(UUID groupId, boolean force) {
         String changeset = "/api/changesets/" + webTestClient.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))

@@ -25,9 +25,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Tests share one running context/database across the whole test run (AbstractIntegrationTest's
-// "singleton container" pattern), so assertions here tolerate other definitions/versions already
-// existing by the time a given test method runs -- never assume exact list contents or order.
+/**
+ * Tests share one running context/database across the whole test run (AbstractIntegrationTest's "singleton container"
+ * pattern), so assertions here tolerate other definitions/versions already existing by the time a given test method
+ * runs -- never assume exact list contents or order.
+ */
 class ProcessAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -188,13 +190,8 @@ class ProcessAdminControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(instance.id()).isNotBlank();
         assertThat(instance.ended()).isFalse();
 
-        // The instance this leaves paused at "reviewGreeting" must be completed before this test
-        // ends: an uncompleted candidate-group task here breaks other test classes' own
-        // .taskCandidateGroup()/.singleResult() assumptions (confirmed live -- see
-        // TaskAdminControllerIntegrationTest.completeTask's own comment for the full story).
-        // Filtered by processInstanceId in memory, not on the query itself, for the same reason
-        // as that class's startProcessAndGetReviewTask(): TaskDataManagerImpl's whereClause()
-        // doesn't support that filter.
+        // The paused instance's task is completed before the test ends: a leftover candidate-group task breaks other
+        // tests' single-result queries. Filtered in memory, as TaskDataManagerImpl doesn't filter by process instance.
         var task = taskService.createTaskQuery().taskCandidateGroup("reviewers").list().stream()
                 .filter(t -> t.getProcessInstanceId().equals(instance.id()))
                 .findFirst()

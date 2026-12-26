@@ -15,9 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Categories as a changeset has them: live's now, with its overrides applied (docs/ntrloc-changesets-plan.md Phase 3).
- * {@code changed} says how each category it touches differs from live (CREATED, UPDATED, DELETED); a deleted one isn't
- * among {@code categories}.
+ * Categories as a changeset has them: live's now, with its overrides applied. {@code changed} says how each category it
+ * touches differs from live (CREATED, UPDATED, DELETED); a deleted one isn't among {@code categories}.
  */
 public record ChangesetCategories(List<CategoryRecord> categories, Map<UUID, String> changed) {
 

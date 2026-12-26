@@ -19,17 +19,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers HistoryJobDataManagerImpl's CRUD/finder logic, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(), which ProcessSession resolves regardless of which entity
-// kind is in play. Async history is never enabled (see ProcessEngineConfig's own comment: no code
-// path in this app currently creates a history job), so every row here is manufactured directly
-// through the DataManager rather than via any real engine trigger.
-//
-// findJobsToExecute/findExpiredJobs scan every HISTORY-kind row with no id filter, so -- same
-// contamination risk as any shared-table finder against the singleton Postgres container (see
-// AbstractIntegrationTest's own comment) -- tests that exercise them only assert that their own
-// known ids are present/absent among the results, never that the results are exactly one row.
+/**
+ * HistoryJobDataManagerImpl's CRUD and finders, inside a Flowable command, on rows made directly (async history is
+ * off). The finders scan every history job, so tests check only their own ids are there or not.
+ */
 class HistoryJobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

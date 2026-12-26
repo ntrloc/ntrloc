@@ -22,9 +22,10 @@ import org.ntrloc.graph.security.identity.user.UserStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-// Every secret has exactly one owner (docs/ntrloc-package-structure-plan.md §6.4): whatever keeps a secret holds it,
-// a replaced one goes, and an owner removed takes its secrets with it. Peering's keys are checked with its store
-// (PeeringRelationshipStoreTest).
+/**
+ * Every secret has exactly one owner: whatever keeps a secret holds it, a replaced one goes, and an owner removed takes
+ * its secrets with it. Peering's keys are checked with its store (PeeringRelationshipStoreTest).
+ */
 class SecretOwnershipIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

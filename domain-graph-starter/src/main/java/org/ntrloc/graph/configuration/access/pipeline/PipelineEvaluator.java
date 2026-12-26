@@ -27,19 +27,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// Walks a pipeline's carrier graph from Start to End, resolving each carrier block's Gate (if any) via
-// SignalEvaluator and applying its own transform to the carrier flowing through it. A block fed by
-// more than one Route merges every incoming carrier by union before applying its own transform
-// (Route's own comment: "fan-in... is just implicit carrier merge"); End is the union of every
-// carrier that ever arrives there -- the pipeline's final category decision for this item.
+/**
+ * Walks a pipeline from Start to End: each block's gate is evaluated, and its transform applied to the carrier passing
+ * through; carriers meeting at a block merge. End's union is the item's categories.
+ */
 public final class PipelineEvaluator {
 
     private PipelineEvaluator() {
     }
 
-    // Legacy overload -- every existing caller (and its tests) keeps exactly the behavior it always
-    // had: a pipeline that actually needs multi-instance traversal still throws
-    // UnsupportedOperationException, since there's no resolver here to ask.
+    /**
+     * Legacy overload -- every existing caller (and its tests) keeps exactly the behavior it always had: a pipeline
+     * that actually needs multi-instance traversal still throws UnsupportedOperationException, since there's no
+     * resolver here to ask.
+     */
     public static Set<UUID> evaluate(Pipeline pipeline, Map<UUID, Object> selfProperties, UUID selfId) {
         return evaluate(pipeline, selfProperties, selfId, FactResolver.unsupported());
     }
@@ -48,8 +49,10 @@ public final class PipelineEvaluator {
         return new Evaluation(pipeline, selfProperties, selfId, facts).carrierOut(pipeline.end().id());
     }
 
-    // One walk of one pipeline for one item. Results are cached per block, so a block feeding several
-    // others is evaluated once.
+    /**
+     * One walk of one pipeline for one item. Results are cached per block, so a block feeding several others is
+     * evaluated once.
+     */
     private static final class Evaluation {
 
         private final Map<UUID, CarrierBlock> blocksById = new HashMap<>();
@@ -148,7 +151,7 @@ public final class PipelineEvaluator {
             };
         }
 
-        // An unconditional gate fires without consulting topLevelSignals (see Gate).
+        /** An unconditional gate fires without consulting topLevelSignals (see Gate). */
         private boolean fires(Gate gate) {
             return SignalEvaluator.evaluateGate(gate, topLevelSignals, selfProperties, selfId, facts);
         }

@@ -10,8 +10,8 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * One sandbox in the registry (docs/ntrloc-changesets-plan.md): an environment overlaying live, with the changeset
- * applied in it (none: live as it is). createdBy/closedBy are null once that user is deleted.
+ * One sandbox in the registry: an environment overlaying live, with the changeset applied in it (none: live as it is).
+ * createdBy/closedBy are null once that user is deleted.
  */
 public record SandboxRecord(UUID id, String name, @Nullable UUID changesetId, Status status, UUID createdBy, OffsetDateTime createdAt,
                             UUID closedBy, OffsetDateTime closedAt) {

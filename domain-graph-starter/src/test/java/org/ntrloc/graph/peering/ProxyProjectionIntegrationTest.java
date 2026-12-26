@@ -39,8 +39,10 @@ import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
 import org.ntrloc.graph.inventory.item.projection.lang.ProjectedProxy;
 import org.springframework.beans.factory.annotation.Autowired;
 
-// Proxies resolved on demand (§7): a projection asks the installed ProxyResolver for its proxies' data, once per
-// source, wherever they sit in it, and resolves as far as it can when a source can't answer. Admin only, for now.
+/**
+ * Proxies resolved on demand: a projection asks the installed ProxyResolver for its proxies' data, once per source,
+ * wherever they sit in it, and resolves as far as it can when a source can't answer. Admin only, for now.
+ */
 class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

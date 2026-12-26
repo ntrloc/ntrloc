@@ -18,7 +18,7 @@ public record ProjectedProxy(Status status) {
         UNAVAILABLE,
         /** Not looked up: nothing here can resolve proxies, or not for this caller yet. */
         NOT_RESOLVED,
-        /** Not held here at all: reached at the source through a proxy's link (§11.10). Its id is the source's. */
+        /**  Not held here at all: reached at the source through a proxy's link. Its id is the source's. */
         REACHED,
         /** A copy held here (its type is materialized): its values are as its source last sent them, read here. */
         HELD

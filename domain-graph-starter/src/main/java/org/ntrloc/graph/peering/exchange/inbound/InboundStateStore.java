@@ -43,9 +43,9 @@ public class InboundStateStore {
     }
 
     /**
-     * Which of these messages have been applied over a relationship (docs/ntrloc-operational-problems-design.md §3.6):
-     * everything at or below the mark, and those recorded above it. Messages arrive out of sequence (those held at the
-     * source come later), so a mark alone can't say.
+     * Which of these messages have been applied over a relationship: everything at or below the mark, and those
+     * recorded above it. Messages arrive out of sequence (those held at the source come later), so a mark alone can't
+     * say.
      */
     Set<Long> appliedAmong(UUID id, Collection<Long> sequences) {
         if (sequences.isEmpty()) return Set.of();

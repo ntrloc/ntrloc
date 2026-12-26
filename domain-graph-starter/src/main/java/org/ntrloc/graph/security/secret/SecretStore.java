@@ -14,8 +14,7 @@ import java.util.UUID;
 /**
  * Every secret ntrloc keeps in its own database (table secret), encrypted with graph.security.secret.key, which lives
  * outside it. It's the only way to keep one: SecretCipher is package-private behind it, so none ends up in plain text.
- * Each secret has exactly one owner, which holds its id, and keeps and removes it in the same transaction as itself
- * (docs/ntrloc-package-structure-plan.md §6.4).
+ * Each secret has exactly one owner, which holds its id, and keeps and removes it in the same transaction as itself.
  */
 @Component
 public class SecretStore {

@@ -34,9 +34,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Transition progress (docs/ntrloc-schema-evolution-plan.md step 3.4, decision 19): a property set required on create
-// or deprecated opens a transition; per item type, the items still in its way are counted, a sample is kept each
-// day for the trend, and it's flagged stalled when nothing has moved for long, or ready to close at zero.
+/**
+ * Transition progress: a property set required on create or deprecated opens a transition; per item type, the items
+ * still in its way are counted, a sample is kept each day for the trend, and it's flagged stalled when nothing has
+ * moved for long, or ready to close at zero.
+ */
 class TransitionProgressIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

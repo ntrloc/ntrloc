@@ -36,8 +36,10 @@ function toItemTypeDetail(adminSchema, itemTypeId) {
   }
 }
 
-// Every item type that could become this one's parent: anything but itself and its own
-// descendants, either of which would make a supertype cycle (the server rejects those too).
+/**
+ * Every item type that could become this one's parent: anything but itself and its own descendants, either of which
+ * would make a supertype cycle (the server rejects those too).
+ */
 function supertypeCandidates(adminSchema, itemTypeId) {
   const byId = new Map(adminSchema.items.map((item) => [item.id, item]))
   function descendsFromSelf(item) {
@@ -57,8 +59,7 @@ function toItemTypePropertyTree(adminSchema, itemTypeId) {
   return item ? toPropertyTree(item, adminSchema) : { properties: [], groups: [] }
 }
 
-// Abstract item types exist only to be extended -- never instantiated, so never a valid
-// search target on their own.
+/** Abstract item types exist only to be extended -- never instantiated, so never a valid search target on their own. */
 function concreteItemTypes(itemTypes) {
   return itemTypes.filter((it) => !it.abstractType).sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -73,13 +74,10 @@ function projectableProperties(adminSchema, itemTypeId) {
   return item.projectableFields
 }
 
-// sortableFields is what CollectionProjectionSpec.sortField/filter actually resolve against
-// server-side (see RegisterPartitionManager.resolveProperty) -- distinct from projectableFields
-// above, and the only list that's safe to offer for either control. `system` (itemId, createdAt,
-// ...) is sortable via SYSTEM_SORT_COLUMNS but NOT filterable -- translatePredicate's
-// PropertyExistencePredicate/PropertyValuePredicate branches resolve straight against real
-// properties with no system-field fallback the way sort has -- so a filter property picker needs
-// to exclude `system` entries itself; a sort property picker doesn't.
+/**
+ * The fields a sort or filter can name. System fields can be sorted by but not filtered on, so a filter picker leaves
+ * them out.
+ */
 function sortableFields(adminSchema, itemTypeId) {
   const item = adminSchema.items.find((it) => it.id === itemTypeId)
   if (!item) return []
@@ -95,40 +93,34 @@ function hasStateMachines(adminSchema, itemTypeName) {
   return Boolean(item?.stateMachines?.length)
 }
 
-// item.traits is this type's own directly-declared traits (see SchemaAdminViewBuilder's own
-// traitIdsByItem lookup) -- unlike stateMachines/properties/links above, not resolved through a
-// supertype chain, but that's fine here: File is never inherited in this schema today, and nothing
-// about trait-checking couldn't be extended the same "effective" way later if that changes. By
-// name, same reasoning as hasStateMachines above.
+/** Whether the type itself declares the trait (not through a supertype), by name. */
 function hasTrait(adminSchema, itemTypeName, traitName) {
   const item = adminSchema.items.find((it) => it.name === itemTypeName)
   return Boolean(item?.traits?.some((trait) => trait.name === traitName))
 }
 
-// Same { path, leaves } flattened shape ItemPaneViewModel.groupProperties produces for a *data*
-// object, but walked from the item type's own schema instead -- every property the type defines,
-// whether or not this particular item has a value for it, which is the whole point when editing
-// (see ItemPaneViewModel's own merge of this against an item's current properties). Same two-band
-// ordering (leaves before subgroups, each band alphabetical) for the same reason: direct values
-// read like a summary of a group before drilling into what it nests.
+/**
+ * Every property the type defines, as { path, leaves } groups, values or not, for editing: leaves before subgroups,
+ * each alphabetical.
+ */
 function editablePropertyGroups(adminSchema, itemTypeName) {
   const item = adminSchema.items.find((it) => it.name === itemTypeName)
   return item ? walkSchemaGroup(item.properties, item.groups, null) : []
 }
 
-// The same, for a link's own properties.
+/** The same, for a link's own properties. */
 function editableLinkPropertyGroups(adminSchema, linkId) {
   const link = adminSchema.links.find((l) => l.id === linkId)
   return link ? walkSchemaGroup(link.properties, link.groups, null) : []
 }
 
-// The same, for a binary link's own properties.
+/** The same, for a binary link's own properties. */
 function editableBinaryLinkPropertyGroups(adminSchema, linkId) {
   const link = (adminSchema.binaryLinks ?? []).find((l) => l.id === linkId)
   return link ? walkSchemaGroup(link.properties, link.groups, null) : []
 }
 
-// An item type's binary links, own and inherited, by name: { name, perspectiveId, linkId, accepts, max }.
+/** An item type's binary links, own and inherited, by name: { name, perspectiveId, linkId, accepts, max }. */
 function binaryLinksOf(adminSchema, itemTypeName) {
   const item = adminSchema.items.find((it) => it.name === itemTypeName)
   return Object.entries(item?.binaryLinks ?? {})

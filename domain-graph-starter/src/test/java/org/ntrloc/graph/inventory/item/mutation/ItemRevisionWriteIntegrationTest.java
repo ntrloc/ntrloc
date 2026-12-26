@@ -35,9 +35,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// An existing item's writes are judged by its structural revision (docs/ntrloc-schema-evolution-plan.md step 2.3,
-// decision 12): a write leaves the item at the latest revision its values fully conform to, without the client
-// asking; one that fits neither its own revision nor a later one is refused, saying what stands in the way.
+/**
+ * An existing item's writes are judged by its structural revision: a write leaves the item at the latest revision its
+ * values fully conform to, without the client asking; one that fits neither its own revision nor a later one is
+ * refused, saying what stands in the way.
+ */
 class ItemRevisionWriteIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

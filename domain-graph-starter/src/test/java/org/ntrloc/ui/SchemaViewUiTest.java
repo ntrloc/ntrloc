@@ -301,8 +301,7 @@ class SchemaViewUiTest extends AbstractUiIntegrationTest {
         return new CreatePropertyDefinitionMutation(name, description, type, cardinality, usage, false);
     }
 
-    // The shared context lives for the whole test run, so the schema is created once, by whichever
-    // test runs first.
+    /** The shared context lives for the whole test run, so the schema is created once, by whichever test runs first. */
     private void createFixtureOnce() {
         if (bookTypeId != null) {
             return;

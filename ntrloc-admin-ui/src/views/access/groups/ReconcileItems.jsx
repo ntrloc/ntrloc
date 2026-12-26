@@ -8,9 +8,11 @@ import { describeNotice, describeNoticeOrigin } from '../permissions/grantModel'
 import { CHOICE_LABELS, describeGroupReason } from './groupChangesModel'
 import './ReconcileItems.css'
 
-// Items to settle with live (docs/ntrloc-system-model-notes.md §13.4.1), shown beside what they're about:
-// each in words with both sides, the live changes behind it, and its choices. `onChoose(reason,
-// resolution)` settles one; editing the field is the other way, which the words say where it applies.
+/**
+ * Items to settle with live, shown beside what they're about: each in words with both sides, the live changes behind
+ * it, and its choices. `onChoose(reason, resolution)` settles one; editing the field is the other way, which the words
+ * say where it applies.
+ */
 function ReconcileItems({ reasons, onChoose, working }) {
   if (reasons.length === 0) return null
   return (

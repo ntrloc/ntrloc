@@ -4,7 +4,7 @@
  */
 import { createContext, useContext } from 'react'
 
-// See WorkspaceProvider (WorkspaceContext.jsx), which supplies this.
+/** See WorkspaceProvider (WorkspaceContext.jsx), which supplies this. */
 export const WorkspaceContext = createContext(null)
 
 export function useWorkspace() {

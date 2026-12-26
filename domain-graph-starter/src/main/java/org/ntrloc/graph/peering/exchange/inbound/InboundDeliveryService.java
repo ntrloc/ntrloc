@@ -25,10 +25,10 @@ import org.springframework.lang.Nullable;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * What a source delivers over an accepted relationship (§11.7; docs/ntrloc-operational-problems-design.md §3.6, core
- * repo): messages applied in order, each in its own transaction with the record that it was, and answered for one by
- * one, applied or refused with a reason. One already applied is answered as applied without applying it again, so a
- * resend or a replay changes nothing. What each message means is InboundMessageApplier's.
+ * What a source delivers over an accepted relationship: messages applied in order, each in its own transaction with the
+ * record that it was, and answered for one by one, applied or refused with a reason. One already applied is answered as
+ * applied without applying it again, so a resend or a replay changes nothing. What each message means is
+ * InboundMessageApplier's.
  */
 public class InboundDeliveryService {
 
@@ -105,8 +105,11 @@ public class InboundDeliveryService {
         }
     }
 
-    // Why a message wasn't applied, as a reason and in words for an admin on either side, naming the source domain, not
-    // the relationship id core's own messages know it by. Anything unexpected is FAILED: logged in full, worth retrying.
+    /**
+     * Why a message wasn't applied, as a reason and in words for an admin on either side, naming the source domain, not
+     * the relationship id core's own messages know it by. Anything unexpected is FAILED: logged in full, worth
+     * retrying.
+     */
     private Delivery.Refused refusal(Delivery.Message message, RuntimeException e, InboundRelationshipRecord relationship) {
         Delivery.Reason reason;
         String text;

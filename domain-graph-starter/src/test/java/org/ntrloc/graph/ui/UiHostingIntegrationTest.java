@@ -11,8 +11,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-// The UIs' addresses: / is the UI at /ui (the bundled default UI here), whose pages are its own below /ui. Nothing else
-// is a page: an unknown address is not found, not a UI.
+/**
+ * The UIs' addresses: / is the UI at /ui (the bundled default UI here), whose pages are its own below /ui. Nothing else
+ * is a page: an unknown address is not found, not a UI.
+ */
 class UiHostingIntegrationTest extends AbstractIntegrationTest {
 
     private static final String USER = "alice@example.com";

@@ -15,8 +15,8 @@ import java.util.UUID;
 
 /**
  * Each changeset's changelog (changeset_change_log): who changed what in the changeset, and when -- its grant changes,
- * reconciliations, participants, and its start and close (docs/ntrloc-system-model-notes.md §13.6). The same
- * entries as live's ChangeLog, in a table of their own, written only by changeset code.
+ * reconciliations, participants, and its start and close. The same entries as live's ChangeLog, in a table of their
+ * own, written only by changeset code.
  */
 @Component
 public class ChangesetChangeLog extends ChangeEntries {

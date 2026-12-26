@@ -42,11 +42,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Link revisions (docs/ntrloc-schema-evolution-plan.md step 4.1, decisions 22 and 24): a link type's property
-// definitions have revisions as an item type's do, and each link records the newest one its values meet. A link's
-// writes are judged by its own revision, as an item's are (decision 12): edits in place are lenient, setting what its
-// revision lacks is a move, and a write that completes it moves it up. Product and Contributor, linked; a role
-// becomes required.
+// Link revisions: a link type's property definitions have revisions as an item type's do, and each link records the
+// newest one its values meet. A link's writes are judged by its own revision, as an item's are (decision 12): edits in
+// place are lenient, setting what its revision lacks is a move, and a write that completes it moves it up. Product and
+// Contributor, linked; a role becomes required.
 class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -189,7 +188,7 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
         return linked(properties).itemLinks().getFirst().linkId();
     }
 
-    // A new product and contributor, linked.
+    /** A new product and contributor, linked. */
     private MutationResponse linked(Map<String, Object> properties) {
         return processor.process(new MutationRequest(List.of(
                 new ItemCreateMutation("p", product, Map.of()), new ItemCreateMutation("c", contributor, Map.of())), List.of(

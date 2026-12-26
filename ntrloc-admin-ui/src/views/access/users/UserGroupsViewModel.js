@@ -9,9 +9,10 @@ import { groupHierarchy } from '../permissions/grantModel'
 
 const EVERYONE = 'everyone'
 
-// The Group membership tab: the whole group hierarchy, ticked where the user was added directly.
-// CheckboxTree's selectUpward shows the groups above those as implied. In a changeset, the draft's groups
-// and memberships.
+/**
+ * The Group membership tab: the whole group hierarchy, ticked where the user was added directly. CheckboxTree's
+ * selectUpward shows the groups above those as implied. In a changeset, the draft's groups and memberships.
+ */
 export function useUserGroupsViewModel({ detail, allGroups, reload }) {
   const { user, groups } = detail
   const { changeset, reloadChanges } = useWorkspace()

@@ -22,17 +22,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Says what a state transition involves (docs/ntrloc-architecture-rationalization.md §5.2): the changes
-// that put the item in the transition's target state, or why the transition can't apply. Advice only --
-// MutationRequestProcessor checks permission before asking, decides, and submits. Reads the register
-// directly, unfiltered, like the rest of the write side.
+// Says what a state transition involves: the changes that put the item in the transition's target state, or why the
+// transition can't apply. Advice only -- MutationRequestProcessor checks permission before asking, decides, and
+// submits. Reads the register directly, unfiltered, like the rest of the write side.
 @Component
 class StateTransitionMutationAdvisor {
 
     sealed interface Advice permits Changes, Rejection {}
 
-    // The transition's own changes, kept apart from anything the caller sent so their provenance can be
-    // recorded once transitions propose property or link changes (§6).
+    /**
+     * The transition's own changes, kept apart from anything the caller sent so their provenance can be recorded once
+     * transitions propose property or link changes.
+     */
     record Changes(Map<UUID, UUID> stateChanges, Set<UUID> stateMachinesEnded) implements Advice {}
 
     record Rejection(HttpStatus status, String reason) implements Advice {}
@@ -45,7 +46,7 @@ class StateTransitionMutationAdvisor {
         this.schemaService = schemaService;
     }
 
-    // Starting a machine is its START state's transition.
+    /** Starting a machine is its START state's transition. */
     Advice adviseStart(UUID itemId, AdminStateMachineView machine, AdminTransitionView startTransition) {
         if (registerStore.currentStateIds(itemId).containsKey(machine.id())) {
             return new Rejection(HttpStatus.CONFLICT, "State machine '" + machine.name() + "' is already active on this item");
@@ -82,13 +83,15 @@ class StateTransitionMutationAdvisor {
         return machine.states().stream().filter(s -> s.id().equals(stateId)).findFirst();
     }
 
-    // A stored JSON null (NullNode) is not a real guard -- see SchemaStore.serializeGuardCondition.
+    /** A stored JSON null (NullNode) is not a real guard -- see SchemaStore.serializeGuardCondition. */
     private static boolean hasGuard(AdminTransitionView transition) {
         return transition.guardCondition() != null && !transition.guardCondition().isNull();
     }
 
-    // A guard is written against property and state names (top-level properties, as before), so the
-    // register's id-keyed values are named through the schema.
+    /**
+     * A guard is written against property and state names (top-level properties, as before), so the register's id-keyed
+     * values are named through the schema.
+     */
     private boolean guardSatisfied(UUID itemId, UUID itemTypeId, Map<UUID, UUID> currentStateIds, AdminTransitionView transition) {
         AdminItemDefinitionView itemType = schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.id().equals(itemTypeId)).findFirst().orElseThrow();

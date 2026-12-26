@@ -75,7 +75,7 @@ public class SamlProviderStore {
                 .update();
     }
 
-    // version and updated_at come from the database.
+    /** version and updated_at come from the database. */
     public boolean update(SamlProviderRecord row, UUID updatedBy) {
         return jdbcClient.sql("""
                         UPDATE security_saml_provider SET display_name = :displayName, metadata_uri = :metadataUri,
@@ -131,7 +131,7 @@ public class SamlProviderStore {
                 .update();
     }
 
-    // A key change is a change to the provider, so each node rebuilds its registration.
+    /** A key change is a change to the provider, so each node rebuilds its registration. */
     public void touch(String registrationId, UUID updatedBy) {
         jdbcClient.sql("""
                         UPDATE security_saml_provider SET updated_by = :updatedBy, updated_at = NOW(), version = version + 1

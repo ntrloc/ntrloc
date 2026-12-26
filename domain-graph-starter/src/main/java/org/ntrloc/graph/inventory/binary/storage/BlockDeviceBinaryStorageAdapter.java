@@ -114,12 +114,10 @@ public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
         }
     }
 
-    // Keyed on all three of sha256, md5 and length -- matching register_binary's own compound
-    // UNIQUE(sha256, md5, length) constraint -- so the two layers can't disagree about what counts
-    // as "the same content." Package-private (not private) so BlockDeviceBinaryStorageAdapterTest can
-    // assert directly that two different lengths produce two different paths even when both hashes
-    // happen to match, a case a real upload can't be made to exercise (that would require an actual
-    // hash collision).
+    /**
+     * Where content is kept, by sha256, md5 and length together, as register_binary's uniqueness is. Package-private
+     * for its test.
+     */
     Path permanentRelativePath(String sha256, String md5, long length) {
         List<String> segments = new ArrayList<>();
         for (int i = 0; i < sha256.length(); i += 4) segments.add(sha256.substring(i, Math.min(i + 4, sha256.length())));

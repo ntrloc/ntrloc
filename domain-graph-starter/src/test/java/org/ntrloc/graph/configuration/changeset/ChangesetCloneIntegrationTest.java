@@ -34,9 +34,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Cloning a changeset (docs/ntrloc-changesets-plan.md step 5.8): the copy has the same changes and bases, starts
-// detached in live, and gives what the original creates new ids, with everything naming them following. From then on
-// the two are separate changesets, open side by side.
+/**
+ * Cloning a changeset: the copy has the same changes and bases, starts detached in live, and gives what the original
+ * creates new ids, with everything naming them following. From then on the two are separate changesets, open side by
+ * side.
+ */
 class ChangesetCloneIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -182,7 +184,7 @@ class ChangesetCloneIntegrationTest extends AbstractIntegrationTest {
                 .filter(g -> group.toString().equals(g.get("id"))).findFirst().orElseThrow().get("version");
     }
 
-    // Start -> Add(categoryId, when color is value) -> End.
+    /** Start -> Add(categoryId, when color is value) -> End. */
     private Pipeline colorIs(String value, UUID categoryId) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
                 new StringEqualsPredicate(null, value));

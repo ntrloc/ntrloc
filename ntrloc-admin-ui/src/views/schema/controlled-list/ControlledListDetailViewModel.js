@@ -11,10 +11,10 @@ import { VALUE_TYPE_OPTIONS, valueType as valueTypeOf } from './controlledListVa
 
 const OVERVIEW_LABELS = { name: 'Name', valueType: 'Value type' }
 
-// Keys for value rows added here, until they're saved.
+/** Keys for value rows added here, until they're saved. */
 let nextNewValue = 1
 
-// A draft as the saved list it will become, with nothing set yet but its name.
+/** A draft as the saved list it will become, with nothing set yet but its name. */
 const draftList = (draft) => ({ id: draft.id, name: draft.name, valueType: 'STRING', usedBy: [] })
 
 const asEntries = (rows) =>
@@ -56,7 +56,7 @@ function valueProblems(valueType, rows) {
   return problems
 }
 
-// Labels go on all of them or none: whichever side is smaller is the one out of line.
+/** Labels go on all of them or none: whichever side is smaller is the one out of line. */
 function flagMixedLabels(rows, flag) {
   const labeled = rows.filter((row) => row.label.trim() !== '')
   const unlabeled = rows.filter((row) => row.label.trim() === '')
@@ -68,15 +68,17 @@ function flagMixedLabels(rows, flag) {
   }
 }
 
-// A saved list's values as editable rows -- null until they've loaded.
+/** A saved list's values as editable rows -- null until they've loaded. */
 function savedRowsOf(values) {
   if (values.status !== 'ready') return null
   return values.values.map((entry, index) => ({ key: `saved-${index}`, value: String(entry.value), label: entry.label ?? '' }))
 }
 
-// Saving a saved list's edits: a check that it's still as `savedName` (and, with `valueEdit`, still
-// has its saved values), then the update. `newName` is null when unchanged; `valueEdit`, the values
-// as saved and as edited, is absent when they're unchanged. Nothing at all when neither changed.
+/**
+ * Saving a saved list's edits: a check that it's still as `savedName` (and, with `valueEdit`, still has its saved
+ * values), then the update. `newName` is null when unchanged; `valueEdit`, the values as saved and as edited, is absent
+ * when they're unchanged. Nothing at all when neither changed.
+ */
 function updateMutations(listId, savedName, newName, valueEdit) {
   if (newName === null && !valueEdit) return []
   return [
@@ -85,7 +87,7 @@ function updateMutations(listId, savedName, newName, valueEdit) {
   ]
 }
 
-// A row's problems as shown: a new row's pending ones wait until it's been left.
+/** A row's problems as shown: a new row's pending ones wait until it's been left. */
 function shownProblems(row, problems) {
   const shown = {}
   for (const [field, problem] of Object.entries(problems ?? {})) {
@@ -94,11 +96,10 @@ function shownProblems(row, problems) {
   return shown
 }
 
-// A controlled list as its detail view shows and edits it: what the schema says about it, its values
-// (loaded on their own, as they aren't part of the schema), and the properties that use it. Its pending
-// edits live in `controlledListViewModels` (one per list, kept by SchemaViewModel), held until Save as
-// an item type's are. `navigation` ({ selectControlledList, closeControlledList }) moves on once a
-// draft is saved or discarded, or once a list is deleted.
+/**
+ * A controlled list for its detail view: what the schema says, its values (loaded separately), and the properties using
+ * it. Pending edits are in controlledListViewModels until Save. navigation moves on after save, discard or delete.
+ */
 export function useControlledListDetailViewModel(controlledListViewModels, listId, navigation) {
   const vm = controlledListViewModels.get(listId)
   const state = useSyncExternalStore(controlledListViewModels.subscribe, vm.getSnapshot)

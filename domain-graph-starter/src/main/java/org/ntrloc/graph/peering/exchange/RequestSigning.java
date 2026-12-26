@@ -21,7 +21,7 @@ import java.time.Instant;
 import java.util.Base64;
 
 /**
- * RSA-SHA256 request signing (§2, §11.7). Every request names what it's about -- a relationship id, or REQUEST_SUBJECT
+ * RSA-SHA256 request signing. Every request names what it's about -- a relationship id, or REQUEST_SUBJECT
  * for a request to establish one -- and is signed over that subject, its timestamp and its body, so it can't be passed
  * off as being about another relationship, altered, or replayed beyond MAX_SKEW. (Replays within MAX_SKEW are made
  * harmless separately, by delivery sequence numbers.)
@@ -100,7 +100,7 @@ public final class RequestSigning {
         }
     }
 
-    /** A new key pair for one relationship (§2: one per relationship, never one per domain). */
+    /** A new key pair for one relationship: keys are per relationship, never per domain. */
     static KeyPair generateKeyPair() {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");

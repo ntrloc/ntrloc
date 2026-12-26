@@ -23,13 +23,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Proves the whole MCP-tool-dispatch path for this tool, end to end -- same motivation as
-// ProjectionToolsIntegrationTest (see its own comment); zero tests existed for any of the four
-// MCP tool services before Part C/D of docs/ntrloc-principal-enforcement-plan.md. Unlike
-// Projection/Mutation, getSchema's response isn't filtered by the resolved principal at all (see
-// SchemaTools's own comment) -- what this proves is narrower and specific to that: an
-// unauthenticated caller is still rejected, and an authenticated one still gets the schema back,
-// even though the principal itself does nothing beyond existing.
+/**
+ * The schema MCP tool, end to end: an unauthenticated caller is refused, and any authenticated one gets the whole
+ * schema.
+ */
 class SchemaToolsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

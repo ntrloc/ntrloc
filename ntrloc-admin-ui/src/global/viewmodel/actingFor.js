@@ -4,9 +4,11 @@
  */
 import { useSyncExternalStore } from 'react'
 
-// Who the admin is acting for: a user ({ id, displayName, email }), or null when acting as themselves.
-// What a user sees and does -- their schema, projections and mutations -- is fetched on their behalf
-// (onBehalfOfHeaders); the admin's own screens never are. Kept for the browser tab, like a draft.
+/**
+ * Who the admin is acting for: a user ({ id, displayName, email }), or null when acting as themselves. What a user sees
+ * and does -- their schema, projections and mutations -- is fetched on their behalf (onBehalfOfHeaders); the admin's
+ * own screens never are. Kept for the browser tab, like a draft.
+ */
 const STORAGE_KEY = 'ntrloc-acting-for'
 
 function stored() {
@@ -35,8 +37,10 @@ export function setActingFor(user) {
   listeners.forEach((listener) => listener())
 }
 
-// Views holding what the current user saw (e.g. Inventory's canvas) can be asked before switching:
-// a guard returning false keeps things as they are. Returns the function that removes it.
+/**
+ * Views holding what the current user saw (e.g. Inventory's canvas) can be asked before switching: a guard returning
+ * false keeps things as they are. Returns the function that removes it.
+ */
 const guards = new Set()
 
 export function guardActingForChange(guard) {
@@ -44,7 +48,7 @@ export function guardActingForChange(guard) {
   return () => guards.delete(guard)
 }
 
-// Switches who's acted for (null: yourself again), unless a guard refuses. Returns whether it did.
+/** Switches who's acted for (null: yourself again), unless a guard refuses. Returns whether it did. */
 export function changeActingFor(user) {
   if ((actingFor?.id ?? null) === (user?.id ?? null)) return true
   for (const guard of guards) if (guard() === false) return false
@@ -61,7 +65,7 @@ export function useActingFor() {
   return useSyncExternalStore(onActingForChanged, getActingFor)
 }
 
-// The headers that make a request run as the user acted for, if any.
+/** The headers that make a request run as the user acted for, if any. */
 export function onBehalfOfHeaders() {
   return actingFor ? { 'On-Behalf-Of': actingFor.id } : {}
 }

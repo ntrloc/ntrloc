@@ -12,14 +12,13 @@ import { fetchGroups, fetchUsers } from '../AccessDelegate'
 import { createRole, deleteRole, fetchRoles, saveRole as saveRoleWhole } from './RolesDelegate'
 import { reconcileRoleChange } from '../../../global/delegate/WorkspaceDelegate'
 
-// The Roles tab's data: the roles -- live's, or in a sandbox, its changeset's (whose changes are its own) -- resolved
-// against the schema, the categories, and the users and groups, into what the screens read: item types with their
-// properties, property groups, link lists and binary link lists; assignees by id; and each role with what it includes, keyed by those
-// ids, and how the changeset changes it (`changed`). Roles change only in a changeset (docs/ntrloc-changesets-plan.md
-// Phase 1): with none, the screen reads live and asks for one before any change.
+// The Roles tab's data: the roles (live's, or a sandbox changeset's), resolved against the schema, categories, users
+// and groups, with how the changeset changes each. Roles change only in a changeset.
 
-// A property group's tree, each node { id, name, description, group: true, children }; properties are
-// leaves { id, name, description, required }.
+/**
+ * A property group's tree, each node { id, name, description, group: true, children }; properties are leaves { id,
+ * name, description, required }.
+ */
 function propertyTree(properties = [], groups = []) {
   return [
     ...properties.map((p) => ({
@@ -40,15 +39,19 @@ function propertyTree(properties = [], groups = []) {
   ]
 }
 
-// The categories a role on this item type may use -- the server's rule (RoleValidator): the type's own, its
-// traits', and its supertypes' and their traits'. Each { id, name, from }, `from` naming the trait or supertype
-// a category comes from (null for the type's own).
+/**
+ * The categories a role on this item type may use -- the server's rule (RoleValidator): the type's own, its traits',
+ * and its supertypes' and their traits'. Each { id, name, from }, `from` naming the trait or supertype a category comes
+ * from (null for the type's own).
+ */
 function categoriesFor(item, schema, allCategories) {
   return categoriesIn(scopesOf(item, schema), item.id, allCategories)
 }
 
-// The scopes an item's categories come from, into `scopes` (scope id -> its name): the item, its traits, and its
-// supertypes and their traits.
+/**
+ * The scopes an item's categories come from, into `scopes` (scope id -> its name): the item, its traits, and its
+ * supertypes and their traits.
+ */
 function scopesOf(item, schema, scopes = new Map()) {
   const items = new Map(schema.items.map((i) => [i.id, i]))
   for (let current = item; current && !scopes.has(current.id); current = items.get(current.supertypeId)) {
@@ -58,7 +61,7 @@ function scopesOf(item, schema, scopes = new Map()) {
   return scopes
 }
 
-// The categories in those scopes, each { id, name, from }: `from` names the scope, except for `ownId`'s own.
+/** The categories in those scopes, each { id, name, from }: `from` names the scope, except for `ownId`'s own. */
 function categoriesIn(scopes, ownId, allCategories) {
   return allCategories
     .filter((c) => c.scopeKind !== 'LINK_PERSPECTIVE' && scopes.has(c.scopeId))
@@ -66,8 +69,10 @@ function categoriesIn(scopes, ownId, allCategories) {
     .sort((a, b) => (a.from ?? '').localeCompare(b.from ?? '') || a.name.localeCompare(b.name))
 }
 
-// The categories a role may require of the item at a link's other end -- the server's rule (RoleValidator): a
-// target item type's categories as above; a target trait's own, and those of every item type implementing it.
+/**
+ * The categories a role may require of the item at a link's other end -- the server's rule (RoleValidator): a target
+ * item type's categories as above; a target trait's own, and those of every item type implementing it.
+ */
 function farCategoriesFor(perspective, schema, allCategories) {
   const scopes = new Map()
   for (const target of perspective.targets) {
@@ -143,8 +148,10 @@ function findNode(nodes, id) {
   return null
 }
 
-// A pre-fill (Selected) as the server keeps it -- one value, or a list for a set or list property -- as a list
-// of values, and back.
+/**
+ * A pre-fill (Selected) as the server keeps it -- one value, or a list for a set or list property -- as a list of
+ * values, and back.
+ */
 export function selectedValues(prefill) {
   if (prefill == null) return []
   return (Array.isArray(prefill) ? prefill : [prefill]).map(String)
@@ -176,8 +183,10 @@ function propertyBodies(savedProperties, granted, tree, available, selected) {
   })
 }
 
-// The role's links for the server (LinkBody): each granted link list's saved one, keeping its far
-// with the draft's switches, categories, properties, their available values and (a creator's) Selected values.
+/**
+ * The role's links for the server (LinkBody): each granted link list's saved one, keeping its far with the draft's
+ * switches, categories, properties, their available values and (a creator's) Selected values.
+ */
 function linkBodies(savedLinks, links, type) {
   return Object.entries(links).map(([perspectiveId, grant]) => {
     const saved = savedLinks.find((l) => l.perspectiveId === perspectiveId)
@@ -194,7 +203,7 @@ function linkBodies(savedLinks, links, type) {
   })
 }
 
-// The role's binary links for the server (BinaryLinkBody), as linkBodies, with no far categories.
+/** The role's binary links for the server (BinaryLinkBody), as linkBodies, with no far categories. */
 function binaryLinkBodies(savedLinks, links, type) {
   return Object.entries(links).map(([perspectiveId, grant]) => {
     const saved = savedLinks.find((l) => l.perspectiveId === perspectiveId)
@@ -210,7 +219,7 @@ function binaryLinkBodies(savedLinks, links, type) {
   })
 }
 
-// Selected values by property id, for the role properties that pre-fill any.
+/** Selected values by property id, for the role properties that pre-fill any. */
 const selectedOf = (roleProperties) =>
   Object.fromEntries(
     roleProperties
@@ -218,13 +227,13 @@ const selectedOf = (roleProperties) =>
       .map((c) => [c.propertyId, selectedValues(c.prefill)]),
   )
 
-// Allowed values by property id, for the role properties that name any.
+/** Allowed values by property id, for the role properties that name any. */
 const allowedOf = (roleProperties) =>
   Object.fromEntries(
     roleProperties.filter((c) => c.propertyId && c.allowedValues?.length).map((c) => [c.propertyId, c.allowedValues]),
   )
 
-// A role's grant on a link list or binary link list, as the screens read it.
+/** A role's grant on a link list or binary link list, as the screens read it. */
 const shapeLinkGrant = (l) => ({
   id: l.perspectiveId,
   add: l.canAdd,
@@ -327,11 +336,8 @@ export function useRolesViewModel() {
 
   let status = shaped ? 'ready' : 'loading'
   if (error || schemaStatus === 'error' || categoryStatus === 'error') status = 'error'
-  // Saves an edit to a role (RoleDetail's changeset), or creates a new one (a role with no id yet): its definition
-  // first, sent whole as the server has it with the draft's name, description, categories and properties, then
-  // who it's assigned to -- assigning those added, unassigning those removed. A refused definition stops there,
-  // changing nothing; once it's saved, reloads either way, so a partial save still shows what landed. Returns
-  // the role's id.
+  // Saves or creates a role: its definition, then its assignees. A refused definition changes nothing; after that it
+  // reloads either way. Returns the role's id.
   async function saveRole(
     role,
     { name, description, categories, properties, available, selected, links, binaryLinks, canDelete, assignees, version },

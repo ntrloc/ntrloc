@@ -90,7 +90,7 @@ class InventoryPage {
         return !driver.findElements(HINT).isEmpty();
     }
 
-    // A toolbar button by its label's start ("Save" matches "Save (1)").
+    /** A toolbar button by its label's start ("Save" matches "Save (1)"). */
     private WebElement toolbarButton(String label) {
         return driver.findElement(By.xpath("//inventory-canvas-toolbar//button[starts-with(normalize-space(.),'" + label + "')]"));
     }

@@ -6,12 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 import { selectDownward } from './checkboxTreeSelection'
 import './CheckboxTree.css'
 
-// A generic checkbox tree -- knows nothing about properties, groups, or search. `nodes` is a plain
-// recursive shape ({ key, label, children?, disabled? }); `selectedKeys` is the set the caller
-// considers selected; `onChange(newSelectedKeys)` reports the set after a click. What a selection
-// means -- whether a branch covers what's below it, or a node implies what's above it -- is the
-// `selection` model's business (see checkboxTreeSelection.js). `defaultExpanded(node)` decides
-// which branches start open (all, unless given); after that, open/closed is local UI state.
+/**
+ * A generic checkbox tree. nodes: { key, label, children?, disabled? }; selectedKeys: what's selected; onChange: the
+ * new selection. What a selection means is the selection model's (checkboxTreeSelection.js). defaultExpanded: which
+ * branches start open (all, unless given).
+ */
 function CheckboxTree({ nodes, selectedKeys, onChange, selection = selectDownward, defaultExpanded = () => true }) {
   function handleToggle(node, ancestors) {
     onChange(selection.toggle(node, ancestors, selectedKeys))

@@ -8,7 +8,7 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 
-// The mount path the server put in <base href> (/ui/), without its trailing slash, as the router's basename.
+/** The mount path the server put in <base href> (/ui/), without its trailing slash, as the router's basename. */
 function resolveBasename() {
   const href = document.querySelector('base')?.getAttribute('href') ?? '/'
   return href === '/' ? href : href.replace(/\/$/, '')

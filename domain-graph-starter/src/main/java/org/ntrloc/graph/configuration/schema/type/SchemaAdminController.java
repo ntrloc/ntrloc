@@ -50,14 +50,16 @@ public class SchemaAdminController {
         return ResponseEntity.ok(schemaService.getAdminSchema());
     }
 
-    // What's been removed and can be restored (a RESTORE mutation), with its history.
+    /** What's been removed and can be restored (a RESTORE mutation), with its history. */
     @GetMapping("/removals")
     ResponseEntity<List<SchemaRemovals.Removal>> getRemovals() {
         return ResponseEntity.ok(removals.all());
     }
 
-    // Fetch one list's values by list id -- the schema editor's controlled-list detail pane
-    // lazy-loads values here (AdminSchemaView.controlledLists carries only name/valueCount/usedBy).
+    /**
+     * Fetch one list's values by list id -- the schema editor's controlled-list detail pane lazy-loads values here
+     * (AdminSchemaView.controlledLists carries only name/valueCount/usedBy).
+     */
     @GetMapping("/controlled-lists/{listId}")
     ResponseEntity<ControlledListResponse> getControlledListById(@PathVariable UUID listId) {
         return controlledListService.getListById(listId)
@@ -86,12 +88,9 @@ public class SchemaAdminController {
         public record Entry(String value, String label) {}
     }
 
-    // Goes through schemaService.applyMutations like every other schema write now -- no more
-    // reaching around it straight to ControlledListService (see CreateControlledListMutation's own
-    // refId and SchemaService.applyMutations' own comment on why that bypass existed and what
-    // closed the gap). The "does this property already have a list" branch stays here, since it's
-    // this endpoint's own create-or-replace ergonomics, not a concern either mutation type owns --
-    // it just now ends in a real mutation batch either way instead of a direct manager call.
+    /**
+     * Sets a property's controlled list, replacing any it has, through a schema mutation like every other schema write.
+     */
     @PutMapping("/properties/{propertyId}/controlled-list")
     ResponseEntity<ControlledListResponse> createOrReplaceControlledList(
             @PathVariable UUID propertyId, @RequestBody CreateControlledListRequest body) {
@@ -102,9 +101,11 @@ public class SchemaAdminController {
                             .map(e -> new UpdateControlledListMutation.Entry(e.value(), e.label()))
                             .toList())));
         } else {
-            // Create and attach in the one batch -- the second mutation references the first by its
-            // own refId (NewControlledListReference) rather than this endpoint needing to look the
-            // new list back up by name in between, the way two separate applyMutations calls would.
+            /**
+             * Create and attach in the one batch -- the second mutation references the first by its own refId
+             * (NewControlledListReference) rather than this endpoint needing to look the new list back up by name in
+             * between, the way two separate applyMutations calls would.
+             */
             String refId = UUID.randomUUID().toString();
             schemaService.applyMutations(List.of(
                     new CreateControlledListMutation(refId, body.name(), PropertyType.STRING,

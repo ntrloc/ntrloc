@@ -15,10 +15,10 @@ import org.ntrloc.graph.configuration.schema.binarytype.BinarySchema;
 import org.ntrloc.graph.configuration.schema.binarytype.BinaryType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-// Seeds binaries for the benchmark straight into the binary register with SQL (docs/ntrloc-binary-space-plan.md §7,
-// phase 7): the volume is what's measured, and the write path has functional tests of its own. Only records: no
-// content is stored, so no files are written and nothing here may be fetched. Per video, as the media processor would
-// make them: 6 keyframes (offsetMs, sceneScore), a poster frame and 3 conversions, each linked to it.
+// Seeds binaries for the benchmark straight into the binary register with SQL: the volume is what's measured, and the
+// write path has functional tests of its own. Only records: no content is stored, so no files are written and nothing
+// here may be fetched. Per video, as the media processor would make them: 6 keyframes (offsetMs, sceneScore), a poster
+// frame and 3 conversions, each linked to it.
 final class BinaryBenchmarkSeeder {
 
     static final int KEYFRAMES = 6;
@@ -34,8 +34,10 @@ final class BinaryBenchmarkSeeder {
         this.uploaderId = uploaderId;
     }
 
-    // Videos number `from` (inclusive) to `to` (exclusive), uploaded by the uploader: their ids, in that order. Each has
-    // its own content, by its number, so none is taken for another.
+    /**
+     * Videos number `from` (inclusive) to `to` (exclusive), uploaded by the uploader: their ids, in that order. Each
+     * has its own content, by its number, so none is taken for another.
+     */
     List<UUID> videos(int from, int to) {
         UUID video = type("video");
         List<UUID> ids = jdbc.sql("""
@@ -54,7 +56,7 @@ final class BinaryBenchmarkSeeder {
         return ids;
     }
 
-    // Each video's keyframes, poster frame and conversions, linked to it.
+    /** Each video's keyframes, poster frame and conversions, linked to it. */
     void derivatives(List<UUID> videos) {
         UUID[] roots = videos.toArray(UUID[]::new);
         UUID raster = type("raster");
@@ -64,9 +66,11 @@ final class BinaryBenchmarkSeeder {
         derive(roots, CONVERSIONS, type("video"), "video/mp4", "videoConversions", "'{}'::jsonb", Map.of());
     }
 
-    // `count` binaries made from each root, of this type, each linked to its root through the root's perspective
-    // `perspective`, the link's properties built by `properties` (SQL over d.n, the derivative's number from 1, with
-    // the link properties named in `propertyParams` as parameters holding their ids).
+    /**
+     * `count` binaries made from each root, of this type, each linked to its root through the root's perspective
+     * `perspective`, the link's properties built by `properties` (SQL over d.n, the derivative's number from 1, with
+     * the link properties named in `propertyParams` as parameters holding their ids).
+     */
     private void derive(UUID[] roots, int count, UUID typeId, String mimeType, String perspective, String properties,
                         Map<String, String> propertyParams) {
         BinaryLinkType linkType = schema.linkTypes().stream()
@@ -111,7 +115,7 @@ final class BinaryBenchmarkSeeder {
                 .orElseThrow();
     }
 
-    // As BinaryStore.typeTableName and BinaryBinaryLinkStore.linkTableName name them.
+    /** As BinaryStore.typeTableName and BinaryBinaryLinkStore.linkTableName name them. */
     private static String typeTable(UUID binaryTypeId) {
         return "register_binary_" + binaryTypeId.toString().replace("-", "_");
     }

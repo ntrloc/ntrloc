@@ -6,17 +6,10 @@ import { useEffect, useState } from 'react'
 import Button from '../../../controls/button/Button'
 import './CategoryDialog.css'
 
-// Create and edit share one dialog -- category is null for create, the category being edited
-// otherwise. Scope is fixed by the caller (whichever item type's Access Categories tab this was
-// opened from) and only ever shown as a readout, never editable here: a category's scope is what
-// its own grants are validated against, so changing it after grants exist would silently
-// invalidate them (same reasoning as the old vanilla-JS admin UI's edit dialog).
-//
-// Deliberately NOT always-mounted the way ModalPopupView is (open/return-null) -- a plain confirm
-// dialog has no state of its own to worry about, but this one does (name/description), and the
-// caller only ever renders an instance of this while there's an active create-or-edit in
-// progress, so a fresh mount (fresh state) is exactly what reopening it for a different category --
-// or for create right after an edit -- needs.
+/**
+ * Creates (category null) or edits a category. Its scope is shown, never changed: its grants depend on it. Rendered
+ * only while open, so each use starts fresh.
+ */
 function CategoryDialog({ category, scopeLabel, onSave, onCancel }) {
   const [name, setName] = useState(category?.name ?? '')
   const [description, setDescription] = useState(category?.description ?? '')

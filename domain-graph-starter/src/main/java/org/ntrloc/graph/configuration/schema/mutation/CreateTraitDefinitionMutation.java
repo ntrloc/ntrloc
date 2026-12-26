@@ -8,8 +8,10 @@ import org.springframework.lang.Nullable;
 
 import java.util.List;
 
-// refId is optional, as on CreateItemDefinitionMutation: it lets a link later in the same batch
-// refer to this not-yet-created trait.
+/**
+ * refId is optional, as on CreateItemDefinitionMutation: it lets a link later in the same batch refer to this
+ * not-yet-created trait.
+ */
 public record CreateTraitDefinitionMutation(String name, String description, List<CreatePropertyDefinitionMutation> properties,
                                              List<CreatePropertyGroupDefinitionMutation> groups,
                                              @Nullable String refId) implements DefinitionMutation {

@@ -19,12 +19,10 @@ import org.springframework.security.saml2.provider.service.authentication.Saml2R
 
 import java.util.List;
 
-// SAML login: Spring's OpenSaml5AuthenticationProvider has already verified the IdP's signed
-// response; the email it asserts -- the provider's email attribute, or the NameID -- then decides
-// which ntrloc account this is. SAML has no equivalent of OIDC's email_verified, so the IdP is
-// trusted as an admin configured it, like an LDAP directory. An email with no ntrloc account is
-// provisioned or rejected, per graph.security.identity.auto-provision.enabled. Nothing else from the IdP
-// affects what the user can do in ntrloc.
+/**
+ * SAML sign-in: the email the IdP asserts (its email attribute, or the NameID) picks the account. The IdP is trusted as
+ * an admin configured it.
+ */
 public class NtrlocSamlResponseConverter implements Converter<ResponseToken, Saml2AssertionAuthentication> {
 
     private static final Logger LOG = LoggerFactory.getLogger(NtrlocSamlResponseConverter.class);

@@ -31,8 +31,10 @@ public class ProcessGroupStore {
                 .list();
     }
 
-    // Flowable's taskCandidateGroupIn() takes group *names*, not ids -- this is what
-    // TaskAdminController uses to build that query for the current principal.
+    /**
+     * Flowable's taskCandidateGroupIn() takes group *names*, not ids -- this is what TaskAdminController uses to build
+     * that query for the current principal.
+     */
     public Set<String> getGroupNamesForUser(UUID userId) {
         return Set.copyOf(jdbcClient.sql("""
                 SELECT g.name FROM process_group g

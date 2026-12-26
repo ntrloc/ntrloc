@@ -9,8 +9,10 @@ import { groupHierarchy } from '../permissions/grantModel'
 
 const EVERYONE = 'everyone'
 
-// The group Info / Members tab's state and edits: its name and parent (edited together, with Save), and its members.
-// Each change goes into the tab's changeset, against the group's version (docs/ntrloc-changesets-plan.md Phase 4).
+/**
+ * The group Info / Members tab's state and edits: its name and parent (edited together, with Save), and its members.
+ * Each change goes into the tab's changeset, against the group's version.
+ */
 export function useGroupOverviewViewModel({ detail, allGroups, users, reload, onGroupsChanged }) {
   const { group, members } = detail
   const isEveryone = group.name === EVERYONE

@@ -36,9 +36,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Item–binary link types in the schema (docs/ntrloc-binary-space-plan.md §5.3): declared on an item type or trait by their
-// item end, which accepts a binary type or trait, with properties of their own; inherited as item links are; their names
-// a namespace of their own; removed and restored like any schema element.
+// Item–binary link types in the schema: declared on an item type or trait by their item end, which accepts a binary
+// type or trait, with properties of their own; inherited as item links are; their names a namespace of their own;
+// removed and restored like any schema element.
 class BinaryLinkSchemaIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

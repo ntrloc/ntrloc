@@ -55,9 +55,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Removal marks (docs/ntrloc-schema-evolution-plan.md step 5.1, decisions 44, 47, 48): nothing removed from the schema is
-// deleted. It leaves every view, everything that goes with it is marked by the same removal, and each element gets a
-// status entry.
+/**
+ * Removal marks: nothing removed from the schema is deleted. It leaves every view, everything that goes with it is
+ * marked by the same removal, and each element gets a status entry.
+ */
 class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

@@ -25,12 +25,14 @@ import NewItemInspector from './NewItemInspector'
 import { useInventoryViewModel } from './InventoryViewModel'
 import './InventoryView.css'
 
-// An experiment: search on the left, drag results onto the canvas in the middle, and click a node to
-// see and edit its item in the inspector on the right, which collapses out of the way. New items and
-// links between nodes wait on the canvas until Save sends them all in one request.
+/**
+ * An experiment: search on the left, drag results onto the canvas in the middle, and click a node to see and edit its
+ * item in the inspector on the right, which collapses out of the way. New items and links between nodes wait on the
+ * canvas until Save sends them all in one request.
+ */
 const READ_ONLY = "Items can't be changed in a sandbox."
 
-// Each binary type's binary links, by type name, fetched as its first node comes onto the canvas.
+/** Each binary type's binary links, by type name, fetched as its first node comes onto the canvas. */
 function useBinaryPerspectives(nodes) {
   const [perspectives, setPerspectives] = useState({})
   const requested = useRef(new Set())
@@ -59,8 +61,7 @@ function InventoryView() {
   const { getLinkOptions, getLinkEnds } = useUserSchemaModel()
   const { getBinaryLinks } = useItemTypeModel()
   const binaryPerspectives = useBinaryPerspectives(canvas.nodes)
-  // Items can't be written in a sandbox yet (docs/ntrloc-changesets-plan.md Phase 5): it shows them, read
-  // through the sandbox, but makes and links nothing.
+  // Items can't be written in a sandbox yet: it shows them, read through the sandbox, but makes and links nothing.
   const { inSandbox } = useWorkspace()
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [choosingType, setChoosingType] = useState(false)
@@ -302,7 +303,9 @@ function InventoryView() {
   )
 }
 
-// What the inspector shows for the selection: a new item's form, an existing item, a binary, a link, or a binary link.
+/**
+ * What the inspector shows for the selection: a new item's form, an existing item, a binary, a link, or a binary link.
+ */
 function InspectorBody({ canvas, nodeById }) {
   const { selectedNode, selectedLink, selectedBinaryLink } = canvas
   if (selectedNode?.kind === 'binary') return <BinaryInspector key={selectedNode.id} node={selectedNode} />

@@ -29,9 +29,9 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * Whether one of a principal's roles allows a change, whole: a create is authorized by one creator role
- * (docs/ntrloc-roles-plan.md B.2), an edit by one editor role over one of the item's categories (B.3) -- each
- * satisfying all its conditions, never by combining roles. For a create:
+ * Whether one of a principal's roles allows a change, whole: a create is authorized by one creator role, an edit by one
+ * editor role over one of the item's categories (B.3) -- each satisfying all its conditions, never by combining roles.
+ * For a create:
  *
  * <ul>
  *   <li>Required properties, required links and required link properties are implied by the schema; optional
@@ -140,11 +140,11 @@ public class RoleChecks {
                                            Map<UUID, Object> properties) {}
 
     /**
-     * A change to a link between existing items (docs/ntrloc-roles-plan.md B.4), allowed from either side: one
-     * editor role on an end's type, over that end's categories, including that end's link list -- adding,
-     * editing or removing as asked, the other end in its far categories where it names any and readable by the
-     * principal, and every link property set included and within its allowed values: by the properties it sets
-     * when adding (required ones implied) for an add, by those it edits for an edit.
+     * A change to a link between existing items, allowed from either side: one editor role on an end's type, over that
+     * end's categories, including that end's link list -- adding, editing or removing as asked, the other end in its
+     * far categories where it names any and readable by the principal, and every link property set included and within
+     * its allowed values: by the properties it sets when adding (required ones implied) for an add, by those it edits
+     * for an edit.
      */
     public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, ProposedLinkChange proposed, Predicate<UUID> readable) {
         AdminLinkView linkType = schemaService.getAdminSchema().links().stream()
@@ -166,7 +166,7 @@ public class RoleChecks {
         return closest(considered, closest, "link change");
     }
 
-    // The role's link list for this end's perspective, if the role is over one of the end's categories.
+    /** The role's link list for this end's perspective, if the role is over one of the end's categories. */
     private static RoleLink linkListOn(Role role, LinkEnd end) {
         if (role.categoryIds().stream().noneMatch(end.categoryIds()::contains)) return null;
         return role.links().stream().filter(l -> l.perspectiveId().equals(end.perspectiveId())).findFirst().orElse(null);
@@ -311,8 +311,10 @@ public class RoleChecks {
         return problems;
     }
 
-    // Each binary the new item is created holding: through a binary link the role includes (or the schema requires), with
-    // only the link properties the role sets (required ones implied), as for item links.
+    /**
+     * Each binary the new item is created holding: through a binary link the role includes (or the schema requires),
+     * with only the link properties the role sets (required ones implied), as for item links.
+     */
     private static void binaryLinkProblems(Role role, Proposal proposal, AdminItemDefinitionView type, AdminSchemaView schema,
                                            List<CreateProblem> problems) {
         for (ProposedBinaryLink link : proposal.binaryLinks()) {
@@ -348,10 +350,9 @@ public class RoleChecks {
     }
 
     /**
-     * A change to an existing item's binary link (docs/ntrloc-binary-space-plan.md §5.3), as for an item link from the
-     * item's side: one editor role over one of the item's categories, including the binary link, adding, editing or
-     * removing as asked, with every link property set included and within its allowed values (required ones implied
-     * for an add).
+     * A change to an existing item's binary link, as for an item link from the item's side: one editor role over one of
+     * the item's categories, including the binary link, adding, editing or removing as asked, with every link property
+     * set included and within its allowed values (required ones implied for an add).
      */
     public Outcome checkBinaryLinkChange(UUID userId, Set<UUID> groupIds, ProposedBinaryLinkChange proposed, Set<UUID> itemCategoryIds) {
         AdminBinaryLinkView linkType = schemaService.getAdminSchema().binaryLinks().stream()
@@ -370,7 +371,7 @@ public class RoleChecks {
         return closest(considered, closest, "binary link change");
     }
 
-    // The role's binary link for this perspective, if the role is over one of the item's categories.
+    /** The role's binary link for this perspective, if the role is over one of the item's categories. */
     private static Role.RoleBinaryLink binaryLinkOn(Role role, UUID perspectiveId, Set<UUID> itemCategoryIds) {
         if (role.categoryIds().stream().noneMatch(itemCategoryIds::contains)) return null;
         return role.binaryLinks().stream().filter(l -> l.perspectiveId().equals(perspectiveId)).findFirst().orElse(null);
@@ -419,7 +420,7 @@ public class RoleChecks {
         return perspective != null && perspective.minCardinality() != null && perspective.minCardinality() > 0;
     }
 
-    // A create's problems in words, the item's own type naming its properties and link lists.
+    /** A create's problems in words, the item's own type naming its properties and link lists. */
     private static final class Names {
         private final Map<UUID, String> perspectives = new HashMap<>();
         private final Map<UUID, String> properties = new HashMap<>();
@@ -457,8 +458,10 @@ public class RoleChecks {
         }
     }
 
-    // Each value set must be included (or, when creating, required -- the schema implies those); a
-    // controlled-list value must be allowed where the role names allowed values for that property.
+    /**
+     * Each value set must be included (or, when creating, required -- the schema implies those); a controlled-list
+     * value must be allowed where the role names allowed values for that property.
+     */
     private static void checkProperties(List<RoleProperty> roleProperties, Map<UUID, Object> values, Map<UUID, AdminPropertyDefinitionView> properties,
                                         Set<UUID> includedLeaves, String prefix, boolean creating, List<String> reasons) {
         List<CreateProblem> problems = new ArrayList<>();
@@ -506,7 +509,7 @@ public class RoleChecks {
         return problems.isEmpty();
     }
 
-    // A value (or each of a set's values) is among the allowed values, if the role names any.
+    /** A value (or each of a set's values) is among the allowed values, if the role names any. */
     private static boolean isAllowed(AdminPropertyDefinitionView property, Object value, Set<String> allowedValues) {
         if (allowedValues == null) return true;
         Set<String> allowedKeys = new java.util.HashSet<>();

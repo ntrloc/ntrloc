@@ -26,7 +26,7 @@ public class ItemController {
         this.principalResolver = principalResolver;
     }
 
-    // Begin the item's participation in a state machine (enters the START target state).
+    /** Begin the item's participation in a state machine (enters the START target state). */
     @PostMapping("/state-machines/{stateMachineName}/start")
     ResponseEntity<Void> startStateMachine(@PathVariable UUID itemId, @PathVariable String stateMachineName,
                                             Authentication authentication) {
@@ -34,7 +34,7 @@ public class ItemController {
         return ResponseEntity.noContent().build();
     }
 
-    // Advance an active state machine along one outgoing transition (by id).
+    /** Advance an active state machine along one outgoing transition (by id). */
     @PostMapping("/state-machines/{stateMachineName}/transitions/{transitionId}")
     ResponseEntity<Void> executeTransition(@PathVariable UUID itemId, @PathVariable String stateMachineName,
                                             @PathVariable UUID transitionId,

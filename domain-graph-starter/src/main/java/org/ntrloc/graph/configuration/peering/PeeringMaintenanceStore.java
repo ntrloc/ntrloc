@@ -14,8 +14,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.lang.Nullable;
 
 /**
- * Peering taken down on purpose, here (docs/ntrloc-operational-problems-design.md §3.3, core repo), stored so every
- * node answers alike (PeeringMaintenanceFilter) and a restart keeps it.
+ * Peering taken down on purpose, here, stored so every node answers alike (PeeringMaintenanceFilter) and a restart
+ * keeps it.
  */
 public class PeeringMaintenanceStore {
 

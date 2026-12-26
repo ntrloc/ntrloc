@@ -25,9 +25,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The changeset changelog (docs/ntrloc-system-model-notes.md §13.6): what happens in a changeset, who did it and
-// when -- in its own table, so nothing done in a changeset reaches live's log until it's applied, and then
-// live's entries say which changeset they came from.
+/**
+ * The changeset changelog: what happens in a changeset, who did it and when -- in its own table, so nothing done in a
+ * changeset reaches live's log until it's applied, and then live's entries say which changeset they came from.
+ */
 class ChangesetChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -77,7 +78,7 @@ class ChangesetChangeLogIntegrationTest extends AbstractIntegrationTest {
         return body == null ? request.exchange() : request.bodyValue(body).exchange();
     }
 
-    // A change made in the changeset: a new group (grants aren't changeseted, docs/ntrloc-roles-plan.md A.4).
+    /** A change made in the changeset: a new group. */
     private void groupMadeInChangeset(String name) {
         UUID everyone = userGroupStore.findUserGroupByName("everyone").orElseThrow().id();
         post("/api/changesets/" + changesetId + "/admin/user-groups", Map.of("name", name, "parentUserGroupId", everyone)).expectStatus().is2xxSuccessful();

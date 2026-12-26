@@ -22,8 +22,10 @@ import {
 
 const OVERVIEW_LABELS = { name: 'Trait name', description: 'Description' }
 
-// A new trait, not yet saved, as the batch that creates it: its CREATE_TRAIT, then its new links,
-// which refer to it by refId -- its temporary id -- as a new item type's do.
+/**
+ * A new trait, not yet saved, as the batch that creates it: its CREATE_TRAIT, then its new links, which refer to it by
+ * refId -- its temporary id -- as a new item type's do.
+ */
 function createMutations(draftId, fields, state) {
   return [
     {
@@ -41,12 +43,14 @@ function createMutations(draftId, fields, state) {
   ]
 }
 
-// A draft as the saved trait it will become, with nothing set yet but its name.
+/** A draft as the saved trait it will become, with nothing set yet but its name. */
 const draftTrait = (draft) => ({ id: draft.id, name: draft.name, description: '', implementingItemTypes: [] })
 
-// The trait's own fields as mutations, to follow its structure's (see contentMutations). As with an
-// item type, UPDATE_TRAIT goes out whole after EXPECT_TRAIT, so someone else's change made since
-// this editor last saw the trait is reported instead of overwritten.
+/**
+ * The trait's own fields as mutations, to follow its structure's (see contentMutations). As with an item type,
+ * UPDATE_TRAIT goes out whole after EXPECT_TRAIT, so someone else's change made since this editor last saw the trait is
+ * reported instead of overwritten.
+ */
 function overviewMutations(traitId, saved, fields, state) {
   if (Object.keys(state.fieldChanges).length === 0) return []
   return [
@@ -55,12 +59,10 @@ function overviewMutations(traitId, saved, fields, state) {
   ]
 }
 
-// The trait as it should currently be shown and edited: saved data from the schema models with this
-// trait's pending edits laid over it -- the same editing an item type has, apart from the fields only
-// an item type has (parent type, traits, display label, abstract). Its pending edits live in
-// `traitViewModels` (one per trait, kept by SchemaViewModel), so they survive browsing.
-// `navigation` ({ selectTrait, closeTrait }) moves on once a draft is saved or discarded, or once a
-// trait is deleted.
+/**
+ * A trait as shown and edited: saved data with its pending edits over it, edited as an item type is, without the fields
+ * only item types have. Pending edits are in traitViewModels; navigation moves on after save, discard or delete.
+ */
 export function useTraitDetailViewModel(traitViewModels, traitId, navigation) {
   const vm = traitViewModels.get(traitId)
   const state = useSyncExternalStore(traitViewModels.subscribe, vm.getSnapshot)

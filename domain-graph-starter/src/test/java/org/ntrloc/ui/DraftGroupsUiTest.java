@@ -19,9 +19,8 @@ import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Groups edited in a draft, and what live puts in question, shown beside what it's about
- * (docs/ntrloc-system-model-notes.md §13.4.1, plan step 2.6). Live's changes are made directly, as
- * another admin would. Every test discards whatever drafts it leaves open.
+ * Groups edited in a draft, and what live puts in question, shown beside what it's about. Live's changes are made
+ * directly, as another admin would. Every test discards whatever drafts it leaves open.
  */
 class DraftGroupsUiTest extends AbstractUiIntegrationTest {
 
@@ -57,7 +56,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         discardOpenChangesets(changesetService, changesetApplyService, adminPrincipal);
     }
 
-    // Opens Access once the groups the test needs exist, and starts a changeset.
+    /** Opens Access once the groups the test needs exist, and starts a changeset. */
     private void openDraft(String name) {
         openAdminUiAs(admin(), "/access");
         drafts = WorkspaceSwitchPage.of(driver);
@@ -77,7 +76,7 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         return userGroupStore.findUserGroupById(group).orElseThrow().parentId();
     }
 
-    // The group's parent in live, by name (a failure then says where it is).
+    /** The group's parent in live, by name (a failure then says where it is). */
     private String parentNameOf(UUID group) {
         return userGroupStore.findUserGroupById(parentOf(group)).orElseThrow().name();
     }
@@ -101,8 +100,8 @@ class DraftGroupsUiTest extends AbstractUiIntegrationTest {
         return new Moves(a, p1, p2, p3);
     }
 
-    // A group reconciles whole (docs/ntrloc-changesets-plan.md Phase 4): live changing it since is one conflict about the
-    // group, shown at the top of its Info / Members tab with live's changes behind it.
+    // A group reconciles whole: live changing it since is one conflict about the group, shown at the top of its Info /
+    // Members tab with live's changes behind it.
     @Test
     void liveMovingAGroupTheChangesetMoved_showsTheConflictOnTheGroup_withLivesChange() {
         bothMoveA();

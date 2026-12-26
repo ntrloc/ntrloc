@@ -37,12 +37,11 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
- * Walks an item type's category pipelines backwards (docs/ntrloc-conformance-discussion-notes.md §35, §50): which
- * of the item's own property values would give it one of the wanted categories. Each path found is the
- * conditions on the gate of a block that adds such a category, as subject (a property) and predicate, with a
- * value meeting each that the caller may set -- and is kept only if evaluating the pipelines forwards, with
- * those values, really does give the category. So a path is never a guess; the forward check stays the
- * authority, this only says how to get there.
+ * Walks an item type's category pipelines backwards: which of the item's own property values would give it one of the
+ * wanted categories. Each path found is the conditions on the gate of a block that adds such a category, as subject (a
+ * property) and predicate, with a value meeting each that the caller may set -- and is kept only if evaluating the
+ * pipelines forwards, with those values, really does give the category. So a path is never a guess; the forward check
+ * stays the authority, this only says how to get there.
  *
  * <p>Covers what a first pass needs: conditions on the item's own properties (not through links, items or
  * state machines), with gates of ALL or ANY. Anything else is skipped -- no path is offered for it, never a
@@ -103,7 +102,7 @@ public class CategoryPathFinder {
         return List.copyOf(paths.values());
     }
 
-    // Each way of opening the adder's gate that, applied to the item, really gives it the category.
+    /** Each way of opening the adder's gate that, applied to the item, really gives it the category. */
     private void addPaths(Adder adder, Map<UUID, Resolved> conditions, List<Pipeline> pipelines, Map<UUID, Object> properties,
                           Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable, Map<List<Step>, Path> paths) {
         for (List<UUID> pins : alternatives(adder.gate())) {
@@ -136,7 +135,7 @@ public class CategoryPathFinder {
         return given;
     }
 
-    // A block that adds one of the wanted categories, and the gate it fires on.
+    /** A block that adds one of the wanted categories, and the gate it fires on. */
     private record Adder(UUID categoryId, Gate gate) {}
 
     private static List<Adder> adders(Pipeline pipeline, Set<UUID> wanted) {
@@ -152,8 +151,10 @@ public class CategoryPathFinder {
         return adders;
     }
 
-    // What a Select row takes: its own gate and the Select's "if" both holding. Two ALL gates merge; otherwise the
-    // row's alone (every path found is checked by evaluating it).
+    /**
+     * What a Select row takes: its own gate and the Select's "if" both holding. Two ALL gates merge; otherwise the
+     * row's alone (every path found is checked by evaluating it).
+     */
     private static Gate rowGate(Gate select, Gate row) {
         if (select.isUnconditional()) return row;
         if (row.isUnconditional()) return select;
@@ -167,8 +168,10 @@ public class CategoryPathFinder {
         categoryIds.stream().filter(wanted::contains).forEach(id -> adders.add(new Adder(id, gate)));
     }
 
-    // The sets of condition pins that each make the gate fire: all of them (ALL), or any one (ANY). An
-    // unconditional gate already fires, and NONE asks for conditions not to hold -- neither gives a path.
+    /**
+     * The sets of condition pins that each make the gate fire: all of them (ALL), or any one (ANY). An unconditional
+     * gate already fires, and NONE asks for conditions not to hold -- neither gives a path.
+     */
     private static List<List<UUID>> alternatives(Gate gate) {
         if (gate.isUnconditional()) return List.of();
         return switch (gate.quantity()) {
@@ -178,7 +181,7 @@ public class CategoryPathFinder {
         };
     }
 
-    // A condition with the property it reads (null: not one of the item's own properties).
+    /** A condition with the property it reads (null: not one of the item's own properties). */
     private record Resolved(UUID propertyId, Predicate predicate) {}
 
     private static Map<UUID, Resolved> conditions(List<SignalBlock> signals) {
@@ -192,8 +195,10 @@ public class CategoryPathFinder {
         return conditions;
     }
 
-    // The subject the condition's predicate reads, as SignalEvaluator works it out: the predicate's own, else the
-    // condition's, else the group's, else Self.
+    /**
+     * The subject the condition's predicate reads, as SignalEvaluator works it out: the predicate's own, else the
+     * condition's, else the group's, else Self.
+     */
     private static Resolved resolve(Condition condition, Context groupSubject) {
         Predicate predicate = condition.predicate();
         Context subject = subjectOf(predicate, condition, groupSubject);
@@ -210,8 +215,10 @@ public class CategoryPathFinder {
         return groupSubject != null ? groupSubject : new Self();
     }
 
-    // A value for each condition not already met, or null when some condition can't be met (or isn't supported). An
-    // otherwise pin is no condition: like a NONE gate, it asks for conditions not to hold, which no value gives.
+    /**
+     * A value for each condition not already met, or null when some condition can't be met (or isn't supported). An
+     * otherwise pin is no condition: like a NONE gate, it asks for conditions not to hold, which no value gives.
+     */
     private static List<Step> steps(List<UUID> pins, Map<UUID, Resolved> conditions, Map<UUID, Object> properties,
                                     Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
         List<Step> steps = new ArrayList<>();

@@ -22,7 +22,7 @@ function Actions({ problem, busy, run }) {
   )
 }
 
-// What any problem can show without its kind being known here: summary, since when, detail, link, actions.
+/** What any problem can show without its kind being known here: summary, since when, detail, link, actions. */
 function GeneralProblem({ problem, actions }) {
   const { summary, detail, link } = problem.view
   return (
@@ -40,8 +40,10 @@ function GeneralProblem({ problem, actions }) {
   )
 }
 
-// Everything the server can't do that needs an admin, from every part of it (docs/ntrloc-operational-problems-design.md
-// §2.5): first on the Operations screen, kept up to date as problems appear and clear.
+/**
+ * Everything the server can't do that needs an admin, from every part of it: first on the Operations screen, kept up to
+ * date as problems appear and clear.
+ */
 function ProblemsCard() {
   const vm = useProblemsCardViewModel()
   const card = useRef(null)

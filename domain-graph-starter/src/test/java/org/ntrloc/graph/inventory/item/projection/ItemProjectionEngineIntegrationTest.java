@@ -59,13 +59,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-// Covers ItemProjectionEngine.project(...) and its supporting machinery (predicate
-// translation, faceting, sorting/pagination, link expansion, state-change projection, schema-change
-// table management) -- the read/query side of the class. The write side (create/update/delete via
-// the ledger/coordinator) is already exercised by MutationControllerIntegrationTest and
-// LedgerRegisterCoordinatorIntegrationTest; this file deliberately doesn't repeat that. State
-// changes here go straight through the coordinator (setState() helper) rather than an ItemWriteService
-// entry point -- StateMachineExecutionIntegrationTest covers start/executeTransition end to end.
+/**
+ * ItemProjectionEngine's read side: predicates, facets, sorting and paging, links, states, and keeping tables in step
+ * with the schema. Writes are other tests'; states are set straight through the coordinator.
+ */
 class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BOOK_TYPE = "RegisterProjectionTestBook";
@@ -98,18 +95,15 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // real authenticated "root" user instead, already backed, untouched here).
     private UUID actor;
 
-    // Every book this test class creates gets this value stamped onto testCategory
-    // (RegisterProjectionTestDomainInitializer's own comment on why that property exists), and
-    // project() below always ANDs a "testCategory = this test's category" predicate into whatever
-    // filter the test asked for -- so a facet/sort/pagination query run by one test method can
-    // never see another method's leftover rows, without every test having to remember to scope
-    // itself manually. Tests that instead look up a single, specific item by id (setState,
-    // projectOne) don't need this -- an exact id can't collide with another test's rows either way.
+    /**
+     * This test's own value of testCategory, put on every book it makes and added to every query, so tests never see
+     * each other's rows.
+     */
     private String category;
 
     @BeforeEach
     void authenticateAsRootAndGenerateUniqueCategory() {
-        // Same "root" as MutationControllerIntegrationTest -- see that class's own comment.
+        /** Same "root" as MutationControllerIntegrationTest -- see that class's own comment. */
         webTestClient = webTestClient.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).build();
         category = UUID.randomUUID().toString();
         actor = userStore.createUser("Projection Test Actor", "rpmp-actor-" + UUID.randomUUID() + "@example.com", true).id();
@@ -144,11 +138,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         return response.items().get(0).itemId();
     }
 
-    // Sets dimensions.material specifically -- the fixture's one nested, facetable property
-    // (RegisterProjectionTestDomainInitializer's own comment on why it lives under "dimensions"
-    // rather than as a new top-level property). Kept separate from the main createBook overloads
-    // above, which are already at their practical parameter-count limit and have no other caller
-    // that needs this field.
+    /** A book with dimensions.material set: the fixture's one nested facetable property. */
     private UUID createBookWithDimensionsMaterial(String title, String material) {
         Map<String, Object> properties = new HashMap<>();
         properties.put("testCategory", category);
@@ -185,9 +175,11 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         return response.items().get(0).itemId();
     }
 
-    // format's controlled list carries no labels at all -- confirms rule (4)'s other half: a
-    // controlled-list-backed property whose list has no labels still projects/facets as a bare
-    // scalar, same as an unconstrained property always has.
+    /**
+     * format's controlled list carries no labels at all -- confirms rule (4)'s other half: a controlled-list-backed
+     * property whose list has no labels still projects/facets as a bare scalar, same as an unconstrained property
+     * always has.
+     */
     private UUID createBookWithFormat(String title, String format) {
         Map<String, Object> properties = new HashMap<>();
         properties.put("testCategory", category);
@@ -228,8 +220,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         return new ProjectedItemsAndFacets(result);
     }
 
-    // Thin wrapper purely so assertions below can say `.titles()` instead of repeating the same
-    // "extract title property from every returned item" stream everywhere.
+    /**
+     * Thin wrapper purely so assertions below can say `.titles()` instead of repeating the same "extract title property
+     * from every returned item" stream everywhere.
+     */
     private record ProjectedItemsAndFacets(ProjectionResult result) {
         List<String> titles() {
             return result.items().stream().map(i -> (String) i.properties().get("title")).toList();
@@ -273,11 +267,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void propertyValuePredicate_comparisonOperators_onNumericProperty() {
-        // pageCount is stored as JSONB text (rt.properties->>'id'), and PropertyValuePredicate.value
-        // is itself a plain String -- comparisons are therefore lexicographic, not numeric. Using
-        // same-digit-length values (300/400/500) keeps lexicographic and numeric ordering in
-        // agreement, so this test exercises the operator translation itself without also asserting
-        // on that text-vs-numeric-comparison behavior, which is a separate concern.
+        // Values of the same length, so text and numeric order agree: this tests operators, not ordering.
         createBook("Short", 300, true, "Fiction");
         createBook("Medium", 400, true, "Fiction");
         createBook("Long", 500, true, "Fiction");
@@ -387,9 +377,11 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void propertyValuePredicate_dotPath_distinguishesSameLeafNameUnderDifferentObjectProperties() {
-        // Both books set widthCm to 20 under "dimensions"; only "Dune" also sets it under
-        // "packaging" -- if the two same-named leaves ever collided (resolved to the same stored
-        // id), this would either match both books or throw, not select exactly one.
+        /**
+         * Both books set widthCm to 20 under "dimensions"; only "Dune" also sets it under "packaging" -- if the two
+         * same-named leaves ever collided (resolved to the same stored id), this would either match both books or
+         * throw, not select exactly one.
+         */
         createBook("Dune", 400, true, "Fiction", 20, 5);
         createBook("Foundation", 300, true, "Fiction", 20, null);
 
@@ -433,7 +425,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void predicateOnPathThroughANonObjectProperty_throwsIllegalArgumentException() {
-        // "title" is a plain STRING, not an OBJECT -- "title.anything" has nowhere to descend into.
+        /** "title" is a plain STRING, not an OBJECT -- "title.anything" has nowhere to descend into. */
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null,
                 new PropertyValuePredicate("title.anything", Operator.EQUALS, "x"));
 
@@ -444,8 +436,9 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void predicateOnAnObjectPropertyItself_throwsIllegalArgumentException() {
-        // "dimensions" alone names a container, not a leaf value -- there's no single stored value
-        // to compare against.
+        /**
+         * "dimensions" alone names a container, not a leaf value -- there's no single stored value to compare against.
+         */
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null,
                 new PropertyValuePredicate("dimensions", Operator.EQUALS, "x"));
 
@@ -538,11 +531,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void requestedFacetsAsEmptyList_autoPopulatesFromEveryFacetableProperty() {
         createBook("Dune", 400, true, "Fiction");
 
-        // Empty list (not null) means "every facetable property on this item type" --
-        // facetableFieldsFor's own contract. title/pageCount aren't facetable (title has no
-        // controlled list, pageCount isn't STRING/BOOLEAN), so inStock, genre, condition, format, and
-        // the nested dimensions.material should show up here -- the last one specifically exercises
-        // collectFacetableFieldNames' recursion into an OBJECT property, not just top-level fields.
+        // No facets asked for: every facetable property, the nested dimensions.material included.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null,
                 List.of(), null, null, null, null);
 
@@ -616,8 +605,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void stateMachineFacet_countsItemsByCurrentState() {
-        // Creating an item never assigns it a state automatically -- so both items need an explicit
-        // setState call to have a recorded state at all, even the one meant to represent "Available".
+        /**
+         * Creating an item never assigns it a state automatically -- so both items need an explicit setState call to
+         * have a recorded state at all, even the one meant to represent "Available".
+         */
         UUID available = createBook("Dune", 400, true, "Fiction");
         UUID outOfStock = createBook("Foundation", 300, true, "Fiction");
         setState(available, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
@@ -638,17 +629,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void stateMachineFacet_ordersBucketsByWorkflowPositionNotCount() {
-        // Deliberately NOT the shared AVAILABILITY_MACHINE fixture -- StateMachineExecutionIntegrationTest
-        // adds its own ad-hoc transitions to that machine (GuardedRetire, Archive) and never cleans
-        // them up, since schema mutations (unlike the category-scoped rows other tests in this file
-        // create) aren't test-scoped. That's harmless for count-based assertions but would make this
-        // test's expected order depend on suite execution order, so it gets its own throwaway item
-        // type + machine instead, torn down at the end.
-        //
-        // Graph: START -> Available -> OutOfStock -> Discontinued (plus an OutOfStock -> Available
-        // cycle back). Rank-distance from START is Available=1, OutOfStock=2, Discontinued=3 --
-        // deliberately give the *last*-ranked state the most items, so a count-based ordering (the
-        // old behavior) would produce a different, wrong order here.
+        // A type and machine of its own: other tests add transitions to the shared machine. START, Available,
+        // OutOfStock, Discontinued; the last-ranked state gets the most items, so ordering by count would show.
         String itemTypeName = "RegisterProjectionTestFacetOrderThrowaway";
         String machineName = "FacetOrderMachine";
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
@@ -759,8 +741,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void sorting_byIntPropertyColumn_ordersNumericallyNotLexicographically() {
-        // pageCount is INTEGER: the JSONB ->> extraction is text, so without a numeric cast "10" sorts
-        // before "2". Values chosen so lexicographic and numeric order genuinely differ.
+        /**
+         * pageCount is INTEGER: the JSONB ->> extraction is text, so without a numeric cast "10" sorts before "2".
+         * Values chosen so lexicographic and numeric order genuinely differ.
+         */
         createBook("ten", 10, true, "Fiction");
         createBook("two", 2, true, "Fiction");
         createBook("one", 1, true, "Fiction");
@@ -777,8 +761,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createBook("Dune", 400, true, "Fiction");
         createBook("Foundation", 300, true, "Fiction");
 
-        // "itemId" is one of SYSTEM_SORT_COLUMNS -- resolved straight to a real column (ri.item_id)
-        // rather than going through resolvePropertyId, unlike a property-name sort field.
+        /**
+         * "itemId" is one of SYSTEM_SORT_COLUMNS -- resolved straight to a real column (ri.item_id) rather than going
+         * through resolvePropertyId, unlike a property-name sort field.
+         */
         var spec = new CollectionProjectionSpec(BOOK_TYPE, "itemId", "ASC");
         assertThat(project(spec).titles()).hasSize(2);
     }
@@ -799,8 +785,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createBook("Foundation", 300, true, "Fiction");
         createBook("Neuromancer", 300, true, "Fiction");
 
-        // offset == totalCount, and well past it: both must come back empty (the batch assembly
-        // fetches bind `IN (:ids)`, which Postgres rejects for an empty list) with totalCount intact.
+        /**
+         * offset == totalCount, and well past it: both must come back empty (the batch assembly fetches bind `IN
+         * (:ids)`, which Postgres rejects for an empty list) with totalCount intact.
+         */
         var atEnd = new CollectionProjectionSpec(BOOK_TYPE, null, "title", "ASC", null, null, null, null, 3, 5);
         assertThat(project(atEnd).titles()).isEmpty();
         assertThat(project(atEnd).result().totalCount()).isEqualTo(3);
@@ -918,8 +906,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         var author = book.links().get("authors").get(0).item();
         assertThat(author.properties().get("name")).isEqualTo("Frank Herbert");
-        // No nested spec named for "authors" -- the Publisher one hop further isn't fetched, even
-        // though it exists, matching today's plain single-hop default exactly.
+        /**
+         * No nested spec named for "authors" -- the Publisher one hop further isn't fetched, even though it exists,
+         * matching today's plain single-hop default exactly.
+         */
         assertThat(author.links()).isEmpty();
     }
 
@@ -1030,14 +1020,18 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
                 List.of("dimensions"), null, null);
 
         var item = project(spec).result().items().get(0);
-        // A bare group name (no leaf suffix) is unambiguous -- a group is never itself a leaf, so
-        // it can only mean "everything under here," unlike requestedProperties_dotPath_... above,
-        // which names one specific leaf and gets only that one back.
+        /**
+         * A bare group name (no leaf suffix) is unambiguous -- a group is never itself a leaf, so it can only mean
+         * "everything under here," unlike requestedProperties_dotPath_... above, which names one specific leaf and gets
+         * only that one back.
+         */
         assertThat(item.properties()).containsOnlyKeys("dimensions");
         @SuppressWarnings("unchecked")
         var dimensions = (Map<String, Object>) item.properties().get("dimensions");
-        // dimensions.material's controlled list sets label == value (see fixture's own comment) --
-        // still a real label, so rule 4 wraps it as {value,label} regardless.
+        /**
+         * dimensions.material's controlled list sets label == value (see fixture's own comment) -- still a real label,
+         * so rule 4 wraps it as {value,label} regardless.
+         */
         assertThat(dimensions).containsEntry("widthCm", 20)
                 .containsEntry("material", Map.of("value", "Hardcover", "label", "Hardcover"));
     }
@@ -1099,9 +1093,11 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(book.properties()).containsOnlyKeys("title");
         var author = book.links().get("authors").get(0).item();
-        // The top-level restriction to "title" must not leak into the linked author's own
-        // properties -- LinkProjectionSpec has no properties override of its own, so a linked item
-        // always returns everything, same as before this feature existed.
+        /**
+         * The top-level restriction to "title" must not leak into the linked author's own properties --
+         * LinkProjectionSpec has no properties override of its own, so a linked item always returns everything, same as
+         * before this feature existed.
+         */
         assertThat(author.properties()).containsEntry("name", "Frank Herbert");
     }
 
@@ -1131,12 +1127,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         assertThat(s.availableTransitions()).isEmpty();
     }
 
-    // A machine that's neither active nor startable by the caller has nothing to report -- no
-    // current state, no Start affordance -- so its entry is omitted entirely rather than surfacing
-    // as startable:false with nothing else useful in it. Non-admin, zero grants of any kind:
-    // this bypasses ItemReadService's own item:read gate (see projectOne's own comment -- that
-    // check happens one layer up, not here), which is fine since this test only cares about the
-    // states filtering, not item-level visibility.
+    /** A machine neither active nor startable by the caller is left out. */
     @Test
     void projection_forAnItemNotInAMachine_andNotStartable_omitsTheMachineEntirely() {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
@@ -1150,22 +1141,14 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         assertThat(book.states()).isNull();
     }
 
-    // ProjectionSpec.includePermissions/includeStates default to false -- a plain CollectionProjectionSpec
-    // (via its legacy constructors, which don't expose these two fields at all) must come back with
-    // both null even for an active machine and an admin, who would otherwise always get real
-    // values for both. Distinct from the two tests above/below: this covers the opt-in mechanism
-    // itself, not the content of what's returned once opted in.
+    /** Permissions and states are left out unless asked for, even for an admin. */
     @Test
     void projection_withoutIncludePermissionsOrIncludeStates_omitsBothByDefault() {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
         setState(bookId, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
                 RegisterProjectionTestDomainInitializer.OUT_OF_STOCK);
 
-        // Scoped via the project(spec) helper (testCategory), not a raw, unfiltered
-        // projectionEngine.project(...) call -- unscoped, this queries every
-        // RegisterProjectionTestBook row ever created across the whole suite's shared container,
-        // and the default page size can cut off before reaching this test's own book once enough
-        // other tests have created rows of their own.
+        // Scoped to this test's books: unscoped, the default page could miss them.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null);
         var book = project(spec).result().items().stream().filter(i -> i.itemId().equals(bookId)).findFirst().orElseThrow();
 
@@ -1189,7 +1172,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     // --- Schema-change table management ---
 
     @Test
-    // A removed type keeps its table, and with it whatever its items held (docs/ntrloc-schema-evolution-plan.md decision 44).
+    /** A removed type keeps its table, and with it whatever its items held. */
     void removingAnItemType_keepsItsRegisterTable() {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
                 "RegisterProjectionTestThrowaway", "created only to be removed in this test", List.of(), null, false, null)));
@@ -1219,12 +1202,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         UUID bookId = createBook("Dune", 400, true, "Fiction");
         String tableName = RegisterStore.tableNameFor(fixture.bookTypeId());
 
-        // Postgres's jsonb column type itself rejects syntactically invalid JSON at write time, so
-        // there's no way to get truly malformed JSON into this column -- what parseJsonb's catch
-        // block actually guards against is syntactically valid JSON of the wrong shape. A JSON
-        // array passes Postgres's own validation but can't deserialize into the Map parseJsonb
-        // expects, which is exactly what reaches the catch block in practice (a properties column
-        // that isn't a JSON object at all).
+        // Valid JSON of the wrong shape: Postgres rejects anything malformed.
         jdbcClient.sql("UPDATE " + tableName + " SET properties = '[1, 2, 3]'::jsonb WHERE register_item_id = "
                         + "(SELECT id FROM register_item WHERE item_id = :itemId)")
                 .param("itemId", bookId)
@@ -1235,11 +1213,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
                 .hasMessageContaining("Failed to parse properties JSONB");
     }
 
-    // Foundational visibility guarantee, not previously covered anywhere: every projection method
-    // must ignore UNCOMMITTED register rows by default, with no exceptions and no method treated as
-    // more important than another. Stages (prepares, never commits) a book directly through the
-    // coordinator -- not createBook(), which always goes through the full HTTP mutation flow and
-    // commits immediately -- so there's a genuinely UNCOMMITTED row to try to see past.
+    // No projection sees an UNCOMMITTED row: each test prepares a book through the coordinator without committing it.
 
     @Test
     void projectOne_ignoresAnUncommittedStagedRowByDefault() {

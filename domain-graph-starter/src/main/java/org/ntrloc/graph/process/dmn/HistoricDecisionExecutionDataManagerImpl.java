@@ -16,12 +16,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-// Backs the audit-trail row DmnActivityBehavior.executeWithAuditTrail() writes on every decision
-// evaluation with our own decision_historic_execution table. insert()/findById() must be real --
-// this is unconditionally written by every live DMN Task evaluation, not optional cleanup -- but
-// nothing in this app's admin UI surfaces this history yet, so query-criteria/native-query finders
-// are stubbed empty, matching this package's convention for not-yet-exercised query surfaces.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * The record every decision evaluation writes, in decision_historic_execution. Query finders return nothing: nothing
+ * reads this history yet.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class HistoricDecisionExecutionDataManagerImpl extends AbstractDecisionDataManager implements HistoricDecisionExecutionDataManager {
 

@@ -18,13 +18,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers ExternalWorkerJobDataManagerImpl's own overrides (jobKind/newEntity/entityType/lock
-// accessors) and its real finder/mutator surface (findJobsToExecute, findExpiredJobs,
-// bulkUpdateJobLockWithoutRevisionCheck, resetExpiredJob, deleteJobsByExecutionId) -- the shared
-// CRUD it inherits from AbstractJobDataManager is already covered via
-// JobDataManagerImplIntegrationTest, so this class's own tests focus on what's specific to it.
-// Nothing in this app dispatches external worker tasks (see the class's own comment), so every
-// row here is manufactured directly through the DataManager.
+/**
+ * What's specific to ExternalWorkerJobDataManagerImpl: its overrides and its finders and mutators. Rows are made
+ * directly, as nothing dispatches external worker tasks.
+ */
 class ExternalWorkerJobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

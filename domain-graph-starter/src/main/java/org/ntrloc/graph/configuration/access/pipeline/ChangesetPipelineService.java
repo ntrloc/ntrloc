@@ -29,10 +29,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// Category decision pipelines in a changeset (docs/ntrloc-changesets-plan.md Phase 3): one per item type, each saved
-// whole -- graph and layout -- as an override with its live base, against its version (§51); what the changeset
-// changes and what needs reconciling with live; and applying it, through PipelineService. Every item type has a
-// pipeline, so a changeset changes one, never makes or deletes one. The only writer of ChangesetPipelineStore.
+// Category decision pipelines in a changeset: one per item type, each saved whole -- graph and layout -- as an override
+// with its live base, against its version; what the changeset changes and what needs reconciling with live; and
+// applying it, through PipelineService. Every item type has a pipeline, so a changeset changes one, never makes or
+// deletes one. The only writer of ChangesetPipelineStore.
 @Service
 public class ChangesetPipelineService {
 
@@ -182,7 +182,7 @@ public class ChangesetPipelineService {
         return store.pipelineOverrides(changesetId).stream().filter(o -> o.itemTypeId().equals(itemTypeId)).findFirst();
     }
 
-    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+    // --- Cloning ---
 
     /** Copies the changeset's pipeline overrides into its clone, naming created categories by their new ids. */
     @Transactional(propagation = Propagation.MANDATORY)

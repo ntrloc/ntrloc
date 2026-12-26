@@ -9,10 +9,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Where a read takes items' categories from: live's register, or a sandbox (docs/ntrloc-changesets-plan.md step 5.7).
- * A sandbox holds the categories of the item types its changeset's pipelines change (heldItemTypeIds), and the rest
- * read live's, so a read that touches no held type is live's own SQL. categoryNames: the sandbox's categories, as its
- * changeset has them.
+ * Where a read takes items' categories from: live's register, or a sandbox. A sandbox holds the categories of the item
+ * types its changeset's pipelines change (heldItemTypeIds), and the rest read live's, so a read that touches no held
+ * type is live's own SQL. categoryNames: the sandbox's categories, as its changeset has them.
  */
 public sealed interface CategorySource {
 

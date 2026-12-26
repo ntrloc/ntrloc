@@ -5,15 +5,10 @@
 import { useState } from 'react'
 import './Accordion.css'
 
-// A vertical accordion -- each section's label is always visible as a clickable tab; clicking one
-// makes it the active section, showing its own view directly beneath it and collapsing whichever
-// section was active before. Only ever one section open at a time -- distinct from
-// ItemPaneView's own CollapsibleSection, where every section expands/collapses independently.
-// Uncontrolled by default (own internal state, same convention as PopoverButton's open/closed state),
-// but accepts an optional activeKey/onActiveKeyChange pair for a consumer that needs to switch
-// sections itself -- e.g. SchemaView jumping to "Traits" when a trait link elsewhere is clicked.
-// Starts on the first section when uncontrolled, same "start expanded" precedent
-// CheckboxTree/CollapsibleSection already established, rather than starting fully closed.
+/**
+ * A vertical accordion: every section's tab always shows, and one section is open at a time. Uncontrolled, starting on
+ * the first section, unless given activeKey and onActiveKeyChange.
+ */
 function Accordion({ sections, activeKey: controlledActiveKey, onActiveKeyChange }) {
   const [internalActiveKey, setInternalActiveKey] = useState(sections[0]?.key)
   const isControlled = controlledActiveKey !== undefined

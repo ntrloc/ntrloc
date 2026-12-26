@@ -50,12 +50,11 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
- * Says what a mutation request, as assembled so far, still needs (docs/ntrloc-conformance-discussion-notes.md
- * §50), from what checking it found: for each new item, the required properties still missing, the link lists
- * short of (or over) their counts, and whatever its creator roles find wrong -- each as a subject and a predicate,
- * with the ways to meet it. A link to a new item that must arrive at a category is followed backwards through that
- * item's pipelines (CategoryPathFinder) to the values that get it there. Refusals it can't yet put that way are
- * passed on as problems.
+ * Says what a mutation request, as assembled so far, still needs, from what checking it found: for each new item, the
+ * required properties still missing, the link lists short of (or over) their counts, and whatever its creator roles
+ * find wrong -- each as a subject and a predicate, with the ways to meet it. A link to a new item that must arrive at a
+ * category is followed backwards through that item's pipelines (CategoryPathFinder) to the values that get it there.
+ * Refusals it can't yet put that way are passed on as problems.
  */
 @Component
 public class MutationGuide {
@@ -100,7 +99,7 @@ public class MutationGuide {
         return new MutationValidationResponse(requirements.isEmpty() && problems.isEmpty(), requirements, problems, warnings);
     }
 
-    // One request's guidance, built item by item.
+    /** One request's guidance, built item by item. */
     private final class Guidance {
         private final RequestState state;
         private final NtrlocPrincipal principal;
@@ -125,16 +124,16 @@ public class MutationGuide {
             requiredProperties(itemId, info, type, ref);
         }
 
-        // A property requirement the creator roles or a category already ask for says more than "required".
+        /** A property requirement the creator roles or a category already ask for says more than "required". */
         List<Requirement> requirements() {
             Set<Subject> stronger = new java.util.HashSet<>();
             found.stream().filter(r -> r.subject().property() != null && !required.containsKey(r)).forEach(r -> stronger.add(r.subject()));
             return found.stream().filter(r -> !(required.containsKey(r) && stronger.contains(r.subject()))).toList();
         }
 
-        // --- Edits and deletes of existing items (docs/ntrloc-roles-plan.md E.3) ---
+        // --- Edits and deletes of existing items ---
 
-        // An edit no editor role allows whole: what each would need changed, as for a create.
+        /** An edit no editor role allows whole: what each would need changed, as for a create. */
         void edit(UUID itemId, MutationRequestProcessor.EditInfo info) {
             AdminItemDefinitionView type = typeById(info.itemTypeId());
             if (principal.isAdmin() || type == null) return;
@@ -154,8 +153,10 @@ public class MutationGuide {
             cover(info.path() + ".properties", "Not permitted to make this edit");
         }
 
-        // An existing item left short of a list's minimum (by a delete of what it links to, say): link it another,
-        // or delete it too, where the user may; if they can't see it, there's nothing for them to do.
+        /**
+         * An existing item left short of a list's minimum (by a delete of what it links to, say): link it another, or
+         * delete it too, where the user may; if they can't see it, there's nothing for them to do.
+         */
         void shortfall(MutationRequestProcessor.Shortfall s) {
             AdminItemDefinitionView type = typeById(s.itemTypeId());
             if (type == null) return;
@@ -177,10 +178,12 @@ public class MutationGuide {
                     List.of("a " + type.name() + " needs " + range(s.min(), max) + THROUGH_QUOTE + list + "'"), ways));
         }
 
-        // --- What the user won't see once it's saved (docs/ntrloc-roles-plan.md E.1, E.2) ---
+        // --- What the user won't see once it's saved ---
 
-        // A new item outside every category the user reads, once its values are chosen (or whatever they are, when
-        // nothing they could set would bring it into sight); an edited item the change takes out of sight.
+        /**
+         * A new item outside every category the user reads, once its values are chosen (or whatever they are, when
+         * nothing they could set would bring it into sight); an edited item the change takes out of sight.
+         */
         List<Requirement> warnings(List<Map.Entry<UUID, NewItemInfo>> items, List<Requirement> pending) {
             if (principal.isAdmin()) return List.of();
             List<Requirement> warnings = new ArrayList<>();
@@ -189,7 +192,7 @@ public class MutationGuide {
             return warnings;
         }
 
-        // None while the user can still choose values that bring it into sight.
+        /** None while the user can still choose values that bring it into sight. */
         private java.util.Optional<Requirement> newItemWarning(UUID itemId, NewItemInfo info, List<Requirement> pending) {
             AdminItemDefinitionView type = typeById(info.itemTypeId());
             Set<UUID> categories = state.decidedCategories.getOrDefault(itemId, Set.of());
@@ -222,7 +225,9 @@ public class MutationGuide {
             return state.grants.mayReadItem(() -> categories);
         }
 
-        // The values that would bring it into a category the user reads: one choice where they differ only in a value.
+        /**
+         * The values that would bring it into a category the user reads: one choice where they differ only in a value.
+         */
         private List<Way> waysToSee(AdminItemDefinitionView type, Map<UUID, Object> values, String ref) {
             List<CategoryPathFinder.Path> paths = paths(type, state.grants.grantedItemReadCategoryIds(), values);
             Requirement oneOf = oneOf(type, paths, ref, null);
@@ -230,8 +235,10 @@ public class MutationGuide {
             return paths.stream().map(path -> Way.steps(null, steps(type, path, ref, null))).toList();
         }
 
-        // The request's links that touch it, which the user won't see either: by its own list (each once, though
-        // a link between two new items is proposed from both ends).
+        /**
+         * The request's links that touch it, which the user won't see either: by its own list (each once, though a link
+         * between two new items is proposed from both ends).
+         */
         private List<String> linksWith(UUID itemId, AdminItemDefinitionView type) {
             Set<String> words = new java.util.LinkedHashSet<>();
             state.newItemLinks.forEach((nearId, links) -> links.forEach(link -> {
@@ -256,7 +263,7 @@ public class MutationGuide {
             }
         }
 
-        // A value, from a controlled list: one of those the user's creator roles allow.
+        /** A value, from a controlled list: one of those the user's creator roles allow. */
         private Map<String, Object> required(AdminItemDefinitionView type, AdminPropertyDefinitionView property) {
             if (property.cardinality() != PropertyCardinality.SINGLE) return predicate("PRESENT");
             List<Object> values = candidates(property).stream().filter(v -> settable(type, property.id(), v)).toList();
@@ -289,7 +296,9 @@ public class MutationGuide {
             }));
         }
 
-        // Link an existing item (in the categories the creator role asks for, if it asks), or create one that will be.
+        /**
+         * Link an existing item (in the categories the creator role asks for, if it asks), or create one that will be.
+         */
         private List<Way> waysToLink(UUID itemTypeId, AdminItemLinkPerspectiveView end) {
             Set<UUID> farCategories = farCategoriesAskedFor(itemTypeId, end.id());
             List<Way> ways = new ArrayList<>();
@@ -300,8 +309,10 @@ public class MutationGuide {
             return ways;
         }
 
-        // The far categories a create through this link list must arrive at: none when any of the principal's
-        // creator roles leaves them open (or they're an admin), otherwise those all their roles name together.
+        /**
+         * The far categories a create through this link list must arrive at: none when any of the principal's creator
+         * roles leaves them open (or they're an admin), otherwise those all their roles name together.
+         */
         private Set<UUID> farCategoriesAskedFor(UUID itemTypeId, UUID perspectiveId) {
             if (principal.isAdmin()) return Set.of();
             Set<UUID> categories = new java.util.LinkedHashSet<>();
@@ -313,8 +324,10 @@ public class MutationGuide {
             return categories;
         }
 
-        // Creating the far item: once per way it can arrive at the categories (each a set of steps on it), or once
-        // with nothing asked when there are none to arrive at. None when the principal can't create one at all.
+        /**
+         * Creating the far item: once per way it can arrive at the categories (each a set of steps on it), or once with
+         * nothing asked when there are none to arrive at. None when the principal can't create one at all.
+         */
         private List<Way> waysToCreate(AdminItemDefinitionView farType, Set<UUID> categories, Map<UUID, Object> values, String ref) {
             List<Role> creators = creatorRoles(farType.id());
             if (!principal.isAdmin() && creators.isEmpty()) return List.of();
@@ -348,7 +361,7 @@ public class MutationGuide {
             cover(info.path(), "Not permitted to create this item");
         }
 
-        // What a role needs of the item's values (`values`, as the request sets them) for a create, or an edit.
+        /** What a role needs of the item's values (`values`, as the request sets them) for a create, or an edit. */
         private List<Requirement> meet(CreateProblem problem, Map<UUID, Object> values, AdminItemDefinitionView type, String ref, Role role,
                                        boolean creating) {
             String because = "role '" + role.name() + "'";
@@ -390,8 +403,10 @@ public class MutationGuide {
             return property == null ? "?" : property.name();
         }
 
-        // The far item must arrive at one of the role's far categories. A new one is told the values that get it
-        // there, on its own properties; otherwise it's a matter of linking another item that is.
+        /**
+         * The far item must arrive at one of the role's far categories. A new one is told the values that get it there,
+         * on its own properties; otherwise it's a matter of linking another item that is.
+         */
         private List<Requirement> farCategory(CreateProblem.FarItemNotInCategories p, AdminItemDefinitionView type, String ref, String because) {
             String list = listName(type, p.perspectiveId());
             String why = because + " links a " + type.name() + THROUGH_QUOTE + list + "' only to items in " + quoted(p.farCategoryIds());
@@ -554,7 +569,7 @@ public class MutationGuide {
         }
     }
 
-    // The type's leaf properties by dotted name (a group's name, then the property's).
+    /** The type's leaf properties by dotted name (a group's name, then the property's). */
     private static Map<String, AdminPropertyDefinitionView> leaves(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
                                                                   String prefix) {
         Map<String, AdminPropertyDefinitionView> leaves = new LinkedHashMap<>();
@@ -582,7 +597,7 @@ public class MutationGuide {
         return predicate;
     }
 
-    // A pipeline predicate in validation's terms: the same object, its subject given by the requirement instead.
+    /** A pipeline predicate in validation's terms: the same object, its subject given by the requirement instead. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> predicate(Predicate predicate) {
         Map<String, Object> map = new LinkedHashMap<>(JSON.convertValue(predicate, Map.class));
@@ -590,7 +605,7 @@ public class MutationGuide {
         return map;
     }
 
-    // "STRING_EQUALS 'Trade'": a predicate's type and its values, for a reason a person reads.
+    /** "STRING_EQUALS 'Trade'": a predicate's type and its values, for a reason a person reads. */
     private static String words(Map<String, Object> predicate) {
         List<String> parts = new ArrayList<>();
         parts.add(String.valueOf(predicate.get(TYPE)));

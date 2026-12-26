@@ -16,11 +16,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers UserStore's admin-facing listing/update/delete methods -- the ones
-// AuthorizationTestDataInitializer/AccessAdminControllerIntegrationTest's fixture setup never
-// exercises, since that only ever creates users/groups and reads them back, never lists, updates,
-// or deletes. security_user/security_user_group are shared tables, so every test here gives its own
-// rows a UUID-suffixed name/email and filters on that, never a shared literal.
+/** UserStore's listing, updating and deleting. Every test's rows are unique, filtered on. */
 class UserStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

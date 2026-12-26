@@ -5,9 +5,11 @@
 import Button from '../../../controls/button/Button'
 import './ItemTypeConflictsView.css'
 
-// Fields and properties someone else changed while they were being edited here. Each has to be
-// settled, one way or the other, before the item type can be saved. A field shows the value it now
-// has; a property, just what happened to it. "Keep mine" isn't offered for a property that's gone.
+/**
+ * Fields and properties someone else changed while they were being edited here. Each has to be settled, one way or the
+ * other, before the item type can be saved. A field shows the value it now has; a property, just what happened to it.
+ * "Keep mine" isn't offered for a property that's gone.
+ */
 function ItemTypeConflictsView({ conflicts }) {
   return (
     <item-type-conflicts role="alert">

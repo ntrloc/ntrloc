@@ -21,11 +21,10 @@ const capitalized = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const typeOptions = Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))
 
-// Creates a property (`isNew`) or edits one. Nothing here reaches the server: Apply hands the values
-// back to the item type's pending edits, which go out with everything else on Save. A saved
-// property's type can't be changed, since existing items already hold values of it; a new one's
-// can, and the type decides which cardinalities and controlled lists are on offer. A property must
-// have a name, so Apply waits for one. `controlledLists` is every list, as { id, name, valueType }.
+/**
+ * Creates or edits a property, handing the values to the pending edits. A saved property's type can't change; the type
+ * decides the cardinalities and lists offered. Apply needs a name. controlledLists: [{ id, name, valueType }].
+ */
 function PropertyEditDialog({ property, isNew = false, controlledLists, onApply, onCancel }) {
   const [draft, setDraft] = useState(() => ({
     name: property.name,

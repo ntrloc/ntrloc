@@ -62,9 +62,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Item projections cross into binary space through binary links (docs/ntrloc-binary-space-plan.md §5.3): every binary link
-// one hop unless named, each level with its own controls, binary-binary links only where asked for, all as far as the
-// caller may read them; and from a binary, the items holding it (linkedItems).
+/**
+ * Item projections cross into binary space through binary links: every binary link one hop unless named, each level
+ * with its own controls, binary-binary links only where asked for, all as far as the caller may read them; and from a
+ * binary, the items holding it (linkedItems).
+ */
 class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BASE_URL = "http://binaries.test";
@@ -213,7 +215,7 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("has no property 'caption'");
     }
 
-    // The binaries the book holds through scans, as the spec projects them, in order.
+    /** The binaries the book holds through scans, as the spec projects them, in order. */
     private List<UUID> scans(UUID book, ItemBinaryLinkProjectionSpec spec) {
         return entityRead.project(new ItemProjectionSpec(bookName, book, null, null, null, null, null, Map.of("scans", spec)), BASE_URL, admin)
                 .orElseThrow().binaries().get("scans").stream().map(link -> link.binary().binaryId()).toList();

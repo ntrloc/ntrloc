@@ -16,8 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 
-// How long the live changelog keeps entries (docs/ntrloc-system-model-notes.md §13.6), set on the Operations
-// screen (docs/ntrloc-drafts-plan.md step 2.2); admins only.
+// How long the live changelog keeps entries, set on the Operations screen; admins only.
 @RestController
 @RequestMapping("/api/admin/operations")
 public class ChangeLogRetentionController {
@@ -41,7 +40,7 @@ public class ChangeLogRetentionController {
         return view();
     }
 
-    // Saving prunes at once, so the screen shows the new retention's effect; after that, hourly.
+    /** Saving prunes at once, so the screen shows the new retention's effect; after that, hourly. */
     @PutMapping("/changelog")
     ChangeLogView setChangeLog(@RequestBody ChangeLogSettings body, Authentication authentication) {
         requireAdmin(authentication);

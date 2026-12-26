@@ -5,7 +5,7 @@
 import ModifiedDot from '../modified-dot/ModifiedDot'
 import './CollapsibleCard.css'
 
-// Also used by other collapsible boxes that should read the same as a card, e.g. a link's.
+/** Also used by other collapsible boxes that should read the same as a card, e.g. a link's. */
 export function TriangleIcon({ expanded }) {
   return (
     <svg aria-hidden="true" className="collapsible-card-icon" viewBox="0 0 12 10" width="12" height="10" fill="currentColor">
@@ -14,11 +14,10 @@ export function TriangleIcon({ expanded }) {
   )
 }
 
-// A bordered card with a title bar that collapses it down to just that bar. Unlike Accordion, each
-// card expands and collapses on its own, so several can be open at once. Controlled: the caller
-// owns expanded and onToggle. `actions` (e.g. a "New" button) sit at the far end of the title bar,
-// outside the toggle, so clicking one doesn't also collapse the card. `mark` ('modified' or 'reconcile')
-// shows the card holds a change in the current draft (ModifiedDot).
+/**
+ * A card that collapses to its title bar, each on its own, so several can be open. Controlled. actions sit outside the
+ * toggle; mark ('modified' or 'reconcile') shows it holds a change in the current draft.
+ */
 function CollapsibleCard({ title, expanded, onToggle, actions, mark, children }) {
   return (
     <collapsible-card data-expanded={expanded || undefined}>

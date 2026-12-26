@@ -9,14 +9,17 @@ async function readErrorMessage(res, fallback) {
   return body?.message || body?.reason || fallback
 }
 
-// [{ key, area, areaLabel, kind, severity (ALERT or NOTICE), since, actions: [{ id, label, explanation }], view: { summary, detail, link }, fields }], newest first.
+/**
+ * [{ key, area, areaLabel, kind, severity (ALERT or NOTICE), since, actions: [{ id, label, explanation }], view: {
+ * summary, detail, link }, fields }], newest first.
+ */
 export async function fetchProblems() {
   const res = await fetch('/api/admin/operations/problems', { credentials: 'same-origin' })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to load the problems (${res.status})`))
   return res.json()
 }
 
-// Does one of a problem's actions. Refused (409) if the problem has since been resolved or changed.
+/** Does one of a problem's actions. Refused (409) if the problem has since been resolved or changed. */
 export async function actOnProblem(key, actionId) {
   const res = await fetch(`/api/admin/operations/problems/${encodeURIComponent(key)}/actions/${encodeURIComponent(actionId)}`, {
     method: 'POST',

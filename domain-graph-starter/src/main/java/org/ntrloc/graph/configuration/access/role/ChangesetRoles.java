@@ -12,9 +12,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Roles and assignments as a changeset has them: live's now, with its overrides applied (docs/ntrloc-changesets-plan.md
- * step 1.2). {@code changed} says how each role it touches differs from live (CREATED, UPDATED, DELETED); a deleted role
- * isn't among {@code roles}. {@code assignmentChanged}: the roles whose assignments it changes.
+ * Roles and assignments as a changeset has them: live's now, with its overrides applied. {@code changed} says how each
+ * role it touches differs from live (CREATED, UPDATED, DELETED); a deleted role isn't among {@code roles}. {@code
+ * assignmentChanged}: the roles whose assignments it changes.
  */
 public record ChangesetRoles(List<Role> roles, List<Role.Assignment> assignments, Map<UUID, String> changed, Set<UUID> assignmentChanged) {
 

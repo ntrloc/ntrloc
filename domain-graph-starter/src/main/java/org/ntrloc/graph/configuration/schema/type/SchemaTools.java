@@ -32,14 +32,7 @@ public class SchemaTools {
             names, property names, and link names must exactly match what's returned here.
             """)
     public AdminSchemaView getSchema(McpSyncRequestContext requestContext) {
-        // Still rejects an unresolvable caller (Part D) even though the admin schema isn't
-        // filtered by identity -- unlike SchemaService.getSchema(principal), which
-        // scopes its result to a non-admin caller's grants, getAdminSchema() here
-        // is deliberately still the full, unfiltered view every MCP caller gets (explicitly
-        // confirmed in scope by the user, see docs/ntrloc-principal-enforcement-plan.md, Part D):
-        // an MCP agent needs to see the whole schema to construct valid projection/mutation
-        // requests against item types it may not itself be able to read or write. Requiring a
-        // real principal here is a floor against anonymous MCP access, not content filtering.
+        // The full schema, for any resolved caller: an agent needs all of it to build valid requests.
         principalResolver.requirePrincipal(requestContext);
         return schemaService.getAdminSchema();
     }

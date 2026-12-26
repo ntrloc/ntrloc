@@ -65,17 +65,21 @@ import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.itemTypeId;
 import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.perspectiveId;
 import static org.ntrloc.graph.benchmark.ProjectionBenchmarkDataset.propertyId;
 
-// Writes that fan out across links (docs/ntrloc-pipeline-links-plan.md step 5), run with ProjectionBenchmark under
-// the `benchmarks` profile. A Cover's pipeline reads its Product's `embargoed`; for each N, a Product with N Covers,
-// and three writes to it, through HTTP as an admin:
-//
-//   embargo toggle   flips `embargoed`: every Cover is decided again, in the same transaction
-//   title edit       read by no pipeline: what the preview costs with nothing reached
-//   validate toggle  /api/mutation/validate for the flip: the preview alone, nothing written
-//
-// Options, as -D properties: benchmarks.fanOut.sizes (default 1,10,100,1000), benchmarks.fanOut.warmup /
-// .iterations (default 3 / 15), and benchmarks.label / .compareTo / .threshold as ProjectionBenchmark. Results go
-// to fan-out/ beside the projection results.
+/**
+ * Writes that fan out across links, run with ProjectionBenchmark under the `benchmarks` profile. A Cover's pipeline
+ * reads its Product's `embargoed`; for each N, a Product with N Covers, and three writes to it, through HTTP as an
+ * admin:
+ *
+ * <pre>
+ *   embargo toggle   flips `embargoed`: every Cover is decided again, in the same transaction
+ *   title edit       read by no pipeline: what the preview costs with nothing reached
+ *   validate toggle  /api/mutation/validate for the flip: the preview alone, nothing written
+ * </pre>
+ *
+ * Options, as -D properties: benchmarks.fanOut.sizes (default 1,10,100,1000), benchmarks.fanOut.warmup /.iterations
+ * (default 3 / 15), and benchmarks.label /.compareTo /.threshold as ProjectionBenchmark. Results go to fan-out/ beside
+ * the projection results.
+ */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class FanOutWriteBenchmark {
 
@@ -170,8 +174,10 @@ class FanOutWriteBenchmark {
         return new MutationRequest(List.of(new ItemUpdateMutation(itemId, properties)), List.of());
     }
 
-    // Product (title, embargoed) with any number of Covers, each Cover with exactly one Product; the Cover's pipeline
-    // adds "Embargoed cover" while its Product is embargoed. Returns that category.
+    /**
+     * Product (title, embargoed) with any number of Covers, each Cover with exactly one Product; the Cover's pipeline
+     * adds "Embargoed cover" while its Product is embargoed. Returns that category.
+     */
     private UUID createSchemaAndPipeline() {
         http.postList(adminToken, "/api/admin/schema/mutations", List.<DefinitionMutation>of(
                 new CreateItemDefinitionMutation(PRODUCT, "Fan-out benchmark", List.of(property("title", PropertyType.STRING),

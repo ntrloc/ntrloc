@@ -13,28 +13,17 @@ import CategoryPipelineView from './category-pipeline/CategoryPipelineView'
 import { useAccessCategoriesViewModel } from './AccessCategoriesViewModel'
 import './AccessCategoriesView.css'
 
-// Two panes: a collapsible category list (own lock/collapse/float state, independent of the page
-// nav sidebar's) and a main area showing every category decision pipeline bound to this item type
-// (read-only; see CategoryPipelineView). There's no category-to-pipeline relationship decided yet
-// (a pipeline isn't owned by one category -- it's bound to an item type, and its own carrier blocks
-// can each reference several categories), so selecting a category here doesn't drive the main area yet.
+/**
+ * A collapsible list of the type's categories, beside its category decision pipeline (read-only). Selecting a category
+ * doesn't affect the pipeline shown.
+ */
 function AccessCategoriesView({ itemTypeId, itemTypeName }) {
   const { categories, createCategory, updateCategory, deleteCategory, inChangeset } = useAccessCategoriesViewModel(itemTypeId)
   // Asking for a changeset, while live: categories change only in one.
   const [choosing, setChoosing] = useState(false)
   const inChangesetOrAsk = (action) => () => (inChangeset ? action() : setChoosing(true))
   const panel = useCollapsiblePanel(true)
-  // One remembered pan/zoom per item type, surviving CategoryPipelineView's own key={itemTypeId}
-  // remount below -- this component (unlike that one) never itself remounts just because
-  // itemTypeId changes (same instance across the whole accordion/tab's lifetime), so a stable Map
-  // outlives switching away and back. useState purely for the stable identity (never calling the
-  // setter -- mutated in place instead, via .set() in onViewChange below), not because its own
-  // value needs to drive a re-render here: a useRef would do the same job, but reading ref.current
-  // during render (for initialView below) is exactly the hazard that pattern warns against, where
-  // this is just a plain object read. Deliberately separate from CategoryPipelineView's own
-  // reset-on-remount state (edit mode, draft positions/edge bends) -- pan/zoom is just "where am I
-  // looking," worth remembering, while a draft edit is real pending state nobody would want
-  // silently following them to a different pipeline.
+  // Each item type's pan and zoom, remembered across the pipeline view's remounts; edits aren't.
   const [viewByItemTypeId] = useState(() => new Map())
   // null = no dialog, 'create', or the category object being edited.
   const [dialogState, setDialogState] = useState(null)

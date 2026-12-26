@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.peering.exchange.outbound.PeeringOutboxStore.Sent;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.OutboundStatus;
 
-// What's been sent over a relationship, as the outbox records it (§11.12, §11.13): each type's state is its last type
-// message, only placeholder types' items go, and a type withdrawn and lent again has its items sent anew.
+/**
+ * What's been sent over a relationship, as the outbox records it: each type's state is its last type message, only
+ * placeholder types' items go, and a type withdrawn and lent again has its items sent anew.
+ */
 class PeeringOutboxStoreTest {
 
     private final PeeringOutboxStore outbox = new PeeringOutboxStore(PeeringDatabase.JDBC);
@@ -33,7 +35,7 @@ class PeeringOutboxStoreTest {
                 "fingerprint", OutboundStatus.ACCEPTED, PeeringDatabase.user(), true, null, null, List.of()));
     }
 
-    // A copy's ITEM_SETTLED names the files that went with it, not yet delivered (operational problems §3.7).
+    // A copy's ITEM_SETTLED names the files that went with it, not yet delivered.
     @Test
     void anItemSettledNamesItsGroupsFiles() {
         UUID type = UUID.randomUUID(), dune = UUID.randomUUID(), emma = UUID.randomUUID();
@@ -49,8 +51,8 @@ class PeeringOutboxStoreTest {
         assertThat(settled.payload()).contains(cover.toString(), back.toString()).doesNotContain(emmasCover.toString());
     }
 
-    // Refused (docs/ntrloc-operational-problems-design.md §3.4, §3.5, core repo): definitely, held until tried again;
-    // unexpectedly, due again at its time; how often and since when kept for the problems; tried again, as if new.
+    // Refused: definitely, held until tried again; unexpectedly, due again at its time; how often and since when kept
+    // for the problems; tried again, as if new.
     @Test
     void aRefusedMessage_isHeldOrDueAgain_andTryingAgainMakesItNew() {
         UUID type = UUID.randomUUID(), held = UUID.randomUUID(), failing = UUID.randomUUID();

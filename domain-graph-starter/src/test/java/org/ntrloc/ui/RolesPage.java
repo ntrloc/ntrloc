@@ -177,7 +177,7 @@ class RolesPage {
         return tickInPicker(values);
     }
 
-    // In the open picker, ticks or unticks each option by label, then closes it.
+    /** In the open picker, ticks or unticks each option by label, then closes it. */
     private RolesPage tickInPicker(String... labels) {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         for (String label : labels) {
@@ -208,13 +208,13 @@ class RolesPage {
         return section("Properties").findElement(By.xpath(".//tbody/tr[td[1][normalize-space()='" + property + "']]/td[" + index + "]"));
     }
 
-    // A picker's own text, or the cell's where it has none (outside edit mode).
+    /** A picker's own text, or the cell's where it has none (outside edit mode). */
     private static String cellText(WebElement cell) {
         List<WebElement> trigger = cell.findElements(By.cssSelector(".popover-button-trigger-label"));
         return trigger.isEmpty() ? cell.getText().trim() : trigger.getFirst().getText().trim();
     }
 
-    // In the open single-choice picker, chooses the option by label; choosing closes it.
+    /** In the open single-choice picker, chooses the option by label; choosing closes it. */
     private RolesPage chooseInPicker(String label) {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         click(driver.findElement(By.xpath("//popover-button-popover//button[contains(@class,'option-list-option') and normalize-space()='" + label + "']")));
@@ -449,14 +449,14 @@ class RolesPage {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("popover-button-popover")));
     }
 
-    // A pointer press outside the popover closes it: on the role list's blurb, which a popover never covers.
+    /** A pointer press outside the popover closes it: on the role list's blurb, which a popover never covers. */
     private RolesPage closePicker() {
         driver.findElement(By.cssSelector("roles-list .roles-blurb")).click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("popover-button-popover")));
         return this;
     }
 
-    // Scrolled into view first: the list of users or groups can run past the popover's own scroll area.
+    /** Scrolled into view first: the list of users or groups can run past the popover's own scroll area. */
     private void click(WebElement element) {
         ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block: 'center'})", element);
         element.click();
@@ -482,7 +482,7 @@ class RolesPage {
     }
 
     WebDriverWait await() {
-        // A re-render can replace an element while a wait is reading it; try again rather than fail.
+        /** A re-render can replace an element while a wait is reading it; try again rather than fail. */
         var wait = new WebDriverWait(driver, Duration.ofSeconds(15));
         wait.ignoring(org.openqa.selenium.StaleElementReferenceException.class);
         return wait;

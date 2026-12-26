@@ -71,12 +71,12 @@ public class SchemaAdminViewBuilder {
         var items  = store.getAllItems();
         var traits = store.getAllTraits();
 
-        // id → name (for resolving perspective targets, which are keyed by item-or-trait id)
+        /** id → name (for resolving perspective targets, which are keyed by item-or-trait id) */
         Map<UUID, String> entityNameMap = new HashMap<>();
         items.forEach(i -> entityNameMap.put(i.id(), i.name()));
         traits.forEach(t -> entityNameMap.put(t.id(), t.name()));
 
-        // item ids — used to determine targetKind on link perspectives
+        /** item ids — used to determine targetKind on link perspectives */
         Set<UUID> itemEntityIds = items.stream()
                 .map(ItemRecord::id)
                 .collect(Collectors.toSet());
@@ -188,7 +188,7 @@ public class SchemaAdminViewBuilder {
         }
     }
 
-    // Each item type's or trait's own binary link perspectives, by name (definedIn unset).
+    /** Each item type's or trait's own binary link perspectives, by name (definedIn unset). */
     private Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> binaryLinkViewsByEntity() {
         BinarySchema schema = binarySchema.schema();
         Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> byEntity = new HashMap<>();
@@ -199,8 +199,10 @@ public class SchemaAdminViewBuilder {
         return byEntity;
     }
 
-    // An item type's binary links: its own, its traits' (tagged with the trait), then its supertype chain's (its own tagged
-    // with the supertype they come from), as its item links are.
+    /**
+     * An item type's binary links: its own, its traits' (tagged with the trait), then its supertype chain's (its own
+     * tagged with the supertype they come from), as its item links are.
+     */
     private Map<String, AdminBinaryLinkPerspectiveView> effectiveBinaryLinks(
             ItemRecord item, Map<UUID, ItemRecord> itemById, Map<UUID, Map<String, AdminBinaryLinkPerspectiveView>> byEntity,
             Map<UUID, List<UUID>> traitIdsByItem, Map<UUID, TraitRecord> traitById) {

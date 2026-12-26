@@ -39,12 +39,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Proves the first evaluator slice (a property change on the item itself driving its own categories)
-// is actually wired into LedgerRegisterCoordinatorImpl.prepare(), not just exercised in isolation
-// by PipelineEvaluatorTest -- now reading through CategoryDecisionPipelineStore, the real (only)
-// PipelineSource. Every test creates its own throwaway pipeline and deletes it in a finally block,
-// same discipline CategoryAndGrantStoreIntegrationTest's rule tests used, since this suite's
-// Postgres container and Spring context are shared across the whole run.
+/**
+ * A property change on an item drives its own categories through prepare(), reading pipelines from the store. Each test
+ * makes its own pipeline and deletes it after.
+ */
 class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -65,8 +63,10 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
-    // security_user.id -- every coordinator.prepare call below needs a real, backed actor.
+    /**
+     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * coordinator.prepare call below needs a real, backed actor.
+     */
     private UserStore.UserRecord actor;
 
     // DefaultPipelineInitializer auto-creates a no-op pipeline for every item type the moment it's
@@ -199,11 +199,8 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
             coordinator.commit(manualTxn, UUID.randomUUID());
             assertThat(registerStore.getCategoryIdsForItem(itemId)).contains(categoryId);
 
-            // This update DOES touch color -- it's a change the pipeline watches, so it genuinely
-            // re-evaluates (color is still "blue", still doesn't match "red"). The category still
-            // doesn't survive because the pipeline wants it: replayCurrentPipelineAttribution sees
-            // a ManuallyAppliedCategory, not a PipelineAppliedCategory, so there's nothing for this
-            // pipeline to remove regardless of what it decides.
+            // A change the pipeline watches: it runs, but the category was applied by hand, so it isn't the pipeline's
+            // to remove.
             UUID unrelatedTxn = UUID.randomUUID();
             Map<UUID, Object> diff = new HashMap<>();
             diff.put(fixture.colorPropertyId(), "green");
@@ -216,12 +213,10 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // A "tripwire" pipeline: its gate's Context is a StepToLink, which ContextResolver doesn't
-    // support yet and throws UnsupportedOperationException for -- so if PipelineCategoryDecisionService
-    // ever actually evaluates this pipeline, prepare() throws. WatchDerivation records its watched
-    // fact as the link perspective id (not any property), so it's a decisive way to prove "this
-    // pipeline was never even invoked" from outside: no exception means it was correctly skipped,
-    // not just that it happened to decide nothing.
+    /**
+     * A pipeline that throws if it's ever evaluated, watching only a link perspective: no exception proves it was
+     * skipped.
+     */
     private Pipeline tripwirePipeline(UUID categoryId) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToLink(fixture.productPerspectiveId(), false, new Self()),
                 new LinkIsPresentPredicate(null));
@@ -233,12 +228,7 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
                 new Route(add.id(), List.of(end.id()))));
     }
 
-    // Bound to a *different* item type than the color pipeline below -- an item type has at most one
-    // pipeline (see CategoryDecisionPipelineStore's own comment), so two pipelines can no longer
-    // coexist on the same type the way this test originally proved fact-level discrimination. Type
-    // scoping is a hard SQL filter either way (pipelinesWatching's own WHERE item_type_id = ...), so
-    // this still decisively proves a mutation to one item type never reaches another type's pipeline
-    // -- it just does it across types now instead of within one.
+    /** A change to one item type never reaches another type's pipeline. */
     @Test
     void aPipelineWatchingTheChangedPropertyRuns_whileAPipelineOnAnotherItemTypeIsNeverEvaluated() {
         UUID colorCategoryId = categoryStore.createCategory("pmd-color-" + UUID.randomUUID(), "d", "ITEM_TYPE", fixture.productTypeId()).id();
@@ -275,8 +265,10 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // No gate anywhere -- zero signal blocks, so WatchDerivation gives it exactly one watch,
-    // WatchDerivation.ITEM_CREATED, rather than nothing.
+    /**
+     * No gate anywhere -- zero signal blocks, so WatchDerivation gives it exactly one watch,
+     * WatchDerivation.ITEM_CREATED, rather than nothing.
+     */
     private Pipeline unconditionalPipeline(UUID categoryId) {
         AddCategories add = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
         Start start = new Start(UUID.randomUUID());

@@ -16,8 +16,10 @@ import './RemovalDetailView.css'
 
 const when = (at) => new Date(at).toLocaleString()
 
-// A removal: what was removed, where, when and by whom; what went with it; the element's removals and restores so
-// far; and, where it can come back on its own, Restore.
+/**
+ * A removal: what was removed, where, when and by whom; what went with it; the element's removals and restores so far;
+ * and, where it can come back on its own, Restore.
+ */
 function RemovalDetailView({ removalId, navigation }) {
   const vm = useRemovalDetailViewModel(removalId, navigation)
   const [collapsed, setCollapsed] = useState(() => new Set())
@@ -139,8 +141,10 @@ function Row({ term, children }) {
   )
 }
 
-// Everything coming back keeps its name unless it's changed here, as it must be where the name is taken now; the
-// server says which, if any.
+/**
+ * Everything coming back keeps its name unless it's changed here, as it must be where the name is taken now; the server
+ * says which, if any.
+ */
 function RestoreDialog({ vm, onCancel }) {
   const { removal, comingBack } = vm
   const [names, setNames] = useState(() => Object.fromEntries(comingBack.map((element) => [element.id, element.name])))

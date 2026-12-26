@@ -15,8 +15,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// The properties a role includes, as leaf properties: each property as itself, each group as every property
-// under it (nested groups included). Shared by compilation (RoleCompiler) and create checks (RoleChecks).
+/**
+ * The properties a role includes, as leaf properties: each property as itself, each group as every property under it
+ * (nested groups included). Shared by compilation (RoleCompiler) and create checks (RoleChecks).
+ */
 public final class RolePropertyLeaves {
 
     private RolePropertyLeaves() {

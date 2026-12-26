@@ -9,11 +9,11 @@ import { applyChangeset, discardChangeset, fetchChangesetImpact } from '../globa
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './CloseDraftDialog.css'
 
-// What applying would do (docs/ntrloc-changesets-plan.md Phases 2 and 3): who gains and loses what, the configuration
-// warnings it adds or clears, and how many items a changed pipeline would categorize differently (they move in the
-// background once it's applied, step 5.6). Read when the Apply dialog opens.
+// What applying would do: who gains and loses what, the configuration warnings it adds or clears, and how many items a
+// changed pipeline would categorize differently (they move in the background once it's applied). Read when
+// the Apply dialog opens.
 
-// "Cover: 2 would gain 'Approved', 1 would lose 'Draft'" (of the first N, for a type with more).
+/** "Cover: 2 would gain 'Approved', 1 would lose 'Draft'" (of the first N, for a type with more). */
 function itemLine({ itemType, examined, total, moves }) {
   const parts = moves.flatMap((m) => [
     ...(m.gains > 0 ? [`${m.gains} would gain '${m.category}'`] : []),
@@ -101,7 +101,7 @@ function ImpactSummary({ changesetId }) {
   )
 }
 
-// What applying did, by family and outcome.
+/** What applying did, by family and outcome. */
 const LABELS = { APPLIED: 'made in live', ALREADY_LIVE: 'already in live', DROPPED: 'dropped (what it named was gone)' }
 const OUTCOMES = [
   { family: 'categories', one: 'category change', many: 'category changes' },

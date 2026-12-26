@@ -30,15 +30,19 @@ import java.util.Set;
 // process group they're in may claim -- so they live outside /api/admin, which is for admins only
 // (SecurityConfig). The list of process groups is the process editor's, so it stays there.
 @RestController
-// java.util.Date is unavoidable here: TaskView.createTime mirrors Flowable's own Task.getCreateTime(),
-// which predates java.time.
+/**
+ * java.util.Date is unavoidable here: TaskView.createTime mirrors Flowable's own Task.getCreateTime(), which predates
+ * java.time.
+ */
 @SuppressWarnings("java:S2143")
 public class TaskAdminController {
 
     public record TaskView(String id, String name, String processInstanceId, AssigneeView assignee, Date createTime) {}
 
-    // id is Flowable's stored assignee (a security_user.id string); displayName/email are null if it
-    // no longer resolves to a user.
+    /**
+     * id is Flowable's stored assignee (a security_user.id string); displayName/email are null if it no longer resolves
+     * to a user.
+     */
     public record AssigneeView(String id, String displayName, String email) {}
 
     public record ProcessGroupView(String name) {}

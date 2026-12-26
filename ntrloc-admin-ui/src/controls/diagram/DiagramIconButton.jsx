@@ -4,9 +4,10 @@
  */
 const RADIUS = 7
 
-// A small round icon on a diagram -- 'add' (a plus) or 'delete' (a cross) -- centered on (x, y).
-// It handles its own presses: onPointerDown (e.g. to start a drag) and onClick, without the press
-// also reaching what it's drawn on.
+/**
+ * A small round icon on a diagram -- 'add' (a plus) or 'delete' (a cross) -- centered on (x, y). It handles its own
+ * presses: onPointerDown (e.g. to start a drag) and onClick, without the press also reaching what it's drawn on.
+ */
 function DiagramIconButton({ kind, x, y, label, onPointerDown, onClick }) {
   const r = RADIUS
   const arm = r * 0.5

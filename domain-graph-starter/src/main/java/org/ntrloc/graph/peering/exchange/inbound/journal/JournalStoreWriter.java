@@ -15,10 +15,12 @@ import java.util.UUID;
  */
 public interface JournalStoreWriter {
 
-    // itemId: the local proxy the entry concerns. receivedBy: the user the receiver writes as (a real security_user, as
-    // the register's created_by needs one).
+    /**
+     * itemId: the local proxy the entry concerns. receivedBy: the user the receiver writes as (a real security_user, as
+     * the register's created_by needs one).
+     */
     void append(JournalEntry entry, UUID itemId, UUID receivedBy, OffsetDateTime receivedDate);
 
-    // Removes everything received about origin: reclaiming takes the data back (lending, not giving).
+    /** Removes everything received about origin: reclaiming takes the data back (lending, not giving). */
     void purge(ForeignOrigin origin);
 }

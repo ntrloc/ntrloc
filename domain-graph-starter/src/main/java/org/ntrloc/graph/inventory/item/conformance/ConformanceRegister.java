@@ -18,8 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Each item's current structural revision, and its cardinality revision per perspective (table
- * register_item_conformance; docs/ntrloc-schema-evolution-plan.md decisions 13, 23). Written as writes post, and by
+ * Each item's current structural revision, and its cardinality revision per perspective. Written as writes post, and by
  * promotion. A perspective with no cardinality revision hasn't been judged yet (one added to a type with items).
  */
 @Component
@@ -129,7 +128,7 @@ public class ConformanceRegister {
                 .optional();
     }
 
-    // "perspective:revision", comma-separated.
+    /** "perspective:revision", comma-separated. */
     private static Map<UUID, Integer> cardinalityOf(@Nullable String encoded) {
         Map<UUID, Integer> cardinality = new HashMap<>();
         if (encoded == null) return cardinality;
@@ -140,7 +139,7 @@ public class ConformanceRegister {
         return cardinality;
     }
 
-    // "perspective:revision:latest", comma-separated.
+    /** "perspective:revision:latest", comma-separated. */
     private static Map<UUID, CardinalityStanding> cardinalityBehind(@Nullable String encoded) {
         Map<UUID, CardinalityStanding> behind = new HashMap<>();
         if (encoded == null) return behind;

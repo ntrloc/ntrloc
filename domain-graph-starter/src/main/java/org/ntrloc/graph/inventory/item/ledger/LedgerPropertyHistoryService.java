@@ -22,11 +22,7 @@ import java.util.UUID;
 @Service
 public class LedgerPropertyHistoryService {
 
-    // displayName is resolved best-effort at read time, not stored -- a user's display name can
-    // change after the edit it's shown against, and this always reflects the current one, same as
-    // any other "who did this" attribution. Blank (not an error) if the actor no longer resolves
-    // to a user (ledger_entry.created_by is NOT NULL now, see Part E, but a user row can still be
-    // deleted after the fact).
+    /** One past value of a property. displayName is the editor's name now, blank if they no longer exist. */
     public record PropertyHistoryEntry(OffsetDateTime editedOn, UUID editedByUserId, String editedByDisplayName, Object value) {
     }
 
@@ -38,9 +34,10 @@ public class LedgerPropertyHistoryService {
         this.userStore = userStore;
     }
 
-    // Most-recent-first, matching how an edit-history view is normally read -- readItemStream*
-    // itself is oldest-first (sequence_number ascending), the order the register's own
-    // materialization needs.
+    /**
+     * Most-recent-first, matching how an edit-history view is normally read -- readItemStream* itself is oldest-first
+     * (sequence_number ascending), the order the register's own materialization needs.
+     */
     public List<PropertyHistoryEntry> history(UUID itemId, UUID propertyId) {
         Map<UUID, String> displayNameCache = new HashMap<>();
         List<PropertyHistoryEntry> entries = ledgerStore.readItemStreamWithMetadata(itemId).stream()

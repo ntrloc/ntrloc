@@ -73,8 +73,10 @@ const ICONS = {
   ),
 }
 
-// The shared set of line icons, drawn in currentColor so they take on whatever text color the
-// control around them uses. Decorative only -- the surrounding control carries the accessible name.
+/**
+ * The shared set of line icons, drawn in currentColor so they take on whatever text color the control around them uses.
+ * Decorative only -- the surrounding control carries the accessible name.
+ */
 function Icon({ name, size = 18 }) {
   return (
     <svg

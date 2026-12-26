@@ -71,7 +71,7 @@ public class PersonalAccessTokenService {
         return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    // Package-private: ExternalPrincipalResolver.byToken looks a presented token up by this hash.
+    /** Package-private: ExternalPrincipalResolver.byToken looks a presented token up by this hash. */
     public static String hash(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

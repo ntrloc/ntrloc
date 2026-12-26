@@ -17,15 +17,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Groups and memberships in live, read-only: they change only through a changeset (/api/changesets/{id}/admin/user-groups,
-// docs/ntrloc-changesets-plan.md Phase 4).
+// Groups and memberships in live, read-only: they change only through a changeset.
 @RestController
 @RequestMapping("/api/admin/user-groups")
 public class UserGroupAdminController {
 
     private static final String GROUP_NOT_FOUND = "UserGroup not found";
 
-    // parentIds holds the group's one parent, or nothing for the root ("everyone").
+    /** parentIds holds the group's one parent, or nothing for the root ("everyone"). */
     public record UserGroupView(UUID id, String name, int memberCount, List<UUID> parentIds) {}
 
     public record MemberView(UUID id, String displayName, String email, boolean isAdmin) {}

@@ -35,8 +35,8 @@ import org.springframework.lang.Nullable;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Promotion (docs/ntrloc-schema-evolution-plan.md step 2.4, decision 13): after an item type gets a new structural
- * revision, its items behind it whose values already meet a later revision move up, in the conformance register only.
+ * Promotion: after an item type gets a new structural revision, its items behind it whose values already meet a later
+ * revision move up, in the conformance register only.
  *
  * A pass is a saved cursor over the type's items behind, worked a batch at a time by any node. A batch locks its pass
  * (SKIP LOCKED) and its items' conformance rows, reads their committed values, judges each the way a write is judged,

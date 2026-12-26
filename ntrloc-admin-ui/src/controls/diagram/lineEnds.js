@@ -4,13 +4,14 @@
  */
 import { ALL_SIDES, nearestPort } from './orthogonalRoutes'
 
-// Dragging a line's end from box to box. On screen pixels, so they feel the same at any zoom: how far
-// past its box an attached end can be dragged before it lets go, and how close a loose end has to come
-// to a box to snap to it.
+/**
+ * Dragging a line's end from box to box. On screen pixels, so they feel the same at any zoom: how far past its box an
+ * attached end can be dragged before it lets go, and how close a loose end has to come to a box to snap to it.
+ */
 export const DISCONNECT_DISTANCE = 40
 export const CONNECT_DISTANCE = 24
 
-// How far a point is from a box -- 0 inside it.
+/** How far a point is from a box -- 0 inside it. */
 function distanceToRect(rect, point) {
   const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width))
   const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height))

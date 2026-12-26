@@ -10,8 +10,10 @@ import org.flowable.dmn.engine.impl.persistence.entity.data.DmnResourceDataManag
 
 import java.util.List;
 
-// Backs the raw DMN XML bytes with our own decision_resource table, mirroring
-// ResourceDataManagerImpl on the process-engine side exactly.
+/**
+ * Backs the raw DMN XML bytes with our own decision_resource table, mirroring ResourceDataManagerImpl on the
+ * process-engine side exactly.
+ */
 public class DecisionResourceDataManagerImpl extends AbstractDecisionDataManager implements DmnResourceDataManager {
 
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";

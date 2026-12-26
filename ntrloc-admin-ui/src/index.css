@@ -52,13 +52,8 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* System preference is the default, but AccountView's own light/dark switch (see useTheme) can
-   override it explicitly via data-theme on <html> -- :not([data-theme="light"]) here so an explicit
-   "light" pick suppresses this block even while the OS itself prefers dark, mirrored by the
-   unconditional :root[data-theme="dark"] block below for an explicit "dark" pick regardless of what
-   the OS prefers. Both apply the exact same values on purpose -- "the system happens to prefer dark"
-   and "the user explicitly chose dark" render identically, only which one wins when they disagree
-   differs. */
+/* Dark when the system prefers it, unless the user chose light (data-theme); an explicit dark choice, below, applies
+   the same values. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --text: #9ca3af;

@@ -13,7 +13,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-// What's applied over a relationship, message by message, so none is applied twice (operational problems §3.6).
+/** What's applied over a relationship, message by message, so none is applied twice. */
 class InboundStateStoreTest {
 
     private final PeeringRelationshipStore store = new PeeringRelationshipStore(PeeringDatabase.JDBC, PeeringDatabase.SECRETS);

@@ -20,10 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Categories as a changeset has them (docs/ntrloc-changesets-plan.md Phase 3): the shapes of /api/admin/categories, at
-// /api/changesets/{changesetId}/categories, admins only (ChangesetScope). Each category is one element: read with its
-// version, and saved or deleted sending that version back in the data (§51); if it has changed in the changeset since,
-// the change is refused (409).
+// Categories as a changeset has them: the shapes of /api/admin/categories, at /api/changesets/{changesetId}/categories,
+// admins only (ChangesetScope). Each category is one element: read with its version, and saved or deleted sending that
+// version back in the data; if it has changed in the changeset since, the change is refused (409).
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/categories", "/api/sandbox/{sandboxId}/changeset/categories"})
 public class ChangesetCategoryAdminController {

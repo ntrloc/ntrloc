@@ -8,19 +8,11 @@ import { useCollapsiblePanel } from '../controls/collapsible-panel/useCollapsibl
 import { useProblems } from '../global/model/ProblemsModel'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 
-// Owns the sidebar's own interaction state, kept out of Sidebar.jsx itself for the same
-// view/view-model split used elsewhere. The locked/collapsed/floating state machine itself now
-// lives in useCollapsiblePanel (shared with any other CollapsiblePanel usage) -- this composes
-// that plus the nav-specific bits (schemaPath/isSchemaActive) that don't belong in a generic
-// control.
+/** The sidebar's state: the collapsible panel's, and the nav links' own. */
 export function useSidebarViewModel() {
   const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave } = useCollapsiblePanel(true)
 
-  // The schema editor's own selection (which item type/trait is open) lives in the URL as real
-  // sub-routes (/schema/item-types/:id, /schema/traits/:id) so browser back/forward can walk
-  // through it -- see SchemaViewModel's own comment. That means the "Schema" nav link can't just
-  // point at a hardcoded "/schema": remembering the last /schema/... path visited is what lets
-  // switching away to Search and back still restore whatever was selected there.
+  // The Schema link goes back to the last schema path visited, since the selection is in the URL.
   const location = useLocation()
   const lastSchemaPathRef = useRef('/schema')
   useEffect(() => {

@@ -15,10 +15,10 @@ import org.springframework.lang.Nullable;
 import java.util.List;
 
 /**
- * Where a single projected item (or one of its links) stands against its type's revisions (docs/ntrloc-schema-evolution-plan.md
- * steps 2.5, 4.6, 5.7, decision 11): its structural revision and the latest; for an item, each perspective the reader may
- * see on which its link count is behind (decision 23). What it lacks for each newer revision is in the read's edit
- * (ItemEdit.toMeet), as requirements: the gap and limit shapes here.
+ * Where a single projected item (or one of its links) stands against its type's revisions: its structural revision and
+ * the latest; for an item, each perspective the reader may see on which its link count is behind (decision 23). What it
+ * lacks for each newer revision is in the read's edit (ItemEdit.toMeet), as requirements: the gap and limit shapes
+ * here.
  */
 public record ProjectedConformance(int revision, int latest,
                                    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PerspectiveStanding> perspectives) {

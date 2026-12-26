@@ -16,13 +16,9 @@ import { useGroupReconcile } from '../views/access/groups/useGroupReconcile'
 import { describeNotice, describeNoticeOrigin, noticeFocus } from '../views/access/permissions/grantModel'
 import './ReconcileDialog.css'
 
-// Everything live has done that this draft should know about (docs/ntrloc-system-model-notes.md §13.4,
-// §13.6), in two lists:
-// - Needs reconciling: group and membership changes in the draft that live has moved underneath, each
-//   item with its choices. The draft can't be applied until this list is empty.
-// - Changed in live: everything else live changed since the draft started, each acknowledged on its own.
-// Show goes to the place in Access it concerns. Group and membership items also show there, beside what
-// they're about; here they're listed with the same choices.
+// What live has done that the draft should know about: changes needing reconciling (each with its choices; the draft
+// can't be applied until there are none), and everything else changed in live, each acknowledged. Show goes to the
+// place in Access it concerns.
 const ROLE_CHOICES = { KEEP: 'Keep changeset change', USE_LIVE: 'Preserve live change', ABANDON: 'Abandon changeset change' }
 
 function ReconcileDialog({ onClose }) {

@@ -27,9 +27,8 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
  * Counts what still stands in each open transition's way once a day, per item type or link type it reaches, for its
- * trend (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5), last among background work. Each newest count is also a
- * metric, ntrloc.schema.transition.remaining, by scope (item type or link type), subject (property or perspective)
- * and kind.
+ * trend, last among background work. Each newest count is also a metric, ntrloc.schema.transition.remaining, by scope
+ * (item type or link type), subject (property or perspective) and kind.
  */
 @Service
 @Order(20)

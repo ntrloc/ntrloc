@@ -10,8 +10,10 @@ import org.springframework.web.servlet.function.ServerRequest;
 
 import java.util.Map;
 
-// Shared by McpStreamableTransportContextConfig and McpSseTransportContextConfig -- see either
-// class's own comment for why this needs to exist and why it's split into two.
+/**
+ * Shared by McpStreamableTransportContextConfig and McpSseTransportContextConfig -- see either class's own comment for
+ * why this needs to exist and why it's split into two.
+ */
 final class McpTransportContextConfig {
 
     static final String AUTHORIZATION_TRANSPORT_KEY = "authorization";

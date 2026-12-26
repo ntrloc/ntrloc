@@ -22,8 +22,10 @@ import org.openqa.selenium.support.ui.WebDriverWait;
  */
 class SearchPanePage {
 
-    // The pane's three PopoverButtons, in the order SearchPaneControlsView renders them. TreeSelect
-    // (the properties picker) is a different element, so it doesn't count toward these positions.
+    /**
+     * The pane's three PopoverButtons, in the order SearchPaneControlsView renders them. TreeSelect (the properties
+     * picker) is a different element, so it doesn't count toward these positions.
+     */
     private static final By ITEM_TYPE_TRIGGER = By.cssSelector("search-pane-controls-view > popover-button:nth-of-type(1) > .popover-button-trigger");
     private static final By SORT_POPOVER = By.cssSelector("search-pane-controls-view > popover-button:nth-of-type(2)");
     private static final By FILTER_POPOVER = By.cssSelector("search-pane-controls-view > popover-button:nth-of-type(3)");
@@ -179,8 +181,7 @@ class SearchPanePage {
         result(label).findElement(By.cssSelector(".search-result-item-open-btn")).click();
     }
 
-    // textContent, not getText(): the header styles its title uppercase, and getText() returns
-    // the rendered text.
+    /** textContent, not getText(): the header styles its title uppercase, and getText() returns the rendered text. */
     String title() {
         return pane.findElement(By.cssSelector(".pane-view-title")).getDomProperty("textContent");
     }
@@ -206,9 +207,11 @@ class SearchPanePage {
         return pane.findElement(By.xpath(".//search-pane-properties//popover-button-popover//label[normalize-space()='" + label + "']/input[@type='checkbox']"));
     }
 
-    // A search replaces the results list with "Searching…" and then a new list, so the old list
-    // going stale is the signal that the new search has started; the next list appearing (or
-    // "Search failed.") is the signal that it has finished.
+    /**
+     * A search replaces the results list with "Searching…" and then a new list, so the old list going stale is the
+     * signal that the new search has started; the next list appearing (or "Search failed.") is the signal that it has
+     * finished.
+     */
     private SearchPanePage waitingForNewResults(Runnable action) {
         List<WebElement> previous = pane.findElements(RESULTS_LIST);
         action.run();

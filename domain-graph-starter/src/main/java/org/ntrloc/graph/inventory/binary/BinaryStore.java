@@ -34,9 +34,9 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// Binary content: uploaded bytes (behind a storage adapter), stored once per distinct content and shared
-// by every item that attaches it, plus their extracted metadata. Internal to the binary subsystem: callers use
-// BinaryReadService and BinaryWriteService (docs/ntrloc-binary-space-plan.md §4).
+// Binary content: uploaded bytes (behind a storage adapter), stored once per distinct content and shared by every item
+// that attaches it, plus their extracted metadata. Internal to the binary subsystem: callers use BinaryReadService and
+// BinaryWriteService.
 @Component
 @DependsOnDatabaseInitialization
 class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTables {
@@ -69,14 +69,9 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    // Plain blocking read/write loop: content.read(buffer) only returns once the servlet
-    // container has bytes ready, and writer.write(...) only returns once they're flushed to the
-    // underlying storage adapter's own stream -- the chunk size here is just a read buffer size,
-    // not a memory ceiling, since nothing is retained once written beyond the first
-    // ContentTypeDetector.HEAD_BYTES, kept to tell what the content is. This has the same
-    // memory-bounded property the old reactive version built by hand (publishOn(..., 1) +
-    // doOnNext), for free, because a blocking read naturally can't race ahead of the write it's
-    // feeding.
+    /**
+     * A read buffer, not a memory ceiling: nothing is held once written but the first ContentTypeDetector.HEAD_BYTES.
+     */
     private static final int READ_BUFFER_SIZE = 8192;
 
     // The mime type is decided here, from the bytes as they pass, not by the storage adapter: what the content is
@@ -136,19 +131,11 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
         }
     }
 
-    // (xmax = 0) is Postgres's own idiom for "did this INSERT actually insert, or hit the ON CONFLICT
-    // branch" -- xmax is unset (0) on a freshly inserted row, non-zero on one touched by the UPDATE.
-    // BinaryContentEvent.Created only fires on a genuine fresh insert, never on a dedup hit: two
-    // uploads of identical bytes racing each other still only let one of them observe xmax = 0,
-    // since Postgres locks the row during the upsert -- the same guarantee a bespoke job-tracking
-    // check would otherwise need to provide. Nothing transactional calls this method, so the insert's own
-    // transaction has committed by the time the event is published.
-    // A dedup hit on content with no extracted metadata yet publishes BinaryContentEvent.Reused instead, so uploading the
-    // same file again gives it another chance at extraction.
-    //
-    // Only roots are shared by content (the partial unique index covers made_from IS NULL): a binary made from another
-    // is always inserted. A new binary's record in its type's table is inserted by the same statement, so the two can't
-    // disagree. A dedup hit inserts nothing there, and keeps its type and provenance.
+    /**
+     * Whether an upsert inserted (xmax = 0) or found the content already stored. Only a fresh insert publishes Created;
+     * a duplicate with no metadata yet publishes Reused, a second chance at extraction. Only roots are shared by
+     * content: a binary made from another is always inserted.
+     */
     private record InsertResult(UUID id, boolean inserted, boolean extracted) {}
 
     private static final String INSERT_BINARY_SQL = """
@@ -164,7 +151,7 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
             SELECT id, inserted, extracted FROM upserted
             """;
 
-    // The insert and its type's discovered-property counts commit together, before the event is published.
+    /** The insert and its type's discovered-property counts commit together, before the event is published. */
     private InsertResult insert(BinaryContentInfo info, UUID binaryTypeId, BinaryProvenance provenance) {
         Map<String, Object> fields = fields(info);
         return transaction.execute(_ -> {
@@ -191,12 +178,10 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
                 .single();
     }
 
-    // Mirrors sha256/md5/length/mimeType into the binary's own fields document (alongside, once
-    // extracted, the "extracted"/"calculated" groups updateMetadata below writes) so filter/sort/facet
-    // resolution has one uniform mechanism for every intrinsic binary fact, real-column-backed or not
-    // -- see docs/ntrloc-dynamic-properties-design-notes.md section 8. Safe to write once, here,
-    // alongside the real columns: these four values are write-once, and register_binary rows are never
-    // updated after this insert (except by updateMetadata's own later, narrower field replacement).
+    /**
+     * The intrinsic facts in the binary's fields document too, so filtering, sorting and facets treat every fact alike.
+     * They never change.
+     */
     private static Map<String, Object> fields(BinaryContentInfo info) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put(COL_LENGTH, info.getLength());
@@ -287,24 +272,11 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
         }
     }
 
-    // Replaces (not merges) the "extracted"/"calculated" groups of a binary's stored fields with a
-    // freshly (re-)extracted result -- extracted is what the media processor read directly off the
-    // file, derived is what it worked out from that (stored as "calculated"). Diffs the change against what was
-    // there before, and reconciles the dynamic-property registry accordingly -- see
-    // docs/ntrloc-dynamic-properties-design-notes.md section 10. The one write path for both first
-    // extraction and any future re-extraction; there is no separate "first time" method, since the
-    // diff against an empty prior value already behaves correctly as "everything is newly added."
-    // No-op if the binary content row doesn't exist.
-    //
-    // FOR UPDATE locks the row for the rest of this transaction -- two concurrent re-extractions of
-    // the same shared register_binary row (the actual race design-notes section 8 left as an open
-    // "cache vs. record" question) at least can't interleave their own read-diff-write sequence here;
-    // the second waits for the first's transaction to commit before reading. That's a narrower
-    // guarantee than a real answer to the cache-vs-record question -- it just stops one specific,
-    // avoidable lost-update within a single call, not the broader "which extraction result should
-    // win" policy question.
-    //
-    // The known properties replace the binary's record in its type's table the same way.
+    /**
+     * Replaces a binary's extracted and calculated fields with a new extraction, and reconciles the dynamic properties
+     * with the difference; first extractions included. Locks the row, so two re-extractions can't interleave. No-op if
+     * there's no such binary.
+     */
     @Override
     @Transactional
     public void updateMetadata(UUID binaryContentId, Map<UUID, Object> known, Map<String, Object> extracted,
@@ -363,8 +335,10 @@ class BinaryStore implements BinaryStoreReader, BinaryStoreWriter, BinaryTypeTab
         return known;
     }
 
-    // One table per binary type, as item types have: the binary's record there holds its known properties, keyed by
-    // property id. Named by the type's id, so renaming a type never renames its table.
+    /**
+     * One table per binary type, as item types have: the binary's record there holds its known properties, keyed by
+     * property id. Named by the type's id, so renaming a type never renames its table.
+     */
     static String typeTableName(UUID binaryTypeId) {
         return "register_binary_" + binaryTypeId.toString().replace("-", "_");
     }

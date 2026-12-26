@@ -36,18 +36,14 @@ import org.ntrloc.graph.runtime.problem.ProblemView;
 import org.springframework.lang.Nullable;
 
 /**
- * Peering's problems, on the Operations screen (docs/ntrloc-operational-problems-design.md §3, core repo), computed
- * from what's stored, never stored themselves.
+ * Peering's problems on the Operations screen, computed from what's stored, never stored themselves.
  *
- * <p>As a source: the peer level (§3.3): a peer that can't be reached (once it's lasted long enough to be more than a
- * blip), one down for maintenance (a notice, at once), one that doesn't recognise this domain; each pre-empts
- * everything else to that peer. The type level (§3.4): a type the target refused, held with whatever depends on it. The
- * item level (§3.5): items of a type refused for one reason, grouped; pre-empted by their type being held. Each is a
- * problem at once when the refusal is definite, or when an unexpected failure persists: refused
- * {@value #PERSISTS_AFTER_ATTEMPTS} times over at least {@code ntrloc.peering.failing-after}.
+ * <p>As a source: a peer that can't be reached, is down for maintenance, or doesn't recognise this domain, which
+ * pre-empts everything else to that peer; a type the target refused, held with whatever depends on it; and items of a
+ * type refused for one reason, grouped. A refusal is a problem at once when it's definite, or when an unexpected failure
+ * persists: refused {@value #PERSISTS_AFTER_ATTEMPTS} times over at least {@code ntrloc.peering.failing-after}.
  *
- * <p>As a target: what it refused definitely from a source, by type and by items of a type; no actions, as it can't
- * resend, but its admin may be the one to fix the cause.
+ * <p>As a target: what it refused definitely from a source, by type and by items of a type.
  */
 public class PeeringProblems implements OperationalProblems<PeeringProblems.PeeringProblem> {
 
@@ -83,7 +79,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
     private static final ProblemAction TRY_AGAIN = new ProblemAction("try-again", "Try again",
             "Sends it again, as it is now: once the cause is fixed, it goes; if not, it's held again with why.");
 
-    // What the reason means, and who can act: the target's admin, this domain's, or either (§3.4).
+    /** What the reason means, and who can act: the target's admin, this domain's, or either. */
     static String guidance(Delivery.Reason reason, String peer, @Nullable String typeName, String text) {
         return switch (reason) {
             case UNKNOWN_MESSAGE -> peer + " runs a version of ntrloc that can't receive this kind of change: its admin needs to upgrade it.";
@@ -279,7 +275,10 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
     private final Naming naming;
     private final Clock clock = Clock.systemUTC();
 
-    // Many collaborators by nature (java:S107): problems are read from every source of trouble: peers, both outboxes, refusals and relationships.
+    /**
+     * Many collaborators by nature (java:S107): problems are read from every source of trouble: peers, both outboxes,
+     * refusals and relationships.
+     */
     @SuppressWarnings("java:S107")
     PeeringProblems(OutboundStateStore peers, PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringProperties properties,
                     PeeringDispatcher dispatcher, InboundRefusalService inboundRefusals, Naming naming) {
@@ -331,7 +330,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
         return problems;
     }
 
-    // Whether a refusal is a problem now: definite, or an unexpected failure that has persisted.
+    /** Whether a refusal is a problem now: definite, or an unexpected failure that has persisted. */
     private boolean persists(PeeringOutboxStore.Refused r, Instant now) {
         return r.reason().definite()
                 || (r.refusals() >= PERSISTS_AFTER_ATTEMPTS && !r.failingSince().plus(properties.failingAfter()).isAfter(now));
@@ -360,7 +359,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
         });
     }
 
-    // One type's items refused for one reason: how many things, and up to five of the items.
+    /** One type's items refused for one reason: how many things, and up to five of the items. */
     private ItemsFailing itemsFailing(Peer peer, Names names, List<PeeringOutboxStore.Refused> group) {
         var first = group.getFirst();
         Set<UUID> things = new LinkedHashSet<>();
@@ -401,7 +400,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
         };
     }
 
-    // The item a refused message is about, where it says: its own, a link's first end, a binary's item.
+    /** The item a refused message is about, where it says: its own, a link's first end, a binary's item. */
     private @Nullable UUID itemOf(PeeringOutboxStore.Refused r) {
         return switch (r.kind()) {
             case ITEM_CREATED, ITEM_COPIED, ITEM_UPDATED, ITEM_RECLAIMED, ITEM_SETTLED -> r.originItemId();
@@ -423,7 +422,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
                 .orElse(null);
     }
 
-    // This domain's type names, by id: item types, and link types by their definition's id. Read once per working out.
+    /** This domain's type names, by id: item types, and link types by their definition's id. Read once per working out. */
     private final class Names {
         private Map<UUID, String> byId;
 
@@ -458,7 +457,7 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
         }
     }
 
-    // Refused changes, and files that can't be sent (§3.7), which are item-level as a change about the item is.
+    /** Refused changes, and files that can't be sent, which are item-level as a change about the item is. */
     private List<PeeringOutboxStore.Refused> allRefused() {
         List<PeeringOutboxStore.Refused> all = new ArrayList<>(outbox.refused());
         all.addAll(content.refused());

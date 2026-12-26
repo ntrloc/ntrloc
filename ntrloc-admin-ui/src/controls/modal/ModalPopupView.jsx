@@ -6,15 +6,10 @@ import { useEffect } from 'react'
 import Button from '../button/Button'
 import './ModalPopupView.css'
 
-// A generic modal confirmation dialog -- a message plus OK/Cancel, nothing domain-specific about
-// what's being confirmed. Cancel is focused by default (autoFocus flows through Button's own
-// {...rest} spread onto the native <button>, no ref needed): callers reach for this mainly to
-// confirm something destructive, so defaulting focus to the safe action means an accidental
-// Enter/Space keypress cancels rather than confirms. Backdrop click and Escape both count as
-// cancel too, matching PopoverButton's own click-outside-closes convention. Controlled, like every
-// other control here (open/message/onConfirm/onCancel all owned by the caller) -- no internal
-// open state of its own, unlike PopoverButton's popover, since a caller always needs to know the
-// outcome to act on it.
+/**
+ * A confirmation dialog: a message, OK and Cancel. Cancel has focus, so a stray Enter doesn't confirm something
+ * destructive; Escape and a backdrop click cancel too. Controlled.
+ */
 function ModalPopupView({ open, message, onConfirm, onCancel }) {
   useEffect(() => {
     if (!open) return

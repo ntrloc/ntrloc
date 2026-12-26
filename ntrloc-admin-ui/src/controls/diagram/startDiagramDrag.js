@@ -2,13 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// Starts a drag from a pointerdown: onMove gets the distance moved so far in diagram units (screen
-// pixels over `zoom`), onEnd fires on release, told whether it moved at all. Listens on the window, so
-// the drag carries on outside whatever was grabbed. Stops the event, so a drag on a box doesn't also
-// pan the canvas under it.
-//
-// threshold: screen pixels the pointer has to move before it's a drag -- before then onMove isn't
-// called, so a press that barely moves is a click (onEnd(false)).
+/**
+ * Starts a drag from a pointerdown: onMove gets the distance in diagram units, onEnd whether it moved. Listens on the
+ * window and stops the event. threshold: pixels before it's a drag, not a click.
+ */
 export function startDiagramDrag(event, zoom, onMove, onEnd, { threshold = 0 } = {}) {
   if (event.button !== 0) return
   event.preventDefault()

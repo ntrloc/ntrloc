@@ -7,7 +7,9 @@ package org.ntrloc.graph.peering.exchange.inbound.journal;
 import org.ntrloc.graph.peering.ForeignOrigin;
 
 
-// A received binary link goes (§9.10): the source detached the binary, or the copy went. The binary stays while
-// anything else holds it.
+/**
+ * A received binary link goes: the source detached the binary, or the copy went. The binary stays while anything else
+ * holds it.
+ */
 public record BinaryLinkRemoved(ForeignOrigin origin) implements JournalEntry {
 }

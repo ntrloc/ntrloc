@@ -38,9 +38,12 @@ public class PeeringAdminController {
     /**
      * domain, url: what this domain calls itself to peers and where they reach it; null until set. removable: whether
      * they may be removed (no relationship is open). lendable: this domain's own types, to choose what a new
-     * relationship lends (§11.12).
+     * relationship lends.
      */
-    // broughtByCopies: what lending a type as copies brings with it (its supertypes, then traits), for types that bring something.
+    /**
+     * broughtByCopies: what lending a type as copies brings with it (its supertypes, then traits), for types that bring
+     * something.
+     */
     record Overview(@Nullable String domain, @Nullable String url, boolean removable, List<String> lendable, Map<String, PeeringLendingService.Brought> broughtByCopies,
                     List<PeeringAdminViews.OutboundView> outbound, List<PeeringAdminViews.InboundView> inbound, @Nullable PeeringMaintenanceStore.Notice maintenance) {
     }
@@ -55,7 +58,7 @@ public class PeeringAdminController {
     record Move(String url) {
     }
 
-    /** lookups: whether the target may look up what's sent (§11.9); offered unless asked not to. */
+    /**  lookups: whether the target may look up what's sent; offered unless asked not to. */
     record NewRelationship(String url, @Nullable Boolean lookups, @Nullable List<Delivery.Lend> lends) {
     }
 
@@ -146,7 +149,7 @@ public class PeeringAdminController {
     record Change(List<Delivery.Lend> lends) {
     }
 
-    /** Proposes new grants for an accepted relationship (§11.13); the target's admin decides. */
+    /**  Proposes new grants for an accepted relationship; the target's admin decides. */
     @PostMapping("/outbound/{relationshipId}/change")
     PeeringAdminViews.OutboundView propose(@PathVariable UUID relationshipId, @RequestBody Change change, Authentication authentication) {
         NtrlocPrincipal admin = admin(authentication);

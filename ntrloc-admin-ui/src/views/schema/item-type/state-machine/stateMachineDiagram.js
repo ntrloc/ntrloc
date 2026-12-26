@@ -8,8 +8,10 @@ import { routeEdges } from '../../../../controls/diagram/orthogonalRoutes'
 
 export const STATE_FONT_SIZE = 14
 export const STATE_LINE_HEIGHT = 17
-// Each side of a state's name keeps room for a button (delete on the left, add a transition on the
-// right), whether or not it's showing, so a box never changes size on being selected.
+/**
+ * Each side of a state's name keeps room for a button (delete on the left, add a transition on the right), whether or
+ * not it's showing, so a box never changes size on being selected.
+ */
 export const STATE_BUTTON_INSET = 15
 const STATE_PADDING_X = 30
 const STATE_MIN_WIDTH = 140
@@ -20,8 +22,10 @@ const DEFAULT_GAP = 140
 
 const isPseudo = (state) => state.kind === 'START' || state.kind === 'END'
 
-// A state's box: sized to its name, wrapped onto more lines past STATE_MAX_WIDTH, with room for its
-// buttons either side. Start and end are small circles.
+/**
+ * A state's box: sized to its name, wrapped onto more lines past STATE_MAX_WIDTH, with room for its buttons either
+ * side. Start and end are small circles.
+ */
 export function stateBox(state) {
   if (isPseudo(state)) return { width: PSEUDO_SIZE, height: PSEUDO_SIZE, lines: [] }
   const width = Math.min(STATE_MAX_WIDTH, Math.max(STATE_MIN_WIDTH, estimateTextWidth(state.name, STATE_FONT_SIZE) + 2 * STATE_PADDING_X))
@@ -29,8 +33,10 @@ export function stateBox(state) {
   return { width, height: Math.max(STATE_MIN_HEIGHT, lines.length * STATE_LINE_HEIGHT + 22), lines }
 }
 
-// Where states go before anyone has placed them: one row, start first and end last, the rest in the
-// order the transitions reach them from start.
+/**
+ * Where states go before anyone has placed them: one row, start first and end last, the rest in the order the
+ * transitions reach them from start.
+ */
 function defaultOrder(states) {
   const byId = new Map(states.map((s) => [s.id, s]))
   const start = states.find((s) => s.kind === 'START')
@@ -63,7 +69,7 @@ function defaultPositions(states, boxes) {
   return positions
 }
 
-// A machine's saved layout (see layoutToSave) as layoutStateMachine takes it.
+/** A machine's saved layout (see layoutToSave) as layoutStateMachine takes it. */
 export function savedLayout(machine) {
   return {
     positions: new Map(Object.entries(machine.layout?.positions ?? {})),
@@ -71,8 +77,10 @@ export function savedLayout(machine) {
   }
 }
 
-// What's saved of a machine's drawing: where every state is, so the diagram stays put as states are
-// added; and the layout of each transition someone has shaped -- the rest are routed afresh.
+/**
+ * What's saved of a machine's drawing: where every state is, so the diagram stays put as states are added; and the
+ * layout of each transition someone has shaped -- the rest are routed afresh.
+ */
 export function layoutToSave(machine, rects, edgeLayouts) {
   const transitionIds = new Set(machine.states.flatMap((s) => s.transitions.map((t) => t.id)))
   return {
@@ -81,12 +89,11 @@ export function layoutToSave(machine, rects, edgeLayouts) {
   }
 }
 
-// The whole drawing of a machine: each state's box (rects), each transition's route, and the bounds
-// of it all. positions: Map<state id, { x, y }> (a box's top-left corner) for states that have been
-// placed; edgeLayouts: Map<transition id, line layout> (see orthogonalRoutes) for shaped lines.
-// endpoints: Map<transition id, { from?, to? }>, transitions drawn between other states than the
-// machine says -- moved in the editor, or one end loose on one of extraRects (boxes drawn by no one,
-// e.g. a point under the pointer).
+/**
+ * A machine's drawing: state boxes, transition routes and bounds. positions: placed states' corners. edgeLayouts:
+ * shaped lines. endpoints: transitions drawn between other states than saved. extraRects: boxes drawn by no one, such
+ * as the pointer.
+ */
 export function layoutStateMachine(machine, positions = new Map(), edgeLayouts = new Map(), { endpoints = new Map(), extraRects = new Map() } = {}) {
   const boxes = new Map(machine.states.map((s) => [s.id, stateBox(s)]))
   const fallback = defaultPositions(machine.states, boxes)

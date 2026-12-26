@@ -12,8 +12,10 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "graph.security.secret")
 public class SecretProperties {
 
-    // Base64 of a 32-byte AES key (e.g. `openssl rand -base64 32`), kept outside the database. Without one, nothing
-    // that needs a secret can be saved.
+    /**
+     * Base64 of a 32-byte AES key (e.g. `openssl rand -base64 32`), kept outside the database. Without one, nothing
+     * that needs a secret can be saved.
+     */
     private String key;
 
     public String getKey() {

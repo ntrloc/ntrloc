@@ -10,8 +10,7 @@ import '../search/itempane/ItemPaneView.css'
 
 // A link drawn on the canvas: the two items it joins, what each calls it, and its properties to
 // edit (onChange). Changes wait, like a new link does, until the canvas is saved. A link not created
-// yet can be removed (onRemove). A saved link is edited by its own edit (docs/ntrloc-schema-evolution-plan.md step
-// 5.7): at its own revision, or towards a newer one (onTarget), as the item pane does.
+// yet can be removed (onRemove). A saved link is edited by its own edit: at its own revision, or towards a newer one (onTarget), as the item pane does.
 function LinkInspector({ link, from, to, changed, onChange, onTarget, onRemove }) {
   const { getLinkCreatePropertyGroups } = useUserSchemaModel()
   // Until it's saved, what may be set when adding it; then its own edit, at the revision the edit aims at.

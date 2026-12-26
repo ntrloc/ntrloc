@@ -128,21 +128,13 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SESSION_WRITES))
                 .authorizeHttpRequests(auth -> auth
-                        // An error response from any filter below (e.g. patFilter()'s
-                        // sendError(401) on an invalid bearer token) triggers the /error
-                        // forward, which is a second, internal dispatch back through this same
-                        // chain -- without this, that forward has no Authentication either, gets
-                        // denied too, and the AuthenticationEntryPoint below (a redirect to
-                        // /login) fires on it, turning the client's real response into a 302
-                        // instead of the original 401. Found empirically: three PAT rejection
-                        // tests returned 302 instead of the expected 4xx until this was added.
+                        // The /error forward after a filter's error response is let through, so a rejected bearer token
+                        // answers 401 rather than a redirect to /login.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(openPathPatterns()).permitAll()
-                        // The admin UI, and the admin API behind it: schema changes, processes,
-                        // decisions, access, security settings. Admin comes only from
-                        // security_user.is_admin, read off the principal like every controller's own
-                        // admin check -- never from granted authorities. Those checks stay, as a second
-                        // line; this one means an admin endpoint that forgets its own isn't left open.
+                        // The admin UI and admin API, for admins only (security_user.is_admin, never granted
+                        // authorities). Controllers check too; this keeps an endpoint that forgets from being left
+                        // open.
                         .requestMatchers("/admin/**", "/api/admin/**").access((authentication, _) ->
                                 new AuthorizationDecision(principals.fromAuthentication(authentication.get())
                                         .map(NtrlocPrincipal::isAdmin).orElse(false)))
@@ -190,11 +182,8 @@ public class SecurityConfig {
                 .relyingPartyRegistrationRepository(samlProviders)
                 .authenticationManager(new ProviderManager(samlAuthentication)));
         http.saml2Metadata(metadata -> metadata.metadataUrl(SamlProviderService.METADATA_PATH));
-        // The IdP's side of single logout, at SamlProviderService.SLO_PATH: its response to ntrloc's
-        // LogoutRequest, and its own LogoutRequests when someone signs out elsewhere. Starting a
-        // logout is logoutSuccessHandler()'s job, on POST /logout, so Spring's own
-        // POST-only trigger is moved off /logout, where it would answer an IdP without single
-        // logout with a bare 401.
+        // The IdP's side of SAML single logout, at SamlProviderService.SLO_PATH. Signing out starts at
+        // logoutSuccessHandler(), so Spring's own trigger is moved off /logout.
         http.saml2Logout(logout -> logout
                 .logoutUrl("/logout/saml2")
                 .logoutRequest(request -> request.logoutUrl(SamlProviderService.SLO_PATH))
@@ -204,28 +193,25 @@ public class SecurityConfig {
 
         http.httpBasic(Customizer.withDefaults());
 
-        // Bearer-token (PAT) auth is checked fresh on every request via the Authorization header,
-        // no session involved — a different shape than form login, so it gets its own filter
-        // rather than folding into compositeAuthenticationManager() (which is specifically for
-        // the POST /login form submission). Unconditional, same as httpBasic() above: PATs are
-        // always available once security is enabled, no setting to turn it off.
+        // Personal access tokens, checked on every request from the Authorization header, with no session; always on.
         http.addFilterAt(patFilter(), BasicAuthenticationFilter.class);
         http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 
         return http.build();
     }
 
-    // "/login" is always open; an application's openPaths only add to it.
-    // CSRF protection (2026-12-23): the browser UIs sign in with a session cookie, which any site can make
-    // the browser send. The token is the XSRF-TOKEN cookie, readable by the UIs' own scripts, which send it back as the
-    // X-XSRF-TOKEN header (or the _csrf field of a form, such as sign-in and sign-out). Unmasked, so the same value
-    // serves both. A request carrying its own credentials in the Authorization header (a personal access token, basic
-    // auth) has no ambient session to forge, and another site can't add that header, so it's not asked for one.
+    /**
+     * CSRF protection applies to writes by a browser signed in with a session cookie: the token is the XSRF-TOKEN
+     * cookie, sent back as X-XSRF-TOKEN or a form's _csrf field. A request with its own Authorization header has no
+     * session to forge, so it's exempt.
+     */
     private static final RequestMatcher SESSION_WRITES = request ->
             CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request) && request.getHeader(HttpHeaders.AUTHORIZATION) == null;
 
-    // Tokens are made lazily; reading it here makes sure the cookie is there for the UIs from the first page on,
-    // including the one after sign-in, which replaces it.
+    /**
+     * Tokens are made lazily; reading it here makes sure the cookie is there for the UIs from the first page on,
+     * including the one after sign-in, which replaces it.
+     */
     private static final class CsrfCookieFilter extends OncePerRequestFilter {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -263,11 +249,10 @@ public class SecurityConfig {
         return new LoginUrlAuthenticationEntryPoint(LOGIN_PATH);
     }
 
-    // Someone who signed in through an external provider is signed out of it too, so its session
-    // can't sign them straight back in on their next "Sign In with ...": an OIDC provider through
-    // RP-initiated logout, a SAML IdP through a signed LogoutRequest (single logout), each returning
-    // the browser to the login page. Everyone else -- and a provider with no logout endpoint -- goes
-    // straight to the login page. Handles GET and POST /logout alike.
+    /**
+     * Signs someone out of the external provider they signed in through too (OIDC by RP-initiated logout, SAML by
+     * single logout), so its session can't sign them straight back in; everyone else goes to the login page.
+     */
     @Bean
     public LogoutSuccessHandler logoutSuccessHandler() {
         OidcClientInitiatedLogoutSuccessHandler oidc = new OidcClientInitiatedLogoutSuccessHandler(oidcProviders);
@@ -285,8 +270,10 @@ public class SecurityConfig {
         };
     }
 
-    // The principal set here is the token owner's full NtrlocPrincipal, the same shape a local
-    // login's Authentication carries. Requests without a Bearer header pass through untouched.
+    /**
+     * The principal set here is the token owner's full NtrlocPrincipal, the same shape a local login's Authentication
+     * carries. Requests without a Bearer header pass through untouched.
+     */
     private final SecurityContextRepository patSecurityContextRepository = new RequestAttributeSecurityContextRepository();
 
     private OncePerRequestFilter patFilter() {

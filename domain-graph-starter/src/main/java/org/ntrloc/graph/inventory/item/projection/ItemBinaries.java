@@ -46,9 +46,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The binaries items hold, added to projected items (docs/ntrloc-binary-space-plan.md §5.3): Entity Read works out which
- * binary links the caller may read on each item, the register follows them for the whole page at once, and Binary Read
- * projects only the binaries reached, as it's asked to.
+ * The binaries items hold, added to projected items: Entity Read works out which binary links the caller may read on
+ * each item, the register follows them for the whole page at once, and Binary Read projects only the binaries reached,
+ * as it's asked to.
  */
 @Component
 public class ItemBinaries {
@@ -110,7 +110,10 @@ public class ItemBinaries {
         return perspective != null && perspective.id().equals(level.perspective().id());
     }
 
-    // The links each holder has through the level's binary link, with the properties the caller may read, and their binaries.
+    /**
+     * The links each holder has through the level's binary link, with the properties the caller may read, and their
+     * binaries.
+     */
     private Map<UUID, List<ProjectedItemBinaryLink>> follow(Level level, List<ProjectedItem> holders, UserGrantsView grants,
                                                            Map<UUID, Set<UUID>> categoriesByItem, String binaryBaseUrl) {
         Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(level.linkType());
@@ -142,7 +145,9 @@ public class ItemBinaries {
         return byItem;
     }
 
-    // Each binary link asked for, on each of the items' types that has it (a trait's is one perspective on every type).
+    /**
+     * Each binary link asked for, on each of the items' types that has it (a trait's is one perspective on every type).
+     */
     private static List<Level> levels(List<ProjectedItem> items, Map<String, AdminItemDefinitionView> typesByName,
                                       @Nullable Map<String, ItemBinaryLinkProjectionSpec> requested, AdminSchemaView schema) {
         Map<UUID, AdminBinaryLinkView> linkTypes = schema.binaryLinks().stream().collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l));
@@ -174,7 +179,9 @@ public class ItemBinaries {
         return byItem;
     }
 
-    // A filter on the link's properties. A non-admin filters only by properties some grant of theirs lets them read.
+    /**
+     * A filter on the link's properties. A non-admin filters only by properties some grant of theirs lets them read.
+     */
     private static BinaryLinkQuery.Condition condition(@Nullable Predicate predicate, Map<String, AdminPropertyDefinitionView> properties,
                                                        String owner, UserGrantsView grants) {
         if (predicate == null) return BinaryLinkQuery.Condition.All.INSTANCE;

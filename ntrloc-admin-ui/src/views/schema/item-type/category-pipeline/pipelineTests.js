@@ -9,8 +9,10 @@
 import { describeConditionSubject } from './pipelineConditionText'
 import { linkPropertiesOf, propertiesOf } from './pipelineSchema'
 
-// What a subject ends on, for choosing its tests: { kind: 'self' } | { kind: 'item', itemTypeId } |
-// { kind: 'stateMachine', machine } | { kind: 'property', property }.
+/**
+ * What a subject ends on, for choosing its tests: { kind: 'self' } | { kind: 'item', itemTypeId } | { kind:
+ * 'stateMachine', machine } | { kind: 'property', property }.
+ */
 export function subjectEnd(schema, itemTypeId, subject) {
   const chain = describeConditionSubject(schema, itemTypeId, subject ?? { type: 'SELF' })
   if (chain.terminal.kind === 'stateMachine') return { kind: 'stateMachine', machine: chain.terminal.machine }
@@ -26,8 +28,10 @@ export function subjectEnd(schema, itemTypeId, subject) {
   return chain.path.length > 0 ? { kind: 'item', itemTypeId: chain.itemTypeId } : { kind: 'self' }
 }
 
-// A test's valueKind is what its value is: 'text', 'number', 'count' (a whole number), 'date',
-// 'dateTime', 'listValue' (from the property's controlled list) or 'state' (one of the machine's).
+/**
+ * A test's valueKind is what its value is: 'text', 'number', 'count' (a whole number), 'date', 'dateTime', 'listValue'
+ * (from the property's controlled list) or 'state' (one of the machine's).
+ */
 const NUMBER_OPERATORS = [
   { operator: 'EQUALS', label: 'equals', symbol: '=' },
   { operator: 'NOT_EQUALS', label: 'does not equal', symbol: '≠' },
@@ -53,11 +57,11 @@ const EXISTS = [
   { id: 'not-exists', label: 'does not exist', type: 'NOT_EXISTS' },
 ]
 
-// One test per operator, for a single number or date.
+/** One test per operator, for a single number or date. */
 const comparisons = (type, operatorKind, valueKind) =>
   operatorsFor(operatorKind).map(({ operator, label, symbol }) => ({ id: `${type}-${operator}`, label, symbol, type, operator, valueKind }))
 
-// One test per list aggregate, its operator chosen alongside.
+/** One test per list aggregate, its operator chosen alongside. */
 const aggregate = (type, label, operatorKind, valueKind) => ({ id: type, label, symbol: label, type, operatorKind, valueKind })
 
 function propertyTests(property) {
@@ -108,7 +112,7 @@ function propertyTests(property) {
   }
 }
 
-// Every test a subject can have, "exists" / "does not exist" first. None for the item itself.
+/** Every test a subject can have, "exists" / "does not exist" first. None for the item itself. */
 export function testsFor(end, rootItemTypeId) {
   switch (end.kind) {
     case 'property':
@@ -130,24 +134,26 @@ export function testsFor(end, rootItemTypeId) {
   }
 }
 
-// The test a predicate is, among tests; null when it's none of them.
+/** The test a predicate is, among tests; null when it's none of them. */
 export function testOf(predicate, tests) {
   if (!predicate) return null
   return tests.find((t) => t.type === predicate.type && (!t.operator || t.operator === predicate.operator)) ?? null
 }
 
-// The field a test keeps its value in (a second, `valueTo`, for "between").
+/** The field a test keeps its value in (a second, `valueTo`, for "between"). */
 export function valueField(test) {
   return test.field ?? 'value'
 }
 
-// The operator a predicate compares with: fixed by its test, or its own.
+/** The operator a predicate compares with: fixed by its test, or its own. */
 export function operatorOf(test, predicate) {
   return test.operator ?? predicate?.operator ?? null
 }
 
-// A predicate for test, keeping what it can of the one it replaces: its value, and its operator when
-// the new test lets the operator be chosen.
+/**
+ * A predicate for test, keeping what it can of the one it replaces: its value, and its operator when the new test lets
+ * the operator be chosen.
+ */
 export function predicateFor(test, previous) {
   const predicate = previous?.subject ? { type: test.type, subject: previous.subject } : { type: test.type }
   if (test.valueKind) {
@@ -163,7 +169,7 @@ export function predicateFor(test, previous) {
   return predicate
 }
 
-// What a predicate's value is, by its type (see valueKind above): text, unless listed here.
+/** What a predicate's value is, by its type (see valueKind above): text, unless listed here. */
 const VALUE_KINDS = {
   NUMBER: 'number',
   NUMBER_LIST_SUM: 'number',
@@ -180,14 +186,14 @@ function valueKindOf(type) {
   return type.endsWith('_SIZE') ? 'count' : (VALUE_KINDS[type] ?? 'text')
 }
 
-// Whether a value carries over between two tests: text to text, a number to a number, and so on.
+/** Whether a value carries over between two tests: text to text, a number to a number, and so on. */
 function sameValueKind(test, previous) {
   if (!previous?.type) return false
   const kind = { dateTime: 'date', listValue: 'text' }[test.valueKind] ?? test.valueKind
   return kind === valueKindOf(previous.type)
 }
 
-// What's missing from a test's values, if anything.
+/** What's missing from a test's values, if anything. */
 export function testValueProblem(test, predicate) {
   if (!test.valueKind) return null
   const missing = (v) => v === null || v === undefined || v === '' || Number.isNaN(v)
@@ -196,9 +202,11 @@ export function testValueProblem(test, predicate) {
   return null
 }
 
-// A predicate's short text, as a condition block shows it: "= Clubs", "> 5", "between 1 and 9",
-// "sum > 5", "exists". stateName names a state by id. onMachine: it tests a state machine, whose state
-// is present, absent, or a particular one ("is Applied").
+/**
+ * A predicate's short text, as a condition block shows it: "= Clubs", "> 5", "between 1 and 9", "sum > 5", "exists".
+ * stateName names a state by id. onMachine: it tests a state machine, whose state is present, absent, or a particular
+ * one ("is Applied").
+ */
 export function describeTest(predicate, stateName = (id) => id, onMachine = false) {
   if (!predicate) return ''
   switch (predicate.type) {
@@ -244,7 +252,7 @@ export function describeTest(predicate, stateName = (id) => id, onMachine = fals
   return suffix ? `${aggregateLabel[suffix]} ${comparison}` : comparison
 }
 
-// A predicate's date (an instant) as the admin wrote it: a date at midnight UTC as just the date.
+/** A predicate's date (an instant) as the admin wrote it: a date at midnight UTC as just the date. */
 export function formatInstant(value) {
   const text = String(value)
   return text.endsWith('T00:00:00Z') ? text.slice(0, 10) : text.replace('T', ' ').replace(/:00Z$|Z$/, '')

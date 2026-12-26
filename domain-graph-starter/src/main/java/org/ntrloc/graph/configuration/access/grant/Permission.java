@@ -8,8 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * One permission a grant can give, named the way the grants API and draft grant overrides name it
- * (docs/ntrloc-system-model-notes.md §7.2.1):
+ * One permission a grant can give, named the way the grants API and draft grant overrides name it:
  * <ul>
  *   <li>{@code itemType}: {@code itemTypeId}, op {@code read | create}</li>
  *   <li>{@code category}, area {@code item}: op {@code read | delete}</li>

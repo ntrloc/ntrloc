@@ -10,8 +10,8 @@ import java.util.UUID;
 
 /**
  * Writing the register: staging at prepare, committing or aborting, deletes, and category postings. Only the
- * ledger/register coordinator holds this: it keeps the register consistent with the ledger
- * (docs/ntrloc-architecture-rationalization.md §2). See RegisterStore for each method.
+ * ledger/register coordinator holds this: it keeps the register consistent with the ledger. See RegisterStore for each
+ * method.
  */
 public interface RegisterStoreWriter {
 

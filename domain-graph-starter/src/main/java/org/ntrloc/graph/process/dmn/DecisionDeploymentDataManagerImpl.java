@@ -15,11 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Backs org.flowable.dmn.api.DmnDeployment with our own decision_deployment table. Query-
-// criteria/native-query finder methods are stubbed with empty results -- nothing in this app lists
-// DMN deployments directly, matching DeploymentDataManagerImpl's same stubbing for the process
-// engine side.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/** DMN deployments, in decision_deployment. Query finders return nothing: nothing lists DMN deployments. */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class DecisionDeploymentDataManagerImpl extends AbstractDecisionDataManager implements DmnDeploymentDataManager {
 

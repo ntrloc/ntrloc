@@ -39,9 +39,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-// Link promotion (docs/ntrloc-schema-evolution-plan.md step 4.2, decision 24): when a link type gets a new revision,
-// its links whose values already meet it move up in the background, without being written to; the rest stay.
-// Operations shows a pass while it runs. Product and Contributor, linked; a role becomes required.
+/**
+ * Link promotion: when a link type gets a new revision, its links whose values already meet it move up in the
+ * background, without being written to; the rest stay. Operations shows a pass while it runs. Product and Contributor,
+ * linked; a role becomes required.
+ */
 class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PASS = Duration.ofSeconds(30);
@@ -162,7 +164,7 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
                 PropertyUsage.REQUIRED, false)));
     }
 
-    // A link between a new product and a new contributor.
+    /** A link between a new product and a new contributor. */
     private UUID link(Map<UUID, Object> properties) {
         UUID product = UUID.randomUUID();
         UUID contributor = UUID.randomUUID();

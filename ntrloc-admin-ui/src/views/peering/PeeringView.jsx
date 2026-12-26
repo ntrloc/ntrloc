@@ -13,11 +13,7 @@ import Switch from '../../controls/switch/Switch'
 import { usePeeringViewModel } from './PeeringViewModel'
 import './PeeringView.css'
 
-// Peering (docs/domain-peering-design-summary.md §2, §11.7, §11.9): the relationships this domain sends over and
-// receives over. Each is asked for by the domain that will send, and accepted or rejected by the one that will receive;
-// the sender chooses, per type, what it sends and what the receiver may see live (§11.12) -- each side then has a key, and
-// a fingerprint. What's lent changes the same way (§11.13): the sender proposes, the receiver decides.
-// What's wrong with a relationship, said briefly, and where to see it and act on it: the Problems card on Operations.
+/** A relationship's problems, briefly, pointing to the Problems card on Operations, where they're seen and acted on. */
 function ProblemsPointer({ pointer }) {
   if (!pointer?.text) return null
   return (
@@ -333,9 +329,8 @@ function MoveDialog({ vm }) {
   )
 }
 
-// What a relationship lends, per type: what's sent of its items, and whether they can be seen.
-// Taking peering down here on purpose (docs/ntrloc-operational-problems-design.md §3.3, core repo): peers are told so,
-// with until when and why, hold what they'd send, and send it once it's back.
+// What a relationship lends, per type: what's sent of its items, and whether they can be seen. Taking peering down here
+// on purpose: peers are told so, with until when and why, hold what they'd send, and send it once it's back.
 function MaintenancePanel({ vm, maintenance }) {
   if (maintenance.on) {
     return (
@@ -422,8 +417,8 @@ function GrantsTable({ grants }) {
   )
 }
 
-// A change to what's lent (§11.13): pending, with what it would do (and, for the receiver, the decision), or the last
-// one's outcome.
+// A change to what's lent: pending, with what it would do (and, for the receiver, the decision), or the last one's
+// outcome.
 function ProposalNote({ proposal, children }) {
   if (!proposal) return null
   return (
@@ -444,7 +439,7 @@ function ProposalNote({ proposal, children }) {
   )
 }
 
-// What changed here because the other domain changed what it lends (§9.8): applied as it arrived, said here.
+// What changed here because the other domain changed what it lends: applied as it arrived, said here.
 function ChangesHere({ name, changes }) {
   if (!changes || changes.length === 0) return null
   return (

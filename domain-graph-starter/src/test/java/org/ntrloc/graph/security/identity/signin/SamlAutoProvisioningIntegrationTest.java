@@ -13,8 +13,10 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// SAML login with auto-provisioning on: a first-time user gets a non-admin ntrloc account, named
-// from the provider's display-name attribute. Each test uses its own IdP user.
+/**
+ * SAML login with auto-provisioning on: a first-time user gets a non-admin ntrloc account, named from the provider's
+ * display-name attribute. Each test uses its own IdP user.
+ */
 class SamlAutoProvisioningIntegrationTest extends AbstractSamlIntegrationTest {
 
     @DynamicPropertySource

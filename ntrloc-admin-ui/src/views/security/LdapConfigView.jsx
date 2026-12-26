@@ -7,8 +7,10 @@ import Input from '../../controls/input/Input'
 import Switch from '../../controls/switch/Switch'
 import { useLdapConfigViewModel } from './LdapConfigViewModel'
 
-// Laid out in pairs that belong together: where the directory is, how ntrloc signs in to search
-// it, how a login finds a person, and what's read from their entry.
+/**
+ * Laid out in pairs that belong together: where the directory is, how ntrloc signs in to search it, how a login finds a
+ * person, and what's read from their entry.
+ */
 const FIELDS = [
   { key: 'url', name: 'URL', placeholder: 'ldap://ldap.example.com:389' },
   { key: 'baseDn', name: 'Base DN', placeholder: 'dc=example,dc=com' },

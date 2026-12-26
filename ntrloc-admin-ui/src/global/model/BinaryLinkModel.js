@@ -7,9 +7,11 @@ import { useSchemaSnapshot } from './SchemaCache'
 import { toPropertyTree, toSource } from './propertyTreeShaping'
 import { fetchAcceptableBinaries } from '../delegate/SchemaDelegate'
 
-// An item type's or trait's binary links, each the item end of an item–binary link type: its name, how many binaries
-// it holds, and the binary type or trait it accepts (null: any binary). Shaped like LinkModel's links, so the same
-// views show them: the far end is the binary type or trait accepted, and there's no way back.
+/**
+ * An item type's or trait's binary links, each the item end of an item–binary link type: its name, how many binaries it
+ * holds, and the binary type or trait it accepts (null: any binary). Shaped like LinkModel's links, so the same views
+ * show them: the far end is the binary type or trait accepted, and there's no way back.
+ */
 function toBinaryLinkDetails(adminSchema, owner) {
   return Object.entries(owner?.binaryLinks ?? {}).map(([name, perspective]) => ({
     id: perspective.id,
@@ -26,7 +28,7 @@ function toBinaryLinkDetails(adminSchema, owner) {
   }))
 }
 
-// A binary link type's own properties and groups, in their own top-level list on the wire, as an item link's are.
+/** A binary link type's own properties and groups, in their own top-level list on the wire, as an item link's are. */
 function toBinaryLinkPropertyTree(adminSchema, linkId) {
   const link = (adminSchema.binaryLinks ?? []).find((l) => l.id === linkId)
   return link ? toPropertyTree(link, adminSchema) : { properties: [], groups: [] }
@@ -44,7 +46,9 @@ export function useBinaryLinkModel() {
   }
 }
 
-// What a binary link can accept, fetched once: [] until it arrives. Binary types change only when the server starts.
+/**
+ * What a binary link can accept, fetched once: [] until it arrives. Binary types change only when the server starts.
+ */
 let acceptable = null
 export function useAcceptableBinaries() {
   const [shown, setShown] = useState(acceptable ?? [])

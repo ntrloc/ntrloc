@@ -2,18 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-/* Formerly #root's rules in index.css -- LayoutView now owns its own outer shell instead of
-   relying on the page's mount point to establish it, since #root itself renders no markup of its
-   own (index.html's empty <div id="root">) and has nothing else that would need these.
-   Element selector, not a class: LayoutView's own root is a literal <layout-view> custom element
-   (see LayoutView.jsx), so its tag name alone is enough to target it. */
+/* The page's outer shell. */
 layout-view {
-  /* height, not min-height: this needs to be a hard cap, not just a floor, or nothing below it
-     (however many levels of flex: 1; min-height: 0 deep) is ever actually clipped -- min-height
-     only stops things from being smaller than the viewport, it doesn't stop the whole page from
-     growing past it to fit oversized content, which defeats every internal-scroll region relying
-     on min-height: 0 further down the tree (see SearchPaneResultsView, whose own overflow: auto
-     had nothing to actually overflow *against* until this was capped). */
+  /* A cap, not a floor: without it nothing inside can scroll internally. */
   height: 100svh;
   display: flex;
   flex-direction: column;
@@ -37,13 +28,7 @@ layout-view {
 
     layout-content {
       flex: 1;
-      /* Without this, a flex item's default min-height:auto lets it grow to fit its content
-         instead of respecting its allocated space -- exactly what's needed now that content
-         (SearchPaneResultsView) can genuinely overflow and should scroll internally instead of
-         growing the whole page. min-width:0 is the same fix for the other axis -- needed once
-         content can genuinely overflow horizontally too (a zoomed-in state machine diagram), or
-         the same default min-width:auto lets it grow the whole page wider instead of letting its
-         own descendant's overflow:auto (deep inside SchemaView's tab-view-panel) scroll it. */
+      /* Lets content overflow and scroll inside, rather than growing the page. */
       min-height: 0;
       min-width: 0;
     }

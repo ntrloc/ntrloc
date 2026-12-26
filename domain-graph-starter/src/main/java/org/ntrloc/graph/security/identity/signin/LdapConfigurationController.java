@@ -32,7 +32,7 @@ public class LdapConfigurationController {
                                         boolean bindPasswordSet, String userSearchBase, String userSearchFilter,
                                         String emailAttribute, String displayNameAttribute, OffsetDateTime updatedAt) {}
 
-    // password: null or blank keeps the stored one.
+    /** password: null or blank keeps the stored one. */
     public record LdapConfigurationRequest(boolean enabled, String url, String baseDn, String bindDn, String password,
                                            String userSearchBase, String userSearchFilter, String emailAttribute,
                                            String displayNameAttribute) {

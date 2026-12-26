@@ -37,9 +37,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// What's in use across the inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32, 35, 42): the
-// revisions items are at and the latest, each property's cardinalities in them, the deprecated properties still held;
-// when that changes, consumers are signalled.
+/**
+ * What's in use across the inventory: the revisions items are at and the latest, each property's cardinalities in them,
+ * the deprecated properties still held; when that changes, consumers are signalled.
+ */
 class InUseIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

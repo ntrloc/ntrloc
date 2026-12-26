@@ -23,9 +23,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Categories in changesets (docs/ntrloc-changesets-plan.md Phase 3): made, renamed and deleted in a changeset, leaving
-// live alone until it's applied; each category its own element, saved with the version it was read at; checked against
-// the changeset's own roles and pipelines; and reconciled with live when live changes underneath.
+/**
+ * Categories in changesets: made, renamed and deleted in a changeset, leaving live alone until it's applied; each
+ * category its own element, saved with the version it was read at; checked against the changeset's own roles and
+ * pipelines; and reconciled with live when live changes underneath.
+ */
 class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -201,7 +203,7 @@ class ChangesetCategoriesIntegrationTest extends AbstractIntegrationTest {
                 .returnResult().getResponseBody().get("version");
     }
 
-    // Renames the category as read, with the version it was read at.
+    /** Renames the category as read, with the version it was read at. */
     private WebTestClient.ResponseSpec save(UUID categoryId, String name) {
         return send(HttpMethod.PUT, categories() + "/" + categoryId, Map.of("name", name, "version", version(categoryId)));
     }

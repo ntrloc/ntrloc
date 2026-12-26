@@ -23,7 +23,7 @@ import java.util.function.Function;
  * A binary as a projection returns it: its type, content facts (mime type, length, hash), where it came from, the
  * properties asked for and the links followed, by perspective name.
  *
- * @param url where to fetch its content: an address through what holds it (docs/ntrloc-binary-space-plan.md §10, 6d),
+ * @param url where to fetch its content: an address through what holds it,
  *            set by whoever composed the projection (withUrls); Binary Read leaves it unset, not knowing the address
  * @param properties the properties asked for, as item properties and their groups are: those its binary type declares, by
  *                   name, beside the groups {@value BinaryRecord#EXTRACTED} (what extraction read off the content, as it found it)

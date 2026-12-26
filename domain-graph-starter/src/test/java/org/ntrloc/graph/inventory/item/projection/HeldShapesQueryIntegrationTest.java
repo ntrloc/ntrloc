@@ -38,9 +38,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Queries over both held shapes (docs/ntrloc-schema-evolution-plan.md step 5.5, decision 35): while some item may hold
-// a property as a list, a filter matches a value held singly or in a list (any element; not equals: none), and the
-// property isn't sortable; once none may, both are as for any single value.
+/**
+ * Queries over both held shapes: while some item may hold a property as a list, a filter matches a value held singly or
+ * in a list (any element; not equals: none), and the property isn't sortable; once none may, both are as for any single
+ * value.
+ */
 class HeldShapesQueryIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ROOT = "root@example.com";

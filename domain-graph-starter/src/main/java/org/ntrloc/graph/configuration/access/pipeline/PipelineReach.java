@@ -25,10 +25,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The items whose pipelines read what a transaction changes on other items or on links
- * (docs/ntrloc-pipeline-links-plan.md step 2): from each changed fact (of an item, or of a link), and each end of a
- * link made or removed, back along the read paths of the pipelines watching it, through each perspective's far end,
- * to the items they start from. Reads the register as it stands -- in prepare(), the preview of the transaction committed.
+ * The items whose pipelines read what a transaction changes on other items or on links: from each changed fact (of an
+ * item, or of a link), and each end of a link made or removed, back along the read paths of the pipelines watching it,
+ * through each perspective's far end, to the items they start from. Reads the register as it stands -- in prepare(),
+ * the preview of the transaction committed.
  */
 @Component
 class PipelineReach {
@@ -43,8 +43,10 @@ class PipelineReach {
         this.schemaService = schemaService;
     }
 
-    // What a transaction changes that a pipeline can read: facts of items and of links, by id, and the ends of the
-    // links it makes or removes.
+    /**
+     * What a transaction changes that a pipeline can read: facts of items and of links, by id, and the ends of the
+     * links it makes or removes.
+     */
     private record Changes(Map<UUID, Set<UUID>> factsByItem, Map<UUID, Set<UUID>> factsByLink, List<RegisterLinkEndpoint> linkEnds) {}
 
     /** linkEnds: each end of every link the entries make or remove, as the item and its perspective. */
@@ -69,7 +71,7 @@ class PipelineReach {
         return reached;
     }
 
-    // A changed property of a link on the path's last step: from the item on the link's near end.
+    /** A changed property of a link on the path's last step: from the item on the link's near end. */
     private Set<UUID> fromLinkFacts(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
         List<UUID> steps = path.perspectives();
         UUID last = steps.getLast();
@@ -82,7 +84,7 @@ class PipelineReach {
         return reached;
     }
 
-    // A changed fact of an item at the path's end: back from that item to the start.
+    /** A changed fact of an item at the path's end: back from that item to the start. */
     private Set<UUID> fromItemFacts(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
         List<UUID> steps = path.perspectives();
         if (steps.isEmpty() || path.fact() == null) return Set.of();
@@ -93,7 +95,7 @@ class PipelineReach {
         return reached;
     }
 
-    // A link made or removed on the path: the item at that step, and back from it to the start.
+    /** A link made or removed on the path: the item at that step, and back from it to the start. */
     private Set<UUID> fromLinkEnds(ReadPath path, Changes changes, Map<UUID, UUID> farEnd) {
         List<UUID> steps = path.perspectives();
         Set<UUID> reached = new HashSet<>();
@@ -105,7 +107,7 @@ class PipelineReach {
         return reached;
     }
 
-    // An existing item's facts the entries change. A new item's links all come with it, as link ends.
+    /** An existing item's facts the entries change. A new item's links all come with it, as link ends. */
     private static Map<UUID, Set<UUID>> changedFacts(List<LedgerEntry> entries) {
         Map<UUID, Set<UUID>> facts = new HashMap<>();
         for (LedgerEntry entry : entries) {
@@ -120,7 +122,7 @@ class PipelineReach {
         return facts;
     }
 
-    // The link properties the entries change, by link.
+    /** The link properties the entries change, by link. */
     private static Map<UUID, Set<UUID>> changedLinkFacts(List<LedgerEntry> entries) {
         Map<UUID, Set<UUID>> facts = new HashMap<>();
         for (LedgerEntry entry : entries) {
@@ -131,7 +133,7 @@ class PipelineReach {
         return facts;
     }
 
-    // The items `steps` lead to `itemId` from: back through each step's far end, last step first.
+    /** The items `steps` lead to `itemId` from: back through each step's far end, last step first. */
     private Set<UUID> back(UUID itemId, List<UUID> steps, Map<UUID, UUID> farEnd) {
         Set<UUID> current = Set.of(itemId);
         for (int i = steps.size() - 1; i >= 0 && !current.isEmpty(); i--) {
@@ -144,7 +146,7 @@ class PipelineReach {
         return current;
     }
 
-    // Each perspective's far end: the link's other perspective, or itself for a symmetric link.
+    /** Each perspective's far end: the link's other perspective, or itself for a symmetric link. */
     private Map<UUID, UUID> farEnds() {
         Map<UUID, List<AdminItemLinkPerspectiveView>> byLink = new HashMap<>();
         schemaService.getAdminSchema().allPerspectives().values().forEach(p -> byLink.computeIfAbsent(p.linkId(), _ -> new java.util.ArrayList<>()).add(p));

@@ -80,7 +80,7 @@ public class BinaryProjectionEngine {
 
     private BinaryProjectionResult project(BinarySchema schema, Root root, Set<UUID> scope, BinaryProjectionSpec spec, Page page) {
         Map<String, BinaryPropertyDefinition> properties = byName(root.properties());
-        // Binary links are followed only where asked for.
+        /** Binary links are followed only where asked for. */
         List<LinkLevel> links = spec.links() == null ? List.of() : levels(schema, root.types(), spec.links());
         ExplicitBinaryProjection explicit = new ExplicitBinaryProjection(
                 root.types().stream().map(BinaryType::id).collect(Collectors.toSet()), scope,
@@ -95,8 +95,10 @@ public class BinaryProjectionEngine {
                 .toList(), records.total());
     }
 
-    // What a projection is rooted at: a binary type with its subtypes, every type with a trait, or (neither named) every
-    // binary type; and the properties it may filter and sort by, the root's own (none for every type).
+    /**
+     * What a projection is rooted at: a binary type with its subtypes, every type with a trait, or (neither named)
+     * every binary type; and the properties it may filter and sort by, the root's own (none for every type).
+     */
     private record Root(String name, List<BinaryType> types, List<BinaryPropertyDefinition> properties) {}
 
     private static Root root(BinarySchema schema, BinaryProjectionSpec spec) {
@@ -145,12 +147,12 @@ public class BinaryProjectionEngine {
         return types.stream().flatMap(t -> schema.perspectivesOf(t).stream()).filter(p -> seen.add(p.id())).toList();
     }
 
-    // The binary types that are the type, or have the trait, with this id.
+    /** The binary types that are the type, or have the trait, with this id. */
     private static List<BinaryType> typesOf(BinarySchema schema, UUID entityId) {
         return schema.types().stream().filter(t -> schema.has(t, entityId)).toList();
     }
 
-    // A declared property's name must be one the binaries can have; a group, or a path in one, may name anything.
+    /** A declared property's name must be one the binaries can have; a group, or a path in one, may name anything. */
     private static void checkSelection(@Nullable List<String> selection, Collection<BinaryPropertyDefinition> declared) {
         if (selection == null) return;
         Set<String> names = declared.stream().map(BinaryPropertyDefinition::name).collect(Collectors.toSet());

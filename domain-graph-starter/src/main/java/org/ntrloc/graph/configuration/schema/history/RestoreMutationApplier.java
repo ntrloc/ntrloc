@@ -21,10 +21,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Restores a removed element as it was, with its id, and everything its removal took along
- * (docs/ntrloc-schema-evolution-plan.md decisions 31, 43, 45, 46). Refused while anything coming back would sit under
- * a removed parent, or would take a name that's in use now. Its revisions follow as for any added element
- * (StructuralRevisions, CardinalityRevisions).
+ * Restores a removed element as it was, with its id, and everything its removal took along. Refused while anything
+ * coming back would sit under a removed parent, or would take a name that's in use now. Its revisions follow as for any
+ * added element (StructuralRevisions, CardinalityRevisions).
  */
 @Component
 public class RestoreMutationApplier {

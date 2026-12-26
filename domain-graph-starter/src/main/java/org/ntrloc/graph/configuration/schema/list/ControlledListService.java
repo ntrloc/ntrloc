@@ -38,8 +38,10 @@ public class ControlledListService {
         return store.createList(name, valueType);
     }
 
-    // Every real write replaces a list's whole value set (replaceValues, and creating a list seeds
-    // through it), so validating the submitted entries here covers them all.
+    /**
+     * Every real write replaces a list's whole value set (replaceValues, and creating a list seeds through it), so
+     * validating the submitted entries here covers them all.
+     */
     public void addValues(UUID listId, List<ValueEntry> entries) {
         if (entries.isEmpty()) {
             return;
@@ -89,8 +91,9 @@ public class ControlledListService {
         return label != null && !label.isBlank();
     }
 
-    // Attaches a list to a property, after checking the property's type can have one and matches the
-    // list's value type.
+    /**
+     * Attaches a list to a property, after checking the property's type can have one and matches the list's value type.
+     */
     public void attachToProperty(AdminPropertyDefinitionView property, UUID listId) {
         if (!ControlledListValues.SUPPORTED_TYPES.contains(property.type())) {
             throw new IllegalArgumentException(
@@ -105,8 +108,10 @@ public class ControlledListService {
         store.setPropertyControlledList(property.id(), listId);
     }
 
-    // An item's value as it arrived from JSON (e.g. an Integer for an INTEGER list, or a DATETIME at
-    // any offset), put in the column's own type before it's looked for.
+    /**
+     * An item's value as it arrived from JSON (e.g. an Integer for an INTEGER list, or a DATETIME at any offset), put
+     * in the column's own type before it's looked for.
+     */
     public boolean containsValue(UUID listId, PropertyType valueType, Object value) {
         Object normalized = ControlledListValues.fromItemValue(valueType, value);
         return normalized != null && store.containsValue(listId, normalized);

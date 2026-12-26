@@ -10,17 +10,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-// One category decision pipeline. Start/End are dedicated fields, not entries in carrierBlocks -- that
-// makes "exactly one start, exactly one end" true by construction rather than a count someone has to
-// check. topLevelSignals holds every Condition/ConditionGroup a carrier block's Gate can actually
-// reach -- a ConditionGroup's own conditions are listed inside it, not separately here, but each still
-// has its own addressable id (see Condition's own comment). No watches field: watches are derived from
-// the signal graph, not separately authored -- see WatchDerivation.
-//
-// Validates eagerly, at construction, that every Gate's condition pins and every Route id actually
-// resolve against this pipeline's own graph. Deeper structural checks (every carrier block reachable
-// from start, every path reaching end) are a separate concern -- see PipelineValidation -- since they
-// need real graph traversal, not just a lookup.
+/**
+ * One category decision pipeline: one start and one end, its carrier blocks, the conditions gates can reach, and its
+ * routes. Checked at construction that every gate pin and route resolves; deeper structure is PipelineValidation's.
+ * Watches are derived (WatchDerivation).
+ */
 public record Pipeline(
         UUID id,
         List<SignalBlock> topLevelSignals,
@@ -133,9 +127,11 @@ public record Pipeline(
         };
     }
 
-    // Every Gate this block owns -- its own, plus (for Select) each row's own, since a row's gate is
-    // just as real a point of contact with the signal domain as any standalone AddCategories' is. Empty
-    // for Start/End, which have no Gate at all.
+    /**
+     * Every Gate this block owns -- its own, plus (for Select) each row's own, since a row's gate is just as real a
+     * point of contact with the signal domain as any standalone AddCategories' is. Empty for Start/End, which have no
+     * Gate at all.
+     */
     private static List<Gate> gatesOf(CarrierBlock block) {
         return switch (block) {
             case AddCategories b -> List.of(b.gate());

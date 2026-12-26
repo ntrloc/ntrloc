@@ -17,12 +17,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers PropertyDataManagerImpl's CRUD/finder logic directly, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(). A property's id *is* its name (see the class's own comment
-// on why setId() is never called), so insert() here always goes through setName() only.
-// process_property is a shared table with no per-row test-scoping column, so every test gives its
-// own rows a UUID-suffixed name and filters on that, never a shared literal.
+/**
+ * PropertyDataManagerImpl's CRUD and finders, inside a Flowable command. A property's id is its name; every test's
+ * names are unique, filtered on.
+ */
 class PropertyDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

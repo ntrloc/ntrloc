@@ -10,8 +10,10 @@ import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { fetchCollectionProjection } from '../search/searchpane/SearchDelegate'
 import './NewItemDialog.css'
 
-// PROTOTYPE: guided assembly. Picks an existing item of `itemType` to link to: those the user can see, in
-// one of `categories` when the server asks for some. onChoose(item) with { itemId, itemType, displayLabel }.
+/**
+ * PROTOTYPE: guided assembly. Picks an existing item of `itemType` to link to: those the user can see, in one of
+ * `categories` when the server asks for some. onChoose(item) with { itemId, itemType, displayLabel }.
+ */
 function ChooseExistingDialog({ itemType, categories, onChoose, onCancel }) {
   const [items, setItems] = useState(null)
   const [chosen, setChosen] = useState(null)

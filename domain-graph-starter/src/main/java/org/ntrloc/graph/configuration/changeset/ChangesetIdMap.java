@@ -11,9 +11,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A clone's new ids for the elements its original creates (groups, roles, categories), as old id to new
- * (docs/ntrloc-changesets-plan.md step 5.8). Ids are UUIDs, unique across everything, so a reference to a created
- * element is found by its text wherever it appears: an id column, an element key, or a role's or pipeline's JSON.
+ * A clone's new ids for the elements its original creates (groups, roles, categories), as old id to new. Ids are UUIDs,
+ * unique across everything, so a reference to a created element is found by its text wherever it appears: an id column,
+ * an element key, or a role's or pipeline's JSON.
  */
 public record ChangesetIdMap(Map<UUID, UUID> ids) {
 

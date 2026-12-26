@@ -16,8 +16,10 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-// peering_type_origin / peering_item_origin (V1_0_0_1__baseline.sql): what's foreign here, for the starter, which
-// reads and writes it through PeeringOrigins and PeeringOriginWriter (without peering, its defaults say nothing is).
+/**
+ * peering_type_origin / peering_item_origin (V1_0_0_1__baseline.sql): what's foreign here, for the starter, which reads
+ * and writes it through PeeringOrigins and PeeringOriginWriter (without peering, its defaults say nothing is).
+ */
 public class PeeringOriginStore implements PeeringOrigins, PeeringOriginWriter {
 
     private static final String PARAM_ITEM_TYPE_ID = "itemTypeId";

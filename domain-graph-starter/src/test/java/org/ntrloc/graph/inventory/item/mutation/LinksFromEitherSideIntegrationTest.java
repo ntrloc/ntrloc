@@ -41,9 +41,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Links between existing items, changed from either side (docs/ntrloc-roles-plan.md B.4; notes §40.3, the
-// Contributor/Product example): one editor role on either end's type, over that end's categories, including
-// that end's link list -- with the other end readable and in the role's far categories, where it names any.
+/**
+ * Links between existing items, changed from either side: one editor role on either end's type, over that end's
+ * categories, including that end's link list -- with the other end readable and in the role's far categories, where it
+ * names any.
+ */
 class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -224,8 +226,8 @@ class LinksFromEitherSideIntegrationTest extends AbstractIntegrationTest {
         assertThat(as(user, new ItemLinkUpdateMutation(linkedByAdmin(tradeBook), Map.of("role", "editor"))).itemLinks()).hasSize(1);
     }
 
-    // The Collection/Photograph case (notes §35.3): if only one side's roles include the link list, the other
-    // side can't change membership, however much else it may edit.
+    // The Collection/Photograph case: if only one side's roles include the link list, the other side can't change
+    // membership, however much else it may edit.
     @Test
     void withoutARoleIncludingEitherLinkList_nothingChanges() {
         roles.editor(productTypeId).categories(trade).grantToUser(user.id());

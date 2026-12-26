@@ -19,20 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers DecisionDataManagerImpl's CRUD/finder logic directly (same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(), which ProcessSession resolves correctly regardless of
-// whether the process or DMN engine started the command, see AbstractDecisionDataManager's own
-// comment), plus findDecisionsByQueryCriteria/findDecisionCountByQueryCriteria via the real
-// DmnRepositoryService query DSL rather than constructing DecisionQueryImpl by hand -- that's the
-// actual production entry point for those two methods (DmnDecisionQuery.list()/.count()), and it
-// runs its own command internally so no executeCommand() wrapping is needed for those tests.
-//
-// decision_definition is a shared table with no per-row tenant/category column to scope by (unlike
-// the register partition's item-property framework), so every test below gives its own rows a
-// randomly-generated key/name/deploymentId and filters on that -- never a shared literal value --
-// to stay isolated from whatever other test methods have left in the same singleton Postgres
-// container (see AbstractIntegrationTest's own comment on why the container isn't per-class).
+/**
+ * DecisionDataManagerImpl's CRUD and finders inside a Flowable command, and its query finders through
+ * DmnRepositoryService's query API, their real entry point. Every test's rows have unique keys and names, filtered on.
+ */
 class DecisionDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

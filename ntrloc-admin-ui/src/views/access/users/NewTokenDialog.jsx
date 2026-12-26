@@ -17,8 +17,10 @@ const EXPIRY_OPTIONS = [
   { value: 'never', label: 'Never' },
 ]
 
-// Issues a personal access token for a user. The token itself is shown once, right after it's
-// created, and never again -- the server keeps only its hash.
+/**
+ * Issues a personal access token for a user. The token itself is shown once, right after it's created, and never again
+ * -- the server keeps only its hash.
+ */
 function NewTokenDialog({ user, onCreated, onClose }) {
   const [name, setName] = useState('')
   const [expiry, setExpiry] = useState('90')

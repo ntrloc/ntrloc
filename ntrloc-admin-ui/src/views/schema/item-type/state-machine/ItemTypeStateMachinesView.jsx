@@ -10,7 +10,7 @@ import StateMachineEditDialog from './StateMachineEditDialog'
 import { useItemTypeStateMachinesViewModel } from './ItemTypeStateMachinesViewModel'
 import './ItemTypeStateMachinesView.css'
 
-// One collapsible card per machine, titled by its name, like the Structure tab's.
+/** One collapsible card per machine, titled by its name, like the Structure tab's. */
 function ItemTypeStateMachinesView({ itemTypeId, collapsed, onToggleCollapsed, onNew }) {
   const { machines } = useItemTypeStateMachinesViewModel(itemTypeId)
   const [editingId, setEditingId] = useState(null)

@@ -35,10 +35,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Deleting an item takes its links with it, so an item on the other end left below its minimum blocks the
-// delete -- unless the same request deletes or relinks it (docs/ntrloc-roles-plan.md B.5; notes §40.4). The
-// data model is a floor nobody passes, admins included. A delete is recorded as a final ledger entry for the
-// item and one for each link it took with it.
+/**
+ * Deleting an item takes its links with it, so an item on the other end left below its minimum blocks the delete --
+ * unless the same request deletes or relinks it. The data model is a floor nobody passes, admins included. A delete is
+ * recorded as a final ledger entry for the item and one for each link it took with it.
+ */
 class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

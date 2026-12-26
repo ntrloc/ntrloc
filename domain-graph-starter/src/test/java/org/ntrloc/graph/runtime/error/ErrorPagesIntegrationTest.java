@@ -15,9 +15,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Error responses, whatever caused them: a page for a browser, JSON otherwise, each with the request's trace and span
-// ids (the page shows the trace id). A server error never shows what went wrong; a refusal keeps the reason the code
-// gave it.
+/**
+ * Error responses, whatever caused them: a page for a browser, JSON otherwise, each with the request's trace and span
+ * ids (the page shows the trace id). A server error never shows what went wrong; a refusal keeps the reason the code
+ * gave it.
+ */
 class ErrorPagesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

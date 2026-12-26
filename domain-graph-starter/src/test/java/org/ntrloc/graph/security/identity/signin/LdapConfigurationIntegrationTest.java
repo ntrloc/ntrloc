@@ -24,9 +24,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// LDAP configured through the admin API rather than YAML: changes apply to the next login, the bind
-// password is encrypted and never returned, only admins can touch it, and a broken configuration
-// can't stop a local admin from signing in to fix it.
+/**
+ * LDAP configured through the admin API rather than YAML: changes apply to the next login, the bind password is
+ * encrypted and never returned, only admins can touch it, and a broken configuration can't stop a local admin from
+ * signing in to fix it.
+ */
 class LdapConfigurationIntegrationTest extends AbstractLdapIntegrationTest {
 
     private static final String API = "/api/admin/security/ldap";
@@ -133,7 +135,7 @@ class LdapConfigurationIntegrationTest extends AbstractLdapIntegrationTest {
                 s.emailAttribute(), s.displayNameAttribute());
     }
 
-    // Port 1 refuses connections at once, rather than timing out.
+    /** Port 1 refuses connections at once, rather than timing out. */
     private static LdapSettings unreachable() {
         LdapSettings s = directorySettings();
         return new LdapSettings(true, "ldap://127.0.0.1:1", s.baseDn(), s.bindDn(), s.userSearchBase(),

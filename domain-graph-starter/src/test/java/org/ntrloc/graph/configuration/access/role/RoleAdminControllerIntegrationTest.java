@@ -25,9 +25,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The role admin API (docs/ntrloc-roles-plan.md C.1), through real HTTP and real tokens: roles are made and changed
-// in a changeset (/api/changesets/{id}/roles, the same shapes), applied, and read back through live's API, which
-// no longer changes them itself (docs/ntrloc-changesets-plan.md step 1.3). Each test starts with an open changeset.
+/**
+ * The role admin API, through real HTTP and real tokens: roles are made and changed in a changeset
+ * (/api/changesets/{id}/roles, the same shapes), applied, and read back through live's API, which no longer changes
+ * them itself. Each test starts with an open changeset.
+ */
 class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -223,7 +225,7 @@ class RoleAdminControllerIntegrationTest extends AbstractIntegrationTest {
         return webTestClient.get().uri("/api/admin/roles/" + roleId).header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).exchange();
     }
 
-    // Who holds the role is saved with the rest of it: the role as read, with its assignments replaced.
+    /** Who holds the role is saved with the rest of it: the role as read, with its assignments replaced. */
     private void assign(UUID roleId, String principalType, UUID principalId) {
         @SuppressWarnings("unchecked")
         List<Object> held = new java.util.ArrayList<>((List<Object>) read(roleId).get("assignments"));

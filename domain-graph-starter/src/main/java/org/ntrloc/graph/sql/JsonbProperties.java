@@ -12,8 +12,8 @@ import java.util.UUID;
 
 /**
  * SQL over a register's {@code properties} document: JSONB keyed by property id, as both the item and the binary
- * registers store them. Each register compiles its own conditions and builds its own queries; this is the part
- * they share (docs/ntrloc-binary-space-plan.md §5.1).
+ * registers store them. Each register compiles its own conditions and builds its own queries; this is the part they
+ * share.
  */
 public final class JsonbProperties {
 

@@ -24,20 +24,18 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Turns a role and its holders into grants (docs/ntrloc-roles-plan.md A.3): one per (category, holder),
- * groups staying groups. A viewer reads what it includes; an editor reads and writes it, adds and removes
- * links as it says, writes the link properties it edits, deletes if it may, and executes its transitions. A
- * creator compiles to nothing here: a new item has no categories, so creates are checked against the role
- * itself (B.2). Property groups are expanded to the properties in them now, so a role including a group must
- * be compiled again when the group changes.
+ * Turns a role and its holders into grants: one per (category, holder), groups staying groups. A viewer reads what it
+ * includes; an editor reads and writes it, adds and removes links as it says, writes the link properties it edits,
+ * deletes if it may, and executes its transitions. A creator compiles to nothing here: a new item has no categories, so
+ * creates are checked against the role itself (B.2). Property groups are expanded to the properties in them now, so a
+ * role including a group must be compiled again when the group changes.
  */
 @Component
 public class RoleCompiler {
 
     /**
      * The grants a set of roles and assignments make, in memory, as GrantStore keeps live's: a changeset's roles, read
-     * without writing anything (docs/ntrloc-changesets-plan.md step 5.3). Holding any role on a type makes it
-     * visible; a creator role allows create.
+     * without writing anything. Holding any role on a type makes it visible; a creator role allows create.
      */
     public GrantsView grantsView(List<Role> roles, List<Role.Assignment> assignments, AdminSchemaView schema) {
         Map<UUID, List<Role.Assignment>> holders = new HashMap<>();
@@ -105,7 +103,7 @@ public class RoleCompiler {
         return grants;
     }
 
-    // Each binary link the role includes, and the binary link properties it reads or writes, as for item links.
+    /** Each binary link the role includes, and the binary link properties it reads or writes, as for item links. */
     private static void compileBinaryLinks(Role role, AdminItemDefinitionView type, AdminSchemaView schema,
                                            Map<UUID, LinkListAccess> binaryLinks, Map<UUID, ReadWrite> binaryLinkProperties) {
         boolean editor = role.kind() == Kind.EDITOR;
@@ -126,7 +124,7 @@ public class RoleCompiler {
         }
     }
 
-    // Each link list the role includes, and the link properties it reads or writes.
+    /** Each link list the role includes, and the link properties it reads or writes. */
     private static void compileLinks(Role role, AdminItemDefinitionView type, AdminSchemaView schema,
                                      Map<UUID, LinkListAccess> linkLists, Map<UUID, ReadWrite> linkProperties) {
         boolean editor = role.kind() == Kind.EDITOR;

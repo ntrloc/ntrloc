@@ -19,31 +19,33 @@ public interface PeeringOriginWriter {
         recordTypeOrigin(itemTypeId, origin, LentKind.PLACEHOLDER);
     }
 
-    /** As recordTypeOrigin(itemTypeId, origin), held here as kind says (§11.12). */
+    /**  As recordTypeOrigin(itemTypeId, origin), held here as kind says. */
     void recordTypeOrigin(UUID itemTypeId, ForeignOrigin origin, LentKind kind);
 
-    /** A lent type's kind changes (§11.13): a placeholder type withdrawn to referenced, or a referenced one now sent. */
+    /**  A lent type's kind changes: a placeholder type withdrawn to referenced, or a referenced one now sent. */
     void setTypeKind(UUID itemTypeId, LentKind kind);
 
     /**
-     * A lent type that was removed here (withdrawn, §11.13) is lent again, and made anew: its origin now maps to the new
-     * local type, as kind says.
+     * A lent type that was removed here is lent again, and made anew: its origin now maps to the new local type, as
+     * kind says.
      */
     void remapTypeOrigin(ForeignOrigin origin, UUID itemTypeId, LentKind kind);
 
-    /** Marks a local trait as lent by origin: one a copy's type is built on (§9.7). Fails if either side is already mapped. */
+    /**
+     *  Marks a local trait as lent by origin: one a copy's type is built on. Fails if either side is already mapped.
+     */
     void recordTraitOrigin(UUID traitId, ForeignOrigin origin);
 
     /** A lent trait that was removed here is lent again, and made anew: its origin now maps to the new local trait. */
     void remapTraitOrigin(ForeignOrigin origin, UUID traitId);
 
     /**
-     * Marks a local property of a lent type or trait as standing for origin (§9.8), replacing whatever either was mapped
-     * to before: a property the source moved, or one first matched by name.
+     * Marks a local property of a lent type or trait as standing for origin, replacing whatever either was mapped to
+     * before: a property the source moved, or one first matched by name.
      */
     void recordPropertyOrigin(UUID propertyId, ForeignOrigin origin);
 
-    /** Maps a local link id, minted by the receiver, to the foreign link it stands for (§9.9). */
+    /**  Maps a local link id, minted by the receiver, to the foreign link it stands for. */
     void recordLinkOrigin(UUID linkId, ForeignOrigin origin);
 
     /** Forgets a received link's mapping, when the link itself is deleted. */

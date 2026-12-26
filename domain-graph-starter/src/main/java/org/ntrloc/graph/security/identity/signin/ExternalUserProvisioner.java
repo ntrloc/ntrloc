@@ -21,11 +21,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 
-// Creates the ntrloc account for someone an external identity provider has authenticated but who
-// has never logged in before, if graph.security.identity.auto-provision.enabled is on. The account has no
-// local credentials (the person can only log in through that provider until an admin gives it
-// some), joins the default user group, and is never an admin -- admin is only ever granted from
-// within ntrloc, by another admin. Its profile is set once, here; later logins don't re-sync it.
+/**
+ * Creates an account, if auto-provisioning is on, for someone an external provider authenticated who has never signed
+ * in: no local credentials, in the default group, never an admin. Its profile isn't re-synced later.
+ */
 @Component
 public class ExternalUserProvisioner {
 

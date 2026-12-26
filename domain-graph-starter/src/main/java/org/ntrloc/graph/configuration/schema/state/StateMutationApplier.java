@@ -36,8 +36,10 @@ public class StateMutationApplier {
         this.store = store;
     }
 
-    // refIdToEntityId: the batch's refIds so far -- a state created with one is recorded in it, and a
-    // layout's keys are resolved against it.
+    /**
+     * refIdToEntityId: the batch's refIds so far -- a state created with one is recorded in it, and a layout's keys are
+     * resolved against it.
+     */
     public boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateStateMachineMutation m -> {
@@ -87,7 +89,7 @@ public class StateMutationApplier {
         return true;
     }
 
-    // Moves a transition to the states an update names, if it names any others.
+    /** Moves a transition to the states an update names, if it names any others. */
     private void moveTransition(UpdateTransitionMutation m, String guard, Map<String, UUID> refIdToEntityId) {
         if (m.fromState() == null && m.toState() == null) return;
         var current = store.findTransition(m.id())
@@ -103,7 +105,7 @@ public class StateMutationApplier {
         store.updateTransitionEndpoints(m.id(), from, to);
     }
 
-    // A state's id, or the refId of one created earlier in the batch.
+    /** A state's id, or the refId of one created earlier in the batch. */
     private static UUID stateId(String reference, Map<String, UUID> refIdToEntityId) {
         if (reference == null) throw new IllegalArgumentException("A transition needs both its states");
         UUID id = refIdToEntityId.get(reference);
@@ -115,7 +117,7 @@ public class StateMutationApplier {
         }
     }
 
-    // The layout with each key that's a refId replaced by its id, at any depth.
+    /** The layout with each key that's a refId replaced by its id, at any depth. */
     private static JsonNode withRefIdsResolved(JsonNode node, Map<String, UUID> refIdToEntityId) {
         if (node == null || refIdToEntityId.isEmpty()) return node;
         if (node instanceof ObjectNode object) {

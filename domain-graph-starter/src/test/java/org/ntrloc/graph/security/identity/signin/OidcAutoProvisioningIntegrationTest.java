@@ -14,9 +14,11 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// OpenID Connect login with auto-provisioning on: a first-time user with a verified email gets an
-// ntrloc account -- no local credentials, the default user group, never admin, profile taken from
-// the provider once. Each test uses its own Keycloak user (see oidc/ntrloc-realm.json).
+/**
+ * OpenID Connect login with auto-provisioning on: a first-time user with a verified email gets an ntrloc account -- no
+ * local credentials, the default user group, never admin, profile taken from the provider once. Each test uses its own
+ * Keycloak user (see oidc/ntrloc-realm.json).
+ */
 class OidcAutoProvisioningIntegrationTest extends AbstractOidcIntegrationTest {
 
     @DynamicPropertySource

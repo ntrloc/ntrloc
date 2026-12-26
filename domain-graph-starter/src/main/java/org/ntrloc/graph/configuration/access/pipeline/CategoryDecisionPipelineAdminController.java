@@ -19,9 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Category decision pipelines in live, one per item type, read-only: they change only through a changeset
-// (/api/changesets/{id}/pipelines, docs/ntrloc-changesets-plan.md Phase 3). The graph travels as the
-// org.ntrloc.graph.configuration.access.lang.Pipeline JSON its sealed-interface Jackson annotations give.
+// Category decision pipelines in live, one per item type, read-only: they change only through a changeset. The graph
+// travels as the org.ntrloc.graph.configuration.access.lang.Pipeline JSON its sealed-interface Jackson annotations
+// give.
 @RestController
 @RequestMapping("/api/admin/category-decision-pipelines")
 public class CategoryDecisionPipelineAdminController {
@@ -49,8 +49,10 @@ public class CategoryDecisionPipelineAdminController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pipeline"));
     }
 
-    // The admin UI's primary lookup -- an item type has at most one pipeline, so this is the
-    // surface it actually uses, rather than fetching the full list and filtering client-side.
+    /**
+     * The admin UI's primary lookup -- an item type has at most one pipeline, so this is the surface it actually uses,
+     * rather than fetching the full list and filtering client-side.
+     */
     @GetMapping("/by-item-type/{itemTypeId}")
     PipelineView getPipelineForItemType(@PathVariable UUID itemTypeId, Authentication authentication) {
         requireAdmin(authentication);

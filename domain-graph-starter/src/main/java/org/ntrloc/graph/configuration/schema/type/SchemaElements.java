@@ -16,10 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The schema as it's stored, one element per row of the schema's own tables (docs/ntrloc-schema-evolution-plan.md
- * step 1.1): what SchemaHistory compares before and after a batch of schema changes. Each element is keyed
- * `<kind>:<id>` (a trait implementation `<kind>:<item type>:<trait>`), with its columns as they are; a controlled
- * list carries its values too, in their order.
+ * The schema as it's stored, one element per row of the schema's own tables: what SchemaHistory compares before and
+ * after a batch of schema changes. Each element is keyed `<kind>:<id>` (a trait implementation `<kind>:<item
+ * type>:<trait>`), with its columns as they are; a controlled list carries its values too, in their order.
  */
 @Component
 public class SchemaElements {
@@ -84,7 +83,7 @@ public class SchemaElements {
                 .list();
     }
 
-    // Every id the row names: its own, and its owner's and parent's.
+    /** Every id the row names: its own, and its owner's and parent's. */
     private static List<UUID> refs(Map<String, Object> row) {
         List<UUID> refs = new ArrayList<>();
         row.forEach((column, value) -> {

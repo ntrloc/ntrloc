@@ -4,11 +4,11 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 
-// A value with an undo history, for an editor's draft. Each change is a step to undo, except:
-// - change(fn, key): consecutive changes with the same key make one step (e.g. typing into a field);
-// - startGesture(): a drag's changes, made with its update(fn) as it goes, make one step when it
-//   end()s -- none, if it ended where it started.
-// Undoing then making a change drops what could have been redone.
+/**
+ * A value with an undo history, for an editor's draft; each change is a step. change(fn, key): consecutive changes with
+ * one key make one step. startGesture(): a drag's update(fn)s make one step at end(), none if it ended where it
+ * started. A change after undoing drops the redo.
+ */
 export function useUndoable(initial) {
   const [history, setHistory] = useState(() => ({ past: [], present: initial(), future: [], key: null }))
 
@@ -53,8 +53,10 @@ export function useUndoable(initial) {
   }
 }
 
-// Cmd/Ctrl+Z undoes and Cmd/Ctrl+Shift+Z (or Ctrl+Y) redoes, while mounted -- except in a text field,
-// which has its own undo.
+/**
+ * Cmd/Ctrl+Z undoes and Cmd/Ctrl+Shift+Z (or Ctrl+Y) redoes, while mounted -- except in a text field, which has its own
+ * undo.
+ */
 export function useUndoShortcuts({ undo, redo }) {
   useEffect(() => {
     function onKeyDown(event) {

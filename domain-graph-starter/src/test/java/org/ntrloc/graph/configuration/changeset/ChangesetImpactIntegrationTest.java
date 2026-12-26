@@ -26,9 +26,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// What applying a changeset would do, in access terms (docs/ntrloc-changesets-plan.md Phase 2): each person's gains
-// and losses, from their roles and groups in live against the changeset's, and the warnings it adds or clears. Each
-// test has one open changeset and two categories on the fixture's product type.
+/**
+ * What applying a changeset would do, in access terms: each person's gains and losses, from their roles and groups in
+ * live against the changeset's, and the warnings it adds or clears. Each test has one open changeset and two categories
+ * on the fixture's product type.
+ */
 class ChangesetImpactIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -138,7 +140,7 @@ class ChangesetImpactIntegrationTest extends AbstractIntegrationTest {
 
     // --- Helpers ---
 
-    // The group's version as the changeset has it: what a change to it sends back.
+    /** The group's version as the changeset has it: what a change to it sends back. */
     @SuppressWarnings("unchecked")
     private String groupVersion(String changesetUri, UUID group) {
         List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changesetUri + "/admin/user-groups")
@@ -158,7 +160,7 @@ class ChangesetImpactIntegrationTest extends AbstractIntegrationTest {
         return get("/api/changesets/" + changesetId + "/impact").expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }
 
-    // The role as the changeset has it, with these fields changed, saved whole.
+    /** The role as the changeset has it, with these fields changed, saved whole. */
     @SuppressWarnings("unchecked")
     private void save(UUID roleId, Map<String, Object> changes) {
         Map<String, Object> body = new HashMap<>(get("/api/changesets/" + changesetId + "/roles/" + roleId).expectStatus().isOk()

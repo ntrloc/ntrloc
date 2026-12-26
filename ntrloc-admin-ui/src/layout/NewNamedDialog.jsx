@@ -8,8 +8,10 @@ import Dialog from '../controls/dialog/Dialog'
 import Input from '../controls/input/Input'
 import './NewDraftDialog.css'
 
-// Asks for a name and creates something with it (`create(name)`, which throws to say why it couldn't); closes once
-// it's made. `children` go under the name (more choices, a hint).
+/**
+ * Asks for a name and creates something with it (`create(name)`, which throws to say why it couldn't); closes once it's
+ * made. `children` go under the name (more choices, a hint).
+ */
 function NewNamedDialog({ title, what, create, onClose, initialName = '', actionLabel = 'Create', children }) {
   const [name, setName] = useState(initialName)
   const [touched, setTouched] = useState(false)

@@ -45,7 +45,7 @@ public class SchemaStore {
     public record PerspectiveRecord(UUID id, UUID entityId, UUID linkId, String name, String description, Integer minCardinality, Integer maxCardinality,
                                  boolean minimumOnCreate, boolean maximumGoingForward) {}
 
-    // A property's or a group's single parent: an item type, a trait, a link type, or another group.
+    /** A property's or a group's single parent: an item type, a trait, a link type, or another group. */
     public record PropertyOwnerRef(PropertyContainerKind kind, UUID ownerId) {}
 
     /** The item end of an item–binary link type: on an item type or trait (entityId), accepting a binary type or trait (null: any). */
@@ -105,8 +105,10 @@ public class SchemaStore {
                 .list());
     }
 
-    // Locks the row until the transaction ends, so nothing else can change it between a caller's
-    // check and its own writes.
+    /**
+     * Locks the row until the transaction ends, so nothing else can change it between a caller's check and its own
+     * writes.
+     */
     public Optional<ItemRecord> lockItem(UUID id) {
         return jdbcClient.sql("SELECT id, name, description, supertype_id, abstract, display_label_pattern, display_binary_perspective_id FROM schema_item WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
@@ -121,8 +123,10 @@ public class SchemaStore {
                 .optional();
     }
 
-    // Convenience overload for the common case (no supertype, not abstract) -- keeps every
-    // existing caller that predates inheritance compiling unchanged.
+    /**
+     * Convenience overload for the common case (no supertype, not abstract) -- keeps every existing caller that
+     * predates inheritance compiling unchanged.
+     */
     public ItemRecord createItem(String name, String description) {
         return createItem(name, description, null, false, null);
     }
@@ -139,8 +143,10 @@ public class SchemaStore {
         return new ItemRecord(itemId, name, description, supertypeId, abstractType, displayLabelPattern);
     }
 
-    // Convenience overload for the common case (no supertype, not abstract) -- keeps every
-    // existing caller that predates inheritance compiling unchanged.
+    /**
+     * Convenience overload for the common case (no supertype, not abstract) -- keeps every existing caller that
+     * predates inheritance compiling unchanged.
+     */
     public void setDisplayBinary(UUID itemTypeId, @org.springframework.lang.Nullable UUID perspectiveId) {
         jdbcClient.sql("UPDATE schema_item SET display_binary_perspective_id = :perspectiveId WHERE id = :id")
                 .param("id", itemTypeId).param(PARAM_PERSPECTIVE_ID, perspectiveId).update();
@@ -161,8 +167,10 @@ public class SchemaStore {
                 .update();
     }
 
-    // Marks the item type removed (docs/ntrloc-schema-evolution-plan.md decisions 44, 48), with its properties, groups
-    // and state machines; its links are the caller's (linkIdsTouching). Its roles and pipeline go with it by reference.
+    /**
+     * Marks the item type removed, with its properties, groups and state machines; its links are the caller's
+     * (linkIdsTouching). Its roles and pipeline go with it by reference.
+     */
     public void removeItem(UUID id, UUID removal) {
         mark("schema_item", id, removal);
         markContents(COL_PARENT_ITEM_ID, id, removal);
@@ -205,7 +213,7 @@ public class SchemaStore {
                 .update();
     }
 
-    // The trait's row, locked until the transaction ends -- see lockItem.
+    /** The trait's row, locked until the transaction ends -- see lockItem. */
     public Optional<TraitRecord> lockTrait(UUID id) {
         return jdbcClient.sql("SELECT id, name, description FROM schema_trait WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", id)
@@ -218,8 +226,10 @@ public class SchemaStore {
         markContents(COL_PARENT_TRAIT_ID, id, removal);
     }
 
-    // A trait is in use once an item type implements it -- items of that type carry its members.
-    // Its links don't count: the trait's deletion takes them with it (see linkIdsTouching).
+    /**
+     * A trait is in use once an item type implements it -- items of that type carry its members. Its links don't count:
+     * the trait's deletion takes them with it (see linkIdsTouching).
+     */
     public boolean isTraitInUse(UUID traitId) {
         return Boolean.TRUE.equals(jdbcClient.sql("""
                 SELECT EXISTS(SELECT 1 FROM schema_item_trait it JOIN schema_item i ON i.id = it.item_id
@@ -250,11 +260,9 @@ public class SchemaStore {
 
     // --- Properties and property groups ---
     //
-    // Every property and every group has exactly one parent, held in parent_* columns with a CHECK
-    // that exactly one is non-null -- so a row is always created *with* its parent, and a move is a
-    // single UPDATE that swaps which column is set. There is no separate associate/dissociate step.
+    // Each has exactly one parent, in parent_* columns of which exactly one is set; a move is one UPDATE.
 
-    // Binds all five parent columns, exactly one of them non-null.
+    /** Binds all five parent columns, exactly one of them non-null. */
     private JdbcClient.StatementSpec bindParent(JdbcClient.StatementSpec spec, PropertyOwnerRef parent) {
         return spec
                 .param(PARAM_PARENT_ITEM_ID, parent.kind() == PropertyContainerKind.ITEM ? parent.ownerId() : null)
@@ -352,7 +360,7 @@ public class SchemaStore {
         return propertiesGroupedBy(COL_PARENT_GROUP_ID);
     }
 
-    // column is one of this class's own COL_PARENT_* constants, never caller-supplied.
+    /** column is one of this class's own COL_PARENT_* constants, never caller-supplied. */
     private Map<UUID, List<AdminPropertyDefinitionView>> propertiesGroupedBy(String column) {
         return jdbcClient.sql("SELECT * FROM schema_property WHERE " + column + " IS NOT NULL AND removal_id IS NULL")
                 .query((rs, n) -> Map.entry(rs.getObject(column, UUID.class), mapProperty(rs, n)))
@@ -418,7 +426,7 @@ public class SchemaStore {
         return groupsGroupedBy(COL_PARENT_GROUP_ID);
     }
 
-    // column is one of this class's own COL_PARENT_* constants, never caller-supplied.
+    /** column is one of this class's own COL_PARENT_* constants, never caller-supplied. */
     private Map<UUID, List<GroupRecord>> groupsGroupedBy(String column) {
         return jdbcClient.sql("SELECT * FROM schema_property_group WHERE " + column + " IS NOT NULL AND removal_id IS NULL")
                 .query((rs, _) -> Map.entry(rs.getObject(column, UUID.class), mapGroup(rs)))
@@ -426,8 +434,10 @@ public class SchemaStore {
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
-    // child group -> parent group, for the containment-cycle guard (only group->group edges can form
-    // a cycle -- a property is always a leaf).
+    /**
+     * child group -> parent group, for the containment-cycle guard (only group->group edges can form a cycle -- a
+     * property is always a leaf).
+     */
     public Map<UUID, UUID> getParentGroupIdByGroup() {
         return jdbcClient.sql("SELECT id, parent_group_id FROM schema_property_group WHERE parent_group_id IS NOT NULL AND removal_id IS NULL")
                 .query((rs, _) -> Map.entry(
@@ -449,9 +459,11 @@ public class SchemaStore {
                 .query(Boolean.class).single());
     }
 
-    // Names of every property and group directly under one parent -- the sibling set that must stay
-    // unique. Properties and groups live in separate tables, so this cross-table check can only be
-    // enforced by the application (see SchemaMutationValidation), not by a DB constraint.
+    /**
+     * Names of every property and group directly under one parent -- the sibling set that must stay unique. Properties
+     * and groups live in separate tables, so this cross-table check can only be enforced by the application (see
+     * SchemaMutationValidation), not by a DB constraint.
+     */
     public Set<String> findChildNames(PropertyOwnerRef parent) {
         String column = parentColumn(parent.kind());
         return Set.copyOf(jdbcClient.sql(
@@ -474,16 +486,17 @@ public class SchemaStore {
         return jdbcClient.sql("INSERT INTO schema_item_item_link DEFAULT VALUES RETURNING id").query(UUID.class).single();
     }
 
-    // Every link with an end at this item type or trait. schema_item_item_link_perspective.entity_id has
-    // no FK (it's polymorphic across schema_item/schema_trait), so removing the entity alone would
-    // leave these links dangling.
+    /**
+     * Every link with an end at this item type or trait. schema_item_item_link_perspective.entity_id has no FK (it's
+     * polymorphic across schema_item/schema_trait), so removing the entity alone would leave these links dangling.
+     */
     public List<UUID> linkIdsTouching(UUID entityId) {
         return jdbcClient.sql("SELECT DISTINCT link_definition_id FROM schema_item_item_link_perspective WHERE entity_id = :entityId AND removal_id IS NULL")
                 .param(PARAM_ENTITY_ID, entityId)
                 .query(UUID.class).list();
     }
 
-    // The link type with its perspectives and link properties. Its links stay in the register, out of sight.
+    /** The link type with its perspectives and link properties. Its links stay in the register, out of sight. */
     public void removeLink(UUID id, UUID removal) {
         mark("schema_item_item_link", id, removal);
         jdbcClient.sql("UPDATE schema_item_item_link_perspective SET removal_id = :removal WHERE link_definition_id = :id AND removal_id IS NULL")
@@ -544,7 +557,7 @@ public class SchemaStore {
                 .list();
     }
 
-    // --- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3) ---
+    // --- Item–binary links ---
 
     public Set<UUID> getAllBinaryLinkIds() {
         return Set.copyOf(jdbcClient.sql("SELECT id FROM schema_item_binary_link WHERE removal_id IS NULL").query(UUID.class).list());
@@ -697,13 +710,13 @@ public class SchemaStore {
         return new StateRecord(id, stateMachineId, name, description, kind, entryProcessId, exitProcessId);
     }
 
-    // The START/END pseudostates a machine is born with -- sentinel name, no processes, undeletable.
+    /** The START/END pseudostates a machine is born with -- sentinel name, no processes, undeletable. */
     public StateRecord createPseudoState(UUID stateMachineId, String kind) {
         String name = STATE_KIND_START.equals(kind) ? START_STATE_NAME : END_STATE_NAME;
         return createState(stateMachineId, name, null, kind, null, null);
     }
 
-    // Only NORMAL states are updatable through this -- name/description/entry/exit, never kind.
+    /** Only NORMAL states are updatable through this -- name/description/entry/exit, never kind. */
     public void updateState(UUID id, String name, String description, String entryProcessId, String exitProcessId) {
         jdbcClient.sql("""
                 UPDATE schema_state SET name = :name, description = :description,
@@ -714,7 +727,7 @@ public class SchemaStore {
                 .update();
     }
 
-    // The state with every transition into or out of it.
+    /** The state with every transition into or out of it. */
     public void removeState(UUID id, UUID removal) {
         mark("schema_state", id, removal);
         jdbcClient.sql("UPDATE schema_state_transition SET removal_id = :removal WHERE (from_state_id = :id OR to_state_id = :id) AND removal_id IS NULL")
@@ -781,15 +794,15 @@ public class SchemaStore {
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
-    // --- Removal marks (docs/ntrloc-schema-evolution-plan.md decisions 44, 48): nothing here is deleted ---
+    // --- Removal marks: nothing here is deleted ---
 
-    // table is one of this class's own table names, never caller-supplied.
+    /** table is one of this class's own table names, never caller-supplied. */
     private void mark(String table, UUID id, UUID removal) {
         jdbcClient.sql("UPDATE " + table + " SET removal_id = :removal WHERE id = :id AND removal_id IS NULL")
                 .param("id", id).param(PARAM_REMOVAL, removal).update();
     }
 
-    // Every property and group under the owner, at any depth. column is one of this class's COL_PARENT_* constants.
+    /** Every property and group under the owner, at any depth. column is one of this class's COL_PARENT_* constants. */
     private void markContents(String column, UUID ownerId, UUID removal) {
         jdbcClient.sql("""
                 WITH RECURSIVE g(id) AS (
@@ -805,7 +818,7 @@ public class SchemaStore {
                 .param("owner", ownerId).param(PARAM_REMOVAL, removal).update();
     }
 
-    // The machines `which` selects, with their states and transitions. which is one of this class's own conditions.
+    /** The machines `which` selects, with their states and transitions. which is one of this class's own conditions. */
     private void markStateMachines(String which, UUID id, UUID removal) {
         jdbcClient.sql("""
                 WITH m AS (

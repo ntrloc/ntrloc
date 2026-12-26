@@ -57,9 +57,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Items hold binaries through binary links (docs/ntrloc-binary-space-plan.md §5.3), written as item changes: an uploaded
-// binary of the type or trait the binary link takes, with the link's properties, as many as it allows, under the
-// principal's roles.
+/**
+ * Items hold binaries through binary links, written as item changes: an uploaded binary of the type or trait the binary
+ * link takes, with the link's properties, as many as it allows, under the principal's roles.
+ */
 class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',

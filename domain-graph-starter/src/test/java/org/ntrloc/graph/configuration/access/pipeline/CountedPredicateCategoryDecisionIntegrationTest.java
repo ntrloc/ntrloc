@@ -49,13 +49,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Proves the exact live bug this round of work fixed, end to end through the real coordinator and a
-// real register (not a fake FactResolver): a CountedPredicate whose subject steps through two levels
-// of to-many links (self -> photos (each) -> portfolios (each) -> state machine) used to throw
-// UnsupportedOperationException the moment PipelineCategoryDecisionService ever evaluated it --
-// SignalEvaluatorTest already covers the pure evaluation logic with an in-memory FactResolver; this
-// covers RegisterStore's own FactResolver implementation (linkedItemIds/currentStateId)
-// against real register_item_item_link_perspective/register_item_item_link rows.
+/**
+ * A counted predicate stepping through two to-many links (photos, then portfolios, then a state machine) evaluated end
+ * to end, through the coordinator and RegisterStore's FactResolver against real link rows.
+ */
 class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -79,8 +76,10 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
-    // security_user.id -- setState's direct coordinator.prepare call needs a real, backed actor.
+    /**
+     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- setState's
+     * direct coordinator.prepare call needs a real, backed actor.
+     */
     private UserStore.UserRecord actor;
 
     @BeforeEach
@@ -91,16 +90,10 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
         actor = userStore.createUser("Counted Predicate Test Actor", "cpmd-actor-" + UUID.randomUUID() + "@example.com", true);
     }
 
-    // self -> photos (each) -> portfolios (each) -> state machine, subPredicate STATE_EQUALS with no
-    // subject of its own (inherits each (photo,portfolio) pair's own resolved state directly),
-    // countPredicate "count > 0" -- the exact shape the live Photographer pipeline was authored with.
-    // The AddCategories block is gated on this condition alone; a second, unrelated condition
-    // ("active") exists purely so the pipeline is ever fetched at all -- see WatchDerivation's own
-    // comment: a change to a link perspective id (what the counted condition's own subject
-    // references) is never itself a "changed fact" on the item it's declared against, since a link
-    // perspective id can never appear in an ItemUpdateEntry's own properties/stateChanges keys. The
-    // real pipeline this reproduces was, identically, only ever re-evaluated because it *also*
-    // watched an ordinary property (genres) on the same item.
+    /**
+     * Adds the category when any photo has a published portfolio. A second condition, on "active", is what makes the
+     * pipeline run at all: a link change is never a changed fact on the item.
+     */
     private Pipeline publishedPortfolioPipeline(UUID categoryId) {
         Condition trigger = new Condition(UUID.randomUUID(),
                 new StepToProperty(fixture.activePropertyId(), false, new Self()), new IsTruePredicate(null));
@@ -180,9 +173,8 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
             updateActive(photographerId, true);
             assertThat(registerStore.getCategoryIdsForItem(photographerId)).doesNotContain(categoryId);
 
-            // Publishing the portfolio, two links away, re-decides the Photographer in the same
-            // transaction (docs/ntrloc-pipeline-links-plan.md step 3): back from the portfolio through
-            // its photo to the Photographer, whose pipeline reads its portfolios' state.
+            // Publishing the portfolio, two links away, re-decides the Photographer in the same transaction: back from
+            // the portfolio through its photo to the Photographer, whose pipeline reads its portfolios' state.
             setState(portfolioId, fixture.publicationMachineId(), fixture.publishedStateId());
             assertThat(registerStore.getCategoryIdsForItem(photographerId)).contains(categoryId);
 

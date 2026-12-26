@@ -30,10 +30,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.3, decision 23): each perspective's link-count
-// limits have revisions. A raised minimum or a lowered maximum makes a new one; loosening updates the latest in place.
-// A perspective inherited from a trait is the same perspective on every type. A new perspective with a minimum, on
-// types that already have items, starts at a revision every one of them meets.
+// Cardinality revisions: each perspective's link-count limits have revisions. A raised minimum or a lowered maximum
+// makes a new one; loosening updates the latest in place. A perspective inherited from a trait is the same perspective
+// on every type. A new perspective with a minimum, on types that already have items, starts at a revision every one of
+// them meets.
 class CardinalityRevisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

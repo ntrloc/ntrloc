@@ -11,9 +11,9 @@ import org.springframework.stereotype.Service;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The binary type registry, read-only: binary types, traits, known properties, and recognition
- * (docs/ntrloc-binary-space-plan.md §4). The registry changes only when {@link BinaryTypeRegistrar} runs at startup,
- * so the snapshot is kept until then, or until the database is replaced.
+ * The binary type registry, read-only: binary types, traits, known properties, and recognition. The registry changes
+ * only when {@link BinaryTypeRegistrar} runs at startup, so the snapshot is kept until then, or until the database is
+ * replaced.
  */
 @Service
 public class BinarySchemaService {

@@ -17,17 +17,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers TaskDataManagerImpl's remaining uncovered surface: findTasksByProcessInstanceId, the
-// scope/subScope and native-query stubs, findTaskCountByQueryCriteria, and whereClause()'s
-// assignee/candidateUser/candidateGroups OR-group logic (see that method's own comment on why the
-// OR-group semantics are load-bearing, not incidental). findTasksByQueryCriteria's plain taskId()
-// path and the base CRUD are already covered elsewhere (TaskAdminController's own tests). Uses the
-// real TaskService.createTaskQuery() fluent API for the OR-group tests -- same reasoning as
-// DecisionDataManagerImplIntegrationTest's use of DmnRepositoryService: that's the actual
-// production entry point for findTasksByQueryCriteria/findTaskCountByQueryCriteria, and it runs
-// its own command internally so no executeCommand() wrapping is needed for those tests.
-// process_task is a shared table, so every test gives its own rows a UUID-suffixed
-// processInstanceId/assignee and filters on that, never a shared literal.
+/**
+ * What else TaskDataManagerImpl does: tasks by process instance, the stubs, counting, and the assignee, candidate user
+ * and candidate group OR group, through TaskService's query API. Every test's rows are unique, filtered on.
+ */
 class TaskDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

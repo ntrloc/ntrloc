@@ -21,7 +21,7 @@ function percentDone(pass) {
   return percent(pass.itemsDone, pass.itemsLeft)
 }
 
-// One type a sandbox is working out: starting, or how many of its items are left.
+/** One type a sandbox is working out: starting, or how many of its items are left. */
 function typeProgress(type) {
   const progress = type.starting ? 'starting' : type.itemsLeft.toLocaleString()
   return `${type.itemTypeName}: ${progress}`
@@ -33,10 +33,11 @@ function passState(pass) {
   return null
 }
 
-// What the system is doing on its own (docs/ntrloc-changesets-plan.md steps 5.6 and 5.7): recalculating a type's
-// existing items after its pipeline changed, sandboxes working out their own categories, and moving a type's items up
-// to its new revision when they already meet it (docs/ntrloc-schema-evolution-plan.md step 2.4). Visibility only;
-// nothing here can be paused or cancelled yet.
+/**
+ * What the system is doing on its own: recalculating a type's existing items after its pipeline changed, sandboxes
+ * working out their own categories, and moving a type's items up to its new revision when they already meet it.
+ * Visibility only; nothing here can be paused or cancelled yet.
+ */
 function BackgroundWorkCard() {
   const vm = useBackgroundWorkCardViewModel()
 

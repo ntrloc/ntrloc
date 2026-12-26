@@ -21,9 +21,9 @@ import java.io.IOException;
 import java.util.UUID;
 
 /**
- * Binary content by path (docs/ntrloc-binary-space-plan.md §10, 6d): through the item holding it and the binary link it's
- * held through, with the item's and the link's rights (ItemReadService.binaryContent); byte ranges as BinaryResponses
- * serves them. Not found, alike for what isn't there and what the caller may not see.
+ * Binary content by path: through the item holding it and the binary link it's held through, with the item's and the
+ * link's rights (ItemReadService.binaryContent); byte ranges as BinaryResponses serves them. Not found, alike for what
+ * isn't there and what the caller may not see.
  */
 @RestController
 class ItemBinaryContentController {

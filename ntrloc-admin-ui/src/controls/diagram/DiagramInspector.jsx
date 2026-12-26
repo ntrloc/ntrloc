@@ -28,7 +28,7 @@ function DiagramInspector({ panel, emptyText, children }) {
   )
 }
 
-// One read-only detail of what's selected: its name over its value, or a dash for none.
+/** One read-only detail of what's selected: its name over its value, or a dash for none. */
 export function InspectorField({ name, value }) {
   return <Input name={name} editable={false} value={value || '—'} />
 }

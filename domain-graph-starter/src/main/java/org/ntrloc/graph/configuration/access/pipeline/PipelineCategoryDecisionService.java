@@ -32,23 +32,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Category decision pipeline evaluation -- the pipeline-model successor to the retired
-// CategoryRuleEvaluationService/StateCategoryDecisionService. Evaluates every pipeline *watching* a
-// fact that actually changed in this entry (see WatchDerivation / PipelineSource.pipelinesWatching)
-// against that item's own about-to-be-committed properties, and folds the resulting category
-// add/remove decision into the SAME ledger entry as the property change that triggered it -- called
-// from LedgerRegisterCoordinatorImpl.prepare(), BEFORE the ledger append, same slot the retired
-// mechanisms used and for the same reason (see that class's own git history).
-//
-// A pipeline bound to this item's type but watching only facts that didn't change here is never
-// fetched, deserialized, or evaluated -- "bound to the type" and "relevant to this change" are
-// different questions, and only the second one gates execution.
-//
-// registerStore doubles as PipelineEvaluator's FactResolver -- a CountedPredicate whose
-// subject steps off a link (e.g. "do any of this item's photos have a portfolio in state X") now
-// resolves through the same real register reads every other traversal in this class already uses,
-// rather than ContextResolver's own still-standing StepToLink gap (reading a link's own properties,
-// not stepping past it to an item) throwing UnsupportedOperationException.
+/**
+ * Evaluates the pipelines watching a fact a ledger entry changes, against the item as it's about to be, and folds their
+ * category decisions into that same entry; called from prepare(), before the append. A pipeline watching nothing that
+ * changed isn't even read.
+ */
 @Service
 public class PipelineCategoryDecisionService {
 
@@ -103,7 +91,7 @@ public class PipelineCategoryDecisionService {
         return ends;
     }
 
-    // A decision for an item: into its own entry in the transaction, or as an entry of its own.
+    /** A decision for an item: into its own entry in the transaction, or as an entry of its own. */
     private static void fold(List<LedgerEntry> entries, ItemUpdateEntry decided) {
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i) instanceof ItemUpdateEntry e && e.itemId().equals(decided.itemId())) {
@@ -133,8 +121,10 @@ public class PipelineCategoryDecisionService {
         return facts;
     }
 
-    // Everything about a new item is new -- its links made in the same transaction too -- so every pipeline of its
-    // type decides, whatever it watches.
+    /**
+     * Everything about a new item is new -- its links made in the same transaction too -- so every pipeline of its type
+     * decides, whatever it watches.
+     */
     private ItemCreateEntry enrichCreate(ItemCreateEntry e) {
         List<Pipeline> pipelines = pipelineSource.pipelinesFor(e.itemTypeId());
         if (pipelines.isEmpty()) return e;
@@ -221,9 +211,8 @@ public class PipelineCategoryDecisionService {
     }
 
     /**
-     * The item's categories were `pipeline` its type's, applied and recalculated: live's, less what a pipeline gave
-     * it, plus what `pipeline` decides from the item as it is now. Empty when the item is gone. Writes nothing (a
-     * sandbox's categories, docs/ntrloc-changesets-plan.md step 5.7).
+     * The item's categories were `pipeline` its type's, applied and recalculated: live's, less what a pipeline gave it,
+     * plus what `pipeline` decides from the item as it is now. Empty when the item is gone. Writes nothing.
      */
     public Optional<Set<UUID>> categoriesUnder(UUID itemId, Pipeline pipeline) {
         UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);
@@ -258,11 +247,10 @@ public class PipelineCategoryDecisionService {
         return currentlyHeld;
     }
 
-    // Replays this item's committed ledger history to learn which pipeline (if any) currently
-    // accounts for each PipelineAppliedCategory it carries -- an add records the attribution, a
-    // remove (by this or any other source) clears it. Categories held manually, or not held at all,
-    // never appear here, which is exactly right: this service only ever touches what a pipeline
-    // itself previously asserted.
+    /**
+     * Which pipeline currently accounts for each category the item carries, from its ledger history: only what
+     * pipelines applied.
+     */
     private Map<UUID, UUID> replayCurrentPipelineAttribution(UUID itemId) {
         return pipelineAttribution(ledgerStore.readItemStream(itemId));
     }

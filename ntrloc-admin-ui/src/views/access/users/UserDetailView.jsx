@@ -13,7 +13,7 @@ import './UserDetailView.css'
 
 const SIGN_IN_LABELS = { local: 'Local account', ldap: 'LDAP', oidc: 'OpenID Connect', saml: 'SAML' }
 
-// A user: who they are and their tokens, the groups they're in, and the roles they hold (onOpenRole opens one).
+/** A user: who they are and their tokens, the groups they're in, and the roles they hold (onOpenRole opens one). */
 function UserDetailView({ userId, allGroups, onUserChanged, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useUserDetailViewModel(userId, initialTab)
   const changes = useGrantChanges()

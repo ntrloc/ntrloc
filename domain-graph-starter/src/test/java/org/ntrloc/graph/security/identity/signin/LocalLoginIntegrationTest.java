@@ -21,8 +21,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Submits the real /login form: a local account signs in with its email, in any case. Success
-// redirects to the app root; every kind of failure redirects the same way, to /login?error.
+/**
+ * Submits the real /login form: a local account signs in with its email, in any case. Success redirects to the app
+ * root; every kind of failure redirects the same way, to /login?error.
+ */
 class LocalLoginIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PASSWORD = "s3cret!";
@@ -54,8 +56,10 @@ class LocalLoginIntegrationTest extends AbstractIntegrationTest {
         assertThat(submitLogin(email, PASSWORD)).doesNotContain("error");
     }
 
-    // What a request before signing in leaves behind for signing in to lead back to: its session's cookies, and
-    // where it was sent to sign in.
+    /**
+     * What a request before signing in leaves behind for signing in to lead back to: its session's cookies, and where
+     * it was sent to sign in.
+     */
     private MultiValueMap<String, String> askBeforeSigningIn(String path, String accept) {
         var result = webTestClient.get().uri(path).header(HttpHeaders.ACCEPT, accept).exchange()
                 .expectStatus().is3xxRedirection()

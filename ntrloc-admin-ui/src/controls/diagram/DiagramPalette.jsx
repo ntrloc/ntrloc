@@ -5,20 +5,19 @@
 import { useEffect, useRef, useState } from 'react'
 import './DiagramPalette.css'
 
-// How far a press on an item has to move to be a drag rather than a click.
+/** How far a press on an item has to move to be a drag rather than a click. */
 const DRAG_THRESHOLD = 4
-// How long a flyout stays open after the pointer leaves the palette, so crossing the gap between a
-// category and its flyout doesn't close it.
+/**
+ * How long a flyout stays open after the pointer leaves the palette, so crossing the gap between a category and its
+ * flyout doesn't close it.
+ */
 const CLOSE_DELAY_MS = 250
 
-// A diagram editor's palette, on the left of the diagram: a strip of categories, each opening a
-// flyout of the things it adds when it's hovered (or clicked). An item is dragged onto the canvas, or clicked and then placed with a
-// click on the canvas (Escape, or a click anywhere else, puts it down again).
-//
-// categories: [{ id, label, icon, items: [{ id, label, icon, description }] }], icons being small SVG
-// elements. Hovering an item with a description shows it in a card beside the flyout.
-// targetRef: the canvas element items are placed on. onPlace(item, { clientX, clientY }): where one
-// was placed.
+/**
+ * A diagram editor's palette: categories, each opening a flyout of items, dragged onto the canvas or clicked and placed
+ * with a click. categories: [{ id, label, icon, items: [{ id, label, icon, description }] }]. targetRef: the canvas.
+ * onPlace(item, { clientX, clientY }).
+ */
 function DiagramPalette({ categories, targetRef, onPlace }) {
   const [openId, setOpenId] = useState(null)
   // The item being dragged or placed, and where the pointer is: { item, x, y }.

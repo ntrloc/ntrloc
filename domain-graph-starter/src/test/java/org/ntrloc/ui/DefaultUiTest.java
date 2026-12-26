@@ -16,8 +16,10 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-// The default UI (ntrloc-default-ui), as a domain's user meets it: they open the domain's own address, sign in, and land
-// on it at /ui/, its header naming the domain and them; signing out there ends the session.
+/**
+ * The default UI (ntrloc-default-ui), as a domain's user meets it: they open the domain's own address, sign in, and
+ * land on it at /ui/, its header naming the domain and them; signing out there ends the session.
+ */
 class DefaultUiTest extends AbstractUiIntegrationTest {
 
     @Autowired

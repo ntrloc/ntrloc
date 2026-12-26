@@ -16,11 +16,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Cloning a changeset (docs/ntrloc-changesets-plan.md step 5.8), from where it's worked on: live while it's detached,
- * its sandbox while attached. The clone starts detached in live, with the same overrides and the same bases, so it
- * reconciles with live exactly as the original would; groups, roles and categories the original creates get new ids,
- * and everything naming them (memberships, assignments, roles' categories, pipelines, element keys) follows. From
- * then on the two are separate: applying one reaches the other as a live change.
+ * Cloning a changeset, from where it's worked on: live while it's detached, its sandbox while attached. The clone
+ * starts detached in live, with the same overrides and the same bases, so it reconciles with live exactly as the
+ * original would; groups, roles and categories the original creates get new ids, and everything naming them
+ * (memberships, assignments, roles' categories, pipelines, element keys) follows. From then on the two are separate:
+ * applying one reaches the other as a live change.
  */
 @Service
 public class ChangesetCloneService {

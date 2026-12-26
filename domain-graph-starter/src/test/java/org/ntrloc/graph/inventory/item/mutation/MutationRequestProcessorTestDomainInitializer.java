@@ -23,15 +23,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// Dedicated fixture for MutationRequestProcessorIntegrationTest -- kept separate from
-// CoordinatorTestDomainInitializer since it needs two things that fixture doesn't have:
-//
-//  - A property of every scalar type MutationRequestProcessor's validateScalar() switches on
-//    (CoordinatorTestDomainInitializer only has STRING/DATE), to reach the
-//    INTEGER/DECIMAL/DATETIME branches.
-//  - A link between A and B (link1), plus a disjoint item type C with its own self-contained link
-//    (link3, sharing no perspective name with A/B at all) to reach resolveLinkTypeId's "no common
-//    link" branch.
+/**
+ * The fixture for MutationRequestProcessorIntegrationTest: a property of every scalar type, a link between A and B, and
+ * types C and D joined by a link sharing no perspective name with it, for a pair with no common link.
+ */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class MutationRequestProcessorTestDomainInitializer implements DomainInitializer, ApplicationRunner {
@@ -91,15 +86,8 @@ public class MutationRequestProcessorTestDomainInitializer implements DomainInit
                 new CreatePerspectiveDefinitionMutation(aTypeId, "toB", "d", 0, null),
                 new CreatePerspectiveDefinitionMutation(bTypeId, "fromA", "d", 0, null)))));
 
-        // link3: connects C and D, sharing no perspective name with A/B's link1 at all -- connecting
-        // A.toB to C.onlyC has zero candidate link types in common. Deliberately two distinct item
-        // types rather than a self-link on C, purely to keep this fixture's naming simple --
-        // self-links are supported (see SelfLinkIntegrationTest).
-        //
-        // link3 carries the property-group test coverage: a group
-        // "linkExtra" whose leaf name ("nested") deliberately collides with MutReqProcA's own
-        // "extra.nested" leaf -- same group-scoped-resolution proof, now crossing the item/link
-        // boundary.
+        // link3: C to D, nothing in common with link1. Its "linkExtra" group's leaf "nested" shares a name with A's
+        // "extra.nested", so group-scoped resolution is shown across items and links.
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
                 new CreatePerspectiveDefinitionMutation(cTypeId, "onlyC", "d", 0, null),
                 new CreatePerspectiveDefinitionMutation(dTypeId, "onlyD", "d", 0, null)),

@@ -4,8 +4,10 @@
  */
 const isNode = (value) => value !== null && typeof value === 'object'
 
-// Properties as found, structure and all: each scalar as a row, each group or list (a list's entries by position) as a
-// collapsed section to open.
+/**
+ * Properties as found, structure and all: each scalar as a row, each group or list (a list's entries by position) as a
+ * collapsed section to open.
+ */
 function PropertyTree({ properties }) {
   const entries = Array.isArray(properties) ? properties.map((value, i) => [`[${i}]`, value]) : Object.entries(properties)
   return entries.map(([name, value]) =>

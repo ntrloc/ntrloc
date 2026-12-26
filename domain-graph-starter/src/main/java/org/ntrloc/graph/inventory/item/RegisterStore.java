@@ -25,11 +25,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// The register's storage: SQL against the register's own tables, and nothing else. It knows the
-// physical layout (one properties table per item type, JSONB keyed by property id, the states
-// document's shape) and never the schema. Writes arrive from the coordinator, the only writer.
-// Also the FactResolver category pipelines read current values through, and the keeper of each
-// type's table as the schema changes. Projections are RegisterQueryExecutor's.
+/**
+ * The register's storage: SQL against its own tables and nothing else. It knows the physical layout, never the schema;
+ * writes arrive only from the coordinator. Also the FactResolver category pipelines read current values through, and
+ * the keeper of each type's table as the schema changes.
+ */
 @Component
 public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, SchemaChangeListener {
 
@@ -138,7 +138,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));
     }
 
-    // A jsonb column always holds valid JSON, but not necessarily an object; fail loudly if not.
+    /** A jsonb column always holds valid JSON, but not necessarily an object; fail loudly if not. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> parseJson(ObjectMapper objectMapper, String json, String column) {
         if (json == null) return Map.of();
@@ -164,25 +164,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return insertItemRow(itemId, itemTypeId, keysToStrings(properties), states, staging.transactionId(), RecordAudit.created(staging));
     }
 
-    // The only staging entry point for an already-existing item, regardless of how many ledger
-    // entries (property update, state change, both) target it within one transaction. Deliberately
-    // NOT split into separate "stage update" / "stage state change" methods: register_item rows are
-    // swapped wholesale (never patched in place -- see commitItem), so each staging call reads
-    // COMMITTED and inserts one new UNCOMMITTED row. Two independent staging calls for the same
-    // item in the same transaction would each read the same stale COMMITTED row and produce two
-    // competing UNCOMMITTED rows, which commitItem's single-row lookup can't resolve. The caller
-    // (LedgerRegisterCoordinatorImpl.prepare) is responsible for merging every entry that targets a
-    // given item within a transaction before calling this once -- this method has no way to detect
-    // that on its own, and shouldn't need to.
-    //
-    // propertiesDiff/stateChanges/stateMachinesEnded are all allowed to be empty (a change to only
-    // one is the common case); at least one is expected to be non-empty in practice.
-    // stateMachinesEnded removes those machines from the item's _state entirely (END pseudostate
-    // reached) -- no tombstone, since re-entry via START is valid.
-    //
-    // Deliberately deferred: stateChanges values are accepted unconditionally -- this does not check
-    // that a given stateId is actually reachable from the item's current state via a defined
-    // transition. Transition validity/guard enforcement lives in ItemWriteService.executeTransition.
+    /**
+     * Stages an existing item's new row, once per item per transaction: the caller merges every entry for an item
+     * first, since two stagings would each copy the same committed row. Any of the three changes may be empty. Ended
+     * machines leave the item's states entirely. Transitions aren't checked here; ItemWriteService does that.
+     */
     @Override
     public UUID stageItemChange(UUID itemId, Map<UUID, Object> propertiesDiff, Map<UUID, UUID> stateChanges,
                                  Set<UUID> stateMachinesEnded, StagingContext staging) {
@@ -217,8 +203,10 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     private record CurrentItemRecord(UUID registerItemId, Map<String, Object> properties, Map<String, Object> states,
                                           OffsetDateTime createdDate, UUID createdBy) {}
 
-    // The audit columns describe the item, not this row version (see RecordAudit). The nullable pair
-    // needs explicit ::timestamptz/::uuid casts, or the driver can't type a bound null.
+    /**
+     * The audit columns describe the item, not this row version (see RecordAudit). The nullable pair needs explicit
+     * ::timestamptz/::uuid casts, or the driver can't type a bound null.
+     */
     private UUID insertItemRow(UUID itemId, UUID itemTypeId, Map<String, Object> properties, Map<String, Object> states,
                                 UUID transactionId, RecordAudit audit) {
         UUID registerItemId = jdbcClient.sql("""
@@ -316,11 +304,10 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return types;
     }
 
-    // Merges an update's property diff onto the item's current committed properties, keyed by
-    // property id (not name) -- what ContextResolver needs to evaluate a category decision pipeline's
-    // own-property signals against this item's about-to-be-committed state. No name-resolution step
-    // (unlike the now-retired DMN-input-map helpers this replaces), so an empty diff still needs the
-    // current row read rather than skipping straight to an empty result.
+    /**
+     * The item's committed properties with an update's diff applied, by property id: what a category pipeline evaluates
+     * the item as.
+     */
     @Override
     public Map<UUID, Object> resolveMergedPropertiesById(UUID itemId, UUID itemTypeId, Map<UUID, Object> propertiesDiff) {
         Map<String, Object> currentById = currentPropertiesByIdString(itemId, itemTypeId);
@@ -461,7 +448,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
                     .update();
 
-            // So do the item's binary links (docs/ntrloc-binary-space-plan.md §5.3), committed and staged.
+            // So do the item's binary links, committed and staged.
             jdbcClient.sql("UPDATE register_item_binary_link SET register_item_id = :newId WHERE register_item_id = :oldId")
                     .param(PARAM_NEW_ID, stagedRegisterItemId)
                     .param(PARAM_OLD_ID, oldRegisterItemId.get())
@@ -595,9 +582,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         UUID registerLinkId = insertLinkRow(linkId, linkTypeId, merged, staging.transactionId(),
                 RecordAudit.updated(current.createdDate(), current.createdBy(), staging));
 
-        // Endpoints don't change on an update (Section 8): re-resolve each one to whichever
-        // register_item row currently represents it in this transaction, since an endpoint's
-        // own item may itself be concurrently staged for update in the same transaction.
+        /**
+         * Endpoints don't change on an update (Section 8): re-resolve each one to whichever register_item row currently
+         * represents it in this transaction, since an endpoint's own item may itself be concurrently staged for update
+         * in the same transaction.
+         */
         List<RegisterLinkEndpoint> endpoints = jdbcClient.sql("""
                 SELECT rilp.perspective_id, ri.item_id
                 FROM register_item_item_link_perspective rilp
@@ -616,9 +605,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     private record CurrentLinkRecord(UUID registerLinkId, OffsetDateTime createdDate, UUID createdBy) {}
 
-    // A row's audit columns. created* describe the item or link itself, so an update carries them
-    // forward from the row it supersedes. updated* stay null until the first real update: the
-    // creator hasn't also "updated" what they just created.
+    /**
+     * A row's audit columns. created* describe the item or link itself, so an update carries them forward from the row
+     * it supersedes. updated* stay null until the first real update: the creator hasn't also "updated" what they just
+     * created.
+     */
     private record RecordAudit(OffsetDateTime createdDate, UUID createdBy, @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedBy) {
 
         static RecordAudit created(StagingContext staging) {
@@ -630,7 +621,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         }
     }
 
-    // Same audit semantics and casts as insertItemRow.
+    /** Same audit semantics and casts as insertItemRow. */
     private UUID insertLinkRow(UUID linkId, UUID linkTypeId, Map<String, Object> properties, UUID transactionId, RecordAudit audit) {
         UUID registerLinkId = jdbcClient.sql("""
                 INSERT INTO register_item_item_link (link_id, link_definition_id, state, transaction_id, created_date, created_by, updated_date, updated_by)
@@ -822,9 +813,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .list();
     }
 
-    // Prefers this transaction's own staged (UNCOMMITTED) row for itemId over the existing
-    // committed one, so a link create/update referencing an item concurrently staged in the
-    // same transaction resolves to the row that will actually still exist after commit.
+    /**
+     * Prefers this transaction's own staged (UNCOMMITTED) row for itemId over the existing committed one, so a link
+     * create/update referencing an item concurrently staged in the same transaction resolves to the row that will
+     * actually still exist after commit.
+     */
     private UUID resolveRegisterItemId(UUID itemId, UUID transactionId) {
         Optional<UUID> staged = jdbcClient.sql("""
                 SELECT id FROM register_item WHERE item_id = :itemId AND transaction_id = :transactionId AND state = 'UNCOMMITTED'
@@ -845,7 +838,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
     // LedgerRegisterCoordinator.abort() calls to discard a prepared-but-not-yet-committed
     // transaction's staged rows on both sides.
     @Override
-    // Links first: a staged link's perspective rows (removed with it) refer to the staged items it joins.
+    /** Links first: a staged link's perspective rows (removed with it) refer to the staged items it joins. */
     public void abort(UUID transactionId) {
         jdbcClient.sql("DELETE FROM register_item_item_link WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
                 .param(PARAM_TRANSACTION_ID, transactionId)
@@ -868,14 +861,10 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         return objectMapper.writeValueAsString(properties);
     }
 
-    // The register's JSONB property columns are keyed by property id (stringified), never by name
-    // -- ids are stable, names are mutable (renameable via UpdatePropertyDefinitionMutation), and a
-    // register row has to keep meaning the same thing across a rename with zero data migration.
-    // This is the write-side half of that: LedgerEntry already carries properties keyed by id, so
-    // there's nothing to resolve here, just a key-type change for JSON (object keys must be
-    // strings). The read side (propertyPathsByIdForItemType/ForLinkType, used via namesForIds) is
-    // the mirror image, resolving back to names only at the point a client-facing response is
-    // assembled -- see assembleProjectedItems and fetchPropertiesByRegisterItemId.
+    /**
+     * Property values keyed by id, as strings for JSON: names change, ids don't, so a register row means the same after
+     * a rename. Names come back only when a response is assembled.
+     */
     private Map<String, Object> keysToStrings(Map<UUID, Object> propertiesById) {
         Map<String, Object> byIdString = new HashMap<>();
         propertiesById.forEach((propertyId, value) -> byIdString.put(propertyId.toString(), value));
@@ -908,13 +897,8 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     // --- Schema change reactions ---
     //
-    // Each item/link type gets its own physical properties table (see tableNameFor/
-    // linkTableNameFor), so that table has to be created the moment the type is defined (and is kept
-    // when the type is removed, with its data) -- otherwise projection queries against a type created
-    // after boot fail with "relation does not exist", since the static V1_0_0_1__baseline.sql Flyway
-    // migration only creates the shared register_* tables once, for whatever types already
-    // existed when it ran. Traits have no register-side table of their own (their properties live
-    // in the owning item type's JSONB blob), so trait events are intentionally ignored here.
+    // Each item and link type has its own properties table, made when the type is defined and kept, with its data, when
+    // it's removed. Traits have none: their properties are the item type's.
 
     @Override
     @EventListener
@@ -931,12 +915,7 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     public void createItemTypeTable(UUID itemTypeId) {
         String tableName = tableNameFor(itemTypeId);
-        // states is keyed by state-machine id (stringified), mirroring properties' own id-keying --
-        // see keysToStrings/propertyPathsByIdForItemType's comment. Each value is a small object
-        // (currently just currentStateId, currentTransitionId later) rather than the state id
-        // directly, leaving room to add fields without a column/shape migration. Only item types
-        // have this column -- state machines are schema_state_machine.item_definition_id-scoped,
-        // links can't have one.
+        // States, by state machine id; each value an object, so fields can be added. Item types only.
         jdbcClient.sql("""
                 CREATE TABLE %s (
                     register_item_id UUID PRIMARY KEY REFERENCES register_item(id) ON DELETE CASCADE,

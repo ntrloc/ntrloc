@@ -44,9 +44,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-// Behind, in reads (docs/ntrloc-schema-evolution-plan.md step 2.5, decision 11): a single-item projection says where
-// the item stands against its type's revisions, and what keeps it from the latest, naming only properties the reader
-// may read; a collection projection says nothing of revisions. Admins see each revision's item count.
+/**
+ * Behind, in reads: a single-item projection says where the item stands against its type's revisions, and what keeps it
+ * from the latest, naming only properties the reader may read; a collection projection says nothing of revisions.
+ * Admins see each revision's item count.
+ */
 class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ROOT = "root@example.com";
@@ -224,7 +226,7 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
         return item;
     }
 
-    // Sets the title, which moves the item to revision 2.
+    /** Sets the title, which moves the item to revision 2. */
     private void coordinatorUpdate(UUID item) {
         UUID txn = UUID.randomUUID();
         coordinator.prepare(List.of(new org.ntrloc.graph.inventory.item.ledger.ItemUpdateEntry(item, Map.of(title, "Titled"), Map.of(), Set.of(),

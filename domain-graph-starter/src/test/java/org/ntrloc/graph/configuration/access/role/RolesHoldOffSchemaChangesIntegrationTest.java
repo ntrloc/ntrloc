@@ -35,8 +35,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Removing or narrowing what a role names is refused while the role names it (docs/ntrloc-roles-plan.md, C.3
-// server gaps): the admin changes the role first. Only removing the role's own item type takes it along (dormant).
+/**
+ * Removing or narrowing what a role names is refused while the role names it: the admin changes the role first. Only
+ * removing the role's own item type takes it along (dormant).
+ */
 class RolesHoldOffSchemaChangesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -51,7 +53,7 @@ class RolesHoldOffSchemaChangesIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private TestRoles roles;
 
-    // A Book with a note and a format (a list: PRINT, DIGITAL), linked to Authors (Book.authors, Author.books).
+    /** A Book with a note and a format (a list: PRINT, DIGITAL), linked to Authors (Book.authors, Author.books). */
     private String bookName;
     private UUID bookId;
     private UUID authorId;

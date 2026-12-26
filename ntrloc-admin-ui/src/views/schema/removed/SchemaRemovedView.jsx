@@ -5,7 +5,7 @@
 import { KIND_LABELS, useRemovals } from '../../../global/model/RemovalModel'
 import './SchemaRemovedView.css'
 
-// Everything removed from the schema and not restored since, newest first: each removal by the element removed.
+/** Everything removed from the schema and not restored since, newest first: each removal by the element removed. */
 function SchemaRemovedView({ selectedRemovalId, onSelectRemoval }) {
   const { status, removals } = useRemovals()
   if (status === 'error') return <p>Couldn't load what's been removed.</p>

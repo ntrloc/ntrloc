@@ -7,5 +7,5 @@ package org.ntrloc.graph.inventory.item.conformance;
 import java.util.Set;
 import java.util.UUID;
 
-/** What's in use changed for these item types and link types (InUse; docs/ntrloc-schema-evolution-plan.md step 5.3). */
+/**  What's in use changed for these item types and link types. */
 public record InUseChanged(Set<UUID> ownerIds) {}

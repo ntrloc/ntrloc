@@ -49,9 +49,11 @@ public class DecisionAdminController {
         return ResponseEntity.ok(decisions);
     }
 
-    // id is a query param, not a path variable -- same reasoning as ProcessAdminController's
-    // getDefinitionXml: decision ids follow the same "<key>:<version>:<generatedId>" shape, and a
-    // literal colon in a path segment 404s (Reactor Netty's URI parsing, ahead of Spring routing).
+    /**
+     * id is a query param, not a path variable -- same reasoning as ProcessAdminController's getDefinitionXml: decision
+     * ids follow the same "<key>:<version>:<generatedId>" shape, and a literal colon in a path segment 404s (Reactor
+     * Netty's URI parsing, ahead of Spring routing).
+     */
     @GetMapping("/decisions/xml")
     Mono<ResponseEntity<String>> getDecisionXml(@RequestParam String id) {
         return Mono.fromCallable(() -> {
@@ -63,18 +65,11 @@ public class DecisionAdminController {
                 .map(xml -> ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml));
     }
 
-    // First-ever save of a brand-new decision table (see ntrloc-decision-table-editor.js's own
-    // comment on why this is a separate endpoint from deployNewVersion below, not just that one
-    // called with whatever key the client happened to propose). candidateKey is usually a random
-    // guess from the admin-ui's own short-id.js, occasionally something the admin typed
-    // themselves -- either way, this is the one place actual uniqueness is enforced: a "new"
-    // decision table always means "creation," never "add a version to something that already
-    // exists," so a candidate that turns out to collide with an existing key gets silently
-    // replaced with a fresh one (all its occurrences swapped in the XML, since dmn-io.js's own
-    // serializeDrd interpolates the same key string into every id attribute the DRD needs) rather
-    // than being deployed as an unintended new version of an unrelated decision table. The
-    // response's key tells the caller what was actually used, so it can update its own display if
-    // this ever differs from what it sent.
+    /**
+     * Saves a new decision table. A candidate key that collides with an existing one is replaced with a fresh one
+     * throughout the XML, so a new table is never deployed as a version of another; the response says which key was
+     * used.
+     */
     @PostMapping("/decisions")
     ResponseEntity<?> createDecision(@RequestParam String candidateKey, @RequestBody String xml) {
         try {
@@ -104,13 +99,10 @@ public class DecisionAdminController {
         }
     }
 
-    // Same "always a brand-new deployment, Flowable assigns the next version by key" behavior as
-    // ProcessAdminController.deployNewVersion, and the same broad RuntimeException catch -- DMN
-    // XML parse failures surface as org.flowable.dmn.xml.exceptions.DmnXMLException (a
-    // RuntimeException, not necessarily a FlowableException), so a specific catch type would risk
-    // missing some failure modes. Only ever called for a key that's already established (see
-    // createDecision above for a brand-new one) -- an existing key here always means "add a
-    // version," which is exactly what should happen, uniqueness not being a concern for it.
+    /**
+     * Deploys a new version of an existing decision table; Flowable numbers it. Any failure to deploy answers 400 with
+     * its message.
+     */
     @PostMapping("/decisions/{key}/versions")
     ResponseEntity<?> deployNewVersion(@PathVariable String key, @RequestBody String xml) {
         try {
@@ -129,8 +121,10 @@ public class DecisionAdminController {
         }
     }
 
-    // Deletes every deployed version of this decision key. Unlike BPMN there's no cascade concept (a
-    // decision has no running "instances"); a plain per-deployment delete is all it takes.
+    /**
+     * Deletes every deployed version of this decision key. Unlike BPMN there's no cascade concept (a decision has no
+     * running "instances"); a plain per-deployment delete is all it takes.
+     */
     @DeleteMapping("/decisions/{key}")
     ResponseEntity<?> deleteDecision(@PathVariable String key) {
         List<String> deploymentIds = dmnRepositoryService.createDecisionQuery()

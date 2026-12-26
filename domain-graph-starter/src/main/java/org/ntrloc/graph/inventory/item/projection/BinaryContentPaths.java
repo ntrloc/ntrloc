@@ -8,9 +8,9 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Where a binary's content is fetched (docs/ntrloc-binary-space-plan.md §10, 6d): through the item holding it and the
- * binary link it's held through, so the item's and the link's rights apply; and, for an upload no item holds yet, as
- * its uploader's upload. Each starts with the base the projection was asked from.
+ * Where a binary's content is fetched: through the item holding it and the binary link it's held through, so the item's
+ * and the link's rights apply; and, for an upload no item holds yet, as its uploader's upload. Each starts with the
+ * base the projection was asked from.
  */
 public final class BinaryContentPaths {
 

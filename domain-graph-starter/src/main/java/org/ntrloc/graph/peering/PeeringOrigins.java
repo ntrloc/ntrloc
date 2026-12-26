@@ -25,7 +25,7 @@ public interface PeeringOrigins {
 
     Optional<UUID> localTypeId(ForeignOrigin origin);
 
-    /** How a lent type is held here (§11.12); empty for a local type. */
+    /**  How a lent type is held here; empty for a local type. */
     Optional<LentKind> kind(UUID itemTypeId);
 
     /** A lent type whose items are never held here (REFERENCED): only read and searched at their source. */
@@ -55,7 +55,7 @@ public interface PeeringOrigins {
     /** The lent item types that came from this source and are still in the schema (not removed). */
     List<UUID> lentTypesFrom(String source);
 
-    /** Where a lent trait came from: one a copy's type is built on (materialized-proxies-design §9.7). Empty for a local trait. */
+    /**  Where a lent trait came from: one a copy's type is built on. Empty for a local trait. */
     default Optional<ForeignOrigin> traitOrigin(UUID traitId) {
         return Optional.empty();
     }
@@ -70,8 +70,8 @@ public interface PeeringOrigins {
     }
 
     /**
-     * Where a lent type's or trait's property came from: its id at the source (materialized-proxies-design §9.8), so a
-     * rename there is a rename here. Empty for a local property, or one lent before properties carried their ids.
+     * Where a lent type's or trait's property came from: its id at the source, so a rename there is a rename here.
+     * Empty for a local property, or one lent before properties carried their ids.
      */
     default Optional<ForeignOrigin> propertyOrigin(UUID propertyId) {
         return Optional.empty();
@@ -81,7 +81,7 @@ public interface PeeringOrigins {
         return Optional.empty();
     }
 
-    /** Where a received link came from (materialized-proxies-design §9.9): its id at the source. Empty for a local link. */
+    /**  Where a received link came from: its id at the source. Empty for a local link. */
     default Optional<ForeignOrigin> linkOrigin(UUID linkId) {
         return Optional.empty();
     }

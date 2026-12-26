@@ -245,7 +245,7 @@ public class PeeringAutoConfiguration {
         return new PeeringLookups(store, lending, register, projections, schemaService, objectMapper, displayBinaries, lendingService);
     }
 
-    /** The starter's projections look proxies up through this (§7, §11.9). */
+    /** The starter's projections look proxies up through this. */
     @Bean
     PeeringProxyResolver peeringProxyResolver(PeeringRelationshipService store, PeeringClient client, PeeringOrigins origins,
                                               SchemaService schemaService, ObjectMapper objectMapper) {

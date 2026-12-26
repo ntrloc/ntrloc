@@ -34,12 +34,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-// The SAML identity providers people can sign in with, stored in the database and edited by admins
-// (SamlProviderController), so a change applies without a restart. Also the
-// RelyingPartyRegistrationRepository Spring's SAML login asks for a provider's settings, built from
-// the IdP's metadata. Each provider gets its own key pair when it's created (SamlCertificates),
-// for signing and decryption: the private key kept as a secret (SecretStore) and never returned, the
-// certificate published in ntrloc's metadata.
+/**
+ * The SAML providers people can sign in with, kept in the database and edited by admins; also Spring's
+ * RelyingPartyRegistrationRepository. Each gets its own key pair, the private key stored as a secret and never
+ * returned.
+ */
 @Service
 public class SamlProviderService implements RelyingPartyRegistrationRepository {
 
@@ -55,11 +54,11 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     static final String ACS_PATH = "/login/saml2/sso/{registrationId}";
     @SuppressWarnings("java:S1075")
     public static final String SLO_PATH = "/logout/saml2/slo";
-    // Resolved by Spring, per request, to how this server is being reached.
+    /** Resolved by Spring, per request, to how this server is being reached. */
     private static final String BASE_URL = "{baseUrl}";
     private static final String METADATA_URI_SCHEME = "The metadata URI must start with http:// or https://";
 
-    // emailAttribute blank: the NameID is the email. displayNameAttribute blank: no display name.
+    /** emailAttribute blank: the NameID is the email. displayNameAttribute blank: no display name. */
     public record SamlProvider(String registrationId, String displayName, String metadataUri, String emailAttribute,
                                String displayNameAttribute, boolean enabled) {
 
@@ -73,7 +72,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         }
     }
 
-    // One of ntrloc's key pairs for a provider, as an admin sees it: never the private key.
+    /** One of ntrloc's key pairs for a provider, as an admin sees it: never the private key. */
     public record StoredKey(KeyRole role, Instant certificateExpires, String certificateSubject, OffsetDateTime createdAt) {}
 
     public record StoredSamlProvider(SamlProvider provider, List<StoredKey> keys, OffsetDateTime updatedAt) {}
@@ -86,7 +85,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
     private final SecretStore secrets;
     private final Map<String, CachedRegistration> registrations = new ConcurrentHashMap<>();
 
-    // Their version checks would compare against a database that's gone.
+    /** Their version checks would compare against a database that's gone. */
     @EventListener(DatabaseReplacedEvent.class)
     void onDatabaseReplaced() {
         registrations.clear();
@@ -105,15 +104,16 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         return store.findAll().stream().filter(SamlProviderRecord::enabled).map(SamlProviderService::providerOf).toList();
     }
 
-    // Whether signing out of ntrloc can also sign this provider's user out of the IdP: the IdP's
-    // metadata has a single logout endpoint.
+    /**
+     * Whether signing out of ntrloc can also sign this provider's user out of the IdP: the IdP's metadata has a single
+     * logout endpoint.
+     */
     public boolean supportsSingleLogout(String registrationId) {
         RelyingPartyRegistration registration = findByRegistrationId(registrationId);
         return registration != null && registration.getAssertingPartyMetadata().getSingleLogoutServiceLocation() != null;
     }
 
-    // How a sign-in through this provider finds the person's email and name; empty if it's
-    // disabled or gone.
+    /** How a sign-in through this provider finds the person's email and name; empty if it's disabled or gone. */
     public Optional<SamlProvider> enabledProvider(String registrationId) {
         return store.find(registrationId).filter(SamlProviderRecord::enabled).map(SamlProviderService::providerOf);
     }
@@ -138,7 +138,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         return stored(store.find(provider.registrationId()).orElseThrow());
     }
 
-    // The registration ID can't change; key pairs change through the key methods below.
+    /** The registration ID can't change; key pairs change through the key methods below. */
     public StoredSamlProvider update(String registrationId, SamlProvider requested, UUID updatedBy) {
         store.find(registrationId).orElseThrow(() -> new NoSuchProviderException(registrationId));
         SamlProvider provider = new SamlProvider(registrationId, requested.displayName(), requested.metadataUri(),
@@ -201,7 +201,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
 
     @Transactional
     public void delete(String registrationId, UUID deletedBy) {
-        // the provider's keys go with it, by cascade; their secrets go here
+        /** the provider's keys go with it, by cascade; their secrets go here */
         List<SamlKeyRecord> keys = store.findKeys(registrationId);
         if (!store.delete(registrationId)) {
             throw new NoSuchProviderException(registrationId);
@@ -211,7 +211,7 @@ public class SamlProviderService implements RelyingPartyRegistrationRepository {
         LOG.info("SAML provider {} deleted by user {}", registrationId, deletedBy);
     }
 
-    // Fetches the IdP's metadata, as a sign-in would. Nothing is saved.
+    /** Fetches the IdP's metadata, as a sign-in would. Nothing is saved. */
     public TestResult test(String metadataUri) {
         String uri = metadataUri == null ? "" : metadataUri.trim();
         if (!uri.startsWith("http://") && !uri.startsWith("https://")) {

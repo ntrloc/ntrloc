@@ -22,9 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-// The Grant Store: category grants compiled from roles, with their child tables, and type visibility derived
-// from role assignments (docs/ntrloc-roles-plan.md A.3, A.4). Reads through GrantStoreReader, writes
-// through GrantStoreWriter.
+// The Grant Store: category grants compiled from roles, with their child tables, and type visibility derived from role
+// assignments. Reads through GrantStoreReader, writes through GrantStoreWriter.
 @Component
 public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
@@ -50,13 +49,17 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
     private final ITopic<String> grantsChangedTopic;
-    // AtomicReference: a rebuild can run on the Hazelcast listener thread (another node's change) as
-    // well as on the writing thread -- same as SchemaService's cachedAdminSchema.
+    /**
+     * AtomicReference: a rebuild can run on the Hazelcast listener thread (another node's change) as well as on the
+     * writing thread -- same as SchemaService's cachedAdminSchema.
+     */
     private final AtomicReference<GrantsView> grants = new AtomicReference<>();
 
-    // Grant lookups are answered from an in-memory GrantsView of every grant definition, rebuilt after
-    // each grant write (so a write then read is always consistent) and on every other node through the
-    // cluster topic -- the same pattern as SchemaService. Callers can't tell; that's the point.
+    /**
+     * Grant lookups are answered from an in-memory GrantsView of every grant definition, rebuilt after each grant write
+     * (so a write then read is always consistent) and on every other node through the cluster topic -- the same pattern
+     * as SchemaService. Callers can't tell; that's the point.
+     */
     public GrantStore(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
         this.clusterService = clusterService;
@@ -78,8 +81,10 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         grants.set(new GrantsView(grantRows(null)));
     }
 
-    // After every grant write: rebuild this node's view, then tell the other nodes. Inside a transaction
-    // that waits for the commit (once per transaction), so neither sees uncommitted or rolled-back rows.
+    /**
+     * After every grant write: rebuild this node's view, then tell the other nodes. Inside a transaction that waits for
+     * the commit (once per transaction), so neither sees uncommitted or rolled-back rows.
+     */
     private void grantsChanged() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             publishGrantsChanged();
@@ -182,9 +187,8 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         return grants.get();
     }
 
-    // --- Grants compiled from roles (docs/ntrloc-roles-plan.md A.3) ---
-    // A role's grants are replaced whole: its rows go (children by cascade) and the compiled ones go in.
-    // They aren't logged one by one -- the role change that caused them is (RoleService).
+    // --- Grants compiled from roles --- A role's grants are replaced whole: its rows go (children by cascade) and the
+    // compiled ones go in. They aren't logged one by one -- the role change that caused them is (RoleService).
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -256,7 +260,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
     // --- Bulk reads: the snapshot rebuild, and the access admin overview (item-type and category grants) ---
 
-    // One principal, to narrow the loaders below; null for every principal.
+    /** One principal, to narrow the loaders below; null for every principal. */
     private record Principal(String type, UUID id) {}
 
     private JdbcClient.StatementSpec rows(String sql, String alias, Principal only) {

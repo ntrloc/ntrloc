@@ -20,13 +20,15 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Signing in to the React admin UI through the real login page with LDAP credentials. Admin comes
-// from the ntrloc account, never the directory. The schema view's item types come from an
-// admin-only API, so seeing a seeded one proves the admin UI and its admin data both loaded.
+/**
+ * Signing in to the React admin UI through the real login page with LDAP credentials. Admin comes from the ntrloc
+ * account, never the directory. The schema view's item types come from an admin-only API, so seeing a seeded one proves
+ * the admin UI and its admin data both loaded.
+ */
 @ExtendWith(UiBrowser.FailureCapture.class)
 class LdapAdminUiTest extends AbstractLdapIntegrationTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
+    /** Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config). */
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
 
     @DynamicPropertySource

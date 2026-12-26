@@ -24,9 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Category decision pipelines as a changeset has them (docs/ntrloc-changesets-plan.md Phase 3): the shapes of
-// /api/admin/category-decision-pipelines, at /api/changesets/{changesetId}/pipelines, admins only (ChangesetScope).
-// One per item type, read with its version and saved whole sending that version back in the data (§51).
+// Category decision pipelines as a changeset has them: the shapes of /api/admin/category-decision-pipelines, at
+// /api/changesets/{changesetId}/pipelines, admins only (ChangesetScope). One per item type, read with its version and
+// saved whole sending that version back in the data.
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/pipelines", "/api/sandbox/{sandboxId}/changeset/pipelines"})
 public class ChangesetPipelineAdminController {
@@ -55,7 +55,7 @@ public class ChangesetPipelineAdminController {
         return pipelines.pipeline(scope.changesetId(), itemTypeId).map(ChangesetPipelineAdminController::view).orElseThrow(this::notFound);
     }
 
-    // Read raw, as blocks and conditions the editor has added come with refIds rather than ids (PipelineRefIds).
+    /** Read raw, as blocks and conditions the editor has added come with refIds rather than ids (PipelineRefIds). */
     @PutMapping("/by-item-type/{itemTypeId}")
     PipelineView save(ChangesetScope scope, @PathVariable UUID itemTypeId, @RequestBody JsonNode json) {
         SaveBody body = read(json);

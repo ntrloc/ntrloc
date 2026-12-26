@@ -31,8 +31,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// What a role may contain (docs/ntrloc-roles-plan.md A.2): each test builds a role with one thing wrong and
-// checks that exactly that is reported, where it is.
+/**
+ * What a role may contain: each test builds a role with one thing wrong and checks that exactly that is reported, where
+ * it is.
+ */
 class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -47,8 +49,10 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private CoordinatorTestDomainInitializer fixture;
 
-    // A type of this test's own, with a property backed by a controlled list (PRINT, DIGITAL), and a set one
-    // backed by another (WEB, STORE).
+    /**
+     * A type of this test's own, with a property backed by a controlled list (PRINT, DIGITAL), and a set one backed by
+     * another (WEB, STORE).
+     */
     private UUID typeId;
     private UUID mediumPropertyId;
     private UUID channelsPropertyId;

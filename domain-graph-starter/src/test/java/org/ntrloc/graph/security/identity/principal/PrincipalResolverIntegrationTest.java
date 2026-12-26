@@ -18,9 +18,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The three ways a principal is resolved: by email and by personal access token (requests), and by
-// user id (stored references). Each must load the user's current state -- groups and admin
-// flag -- straight from security_user, never a cached copy.
+/**
+ * The three ways a principal is resolved: by email and by personal access token (requests), and by user id (stored
+ * references). Each must load the user's current state -- groups and admin flag -- straight from security_user, never a
+ * cached copy.
+ */
 class PrincipalResolverIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

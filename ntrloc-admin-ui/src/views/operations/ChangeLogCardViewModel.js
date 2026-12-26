@@ -5,8 +5,10 @@
 import { useEffect, useState } from 'react'
 import { fetchChangeLog, saveChangeLogRetention } from './OperationsDelegate'
 
-// The changelog card: what the log holds, how long it keeps entries, and editing that. In the field,
-// blank means keep everything; otherwise a whole number of days, at least one.
+/**
+ * The changelog card: what the log holds, how long it keeps entries, and editing that. In the field, blank means keep
+ * everything; otherwise a whole number of days, at least one.
+ */
 export function useChangeLogCardViewModel() {
   const [settings, setSettings] = useState(null)
   const [status, setStatus] = useState('loading')

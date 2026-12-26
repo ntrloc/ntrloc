@@ -131,8 +131,10 @@ function UsedBy({ usedBy, onSelectItemType, onSelectTrait }) {
   )
 }
 
-// `values` is the view model's Values slice: the rows as edited, and, while editing, what changes
-// them. A value marked for removal stays, struck through, until Save.
+/**
+ * `values` is the view model's Values slice: the rows as edited, and, while editing, what changes them. A value marked
+ * for removal stays, struck through, until Save.
+ */
 function ValuesTable({ values }) {
   if (values.status === 'loading' || values.status === 'idle') return <p>Loading…</p>
   if (values.status === 'error') return <p className="entity-overview-empty">Couldn't load the values.</p>
@@ -202,10 +204,10 @@ function ValuesTable({ values }) {
   )
 }
 
-// How a row's remove button names it: by its value, or its place while it has none.
+/** How a row's remove button names it: by its value, or its place while it has none. */
 const rowName = (row, index) => row.value || `value ${index + 1}`
 
-// What's wrong with the field just above, if anything.
+/** What's wrong with the field just above, if anything. */
 function FieldProblem({ message }) {
   return message ? <p className="controlled-list-field-problem">{message}</p> : null
 }

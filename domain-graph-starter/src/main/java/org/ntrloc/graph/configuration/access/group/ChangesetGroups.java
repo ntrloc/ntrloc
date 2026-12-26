@@ -19,9 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A changeset's groups and memberships (docs/ntrloc-drafts-plan.md step 2.4): live's as they are now, with the
- * changeset's changes applied. Immutable; ChangesetGroupStore builds one per changeset and replaces it when either side
- * changes.
+ * A changeset's groups and memberships: live's as they are now, with the changeset's changes applied. Immutable;
+ * ChangesetGroupStore builds one per changeset and replaces it when either side changes.
  */
 public final class ChangesetGroups {
 

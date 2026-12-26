@@ -23,8 +23,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-// The sandbox registry's API (docs/ntrloc-changesets-plan.md step 0.3). Anyone signed in may list the
-// sandboxes they can work in; starting one and managing who's invited are for admins.
+// The sandbox registry's API. Anyone signed in may list the sandboxes they can work in; starting one and managing who's
+// invited are for admins.
 @RestController
 @RequestMapping("/api/sandbox")
 public class SandboxController {
@@ -67,7 +67,7 @@ public class SandboxController {
         return view(scope.sandbox());
     }
 
-    // Attaches a changeset to a sandbox with none (docs/ntrloc-changesets-plan.md Phase 5).
+    /** Attaches a changeset to a sandbox with none. */
     @PutMapping("/{sandboxId}/changeset")
     SandboxView attach(@PathVariable UUID sandboxId, @RequestBody AttachRequest body, Authentication authentication) {
         if (body.changesetId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "changesetId is required");

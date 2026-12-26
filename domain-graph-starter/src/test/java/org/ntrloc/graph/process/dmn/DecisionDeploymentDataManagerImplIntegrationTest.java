@@ -17,9 +17,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers DecisionDeploymentDataManagerImpl's CRUD/finder logic directly, same style as
-// DecisionDataManagerImplIntegrationTest. decision_deployment is a shared table, so every test
-// gives its own rows a UUID-suffixed name and filters on that, never a shared literal.
+/**
+ * Covers DecisionDeploymentDataManagerImpl's CRUD/finder logic directly, same style as
+ * DecisionDataManagerImplIntegrationTest. decision_deployment is a shared table, so every test gives its own rows a
+ * UUID-suffixed name and filters on that, never a shared literal.
+ */
 class DecisionDeploymentDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

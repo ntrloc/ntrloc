@@ -9,12 +9,10 @@ import { useControlledListValues } from '../../../../global/model/ControlledList
 import { formatInstant, operatorOf, operatorsFor, predicateFor, testOf, valueField } from './pipelineTests'
 import './TestPicker.css'
 
-// A condition's test: which one (only those its subject can have -- see pipelineTests.testsFor),
-// the operator when the test leaves it open (a list's "sum"), and its value(s), shaped by what the
-// value is. A test that doesn't fit the subject reads as "Choose a test".
-//
-// end: what the subject ends on (pipelineTests.subjectEnd). onChange(predicate, key): key groups a
-// field's typing into one undo step.
+/**
+ * A condition's test: which one (those its subject allows), its operator where open, and its values. end: what the
+ * subject ends on. onChange(predicate, key): key groups typing into one undo step.
+ */
 function TestPicker({ name, tests, end, predicate, onChange }) {
   const test = testOf(predicate, tests)
   if (tests.length === 0) {
@@ -81,8 +79,10 @@ function Choice({ summary, options, value, onChange }) {
   )
 }
 
-// One value of a test, as what it is: typed text, a number, a date, a value from the property's
-// controlled list, or one of the machine's states. Dates are kept as instants (midnight UTC for a date).
+/**
+ * One value of a test, as what it is: typed text, a number, a date, a value from the property's controlled list, or one
+ * of the machine's states. Dates are kept as instants (midnight UTC for a date).
+ */
 function ValueField({ valueKind, end, value, onChange, fieldKey }) {
   const listId = valueKind === 'listValue' ? end.property?.controlledListId : null
   const listValues = useControlledListValues(listId)
@@ -102,8 +102,9 @@ function ValueField({ valueKind, end, value, onChange, fieldKey }) {
   return <input className="input-control-field" type="text" value={value ?? ''} aria-label="Value" onChange={(e) => typing(e.target.value)} />
 }
 
-// whole: a count, so no fractions and nothing below 0. Cleared, it's null.
-// label: what it's called to a screen reader.
+/**
+ * whole: a count, so no fractions and nothing below 0. Cleared, it's null. label: what it's called to a screen reader.
+ */
 export function NumberField({ whole, value, onChange, label = 'Value' }) {
   function change(text) {
     if (text === '') return onChange(null)
@@ -122,7 +123,7 @@ export function NumberField({ whole, value, onChange, label = 'Value' }) {
   )
 }
 
-// A date's instant is midnight UTC that day; a date-time's is taken as UTC. Cleared, it's null.
+/** A date's instant is midnight UTC that day; a date-time's is taken as UTC. Cleared, it's null. */
 function DateField({ withTime, value, onChange }) {
   const length = withTime ? 16 : 10
   const shown = value ? formatInstant(value).replace(' ', 'T').slice(0, length) : ''

@@ -106,7 +106,7 @@ export async function testSamlMetadata(metadataUri) {
   return res.json()
 }
 
-// Key rotation for a SAML provider. Each returns the provider as it now is.
+/** Key rotation for a SAML provider. Each returns the provider as it now is. */
 export async function addSamlNextKey(registrationId, key) {
   const res = await send('POST', `${SAML_API}/${encodeURIComponent(registrationId)}/keys`, key)
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to add the key (${res.status})`))

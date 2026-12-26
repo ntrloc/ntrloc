@@ -76,7 +76,7 @@ public final class BinaryResponses {
         }
     }
 
-    // At most `remaining` bytes of the stream.
+    /** At most `remaining` bytes of the stream. */
     private static final class Limited extends FilterInputStream {
 
         private long remaining;

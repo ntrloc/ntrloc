@@ -7,10 +7,9 @@ import { fetchPipelineForItemType, savePipeline as savePipelineRequest } from '.
 import { onAccessChanged, onChangesetChanged } from '../delegate/ClusterEventDelegate'
 import { useWorkspace } from '../viewmodel/useWorkspace'
 
-// An item type's pipeline as live has it, or as the changeset the tab works in has it (useWorkspace), fetched on
-// demand and cached per source and type: { status: 'loading' | 'ready' | 'error', pipeline }. Pipelines change only in
-// a changeset (docs/ntrloc-changesets-plan.md Phase 3); live's are read again on accessChanged (a changeset applied), a
-// changeset's on changesetChanged.
+// An item type's pipeline as live has it, or as the changeset the tab works in has it (useWorkspace), fetched on demand
+// and cached per source and type: { status: 'loading' | 'ready' | 'error', pipeline }. Pipelines change only in a
+// changeset; live's are read again on accessChanged (a changeset applied), a changeset's on changesetChanged.
 
 const LIVE = 'live'
 let cache = import.meta.hot?.data?.pipelineCache ?? new Map()
@@ -48,7 +47,7 @@ function load(changesetId, itemTypeId) {
     })
 }
 
-// Reloads the loaded entries of one source (a changeset's id, or LIVE), or of every source with null.
+/** Reloads the loaded entries of one source (a changeset's id, or LIVE), or of every source with null. */
 function reloadSource(source) {
   for (const key of cache.keys()) {
     const [keySource, itemTypeId] = key.split(':')

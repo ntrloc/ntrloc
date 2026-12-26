@@ -31,13 +31,12 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * How far each open transition has come (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5, decision 19): per item
- * type or link type it reaches, what still stands between it and the transition's end. Items or links lacking a
- * property required on create (heading for required) or holding a deprecated one (heading for removal); items below a
- * perspective's minimum on create, or over its maximum going forward (heading for every item). Counted from the
- * register as of now; the daily samples give the trend. A transition is stalled when it has been open
- * `stalledAfterDays` and its count is no lower than it was then; it's ready to close when nothing anywhere it reaches
- * stands in the way.
+ * How far each open transition has come: per item type or link type it reaches, what still stands between it and the
+ * transition's end. Items or links lacking a property required on create (heading for required) or holding a deprecated
+ * one (heading for removal); items below a perspective's minimum on create, or over its maximum going forward (heading
+ * for every item). Counted from the register as of now; the daily samples give the trend. A transition is stalled when
+ * it has been open `stalledAfterDays` and its count is no lower than it was then; it's ready to close when nothing
+ * anywhere it reaches stands in the way.
  */
 @Component
 public class TransitionProgress {
@@ -91,7 +90,7 @@ public class TransitionProgress {
         return reaches;
     }
 
-    // Each open transition's reach on a concrete item type: a property it has, or a perspective it has.
+    /** Each open transition's reach on a concrete item type: a property it has, or a perspective it has. */
     private List<Reach> reachesOn(AdminItemDefinitionView type, List<Open> open) {
         Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(type);
         List<Reach> reaches = new ArrayList<>();
@@ -108,7 +107,7 @@ public class TransitionProgress {
         return reaches;
     }
 
-    // Each open transition's reach on a link type: a link property it has.
+    /** Each open transition's reach on a link type: a link property it has. */
     private List<Reach> reachesOn(AdminSchemaView schema, AdminLinkView link, List<Open> open) {
         Map<UUID, AdminPropertyDefinitionView> properties = AdminSchemaView.properties(link);
         return open.stream().filter(t -> t.subject().propertyId() != null && properties.containsKey(t.subject().propertyId()))

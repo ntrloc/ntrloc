@@ -20,9 +20,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 
-// CSRF protection (SecurityConfig): a write made with the session cookie, which any site can make the browser send, goes
-// through only with the token ntrloc set in the XSRF-TOKEN cookie, sent back as the X-XSRF-TOKEN header or a form's
-// _csrf field. A request carrying its own credentials needs none. Writes here: creating a personal access token.
+/**
+ * CSRF protection (SecurityConfig): a write made with the session cookie, which any site can make the browser send,
+ * goes through only with the token ntrloc set in the XSRF-TOKEN cookie, sent back as the X-XSRF-TOKEN header or a
+ * form's _csrf field. A request carrying its own credentials needs none. Writes here: creating a personal access token.
+ */
 class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PASSWORD = "s3cret!";

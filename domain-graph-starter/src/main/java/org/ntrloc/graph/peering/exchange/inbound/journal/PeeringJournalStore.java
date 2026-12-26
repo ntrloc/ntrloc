@@ -12,8 +12,10 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.ObjectMapper;
 
-// journal_entry (V1_0_0_1__baseline.sql): what's been received about proxies, for the starter, which reads and
-// writes it through JournalStoreReader and JournalStoreWriter -- written only by its JournalRegisterCoordinatorImpl.
+/**
+ * journal_entry (V1_0_0_1__baseline.sql): what's been received about proxies, for the starter, which reads and writes
+ * it through JournalStoreReader and JournalStoreWriter -- written only by its JournalRegisterCoordinatorImpl.
+ */
 public class PeeringJournalStore implements JournalStoreReader, JournalStoreWriter {
 
     private static final String PARAM_SOURCE = "source";

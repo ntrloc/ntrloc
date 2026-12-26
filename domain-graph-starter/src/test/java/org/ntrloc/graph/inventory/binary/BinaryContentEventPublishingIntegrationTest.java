@@ -22,23 +22,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Proves BinaryStore.insert()'s own fresh-insert detection ("publish Created once
-// per genuine insert, never on a dedup hit") directly at the event-publish boundary -- deliberately
-// NOT via job-table row counts of a process a listener starts (the wrong tool for this specific claim): any assertion that depends on comparing job
-// counts across two separate actions races Flowable's own already-running async job executor, which is
-// fast enough to sweep the first no-op job while the second store() call is still doing its own real
-// hashing/disk I/O -- confirmed empirically, and true regardless of how tightly the reads bracket each
-// action. This sidesteps that entirely: the listener is registered directly on the running
-// ApplicationContext (ConfigurableApplicationContext.addApplicationListener), not as a bean, so this
-// class keeps sharing the exact same cached Spring context every other AbstractIntegrationTest
-// subclass uses. A @TestConfiguration nested bean was tried first and rejected: it changes the bean
-// graph, which forks a *second*, separately-bootstrapped context (its own ProcessEngine, its own async
-// job executor thread) that ends up running concurrently against the same shared Postgres
-// testcontainer as every other test class -- two independent executors racing to claim rows out of one
-// process_job table, which is a strictly worse version of the exact cross-context race this whole file
-// exists to avoid. Registered listeners aren't beans, so publishEvent() delivers a raw POJO wrapped as
-// PayloadApplicationEvent -- unwrapped by hand below, same as @EventListener does automatically for a
-// BinaryContentListener bean's method.
+/**
+ * Content events at the moment they're published: Created once for new content, never for a duplicate. The listener is
+ * added to the running context rather than declared as a bean, so this test shares the cached context: another context
+ * would run a second job executor against the same database.
+ */
 class BinaryContentEventPublishingIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -83,9 +71,10 @@ class BinaryContentEventPublishingIntegrationTest extends AbstractIntegrationTes
         assertThat(events).isEmpty();
     }
 
-    // A fresh listener/list per test, scoped to only that test's own store() calls -- not a shared
-    // field -- so there's no baseline to subtract and no risk of one test's events leaking into
-    // another's count.
+    /**
+     * A fresh listener/list per test, scoped to only that test's own store() calls -- not a shared field -- so there's
+     * no baseline to subtract and no risk of one test's events leaking into another's count.
+     */
     private List<BinaryContentEvent.Created> recordCreatedEvents() {
         List<BinaryContentEvent.Created> created = new CopyOnWriteArrayList<>();
         applicationContext.addApplicationListener(new ApplicationListener<ApplicationEvent>() {

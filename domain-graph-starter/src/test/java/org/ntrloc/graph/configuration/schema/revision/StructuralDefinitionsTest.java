@@ -19,8 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Which changes need a new structural revision (docs/ntrloc-schema-evolution-plan.md step 2.1): those an item that
-// met the earlier definitions might not meet. And what keeps an item's values from meeting a revision (step 2.3).
+/**
+ * Which changes need a new structural revision: those an item that met the earlier definitions might not meet. And what
+ * keeps an item's values from meeting a revision.
+ */
 class StructuralDefinitionsTest {
 
     private static final UUID TITLE = UUID.randomUUID();

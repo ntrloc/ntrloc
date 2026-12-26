@@ -20,9 +20,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// A sandbox owns the changeset attached to it (docs/ntrloc-changesets-plan.md step 5.2): while attached, the
-// changeset is worked on only through the sandbox (/api/sandbox/{id}/changeset/...); live can read it but not change,
-// apply or discard it. Closing the sandbox detaches it, back to live. One sandbox per changeset.
+/**
+ * A sandbox owns the changeset attached to it: while attached, the changeset is worked on only through the sandbox
+ * (/api/sandbox/{id}/changeset/...); live can read it but not change, apply or discard it. Closing the sandbox detaches
+ * it, back to live. One sandbox per changeset.
+ */
 class AttachedChangesetIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

@@ -24,11 +24,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// The binary register's own facts: provenance, set once by whoever first stores the content, and known properties,
-// written when extraction records what it observed. Real users from AuthorizationTestDataInitializer.
+/**
+ * The binary register's own facts: provenance, set once by whoever first stores the content, and known properties,
+ * written when extraction records what it observed. Real users from AuthorizationTestDataInitializer.
+ */
 class BinaryRegisterIntegrationTest extends AbstractIntegrationTest {
 
-    // A PNG's signature and header chunk: enough for content detection to say image/png (a raster image).
+    /** A PNG's signature and header chunk: enough for content detection to say image/png (a raster image). */
     private static final byte[] PNG_HEADER = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
             0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0};
 
@@ -49,7 +51,7 @@ class BinaryRegisterIntegrationTest extends AbstractIntegrationTest {
         return binaryRead.binary(binaryId).orElseThrow().provenance();
     }
 
-    // Each test's own image, so recorded observations don't meet another test's.
+    /** Each test's own image, so recorded observations don't meet another test's. */
     private UUID storeImage() throws Exception {
         byte[] png = PNG_HEADER.clone();
         byte[] image = new byte[png.length + 16];

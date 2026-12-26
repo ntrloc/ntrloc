@@ -2,19 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// Manhattan routing between boxes: every line is a run of horizontal and vertical segments, leaving
-// and entering its boxes square to a side. Pure geometry -- rects in, point lists out.
-//
-// A line's layout is { from, to, values }:
-// - from / to: where it attaches -- { side, at }, `at` being how far along that side (0 to 1, left to
-//   right or top to bottom).
-// - values: where each of its middle segments lies -- an x for a vertical one, a y for a horizontal
-//   one, in order from the start. Segments alternate, so one number places each. A line between two
-//   left/right sides (or two top/bottom ones) has an odd number of middle segments; between a
-//   left/right side and a top/bottom one, an even number.
-// Any of the three can be missing, and gets a default: facing sides of the two boxes, spread along
-// the side where several lines meet it, and the fewest segments that leave and enter each box
-// cleanly. Moving a box keeps its lines' layouts, so only their first and last segments stretch.
+// Routing between boxes in horizontal and vertical segments, square to each box's side; pure geometry. A line's layout
+// is { from, to, values }: from and to as { side, at } (0 to 1 along the side), values the position of each middle
+// segment in order. Missing parts get defaults; moving a box keeps its lines' layouts.
 
 const STUB = 20
 const PORT_SPACING = 16
@@ -22,7 +12,7 @@ const CORNER_INSET = 6
 export const ALL_SIDES = ['left', 'right', 'top', 'bottom']
 const OUTWARD = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } }
 
-// The axis a line travels along as it leaves (or enters) a side.
+/** The axis a line travels along as it leaves (or enters) a side. */
 const travelAxis = (side) => (side === 'left' || side === 'right' ? 'x' : 'y')
 const other = (axis) => (axis === 'x' ? 'y' : 'x')
 const center = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
@@ -46,8 +36,9 @@ function portPoint(rect, { side, at }) {
   }
 }
 
-// `at` for a point along a side, kept clear of the box's corners. A box with no size (a point) has
-// just the one place.
+/**
+ * `at` for a point along a side, kept clear of the box's corners. A box with no size (a point) has just the one place.
+ */
 function atFor(rect, side, coord) {
   const { start, length } = sideSpan(rect, side)
   if (length === 0) return 0.5
@@ -55,7 +46,7 @@ function atFor(rect, side, coord) {
   return (Math.min(start + length - inset, Math.max(start + inset, coord)) - start) / length
 }
 
-// The attachment on one of `sides` of a box nearest a point -- where a dragged line end lands.
+/** The attachment on one of `sides` of a box nearest a point -- where a dragged line end lands. */
 export function nearestPort(rect, point, sides = ALL_SIDES) {
   let best = null
   for (const side of sides) {
@@ -67,7 +58,7 @@ export function nearestPort(rect, point, sides = ALL_SIDES) {
   return best.port
 }
 
-// Default sides for a line between two boxes: the facing ones, across the wider gap between them.
+/** Default sides for a line between two boxes: the facing ones, across the wider gap between them. */
 function facingSides(from, to, sides) {
   const canHorizontal = sides.includes('left') && sides.includes('right')
   const canVertical = sides.includes('top') && sides.includes('bottom')
@@ -124,8 +115,10 @@ function defaultPorts(edges, rects, layouts, sides) {
 
 const valuesFit = (values, fromSide, toSide) => (values.length % 2 === 1) === (travelAxis(fromSide) === travelAxis(toSide))
 
-// The middle segments of a line nobody has shaped: the fewest that leave p1 and enter p2 squarely,
-// at least STUB out from each box.
+/**
+ * The middle segments of a line nobody has shaped: the fewest that leave p1 and enter p2 squarely, at least STUB out
+ * from each box.
+ */
 function defaultValues(p1, fromSide, p2, toSide, fromRect, toRect) {
   const t = travelAxis(fromSide)
   const d1 = OUTWARD[fromSide][t]
@@ -154,8 +147,10 @@ function defaultValues(p1, fromSide, p2, toSide, fromRect, toRect) {
   return [a1[t], lane, a2[t]]
 }
 
-// The line's corners: from p1 along its first side's axis to the first value, then alternating,
-// until it lines up with p2.
+/**
+ * The line's corners: from p1 along its first side's axis to the first value, then alternating, until it lines up with
+ * p2.
+ */
 function cornerPoints(p1, fromSide, p2, values) {
   let axis = travelAxis(fromSide)
   let current = p1
@@ -169,8 +164,10 @@ function cornerPoints(p1, fromSide, p2, values) {
   return points
 }
 
-// Each segment, with the axis it moves along when dragged (sideways to itself). The first and last
-// slide their ends along their boxes' sides; the ones between move freely.
+/**
+ * Each segment, with the axis it moves along when dragged (sideways to itself). The first and last slide their ends
+ * along their boxes' sides; the ones between move freely.
+ */
 function segmentsOf(points, fromSide) {
   const segments = []
   let axis = travelAxis(fromSide)
@@ -216,7 +213,7 @@ export function routeEdges(edges, rects, layouts = new Map(), { sides = ALL_SIDE
   return routes
 }
 
-// A route's layout with one segment dragged to `coord` (along the segment's own axis).
+/** A route's layout with one segment dragged to `coord` (along the segment's own axis). */
 export function moveSegment(route, segment, coord) {
   const { from, to, values } = route.layout
   if (segment.kind === 'from') return { ...route.layout, from: { side: from.side, at: atFor(route.fromRect, from.side, coord) } }
@@ -224,8 +221,10 @@ export function moveSegment(route, segment, coord) {
   return { ...route.layout, values: values.map((v, i) => (i === segment.index - 1 ? coord : v)) }
 }
 
-// A route's layout with one end ('from' or 'to') dragged to `point`: attached wherever on its box is
-// nearest. Moving to another side starts its segments afresh.
+/**
+ * A route's layout with one end ('from' or 'to') dragged to `point`: attached wherever on its box is nearest. Moving to
+ * another side starts its segments afresh.
+ */
 export function moveEnd(route, end, point) {
   const rect = end === 'from' ? route.fromRect : route.toRect
   const port = nearestPort(rect, point, route.sides)

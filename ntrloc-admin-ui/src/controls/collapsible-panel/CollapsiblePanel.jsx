@@ -22,18 +22,10 @@ function ChevronIcon({ direction }) {
   )
 }
 
-// A panel that's either locked open (full width, pushes sibling content), collapsed (a narrow
-// rail), or floating (collapsed's rail hovered -- temporarily overlays back open without
-// reflowing anything else) -- see useCollapsiblePanel for the state machine itself. Controlled,
-// like every other control here (locked/floating/the handlers all owned by the caller via that
-// hook) -- this component only ever renders what it's told.
-//
-// side: 'left' (the default) or 'right' -- which edge of its container it sits on, so which way it
-// collapses and its chevron points.
-//
-// title is optional: the nav Sidebar renders no header text of its own (just the toggle, with its
-// nav links as the body), while e.g. a category list panel names itself. Either way the toggle
-// button sits in the same header row, pushed to the far side when a title is present.
+/**
+ * A panel that's locked open, collapsed to a rail, or floating over the content while the rail is hovered
+ * (useCollapsiblePanel). Controlled. side: 'left' (default) or 'right'. title is optional.
+ */
 function CollapsiblePanel({ title, side = 'left', locked, collapsed, floating, onToggleLocked, onMouseEnter, onMouseLeave, children, ...rest }) {
   // Points the way the panel would move: towards its edge to collapse, away from it to open.
   const away = side === 'left' ? 'right' : 'left'

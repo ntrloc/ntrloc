@@ -16,10 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Where a property write leaves an existing item's structural revision (docs/ntrloc-schema-evolution-plan.md
- * decisions 12-13): its committed values, binary ones included, with the write's diff applied, judged by
- * StructuralRevisions from the item's revision in the conformance register. Used by validation (to refuse) and by
- * the coordinator (to record the conclusion).
+ * Where a property write leaves an existing item's structural revision: its committed values, binary ones included,
+ * with the write's diff applied, judged by StructuralRevisions from the item's revision in the conformance register.
+ * Used by validation (to refuse) and by the coordinator (to record the conclusion).
  */
 @Component
 public class ItemRevisions {

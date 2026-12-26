@@ -15,16 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Backs org.flowable.dmn.api.DmnDecision (a decision/decision-table definition) with our own
-// decision_definition table, mirroring ProcessDefinitionDataManagerImpl's column-naming
-// convention (process_key -> decision_key) and whereClause() conditions-builder subset -- but
-// update() is a plain unconditional UPDATE, not revision-checked: unlike ProcessDefinitionEntity,
-// DecisionEntity does not implement Flowable's HasRevision (verified via javap), so there's no
-// optimistic-locking column to back. decisionType is intentionally not persisted: verified
-// via source inspection of flowable-dmn-engine that DmnParse sets it at parse time but nothing in
-// the engine's own evaluation path (ExecuteDecisionBuilder and friends) ever reads it back --
-// dispatch is driven by the parsed/cached DMN model, not this column. Tenant/category filters are
-// likewise ignored, same reasoning as the process-engine side: nothing in this app sets either.
+/**
+ * Decision definitions, in decision_definition. Updates aren't revision-checked: DecisionEntity has no revision. The
+ * decision type isn't stored, as nothing reads it back.
+ */
 public class DecisionDataManagerImpl extends AbstractDecisionDataManager implements DecisionDataManager {
 
     private static final String SELECT = """

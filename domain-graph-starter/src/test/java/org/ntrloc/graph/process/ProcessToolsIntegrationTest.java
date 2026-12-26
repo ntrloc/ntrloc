@@ -23,13 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Proves the whole MCP-tool-dispatch path for this tool, end to end -- same motivation as
-// ProjectionToolsIntegrationTest and SchemaToolsIntegrationTest (see their own comments);
-// zero tests existed for any of the four MCP tool services before Part C/D of
-// docs/ntrloc-principal-enforcement-plan.md. Covers only the floor Part D actually added
-// (reject an unresolvable caller) via listProcesses, one representative method -- not the
-// separate, still-open gap (task operations bypassing ntrloc's own category/permission system
-// entirely) that ProcessTools's own class comment flags as deliberately out of scope here.
+/** The process MCP tools refuse an unresolvable caller, through listProcesses. */
 class ProcessToolsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

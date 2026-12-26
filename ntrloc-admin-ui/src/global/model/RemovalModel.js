@@ -6,8 +6,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { addSchemaReloadHook } from './SchemaCache'
 import { fetchSchemaRemovals } from '../delegate/SchemaDelegate'
 
-// What's been removed from the schema (GET /api/admin/schema/removals), fetched on first use and again with
-// every schema reload, since a removal or a restore is a schema change.
+/**
+ * What's been removed from the schema (GET /api/admin/schema/removals), fetched on first use and again with every
+ * schema reload, since a removal or a restore is a schema change.
+ */
 let snapshot = { status: 'idle', removals: [] }
 const listeners = new Set()
 
@@ -29,8 +31,10 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-// { status, removals }: each removal { removalId, element: { kind, id, name, parent }, restorable, at, by,
-// schemaRevision, alsoRemoved: [element], history: [{ status, at, actorName, schemaRevision }] }.
+/**
+ * { status, removals }: each removal { removalId, element: { kind, id, name, parent }, restorable, at, by,
+ * schemaRevision, alsoRemoved: [element], history: [{ status, at, actorName, schemaRevision }] }.
+ */
 export function useRemovals() {
   const current = useSyncExternalStore(subscribe, () => snapshot)
   useEffect(() => {
@@ -41,7 +45,7 @@ export function useRemovals() {
   return current
 }
 
-// How each kind of schema element is named to admins.
+/** How each kind of schema element is named to admins. */
 export const KIND_LABELS = {
   'item-type': 'Item type',
   trait: 'Trait',

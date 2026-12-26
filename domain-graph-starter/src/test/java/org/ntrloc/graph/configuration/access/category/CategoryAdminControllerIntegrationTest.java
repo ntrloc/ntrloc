@@ -19,8 +19,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Categories in live are read here and changed only through a changeset (ChangesetCategoriesIntegrationTest): there's
-// nothing here to change one with.
+/**
+ * Categories in live are read here and changed only through a changeset (ChangesetCategoriesIntegrationTest): there's
+ * nothing here to change one with.
+ */
 class CategoryAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

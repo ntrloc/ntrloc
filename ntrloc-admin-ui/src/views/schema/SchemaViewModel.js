@@ -40,13 +40,7 @@ function parseSchemaLocation(pathname) {
   return { ...none, activeSection: 'itemTypes', selectedItemTypeId: id || null }
 }
 
-// Selection lives in the URL, not plain component state -- every selection (an item type, a trait, a
-// controlled list) is a real sub-route (/schema/item-types/:id, /schema/traits/:id, ...),
-// pushed onto browser history like any other navigation, so the back/forward buttons walk through
-// exactly what was viewed -- including cross-references like a property group's "(via <trait>)"
-// link, which is just selectTrait like any other trait selection. Sidebar's own "Schema" nav link
-// remembers the last /schema/... path visited (see useSidebarViewModel), so switching away to
-// another top-level view and back still restores whatever was selected here.
+/** The schema view's selection, kept in the URL as sub-routes, so back and forward walk through what was viewed. */
 export function useSchemaViewModel() {
   const location = useLocation()
   const navigate = useNavigate()

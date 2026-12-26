@@ -15,8 +15,10 @@ function requireId(value) {
   return encodeURIComponent(value)
 }
 
-// Which sandbox each open changeset is attached to, as last read (WorkspaceContext keeps it current). An attached
-// changeset is its sandbox's, and is addressed through it (docs/ntrloc-changesets-plan.md Phase 5).
+/**
+ * Which sandbox each open changeset is attached to, as last read (WorkspaceContext keeps it current). An attached
+ * changeset is its sandbox's, and is addressed through it.
+ */
 const attachedTo = new Map()
 
 /** Records where changesets are attached: [{ id, sandbox: { id } | null }]. */

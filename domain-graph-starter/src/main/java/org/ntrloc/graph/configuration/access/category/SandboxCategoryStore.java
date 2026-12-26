@@ -18,9 +18,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// A sandbox's own item categories, and the work of keeping them (sandbox_category_*, sandbox_item_category;
-// docs/ntrloc-changesets-plan.md step 5.7). Written only by SandboxCategories. Reads live's register and ledger, never
-// writes them.
+// A sandbox's own item categories, and the work of keeping them. Written only by SandboxCategories. Reads live's
+// register and ledger, never writes them.
 @Repository
 public class SandboxCategoryStore {
 

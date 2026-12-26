@@ -5,8 +5,10 @@
 import { useSchemaStatus } from '../../../global/model/SchemaCache'
 import { useControlledListModel } from '../../../global/model/ControlledListModel'
 
-// New lists not yet saved (`drafts`) are listed alongside the saved ones. `nameTaken` says whether
-// a new list would clash with one already there, saved or not -- ignoring case, as the server does.
+/**
+ * New lists not yet saved (`drafts`) are listed alongside the saved ones. `nameTaken` says whether a new list would
+ * clash with one already there, saved or not -- ignoring case, as the server does.
+ */
 export function useSchemaControlledListsViewModel(drafts) {
   const status = useSchemaStatus()
   const { getControlledLists } = useControlledListModel()

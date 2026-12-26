@@ -23,16 +23,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Covers BinaryStore.store()/retrieve()/getBinary(ies)() end-to-end against
-// the real block-device storage adapter configured for tests (see application.yml's
-// binary.storage.block.location) -- store() and the storage adapter are tested together
-// deliberately, since store()'s own correctness (computing the right hash, writing through the
-// adapter, then keying the DB row on that hash) can't be verified without a real adapter round
-// trip. BinaryContentEvent.Created publishing -- once on a fresh insert, not at all on a dedup hit --
-// is instead covered by BinaryContentEventPublishingIntegrationTest, in this same package: a plain,
-// manually-registered listener bean, not @RecordApplicationEvents (which showed unexplained
-// cross-test pollution when tried inside this file's own 15-test class) and not job-table row counts
-// (which race Flowable's async job executor for any claim spanning two separate actions).
+/**
+ * Storing and reading binaries end to end, through the block-device adapter the tests configure: a hash can't be
+ * checked without a real round trip. Content events are BinaryContentEventPublishingIntegrationTest's.
+ */
 class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -166,12 +160,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(found).containsOnlyKeys(id);
     }
 
-    // parseMetadata()'s catch block has no real write path that reaches it -- store() always writes
-    // a well-shaped object (see metadataJson()), so the only way to exercise the parse-failure branch
-    // is to put a wrong-shape-but-syntactically-valid JSON value there directly, after the fact. A
-    // JSON array, not literally invalid text: Postgres's jsonb column type rejects malformed JSON
-    // outright at the SQL level, so "invalid JSON" here has to mean "valid JSON, wrong shape for
-    // Map.class" instead. Exists as a defensive fallback, not a documented possibility.
+    /** Metadata of the wrong shape, written directly since no write produces it, reads as none. */
     @Test
     void getBinary_whenMetadataIsNotAJsonObject_returnsNullMetadataInsteadOfThrowing() throws Exception {
         UUID id = binaryWrite.store(SEEDED, new ByteArrayInputStream(
@@ -185,10 +174,9 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(property.metadata()).isNull();
     }
 
-    // metadataJson() mirrors the real columns into metadata so filter/sort/facet resolution can read
-    // any intrinsic binary fact through one uniform mechanism (see the DDL's own comment on
-    // register_binary, and design-notes section 8). This proves the mirror actually lands in the shape
-    // that resolution will expect: length, mimeType, and a nested hashes object.
+    // metadataJson() mirrors the real columns into metadata so filter/sort/facet resolution can read any intrinsic
+    // binary fact through one uniform mechanism. This proves the mirror actually lands in the shape that resolution
+    // will expect: length, mimeType, and a nested hashes object.
     @Test
     void store_mirrorsLengthMimeTypeAndHashesIntoMetadata() throws Exception {
         byte[] content = ("metadata shape test " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
@@ -205,11 +193,7 @@ class BinaryStoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(hash).containsEntry("md5", property.md5());
     }
 
-    // A real upload can't be made to produce two matching hashes with a different length -- that
-    // would require an actual hash collision. This drives the constraint directly instead, proving
-    // the roots' compound unique (sha256, md5, length) is genuinely three-column: a length mismatch is a
-    // distinct row (the case the constraint exists to catch -- see the DDL's own comment), while an
-    // exact repeat of all three is still deduplicated exactly as a single-column sha256 key would be.
+    /** Content is unique on sha256, md5 and length together, driven directly since no real upload can collide. */
     @Test
     void insertingBinaryContent_deduplicatesOnlyWhenSha256AndMd5AndLengthAllMatch() {
         String sha256 = "same-hash-" + UUID.randomUUID();

@@ -17,11 +17,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers TimerJobDataManagerImpl's own overrides and its real finder/mutator surface -- the shared
-// CRUD it inherits from AbstractJobDataManager is already covered via
-// JobDataManagerImplIntegrationTest, so this class's own tests focus on what's specific to it:
-// findJobsToExecute's added due-date filter, and bulkDeleteWithoutRevision (not present on
-// ExternalWorkerJobDataManagerImpl).
+/**
+ * What's specific to TimerJobDataManagerImpl: the due-date filter on findJobsToExecute, and bulkDeleteWithoutRevision.
+ */
 class TimerJobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

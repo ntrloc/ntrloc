@@ -32,7 +32,7 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
     private static final String PROCESS_KEY = "failingAsyncJob";
     private static final String FAILURE = "The always-failing task failed";
 
-    // Two retries, a second apart, rather than Flowable's default three, ten seconds apart.
+    /** Two retries, a second apart, rather than Flowable's default three, ten seconds apart. */
     private static final String BPMN = """
             <?xml version="1.0" encoding="UTF-8"?>
             <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -86,8 +86,10 @@ class FailingAsyncJobIntegrationTest extends AbstractIntegrationTest {
         return runtimeService.startProcessInstanceByKey(PROCESS_KEY).getId();
     }
 
-    // The process instance's job of this kind (TIMER while it waits to retry, DEADLETTER once out of
-    // retries), or null while there's none.
+    /**
+     * The process instance's job of this kind (TIMER while it waits to retry, DEADLETTER once out of retries), or null
+     * while there's none.
+     */
     private JobRecord job(String instance, String kind) {
         return jdbcClient.sql("SELECT id, retries, exception_message, exception_stack_id FROM process_job"
                         + " WHERE process_instance_id = :instance AND job_kind = :kind")

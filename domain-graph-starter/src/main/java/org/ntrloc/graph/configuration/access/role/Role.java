@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A role as an admin authors it (docs/ntrloc-roles-plan.md): one item type, a kind, and what it includes.
- * Grants are compiled from roles; nothing else grants anything. The kind decides what each part means.
+ * A role as an admin authors it: one item type, a kind, and what it includes. Grants are compiled from roles; nothing
+ * else grants anything. The kind decides what each part means.
  */
 public record Role(UUID id, UUID itemTypeId, String name, String description, Kind kind, boolean canDelete,
                    Set<UUID> categoryIds, List<RoleProperty> properties, List<RoleLink> links, List<RoleBinaryLink> binaryLinks,
@@ -85,9 +85,8 @@ public record Role(UUID id, UUID itemTypeId, String name, String description, Ki
     }
 
     /**
-     * A binary link (its item end's perspective) the role includes, apart from its item links
-     * (docs/ntrloc-binary-space-plan.md §5.3). The flags and properties mean what a {@link RoleLink}'s do; binaries
-     * have no categories, so there are none for the far end.
+     * A binary link (its item end's perspective) the role includes, apart from its item links. The flags and properties
+     * mean what a {@link RoleLink}'s do; binaries have no categories, so there are none for the far end.
      */
     public record RoleBinaryLink(UUID perspectiveId, boolean canAdd, boolean canEdit, boolean canRemove,
                                  List<RoleProperty> properties, List<RoleProperty> addProperties) {

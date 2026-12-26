@@ -17,9 +17,11 @@ import GroupOverviewTab from './GroupOverviewTab'
 import '../users/UserDetailView.css'
 import './GroupDetailView.css'
 
-// A group: its name, where it sits and who's in it, and the roles it holds (onOpenRole opens one).
-// Same header-over-tabs shape as a user's detail. Delete is offered for every group but the root
-// ("everyone"), which the system keeps. A group the draft deletes shows only that, with Restore.
+/**
+ * A group: its name, where it sits and who's in it, and the roles it holds (onOpenRole opens one). Same
+ * header-over-tabs shape as a user's detail. Delete is offered for every group but the root ("everyone"), which the
+ * system keeps. A group the draft deletes shows only that, with Restore.
+ */
 function GroupDetailView({ groupId, allGroups, users, onGroupsChanged, onDeleted, onCreated, onOpenRole, initialTab }) {
   const { status, detail, reload, tabKey, setTabKey } = useGroupDetailViewModel(groupId, initialTab)
   const [deleting, setDeleting] = useState(false)

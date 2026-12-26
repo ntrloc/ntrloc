@@ -8,13 +8,11 @@ import './ItemTypeLinksView.css'
 const linkKey = (link) => `link-toggled:${link.id}`
 const linkPropertiesKey = (link) => `link-properties:${link.id}`
 
-// One ItemTypeLinkView per link. Which links, and which links' properties, are folded is kept by
-// the caller in `collapsed` (keys from linkKey/linkPropertiesKey), toggled with onToggleCollapsed,
-// so it lasts while browsing. Saved links start folded, down to just their arrows, so an item
-// type's links read at a glance -- so for them, linkKey's presence means unfolded. A new one starts
-// unfolded, ready for its properties. `deletion` ({ isMarked, onToggle }), when given, gives each of this
-// item type's own links a delete/undo toggle, `onEdit` an edit button, and `propertyEditing` makes
-// their properties editable (see ItemTypeLinkView). Binary links show the same way (`noun` 'binary link').
+/**
+ * One ItemTypeLinkView per link. Folding is the caller's (collapsed, onToggleCollapsed); saved links start folded, new
+ * ones unfolded. deletion, onEdit and propertyEditing make this type's own links editable. Binary links show the same
+ * way.
+ */
 function ItemTypeLinksView({
   links,
   noun = 'item link',

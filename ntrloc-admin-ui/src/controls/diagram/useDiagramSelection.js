@@ -4,8 +4,10 @@
  */
 import { useState } from 'react'
 
-// What's selected in a diagram editor -- { kind, id }, the kinds being the diagram's own (a state, a
-// transition, a block...) -- or null.
+/**
+ * What's selected in a diagram editor -- { kind, id }, the kinds being the diagram's own (a state, a transition, a
+ * block...) -- or null.
+ */
 export function useDiagramSelection() {
   const [selection, setSelection] = useState(null)
   return {

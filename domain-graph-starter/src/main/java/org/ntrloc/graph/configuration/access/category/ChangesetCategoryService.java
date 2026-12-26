@@ -32,10 +32,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Categories in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each one an element, made, changed (name and
-// description; its scope is fixed) or deleted as an override with its live base, against its version (§51); what the
-// changeset changes and what needs reconciling with live; and applying it, through AccessService. Checked against the
-// changeset's own roles and pipelines: a category they name can't be deleted. The only writer of ChangesetCategoryStore.
+// Categories in a changeset: each one an element, made, changed (name and description; its scope is fixed) or deleted
+// as an override with its live base, against its version; what the changeset changes and what needs reconciling with
+// live; and applying it, through AccessService. Checked against the changeset's own roles and pipelines: a category
+// they name can't be deleted. The only writer of ChangesetCategoryStore.
 @Service
 public class ChangesetCategoryService {
 
@@ -296,7 +296,7 @@ public class ChangesetCategoryService {
         return store.categoryOverrides(changesetId).stream().filter(o -> o.categoryId().equals(categoryId)).findFirst();
     }
 
-    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+    // --- Cloning ---
 
     /** The categories the changeset creates. */
     public java.util.Set<UUID> createdCategoryIds(UUID changesetId) {

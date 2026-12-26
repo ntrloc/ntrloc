@@ -4,8 +4,10 @@
  */
 import { useSchemaSnapshot } from './SchemaCache'
 
-// A machine as the admin UI draws and inspects it: its states and transitions with their details
-// (processes, guard), and its saved diagram layout.
+/**
+ * A machine as the admin UI draws and inspects it: its states and transitions with their details (processes, guard),
+ * and its saved diagram layout.
+ */
 function toItemTypeStateMachines(adminSchema, itemTypeId) {
   const item = adminSchema.items.find((it) => it.id === itemTypeId)
   if (!item?.stateMachines) return []

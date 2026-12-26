@@ -36,11 +36,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// First evaluator slice: an item's categories driven by a property change on the item itself -- the
-// same scenario the retired RuleAppliedCategory mechanism covered, now via the pipeline's own
-// Context/Predicate/carrier model instead of a DMN decision. Each test builds its own throwaway
-// Pipeline; selfId is a plain random UUID throughout since none of these scenarios touch
-// IdentityPredicate.
+/** An item's categories driven by its own properties, through the pipeline model. Each test builds its own pipeline. */
 class PipelineEvaluatorTest {
 
     private final UUID propertyId = UUID.randomUUID();
@@ -347,12 +343,8 @@ class PipelineEvaluatorTest {
 
     @Test
     void select_rowsEachFeedTheirOwnFilterGatedByASharedCondition_evaluatedOnceReusedTwice() {
-        // Mirrors the actual Photographer pipeline shape: <select> on genres routes whichever category
-        // matched through its own <filter>, both filters sharing one condition, pulled once and reused
-        // -- see SignalEvaluator's own "a condition runs at most once per evaluation" comment. The
-        // shared condition here is a plain property check, standing in for "has an approved portfolio
-        // photo" (that one needs CountedPredicate, not yet evaluatable -- see SignalEvaluator's own
-        // UnsupportedOperationException) -- this isolates the wiring/fan-out-reuse behavior instead.
+        // A select on genres routes each match through its own filter, both filters sharing one condition, evaluated
+        // once.
         UUID genrePropertyId = UUID.randomUUID();
         UUID approvedPropertyId = UUID.randomUUID();
         UUID natureCategory = UUID.randomUUID();
@@ -390,7 +382,7 @@ class PipelineEvaluatorTest {
 
     // --- Otherwise pins ---
 
-    // Each Add, in a chain from Start to End, adding its own category when its gate holds.
+    /** Each Add, in a chain from Start to End, adding its own category when its gate holds. */
     private static Pipeline addsInChain(List<SignalBlock> signals, List<AddCategories> adds) {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());

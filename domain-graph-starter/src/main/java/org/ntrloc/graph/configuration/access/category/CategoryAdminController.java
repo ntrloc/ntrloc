@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-// Categories in live, read-only: they change only through a changeset (/api/changesets/{id}/categories,
-// docs/ntrloc-changesets-plan.md Phase 3). Admins only, like everything under /api/admin (SecurityConfig).
+// Categories in live, read-only: they change only through a changeset. Admins only, like everything under /api/admin
+// (SecurityConfig).
 @RestController
 @RequestMapping("/api/admin/categories")
 public class CategoryAdminController {

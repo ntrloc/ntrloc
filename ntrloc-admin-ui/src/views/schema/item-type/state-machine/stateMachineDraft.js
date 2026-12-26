@@ -5,18 +5,19 @@
 import { layoutToSave, savedLayout } from './stateMachineDiagram'
 import { editedFields, editMutations, transitionEnds } from './stateMachineEdits'
 
-// Everything the state machine editor has changed, as one value, so each change is a step to undo.
-// Every function here returns a new draft, leaving the one it's given alone.
-//
-// - name, description: the machine's own.
-// - positions, edgeLayouts: the diagram (see layoutStateMachine).
-// - edits: states' and transitions' names and descriptions (see stateMachineEdits).
-// - newStates, newTransitions: added, under refIds (new-state-N, new-transition-N) until saving
-//   creates them. A new transition is { id, fromId, toStateId, name, ... }.
-// - endpoints: transitions moved to other states, Map<transition id, { from?, to? }>, only where they
-//   differ from what's saved (or, for a new one, from where it was drawn).
-// - deletedIds: saved states and transitions deleted.
-// - nextRef: the number for the next refId.
+/**
+ * Everything the state machine editor has changed, as one value; each function returns a new draft.
+ *
+ * <ul>
+ * <li>name, description: the machine's own.</li>
+ * <li>positions, edgeLayouts: the diagram.</li>
+ * <li>edits: states' and transitions' names and descriptions.</li>
+ * <li>newStates, newTransitions: added, under refIds until saved.</li>
+ * <li>endpoints: transitions moved to other states, where they differ from what's saved.</li>
+ * <li>deletedIds: saved states and transitions deleted.</li>
+ * <li>nextRef: the next refId's number.</li>
+ * </ul>
+ */
 export function initialDraft(machine) {
   const { positions, edgeLayouts } = savedLayout(machine)
   return {
@@ -33,8 +34,10 @@ export function initialDraft(machine) {
   }
 }
 
-// The machine as the draft has it: deletions gone, additions in (a new transition in its from-state's
-// list), names not yet applied (see applyEdits).
+/**
+ * The machine as the draft has it: deletions gone, additions in (a new transition in its from-state's list), names not
+ * yet applied (see applyEdits).
+ */
 export function draftMachine(machine, draft) {
   const { deletedIds, newStates, newTransitions } = draft
   if (deletedIds.size === 0 && newStates.length === 0 && newTransitions.length === 0) return machine
@@ -62,7 +65,7 @@ export const moveState = (draft, stateId, position) => ({ ...draft, positions: w
 
 export const setEdgeLayout = (draft, edgeKey, lineLayout) => ({ ...draft, edgeLayouts: withMap(draft.edgeLayouts, edgeKey, lineLayout) })
 
-// A transition with one end moved to stateId, its line laid out afresh (lineLayout).
+/** A transition with one end moved to stateId, its line laid out afresh (lineLayout). */
 export function moveTransitionEnd(draft, machine, edgeKey, end, stateId, lineLayout) {
   const original = draftMachine(machine, { ...draft, deletedIds: new Set() }).states.find((s) =>
     s.transitions.some((t) => t.id === edgeKey),
@@ -115,16 +118,17 @@ function withoutIds(draft, ids) {
 
 export const deleteTransition = (draft, transitionId) => withoutIds(draft, [transitionId])
 
-// A state goes with every transition into or out of it.
+/** A state goes with every transition into or out of it. */
 export function deleteState(draft, machine, stateId) {
   const ends = transitionEnds(draftMachine(machine, draft), draft.endpoints)
   const touching = ends.filter((e) => e.fromId === stateId || e.toId === stateId).map((e) => e.key)
   return withoutIds(draft, [stateId, ...touching])
 }
 
-// The batch saving the draft takes, in an order the server can apply: deletions first (freeing names
-// and state pairs), state updates, new states, transition updates and new transitions (which can lead
-// to new states), then the diagram.
+/**
+ * The batch saving the draft takes, in an order the server can apply: deletions first (freeing names and state pairs),
+ * state updates, new states, transition updates and new transitions (which can lead to new states), then the diagram.
+ */
 export function saveMutations(machine, draft, rects) {
   const current = draftMachine(machine, draft)
   const { deletedIds, edits, endpoints } = draft

@@ -33,8 +33,10 @@ public sealed interface AdminPropertyDefinitionView permits AdminScalarPropertyD
 
     UUID controlledListId();
 
-    // Admin-declared opt-in, separate from (and gated by) structural eligibility -- see
-    // ItemProjectionEngine.isTermsFacetable.
+    /**
+     * Admin-declared opt-in, separate from (and gated by) structural eligibility -- see
+     * ItemProjectionEngine.isTermsFacetable.
+     */
     boolean facetable();
 
     AdminPropertyDefinitionView withDefinedIn(DefinedInView definedIn);

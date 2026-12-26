@@ -4,8 +4,10 @@
  */
 package org.ntrloc.graph.configuration.schema;
 
-// What directly owns a property or a property group: an item type, a trait, an item link type, a binary link type, or
-// another property group. Exactly one at a time (see the parent columns on schema_property/schema_property_group).
+/**
+ * What directly owns a property or a property group: an item type, a trait, an item link type, a binary link type, or
+ * another property group. Exactly one at a time (see the parent columns on schema_property/schema_property_group).
+ */
 public enum PropertyContainerKind {
     ITEM, TRAIT, ITEM_LINK, BINARY_LINK, GROUP
 }

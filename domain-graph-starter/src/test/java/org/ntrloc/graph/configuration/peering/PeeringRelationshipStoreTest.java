@@ -16,8 +16,10 @@ import org.ntrloc.graph.security.secret.TestSecrets;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.OutboundStatus;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.ProposalStatus;
 
-// Changing what a relationship lends (§11.13), as each side stores it: one proposal at a time, by id; accepted, its
-// grants are the relationship's; declined or superseded, they aren't.
+/**
+ * Changing what a relationship lends, as each side stores it: one proposal at a time, by id; accepted, its grants are
+ * the relationship's; declined or superseded, they aren't.
+ */
 class PeeringRelationshipStoreTest {
 
     private final PeeringRelationshipStore store = new PeeringRelationshipStore(PeeringDatabase.JDBC, PeeringDatabase.SECRETS);

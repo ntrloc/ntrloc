@@ -142,7 +142,7 @@ class ItemPaneBinariesUiTest extends AbstractUiIntegrationTest {
         return binaryWrite.store(BinaryProvenance.uploadedBy(admin.id()), new ByteArrayInputStream(pngBytes()));
     }
 
-    // A PNG of its own: the header, then something unique, so no two have the same content.
+    /** A PNG of its own: the header, then something unique, so no two have the same content. */
     private static byte[] pngBytes() {
         byte[] tail = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
         byte[] bytes = new byte[PNG.length + tail.length];

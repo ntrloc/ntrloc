@@ -19,13 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers UserGroupAdminController: live's groups and their members, read-only. Reuses
-// AuthorizationTestDataInitializer's standing fixture (root=admin, alice=non-admin) for
-// admin-check tests -- see AccessAdminControllerIntegrationTest's own comment on why that's safe
-// to read without risking cross-test contamination. Every created group/user below gets a
-// UUID-suffixed name/email, so nothing here collides with that fixture or with other test
-// methods sharing the same singleton Postgres container (see AbstractIntegrationTest's own
-// comment).
+/**
+ * UserGroupAdminController: live's groups and their members, read-only. Everything made here has a unique name, so
+ * nothing collides with the standing fixture or other tests.
+ */
 class UserGroupAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -93,8 +90,7 @@ class UserGroupAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     // --- Changing ---
 
-    // Groups and memberships change only through a changeset (docs/ntrloc-changesets-plan.md Phase 4): there's nothing here
-    // to change one with.
+    // Groups and memberships change only through a changeset: there's nothing here to change one with.
     @Test
     void liveGroups_cantBeChangedHere() {
         var group = userGroupStore.createUserGroup("fixed-" + UUID.randomUUID());

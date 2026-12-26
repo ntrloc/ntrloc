@@ -6,10 +6,10 @@ import { useEffect, useState } from 'react'
 import { onBackgroundWorkChanged } from '../../global/delegate/ClusterEventDelegate'
 import { fetchBackgroundWork } from './OperationsDelegate'
 
-// A pass with nothing done for this long shows as stalled (e.g. the node working it went away).
+/** A pass with nothing done for this long shows as stalled (e.g. the node working it went away). */
 export const STALLED_AFTER_MS = 60_000
 
-// Kinds of work the card shows in its own way; any other kind shows by its label and the fields every kind has.
+/** Kinds of work the card shows in its own way; any other kind shows by its label and the fields every kind has. */
 const KNOWN_KINDS = new Set([
   'category-recalculation',
   'category-recalculation-failure',
@@ -20,8 +20,10 @@ const KNOWN_KINDS = new Set([
   'sandbox-categories',
 ])
 
-// The Background work card: what the system is working on, read again whenever the server says it moved on. While
-// anything is under way, the clock ticks too, so a pass that stops moving shows as stalled.
+/**
+ * The Background work card: what the system is working on, read again whenever the server says it moved on. While
+ * anything is under way, the clock ticks too, so a pass that stops moving shows as stalled.
+ */
 export function useBackgroundWorkCardViewModel() {
   const [work, setWork] = useState(null)
   const [status, setStatus] = useState('loading')

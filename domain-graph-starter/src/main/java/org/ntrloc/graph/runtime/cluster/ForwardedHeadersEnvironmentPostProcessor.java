@@ -11,14 +11,10 @@ import org.springframework.core.env.MapPropertySource;
 
 import java.util.Map;
 
-// ntrloc normally runs behind a load balancer that terminates TLS (an AWS ALB, ingress-nginx, ...),
-// and builds absolute URLs from each request: OIDC redirect URIs, SAML entity IDs and endpoints,
-// whether the session cookie is Secure. Those must describe the public address the browser used,
-// which only the balancer's X-Forwarded-* headers carry. "native" is Tomcat's RemoteIpValve, which
-// honors them only from private and loopback addresses -- where a balancer connects from -- so a
-// client reaching a node directly can't spoof them.
-//
-// addLast: a default, so a deployment can still choose its own strategy.
+/**
+ * Honors X-Forwarded-* headers from private and loopback addresses ("native"), so URLs built from a request describe
+ * the public address behind a load balancer. A default: a deployment can choose another strategy.
+ */
 public class ForwardedHeadersEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
     @Override

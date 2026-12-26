@@ -9,6 +9,6 @@ import org.ntrloc.graph.configuration.schema.PropertyUsage;
 
 import java.util.UUID;
 
-// A property's type is fixed once created; its cardinality can change.
+/** A property's type is fixed once created; its cardinality can change. */
 public record UpdatePropertyDefinitionMutation(UUID id, String name, String description, PropertyCardinality cardinality, PropertyUsage usage, boolean facetable) implements DefinitionMutation {
 }

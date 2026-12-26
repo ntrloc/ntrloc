@@ -37,7 +37,7 @@ import org.springframework.lang.Nullable;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Recalculating a type's existing items in live after its pipeline changes (docs/ntrloc-changesets-plan.md step 5.6).
+ * Recalculating a type's existing items in live after its pipeline changes.
  *
  * A pass is a saved cursor, worked a batch at a time by any node. A batch locks its pass (SKIP LOCKED, so nodes share
  * passes rather than wait), recalculates each item through the mutation processor in its own transaction, then moves
@@ -154,7 +154,7 @@ public class CategoryRecalculations implements BackgroundTask, BackgroundWorkSou
         if (items.size() < batchSize) store.finish(itemTypeId);
     }
 
-    // As the admin whose change started the pass, so the ledger and changelog say who.
+    /** As the admin whose change started the pass, so the ledger and changelog say who. */
     private boolean recalculate(UUID itemTypeId, UUID itemId, NtrlocPrincipal requester) {
         SecurityContext previous = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();

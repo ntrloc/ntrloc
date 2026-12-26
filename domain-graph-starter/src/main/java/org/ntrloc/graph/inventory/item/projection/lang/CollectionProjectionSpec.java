@@ -12,30 +12,16 @@ import java.util.Map;
 
 public record CollectionProjectionSpec(
         String itemTypeName,
-        // Mutually exclusive with itemTypeName -- exactly one must be set (enforced by
-        // ItemReadService, not here). Resolves to every item type implementing this trait,
-        // directly or via any ancestor in its supertype chain (see SchemaService.
-        // resolveTraitImplementerItemTypeIds). Kept as a plain nullable String, not a primitive,
-        // like every other optional field here -- this app's Jackson setup requires a primitive
-        // field be present in the JSON body, but tolerates an absent reference-typed one.
+        // Instead of itemTypeName: every item type implementing this trait, through its supertypes too.
         @Nullable String traitName,
         @Nullable String sortField,
         @Nullable String sortDirection,
         @Nullable Predicate filter,
         @Nullable List<String> facets,
         @Nullable List<FacetFilter> facetFilters,
-        // Deliberately separate from facets/facetFilters above, not a shared mechanism with a type
-        // discriminator -- state-machine facets are a distinct concept (current state, not a
-        // property) with their own response field (ProjectionResult.stateMachineFacets). Unlike
-        // facets (an empty list means "every facetable property"), this has no such auto-populate
-        // behavior: null or empty always means none -- computing these has a real query cost per
-        // machine, so a client has to name exactly which machines it wants, every time.
+        // State machines to facet by current state. Unlike facets, empty means none: each costs a query.
         @Nullable List<String> stateMachineFacets,
-        // Both optional -- RegisterStore applies a default page size when limit is null
-        // (and clamps it to a hard maximum regardless) rather than returning every matching row
-        // unbounded, and treats a null/negative offset as 0. Left as plain nullable Integers here,
-        // not defaulted in the record itself, matching how facets/facetFilters are already
-        // null-checked at the point of use rather than forced to a default up front.
+        // A missing limit gets the default page size, and any limit is capped; a missing or negative offset is 0.
         @Nullable Integer offset,
         @Nullable Integer limit,
         // null -- today's plain single-hop link behavior, unchanged. Non-null -- only the named
@@ -53,8 +39,8 @@ public record CollectionProjectionSpec(
         @Nullable List<String> categories,
         // See ProjectionSpec's own comment.
         @Nullable Boolean includeDisplayBinary,
-        // The binaries each item holds, by binary link name (docs/ntrloc-binary-space-plan.md §5.3). Null: every binary
-        // link, one hop (ItemBinaryLinkProjectionSpec.ALL); non-null, only these.
+        // The binaries each item holds, by binary link name. Null: every binary link, one hop
+        // (ItemBinaryLinkProjectionSpec.ALL); non-null, only these.
         @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries
 ) implements ProjectionSpec {
 
@@ -67,7 +53,7 @@ public record CollectionProjectionSpec(
         this(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters, stateMachineFacets, offset, limit, links,
                 properties, includePermissions, includeStates, categories, includeDisplayBinary, null);
     }
-    // The canonical shape before includeDisplayBinary was added: none is returned.
+    /** The canonical shape before includeDisplayBinary was added: none is returned. */
     public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
             @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
             @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
@@ -87,8 +73,10 @@ public record CollectionProjectionSpec(
                 properties, includePermissions, includeStates, null);
     }
 
-    // Preserves every existing 13-arg call site (this was the canonical constructor before
-    // properties was added) -- defaults to null (every property, unchanged).
+    /**
+     * Preserves every existing 13-arg call site (this was the canonical constructor before properties was added) --
+     * defaults to null (every property, unchanged).
+     */
     public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
             @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
             @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
@@ -97,8 +85,10 @@ public record CollectionProjectionSpec(
         this(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters, stateMachineFacets, offset, limit, links, null, includePermissions, includeStates);
     }
 
-    // Preserves every existing 11-arg call site (this was the canonical constructor before
-    // includePermissions/includeStates were added) -- both default to null.
+    /**
+     * Preserves every existing 11-arg call site (this was the canonical constructor before
+     * includePermissions/includeStates were added) -- both default to null.
+     */
     public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
             @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
             @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
@@ -106,8 +96,10 @@ public record CollectionProjectionSpec(
         this(itemTypeName, traitName, sortField, sortDirection, filter, facets, facetFilters, stateMachineFacets, offset, limit, links, null, null);
     }
 
-    // Preserves every existing 10-arg call site (this was the canonical/only constructor before
-    // links was added) -- links defaults to null.
+    /**
+     * Preserves every existing 10-arg call site (this was the canonical/only constructor before links was added) --
+     * links defaults to null.
+     */
     public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
             @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
             @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,

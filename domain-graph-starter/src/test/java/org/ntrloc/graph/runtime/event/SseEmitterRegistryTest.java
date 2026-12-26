@@ -52,8 +52,10 @@ class SseEmitterRegistryTest {
         assertThat(registry.size()).isEqualTo(1);
     }
 
-    // Counts what it's sent; once gone, fails a send as a closed socket does and refuses to be ended, as Tomcat does
-    // after its own error handling has run.
+    /**
+     * Counts what it's sent; once gone, fails a send as a closed socket does and refuses to be ended, as Tomcat does
+     * after its own error handling has run.
+     */
     private static final class Emitter extends SseEmitter {
         boolean gone;
         int sent;

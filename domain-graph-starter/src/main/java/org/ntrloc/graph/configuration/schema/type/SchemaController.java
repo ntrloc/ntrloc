@@ -17,8 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 // The schema as the caller sees it (UserSchemaService), in its two parts: what may appear on what they can read, and
-// what they may create (docs/ntrloc-schema-evolution-plan.md step 5.4) -- or, for an admin's On-Behalf-Of request, as
-// that user does.
+// what they may create -- or, for an admin's On-Behalf-Of request, as that user does.
 @RestController
 @RequestMapping("/api/schema")
 public class SchemaController {

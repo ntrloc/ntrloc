@@ -4,9 +4,10 @@
  */
 import { edgeLabelSize } from './diagramText'
 
-// Everything a diagram draws, as { minX, minY, width, height } with `padding` all round: its boxes
-// (rects), its edges' points (routes, from routeEdges) and the labels on their bends (Map<edge key,
-// label text>).
+/**
+ * Everything a diagram draws, as { minX, minY, width, height } with `padding` all round: its boxes (rects), its edges'
+ * points (routes, from routeEdges) and the labels on their bends (Map<edge key, label text>).
+ */
 export function diagramBounds(rects, routes, labels = new Map(), padding = 24) {
   let minX = Infinity
   let minY = Infinity

@@ -44,10 +44,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Category decision pipelines in changesets (docs/ntrloc-changesets-plan.md Phase 3): an item type's pipeline saved
-// whole in a changeset -- graph and layout -- leaving live alone until it's applied, with the version it was read
-// at; the same rules as ever on save, against the changeset's categories; reconciled with live when live changes
-// underneath; and, before applying, how many items the changeset's pipeline would categorize differently.
+// Category decision pipelines in changesets: an item type's pipeline saved whole in a changeset -- graph and layout --
+// leaving live alone until it's applied, with the version it was read at; the same rules as ever on save, against the
+// changeset's categories; reconciled with live when live changes underneath; and, before applying, how many items the
+// changeset's pipeline would categorize differently.
 class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -253,7 +253,7 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         return send(HttpMethod.GET, pipelineUri(), null).expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
     }
 
-    // Saves the pipeline whole, with the version it was read at.
+    /** Saves the pipeline whole, with the version it was read at. */
     private WebTestClient.ResponseSpec save(Pipeline pipeline, PipelineLayout layout) {
         Map<String, Object> body = new HashMap<>();
         body.put("pipeline", pipeline);
@@ -266,7 +266,7 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         return new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()), new StringEqualsPredicate(null, value));
     }
 
-    // Start -> Add(categoryId, when color is value) -> End.
+    /** Start -> Add(categoryId, when color is value) -> End. */
     private Pipeline colorIs(String value, UUID categoryId) {
         Condition gate = colorCondition(value);
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));

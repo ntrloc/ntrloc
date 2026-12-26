@@ -15,8 +15,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-// The journal, as peering stores it for the starter (journal_entry): what was received about each proxy, in order,
-// purged when it's taken back.
+/**
+ * The journal, as peering stores it for the starter (journal_entry): what was received about each proxy, in order,
+ * purged when it's taken back.
+ */
 class PeeringJournalStoreTest {
 
     private final PeeringJournalStore journal = new PeeringJournalStore(PeeringDatabase.JDBC, new ObjectMapper());

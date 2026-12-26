@@ -2,19 +2,20 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// Pure logic over permissions and groups. A principal's grants are a list of permissions (the grants
-// API's shape), each described by:
-//   { kind: 'itemType', itemTypeId, op }                     op: 'read' | 'create'
-//   { kind: 'category', categoryId, area: 'item', op }           op: 'read' | 'delete'
+// Logic over permissions and groups. A grant is one of:
+//   { kind: 'itemType', itemTypeId, op }                                 op: 'read' | 'create'
+//   { kind: 'category', categoryId, area: 'item', op }                   op: 'read' | 'delete'
 //   { kind: 'category', categoryId, area: 'property', targetId, op }     op: 'read' | 'write'
 //   { kind: 'category', categoryId, area: 'linkProperty', targetId, op } op: 'read' | 'write'
 //   { kind: 'category', categoryId, area: 'perspective', targetId, op }  op: 'read' | 'create' | 'delete'
 //   { kind: 'category', categoryId, area: 'transition', targetId }
 //   { kind: 'category', categoryId, area: 'start', targetId }
 
-// Groups as a tree for CheckboxTree ({ key, label, children }): roots are groups with no parent, and
-// each group sits under every parent it has, so a group with two parents appears twice. `extra(group)`
-// adds fields to a group's node (e.g. disabled).
+/**
+ * Groups as a tree for CheckboxTree ({ key, label, children }): roots are groups with no parent, and each group sits
+ * under every parent it has, so a group with two parents appears twice. `extra(group)` adds fields to a group's node
+ * (e.g. disabled).
+ */
 export function groupHierarchy(groups, extra = () => ({})) {
   const node = (group, path) => ({
     key: group.id,
@@ -27,7 +28,7 @@ export function groupHierarchy(groups, extra = () => ({})) {
   return groups.filter((g) => g.parentIds.length === 0).map((g) => node(g, new Set([g.id])))
 }
 
-// Every group below this one, nearest first.
+/** Every group below this one, nearest first. */
 export function subgroupsOf(groupId, groups) {
   const below = []
   let level = [groupId]
@@ -41,13 +42,15 @@ export function subgroupsOf(groupId, groups) {
 
 const RANK = { modified: 1, notice: 2, reconcile: 3 }
 
-// The mark to show where several apply: needs reconciling, then changed in live, then changed in the draft.
+/** The mark to show where several apply: needs reconciling, then changed in live, then changed in the draft. */
 export function strongestMark(...marks) {
   return marks.reduce((a, b) => ((RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a), null)
 }
 
-// What a live-change notice (DraftNotice: { latest, changes }) concerns in the Access view: the users and
-// groups it's about, and for each, the tab it belongs to ('overview' or 'membership').
+/**
+ * What a live-change notice (DraftNotice: { latest, changes }) concerns in the Access view: the users and groups it's
+ * about, and for each, the tab it belongs to ('overview' or 'membership').
+ */
 function noticeTargets(notice) {
   const [type, ...rest] = notice.latest.elementKey.split(':')
   switch (type) {
@@ -65,8 +68,10 @@ function noticeTargets(notice) {
   }
 }
 
-// Where Show takes a notice: the user or group it's about first, on its tab ('overview' or 'groups', the
-// detail views' tab keys). Null for one with nowhere to show (a deleted category).
+/**
+ * Where Show takes a notice: the user or group it's about first, on its tab ('overview' or 'groups', the detail views'
+ * tab keys). Null for one with nowhere to show (a deleted category).
+ */
 export function noticeFocus(notice) {
   const target = noticeTargets(notice)[0]
   if (!target) return null
@@ -74,7 +79,7 @@ export function noticeFocus(notice) {
   return { kind: target.kind, id: target.id, tab }
 }
 
-// A draft's live-change notices, for the trail of marks and the details panels.
+/** A draft's live-change notices, for the trail of marks and the details panels. */
 export function indexNotices(notices) {
   const entries = notices.map((notice) => ({ notice, targets: noticeTargets(notice) }))
   const about = (principal) =>
@@ -89,7 +94,7 @@ export function indexNotices(notices) {
   }
 }
 
-// A live-change notice in words.
+/** A live-change notice in words. */
 export function describeNotice(notice) {
   const { kind, before, after } = notice.latest
   switch (kind) {
@@ -119,7 +124,7 @@ export function describeNotice(notice) {
   }
 }
 
-// Who or what made a notice's latest change, and when: "by Pat · 10:42" or "system (startup) · 10:42".
+/** Who or what made a notice's latest change, and when: "by Pat · 10:42" or "system (startup) · 10:42". */
 export function describeNoticeOrigin(notice) {
   const { actorName, source, at } = notice.latest
   const when = new Date(at).toLocaleString()

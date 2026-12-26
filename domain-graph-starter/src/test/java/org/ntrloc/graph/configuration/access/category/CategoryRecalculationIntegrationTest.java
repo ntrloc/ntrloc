@@ -161,7 +161,7 @@ class CategoryRecalculationIntegrationTest extends AbstractIntegrationTest {
         return item;
     }
 
-    // The pipeline graph's own id, which a pipeline-applied category is attributed to.
+    /** The pipeline graph's own id, which a pipeline-applied category is attributed to. */
     private UUID pipelineOf(UUID storedPipelineId) {
         return pipelineStore.findById(storedPipelineId).orElseThrow().pipeline().id();
     }

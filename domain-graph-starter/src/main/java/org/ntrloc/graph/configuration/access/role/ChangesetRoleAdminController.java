@@ -25,11 +25,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-// Roles as a changeset has them (docs/ntrloc-changesets-plan.md step 1.2): the same shapes as /api/admin/roles, at
-// /api/changesets/{changesetId}/roles, admins only (ChangesetScope). A role is one element, who holds it included
-// (docs/ntrloc-conformance-discussion-notes.md §51): it's read with its version, and saved or deleted whole, sending
-// that version back in the data; if the role has changed in the changeset since, the change is refused (409) and the
-// caller reads it again. Changes to different roles never clash.
+// Roles as a changeset has them: the same shapes as /api/admin/roles, at /api/changesets/{changesetId}/roles, admins
+// only (ChangesetScope). A role is one element, who holds it included: it's read with its version, and saved or deleted
+// whole, sending that version back in the data; if the role has changed in the changeset since, the change is refused
+// (409) and the caller reads it again. Changes to different roles never clash.
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/roles", "/api/sandbox/{sandboxId}/changeset/roles"})
 public class ChangesetRoleAdminController {

@@ -23,9 +23,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Roles and assignments in a changeset (docs/ntrloc-changesets-plan.md Phase 1), through its API: changed there,
-// untouched in live until the changeset is applied, and reconciled when live changes the same role first. Each test
-// has one open changeset and a category on the fixture's product type for its roles.
+/**
+ * Roles and assignments in a changeset, through its API: changed there, untouched in live until the changeset is
+ * applied, and reconciled when live changes the same role first. Each test has one open changeset and a category on the
+ * fixture's product type for its roles.
+ */
 class ChangesetRolesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -102,7 +104,7 @@ class ChangesetRolesIntegrationTest extends AbstractIntegrationTest {
         assertThat(liveRoles.getAssignments(live.id())).isEmpty();
     }
 
-    // --- Versions: one role, one element (notes §51) ---
+    // --- Versions: one role, one element ---
 
     @Test
     void twoSavesOfTheSameRole_fromTheSameVersion_clash_andTheSecondIsRefused() {
@@ -226,13 +228,13 @@ class ChangesetRolesIntegrationTest extends AbstractIntegrationTest {
                 role.properties(), role.links(), role.transitionIds(), role.stateMachineStartIds());
     }
 
-    // The role as the changeset has it, with its version: what a save sends back.
+    /** The role as the changeset has it, with its version: what a save sends back. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> read(UUID roleId) {
         return get(roles() + "/" + roleId).expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
     }
 
-    // Saves the role as read, with these fields changed: whole, with the version it was read at.
+    /** Saves the role as read, with these fields changed: whole, with the version it was read at. */
     private WebTestClient.ResponseSpec save(UUID roleId, Map<String, Object> read, Map<String, Object> changes) {
         Map<String, Object> body = new HashMap<>(read);
         body.putAll(changes);

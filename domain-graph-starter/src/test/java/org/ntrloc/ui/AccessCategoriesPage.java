@@ -506,7 +506,7 @@ class AccessCategoriesPage {
                 + blockTitle + "']]"));
     }
 
-    // The editor's diagram while it's open (the tab's is still behind it), otherwise the tab's.
+    /** The editor's diagram while it's open (the tab's is still behind it), otherwise the tab's. */
     private WebElement diagram() {
         List<WebElement> editor = driver.findElements(EDITOR);
         return editor.isEmpty() ? driver.findElement(DIAGRAM) : editor.getFirst().findElement(DIAGRAM);
@@ -536,8 +536,10 @@ class AccessCategoriesPage {
         return driver.findElement(DIALOG);
     }
 
-    // Waits for the row: the list loads after the view appears, so a category created just before
-    // open() may not be listed yet.
+    /**
+     * Waits for the row: the list loads after the view appears, so a category created just before open() may not be
+     * listed yet.
+     */
     private WebElement categoryRow(String categoryName) {
         By row = By.xpath(".//ul[contains(@class,'access-categories-list')]/li[span[contains(@class,'access-category-name')][.='"
                 + categoryName + "']]");
@@ -564,8 +566,10 @@ class AccessCategoriesPage {
         return this;
     }
 
-    // A re-render can replace an element while a wait is reading it (a category change re-renders the
-    // list once locally, then again when its accessChanged event arrives); try again rather than fail.
+    /**
+     * A re-render can replace an element while a wait is reading it (a category change re-renders the list once
+     * locally, then again when its accessChanged event arrives); try again rather than fail.
+     */
     private WebDriverWait await() {
         return (WebDriverWait) new WebDriverWait(driver, Duration.ofSeconds(15)).ignoring(StaleElementReferenceException.class);
     }

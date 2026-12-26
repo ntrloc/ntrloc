@@ -17,8 +17,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Pipelines in live are read here -- every item type has one from the moment it exists -- and changed only through a
-// changeset (ChangesetPipelinesIntegrationTest).
+/**
+ * Pipelines in live are read here -- every item type has one from the moment it exists -- and changed only through a
+ * changeset (ChangesetPipelinesIntegrationTest).
+ */
 class CategoryDecisionPipelineAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

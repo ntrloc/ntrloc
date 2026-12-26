@@ -4,10 +4,11 @@
  */
 import { ItemsFailing, PeerInMaintenance, PeerNotRecognised, PeerUnreachable, Refused, TypeHeld } from './PeeringProblems'
 
-// Layouts of their own for kinds the admin UI knows (docs/ntrloc-operational-problems-design.md §2.5), by kind as the
-// server sends it ("peering.peer-unreachable"). Each is a component given { problem } -- its fields, view and actions --
-// and { actions }, the action buttons, already wired, to place where it likes. A kind with none here is shown with its
-// general view (GeneralProblem).
+/**
+ * Layouts of their own for kinds the admin UI knows, by kind as the server sends it ("peering.peer-unreachable"). Each
+ * is a component given { problem } -- its fields, view and actions -- and { actions }, the action buttons, already
+ * wired, to place where it likes. A kind with none here is shown with its general view (GeneralProblem).
+ */
 export const PROBLEM_LAYOUTS = {
   'peering.peer-unreachable': PeerUnreachable,
   'peering.peer-in-maintenance': PeerInMaintenance,

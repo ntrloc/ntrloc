@@ -22,12 +22,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-// Pins down the arity table from "Conditions: reading facts" / "Object shape": Condition is exactly
-// one predicate, ConditionGroup needs 1+ conditions (one is a group still being built), TotalityPredicate
-// needs 1+ sub-predicates (one is a group still being built), CountedPredicate wraps exactly one
-// sub-predicate and its subject must actually iterate something. Every Condition carries its own pin
-// id; ConditionGroup has none of its own, only its Conditions do; TotalityPredicate/CountedPredicate
-// never have a pin at all, since they're predicates nested directly, not separately-pinned blocks.
+/**
+ * How many of each part signal blocks take: a Condition one predicate, a ConditionGroup one or more conditions, a
+ * TotalityPredicate one or more sub-predicates, a CountedPredicate exactly one, over a subject that iterates. Only
+ * Conditions have pins.
+ */
 class SignalBlockTest {
 
     @Test

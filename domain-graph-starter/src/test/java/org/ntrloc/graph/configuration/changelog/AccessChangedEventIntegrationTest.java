@@ -27,9 +27,10 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Browsers hear when access changes in live (docs/ntrloc-system-model-notes.md §13.6), over the existing
-// event stream: an admin's tab, once the change commits; a non-admin's never; and nothing for a change that
-// rolls back.
+/**
+ * Browsers hear when access changes in live, over the existing event stream: an admin's tab, once the change commits; a
+ * non-admin's never; and nothing for a change that rolls back.
+ */
 class AccessChangedEventIntegrationTest extends AbstractIntegrationTest {
 
     @LocalServerPort
@@ -47,7 +48,7 @@ class AccessChangedEventIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    // Listens on the event stream as `email`; completes once an accessChanged event arrives.
+    /** Listens on the event stream as `email`; completes once an accessChanged event arrives. */
     private CompletableFuture<Boolean> listen(String email) throws Exception {
         HttpResponse<Stream<String>> events = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/events?types=accessChanged"))

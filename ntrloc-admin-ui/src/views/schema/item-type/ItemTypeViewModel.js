@@ -29,8 +29,10 @@ const OVERVIEW_LABELS = {
   supertypeId: 'Parent type',
 }
 
-// A new item type, not yet saved, as the batch that creates it: everything on it goes out in its
-// CREATE_ITEM, apart from new links, which refer to it by refId -- its temporary id.
+/**
+ * A new item type, not yet saved, as the batch that creates it: everything on it goes out in its CREATE_ITEM, apart
+ * from new links, which refer to it by refId -- its temporary id.
+ */
 function createMutations(draftId, fields, state) {
   return [
     {
@@ -53,12 +55,11 @@ function createMutations(draftId, fields, state) {
 }
 
 
-// The item type's own fields and traits as mutations, to follow its structure's (see
-// contentMutations). The display binary has its own SET_DISPLAY_BINARY, after the structure's mutations. Trait
-// removals go before and additions after, so a name freed up by one can be
-// taken by another in the same save. UPDATE_ITEM replaces every Overview field at once, so it's sent
-// whole, after EXPECT_ITEM: the server rejects the batch if those fields no longer hold what this
-// editor last saw, rather than overwriting someone else's change made since.
+/**
+ * The item type's own fields, traits and display binary as mutations, after its structure's. Trait removals before
+ * additions; UPDATE_ITEM sent whole after EXPECT_ITEM, so a field someone else changed meanwhile is refused, not
+ * overwritten.
+ */
 function overviewMutations(itemTypeId, saved, fields, state) {
   const overview = {
     name: fields.name,
@@ -95,7 +96,7 @@ function overviewMutations(itemTypeId, saved, fields, state) {
   ]
 }
 
-// A draft as the saved item type it will become, with nothing set yet but its name.
+/** A draft as the saved item type it will become, with nothing set yet but its name. */
 const draftItemType = (draft) => ({
   id: draft.id,
   name: draft.name,
@@ -108,8 +109,10 @@ const draftItemType = (draft) => ({
   displayBinaryLinks: [],
 })
 
-// `navigation` ({ selectItemType, closeItemType }) moves on once a draft is saved (to the item type
-// it became) or discarded, or once an item type is deleted.
+/**
+ * `navigation` ({ selectItemType, closeItemType }) moves on once a draft is saved (to the item type it became) or
+ * discarded, or once an item type is deleted.
+ */
 export function useItemTypeViewModel(itemTypeViewModels, itemTypeId, navigation) {
   const vm = itemTypeViewModels.get(itemTypeId)
   const state = useSyncExternalStore(itemTypeViewModels.subscribe, vm.getSnapshot)

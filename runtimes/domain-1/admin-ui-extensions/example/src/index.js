@@ -5,11 +5,10 @@
 import React from 'react'
 import { Button, VERSION } from '@ntrloc/admin-ui'
 
-// Uses useState (not just a static element) so a working build genuinely proves hooks work against
-// the host page's own React instance -- a duplicate-React bundling mistake would surface here as an
-// "Invalid hook call" error, not silently render. The button is the admin UI's own Button, from its extension API
-// ('@ntrloc/admin-ui', resolved to window.NtrlocAdminUI like react to window.React): proves an extension gets the host's
-// controls, styled as they are everywhere else, without bundling or styling them itself.
+/**
+ * Uses a hook, so a build bundling its own React fails visibly, and the admin UI's Button from its extension API, so an
+ * extension gets the host's controls without bundling them.
+ */
 function ExampleExtensionView() {
   const [count, setCount] = React.useState(0)
   return React.createElement(

@@ -25,10 +25,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-// UserService's counterpart inside a changeset (docs/ntrloc-drafts-plan.md step 2.4): groups and memberships
-// changed in the changeset, under live's rules applied to the changeset's groups (a unique name, a parent that's
-// there, no cycles, "everyone" stays), each change in the changeset's changelog. The only writer of
-// ChangesetGroupStore. Live is read, never written, until apply, which goes through UserService.
+// UserService's counterpart inside a changeset: groups and memberships changed in the changeset, under live's rules
+// applied to the changeset's groups (a unique name, a parent that's there, no cycles, "everyone" stays), each change in
+// the changeset's changelog. The only writer of ChangesetGroupStore. Live is read, never written, until apply, which
+// goes through UserService.
 @Service
 public class ChangesetUserService {
 
@@ -40,7 +40,7 @@ public class ChangesetUserService {
 
     /**
      * A group change as it stands against live now: fields live has caught up with are left out (null).
-     * `reconcile`: why live has put it in question (step 2.5); empty if it hasn't.
+     * `reconcile`: why live has put it in question; empty if it hasn't.
      */
     public record GroupChange(UUID groupId, boolean created, boolean deleted, String name, String baseName, UUID parentId, UUID baseParentId,
                               List<ChangesetGroupReconciler.Reason> reconcile, String version) {}
@@ -85,7 +85,7 @@ public class ChangesetUserService {
         return store.view(changesetId);
     }
 
-    /** A group's version in the changeset (an opaque token): what a change to it sends back (§51). */
+    /**  A group's version in the changeset (an opaque token): what a change to it sends back. */
     public String versionOf(UUID changesetId, UUID groupId) {
         return changesets.versionOf(changesetId, key(groupId));
     }
@@ -94,9 +94,9 @@ public class ChangesetUserService {
         return GROUP_KEY_PREFIX + groupId;
     }
 
-    // --- Changes in the changeset. A group is one element, its direct members included (docs/ntrloc-changesets-plan.md
-    // Phase 4): each change names the version the group was read at, and is refused (409) if it has moved on since.
-    // Each reads the changeset's groups before writing, never after. ---
+    // --- Changes in the changeset. A group is one element, its direct members included: each change names the version
+    // the group was read at, and is refused (409) if it has moved on since. Each reads the changeset's groups before
+    // writing, never after. ---
 
     @Transactional
     public SavedGroup createGroup(ChangesetScope scope, String name, UUID parentId) {
@@ -172,7 +172,7 @@ public class ChangesetUserService {
         });
     }
 
-    // The group and everything below it in the changeset, deepest first. The subgroups' versions move on too.
+    /** The group and everything below it in the changeset, deepest first. The subgroups' versions move on too. */
     private void deleteSubtree(ChangesetScope scope, ChangesetGroups groups, UUID groupId) {
         List<UUID> subtree = new ArrayList<>(groups.subtreeOf(groupId));
         java.util.Collections.reverse(subtree);
@@ -241,7 +241,7 @@ public class ChangesetUserService {
         return store.view(scope.changesetId());
     }
 
-    // A live group the changeset changes is reconciled against live from the first change on (its base).
+    /** A live group the changeset changes is reconciled against live from the first change on (its base). */
     private void touch(ChangesetScope scope, ChangesetGroups groups, UUID groupId) {
         if (!groups.creates(groupId)) store.touchGroup(scope.changesetId(), groupId, liveLog.latestPosition());
     }
@@ -268,8 +268,8 @@ public class ChangesetUserService {
     // --- What the changeset changes, against live now ---
 
     /**
-     * The changeset's group and membership changes that still differ from live, each with why it needs
-     * reconciling (docs/ntrloc-system-model-notes.md §13.4.1); and the notices the reasons don't stand in for.
+     * The changeset's group and membership changes that still differ from live, each with why it needs reconciling; and
+     * the notices the reasons don't stand in for.
      */
     public GroupChanges changes(ChangesetScope scope) {
         UUID changesetId = scope.changesetId();
@@ -305,7 +305,7 @@ public class ChangesetUserService {
         return changes;
     }
 
-    // What the changeset changes about one group, against live as it is now; null when that's nothing.
+    /** What the changeset changes about one group, against live as it is now; null when that's nothing. */
     private GroupChange groupChange(ChangesetGroupChange c, List<ChangesetGroupReconciler.Reason> reconcile, String version) {
         if (c.created()) return new GroupChange(c.groupId(), true, false, c.name(), null, c.parentId(), null, reconcile, version);
         var live = liveGroups.findUserGroupById(c.groupId());
@@ -338,7 +338,7 @@ public class ChangesetUserService {
         return reconciler.check(groups, store.groupChanges(changesetId), store.membershipChanges(changesetId), store.groupBases(changesetId), since);
     }
 
-    // --- Reconciling (docs/ntrloc-system-model-notes.md §13.4.1). Editing the change is the third way. ---
+    // --- Reconciling. Editing the change is the third way. ---
 
     /**
      * Settles what's in question about a group change (`field` null: the group as a whole), against the group's version.
@@ -369,13 +369,15 @@ public class ChangesetUserService {
         });
     }
 
-    // Keep changeset change: the group's changes now start from live as it is.
+    /** Keep changeset change: the group's changes now start from live as it is. */
     private void keepChangesetChange(UUID changesetId, UUID groupId) {
         store.rebaseGroup(changesetId, groupId, liveLog.latestPosition());
     }
 
-    // Preserve live change (or abandon the changeset's): the changeset stops changing the group -- all of it, members
-    // included, bringing it back if the changeset deleted it -- or, for a field, that field.
+    /**
+     * Preserve live change (or abandon the changeset's): the changeset stops changing the group -- all of it, members
+     * included, bringing it back if the changeset deleted it -- or, for a field, that field.
+     */
     private void useLive(ChangesetScope scope, ChangesetGroups groups, UUID groupId, String field) {
         UUID changesetId = scope.changesetId();
         if (field == null) {
@@ -402,8 +404,10 @@ public class ChangesetUserService {
         });
     }
 
-    // Brings back a group the changeset deletes, and the deleted groups above it, so live's new subgroups have a
-    // place: top first.
+    /**
+     * Brings back a group the changeset deletes, and the deleted groups above it, so live's new subgroups have a place:
+     * top first.
+     */
     private void restoreWithAncestors(ChangesetScope scope, ChangesetGroups groups, UUID groupId) {
         Map<UUID, ChangesetGroupChange> changes = new LinkedHashMap<>();
         store.groupChanges(scope.changesetId()).forEach(c -> changes.put(c.groupId(), c));
@@ -423,9 +427,11 @@ public class ChangesetUserService {
         }
     }
 
-    // Runs a change to one group, against the version it was read at (refused if it has moved on); live changes it
-    // settles are acknowledged with it (§13.4.1: the admin isn't asked twice). Settled: covered by a reason before, by
-    // none after. Returns the group's new version.
+    /**
+     * Runs a change to one group, against the version it was read at (refused if it has moved on); live changes it
+     * settles are acknowledged with it. Settled: covered by a reason before, by none after. Returns the group's new
+     * version.
+     */
     private String settling(ChangesetScope scope, UUID groupId, String version, Runnable change) {
         if (version == null || version.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version is required: the group's, as it was read");
@@ -534,7 +540,7 @@ public class ChangesetUserService {
         store.forget(changesetId);
     }
 
-    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+    // --- Cloning ---
 
     /** The groups the changeset creates. */
     public java.util.Set<UUID> createdGroupIds(UUID changesetId) {

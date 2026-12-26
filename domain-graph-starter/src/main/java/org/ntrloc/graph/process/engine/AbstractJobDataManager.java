@@ -15,18 +15,11 @@ import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
 
-// Shared CRUD/finder logic for the five AbstractRuntimeJobEntity-shaped job kinds (Job, TimerJob,
-// SuspendedJob, DeadLetterJob, ExternalWorkerJob) -- all backed by one process_job table with a
-// job_kind discriminator (see V1_0_0_1__baseline.sql), matching this package's existing
-// process_task_identitylink discriminator convention. HistoryJob is different enough in shape (no
-// execution/process-instance fields at all) to warrant its own standalone class instead.
-//
-// Lock fields (lock_owner/lock_expiration_time) only exist at the entity-interface level on the
-// JobInfoEntity-bound subset (Job/TimerJob/ExternalWorkerJob) -- a job is delocked before ever
-// moving to Suspended or DeadLetter, so those two override lockOwner()/setLockOwner()/
-// lockExpirationTime()/setLockExpirationTime() as no-ops; the table column just stays NULL for
-// those rows.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * The five runtime job kinds, all in process_job, told apart by job_kind. Suspended and dead-letter jobs are never
+ * locked, so their lock fields are no-ops.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extends AbstractProcessDataManager {
 
@@ -37,7 +30,7 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
     private static final String PARAM_CORRELATION_ID = "correlationId";
     private static final String COL_RETRIES = "retries";
 
-    // Every job query's columns, shared with the subclasses' own finders so the list can't drift.
+    /** Every job query's columns, shared with the subclasses' own finders so the list can't drift. */
     protected static final String SELECT_COLUMNS = """
             SELECT id, revision, category, job_type, job_handler_type, job_handler_configuration,
                    lock_owner, lock_expiration_time, is_exclusive, execution_id, process_instance_id,
@@ -55,9 +48,11 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
 
     protected abstract Class<T> entityType();
 
-    // entity is unused in these base no-op hooks -- kept to match the override signature that
-    // Job/TimerJob/ExternalWorkerJob use for their real implementations (Suspended/DeadLetter fall
-    // through to these defaults instead).
+    /**
+     * entity is unused in these base no-op hooks -- kept to match the override signature that
+     * Job/TimerJob/ExternalWorkerJob use for their real implementations (Suspended/DeadLetter fall through to these
+     * defaults instead).
+     */
     @SuppressWarnings("java:S1172")
     protected String lockOwner(T entity) {
         return null;
@@ -89,18 +84,11 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
                 .orElse(null);
     }
 
-    // Flowable's own move* methods (DefaultJobManager, e.g. moveTimerJobToExecutableJob) implement a
-    // job-kind transition as insert-the-new-kind-then-delete-the-old-kind, copying the *same* id across
-    // (copyJobInfo: copyToJob.setId(copyFromJob.getId())) -- a pattern that only works if the two kinds
-    // live in separate tables, so the same id can transiently exist in both. This table deliberately
-    // uses one shared row per job (V1_0_0_1__baseline.sql's process_job comment: a kind change is
-    // meant to be "a plain UPDATE of job_kind"), so a plain INSERT here collided with the still-present
-    // old-kind row on the id primary key -- confirmed live: every AcquireTimerJobsRunnable poll cycle
-    // threw "duplicate key value violates unique constraint process_job_pkey" and the timer job could
-    // never be promoted to executable, so it never actually ran. ON CONFLICT DO UPDATE turns
-    // Flowable's insert call into the
-    // in-place kind-update the table was designed for; delete() below is scoped to this manager's own
-    // job_kind so the old-kind manager's follow-up delete() can't then remove the row just upserted here.
+    /**
+     * An upsert: Flowable moves a job between kinds by inserting the new kind with the same id, then deleting the old
+     * one. With one row per job, that insert updates the row's kind, and delete() only removes rows of this manager's
+     * kind.
+     */
     public void insert(T entity) {
         assignIdIfMissing(entity);
         jdbcClient().sql("""
@@ -265,8 +253,10 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
         // no-op: tenants aren't modeled in this app.
     }
 
-    // protected, not private: subclasses issuing their own queries beyond this base class's finders
-    // (e.g. JobDataManagerImpl.findJobsToExecute) reuse this as their row mapper too.
+    /**
+     * protected, not private: subclasses issuing their own queries beyond this base class's finders (e.g.
+     * JobDataManagerImpl.findJobsToExecute) reuse this as their row mapper too.
+     */
     protected T cacheOrMap(ResultSet rs, int rowNum) throws SQLException {
         String id = rs.getString("id");
         T cached = session().getCached(entityType(), id);
@@ -312,8 +302,10 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
         return entity;
     }
 
-    // A job's stack trace and custom values live in process_bytearray (ByteArrayDataManagerImpl); the
-    // job row keeps only their ids, as Flowable's own tables do.
+    /**
+     * A job's stack trace and custom values live in process_bytearray (ByteArrayDataManagerImpl); the job row keeps
+     * only their ids, as Flowable's own tables do.
+     */
     private static String refId(ByteArrayRef ref) {
         return ref == null ? null : ref.getId();
     }

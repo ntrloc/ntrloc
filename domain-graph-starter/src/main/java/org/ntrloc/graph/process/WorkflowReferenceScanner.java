@@ -10,14 +10,10 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-// "Is this process key still pointed at from somewhere in the schema?" -- the delete guard for
-// ProcessAdminController. A process key is stored as a plain string (not an FK), so nothing in the DB stops a definition being deleted out
-// from under a state machine; this scanner is what makes those deletes a hard "not in use" gate
-// instead, matching how schema item-type / trait deletion already works.
-//
-// Read-only, and deliberately cross-partition (schema_* + authorization_*) via one JdbcClient:
-// this is a short reference lookup for a delete check, not domain logic that belongs to either
-// partition's repository.
+/**
+ * Whether a process key is still named in the schema or grants: the "not in use" check before a process is deleted,
+ * since nothing in the database keeps such a reference valid.
+ */
 @Component
 public class WorkflowReferenceScanner {
 
@@ -30,8 +26,9 @@ public class WorkflowReferenceScanner {
         this.jdbcClient = jdbcClient;
     }
 
-    // Human-readable descriptions of everything currently referencing this process id. Empty means
-    // "safe to delete".
+    /**
+     * Human-readable descriptions of everything currently referencing this process id. Empty means "safe to delete".
+     */
     public List<String> processReferences(String processId) {
         List<String> refs = new ArrayList<>();
         jdbcClient.sql("""

@@ -10,7 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-// How many transfers go at once (docs/ntrloc-operational-problems-design.md §3.7, core repo).
+/** How many transfers go at once. */
 class TransfersTest {
 
     private final UUID warehouse = UUID.randomUUID();

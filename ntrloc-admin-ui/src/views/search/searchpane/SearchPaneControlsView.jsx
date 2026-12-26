@@ -16,23 +16,10 @@ function itemTypeSummaryFor(schemaStatus, showSchemaSpinner, selectedItemType) {
   return selectedItemType?.name || 'Select item type'
 }
 
-// Item-type select, property-selection tree, sort, and filter are each a Select-like PopoverButton
-// trigger (collapsed behind a closed, compact button until clicked -- a "Sort"/"Filter" button
-// that reveals its own options panel),
-// plus page size and the search button inline. Item type is a PopoverButton + OptionList rather
-// than a native <select>, specifically so its popup always opens below the trigger like the
-// others -- a native <select>'s own popup position is browser/OS-controlled (it tends to align
-// the selected option with the trigger instead) and can't be forced via CSS; closing it on pick
-// (rather than leaving it open until an outside click, the way Sort/Filter's multi-field panels
-// do) is handled via PopoverButton's render-children form, since there's only one thing to set.
-// Sort's own field/direction pickers are PopoverButton+OptionList too (nested one level inside
-// Sort's own popover), for the same reason and the same close-on-pick behavior -- Filter's
-// property/operator stay native <select>s for now since they weren't asked to change.
-// Sort is one property + direction; filter is a single condition -- property + operator + value,
-// no AND/OR/NOT nesting even though CollectionProjectionSpec.filter supports a full predicate
-// tree; a v1-scoped deliberate choice, not a missing feature. The property tree can select whole
-// branches, specific deep leaves, or a mix -- see propertyTree.js and checkboxTreeSelection.js for
-// what a selection actually means on the wire.
+/**
+ * A search's controls: item type, properties, sort and filter as popover triggers (the item type and sort pickers close
+ * on pick), with page size and Search inline. Sort is one property and direction; the filter one condition.
+ */
 function SearchPaneControlsView({ onSearch }) {
   const {
     schemaStatus,

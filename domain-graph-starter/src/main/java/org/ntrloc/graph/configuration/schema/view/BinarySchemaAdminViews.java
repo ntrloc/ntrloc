@@ -25,9 +25,12 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminScalarPropertyDefin
 import org.ntrloc.graph.configuration.schema.view.admin.TraitRefView;
 import org.springframework.lang.Nullable;
 
-// The binary schema in the admin schema's terms, so binary types read as item types do: each type's properties and links
-// are its own (definedIn unset), then its traits' (tagged with the trait), then its supertype chain's (each tagged with the
-// supertype that declares it, a trait's keeping the trait's tag) -- the convention SchemaAdminViewBuilder follows for items.
+/**
+ * The binary schema in the admin schema's terms, so binary types read as item types do: each type's properties and
+ * links are its own (definedIn unset), then its traits' (tagged with the trait), then its supertype chain's (each
+ * tagged with the supertype that declares it, a trait's keeping the trait's tag) -- the convention
+ * SchemaAdminViewBuilder follows for items.
+ */
 final class BinarySchemaAdminViews {
 
     static final String KIND_BINARY = "binary";
@@ -59,7 +62,7 @@ final class BinarySchemaAdminViews {
                 type.isAbstract(), type.mimeTypes());
     }
 
-    // asSupertype: null for the type itself; for a supertype, the tag its own properties and links carry.
+    /** asSupertype: null for the type itself; for a supertype, the tag its own properties and links carry. */
     private static void collect(BinarySchema schema, BinaryType type, @Nullable DefinedInView asSupertype,
                                 List<AdminPropertyDefinitionView> properties, Map<String, List<AdminBinaryBinaryLinkPerspectiveView>> links) {
         properties.addAll(properties(schema.properties().stream().filter(p -> type.id().equals(p.parentTypeId())).toList(), asSupertype));
@@ -86,8 +89,10 @@ final class BinarySchemaAdminViews {
                 .toList();
     }
 
-    // The perspectives declared on this binary type or trait, by name; each one's targets are where the other side is
-    // (its own entity, for a symmetric link with a single perspective).
+    /**
+     * The perspectives declared on this binary type or trait, by name; each one's targets are where the other side is
+     * (its own entity, for a symmetric link with a single perspective).
+     */
     private static Map<String, List<AdminBinaryBinaryLinkPerspectiveView>> ownLinks(BinarySchema schema, UUID entityId,
                                                                                    @Nullable DefinedInView definedIn) {
         Map<String, List<AdminBinaryBinaryLinkPerspectiveView>> links = new LinkedHashMap<>();

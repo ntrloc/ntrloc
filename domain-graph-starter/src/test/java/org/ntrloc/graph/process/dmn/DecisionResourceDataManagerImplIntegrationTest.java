@@ -16,11 +16,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers DecisionResourceDataManagerImpl's CRUD/finder logic directly, same style as
-// DecisionDataManagerImplIntegrationTest (this class's own comment: "mirrors
-// ResourceDataManagerImpl on the process-engine side exactly"). decision_resource is a shared
-// table, so every test gives its own rows a UUID-suffixed deploymentId/name and filters on that,
-// never a shared literal.
+/** DecisionResourceDataManagerImpl's CRUD and finders. Every test's rows have unique deployment ids, filtered on. */
 class DecisionResourceDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

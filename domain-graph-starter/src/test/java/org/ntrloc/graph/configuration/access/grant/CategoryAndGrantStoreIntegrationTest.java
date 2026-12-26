@@ -28,11 +28,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers CategoryStore and GrantStore category/grant CRUD against the category_grant + child-table shape
-// (see docs/ntrloc-marker-admin-ui-design-notes.md). Illegal states that used to need a DB CHECK
-// constraint (property_id required only for property-scoped operations) are now structurally
-// unrepresentable -- category_grant_property always has a property_id column, item-level flags live
-// on category_grant with no property_id at all -- so there's nothing left to test a constraint for.
+// Covers CategoryStore and GrantStore category/grant CRUD against the category_grant + child-table shape. Illegal
+// states that used to need a DB CHECK constraint (property_id required only for property-scoped operations) are now
+// structurally unrepresentable -- category_grant_property always has a property_id column, item-level flags live on
+// category_grant with no property_id at all -- so there's nothing left to test a constraint for.
 class CategoryAndGrantStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -62,9 +61,11 @@ class CategoryAndGrantStoreIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcClient jdbcClient;
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal actor;
 
     @BeforeEach

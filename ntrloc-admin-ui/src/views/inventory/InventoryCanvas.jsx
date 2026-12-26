@@ -6,24 +6,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { startDiagramDrag } from '../../controls/diagram/startDiagramDrag'
 import { ITEM_DRAG_TYPE } from '../search/searchpane/SearchResultItemView'
 
-// An item dragged from a search result may be dropped here.
+/** An item dragged from a search result may be dropped here. */
 function handleDragOver(event) {
   if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE)) return
   event.preventDefault()
   event.dataTransfer.dropEffect = 'copy'
 }
 
-// Where items dropped from the search results sit, one node each, with lines for the links drawn
-// between them; and the binaries reached from them, as nodes of their own, with their binary links (`binaryLinks`) as
-// dashed lines. A node can be dragged to move it; clicking (not dragging) a node or a line selects it,
-// clicking the background clears the selection. Hovering a node shows a menu beside it: dragging an item's
-// link handle onto another item asks to link the two (onLinkNodes(fromId, toId)); hovering its expand
-// handle lists the node's links (perspectivesOf(node)), and clicking one brings in what it
-// links to (onExpand(node, perspective)).
-//
-// The canvas pans and zooms like the other diagram editors: drag the background or scroll to pan,
-// ctrl/cmd + scroll (or pinch) to zoom around the pointer. `toolbar` floats over the top of the
-// canvas and stays put; `banner` sits under it; `footer` floats at the bottom.
+/**
+ * Items from the search results, with their links, and the binaries reached from them, with dashed binary links. Nodes
+ * drag; a click selects. A node's menu links it to another (onLinkNodes) or brings in what a link leads to (onExpand).
+ * Pans and zooms like the other diagram editors. toolbar, banner and footer float over the canvas.
+ */
 function InventoryCanvas({
   nodes,
   links,

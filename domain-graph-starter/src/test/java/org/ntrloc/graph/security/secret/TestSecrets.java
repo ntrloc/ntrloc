@@ -23,7 +23,7 @@ public final class TestSecrets {
         return new SecretStore(jdbc, new SecretCipher(properties));
     }
 
-    /** Secrets held by no owner, or by more than one: each should have exactly one (plan §6.4). */
+    /**  Secrets held by no owner, or by more than one: each should have exactly one. */
     public static List<UUID> withoutExactlyOneOwner(JdbcClient jdbc) {
         return jdbc.sql("""
                 SELECT s.id FROM secret s WHERE

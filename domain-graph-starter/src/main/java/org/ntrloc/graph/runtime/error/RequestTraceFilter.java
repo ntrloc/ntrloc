@@ -26,7 +26,7 @@ public class RequestTraceFilter extends OncePerRequestFilter {
 
     static final String TRACE_ID = RequestTraceFilter.class.getName() + ".traceId";
     static final String SPAN_ID = RequestTraceFilter.class.getName() + ".spanId";
-    // The error dispatch reports its own method, not the request's.
+    /** The error dispatch reports its own method, not the request's. */
     static final String METHOD = RequestTraceFilter.class.getName() + ".method";
 
     @Override

@@ -113,9 +113,10 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.events = events;
     }
 
-    // Each create and property write carries its conclusion about the item's or link's revision
-    // (docs/ntrloc-schema-evolution-plan.md decisions 12-13, 24): a create at its type's latest; a write at the latest
-    // revision its result fully conforms to.
+    /**
+     * Each create and property write carries its conclusion about the item's or link's revision: a create at its type's
+     * latest; a write at the latest revision its result fully conforms to.
+     */
     private List<LedgerEntry> withConformance(List<LedgerEntry> entries) {
         long judgedAt = structuralRevisions.currentSchemaRevision();
         Map<UUID, Integer> latest = new HashMap<>();
@@ -132,9 +133,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         }).toList();
     }
 
-    // A conclusion judged against an older schema revision than the one already in the conformance register (a
-    // promotion ran meanwhile) is judged again, from the write's own conclusion, against the values as now committed.
-    // A write moving the item to another revision can change what's in use (InUse).
+    /**
+     * A conclusion judged against an older schema revision than the one already in the conformance register (a
+     * promotion ran meanwhile) is judged again, from the write's own conclusion, against the values as now committed. A
+     * write moving the item to another revision can change what's in use (InUse).
+     */
     private void postConformance(UUID itemId, UUID itemTypeId, Conformance concluded) {
         Optional<Conformance> current = conformanceRegister.lock(itemId);
         Conformance posted = current
@@ -146,7 +149,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(itemTypeId);
     }
 
-    // As postConformance, for a link.
+    /** As postConformance, for a link. */
     private void postLinkConformance(UUID linkId, UUID linkTypeId, Conformance concluded) {
         Optional<Conformance> current = linkConformanceRegister.lock(linkId);
         Conformance posted = current
@@ -158,15 +161,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(linkTypeId);
     }
 
-    // REQUIRES_NEW on prepare/commit/abort, not the default REQUIRED: each must durably commit (or
-    // roll back) as its own independent database transaction, never silently joining whatever
-    // transaction happened to already be open in the caller. That's the actual defining property of
-    // two-phase commit -- a prepared state has to survive on its own, confirmable or abortable by a
-    // later, separate transaction -- and it was missing before: MutationRequestProcessor.process()
-    // called prepare() then commit() from inside its own single @Transactional method, so both were
-    // just joining that one outer transaction and a crash between them would have rolled back the
-    // "already prepared" work right along with everything else. See the category decision pipeline
-    // design notes for the fuller discussion of why this needed fixing.
+    /** REQUIRES_NEW: a prepared state must survive on its own, to be committed or aborted by a later transaction. */
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void prepare(List<LedgerEntry> entries, UUID transactionId, UUID actorUserId, @Nullable UUID impersonatedByUserId,
@@ -179,8 +174,8 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         // can prefer the fresh row over the old committed one. Categories never touch staging (commit() applies them
         // from the entries), so staging comes first and the pipelines decide against it.
         stage(expanded, new StagingContext(transactionId, actorUserId, createdDate));
-        // Category decision pipelines decide here, before the ledger append, so a decision lands in the same ledger
-        // row as the change that triggered it (docs/ntrloc-pipeline-links-plan.md).
+        // Category decision pipelines decide here, before the ledger append, so a decision lands in the same ledger row
+        // as the change that triggered it.
         expanded = decideCategories(expanded, transactionId, true);
         expanded = withConformance(expanded);
         ledgerWriter.append(expanded, transactionId, actorUserId, impersonatedByUserId, createdDate);
@@ -198,9 +193,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         });
     }
 
-    // The pipelines decide against the register as it will be once this transaction commits: in a savepoint, the
-    // register part of commit()'s flip runs, the pipelines read the result with ordinary reads, and it's rolled back.
-    // Nothing outside the register runs (conformance, in-use, binary attachments, link counts are commit()'s).
+    /**
+     * The pipelines decide against the register as it will be once this transaction commits: in a savepoint, the
+     * register part of commit()'s flip runs, the pipelines read the result with ordinary reads, and it's rolled back.
+     * Nothing outside the register runs (conformance, in-use, binary attachments, link counts are commit()'s).
+     */
     private List<LedgerEntry> decideCategories(List<LedgerEntry> entries, UUID transactionId, boolean includeReached) {
         return preview.execute(status -> {
             // Before the flip: a removed link's ends are read while it's still there.
@@ -267,12 +264,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         deleteLinks(entries);
         deleteItems(entries);
         itemCardinality.post(countsChanged);
-        // Categories apply last, once the row they attach to is guaranteed to exist in its final
-        // committed form (a fresh create's row, or an update's swapped-in row). Only categoryId
-        // crosses into the register -- ruleId/ruleVersion/reason are attribution, a ledger-only
-        // concern (the register only ever needs "is this category currently applied," never why).
-        // Items only -- categories never apply to links (see ItemLinkCreateEntry/ItemLinkUpdateEntry's own
-        // comments).
+        // Categories last, once their item's row is final; only which categories apply reaches the register.
         applyCategories(entries);
 
         ledgerWriter.commit(transactionId, commitId);
@@ -285,7 +277,10 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         detached.forEach(events::publishEvent);
     }
 
-    // Deleted for each item–binary link the transaction deletes (ItemBinaryLinkEvent), read while it and its item are there.
+    /**
+     * Deleted for each item–binary link the transaction deletes (ItemBinaryLinkEvent), read while it and its item are
+     * there.
+     */
     private List<ItemBinaryLinkEvent> detached(List<LedgerEntry> entries) {
         List<BinaryLinkRegisterRecord> links = entries.stream().filter(BinaryLinkDeleteEntry.class::isInstance)
                 .map(e -> ((BinaryLinkDeleteEntry) e).linkId()).map(binaryLinkReader::find).flatMap(Optional::stream).toList();
@@ -295,7 +290,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                 l.perspectiveId(), l.linkId(), l.binaryId())).toList();
     }
 
-    // Created for each item–binary link the transaction committed (ItemBinaryLinkEvent).
+    /** Created for each item–binary link the transaction committed (ItemBinaryLinkEvent). */
     private List<ItemBinaryLinkEvent> attached(List<LedgerEntry> entries) {
         List<BinaryLinkCreateEntry> created = entries.stream().filter(BinaryLinkCreateEntry.class::isInstance)
                 .map(BinaryLinkCreateEntry.class::cast).toList();
@@ -341,8 +336,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         }
     }
 
-    // The perspectives whose link counts the transaction sets, per item that outlives it: both ends of each link created
-    // or deleted (read before the deletes, while the link is there), and a new item's other perspectives, with none.
+    /**
+     * The perspectives whose link counts the transaction sets, per item that outlives it: both ends of each link
+     * created or deleted (read before the deletes, while the link is there), and a new item's other perspectives, with
+     * none.
+     */
     private ItemCardinality.Changed linkCountsChanged(List<LedgerEntry> entries) {
         Map<UUID, Set<UUID>> changed = new HashMap<>();
         Map<UUID, Set<UUID>> unlinked = new HashMap<>();
@@ -407,9 +405,11 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         ledgerWriter.abort(transactionId);
     }
 
-    // An ItemUpdateEntry only needs a staged/committed register row when it actually changes the
-    // register: a property diff, a state change, or a state machine ending (categories apply directly
-    // to the already-committed row and never gate staging).
+    /**
+     * An ItemUpdateEntry only needs a staged/committed register row when it actually changes the register: a property
+     * diff, a state change, or a state machine ending (categories apply directly to the already-committed row and never
+     * gate staging).
+     */
     private static boolean hasRegisterEffect(ItemUpdateEntry e) {
         return !e.properties().isEmpty() || !e.stateChanges().isEmpty() || !e.stateMachinesEnded().isEmpty();
     }

@@ -114,8 +114,8 @@ class UserMenuUiTest extends AbstractUiIntegrationTest {
         discardOpenChangesets(changesetService, changesetApplyService, admin);
     }
 
-    // In a sandbox, impersonating shows what its changeset gives the user (docs/ntrloc-changesets-plan.md step 5.4):
-    // here a creator role on the type, made in the changeset only.
+    // In a sandbox, impersonating shows what its changeset gives the user: here a creator role on the type, made in the
+    // changeset only.
     @Test
     void impersonatingInASandbox_searchOffersWhatItsChangesetGivesThem() {
         var admin = principals.byId(admin().id()).orElseThrow();

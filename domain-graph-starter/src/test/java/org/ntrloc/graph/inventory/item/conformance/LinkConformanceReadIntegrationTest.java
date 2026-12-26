@@ -58,11 +58,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-// Behind, in reads, for links (docs/ntrloc-schema-evolution-plan.md step 4.6, decisions 11, 22, 23): a single-item
-// projection says on which perspectives the item's link count is behind, and what the latest asks; each of its links
-// that's behind its link type's latest carries its own gaps. Only what the reader may see: perspectives onto item
-// types it may read, link properties it may read. A collection projection says nothing of revisions. Admins see each
-// perspective's and link type's revisions with counts. Products take 0-5 contributors; a link may carry a role and a fee.
+/**
+ * Behind, in reads, for links: a single-item projection says on which perspectives the item's link count is behind, and
+ * what the latest asks; each of its links that's behind its link type's latest carries its own gaps. Only what the
+ * reader may see: perspectives onto item types it may read, link properties it may read. A collection projection says
+ * nothing of revisions. Admins see each perspective's and link type's revisions with counts. Products take 0-5
+ * contributors; a link may carry a role and a fee.
+ */
 class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ROOT = "root@example.com";
@@ -256,7 +258,7 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
 
     // --- Helpers ---
 
-    // Until the promotion passes have moved up everything that already meets the latest.
+    /** Until the promotion passes have moved up everything that already meets the latest. */
     private void awaitPasses() {
         await().atMost(Duration.ofSeconds(30)).until(() -> linkPromotions.passes().isEmpty() && cardinalityPromotions.passes().isEmpty());
     }

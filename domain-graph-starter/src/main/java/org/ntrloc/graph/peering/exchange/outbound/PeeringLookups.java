@@ -42,24 +42,11 @@ import org.ntrloc.graph.inventory.item.projection.ItemProjectionEngine;
 
 import tools.jackson.databind.ObjectMapper;
 
-// Answering lookups and searches (§11.9, §11.12), as the source of a relationship: the target asks, signed with the
-// lookup key it answered the request with, and gets what this domain lent. Only while the relationship is accepted and
-// lookups were offered; only items of types lent with access (visible: every item of such a type, sent or not, §11.12);
-// only the properties their type lends. An item gone here, or not visible, is left out; the target shows it
-// unavailable, or not found.
-//
-// Links asked for are followed one hop, only along lent link types (every type they lead to visible), and the items they
-// reach answer with only what their type lends.
-//
-// A search is a collection projection over a visible type, run here: its filter and sort may only name lent properties
-// (a filter on an unlent one would let the target guess its values), and it answers with lent properties only.
-//
-// Each item answered comes with its display binary, if its type has one: the binary it holds through that binary link.
-// Its content is fetched one item at a time, for a visible item, and only that binary: binary links aren't lent yet, so
-// nothing else an item holds is reachable.
-//
-// A display label is this domain's own, computed from the item's full properties: a pattern drawing on a property
-// that isn't lent would show it there (a gap, §11.6).
+/**
+ * Answers lookups and searches, as a relationship's source: only while it's accepted with lookups offered, only for
+ * items of types lent with access, and only with the properties their type lends. Links are followed one hop along lent
+ * link types; searches may filter and sort on lent properties only.
+ */
 public class PeeringLookups {
 
     public static final int MAX_ITEMS = 500;
@@ -90,7 +77,10 @@ public class PeeringLookups {
     private final ObjectMapper objectMapper;
     private final DisplayBinaries displayBinaries;
 
-    // Many collaborators by nature (java:S107): answering a target reads the relationship, what it may see, the register and projections.
+    /**
+     * Many collaborators by nature (java:S107): answering a target reads the relationship, what it may see, the
+     * register and projections.
+     */
     @SuppressWarnings("java:S107")
     public PeeringLookups(PeeringRelationshipService store, PeeringTypeLending lending, RegisterStoreReader register, ItemProjectionEngine projections,
                    SchemaService schemaService, ObjectMapper objectMapper, DisplayBinaries displayBinaries, PeeringLendingService lendingService) {
@@ -176,7 +166,7 @@ public class PeeringLookups {
         return new Delivery.SearchResult(items, result.totalCount());
     }
 
-    // A property path ("sku", "image.length") names a lent property by its first segment.
+    /** A property path ("sku", "image.length") names a lent property by its first segment. */
     private static void requireLent(String path, Set<String> lent, String doing) {
         String name = path.contains(".") ? path.substring(0, path.indexOf('.')) : path;
         if (!lent.contains(name)) throw new PeeringException(400, "Can't " + doing + " '" + path + "': it isn't lent");
@@ -193,8 +183,10 @@ public class PeeringLookups {
         };
     }
 
-    // The item, and the items its links reach, each with its display binary (as an admin sees it: what's visible over the
-    // relationship is decided by type, above). Its url is this domain's; the target puts its own in its place.
+    /**
+     * The item, and the items its links reach, each with its display binary (as an admin sees it: what's visible over
+     * the relationship is decided by type, above). Its url is this domain's; the target puts its own in its place.
+     */
     private Optional<ProjectedItem> withDisplayBinaries(Optional<ProjectedItem> item) {
         return displayBinaries.add(item, UserGrantsView.forAdmin(), CategorySource.Live.INSTANCE, "");
     }
@@ -236,7 +228,7 @@ public class PeeringLookups {
         return properties;
     }
 
-    // Against the lookup key the target answered the request with: never the key this domain signs deliveries with.
+    /** Against the lookup key the target answered the request with: never the key this domain signs deliveries with. */
     private Optional<OutboundRelationshipRecord> authenticate(String relationshipId, long timestamp, String body, String signature) {
         UUID id;
         try {

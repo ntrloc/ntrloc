@@ -8,11 +8,7 @@ import { useUserSchemaModel } from '../../../global/model/UserSchemaModel'
 import { useDelayedLoading } from '../../../global/viewmodel/useDelayedLoading'
 import { ALL_PROPERTIES_KEY, buildPropertyTree } from './propertyTree'
 
-// Operator labels for FilterOperator -- wire values are PropertyValuePredicate.Operator's own enum
-// names (see domain-graph-starter's Operator.java), unchanged here; only the label is for display.
-// LIKE is offered literally as "matches pattern" (ILIKE server-side) rather than auto-wrapped in
-// '%...%' as a "contains" operator -- the raw value is sent as-is, so a deliberate choice, not
-// a missing feature; the placeholder hints at the wildcard syntax instead.
+/** The filter operators, by their wire names; LIKE matches the pattern as typed. */
 export const FILTER_OPERATORS = [
   { value: 'EQUALS', label: 'Equals' },
   { value: 'NOT_EQUALS', label: 'Not equals' },
@@ -26,11 +22,7 @@ export const FILTER_OPERATORS = [
 export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100]
 const DEFAULT_PAGE_SIZE = 50
 
-// Owns this pane's item-type, property, sort, filter, and page-size selection -- the schema itself
-// comes from the shared global SchemaCache (fetched/cached/reloaded-on-change there, not here).
-// Sort/filter/page-size are v1-scoped deliberately narrow: single sort field (no multi-key sort),
-// single filter condition -- no AND/OR/NOT nesting even though CollectionProjectionSpec.filter
-// supports a full predicate tree; see Filter's own comment in SearchPaneControlsView for why.
+/** A summary of which properties are selected. */
 function propertySelectionSummary(selectedPropertyKeys) {
   if (selectedPropertyKeys.has(ALL_PROPERTIES_KEY)) return 'All properties'
   const noun = selectedPropertyKeys.size === 1 ? 'property' : 'properties'

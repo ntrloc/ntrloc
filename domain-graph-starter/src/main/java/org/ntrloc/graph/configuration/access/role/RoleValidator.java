@@ -42,9 +42,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * What a role may contain (docs/ntrloc-roles-plan.md A.2), checked against the schema, the categories and the
- * controlled lists as they are now. Every problem is reported at once, each with the part of the role it's
- * about, so an editor can show it beside the field.
+ * What a role may contain, checked against the schema, the categories and the controlled lists as they are now. Every
+ * problem is reported at once, each with the part of the role it's about, so an editor can show it beside the field.
  */
 @Component
 public class RoleValidator {
@@ -233,7 +232,7 @@ public class RoleValidator {
         }
     }
 
-    // Each allowed value is in the property's controlled list; returns the list's keys (null: it has no list).
+    /** Each allowed value is in the property's controlled list; returns the list's keys (null: it has no list). */
     private Set<String> checkAllowedValues(RoleProperty roleProperty, AdminPropertyDefinitionView property, String at, List<Problem> problems) {
         if (property.controlledListId() == null) {
             problems.add(new Problem(at + PATH_ALLOWED_VALUES, "allowed values apply only to controlled-list properties"));
@@ -257,7 +256,7 @@ public class RoleValidator {
             problems.add(new Problem(at, "not valid JSON"));
             return;
         }
-        // One value for a single-value property; a list of them for a set or list.
+        /** One value for a single-value property; a list of them for a set or list. */
         boolean many = property.cardinality() != PropertyCardinality.SINGLE;
         if (many != prefill.isArray()) {
             problems.add(new Problem(at, many ? "a pre-fill for several values is a list" : "a pre-fill for one value isn't a list"));
@@ -308,7 +307,7 @@ public class RoleValidator {
         }
     }
 
-    // What one included link list or binary link grants, and what to call it in problems.
+    /** What one included link list or binary link grants, and what to call it in problems. */
     private record LinkGrants(boolean canAdd, boolean canEdit, boolean canRemove, List<RoleProperty> properties,
                               List<RoleProperty> addProperties, String links, String list, String linkProperty,
                               String linkProperties) {
@@ -323,7 +322,7 @@ public class RoleValidator {
         }
     }
 
-    // What a link list may do for the role's kind: only an editor's adds, edits or removes links.
+    /** What a link list may do for the role's kind: only an editor's adds, edits or removes links. */
     private static void checkLinkForKind(Kind kind, RoleLink link, String at, List<Problem> problems) {
         checkForKind(kind, LinkGrants.of(link), at, problems);
         if (kind == Kind.VIEWER && !link.farCategoryIds().isEmpty()) {
@@ -344,8 +343,10 @@ public class RoleValidator {
         }
     }
 
-    // An editor's link list grants something, and each set of link properties goes with its switch: those it
-    // edits with Edit (which then needs some), those it sets when adding with Add.
+    /**
+     * An editor's link list grants something, and each set of link properties goes with its switch: those it edits with
+     * Edit (which then needs some), those it sets when adding with Add.
+     */
     private static void checkEditorLink(LinkGrants link, String at, List<Problem> problems) {
         if (!link.canAdd() && !link.canEdit() && !link.canRemove()) {
             problems.add(new Problem(at, "an editor role's " + link.list() + " adds, edits or removes " + link.links()));

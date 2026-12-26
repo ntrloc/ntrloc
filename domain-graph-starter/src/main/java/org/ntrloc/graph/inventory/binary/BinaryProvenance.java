@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * Where a binary came from: a person's upload, or something the system made. Set once, when it's stored. A root (made
  * from nothing) is shared by content: storing its bytes again reuses it and keeps its provenance. A binary made from
- * another is always its own (docs/ntrloc-binary-space-plan.md §3.2).
+ * another is always its own.
  */
 public sealed interface BinaryProvenance {
 

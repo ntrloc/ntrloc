@@ -21,9 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-// Applying a changeset to live, or discarding it: all or nothing (docs/ntrloc-system-model-notes.md §7.2.1).
-// Applying writes what it holds to live through the services that own it (groups, memberships); the changeset
-// keeps its changes as the record.
+// Applying a changeset to live, or discarding it: all or nothing. Applying writes what it holds to live through the
+// services that own it (groups, memberships); the changeset keeps its changes as the record.
 @Service
 public class ChangesetApplyService {
 
@@ -62,7 +61,7 @@ public class ChangesetApplyService {
         return closed;
     }
 
-    /** Applies the changeset to live: from live, once it's detached (docs/ntrloc-changesets-plan.md Phase 5). */
+    /**  Applies the changeset to live: from live, once it's detached. */
     @Transactional
     public AppliedChangeset apply(ChangesetScope scope) {
         NtrlocPrincipal admin = scope.user();
@@ -73,7 +72,7 @@ public class ChangesetApplyService {
             throw new ChangesetService.ChangesetAttachedException("\"" + changeset.name() + "\" is attached to sandbox \"" + a.sandboxName()
                     + "\": close the sandbox, then apply it from live");
         });
-        // Checked here, inside apply's transaction, where it's current (docs/ntrloc-system-model-notes.md §13.4).
+        /** Checked here, inside apply's transaction, where it's current. */
         int items = changesetUserService.unreconciled(changesetId, changeset.changelogPosition()) + changesetRoleService.unreconciled(changesetId)
                 + changesetCategoryService.unreconciled(changesetId) + changesetPipelineService.unreconciled(changesetId);
         if (items > 0) throw new ChangesetConflictException(unreconciledMessage(items));
@@ -103,7 +102,7 @@ public class ChangesetApplyService {
         return new AppliedChangeset(closed, groups, memberships, roles, categories, pipelines);
     }
 
-    // E.g. "3 changes need reconciling with live before the changeset can be applied".
+    /** E.g. "3 changes need reconciling with live before the changeset can be applied". */
     private static String unreconciledMessage(int groupItems) {
         return (groupItems == 1 ? "1 change needs" : groupItems + " changes need") + " reconciling with live before the changeset can be applied";
     }

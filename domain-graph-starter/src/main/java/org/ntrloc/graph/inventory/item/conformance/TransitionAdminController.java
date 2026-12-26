@@ -16,8 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// An item type's open transitions and how far each has come (docs/ntrloc-schema-evolution-plan.md step 3.4), for the
-// Schema screen; admins only.
+// An item type's open transitions and how far each has come, for the Schema screen; admins only.
 @RestController
 public class TransitionAdminController {
 

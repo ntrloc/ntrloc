@@ -9,16 +9,18 @@ import { activateSamlNextKey, addSamlNextKey, removeSamlKey } from './SecurityDe
 
 const ROLE_LABELS = { ACTIVE: 'Active', NEXT: 'Next', RETIRING: 'Retiring' }
 
-// What each step asks of the IdP's admin, shown under the keys.
+/** What each step asks of the IdP's admin, shown under the keys. */
 const NEXT_STEP = {
   NEXT: "Give the IdP ntrloc's updated metadata, then activate the next key.",
   RETIRING:
     "Once the IdP has ntrloc's updated metadata, retire the old key. Until then it still decrypts what the IdP sends.",
 }
 
-// ntrloc's key pairs for one SAML provider, and rotating them: add a next key (generated, or the
-// admin's own PEM key and certificate), activate it, retire the old one -- or discard a next key. Changes apply at once,
-// independently of the provider form's Save; vm (the card's) gets the provider as it then is.
+/**
+ * ntrloc's key pairs for one SAML provider, and rotating them: add a next key (generated, or the admin's own PEM key
+ * and certificate), activate it, retire the old one -- or discard a next key. Changes apply at once, independently of
+ * the provider form's Save; vm (the card's) gets the provider as it then is.
+ */
 function SamlKeysView({ provider, vm }) {
   const [adding, setAdding] = useState(null)
   const [upload, setUpload] = useState({ privateKey: '', certificate: '' })

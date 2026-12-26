@@ -49,10 +49,10 @@ public class BinaryQueryExecutor {
         this.objectMapper = objectMapper;
     }
 
-    // A binary with its known properties, before its links are followed.
+    /** A binary with its known properties, before its links are followed. */
     private record Base(UUID id, UUID typeId, Map<UUID, Object> properties) {}
 
-    // One link as followed from a binary.
+    /** One link as followed from a binary. */
     private record LinkFound(UUID sourceId, UUID linkId, Instant createdAt, UUID targetId, Map<UUID, Object> properties) {}
 
     public BinaryProjectionRecords project(ExplicitBinaryProjection projection) {
@@ -104,7 +104,7 @@ public class BinaryQueryExecutor {
                 .toList();
     }
 
-    // The level's links from each source, in its order, at most its limit from each (ROW_NUMBER per source).
+    /** The level's links from each source, in its order, at most its limit from each (ROW_NUMBER per source). */
     private List<LinkFound> follow(List<UUID> sourceIds, LinkLevel level) {
         SqlFragment filter = compile(level.filter(), "lt.properties", new AtomicInteger());
         SqlFragment order = orderBy(level.sort(), "lt.properties", "rbl.id", "rbl.created_at");
@@ -137,7 +137,7 @@ public class BinaryQueryExecutor {
                 .list();
     }
 
-    // The binaries with these ids, with their known properties, read from each one's type table.
+    /** The binaries with these ids, with their known properties, read from each one's type table. */
     private List<Base> bases(Set<UUID> ids) {
         if (ids.isEmpty()) return List.of();
         Map<UUID, UUID> typeIds = new LinkedHashMap<>();
@@ -155,7 +155,7 @@ public class BinaryQueryExecutor {
                 .toList();
     }
 
-    // A boolean SQL expression over a properties document. An empty And is true and an empty Or is false.
+    /** A boolean SQL expression over a properties document. An empty And is true and an empty Or is false. */
     private SqlFragment compile(Condition condition, String properties, AtomicInteger paramCounter) {
         return switch (condition) {
             case Condition.All _ -> new SqlFragment("TRUE", Map.of());
@@ -173,7 +173,7 @@ public class BinaryQueryExecutor {
         };
     }
 
-    // The ORDER BY expressions (without ORDER BY): the key, nulls last, then the id.
+    /** The ORDER BY expressions (without ORDER BY): the key, nulls last, then the id. */
     private static SqlFragment orderBy(Sort sort, String properties, String id, String createdAt) {
         String expression = switch (sort.key()) {
             case SortKey.Column c -> switch (c) {

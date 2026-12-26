@@ -21,9 +21,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// SecurityConfig's admin-only rule for the admin UI (/admin/**) must follow
-// security_user.is_admin for every way of logging in -- a personal access token and a local login
-// session alike -- since admin is only ever granted from within ntrloc.
+/**
+ * SecurityConfig's admin-only rule for the admin UI (/admin/**) must follow security_user.is_admin for every way of
+ * logging in -- a personal access token and a local login session alike -- since admin is only ever granted from within
+ * ntrloc.
+ */
 class AdminAccessIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN_UI_PAGE = "/admin/index.html";
@@ -51,7 +53,7 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
         return webTestClient.get().uri(page).cookie(session.getName(), session.getValue()).exchange();
     }
 
-    // Signs in through the real /login form and returns the resulting session cookie.
+    /** Signs in through the real /login form and returns the resulting session cookie. */
     private ResponseCookie logIn(String email) {
         ResponseCookie session = BrowserSession.submitSignIn(webTestClient, email, PASSWORD).getResponseCookies().getFirst("SESSION");
         assertThat(session).isNotNull();

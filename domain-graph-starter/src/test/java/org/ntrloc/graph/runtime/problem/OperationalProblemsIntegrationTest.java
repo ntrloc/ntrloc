@@ -18,8 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-// Operational problems (docs/ntrloc-operational-problems-design.md §2): every area's problems in one list, typed by
-// kind with their own fields and a general view, and actions done by the area that has the problem.
+/**
+ * Operational problems: every area's problems in one list, typed by kind with their own fields and a general view, and
+ * actions done by the area that has the problem.
+ */
 class OperationalProblemsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

@@ -2,8 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// How many of a counting condition's items must pass its test: any, all, none, or at least / at most / exactly n. As a
-// CountedPredicate, a comparison on how many pass -- or, for all, on how many fail (counts FAILING): none of them.
+/**
+ * How many of a counting condition's items must pass its test: any, all, none, or at least / at most / exactly n. As a
+ * CountedPredicate, a comparison on how many pass -- or, for all, on how many fail (counts FAILING): none of them.
+ */
 export const COUNT_QUANTIFIERS = [
   { value: 'ANY', label: 'any of them' },
   { value: 'ALL', label: 'all of them' },

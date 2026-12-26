@@ -482,7 +482,7 @@ class SchemaPage {
         return By.cssSelector("section.property-tree-group[aria-label='Group " + groupName + "']");
     }
 
-    // Scrolled to the middle first, clear of anything pinned at the edges of the view.
+    /** Scrolled to the middle first, clear of anything pinned at the edges of the view. */
     private SchemaPage openEditor(WebElement button) {
         ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block: 'center'})", button);
         button.click();
@@ -864,8 +864,10 @@ class SchemaPage {
                 ".//collapsible-card[.//span[contains(@class,'collapsible-card-title')][.='" + title + "']]"));
     }
 
-    // An item type's properties are in its Properties card -- the Links card holds link property
-    // tables too -- while a trait's are on its own Properties tab.
+    /**
+     * An item type's properties are in its Properties card -- the Links card holds link property tables too -- while a
+     * trait's are on its own Properties tab.
+     */
     private WebElement propertyTable() {
         List<WebElement> cards = content().findElements(By.xpath(
                 ".//collapsible-card[.//span[contains(@class,'collapsible-card-title')][.='Properties']]"));
@@ -888,7 +890,7 @@ class SchemaPage {
         return element.getDomProperty("textContent").trim();
     }
 
-    // Tries again if React replaces an element mid-read, as it does just after a selection changes.
+    /** Tries again if React replaces an element mid-read, as it does just after a selection changes. */
     private WebDriverWait await() {
         return (WebDriverWait) new WebDriverWait(driver, Duration.ofSeconds(15)).ignoring(StaleElementReferenceException.class);
     }

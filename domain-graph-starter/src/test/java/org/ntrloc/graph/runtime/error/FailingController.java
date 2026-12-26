@@ -18,13 +18,13 @@ class FailingController {
         throw new IllegalStateException("Broke while running " + SECRET);
     }
 
-    // The app's own refusal, in its own words.
+    /** The app's own refusal, in its own words. */
     @GetMapping("/api/test-fixture/refusing")
     String refuse() {
         throw new IllegalArgumentException("Pick a colour first");
     }
 
-    // A library's refusal (here the JDK's), whose words are its own: a bug in how the app called it.
+    /** A library's refusal (here the JDK's), whose words are its own: a bug in how the app called it. */
     @GetMapping("/api/test-fixture/library-refusing")
     String libraryRefuses() {
         return java.util.UUID.fromString(SECRET).toString();

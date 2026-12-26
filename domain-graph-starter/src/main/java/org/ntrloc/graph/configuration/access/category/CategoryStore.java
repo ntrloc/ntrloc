@@ -15,9 +15,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// The Category Store: category definitions (authorization_category). Grants made against categories are the
-// Grant Store's; which items carry a category is the register's (docs/ntrloc-drafts-plan.md step 1.1).
-// Reads through CategoryStoreReader, writes through CategoryStoreWriter.
+// The Category Store: category definitions (authorization_category). Grants made against categories are the Grant
+// Store's; which items carry a category is the register's. Reads through CategoryStoreReader, writes through
+// CategoryStoreWriter.
 @Component
 public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
 
@@ -29,12 +29,8 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
         this.jdbcClient = jdbcClient;
     }
 
-    // scope_kind/scope_id are mandatory at creation -- a category's scope is what makes its property/
-    // link-perspective grants meaningful at all (see docs/ntrloc-marker-admin-ui-design-notes.md).
-    // Deeper validation (does scope_id actually resolve to a real item/trait/perspective, are
-    // referenced properties/perspectives actually within scope) is deliberately not implemented yet --
-    // this pass is the schema/grant-shape refactor; scope *enforcement* is later, separately-scoped
-    // work per the design doc's own sequencing.
+    // A category's scope is required: it's what its grants mean anything against. Whether the scope resolves isn't
+    // checked yet.
 
     @Override
     public CategoryRecord createCategory(UUID id, String name, String description, String scopeKind, UUID scopeId) {
@@ -48,11 +44,10 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
         return new CategoryRecord(created, name, description, scopeKind, scopeId);
     }
 
-    // Name/description only -- scope is immutable after creation (see the design doc: scope is
-    // what a category's grants are validated against, so changing it out from under existing grants
-    // would silently invalidate them). The grants view keys everything by category id, never by
-    // name/description, so nothing to rebuild there.
-    // Empty when there's no such category -- e.g. someone else deleted it meanwhile.
+    /**
+     * Renames a category or changes its description; its scope never changes, as its grants depend on it. Empty when
+     * there's no such category.
+     */
     @Override
     public Optional<CategoryRecord> updateCategory(UUID id, String name, String description) {
         return jdbcClient.sql("""

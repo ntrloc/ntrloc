@@ -7,7 +7,7 @@ package org.ntrloc.graph.inventory.item.mutation.lang;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-/** A change to an item–binary link (docs/ntrloc-binary-space-plan.md §5.3): a peer of item and item link mutations. */
+/**  A change to an item–binary link: a peer of item and item link mutations. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = BinaryLinkCreateMutation.class, name = "CREATE"),

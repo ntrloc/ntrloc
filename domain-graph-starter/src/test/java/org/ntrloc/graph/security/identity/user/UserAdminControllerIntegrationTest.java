@@ -19,12 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers UserAdminController's user CRUD and personal-access-token endpoints. Reuses
-// AuthorizationTestDataInitializer's standing fixture (root=admin, alice=non-admin) for
-// admin-check tests -- see AccessAdminControllerIntegrationTest's own comment on why that's safe
-// to read without risking cross-test contamination. Every created user/token below gets a
-// UUID-suffixed email, so nothing here collides with that fixture or with other test methods
-// sharing the same singleton Postgres container (see AbstractIntegrationTest's own comment).
+/**
+ * UserAdminController's users and personal access tokens. Everything made here has a unique email, so nothing collides
+ * with the standing fixture.
+ */
 class UserAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

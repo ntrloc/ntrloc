@@ -26,7 +26,7 @@ interface BinaryStoreWriter {
 
     /**
      * As store, but announces nothing (no BinaryContentEvent): content whose description comes with it, received from a
-     * peer (materialized-proxies-design §9.10), isn't extracted again.
+     * peer, isn't extracted again.
      */
     Stored storeQuietly(BinaryProvenance provenance, InputStream content, Function<String, UUID> binaryTypeOf) throws IOException;
 

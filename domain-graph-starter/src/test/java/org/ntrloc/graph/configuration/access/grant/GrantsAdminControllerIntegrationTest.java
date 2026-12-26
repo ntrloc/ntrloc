@@ -21,8 +21,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The grants API, read-only: a principal's own permissions, as compiled from the roles it holds
-// (docs/ntrloc-roles-plan.md A.4). Each test works on a fresh group so nothing it grants can reach another.
+/**
+ * The grants API, read-only: a principal's own permissions, as compiled from the roles it holds. Each test works on a
+ * fresh group so nothing it grants can reach another.
+ */
 class GrantsAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

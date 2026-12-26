@@ -8,8 +8,10 @@ import NewDefinitionDialog from '../NewDefinitionDialog'
 import { useSchemaItemTypesViewModel } from './SchemaItemTypesViewModel'
 import './SchemaItemTypesView.css'
 
-// `drafts` are new item types not yet saved, listed with the rest and marked unsaved like any item
-// type with pending edits; onCreateItemType starts one from the name the New Item Type dialog asks for.
+/**
+ * `drafts` are new item types not yet saved, listed with the rest and marked unsaved like any item type with pending
+ * edits; onCreateItemType starts one from the name the New Item Type dialog asks for.
+ */
 function SchemaItemTypesView({ selectedItemTypeId, onSelectItemType, dirtyItemTypeIds, drafts, onCreateItemType }) {
   const { itemTypes, nameTaken } = useSchemaItemTypesViewModel(drafts)
   const [creating, setCreating] = useState(false)

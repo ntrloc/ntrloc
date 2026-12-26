@@ -5,8 +5,10 @@
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import NewNamedDialog from './NewNamedDialog'
 
-// Clones the tab's changeset (docs/ntrloc-changesets-plan.md step 5.8): a copy with the same changes, open in live
-// beside it, to try an alternative. From then on the two are separate; applying one makes the other reconcile.
+/**
+ * Clones the tab's changeset: a copy with the same changes, open in live beside it, to try an alternative. From then on
+ * the two are separate; applying one makes the other reconcile.
+ */
 function CloneChangesetDialog({ onClose }) {
   const { changeset, sandbox, cloneCurrentChangeset } = useWorkspace()
   return (

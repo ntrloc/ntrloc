@@ -14,9 +14,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const asText = (value) => value
 
-// Each type's `problem` says what's wrong with a value (null when nothing is); `key` is what two
-// values are compared by, given values without a problem -- 2 and 2.0 are one DECIMAL value.
-// `input` is the field to enter one in, with `toInput`/`fromInput` converting to and from it.
+/**
+ * Each type's `problem` says what's wrong with a value (null when nothing is); `key` is what two values are compared
+ * by, given values without a problem -- 2 and 2.0 are one DECIMAL value. `input` is the field to enter one in, with
+ * `toInput`/`fromInput` converting to and from it.
+ */
 const VALUE_TYPES = {
   STRING: { problem: () => null, key: asText },
   INTEGER: {

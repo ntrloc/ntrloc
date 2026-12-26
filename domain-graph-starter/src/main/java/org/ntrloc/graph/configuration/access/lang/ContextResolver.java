@@ -11,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Resolves a Context chain to the value a Predicate should test, from the item currently being
-// evaluated: its own properties, a state machine's state, the items it's linked to, and its links
-// themselves (with their own properties and far items).
+/**
+ * Resolves a Context chain to the value a Predicate should test, from the item currently being evaluated: its own
+ * properties, a state machine's state, the items it's linked to, and its links themselves (with their own properties
+ * and far items).
+ */
 public final class ContextResolver {
 
     private ContextResolver() {
@@ -26,15 +28,10 @@ public final class ContextResolver {
         throw new UnsupportedOperationException("ContextResolver does not yet support " + context);
     }
 
-    // One leaf reached by walking a Context chain, flattening every `each` step along the way --
-    // itemId is the item the chain was actually standing on when it produced value, which is what a
-    // CountedPredicate's own subPredicate/countPredicate need when THEY declare a fresh subject of
-    // their own (rather than inheriting): that fresh subject resolves relative to *this* item, not
-    // the pipeline's original root. See CountedPredicate's own comment and SignalEvaluator's own
-    // evaluateCountedPredicate for how this gets used.
-    //
-    // link: the link the chain ended on, or on one of whose properties -- what a fresh subject resolves from at this
-    // instance instead of an item (see atLink); null when it ended on an item or an item's fact.
+    /**
+     * A value reached along a chain, with the item (or link) it was read on: what a counted predicate's own fresh
+     * subject resolves from.
+     */
     public record Instance(UUID itemId, Object value, @Nullable FactResolver.LinkRef link) {
         public Instance(UUID itemId, Object value) {
             this(itemId, value, null);
@@ -56,17 +53,10 @@ public final class ContextResolver {
         return subject -> resolveFromLink(subject, link, facts);
     }
 
-    // The multi-instance-traversal counterpart to resolve() above -- always returns a list, flattening
-    // one branch per instance at every `each` step and continuing deterministically (asserting at
-    // most one target) through a non-each step. A chain with zero `each` steps anywhere always
-    // returns exactly one Instance (or zero, if a deterministic step along the way had nothing to
-    // step to -- a dead branch, not an error): this is a strict superset of what resolve() answers,
-    // kept as a second method rather than a replacement so every existing self-property-only caller
-    // (and its tests) keeps working completely unchanged.
-    //
-    // itemId/itemProperties is the item the chain is CURRENTLY standing on -- the pipeline's own root
-    // on the first call, and whatever item a prior StepToItem landed on for every recursive call
-    // after that. facts answers everything beyond that one item's own already-known properties.
+    /**
+     * Every instance a chain reaches, one per each-step branch, through deterministic steps otherwise; a dead branch
+     * gives none. itemId and itemProperties are the item the chain stands on; facts answers the rest.
+     */
     public static List<Instance> resolveInstances(Context context, UUID itemId, Map<UUID, Object> itemProperties, FactResolver facts) {
         return switch (context) {
             case Self _ -> List.of(new Instance(itemId, itemId));
@@ -77,7 +67,9 @@ public final class ContextResolver {
         };
     }
 
-    // Onto the item's links on the perspective: one branch per link, or for a step without `each`, the one (if any).
+    /**
+     * Onto the item's links on the perspective: one branch per link, or for a step without `each`, the one (if any).
+     */
     private static List<Instance> resolveLinkStep(StepToLink step, UUID itemId, FactResolver facts) {
         List<FactResolver.LinkRef> links = facts.linksOf(itemId, step.linkPerspectiveId());
         if (!step.each() && links.size() > 1) {
@@ -88,8 +80,10 @@ public final class ContextResolver {
         return results;
     }
 
-    // From a link: the link itself (Self), one of its own properties, or -- a StepToItem, through this same link --
-    // the item at its far end, and on from there.
+    /**
+     * From a link: the link itself (Self), one of its own properties, or -- a StepToItem, through this same link -- the
+     * item at its far end, and on from there.
+     */
     private static List<Instance> resolveFromLink(Context context, FactResolver.LinkRef link, FactResolver facts) {
         return switch (context) {
             case Self _ -> List.of(new Instance(link.linkId(), link.linkId(), link));

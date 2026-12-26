@@ -16,9 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Pipelines as a changeset has them, one per item type: live's now, with its overrides applied
- * (docs/ntrloc-changesets-plan.md Phase 3). {@code changed}: whether the changeset changes it. An override for an item
- * type live no longer has is left out.
+ * Pipelines as a changeset has them, one per item type: live's now, with its overrides applied. {@code changed}:
+ * whether the changeset changes it. An override for an item type live no longer has is left out.
  */
 public record ChangesetPipelines(Map<UUID, Entry> byItemType) {
 

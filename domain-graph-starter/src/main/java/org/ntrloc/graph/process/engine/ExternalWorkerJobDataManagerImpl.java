@@ -16,11 +16,10 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-// Backs external worker jobs (ACT_RU_EXTERNAL_JOB) with job_kind = 'EXTERNAL_WORKER' rows in
-// process_job. Nothing in this app uses external worker tasks today -- built for zero-MyBatis
-// completeness (the workflow persistence layer), acquire/expire shape is real (same as
-// JobDataManagerImpl), the worker-specific finder surface is stubbed.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * External worker jobs, as EXTERNAL_WORKER rows in process_job. Unused so far; the worker-specific finders are stubbed.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class ExternalWorkerJobDataManagerImpl extends AbstractJobDataManager<ExternalWorkerJobEntity> implements ExternalWorkerJobDataManager {
 

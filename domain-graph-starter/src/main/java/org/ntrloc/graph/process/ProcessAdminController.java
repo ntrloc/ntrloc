@@ -50,9 +50,10 @@ public class ProcessAdminController {
 
     public record ProcessInstanceView(String id, boolean ended) {}
 
-    // variables is @Nullable, not just an empty-default map: a process with no ioSpecification at
-    // all should still start with a body-less POST exactly as it always could, not force every
-    // caller to send "variables": {}.
+    /**
+     * variables is @Nullable, not just an empty-default map: a process with no ioSpecification at all should still
+     * start with a body-less POST exactly as it always could, not force every caller to send "variables": {}.
+     */
     public record StartProcessRequest(@Nullable Map<String, Object> variables) {}
 
     private final RepositoryService repositoryService;
@@ -108,13 +109,11 @@ public class ProcessAdminController {
                 .map(xml -> ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(xml));
     }
 
-    // First-ever save of a brand-new process (mirrors DecisionAdminController.createDecision --
-    // see its own comment for the full reasoning). candidateKey is usually a random guess from
-    // the admin-ui's own short-id.js, occasionally something the admin typed themselves; either
-    // way "new" always means creation, never "add a version to something that already exists," so
-    // a candidate colliding with an existing process key gets silently replaced with a fresh one
-    // (swapped everywhere it appears in the XML) rather than deployed as an unintended version of
-    // an unrelated process. The response's key tells the caller what was actually used.
+    /**
+     * Saves a new process. A candidate key that collides with an existing process is replaced with a fresh one
+     * throughout the XML, so a new process is never deployed as a version of another; the response says which key was
+     * used.
+     */
     @PostMapping("/definitions")
     ResponseEntity<?> createDefinition(@RequestParam String candidateKey, @RequestBody String xml) {
         try {
@@ -143,17 +142,10 @@ public class ProcessAdminController {
         }
     }
 
-    // Flowable deployments are immutable and versioned: this always creates a brand-new
-    // deployment (never overwrites one in place). Flowable auto-detects that the deployed BPMN
-    // reuses an existing process key and assigns the next version number itself -- see
-    // ProcessDefinitionDataManagerImpl.findLatestProcessDefinitionByKey(). Only ever called for a
-    // key that's already established (see createDefinition above for a brand-new one).
-    //
-    // Broad RuntimeException catch is deliberate: BPMN parse failures during deploy() surface as
-    // org.flowable.bpmn.exceptions.XMLException (a plain RuntimeException, not a
-    // FlowableException), while other deploy-time validation failures use FlowableException --
-    // both, and anything else deploy() might throw, should reach the client as a clean 400 with
-    // the underlying message, not a bare 500.
+    /**
+     * Deploys a new version of an existing process; Flowable numbers it. Any failure to deploy, a parse error included,
+     * answers 400 with its message.
+     */
     @PostMapping("/definitions/{key}/versions")
     ResponseEntity<?> deployNewVersion(@PathVariable String key, @RequestBody String xml) {
         try {
@@ -171,12 +163,10 @@ public class ProcessAdminController {
         }
     }
 
-    // Deletes a process outright -- every deployed version of this key, not just the latest.
-    // Hard-gated on "not in use": if any state machine's entry/exit process or transition process
-    // still points at this key, the delete is refused with a 409 naming what references it, rather
-    // than leaving a dangling reference behind (same contract as schema item-type / trait
-    // deletion). cascade=true on deleteDeployment also drops any live process instances of the
-    // key -- history is "none" (ProcessEngineConfig), so there's nothing historic to orphan.
+    /**
+     * Deletes every version of a process, and its running instances; refused with a 409 while a state machine still
+     * names it.
+     */
     @DeleteMapping("/definitions/{key}")
     ResponseEntity<?> deleteDefinition(@PathVariable String key) {
         List<String> references = referenceScanner.processReferences(key);
@@ -199,13 +189,10 @@ public class ProcessAdminController {
         return ResponseEntity.noContent().build();
     }
 
-    // Same query-param id convention as getDefinitionXml above, for the same reason (a literal
-    // colon in a path segment 404s). Runs the specific version the caller names, not just
-    // whatever's latest -- the admin editor uses this to run exactly the version currently open.
-    // history is "none" (ProcessEngineConfig), so there's no historic API to confirm completion
-    // after the fact -- startProcessInstanceById runs the whole thing synchronously in this same
-    // call (this example process has no wait states), and returns the very entity Flowable
-    // updates in place as it runs, so isEnded() on it already reflects the final state.
+    /**
+     * Runs the named version of a process to completion, synchronously; the id is a query parameter, as for
+     * getDefinitionXml, since a colon in a path segment 404s.
+     */
     @PostMapping("/definitions/start")
     ResponseEntity<?> startProcessInstance(@RequestParam String id, @RequestBody(required = false) StartProcessRequest request,
                                             Authentication authentication) {
@@ -222,13 +209,10 @@ public class ProcessAdminController {
         if (!missing.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing required variable(s): " + String.join(", ", missing));
         }
-        // Set after copying the caller-supplied map, not merged into it -- this always overwrites
-        // whatever the caller sent under this key with the real authenticated principal, so
-        // nothing reachable over the API can spoof "who ran this" by including their own
-        // "principal" in the request body. Stored as a bare UUID string (security_user.id), not a
-        // serialized principal object -- see InternalPrincipalResolver.byId's own comment: a process
-        // instance that outlives this HTTP request should re-resolve the user's *current* state
-        // later, not act on a snapshot cached at start time.
+        /**
+         * Always overwrites any "principal" the caller sent, so nobody can claim to be someone else; stored as the
+         * user's id, re-resolved whenever the process needs it.
+         */
         NtrlocPrincipal principal = principalResolver.resolve(authentication);
         variables.put(InternalPrincipalResolver.PRINCIPAL_VARIABLE, principal.id().toString());
         try {
@@ -239,15 +223,10 @@ public class ProcessAdminController {
         }
     }
 
-    // ioSpecification.dataInputRefs is Flowable's own already-flattened view of what the BPMN XML
-    // spells as <inputSet><dataInputRefs>id</dataInputRefs></inputSet> -- an InputSet is a real,
-    // separately-addressable element in the spec, but this parsed model collapses straight to a
-    // List<String> of required DataSpec ids directly on IOSpecification itself (confirmed against
-    // IOSpecification.java: no InputSet class exists in this model at all), matching this
-    // codebase's one-inputSet-means-"the required ones" usage rather than the spec's fuller
-    // multi-inputSet "alternative valid combinations" machinery. Presence-only: a required
-    // variable's *value* isn't type-checked against its declared itemSubjectRef here -- the
-    // declared type drives the admin UI's Run-dialog input widgets, not a server-side type gate.
+    /**
+     * The process's required variables (its dataInputRefs) not given. Presence only: values aren't checked against
+     * their declared types.
+     */
     private List<String> missingRequiredVariables(String processDefinitionId, Map<String, Object> variables) {
         BpmnModel model = repositoryService.getBpmnModel(processDefinitionId);
         IOSpecification ioSpecification = model.getMainProcess().getIoSpecification();

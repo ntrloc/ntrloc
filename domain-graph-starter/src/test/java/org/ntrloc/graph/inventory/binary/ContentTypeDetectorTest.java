@@ -15,8 +15,10 @@ import static org.ntrloc.graph.inventory.binary.Mp4Bytes.ftyp;
 import static org.ntrloc.graph.inventory.binary.Mp4Bytes.mdat;
 import static org.ntrloc.graph.inventory.binary.Mp4Bytes.moov;
 
-// The MP4 family by its first bytes alone, as BinaryStore detects every upload: Tika's signatures plus
-// custom-mimetypes.xml's.
+/**
+ * The MP4 family by its first bytes alone, as BinaryStore detects every upload: Tika's signatures plus
+ * custom-mimetypes.xml's.
+ */
 class ContentTypeDetectorTest {
 
     private final ContentTypeDetector detector = new ContentTypeDetector();

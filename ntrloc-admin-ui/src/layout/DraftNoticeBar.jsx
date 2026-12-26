@@ -11,9 +11,11 @@ import './DraftNoticeBar.css'
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-// Under the header, on every screen, while this tab works in a changeset and live has done something it should
-// know about: changes that need reconciling (red), and live changes to review (blue). Review… opens both lists. In
-// a sandbox, it says what the sandbox shows meanwhile (docs/ntrloc-changesets-plan.md step 5.5).
+/**
+ * Under the header, on every screen, while this tab works in a changeset and live has done something it should know
+ * about: changes that need reconciling (red), and live changes to review (blue). Review… opens both lists. In a
+ * sandbox, it says what the sandbox shows meanwhile.
+ */
 function DraftNoticeBar() {
   const { changeset, sandbox, notices, needsReconciling, isAdmin } = useWorkspace()
   const [reviewing, setReviewing] = useState(false)

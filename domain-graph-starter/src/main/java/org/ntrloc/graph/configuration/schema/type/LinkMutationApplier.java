@@ -33,12 +33,10 @@ class LinkMutationApplier {
         this.propertyMutationApplier = propertyMutationApplier;
     }
 
-    // Flat dispatch by design -- see ItemMutationApplier.apply()'s own comment for why: each
-    // instanceof branch used to carry its nested loop/conditional logic inline, which is what
-    // pushed this method's Cognitive Complexity to 19 (Sonar's S3776, limit 15). Delegating to a
-    // private method per mutation type drops the outer nesting layer everything inside a branch
-    // used to inherit.
-    // refIdToEntityId: item types and traits created earlier in the batch, by refId, for a perspective's itemRefId.
+    /**
+     * Applies a link-type mutation, if it's one, through a handler per kind. refIdToEntityId: item types and traits
+     * created earlier in the batch, by refId.
+     */
     boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateLinkDefinitionMutation m -> applyCreate(m, refIdToEntityId);
@@ -73,9 +71,11 @@ class LinkMutationApplier {
         eventPublisher.publishEvent(new SchemaChangeEvent.LinkTypeCreated(linkId));
     }
 
-    // A link has two perspectives, what each side calls it -- or, when both sides call it the same (Product's
-    // relatedProducts), one perspective the two share: a symmetric link. Two perspectives with one name on one
-    // type would be that symmetric link in disguise, with a second perspective nothing could ever use.
+    /**
+     * A link has two perspectives, what each side calls it -- or, when both sides call it the same (Product's
+     * relatedProducts), one perspective the two share: a symmetric link. Two perspectives with one name on one type
+     * would be that symmetric link in disguise, with a second perspective nothing could ever use.
+     */
     private static void requireOneOrTwoPerspectives(List<CreatePerspectiveDefinitionMutation> perspectives, List<UUID> itemIds) {
         if (perspectives.isEmpty() || perspectives.size() > 2) {
             throw new IllegalArgumentException("A link has two perspectives, or one when it's symmetric; got " + perspectives.size());
@@ -103,7 +103,7 @@ class LinkMutationApplier {
         store.removeLink(m.id(), UUID.randomUUID());
     }
 
-    // Removing an item type or trait takes every link with an end at it along, as part of the same removal.
+    /** Removing an item type or trait takes every link with an end at it along, as part of the same removal. */
     void removeLinksTouching(UUID entityId, UUID removal) {
         store.linkIdsTouching(entityId).forEach(linkId -> store.removeLink(linkId, removal));
     }
@@ -117,7 +117,7 @@ class LinkMutationApplier {
                 minimumOnCreate(m.minCardinality(), m.minimumOnCreate()), maximumGoingForward(m.maxCardinality(), m.maximumGoingForward())));
     }
 
-    // Going forward only means something for a limit that's there: no minimum, or no maximum, has none.
+    /** Going forward only means something for a limit that's there: no minimum, or no maximum, has none. */
     private static boolean minimumOnCreate(@Nullable Integer min, @Nullable Boolean onCreate) {
         return Boolean.TRUE.equals(onCreate) && min != null && min > 0;
     }

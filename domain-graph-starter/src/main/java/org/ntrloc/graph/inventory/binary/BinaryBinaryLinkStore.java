@@ -34,7 +34,7 @@ class BinaryBinaryLinkStore implements BinaryBinaryLinkStoreReader, BinaryBinary
         this.objectMapper = objectMapper;
     }
 
-    // Named by the link type's id, as item link tables are.
+    /** Named by the link type's id, as item link tables are. */
     static String linkTableName(UUID linkTypeId) {
         return "register_binary_binary_link_" + linkTypeId.toString().replace("-", "");
     }

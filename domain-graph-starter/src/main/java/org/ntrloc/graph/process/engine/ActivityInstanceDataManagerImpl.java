@@ -18,14 +18,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-// Backs live "currently active activity" tracking (ACT_RU_ACTINST) with our own
-// process_activity_instance table -- mandatory, not optional cleanup: Flowable's
-// ContinueProcessOperation calls recordActivityStart/recordActivityEnd unconditionally on every
-// activity transition, no history-level gate, so a real implementation is needed the moment
-// Flowable's own default MyBatis table stops existing (the workflow persistence layer).
-// Query-object/native-query variants are stubbed -- nothing in this app queries activity instances
-// yet, only the finders recordActivityStart/recordActivityEnd/recordTaskCreated actually call.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * Active activity tracking, in process_activity_instance: Flowable records every activity start and end, so this is
+ * required. Query finders are stubbed.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class ActivityInstanceDataManagerImpl extends AbstractProcessDataManager implements ActivityInstanceDataManager {
 
@@ -173,11 +170,7 @@ public class ActivityInstanceDataManagerImpl extends AbstractProcessDataManager 
                 .list();
     }
 
-    // Evicts every matching row from the session before deleting -- see ProcessSession.evictAll's
-    // class comment. Without this, an activity instance ended earlier in the same command (e.g. the
-    // reviewGreeting user task, marked ended in-memory when its owning task completes) still has a
-    // pending flush-update when the process instance itself finishes and this runs; flush() would
-    // then try to UPDATE a row this DELETE already removed and throw a false optimistic-lock error.
+    /** Evicts the rows from the session first, so a pending flush doesn't update a row this deletes. */
     @Override
     public void deleteActivityInstancesByProcessInstanceId(String processInstanceId) {
         List<String> ids = jdbcClient().sql("SELECT id FROM process_activity_instance WHERE process_instance_id = :id")

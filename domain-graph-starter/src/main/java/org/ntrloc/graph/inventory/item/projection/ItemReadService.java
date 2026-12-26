@@ -47,12 +47,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-// Entity Read (docs/ntrloc-architecture-rationalization.md §5): projections, always as someone, so always
-// permission-filtered. Resolves the queried type (polymorphically) and the caller's access, then has
-// ItemProjectionEngine project. Never depends on the write side.
-//
-// @ProcessAccessible: the one bean process scripts can reach, as ${itemReadService} -- for now; process
-// collaborators get their own typed, per-process-type facades later (§6.5).
+/**
+ * Projections, always as someone, so always permission-filtered: resolves the queried type (polymorphically) and the
+ * caller's access, and has ItemProjectionEngine project. The one bean process scripts can reach, as ${itemReadService},
+ * for now.
+ */
 @Service
 @ProcessAccessible
 public class ItemReadService {
@@ -88,11 +87,7 @@ public class ItemReadService {
         this.edit = edit;
     }
 
-    // Polymorphic by default: itemTypeName resolves to itself plus every descendant (see
-    // SchemaService.resolveSupertypeInclusiveItemTypeIds), so a lookup by a supertype name still
-    // finds an item that actually exists as a concrete subtype. The permission check runs against
-    // the item's *actual* type, not the queried name -- what matters is whether this principal can
-    // read the concrete data being returned, not the root of however it was searched for.
+    /** One item, found by its type or any supertype; access is checked against its actual type. */
     @PreAuthorize("#principal != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, NtrlocPrincipal principal) {
         return project(spec, binaryBaseUrl, accessService.getUserGrants(principal));
@@ -113,8 +108,8 @@ public class ItemReadService {
 
         Optional<UUID> actualItemTypeId = registerStore.findItemTypeId(spec.itemId());
         if (actualItemTypeId.isEmpty()) {
-            // Not held here: an item of a referenced type never is, nor one of a placeholder type its source didn't send.
-            // Either is read at its source, with the links asked for on it (peering, §11.12).
+            // Not held here: an item of a referenced type never is, nor one of a placeholder type its source didn't
+            // send. Either is read at its source, with the links asked for on it.
             for (UUID typeId : allowedItemTypeIds) {
                 requireReadAccess(grants, typeId, spec.itemTypeName());
                 Optional<ProjectedItem> reached = proxies.reach(typeId, spec.itemTypeName(), spec.itemId(), grants, displayBinary, spec.links());
@@ -176,15 +171,8 @@ public class ItemReadService {
     public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
         Set<UUID> itemTypeIds = resolveItemTypeIds(spec);
 
-        // A *partial* drop (some branches unreadable, at least one isn't) proceeds silently --
-        // a principal who can't read one specific subtype should still see every other branch of a
-        // polymorphic query, not have the whole query fail. But if filtering leaves nothing
-        // readable at all, that has to behave exactly like the pre-existing single-type case
-        // already tested and relied on (AuthorizationEndpointsIntegrationTest): 404, not an empty
-        // 200 -- an empty-but-200 response would leak "something exists here, you're just not
-        // allowed to see it," which is exactly what the existing 404-not-403 principle exists to
-        // avoid. requireReadAccess below reuses that exact same signal for the "nothing readable"
-        // case, single-type or not.
+        // Types the caller can't read are dropped silently, but if none is left, it's a 404, never an empty 200 that
+        // would say something's there.
         Set<UUID> readableItemTypeIds = itemTypeIds.stream()
                 .filter(grants::mayReadItemType)
                 .collect(Collectors.toSet());
@@ -193,12 +181,9 @@ public class ItemReadService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + queriedName);
         }
 
-        // The common case (a type with no descendants, queried by name) goes through the existing,
-        // proven single-table path unchanged -- projectAcrossTypes only engages once polymorphism
-        // is actually in play, not on every request.
-        // A type lent to this domain as a referenced or placeholder type has its values at its source, so it's searched
-        // there (peering, §11.12). A search spanning such a type and others can't be answered yet. A materialized type's
-        // copies are held here, so it's searched here, as a local type is.
+        // A single type takes the single-table path. A referenced or placeholder type lent to this domain is searched
+        // at its source; a search spanning one and other types can't be answered yet. A materialized type is searched
+        // here.
         boolean displayBinary = Boolean.TRUE.equals(spec.includeDisplayBinary());
         Set<UUID> lent = readableItemTypeIds.stream().filter(id -> origins.isForeignType(id) && !origins.isMaterialized(id))
                 .collect(Collectors.toSet());
@@ -220,9 +205,9 @@ public class ItemReadService {
     }
 
     /**
-     * The items holding a binary that the caller may see holding it (docs/ntrloc-binary-space-plan.md §5.3): items of types
-     * they may read, through a binary link they may read on one of the item's categories. Both are applied in the query,
-     * so the page and the count are the caller's own.
+     * The items holding a binary that the caller may see holding it: items of types they may read, through a binary
+     * link they may read on one of the item's categories. Both are applied in the query, so the page and the count are
+     * the caller's own.
      */
     @PreAuthorize("#principal != null")
     public LinkedItemsResult linkedItems(LinkedItemsSpec spec, NtrlocPrincipal principal) {
@@ -289,8 +274,8 @@ public class ItemReadService {
 
     /**
      * The content of the binary the item holds through this binary link, or (binaryId given) of one reached from it
-     * through binary–binary links (docs/ntrloc-binary-space-plan.md §10, 6d): if the caller may read the item, and that
-     * binary link on one of its categories. Empty otherwise, alike for what isn't there and what they may not see.
+     * through binary–binary links: if the caller may read the item, and that binary link on one of its categories.
+     * Empty otherwise, alike for what isn't there and what they may not see.
      */
     @PreAuthorize("#principal != null")
     public Optional<BinaryContentStream> binaryContent(UUID itemId, UUID linkId, @Nullable UUID binaryId, NtrlocPrincipal principal)
@@ -314,9 +299,11 @@ public class ItemReadService {
                 .map(ProjectedItem::displayLabel).orElse(itemId.toString());
     }
 
-    // Exactly one of itemTypeName/traitName must be set; resolves to the set of concrete item-type
-    // ids the query should span -- itself plus every descendant for a supertype root, or every
-    // implementer (direct or inherited) for a trait.
+    /**
+     * Exactly one of itemTypeName/traitName must be set; resolves to the set of concrete item-type ids the query should
+     * span -- itself plus every descendant for a supertype root, or every implementer (direct or inherited) for a
+     * trait.
+     */
     private Set<UUID> resolveItemTypeIds(CollectionProjectionSpec spec) {
         boolean hasItemType = spec.itemTypeName() != null && !spec.itemTypeName().isBlank();
         boolean hasTrait = spec.traitName() != null && !spec.traitName().isBlank();

@@ -13,7 +13,10 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.lang.Nullable;
 
-// peering_inbound_refusal (V1_0_0_1__baseline.sql): what this domain, as a target, has refused from its sources (InboundRefusalService).
+/**
+ * peering_inbound_refusal (V1_0_0_1__baseline.sql): what this domain, as a target, has refused from its sources
+ * (InboundRefusalService).
+ */
 public class InboundRefusalStore {
 
     public enum Level { TYPE, ITEM }

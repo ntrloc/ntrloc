@@ -19,7 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// The registrar checks declarations before writing any of them: a mistake stops startup, naming what's wrong.
+/** The registrar checks declarations before writing any of them: a mistake stops startup, naming what's wrong. */
 class BinaryTypeDeclarationCheckTest {
 
     private static final Type UNKNOWN = type(BinarySchema.UNKNOWN, null, List.of());

@@ -15,11 +15,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
 
-// A controlled list's values, by the list's value type, in each form they take: as its value
-// column stores them, as the admin API shows them, and as canonical text -- what an item's value,
-// a facet's JSONB text or an editor's entry is compared by, whatever form it arrived in (2 and 2.0,
-// or the same instant at two offsets, are one value). DATE values are ISO dates and DATETIME values
-// ISO instants in UTC, which is how the API shows them too.
+/**
+ * A controlled list's values in each form they take: as stored, as the API shows them, and as canonical text, by which
+ * values are compared (2 and 2.0 are one value). Dates are ISO dates, date-times ISO instants in UTC.
+ */
 public final class ControlledListValues {
 
     public static final Set<PropertyType> SUPPORTED_TYPES = Set.of(
@@ -38,7 +37,7 @@ public final class ControlledListValues {
         };
     }
 
-    // A value as entered (the admin API takes them as text), as the column stores it.
+    /** A value as entered (the admin API takes them as text), as the column stores it. */
     static Object parse(PropertyType type, String text) {
         try {
             return switch (type) {
@@ -54,8 +53,10 @@ public final class ControlledListValues {
         }
     }
 
-    // An item's value for a property using the list, as the column stores it -- null when it can't
-    // be one of the list's values at all.
+    /**
+     * An item's value for a property using the list, as the column stores it -- null when it can't be one of the list's
+     * values at all.
+     */
     static Object fromItemValue(PropertyType type, Object value) {
         try {
             return switch (value) {
@@ -71,7 +72,7 @@ public final class ControlledListValues {
         }
     }
 
-    // A stored value read back, as the API shows it.
+    /** A stored value read back, as the API shows it. */
     public static Object read(ResultSet rs, String column, PropertyType type) throws SQLException {
         return switch (type) {
             case STRING -> rs.getString(column);
@@ -83,8 +84,10 @@ public final class ControlledListValues {
         };
     }
 
-    // Canonical text for a value in any of its forms. Something that isn't a value of this type at
-    // all keeps its own text, so it simply matches nothing.
+    /**
+     * Canonical text for a value in any of its forms. Something that isn't a value of this type at all keeps its own
+     * text, so it simply matches nothing.
+     */
     public static String key(PropertyType type, Object value) {
         if (value == null) return null;
         String text = String.valueOf(value);

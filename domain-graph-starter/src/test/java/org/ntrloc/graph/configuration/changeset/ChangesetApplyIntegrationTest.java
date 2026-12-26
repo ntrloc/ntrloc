@@ -19,9 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Applying and discarding a changeset (docs/ntrloc-drafts-plan.md step 1.7). Grants aren't changeseted any more
-// (docs/ntrloc-roles-plan.md A.4); what a changeset applies -- groups and memberships -- is covered by
-// ChangesetGroupsIntegrationTest.
+/**
+ * Applying and discarding a changeset. Grants aren't changeseted any more; what a changeset applies -- groups and
+ * memberships -- is covered by ChangesetGroupsIntegrationTest.
+ */
 class ChangesetApplyIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

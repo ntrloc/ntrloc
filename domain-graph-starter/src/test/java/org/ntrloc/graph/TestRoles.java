@@ -20,9 +20,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Access for tests, the only way there is: through roles (docs/ntrloc-roles-plan.md A.4). Reads as what a
- * test means, e.g. {@code roles.editor(productType).categories(c).properties(name).deletes().grantToUser(u)}.
- * Each role gets a unique name; real roles, real compilation, real grants.
+ * Access for tests, the only way there is: through roles. Reads as what a test means, e.g. {@code
+ * roles.editor(productType).categories(c).properties(name).deletes().grantToUser(u)}. Each role gets a unique name;
+ * real roles, real compilation, real grants.
  */
 @Component
 public class TestRoles {

@@ -21,7 +21,7 @@ import org.springframework.session.config.annotation.web.http.EnableSpringHttpSe
 @EnableHazelcastHttpSession
 public class ClusterSessionConfiguration {
 
-    // ClusterServiceImpl owns the member's lifecycle; no inferred shutdown() here.
+    /** ClusterServiceImpl owns the member's lifecycle; no inferred shutdown() here. */
     @Bean(destroyMethod = "")
     @SpringSessionHazelcastInstance
     HazelcastInstance sessionHazelcastInstance(ClusterService clusterService) {

@@ -26,10 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Proves the whole MCP-tool-dispatch path for this write tool, end to end -- same motivation as
-// ProjectionToolsIntegrationTest (see its own comment); zero tests existed for any of the four
-// MCP tool services before Part C of docs/ntrloc-principal-enforcement-plan.md. Called as a real
-// autowired Spring bean, same reasoning as that class.
+/** The mutation MCP tool, end to end, called as a real bean, as ProjectionToolsIntegrationTest does. */
 class MutationToolsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -41,14 +38,7 @@ class MutationToolsIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // Unlike ProjectionTools (which has always refused an unresolvable caller), this used to be
-    // the one real gap Part C found: executeMutation would resolve a null principal and pass it
-    // straight into itemWriteService.mutate(...) with no check of its own, relying on mutate()'s own
-    // (then-tolerant) handling. mutate() now demands a real principal via @PreAuthorize, so this
-    // either needed its own explicit guard (added) or would otherwise surface as an
-    // AuthorizationDeniedException from deep inside ItemWriteService instead of a clean 401 at the
-    // tool boundary -- asserting ResponseStatusException here is what proves the explicit guard
-    // added to MutationTools itself is the one actually firing, not just mutate()'s.
+    /** The tool refuses an unresolvable caller itself, with a 401, before ItemWriteService's own guard is reached. */
     @Test
     void executeMutation_withNoAuthorizationHeader_isRejected() {
         McpSyncRequestContext requestContext = mock(McpSyncRequestContext.class);

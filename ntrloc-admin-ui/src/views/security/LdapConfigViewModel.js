@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { fetchLdapConfig, saveLdapConfig, testLdapConfig } from './SecurityDelegate'
 
-// The draft's password starts blank, and a blank one on save or test means "use the stored one".
+/** The draft's password starts blank, and a blank one on save or test means "use the stored one". */
 function draftOf(config) {
   const draft = { ...config, password: '' }
   delete draft.bindPasswordSet
@@ -13,8 +13,10 @@ function draftOf(config) {
   return draft
 }
 
-// Edit mode works on a draft copy of the saved config, so Cancel just discards it. Test runs
-// against the draft (unsaved values included), so a config can be checked before it's committed.
+/**
+ * Edit mode works on a draft copy of the saved config, so Cancel just discards it. Test runs against the draft (unsaved
+ * values included), so a config can be checked before it's committed.
+ */
 export function useLdapConfigViewModel() {
   const [status, setStatus] = useState('loading')
   const [config, setConfig] = useState(null)

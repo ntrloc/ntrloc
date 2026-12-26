@@ -19,10 +19,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Groups and memberships (split from UserStore in docs/ntrloc-drafts-plan.md step 2.3, so a draft's group
-// store has a counterpart of its own). Groups form a tree under "everyone" (the baseline's
-// security_user_group comment). Writes go through UserService (ArchUnit), whose transaction their
-// changelog entries share.
+// Groups and memberships. Groups form a tree under "everyone" (the baseline's security_user_group comment). Writes go
+// through UserService (ArchUnit), whose transaction their changelog entries share.
 @Component
 public class UserGroupStore {
 
@@ -51,9 +49,10 @@ public class UserGroupStore {
         this.accessCache = accessCache;
     }
 
-    // A user's effective groups: the groups they're in, and every group above each of those. Everything
-    // downstream (grant lookups, UserGrantsView) unions grants over what this returns, so the closure has
-    // to be complete here.
+    /**
+     * A user's effective groups: the groups they're in, and every group above each of those. Everything downstream
+     * (grant lookups, UserGrantsView) unions grants over what this returns, so the closure has to be complete here.
+     */
     public Set<UUID> getUserGroupIdsForUser(UUID userId) {
         return Set.copyOf(jdbcClient.sql("""
                 WITH RECURSIVE effective_groups(group_id) AS (
@@ -77,8 +76,9 @@ public class UserGroupStore {
                 .list();
     }
 
-    // The root group, "everyone" (DefaultUserGroupInitializer); the database allows only one group without a
-    // parent.
+    /**
+     * The root group, "everyone" (DefaultUserGroupInitializer); the database allows only one group without a parent.
+     */
     public UserGroupRecord createRootUserGroup(String name) {
         accessCache.changed();
         UUID id = jdbcClient.sql("INSERT INTO security_user_group (name) VALUES (:name) RETURNING id")
@@ -87,7 +87,7 @@ public class UserGroupStore {
         return new UserGroupRecord(id, name, null);
     }
 
-    // A group directly under the root.
+    /** A group directly under the root. */
     public UserGroupRecord createUserGroup(String name) {
         accessCache.changed();
         return createUserGroup(name, jdbcClient.sql("SELECT id FROM security_user_group WHERE parent_id IS NULL").query(UUID.class).single());
@@ -97,7 +97,7 @@ public class UserGroupStore {
         return createUserGroup(null, name, parentId);
     }
 
-    // With the id given (a group a draft created keeps its draft id), or a new one if null.
+    /** With the id given (a group a draft created keeps its draft id), or a new one if null. */
     public UserGroupRecord createUserGroup(UUID id, String name, UUID parentId) {
         accessCache.changed();
         id = jdbcClient.sql("INSERT INTO security_user_group (id, name, parent_id) VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :name, :parentId) RETURNING id")
@@ -110,8 +110,10 @@ public class UserGroupStore {
         return new UserGroupRecord(id, name, parentId);
     }
 
-    // Group names are unique, checked at each write unless deferred (to the end of the transaction, or
-    // until checkNames): applying a draft swaps names or reuses a deleted group's mid-way.
+    /**
+     * Group names are unique, checked at each write unless deferred (to the end of the transaction, or until
+     * checkNames): applying a draft swaps names or reuses a deleted group's mid-way.
+     */
     public void deferNameCheck() {
         jdbcClient.sql("SET CONSTRAINTS security_user_group_name_key DEFERRED").update();
     }
@@ -120,7 +122,7 @@ public class UserGroupStore {
         jdbcClient.sql("SET CONSTRAINTS security_user_group_name_key IMMEDIATE").update();
     }
 
-    // Moves the group under newParentId. Refused if that would put the group under itself.
+    /** Moves the group under newParentId. Refused if that would put the group under itself. */
     public void setParent(UUID groupId, UUID newParentId) {
         accessCache.changed();
         if (groupId.equals(newParentId) || ancestorsOf(newParentId).contains(groupId)) {
@@ -204,7 +206,7 @@ public class UserGroupStore {
                 .param(PARAM_USER_ID, userId).query(String.class).optional().orElse(null);
     }
 
-    // Every user not yet in the group joins it (DefaultUserGroupInitializer's backfill into "everyone").
+    /** Every user not yet in the group joins it (DefaultUserGroupInitializer's backfill into "everyone"). */
     public void addAllUsersToUserGroup(UUID groupId) {
         accessCache.changed();
         List<UUID> added = jdbcClient.sql("""
@@ -221,7 +223,7 @@ public class UserGroupStore {
 
     // --- Group reads ---
 
-    // The group and every group below it, the group first.
+    /** The group and every group below it, the group first. */
     public List<UUID> subtreeOf(UUID groupId) {
         return jdbcClient.sql("""
                 WITH RECURSIVE subtree(id, depth) AS (
@@ -234,7 +236,7 @@ public class UserGroupStore {
                 .param(PARAM_GROUP_ID, groupId).query(UUID.class).list();
     }
 
-    // Every group above this one, nearest first.
+    /** Every group above this one, nearest first. */
     public List<UUID> ancestorsOf(UUID groupId) {
         return jdbcClient.sql("""
                 WITH RECURSIVE ancestors(id, depth) AS (
@@ -247,7 +249,7 @@ public class UserGroupStore {
                 .param(PARAM_GROUP_ID, groupId).query(UUID.class).list();
     }
 
-    // Direct subgroups.
+    /** Direct subgroups. */
     public List<UserGroupRecord> listMemberUserGroups(UUID groupId) {
         return jdbcClient.sql(SELECT_GROUPS + " WHERE g.parent_id = :groupId ORDER BY g.name")
                 .param(PARAM_GROUP_ID, groupId)
@@ -255,7 +257,7 @@ public class UserGroupStore {
                 .list();
     }
 
-    // Every membership (a draft's group view is built from them all).
+    /** Every membership (a draft's group view is built from them all). */
     public List<MembershipRecord> listMemberships() {
         return jdbcClient.sql("SELECT user_id, group_id FROM security_user_group_member")
                 .query((rs, _) -> new MembershipRecord(rs.getObject("user_id", UUID.class), rs.getObject("group_id", UUID.class)))

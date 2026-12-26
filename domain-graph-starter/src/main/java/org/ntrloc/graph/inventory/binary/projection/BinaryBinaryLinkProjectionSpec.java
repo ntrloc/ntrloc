@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Following one perspective, with its own controls: keyframes sorted by {@code offsetMs}, the first five, those
- * between 10 and 20 seconds (docs/ntrloc-binary-space-plan.md §5.2).
+ * Following one perspective, with its own controls: keyframes sorted by {@code offsetMs}, the first five, those between
+ * 10 and 20 seconds.
  *
  * @param filter        on the link's properties
  * @param sortField     a link property, or {@code createdAt}; null: in the order the links were made

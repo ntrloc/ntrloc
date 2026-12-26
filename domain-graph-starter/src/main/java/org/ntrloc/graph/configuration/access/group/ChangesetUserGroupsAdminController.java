@@ -27,10 +27,9 @@ import java.util.List;
 import java.util.UUID;
 
 // Groups and memberships as a changeset has them, at /api/changesets/{changesetId}/admin, admins only: the only place
-// they change (docs/ntrloc-changesets-plan.md Phase 4; live's are read-only). A group is one element, its direct
-// members included (§51): read with its version, and every change to it -- its name and parent, deleting or restoring
-// it, adding or removing a member -- sends that version back in the data; if the group has changed in the changeset
-// since, the change is refused (409). Changes to different groups never clash.
+// they change. A group is one element, its direct members included: read with its version, and every change to it --
+// its name and parent, deleting or restoring it, adding or removing a member -- sends that version back in the data; if
+// the group has changed in the changeset since, the change is refused (409). Changes to different groups never clash.
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/admin", "/api/sandbox/{sandboxId}/changeset/admin"})
 public class ChangesetUserGroupsAdminController {
@@ -67,7 +66,7 @@ public class ChangesetUserGroupsAdminController {
         return groups.groups().stream().map(g -> view(scope, groups, g)).toList();
     }
 
-    // The live groups the changeset deletes, where live has them, so a screen can show them and offer restore.
+    /** The live groups the changeset deletes, where live has them, so a screen can show them and offer restore. */
     @GetMapping("/user-groups/deleted")
     List<GroupView> deleted(ChangesetScope scope) {
         requireAdmin(scope);
@@ -90,7 +89,7 @@ public class ChangesetUserGroupsAdminController {
         return view(scope, changesetUserService.saveGroup(scope, groupId, body.name(), body.parentUserGroupId(), body.version()));
     }
 
-    // As live: a group with subgroups is refused (409) unless force=true, which deletes them too.
+    /** As live: a group with subgroups is refused (409) unless force=true, which deletes them too. */
     @DeleteMapping("/user-groups/{groupId}")
     VersionView delete(ChangesetScope scope, @PathVariable UUID groupId, @RequestParam(name = "force", defaultValue = "false") boolean force,
                        @RequestBody VersionBody body) {

@@ -173,7 +173,7 @@ class StateMachineEditingUiTest extends AbstractUiIntegrationTest {
         return saved().states().stream().filter(s -> s.kind().equals("NORMAL")).map(AdminStateView::name).toList();
     }
 
-    // Each transition's name, to its from and to states' names.
+    /** Each transition's name, to its from and to states' names. */
     private Map<String, List<String>> transitions() {
         Map<UUID, String> names = new HashMap<>();
         saved().states().forEach(s -> names.put(s.id(), s.name()));

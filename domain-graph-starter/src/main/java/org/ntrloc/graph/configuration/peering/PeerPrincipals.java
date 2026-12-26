@@ -13,9 +13,11 @@ import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 
-// Each inbound relationship's own service user, made on first use: who the receiver writes as, so the register rows,
-// journal entries and any ledgered link removals it causes say which relationship they came over. An admin for now,
-// since the tracer is admin-only (docs/domain-peering-design-summary.md §11.5).
+/**
+ * Each inbound relationship's own service user, made on first use: who the receiver writes as, so the register rows,
+ * journal entries and any ledgered link removals it causes say which relationship they came over. An admin for now,
+ * since the tracer is admin-only.
+ */
 public class PeerPrincipals {
 
     private final UserStore userStore;

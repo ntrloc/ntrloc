@@ -7,19 +7,10 @@ import { toSearchResultItemModel } from './SearchResultItemModel'
 
 const DEFAULT_LIMIT = 50
 
-// Owns this pane's search execution -- the only thing that talks to SearchDelegate. One instance
-// per pane (see SearchPaneViewModel), not a shared/global singleton like SchemaCache: each pane has
-// its own independent query and results, with nothing to share across panes.
-//
-// Deliberately has no concept of "page" -- the wire protocol doesn't either (CollectionProjectionSpec
-// takes offset/limit; ProjectionResult returns totalCount, nothing else pagination-related). This
-// class owns exactly what the protocol owns: offset, limit, totalCount, and the itemTypeName of
-// whatever it last searched (so a later offset-only re-fetch knows what to re-run). "Page" is a
-// derived, presentation-only concept -- see SearchPaneViewModel's own pageable object.
-//
-// Methods are arrow class fields (bound per instance at construction) rather than plain methods, so
-// they can be passed around detached -- e.g. straight to useSyncExternalStore -- and still resolve
-// private fields correctly instead of throwing on a missing `this`.
+/**
+ * One pane's search, the only code using SearchDelegate. It knows offset, limit and totalCount, as the protocol does;
+ * pages are SearchPaneViewModel's. Arrow-field methods, so they work detached.
+ */
 export class SearchModel {
   #status = 'idle' // 'idle' | 'loading' | 'ready' | 'error'
   #items = []
@@ -45,17 +36,8 @@ export class SearchModel {
     if (this.#itemTypeName !== null) void this.#fetch()
   }
 
-  // propertyPaths is an array of dot-paths, or null for "no restriction at all" -- passed straight
-  // through to fetchProjection unchanged, matching CollectionProjectionSpec's own "null means all,
-  // non-null (even empty) means only these" contract. Comes from SearchPaneControlsView's
-  // property-selection tree, which can select whole branches, specific deep leaves, or a mix -- see
-  // propertyTree.js/checkboxTreeSelection.js for what a selection actually means on the wire.
-  //
-  // sortField/filter/limit are criteria, not persistent model state of their own -- same reasoning
-  // as itemTypeName/propertyPaths above: SearchPaneControlsView(Model) owns the pending selection,
-  // this only remembers whatever was last submitted (so a later offset-only re-fetch, via
-  // fetchOffset, re-runs with the same criteria). null filter/sortField mean "none", matching
-  // CollectionProjectionSpec's own contract.
+  // Runs a search. propertyPaths: dot-paths, or null for all. The criteria are remembered so a page change re-runs
+  // them; a null filter or sort means none.
   search = (itemTypeName, propertyPaths, { sortField = null, sortDirection = 'ASC', filter = null, limit = DEFAULT_LIMIT } = {}) => {
     this.#itemTypeName = itemTypeName
     this.#propertyPaths = propertyPaths

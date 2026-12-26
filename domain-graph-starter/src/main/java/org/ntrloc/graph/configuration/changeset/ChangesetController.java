@@ -23,10 +23,9 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-// The changeset registry's API (docs/ntrloc-changesets-plan.md step 0.2), for admins: start, list, clone, apply and
-// discard changesets; seeing and settling what one changes is ChangesetReconcileController's. A detached changeset is
-// addressed from live, an attached one through its sandbox (LIVE and IN_SANDBOX below); ChangesetScopeResolver
-// refuses changes from the wrong one (Phase 5).
+// The changeset registry's API, for admins: start, list, clone, apply and discard changesets; seeing and settling what
+// one changes is ChangesetReconcileController's. A detached changeset is addressed from live, an attached one through
+// its sandbox (LIVE and IN_SANDBOX below); ChangesetScopeResolver refuses changes from the wrong one (Phase 5).
 @RestController
 public class ChangesetController {
 
@@ -82,7 +81,7 @@ public class ChangesetController {
         return view(applyService.discard(scope));
     }
 
-    // A copy of the changeset, detached in live (docs/ntrloc-changesets-plan.md step 5.8).
+    /** A copy of the changeset, detached in live. */
     @PostMapping({LIVE + "/clone", IN_SANDBOX + "/clone"})
     @ResponseStatus(HttpStatus.CREATED)
     ChangesetView cloneChangeset(ChangesetScope scope, @RequestBody CreateChangesetRequest request) {

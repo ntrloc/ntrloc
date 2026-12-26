@@ -7,7 +7,7 @@ import DiagramIconButton from '../../../../controls/diagram/DiagramIconButton'
 import { STATE_LINE_HEIGHT } from './stateMachineDiagram'
 import './StateMachineShapes.css'
 
-// Start is a filled dot, end a dot in a ring (the UML pseudostates).
+/** Start is a filled dot, end a dot in a ring (the UML pseudostates). */
 function PseudoState({ rect, kind }) {
   const cx = rect.x + rect.width / 2
   const cy = rect.y + rect.height / 2
@@ -39,16 +39,11 @@ function NormalState({ rect, lines }) {
 
 const isSelected = (selection, kind, id) => selection?.kind === kind && selection.id === id
 
-// A machine's states and transitions, laid out by layoutStateMachine, inside a DiagramCanvas (with
-// the sm-diagram class, for its colors). With the pointer-down handlers, states, transition segments
-// and transition ends can be dragged. selection: { kind: 'state' | 'transition', id }, drawn
-// highlighted -- a selected transition last, so it's on top. targetStateId: the state a dragged
-// transition end is on, highlighted too. invalidIds: states and transitions marked as having a
-// problem.
-//
-// While editing, `editing` has the selected things' buttons: stateButtons(state) (where a state's add
-// and delete buttons go, null for one it hasn't), onAddPointerDown(event, stateId, point),
-// onDeleteState(stateId) and onDeleteTransition(transitionId).
+/**
+ * A machine's states and transitions in a DiagramCanvas, draggable given the handlers. selection: { kind, id },
+ * highlighted. targetStateId: where a dragged end is. invalidIds: marked as problems. editing: the selected things'
+ * buttons.
+ */
 function StateMachineShapes({
   machine,
   layout,

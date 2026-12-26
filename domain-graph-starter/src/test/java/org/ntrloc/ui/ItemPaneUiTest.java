@@ -79,7 +79,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         ItemPanePage item = openItem(name);
 
         assertThat(item.title()).isEqualTo(GADGET_TYPE + ": " + name);
-        // No state machine on this type, so there's no States tab at all.
+        /** No state machine on this type, so there's no States tab at all. */
         assertThat(item.tabs()).containsExactly("Properties", "Linked items", "Categories");
         assertThat(item.groupPaths()).containsExactly("dimensions");
         assertThat(item.value(null, "name")).isEqualTo(name);
@@ -326,8 +326,7 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
         return new Gadget(id, name);
     }
 
-    // The shared context lives for the whole test run, so the schema is created once, by whichever
-    // test runs first.
+    /** The shared context lives for the whole test run, so the schema is created once, by whichever test runs first. */
     private void createFixtureOnce() {
         if (gadgetType != null) {
             return;

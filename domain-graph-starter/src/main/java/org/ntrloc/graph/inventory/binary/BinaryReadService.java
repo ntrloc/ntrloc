@@ -29,8 +29,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The binary subsystem's read surface: everything outside it reads binaries through here, never the store
- * (docs/ntrloc-binary-space-plan.md §4). It doesn't check rights: callers hand it only binaries they may reach.
+ * The binary subsystem's read surface: everything outside it reads binaries through here, never the store. It doesn't
+ * check rights: callers hand it only binaries they may reach.
  */
 @Service
 public class BinaryReadService {
@@ -75,9 +75,9 @@ public class BinaryReadService {
     }
 
     /**
-     * Projects the binaries in {@code scope} (docs/ntrloc-binary-space-plan.md §5): the caller has already decided
-     * they may be reached; the binaries their links lead to may be too. Their urls are left for the caller to set
-     * (ProjectedBinary.withUrls), as only it knows what holds them.
+     * Projects the binaries in {@code scope}: the caller has already decided they may be reached; the binaries their
+     * links lead to may be too. Their urls are left for the caller to set (ProjectedBinary.withUrls), as only it knows
+     * what holds them.
      *
      * @throws IllegalArgumentException if the spec names a type, trait, property or perspective there isn't, or a
      *                                  value its property can't have

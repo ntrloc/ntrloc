@@ -9,7 +9,7 @@ import { applySchemaMutations, SchemaConflictError } from '../../global/delegate
 // Cancel (SchemaEditorViewModel), and their properties, groups and links (structureEditing). Each
 // editor adds its own Overview fields and their mutations on top.
 
-// What the property editor can change.
+/** What the property editor can change. */
 const PROPERTY_FIELDS = ['name', 'description', 'cardinality', 'usage', 'controlledListId']
 
 function propertyFields(property) {
@@ -26,7 +26,7 @@ function sameProperty(a, b) {
   return PROPERTY_FIELDS.every((key) => a[key] === b[key])
 }
 
-// What the link editor can change on each direction of a link (a perspective).
+/** What the link editor can change on each direction of a link (a perspective). */
 function perspectiveFields(perspective) {
   return {
     name: perspective.name,
@@ -40,7 +40,7 @@ function perspectiveFields(perspective) {
 
 const samePerspective = (a, b) => Object.keys(a).every((key) => a[key] === b[key])
 
-// What the binary link editor can change on a binary link (its item end, the only perspective it has).
+/** What the binary link editor can change on a binary link (its item end, the only perspective it has). */
 function binaryPerspectiveFields(link) {
   return {
     name: link.name,
@@ -51,7 +51,7 @@ function binaryPerspectiveFields(link) {
   }
 }
 
-// A binary link as it should be shown, with any pending edits.
+/** A binary link as it should be shown, with any pending edits. */
 function withBinaryPerspectiveChange(link, change) {
   if (!change) return link
   const values = change.values
@@ -66,14 +66,14 @@ function withBinaryPerspectiveChange(link, change) {
   }
 }
 
-// A perspective as it should be shown, with any pending edits.
+/** A perspective as it should be shown, with any pending edits. */
 function withPerspectiveChange(perspective, change) {
   if (!change) return perspective
   const { name, description } = change.values
   return { ...perspective, name, description, cardinality: cardinalityOfValues(change.values), edited: true }
 }
 
-// The limits as shown, from the link editor's values.
+/** The limits as shown, from the link editor's values. */
 const cardinalityOfValues = (values) => ({
   min: values.minCardinality,
   max: values.maxCardinality,
@@ -81,15 +81,17 @@ const cardinalityOfValues = (values) => ({
   maximumGoingForward: Boolean(values.maximumGoingForward),
 })
 
-// The properties an item type declares itself, by id -- the ones it can edit or delete. Inherited
-// ones, and everything under an inherited group, belong to a trait or supertype.
+/**
+ * The properties an item type declares itself, by id -- the ones it can edit or delete. Inherited ones, and everything
+ * under an inherited group, belong to a trait or supertype.
+ */
 function ownProperties(tree, byId = new Map()) {
   tree.properties.filter((p) => !p.inherited).forEach((p) => byId.set(p.id, p))
   tree.groups.filter((g) => !g.inherited).forEach((g) => ownProperties(g, byId))
   return byId
 }
 
-// The groups an item type declares itself, by id -- the ones it can rename or delete.
+/** The groups an item type declares itself, by id -- the ones it can rename or delete. */
 function ownGroups(tree, byId = new Map()) {
   tree.groups
     .filter((g) => !g.inherited)
@@ -102,8 +104,7 @@ function ownGroups(tree, byId = new Map()) {
 
 const groupFields = (group) => ({ name: group.name, description: group.description ?? '' })
 
-// The tree as it should be shown: each property or group with pending edits carries them, flagged
-// `edited`.
+/** The tree as it should be shown: each property or group with pending edits carries them, flagged `edited`. */
 function withPendingEdits(tree, propertyChanges, groupChanges) {
   return {
     ...tree,
@@ -117,8 +118,10 @@ function withPendingEdits(tree, propertyChanges, groupChanges) {
   }
 }
 
-// Everything saved inside the groups marked for deletion, and those groups themselves. The server
-// only deletes an empty group, so groups come innermost first, after the properties in them.
+/**
+ * Everything saved inside the groups marked for deletion, and those groups themselves. The server only deletes an empty
+ * group, so groups come innermost first, after the properties in them.
+ */
 function deletedGroupContents(tree, deletedGroupIds, inside = false) {
   const contents = { propertyIds: [], groupIds: [] }
   for (const group of tree.groups) {
@@ -134,8 +137,10 @@ function deletedGroupContents(tree, deletedGroupIds, inside = false) {
   return contents
 }
 
-// New properties and groups not yet saved. Each has a parentId: null for the item type's top level,
-// otherwise the id of a saved group or of another new one.
+/**
+ * New properties and groups not yet saved. Each has a parentId: null for the item type's top level, otherwise the id of
+ * a saved group or of another new one.
+ */
 function newChildren(parentId, newGroups, newProperties) {
   return {
     properties: newProperties
@@ -147,7 +152,7 @@ function newChildren(parentId, newGroups, newProperties) {
   }
 }
 
-// The tree with every new property and group shown under its parent.
+/** The tree with every new property and group shown under its parent. */
 function withNewNodes(container, parentId, newGroups, newProperties) {
   const added = newChildren(parentId, newGroups, newProperties)
   return {
@@ -157,7 +162,7 @@ function withNewNodes(container, parentId, newGroups, newProperties) {
   }
 }
 
-// A new property as the server's create payload, whether on its own or inside a new group.
+/** A new property as the server's create payload, whether on its own or inside a new group. */
 export function propertyCreateSpec(values) {
   return {
     name: values.name,
@@ -170,7 +175,7 @@ export function propertyCreateSpec(values) {
   }
 }
 
-// A new group with everything new inside it, created in one mutation.
+/** A new group with everything new inside it, created in one mutation. */
 export function groupCreateSpec(group, newGroups, newProperties) {
   return {
     name: group.values.name,
@@ -180,14 +185,16 @@ export function groupCreateSpec(group, newGroups, newProperties) {
   }
 }
 
-// Whether two sets of controlled list rows hold the same values, in the same order. Removed rows
-// don't count; a blank label is the same as none.
+/**
+ * Whether two sets of controlled list rows hold the same values, in the same order. Removed rows don't count; a blank
+ * label is the same as none.
+ */
 export function sameValues(rows, otherRows) {
   const kept = (list) => list.filter((row) => !row.removed).map((row) => [row.value, row.label || ''])
   return JSON.stringify(kept(rows)) === JSON.stringify(kept(otherRows))
 }
 
-// Ids for new properties and groups until the server gives them real ones -- never sent to it.
+/** Ids for new properties and groups until the server gives them real ones -- never sent to it. */
 let nextNewId = 1
 const NEW_PROPERTY_PREFIX = 'new-property-'
 const NEW_GROUP_PREFIX = 'new-group-'
@@ -198,7 +205,7 @@ const isNewGroup = (id) => id.startsWith(NEW_GROUP_PREFIX)
 const isNewLink = (id) => id.startsWith(NEW_LINK_PREFIX)
 const isNewBinaryLink = (id) => id.startsWith(NEW_BINARY_LINK_PREFIX)
 
-// One direction of a new link, as the server's create payload.
+/** One direction of a new link, as the server's create payload. */
 const perspectiveCreateSpec = (itemId, values) => ({
   itemId,
   name: values.name,
@@ -209,9 +216,11 @@ const perspectiveCreateSpec = (itemId, values) => ({
   maximumGoingForward: Boolean(values.maximumGoingForward),
 })
 
-// A new link, with anything new on it, as one mutation. `owner` names this item type or trait:
-// { itemId }, or { itemRefId } while it's still being created in the same batch. A symmetric link (no
-// `reverse`) has the one perspective, which both sides share.
+/**
+ * A new link, with anything new on it, as one mutation. `owner` names this item type or trait: { itemId }, or {
+ * itemRefId } while it's still being created in the same batch. A symmetric link (no `reverse`) has the one
+ * perspective, which both sides share.
+ */
 export function linkCreateMutation(owner, link, state) {
   const own = { ...perspectiveCreateSpec(null, link.forward), ...owner }
   return {
@@ -224,7 +233,7 @@ export function linkCreateMutation(owner, link, state) {
   }
 }
 
-// A new binary link, with anything new on it, as one mutation. `owner` as for linkCreateMutation.
+/** A new binary link, with anything new on it, as one mutation. `owner` as for linkCreateMutation. */
 export function binaryLinkCreateMutation(owner, link, state) {
   const { values } = link
   return {
@@ -245,7 +254,9 @@ export function binaryLinkCreateMutation(owner, link, state) {
   }
 }
 
-// A new binary link shaped like BinaryLinkModel's saved ones; its temporary id is both its perspective id and link id.
+/**
+ * A new binary link shaped like BinaryLinkModel's saved ones; its temporary id is both its perspective id and link id.
+ */
 function newBinaryLinkDetails(link) {
   const { values } = link
   return {
@@ -265,8 +276,10 @@ function newBinaryLinkDetails(link) {
   }
 }
 
-// A new link shaped like ItemTypeModel's saved ones, so it shows in the list the same way. It uses
-// its temporary id as both its perspective id and its link id.
+/**
+ * A new link shaped like ItemTypeModel's saved ones, so it shows in the list the same way. It uses its temporary id as
+ * both its perspective id and its link id.
+ */
 function newLinkDetails(link, target) {
   const shown = (id, values) => ({
     id,
@@ -287,8 +300,10 @@ function newLinkDetails(link, target) {
   }
 }
 
-// Where something new is added: the item type or trait itself (parentId null), one of its links or binary links (the
-// link's id), or a saved group.
+/**
+ * Where something new is added: the item type or trait itself (parentId null), one of its links or binary links (the
+ * link's id), or a saved group.
+ */
 function savedParent(owner, parentId, linkIds, binaryLinkIds) {
   if (parentId === null) return { parentKind: owner.kind, parentId: owner.id }
   if (linkIds.has(parentId)) return { parentKind: 'ITEM_LINK', parentId }
@@ -305,9 +320,10 @@ function toggled(set, id) {
   return next
 }
 
-// A property's pending edits as mutations. UPDATE_PROPERTY replaces every field at once, so the
-// facetable flag it doesn't edit goes along unchanged; the controlled list is set separately, and
-// only when it changed.
+/**
+ * A property's pending edits as mutations. UPDATE_PROPERTY replaces every field at once, so the facetable flag it
+ * doesn't edit goes along unchanged; the controlled list is set separately, and only when it changed.
+ */
 function propertyMutations(property, values) {
   const mutations = [
     {
@@ -330,16 +346,12 @@ function propertyMutations(property, values) {
   return mutations
 }
 
-// The pending edits to an item type's or trait's structure -- its properties, groups, links and binary links -- as
-// one mutation batch; `owner` is { kind: 'ITEM' | 'TRAIT', id }. Deletes go first, so a name freed up
-// by one can be taken by another in the same save -- the server checks names as each mutation is
-// applied. Edits to a property that's since been deleted, or is being deleted here, are dropped.
-// Deleting a group deletes everything saved inside it first, since the server only deletes an empty
-// one; anything new added inside it is dropped. New properties and groups come after deletes and
-// edits, so they can take a name those free up; anything new inside a new group goes out as part of
-// that group's own mutation, and anything new on a new link as part of its CREATE_LINK. Property
-// edits and additions on a link being deleted are dropped along with it. Binary links work the same way as links.
-// The owner's own fields (its Overview) are the caller's to add.
+/**
+ * An item type's or trait's pending structure edits as one mutation batch; owner: { kind: 'ITEM' | 'TRAIT', id }.
+ * Deletes first, so names they free can be reused; a deleted group's saved contents are deleted before it; edits and
+ * additions to what's being deleted are dropped; new things after. Binary links as links. The owner's own fields are
+ * the caller's.
+ */
 function contentMutations(owner, state, savedTree, linkTrees, savedPerspectives, binaryLinkTrees, savedBinaryPerspectives) {
   const keptLinks = linkTrees.filter(({ linkId }) => !state.deletedLinkIds.has(linkId))
   const keptLinkIds = new Set(keptLinks.map(({ linkId }) => linkId))
@@ -407,20 +419,11 @@ function contentMutations(owner, state, savedTree, linkTrees, savedPerspectives,
   ]
 }
 
-// One item type's or trait's pending edits, held until Save or Cancel. Records only what changed on
-// top of the saved schema (see useItemTypeViewModel and useTraitViewModel, which lay these over the
-// schema models' data), so a live schema update from elsewhere still shows through anything not
-// edited here.
-//
-// Each Overview change keeps the saved value it was made against (`base`). If someone else then
-// saves a different value for that same field, the field is in conflict until the user picks
-// theirs or keeps their own. A property's edits work the same way, as a whole: a conflict if
-// someone else changed that property at all. Traits are kept as additions and removals rather than a whole list, so
-// they merge with anyone else's trait changes instead of conflicting.
-//
-// A plain class rather than hook state so SchemaViewModel can keep one per item type for as long as
-// the Schema view is mounted -- edits survive browsing other item types and coming back. Methods are
-// arrow class fields so they can be handed around detached, same as SearchModel's.
+/**
+ * One item type's or trait's pending edits until Save or Cancel, only what changed, so live updates show through the
+ * rest. A field changed against a value someone else has since saved is in conflict until resolved; a property's edits
+ * conflict as a whole; traits merge as additions and removals. A class, so edits survive browsing away.
+ */
 export class SchemaEditorViewModel {
   #snapshot = {
     editing: false,
@@ -791,14 +794,10 @@ export class SchemaEditorViewModel {
   }
 }
 
-// Every item type's (or every trait's) SchemaEditorViewModel, created on first use. One subscription
-// covers them all, and getDirtyIds gives the ones with unsaved changes (for the sidebar list's
-// category).
-//
-// Also the new ones not yet saved (drafts): each has a temporary id, starting with `draftPrefix`, and
-// starts out being edited. That id is the refId the server knows it by within the batch that creates
-// it. A draft is nothing but unsaved changes, so it always counts as dirty; Cancel discards it, and
-// Save creates it.
+/**
+ * Every item type's (or trait's) editor, made on first use, with one subscription; getDirtyIds gives those with unsaved
+ * changes. Also new ones not yet saved, with temporary ids starting draftPrefix (their refIds), always dirty.
+ */
 export class SchemaEditorViewModels {
   #byId = new Map()
   #listeners = new Set()
@@ -850,8 +849,7 @@ export class SchemaEditorViewModels {
   }
 }
 
-// A property someone else changed or deleted since it was edited here, unless they made the same
-// change.
+/** A property someone else changed or deleted since it was edited here, unless they made the same change. */
 function propertyConflictsFor(vm, state, savedProperties) {
   return Object.entries(state.propertyChanges).flatMap(([id, change]) => {
     const property = savedProperties.get(id)
@@ -873,7 +871,7 @@ function propertyConflictsFor(vm, state, savedProperties) {
   })
 }
 
-// The same for each direction of a link.
+/** The same for each direction of a link. */
 function perspectiveConflictsFor(vm, state, savedPerspectives) {
   return Object.entries(state.perspectiveChanges).flatMap(([id, change]) => {
     const perspective = savedPerspectives.get(id)
@@ -894,7 +892,7 @@ function perspectiveConflictsFor(vm, state, savedPerspectives) {
   })
 }
 
-// The same for binary links.
+/** The same for binary links. */
 function binaryPerspectiveConflictsFor(vm, state, savedBinaryPerspectives) {
   return Object.entries(state.binaryPerspectiveChanges).flatMap(([id, change]) => {
     const perspective = savedBinaryPerspectives.get(id)
@@ -917,8 +915,10 @@ function binaryPerspectiveConflictsFor(vm, state, savedBinaryPerspectives) {
 
 const BLANK_BINARY_LINK = { name: '', description: '', minCardinality: 0, maxCardinality: null, accepts: null }
 
-// The binary link editor's starting point, or null when it's closed: a fresh binary link, a new one already added, or
-// a saved one with any pending edits. `acceptable` lists what a binary link can accept.
+/**
+ * The binary link editor's starting point, or null when it's closed: a fresh binary link, a new one already added, or a
+ * saved one with any pending edits. `acceptable` lists what a binary link can accept.
+ */
 function binaryLinkEditorFor(vm, state, binaryLinks, acceptable) {
   if (!state.binaryLinkEditor) return null
   const acceptOptions = [
@@ -956,9 +956,10 @@ const BLANK_PERSPECTIVE = {
   maximumGoingForward: false,
 }
 
-// The link editor's starting point, or null when it's closed: a fresh link, a new one already
-// added, or both directions of a saved one with any pending edits. Only a new link's target can be
-// chosen, from `targets`.
+/**
+ * The link editor's starting point, or null when it's closed: a fresh link, a new one already added, or both directions
+ * of a saved one with any pending edits. Only a new link's target can be chosen, from `targets`.
+ */
 function linkEditorFor(vm, state, itemType, links, targets) {
   if (!state.linkEditor) return null
   const targetName = (id) => targets.find((t) => t.id === id)?.name ?? 'Unknown'
@@ -1003,9 +1004,10 @@ function linkEditorFor(vm, state, itemType, links, targets) {
 
 const BLANK_PROPERTY = { name: '', description: '', type: 'STRING', cardinality: 'SINGLE', usage: 'OPTIONAL', controlledListId: null }
 
-// The property editor's starting point, or null when it's closed: a fresh property, a new one
-// already added, or a saved one with any pending edits. Only a property not yet saved can have its
-// type chosen.
+/**
+ * The property editor's starting point, or null when it's closed: a fresh property, a new one already added, or a saved
+ * one with any pending edits. Only a property not yet saved can have its type chosen.
+ */
 function propertyEditorFor(vm, state, savedProperties) {
   const editor = state.propertyEditor
   if (!editor) return null
@@ -1023,8 +1025,10 @@ function propertyEditorFor(vm, state, savedProperties) {
   }
 }
 
-// The group editor's starting point, or null when it's closed: a fresh group, a new one already
-// added, or a saved one with any pending edits.
+/**
+ * The group editor's starting point, or null when it's closed: a fresh group, a new one already added, or a saved one
+ * with any pending edits.
+ */
 function groupEditorFor(vm, state, savedGroups) {
   const editor = state.groupEditor
   if (!editor) return null
@@ -1042,25 +1046,19 @@ function groupEditorFor(vm, state, savedGroups) {
   }
 }
 
-// The item type as it should currently be shown: saved data from the schema models with this item
-// type's pending edits laid over it, plus everything its views need to make more.
-// Everything an item type's and a trait's editors share: their properties, groups and links -- saved,
-// with pending edits laid over them, and the editors and buttons that change them. `owner` is
-// { kind: 'ITEM' | 'TRAIT', id, name }; `savedTree` its property tree and `links` its links as the
-// schema models give them. `models` are the schema model lookups this needs, passed in so this stays
-// a plain function the callers' hooks can use after their own early returns.
-//
-// Returns the conflicts among those edits, `mutations` to save them (see contentMutations), and
-// `view`: what the Properties and Links cards and the property, group and link editors need.
-// Deletes a saved item type, trait or controlled list right away -- not an edit held until Save --
-// and waits for the reloaded schema. Throws whatever the server refused it with.
+/**
+ * Deletes a saved item type, trait or controlled list at once, not held until Save, and waits for the reloaded schema.
+ * Throws what the server refused it with.
+ */
 export async function deleteDefinition(mutation) {
   await applySchemaMutations([mutation])
   await reloadSchema('after delete')
 }
 
-// What deleting an item type or trait does to the links and binary links its cards show (structureEditing's
-// view.links and view.binaryLinks): its own go with it, so they're named.
+/**
+ * What deleting an item type or trait does to the links and binary links its cards show (structureEditing's view.links
+ * and view.binaryLinks): its own go with it, so they're named.
+ */
 export function linksDeletedWith(links, binaryLinks = []) {
   const saved = (list) => list.filter((link) => !link.inherited && !link.isNew)
   const names = saved(links).map((link) => `${link.name} (to ${link.target.name})`)
@@ -1074,8 +1072,10 @@ export function linksDeletedWith(links, binaryLinks = []) {
 
 export function structureEditing({ vm, state, owner, savedTree, links, binaryLinks, models }) {
   const { getLinkPropertyTree, getBinaryLinkPropertyTree, getItemTypes, getTraits, getControlledLists, acceptableBinaries } = models
-  // The property trees of the links and binary links this owner declares itself, which it edits along with its own.
-  // Something new at a link's top level has the link's id as its parentId.
+  /**
+   * The property trees of the links and binary links this owner declares itself, which it edits along with its own.
+   * Something new at a link's top level has the link's id as its parentId.
+   */
   const linkTrees = links.filter((link) => !link.inherited).map((link) => ({ linkId: link.linkId, tree: getLinkPropertyTree(link.linkId) }))
   const binaryLinkTrees = binaryLinks
     .filter((link) => !link.inherited)
@@ -1086,8 +1086,10 @@ export function structureEditing({ vm, state, owner, savedTree, links, binaryLin
     ownProperties(tree, savedProperties)
     ownGroups(tree, savedGroups)
   }
-  // Both directions of every link this owner declares itself, by perspective id -- the reverse
-  // direction belongs to the target, but is edited from here along with its link.
+  /**
+   * Both directions of every link this owner declares itself, by perspective id -- the reverse direction belongs to the
+   * target, but is edited from here along with its link.
+   */
   const savedPerspectives = new Map()
   for (const link of links.filter((l) => !l.inherited)) {
     savedPerspectives.set(link.id, { linkId: link.linkId, fields: perspectiveFields(link) })
@@ -1096,12 +1098,13 @@ export function structureEditing({ vm, state, owner, savedTree, links, binaryLin
   const savedBinaryPerspectives = new Map(
     binaryLinks.filter((l) => !l.inherited).map((link) => [link.id, { linkId: link.linkId, fields: binaryPerspectiveFields(link) }]),
   )
-  // A property tree as it should be shown, pending edits and additions included.
+  /** A property tree as it should be shown, pending edits and additions included. */
   const shownTree = (tree, parentId) =>
     withNewNodes(withPendingEdits(tree, state.propertyChanges, state.groupChanges), parentId, state.newGroups, state.newProperties)
 
-  // Where a link can go: any item type, the owner included, or a trait, linking to every item type
-  // that implements it.
+  /**
+   * Where a link can go: any item type, the owner included, or a trait, linking to every item type that implements it.
+   */
   const targets = [
     ...sortByName(getItemTypes()).map((it) => ({ id: it.id, name: it.name, kind: 'item' })),
     ...sortByName(getTraits()).map((trait) => ({ id: trait.id, name: trait.name, kind: 'trait' })),

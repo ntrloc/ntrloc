@@ -20,41 +20,22 @@ import {
   validateMutation,
 } from '../search/searchpane/SearchDelegate'
 
-// What's on the Inventory canvas, and the changes waiting to be saved there, all together in one
-// mutation request (save).
-//
-// A node is an item or a binary, each on the canvas once, by its `id`: the item's or the binary's (both UUIDs, so they
-// never clash). An item node is { id, itemId, itemType, displayLabel, image, x, y }; dropping it again moves it. `image`
-// is the url of its display binary, when that's an image a browser can show (displayImageUrl), else null. A binary node
-// is { id, kind: 'binary', binaryId, binary, path, displayLabel, image, x, y }: `binary` as projected (its type, content
-// facts, provenance and properties), `image` its content when a browser can show it, and `path` how it was reached --
-// { itemId, itemType, linkName, hops }, the item holding the binary it comes from, that item's binary link, and the
-// binary links followed from there -- since its content and its own links are read through that item.
-//
-// A node for an item not created yet has `isNew`, a made-up id (also its refId in the request)
-// and `draft`, its properties as filled in so far, and `binaries`, the files it's to hold: each { key, link, file, binaryId,
-// failed, draft }, `link` the binary link's name, `binaryId` set once the file is uploaded (as soon as it's chosen, so
-// the guidance can check it), `draft` the link's properties.
-//
-// A link is { id, from, to, fromType, fromName, toName, draft, saved, properties, edit, conformance, target }: from
-// and to are node ids, fromType the from node's type (fromType and fromName name the link in the user schema),
-// fromName and toName what each end of the link is called on its own side, draft the link's properties as filled in.
-// Until saved, it's waiting to be created. Once saved -- or brought in from the server (expand) -- its id is the
-// server's, `properties` are its values there, and `edit` and `conformance` are what the read of its item says of it
-// (docs/ntrloc-schema-evolution-plan.md step 5.7): its properties at its own revision, what this user may change, and
-// what it lacks for each newer revision. `target` is the revision an edit of it aims at (null: its own). A draft that
-// differs from its values is a change waiting to be saved (isChanged).
-//
-// What may be set when creating an item or adding a link comes from the user schema (the create schema); editing a
-// saved link, from its own edit.
-//
-// A binary link on the canvas -- an item's to a binary, or between two binaries -- is { id, kind: 'item' | 'binary',
-// from, to, fromName, properties }: read-only, as the server has it.
-//
-// `selection` is { kind: 'node' | 'link' | 'binaryLink', id } or null. `errors` are what the server refused on the
-// last save, each with the node or link it's about (`subject`), when it says. `guidance` is what the
-// server says the changes still need before they can be saved (/api/mutation/validate), checked again
-// whenever they change: { ready, requirements, problems }, or null with nothing to save.
+/**
+ * The Inventory canvas and its pending changes, saved as one mutation request.
+ *
+ * <ul>
+ * <li>Item node: { id, itemId, itemType, displayLabel, image, x, y }; a new one has isNew, a made-up id (its refId),
+ * draft and binaries ({ key, link, file, binaryId, failed, draft }).</li>
+ * <li>Binary node: { id, kind: 'binary', binaryId, binary, path, displayLabel, image, x, y }, path being how it was
+ * reached ({ itemId, itemType, linkName, hops }).</li>
+ * <li>Link: { id, from, to, fromType, fromName, toName, draft, saved, properties, edit, conformance, target }; pending
+ * until saved, then its id and values are the server's. A draft differing from its values is a change.</li>
+ * <li>Binary link: { id, kind: 'item' | 'binary', from, to, fromName, properties }, read-only.</li>
+ * </ul>
+ *
+ * selection: { kind, id } or null. errors: what the last save refused. guidance: what validate says the changes need,
+ * or null.
+ */
 export function useInventoryViewModel() {
   const { getCreatePropertyGroups, getLinkCreatePropertyGroups, getLinkEnds, getCreateBinaryLinks } =
     useUserSchemaModel()

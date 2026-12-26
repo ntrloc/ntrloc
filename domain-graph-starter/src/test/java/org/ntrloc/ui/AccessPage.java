@@ -162,8 +162,10 @@ class AccessPage {
 
     // --- Checkbox trees: group membership, a group's parent ---
 
-    // Scrolled to the middle of its list first: with many groups the tree runs past the viewport, and a
-    // checkbox at the very edge is covered by whatever sits below it.
+    /**
+     * Scrolled to the middle of its list first: with many groups the tree runs past the viewport, and a checkbox at the
+     * very edge is covered by whatever sits below it.
+     */
     AccessPage tick(String label) {
         WebElement box = checkbox(label);
         ((org.openqa.selenium.JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block: 'center'})", box);
@@ -270,7 +272,7 @@ class AccessPage {
     }
 
     WebDriverWait await() {
-        // A re-render can replace an element while a wait is reading it; try again rather than fail.
+        /** A re-render can replace an element while a wait is reading it; try again rather than fail. */
         var wait = new WebDriverWait(driver, Duration.ofSeconds(15));
         wait.ignoring(org.openqa.selenium.StaleElementReferenceException.class);
         return wait;

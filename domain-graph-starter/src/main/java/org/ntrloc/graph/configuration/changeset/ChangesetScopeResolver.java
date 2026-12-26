@@ -23,7 +23,7 @@ import java.util.UUID;
 // Resolves a ChangesetScope parameter from the request's {changesetId}, or from {sandboxId} for the changeset attached
 // to that sandbox: the changeset must be open and the user an admin. Anyone else gets a 404, the same as for a
 // changeset that doesn't exist. A change to an attached changeset addressed from live is refused (409): it's made in
-// its sandbox (docs/ntrloc-changesets-plan.md Phase 5).
+// its sandbox.
 @Component
 public class ChangesetScopeResolver implements HandlerMethodArgumentResolver {
 

@@ -45,8 +45,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-// Applying a pipeline change recalculates the type's existing items in live, in the background
-// (docs/ntrloc-changesets-plan.md step 5.6), and the Operations screen shows the pass while it runs.
+/**
+ * Applying a pipeline change recalculates the type's existing items in live, in the background, and the Operations
+ * screen shows the pass while it runs.
+ */
 class BackgroundRecalculationIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -154,7 +156,7 @@ class BackgroundRecalculationIntegrationTest extends AbstractIntegrationTest {
         applyPipeline(pipeline, new PipelineLayout(Map.of(), Map.of()));
     }
 
-    // Through a changeset, as pipelines change in live.
+    /** Through a changeset, as pipelines change in live. */
     @SuppressWarnings("unchecked")
     private void applyPipeline(Pipeline pipeline, PipelineLayout layout) {
         String changesetId = (String) send(HttpMethod.POST, "/api/changesets", Map.of("name", "Recalculation " + UUID.randomUUID()))
@@ -169,7 +171,7 @@ class BackgroundRecalculationIntegrationTest extends AbstractIntegrationTest {
         send(HttpMethod.POST, "/api/changesets/" + changesetId + "/apply", Map.of()).expectStatus().isOk();
     }
 
-    // The Background work card's work of one kind.
+    /** The Background work card's work of one kind. */
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> work(String kind) {
         List<Map<String, Object>> work = (List<Map<String, Object>>) send(HttpMethod.GET, "/api/admin/operations/background-work", null)
@@ -177,7 +179,7 @@ class BackgroundRecalculationIntegrationTest extends AbstractIntegrationTest {
         return work.stream().filter(w -> kind.equals(w.get("kind"))).toList();
     }
 
-    // Start -> Add(categoryId, when color is value) -> End.
+    /** Start -> Add(categoryId, when color is value) -> End. */
     private Pipeline colorIs(String value, UUID categoryId) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
                 new StringEqualsPredicate(null, value));

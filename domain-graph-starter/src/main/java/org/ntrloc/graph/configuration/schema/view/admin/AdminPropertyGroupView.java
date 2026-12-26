@@ -9,11 +9,10 @@ import org.ntrloc.graph.configuration.schema.view.DefinedInView;
 import java.util.List;
 import java.util.UUID;
 
-// A property group is purely structural: it names a place in the tree (paths, name scoping) and
-// holds properties and further groups. It has no value and is never grantable. Properties and
-// groups are separate lists, not one mixed list, so the difference between the two kinds is carried
-// by the types rather than by an instanceof check in every consumer. definedIn, when set, is the
-// trait or supertype an item type got the group from.
+/**
+ * A property group: a place in the tree holding properties and groups, with no value and no grants of its own.
+ * definedIn: the trait or supertype it came from.
+ */
 public record AdminPropertyGroupView(
         UUID id, String name, String description, DefinedInView definedIn,
         List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups

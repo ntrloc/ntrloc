@@ -13,12 +13,7 @@ import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// HashingBinaryDataWriter.close() has no way to produce a hash except by reading the two
-// MessageDigest fields wrapped by DigestOutputStream in the constructor -- so a correct result here
-// is only possible if every write() actually flowed through those digests. This pins that down
-// directly: an independent MessageDigest, fed the exact bytes captured at the destination stream,
-// must agree with what close() reports, across many separate write() calls the way the real upload
-// path calls it once per network chunk.
+/** The writer's hashes match an independent digest of the bytes written, over many writes, as an upload makes them. */
 class HashingBinaryDataWriterTest {
 
     private static String independentHashHex(String algorithm, byte[]... chunks) throws Exception {

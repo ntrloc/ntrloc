@@ -36,7 +36,7 @@ public class PeeringRelationshipService {
     }
 
     private final PeeringRelationshipStore store;
-    // Found when first needed: the receiver reaches the write path, whose commit observer reads relationships here.
+    /** Found when first needed: the receiver reaches the write path, whose commit observer reads relationships here. */
     private final ObjectProvider<ProxyReceiver> receiver;
 
     public PeeringRelationshipService(PeeringRelationshipStore store, ObjectProvider<ProxyReceiver> receiver) {
@@ -54,7 +54,7 @@ public class PeeringRelationshipService {
         return decide(id, InboundStatus.PENDING, InboundStatus.REJECTED, by);
     }
 
-    /** Accepts or declines the source's pending change to what the relationship lends (§11.13). */
+    /**  Accepts or declines the source's pending change to what the relationship lends. */
     public InboundRelationshipRecord decideChange(UUID id, boolean accept, UUID by) {
         InboundRelationshipRecord current = requireInbound(id);
         if (current.status() != InboundStatus.ACCEPTED || !store.decideProposal(id, accept, by)) {
@@ -64,16 +64,16 @@ public class PeeringRelationshipService {
         return store.inbound(id).orElseThrow();
     }
 
-    /** What revoking would remove: everything received over the relationship (§11.8). */
+    /**  What revoking would remove: everything received over the relationship. */
     public ProxyReceiver.Release revocationPreview(UUID id) {
         requireInbound(id);
         return receiver.getObject().preview(id.toString());
     }
 
     /**
-     * Ends the relationship, and gives back everything received over it (§11.8): revoking is final, so nothing received
-     * over it can ever be used again. It's marked revoked first, so deliveries are refused from that moment; then
-     * proxies, the links to them and the lent types go, as by.
+     * Ends the relationship, and gives back everything received over it: revoking is final, so nothing received over it
+     * can ever be used again. It's marked revoked first, so deliveries are refused from that moment; then proxies, the
+     * links to them and the lent types go, as by.
      */
     public Revoked revoke(UUID id, NtrlocPrincipal by) {
         InboundRelationshipRecord revoked = decide(id, InboundStatus.ACCEPTED, InboundStatus.REVOKED, by.id());

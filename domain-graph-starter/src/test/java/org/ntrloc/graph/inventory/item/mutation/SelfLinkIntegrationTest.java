@@ -35,17 +35,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers the family-tree scenario that motivated dropping schema_item_item_link_perspective's old
-// UNIQUE(entity_id, link_definition_id): Alice is the mother of Bob and Charlie (a self-link with two
-// differently-named perspectives on Person), and Bob and Charlie are siblings of each other (a
-// symmetric self-link: one perspective on Person, which both siblings share). Also covers
-// SchemaMutationValidation.requirePerspectiveNameAvailable: a perspective name appears once per item
-// type, so a link's two sides can't share one -- that's a symmetric link.
+/**
+ * Links within one type: Alice is the mother of Bob and Charlie (two perspectives on Person), and Bob and Charlie are
+ * siblings (a symmetric link, one perspective). A link's two sides can't share a name: that's a symmetric link.
+ */
 class SelfLinkIntegrationTest extends AbstractIntegrationTest {
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal SOME_PRINCIPAL;
 
     @Autowired

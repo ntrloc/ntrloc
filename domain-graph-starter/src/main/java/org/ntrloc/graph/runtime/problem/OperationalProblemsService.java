@@ -70,7 +70,7 @@ public class OperationalProblemsService {
         throw new ProblemChangedException("This problem has been resolved meanwhile");
     }
 
-    // Typed per area, so the area gets its own kind back.
+    /** Typed per area, so the area gets its own kind back. */
     private static <P extends OperationalProblem> boolean actOn(OperationalProblems<P> area, String key, String actionId, NtrlocPrincipal by) {
         for (P problem : area.current()) {
             if (!problem.key().equals(key)) continue;

@@ -35,11 +35,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Proves the JSONB round trip itself -- a pipeline exercising every structural shape the model
-// offers (a TotalityPredicate over two value predicates, AddCategories/RemoveCategories/Filter, multi-step
-// routing) has to come back bit-for-bit equal, not just "close enough", since prepare()'s evaluation
-// depends on exact ids surviving the trip (a gate/signal UUID that silently changed would resolve to
-// nothing and throw).
+/**
+ * A pipeline using every shape the model offers comes back from storage exactly equal: evaluation depends on every id
+ * surviving.
+ */
 class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

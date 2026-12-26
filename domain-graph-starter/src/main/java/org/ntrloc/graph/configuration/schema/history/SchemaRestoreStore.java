@@ -12,10 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Removed schema elements and bringing them back (docs/ntrloc-schema-evolution-plan.md step 5.2). Kinds are
- * SchemaElements' own.
- */
+/** Removed schema elements and bringing them back. Kinds are SchemaElements' own. */
 @Component
 public class SchemaRestoreStore {
 

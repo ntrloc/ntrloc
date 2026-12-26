@@ -11,12 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What /api/mutation/validate says about a mutation request as assembled so far
- * (docs/ntrloc-conformance-discussion-notes.md §50): whether it's ready to execute, and if not, what's still
- * needed -- each requirement a subject in the request and a predicate it must meet, with the ways to meet it.
- * {@code problems} are refusals no requirement accounts for yet, in the words /api/mutation would use.
- * {@code warnings} don't stop it: an item the user won't see once it's saved (docs/ntrloc-roles-plan.md E.1,
- * E.2), as a READABLE requirement on it, with the ways that would keep it in sight.
+ * What /api/mutation/validate says about a mutation request as assembled so far: whether it's ready to execute, and if
+ * not, what's still needed -- each requirement a subject in the request and a predicate it must meet, with the ways to
+ * meet it. {@code problems} are refusals no requirement accounts for yet, in the words /api/mutation would use. {@code
+ * warnings} don't stop it: an item the user won't see once it's saved, as a READABLE requirement on it, with the ways
+ * that would keep it in sight.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MutationValidationResponse(boolean ready, List<Requirement> requirements, List<ValidationError> problems,

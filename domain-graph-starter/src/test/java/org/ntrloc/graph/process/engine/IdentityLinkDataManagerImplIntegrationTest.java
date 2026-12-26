@@ -18,11 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Covers IdentityLinkDataManagerImpl's CRUD/finder logic directly, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(). process_task_identitylink is a shared table with no
-// per-row test-scoping column, so every test gives its own rows a UUID-suffixed taskId/
-// processInstanceId and filters on that, never a shared literal.
+/**
+ * IdentityLinkDataManagerImpl's CRUD and finders. Run inside a Flowable command (ManagementService.executeCommand);
+ * every test's rows have unique ids, filtered on.
+ */
 class IdentityLinkDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

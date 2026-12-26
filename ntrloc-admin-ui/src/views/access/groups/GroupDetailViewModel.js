@@ -8,9 +8,11 @@ import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { useShowing } from '../../../global/viewmodel/useShowing'
 import { fetchGroupDetail } from '../AccessDelegate'
 
-// One group's detail: the group, its direct members, and which tab is showing. The view is keyed on
-// the group, so each selection starts fresh; reload refetches after an edit.
-// `initialTab`: the tab to open on, e.g. when a draft's review dialog shows something here.
+/**
+ * One group's detail: the group, its direct members, and which tab is showing. The view is keyed on the group, so each
+ * selection starts fresh; reload refetches after an edit. `initialTab`: the tab to open on, e.g. when a draft's review
+ * dialog shows something here.
+ */
 export function useGroupDetailViewModel(groupId, initialTab) {
   const [detail, setDetail] = useState(null)
   const [status, setStatus] = useState('loading')

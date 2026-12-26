@@ -102,7 +102,7 @@ final class SsoBrowser {
                 .findFirst();
     }
 
-    // Follows redirects, and pages that auto-post a SAML message, until a page a person would see.
+    /** Follows redirects, and pages that auto-post a SAML message, until a page a person would see. */
     private HttpResponse<String> follow(HttpResponse<String> response) {
         for (int hop = 0; hop < 10; hop++) {
             if (response.statusCode() >= 300 && response.statusCode() <= 399) {
@@ -117,7 +117,7 @@ final class SsoBrowser {
         throw new IllegalStateException("Too many redirects, ending at " + response.uri());
     }
 
-    // The request a browser sends when a page auto-posts its form: the action, with every hidden field.
+    /** The request a browser sends when a page auto-posts its form: the action, with every hidden field. */
     private static HttpRequest.Builder autoPost(HttpResponse<String> page) {
         Matcher action = FORM_ACTION.matcher(page.body());
         assertThat(action.find()).as("an auto-posted form at %s", page.uri()).isTrue();

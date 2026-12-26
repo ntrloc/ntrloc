@@ -43,9 +43,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Binary content is fetched through the item holding it and the binary link it's held through, with the item's and the
-// link's rights (docs/ntrloc-binary-space-plan.md §10, 6d); a binary made from it, through the same path; an upload no
-// item holds, by its uploader only. What isn't there and what the caller may not see are both not found.
+/**
+ * Binary content is fetched through the item holding it and the binary link it's held through, with the item's and the
+ * link's rights; a binary made from it, through the same path; an upload no item holds, by its uploader only. What
+ * isn't there and what the caller may not see are both not found.
+ */
 class BinaryContentIntegrationTest extends AbstractIntegrationTest {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',

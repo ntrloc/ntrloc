@@ -13,7 +13,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * What an admin is told about a failure that's recorded rather than answered (e.g. an item background work couldn't
  * do): the app's own words for a refusal it threw, otherwise a generic reason and a reference that finds the logged
- * details, never the exception's text (docs/ntrloc-error-pages-and-tracing.md).
+ * details, never the exception's text.
  */
 public final class FailureReasons {
 

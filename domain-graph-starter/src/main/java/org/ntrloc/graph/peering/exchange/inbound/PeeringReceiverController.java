@@ -25,15 +25,11 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
-// What peers call (§2, §11.7). Every answer is signed, by PeeringResponseSigning. Authenticated by signature alone -- PeeringAutoConfiguration's security chain lets
-// /peering/** past the starter's login -- against the public key held for the relationship the request names:
-//   requests   ask for a relationship (signed with the key it carries, which proves only that the sender holds it)
-//   status     how a relationship stands; any status, so a requester learns of acceptance, rejection or revocation;
-//              and each side's name and URL, as they are now (Delivery.Identity)
-//   lookups    the target asking for items it may see, signed with its lookup key, if lookups were offered (§11.9)
-//   searches   the target searching a type it may see, signed the same way (§11.12)
-//   changes    the source proposing new grants for an accepted relationship (§11.13); status answers the decision
-//   deliveries messages over an accepted relationship, applied by InboundDeliveryService
+/**
+ * The endpoints peers call: requests, status, lookups, searches, changes and deliveries. Each request is authenticated
+ * by its signature alone, against the key held for the relationship it names; every answer is signed by
+ * PeeringResponseSigning.
+ */
 @RestController
 public class PeeringReceiverController {
 
@@ -72,8 +68,10 @@ public class PeeringReceiverController {
         return relationships.answerStatus(authenticate(relationshipId, timestamp, said, signature), said);
     }
 
-    // Anyone may ask, before any relationship: unsigned, so only a hint for the asker's screen (Delivery.About). Not
-    // found until this domain is set up for peering.
+    /**
+     * Anyone may ask, before any relationship: unsigned, so only a hint for the asker's screen (Delivery.About). Not
+     * found until this domain is set up for peering.
+     */
     @org.springframework.web.bind.annotation.GetMapping("/peering/v1/about")
     ResponseEntity<Delivery.About> about() {
         return self.current().map(us -> ResponseEntity.ok(new Delivery.About(us.name(), relationships.holdsCopies())))
@@ -114,7 +112,7 @@ public class PeeringReceiverController {
         return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(binary.mimeType())).body(binary.content());
     }
 
-    /** Which of these binaries' content this domain lacks (§9.10), by their ids at the source. */
+    /**  Which of these binaries' content this domain lacks, by their ids at the source. */
     @PostMapping("/peering/v1/content-needed")
     Map<String, Object> contentNeeded(@RequestHeader(RequestSigning.RELATIONSHIP_HEADER) String relationshipId,
                                       @RequestHeader(RequestSigning.TIMESTAMP_HEADER) long timestamp,
@@ -125,7 +123,7 @@ public class PeeringReceiverController {
         return Map.of("missing", contents.missingContent(relationship, binaries));
     }
 
-    /** A copy's binary's bytes, pushed (§9.10), signed over its description (CONTENT_HEADER). */
+    /**  A copy's binary's bytes, pushed, signed over its description (CONTENT_HEADER). */
     @PostMapping("/peering/v1/contents")
     Map<String, Object> contents(@RequestHeader(RequestSigning.RELATIONSHIP_HEADER) String relationshipId,
                                  @RequestHeader(RequestSigning.TIMESTAMP_HEADER) long timestamp,

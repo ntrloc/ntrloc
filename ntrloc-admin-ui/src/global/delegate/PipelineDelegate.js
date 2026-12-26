@@ -4,7 +4,7 @@
  */
 // Owns every call to the category decision pipeline API: an item type's pipeline (every type has one), read in live
 // (/api/admin/category-decision-pipelines) or as a changeset has it (/api/changesets/{id}/pipelines), and saved whole
-// only in a changeset (docs/ntrloc-changesets-plan.md Phase 3), sending back the version it was read at.
+// only in a changeset, sending back the version it was read at.
 import { changesetAddress, idSegment } from './draftAddress'
 
 async function readErrorMessage(res, fallback) {
@@ -17,7 +17,7 @@ const pipelineAddress = (changesetId, itemTypeId) =>
     ? changesetAddress(changesetId, 'pipelines', 'by-item-type', idSegment(itemTypeId))
     : `/api/admin/category-decision-pipelines/by-item-type/${idSegment(itemTypeId)}`
 
-// { id, itemTypeId, pipeline, layout, version? }, or null when the type has none.
+/** { id, itemTypeId, pipeline, layout, version? }, or null when the type has none. */
 export async function fetchPipelineForItemType(changesetId, itemTypeId) {
   const res = await fetch(pipelineAddress(changesetId, itemTypeId), { credentials: 'same-origin' })
   if (res.status === 404) return null
@@ -25,7 +25,7 @@ export async function fetchPipelineForItemType(changesetId, itemTypeId) {
   return res.json()
 }
 
-// Saves the pipeline whole in the changeset; refused (409) if it has changed there since `version`.
+/** Saves the pipeline whole in the changeset; refused (409) if it has changed there since `version`. */
 export async function savePipeline(changesetId, itemTypeId, { pipeline, layout, version }) {
   const res = await fetch(pipelineAddress(changesetId, itemTypeId), {
     method: 'PUT',

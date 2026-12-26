@@ -10,15 +10,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-// One user's effective grants -- their own and their groups' -- taken from a GrantsView (live's, or a
-// draft's) once per request and asked every permission question that request has. The may* methods
-// are the rules; the sets and maps are there too because projections push some of them into SQL (the
-// item:read semi-join) or apply them in bulk to a page of items. See docs/ntrloc-acl-design-notes.md
-// "Request-scoped permission context".
-//
-// Categories apply to items only, so each category-scoped question takes the categories on the item concerned
-// (for a link, its source item) as a lookup, made only when the answer depends on them: never for an
-// admin. An admin's view allows everything and its sets are empty: check isAdmin() before reading them.
+/**
+ * One user's grants, their own and their groups', taken once per request; its may* methods are the rules. Category
+ * questions take the item's categories as a lookup, made only when needed. An admin's allows everything, with empty
+ * sets: check isAdmin() first.
+ */
 public record UserGrantsView(
         boolean isAdmin,
         Set<UUID> readableItemTypeIds,

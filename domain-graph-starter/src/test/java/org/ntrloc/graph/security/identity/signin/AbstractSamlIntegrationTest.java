@@ -190,7 +190,7 @@ public abstract class AbstractSamlIntegrationTest {
                     .findFirst();
         }
 
-        // Follows redirects, and pages that auto-post a SAML message, until a page a person would see.
+        /** Follows redirects, and pages that auto-post a SAML message, until a page a person would see. */
         private HttpResponse<String> follow(HttpResponse<String> response) {
             for (int hop = 0; hop < 10; hop++) {
                 if (response.statusCode() >= 300 && response.statusCode() <= 399) {
@@ -264,8 +264,10 @@ public abstract class AbstractSamlIntegrationTest {
     }
 
 
-    // The request a browser sends when a page auto-posts its SAML form: the form's action, with its
-    // SAML message and RelayState.
+    /**
+     * The request a browser sends when a page auto-posts its SAML form: the form's action, with its SAML message and
+     * RelayState.
+     */
     private static HttpRequest autoPost(String page, String messageName) {
         Matcher action = POST_FORM_ACTION.matcher(page);
         Optional<String> message = hiddenValue(page, messageName);
@@ -275,7 +277,7 @@ public abstract class AbstractSamlIntegrationTest {
         return form(HtmlUtils.htmlUnescape(action.group(1)), body);
     }
 
-    // The value of the page's <input> with this name, whatever order its attributes come in.
+    /** The value of the page's <input> with this name, whatever order its attributes come in. */
     private static Optional<String> hiddenValue(String page, String name) {
         Matcher input = INPUT.matcher(page);
         while (input.find()) {

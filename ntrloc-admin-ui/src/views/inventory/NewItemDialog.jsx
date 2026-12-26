@@ -9,7 +9,7 @@ import OptionList from '../../controls/option-list/OptionList'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import './NewItemDialog.css'
 
-// Asks what type of item to create, among those the user may create. onCreate(itemTypeName) on OK.
+/** Asks what type of item to create, among those the user may create. onCreate(itemTypeName) on OK. */
 function NewItemDialog({ onCreate, onCancel }) {
   const { getCreatableItemTypes } = useUserSchemaModel()
   const [itemType, setItemType] = useState(null)

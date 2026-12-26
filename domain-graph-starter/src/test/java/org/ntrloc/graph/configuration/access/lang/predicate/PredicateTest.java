@@ -11,11 +11,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Spot-checks the split-vs-collapsed shape, not every one of the ~40 leaf types individually: string
-// operators stay split (one class per operator, real type-safety risk), while number/date/list-
-// aggregate operators collapse to one fielded class with an operator (no such risk once you're
-// comparing a plain number or date). See "Conditions: reading facts" / "Object shape" in the design
-// notes for the full reasoning.
+/**
+ * Spot-checks predicate shapes: string operators are a class each, while number, date and aggregate operators share a
+ * class with an operator field.
+ */
 class PredicateTest {
 
     @Test

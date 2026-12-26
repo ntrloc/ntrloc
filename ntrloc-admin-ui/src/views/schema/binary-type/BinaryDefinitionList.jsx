@@ -4,7 +4,7 @@
  */
 import '../trait/SchemaTraitsView.css'
 
-// The binary types or traits there are, to look at: declared in code, so there's nothing to add here.
+/** The binary types or traits there are, to look at: declared in code, so there's nothing to add here. */
 function BinaryDefinitionList({ definitions, noun, selectedId, onSelect }) {
   return (
     <schema-traits-view>

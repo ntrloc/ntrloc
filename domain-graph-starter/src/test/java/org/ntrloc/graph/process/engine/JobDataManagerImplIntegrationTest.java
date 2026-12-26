@@ -19,14 +19,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers AbstractJobDataManager's shared CRUD/finder/optimistic-locking logic via its two most
-// illustrative concrete subclasses: JobDataManagerImpl (models lock fields for real, adds its own
-// due/expired-job finders) and DeadLetterJobDataManagerImpl (inherits AbstractJobDataManager's
-// no-op lock accessors unchanged -- see that class's own class comment on why). Both classes are
-// plain `new X()` instances wired straight into Flowable's engine config (JobServiceConfigurator),
-// not Spring beans, so they're constructed directly here too -- their behavior only depends on an
-// active Flowable command context (Context.getCommandContext()), which
-// ManagementService.executeCommand(...) provides, not on anything Spring-injected.
+/**
+ * AbstractJobDataManager's CRUD, finders and optimistic locking, through JobDataManagerImpl (real lock fields) and
+ * DeadLetterJobDataManagerImpl (no-op ones). Not Spring beans, so made directly; they need only a Flowable command.
+ */
 class JobDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

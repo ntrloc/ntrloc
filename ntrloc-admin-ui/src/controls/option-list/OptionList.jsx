@@ -4,11 +4,7 @@
  */
 import './OptionList.css'
 
-// A flat single-select list of options -- the non-hierarchical, single-select counterpart to
-// CheckboxTree (which is multi-select and recursive). Used inside a PopoverButton wherever a
-// custom dropdown needs to stand in for a native <select>: a native <select>'s own popup is
-// rendered and positioned by the browser/OS, not by CSS, so it can't be made to consistently open
-// below its trigger the way PopoverButton's own popover can (see ItemTypeSelect's own comment).
+/** A single-select list, used in a PopoverButton where a native select can't open where it should. */
 function OptionList({ options, value, onChange }) {
   return (
     <ul className="option-list" role="listbox">

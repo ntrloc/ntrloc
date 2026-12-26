@@ -28,10 +28,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Reading live's items and schema inside a sandbox, with access as its changeset has it: the user's groups, and the
-// roles (docs/ntrloc-changesets-plan.md step 5.3). Joining a group in the changeset gives the user what that group's
-// roles give, and a role made there gives what it says, in the sandbox only. Each test has a fresh user and group,
-// so nothing granted reaches another test.
+/**
+ * Reading live's items and schema inside a sandbox, with access as its changeset has it: the user's groups, and the
+ * roles. Joining a group in the changeset gives the user what that group's roles give, and a role made there gives what
+ * it says, in the sandbox only. Each test has a fresh user and group, so nothing granted reaches another test.
+ */
 class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -125,7 +126,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         return "/api";
     }
 
-    // The changeset is attached to the sandbox, so it's changed there.
+    /** The changeset is attached to the sandbox, so it's changed there. */
     private String changeset() {
         return "/api/sandbox/" + sandboxId + "/changeset";
     }
@@ -134,7 +135,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         return "/api/sandbox/" + sandboxId;
     }
 
-    // A live group holding the given role joins the user in the changeset only.
+    /** A live group holding the given role joins the user in the changeset only. */
     private void joinInChangeset(java.util.function.Consumer<UUID> giveRoleTo) {
         UUID group = userGroupStore.createUserGroup("changeset-preview-" + UUID.randomUUID()).id();
         giveRoleTo.accept(group);
@@ -142,7 +143,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
                 .bodyValue(Map.of("userId", user.id(), "version", groupVersion(changeset(), group))).exchange().expectStatus().isOk();
     }
 
-    // The group's version as the changeset has it: what a change to it sends back.
+    /** The group's version as the changeset has it: what a change to it sends back. */
     @SuppressWarnings("unchecked")
     private String groupVersion(String changesetUri, UUID group) {
         List<Map<String, Object>> groups = (List<Map<String, Object>>) (List<?>) webTestClient.get().uri(changesetUri + "/admin/user-groups")
@@ -152,18 +153,21 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
     }
 
 
-    // Item read through the category (and so the type), for the user -- in the changeset only.
+    /** Item read through the category (and so the type), for the user -- in the changeset only. */
     private void changesetTheUserReadingMarkedProducts() {
         joinInChangeset(group -> roles.viewer(fixture.productTypeId()).categories(category).grantToGroup(group));
     }
 
-    // A request from the admin, acting for the test's user.
+    /** A request from the admin, acting for the test's user. */
     private <S extends WebTestClient.RequestHeadersSpec<?>> S actingFor(S request) {
         request.header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN)).header("On-Behalf-Of", user.id().toString());
         return request;
     }
 
-    // A role on Product made in the changeset, held by the user: its kind and what it covers, as the role API takes them.
+    /**
+     * A role on Product made in the changeset, held by the user: its kind and what it covers, as the role API takes
+     * them.
+     */
     private void roleInChangeset(Map<String, Object> covers) {
         Map<String, Object> body = new java.util.HashMap<>(covers);
         body.put("itemTypeId", fixture.productTypeId());
@@ -251,7 +255,7 @@ class SandboxPreviewIntegrationTest extends AbstractIntegrationTest {
         assertThat(createSchemaItemTypes(live())).noneMatch(i -> PRODUCT.equals(i.get("name")));
     }
 
-    // An admin acting for the user (On-Behalf-Of, step 5.4) sees the sandbox as the changeset gives it to them.
+    // An admin acting for the user (On-Behalf-Of) sees the sandbox as the changeset gives it to them.
     @Test
     @SuppressWarnings("unchecked")
     void anAdminActingForTheUser_seesWhatTheChangesetGivesThem_inTheSandboxOnly() {

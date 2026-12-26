@@ -9,8 +9,10 @@ package org.ntrloc.graph.security.identity.principal;
 import java.util.Set;
 import java.util.UUID;
 
-// The one test-side door through NtrlocPrincipal's package-private constructor (see that class's
-// comment). Lives in this package for the access; tests elsewhere call TestPrincipals.of(...).
+/**
+ * The one test-side door through NtrlocPrincipal's package-private constructor (see that class's comment). Lives in
+ * this package for the access; tests elsewhere call TestPrincipals.of(...).
+ */
 public final class TestPrincipals {
 
     private TestPrincipals() {

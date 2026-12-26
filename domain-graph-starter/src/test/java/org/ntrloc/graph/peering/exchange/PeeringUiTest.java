@@ -41,7 +41,7 @@ class PeeringUiTest implements UiBrowser.Holder {
     private PeeringDomain target;
     private PeeringDomain.LocalLogin sourceAdmin;
     private PeeringDomain.LocalLogin targetAdmin;
-    // The browser, signed in at one domain: the one acting.
+    /** The browser, signed in at one domain: the one acting. */
     private UiBrowser browser;
     private PeeringDomain at;
     private String testName;
@@ -322,8 +322,10 @@ class PeeringUiTest implements UiBrowser.Holder {
         sending.submit();
     }
 
-    // The Peering screen at this domain, freshly loaded, signed in as its admin. The browser takes one session at a
-    // time, so going to the other domain starts a new one there.
+    /**
+     * The Peering screen at this domain, freshly loaded, signed in as its admin. The browser takes one session at a
+     * time, so going to the other domain starts a new one there.
+     */
     private PeeringPage peeringAt(PeeringDomain domain) {
         signInAt(domain);
         return PeeringPage.open(browser);
@@ -340,7 +342,7 @@ class PeeringUiTest implements UiBrowser.Holder {
         }
     }
 
-    // A full page load starts the page's coverage afresh, so what it has so far is saved before each.
+    /** A full page load starts the page's coverage afresh, so what it has so far is saved before each. */
     private void saveCoverageSoFar() {
         if (browser != null) browser.writeCoverage(testName + "-" + ++pageLoads);
     }

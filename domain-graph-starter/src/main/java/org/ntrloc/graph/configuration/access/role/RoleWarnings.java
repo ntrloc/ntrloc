@@ -36,7 +36,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * What a role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3), for the admins setting it
+ * What a role lets its holders reach but not see, for the admins setting it
  * up: a creator or editor role that links to items in categories (or of a type) none of a holder's roles read,
  * and a creator role whose items land, always or for some values, in categories a holder can't read.
  * <p>
@@ -124,7 +124,7 @@ public class RoleWarnings {
         return warnings;
     }
 
-    /** What of the type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1). */
+    /**  What of the type no viewer or editor role shows anyone. */
     public List<Unseen> unseen(UUID itemTypeId) {
         return unseen(itemTypeId, live());
     }
@@ -165,7 +165,7 @@ public class RoleWarnings {
         return unseen;
     }
 
-    // The type's binary links, and their properties, no held role shows.
+    /** The type's binary links, and their properties, no held role shows. */
     private static void unseenBinaryLinks(AdminItemDefinitionView type, AdminSchemaView schema, Covered held, Covered any, List<Unseen> unseen) {
         Map<UUID, AdminBinaryLinkView> linkTypes = schema.binaryLinks().stream().collect(Collectors.toMap(AdminBinaryLinkView::id, l -> l));
         type.binaryLinks().forEach((name, perspective) -> {
@@ -225,7 +225,7 @@ public class RoleWarnings {
         return covered;
     }
 
-    // The type, its supertypes, and their traits: where its categories may come from.
+    /** The type, its supertypes, and their traits: where its categories may come from. */
     private static Set<UUID> categoryScopes(AdminItemDefinitionView type, Map<UUID, AdminItemDefinitionView> items) {
         Set<UUID> scopes = new LinkedHashSet<>();
         AdminItemDefinitionView current = type;
@@ -256,7 +256,7 @@ public class RoleWarnings {
         return gaps;
     }
 
-    // D.2: the categories its items can land in, against those the person reads.
+    /** D.2: the categories its items can land in, against those the person reads. */
     private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight, RoleSet roleSet) {
         Set<UUID> given = CategoryPathFinder.categoriesGiven(roleSet.pipelinesFor(type.id()));
         Set<UUID> unread = new LinkedHashSet<>(given);
@@ -275,7 +275,7 @@ public class RoleWarnings {
                 + ", which none of their roles see");
     }
 
-    // D.3: the items a link list reaches, against what the person reads.
+    /** D.3: the items a link list reaches, against what the person reads. */
     private java.util.Optional<String> linkGap(AdminItemDefinitionView type, AdminSchemaView schema, UUID perspectiveId,
                                                RoleLink link, Sight sight, RoleSet roleSet) {
         String list = listName(type, perspectiveId);
@@ -293,7 +293,7 @@ public class RoleWarnings {
                 + ", but none of their roles see any");
     }
 
-    // "owner is Education": the values that put a new item in the category, where the pipeline says so plainly.
+    /** "owner is Education": the values that put a new item in the category, where the pipeline says so plainly. */
     private String when(AdminItemDefinitionView type, UUID category, RoleSet roleSet) {
         Map<UUID, AdminPropertyDefinitionView> properties = new HashMap<>();
         RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().forEach(p -> properties.put(p.id(), p));

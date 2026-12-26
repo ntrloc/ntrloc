@@ -13,9 +13,10 @@ function navItemClassName({ isActive }) {
   return `sidebar-nav-item${isActive ? ' active' : ''}`
 }
 
-// The page-level nav rail -- locked/collapsed/floating interaction comes from CollapsiblePanel
-// (see useSidebarViewModel for how the state itself is composed); this component only supplies
-// the nav content and its own item styling.
+/**
+ * The page-level nav rail -- locked/collapsed/floating interaction comes from CollapsiblePanel (see useSidebarViewModel
+ * for how the state itself is composed); this component only supplies the nav content and its own item styling.
+ */
 function Sidebar({ extensions = [] }) {
   const { locked, collapsed, floating, toggleLocked, onMouseEnter, onMouseLeave, schemaPath, isSchemaActive, problemCount } =
     useSidebarViewModel()

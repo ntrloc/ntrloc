@@ -34,9 +34,9 @@ import java.util.stream.Collectors;
 
 /**
  * Category decision pipelines in live, one per item type: the only writer of CategoryDecisionPipelineStore. A pipeline
- * changes in live only by applying a changeset (docs/ntrloc-changesets-plan.md Phase 3); each change is one changelog
- * entry (pipeline:<item type>), which open changesets reconcile against. Its rules are shared with changesets. A change
- * to what the pipeline decides starts recalculating the type's existing items (docs/ntrloc-changesets-plan.md step 5.6).
+ * changes in live only by applying a changeset; each change is one changelog entry (pipeline:<item type>), which open
+ * changesets reconcile against. Its rules are shared with changesets. A change to what the pipeline decides starts
+ * recalculating the type's existing items.
  */
 @Service
 public class PipelineService {
@@ -57,8 +57,7 @@ public class PipelineService {
     }
 
     /**
-     * A schema change is refused while it removes a property a pipeline reads (docs/ntrloc-schema-evolution-plan.md
-     * decision 15): the admin changes the pipelines first.
+     * A schema change is refused while it removes a property a pipeline reads: the admin changes the pipelines first.
      */
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {
@@ -122,7 +121,7 @@ public class PipelineService {
 
     /**
      * Refuses (IllegalArgumentException) a pipeline reading a property the schema doesn't have: one removed, or never
-     * made (docs/ntrloc-schema-evolution-plan.md decision 30).
+     * made.
      */
     public void requireKnownProperties(Pipeline pipeline) {
         Set<UUID> known = schemaService.getAdminSchema().allProperties().keySet();

@@ -30,10 +30,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * A schema change is refused while it removes a property the schema itself still reads by name
- * (docs/ntrloc-schema-evolution-plan.md decision 15): a state machine guard, or a display label pattern. Both name
- * an item type's properties, so a property is read when a type that had it still has a guard or pattern naming it,
- * and no other property of that name has taken its place.
+ * A schema change is refused while it removes a property the schema itself still reads by name: a state machine guard,
+ * or a display label pattern. Both name an item type's properties, so a property is read when a type that had it still
+ * has a guard or pattern naming it, and no other property of that name has taken its place.
  */
 @Component
 class PropertyReferenceCheck {
@@ -64,7 +63,7 @@ class PropertyReferenceCheck {
         }
     }
 
-    // The names of the properties the type had and lost, unless another of its properties now goes by that name.
+    /** The names of the properties the type had and lost, unless another of its properties now goes by that name. */
     private static Set<String> removedNames(AdminItemDefinitionView was, AdminItemDefinitionView now, Map<UUID, AdminPropertyDefinitionView> removed) {
         Set<String> current = AdminSchemaView.properties(now).values().stream().map(AdminPropertyDefinitionView::name).collect(Collectors.toSet());
         Set<String> names = new HashSet<>();
@@ -87,7 +86,7 @@ class PropertyReferenceCheck {
         return guard.findValues("propertyName").stream().map(JsonNode::asString).filter(names::contains).distinct().sorted().toList();
     }
 
-    // The type's effective pattern is its own or its nearest supertype's; it's named after the type that set it.
+    /** The type's effective pattern is its own or its nearest supertype's; it's named after the type that set it. */
     private Optional<String> labelReading(AdminItemDefinitionView type, Map<UUID, AdminItemDefinitionView> types, Set<String> names) {
         AdminItemDefinitionView owner = type;
         while (owner != null && owner.displayLabelPattern() == null) {

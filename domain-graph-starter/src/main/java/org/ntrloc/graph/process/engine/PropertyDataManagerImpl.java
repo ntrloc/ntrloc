@@ -13,14 +13,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 
-// Backs Flowable's generic config-property bookkeeping (ACT_GE_PROPERTY) with our own
-// process_property table -- discovered live: ValidateExecutionRelatedEntityCountCfgCmd looks up
-// "cfg.execution-related-entities-count" unconditionally during every buildEngine() call, entirely
-// independent of schema management or the id generator. A PropertyEntity's own id *is* its name --
-// PropertyEntityImpl.setId() throws ("only provided id generation allowed for properties"),
-// getId() just returns the name field -- so this never calls assignIdIfMissing() the way every
-// other DataManager here does; entity.getId() (== entity.getName()) is always already set by the
-// caller before insert().
+/**
+ * Flowable's config properties, in process_property, read on every engine build. A property's id is its name, so none
+ * is generated.
+ */
 public class PropertyDataManagerImpl extends AbstractProcessDataManager implements PropertyDataManager {
 
     private static final String COL_REVISION = "revision";

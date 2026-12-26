@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Products and their Covers (docs/ntrloc-pipeline-links-plan.md): a Cover has exactly one Product, a Product at most one
- * Cover; the link between them says whether it's `approved`.
+ * Products and their Covers: a Cover has exactly one Product, a Product at most one Cover; the link between them says
+ * whether it's `approved`.
  */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")

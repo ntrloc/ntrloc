@@ -847,7 +847,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
         assertThat(saved.displayLabelPattern()).isEqualTo("pages");
     }
 
-    // Another admin's save of a new group on the book type.
+    /** Another admin's save of a new group on the book type. */
     private void addSavedGroup(String name, List<CreatePropertyDefinitionMutation> properties,
                                List<CreatePropertyGroupDefinitionMutation> groups) {
         schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(PropertyContainerKind.ITEM,
@@ -881,7 +881,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
                 .orElseThrow();
     }
 
-    // Another admin's save of the item type's own fields.
+    /** Another admin's save of the item type's own fields. */
     private void changeElsewhere(String itemTypeName, String description, String displayLabelPattern) {
         AdminItemDefinitionView itemType = testData.itemType(itemTypeName);
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(itemType.id(), itemType.name(), description,

@@ -16,7 +16,7 @@ export async function fetchChangeLog() {
   return res.json()
 }
 
-// retentionDays null keeps everything. Saving prunes at once; returns the settings as they now are.
+/** retentionDays null keeps everything. Saving prunes at once; returns the settings as they now are. */
 export async function saveChangeLogRetention(retentionDays) {
   const res = await fetch('/api/admin/operations/changelog', {
     method: 'PUT',

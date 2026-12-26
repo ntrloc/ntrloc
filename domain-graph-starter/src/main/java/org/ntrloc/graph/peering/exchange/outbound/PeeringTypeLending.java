@@ -32,8 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Schema lending (§3): what a relationship lends is chosen when it's asked for (§11.12) -- per type, what's sent of its
- * items and whether the target may see them -- and queued when it's accepted, after a change (§11.13), and again at
+ * Schema lending: what a relationship lends is chosen when it's asked for -- per type, what's sent of its items and
+ * whether the target may see them -- and queued when it's accepted, after a change, and again at
  * startup: types first, then every link type whose ends are all lent. Properties with controlled lists don't go.
  *
  * <p>What the target may see (visibleTypes) is every item of a type lent with access, sent or not; lookups, searches and
@@ -84,11 +84,10 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         backfill(relationshipId);
     }
 
-    // Reconciles what's been sent of each type (its last type message) with what the relationship lends now -- the same
-    // at acceptance, at startup, and after a change (§11.13): placeholders newly sent go as TYPE_LENT; a type newly
-    // referenced as TYPE_REACHABLE, or, if it was sent as placeholders, as TYPE_WITHDRAWN kept as referenced; a type no
-    // longer lent at all as TYPE_WITHDRAWN. Then link types between lent types: any not sent yet, and any touching a type
-    // just lent again (the target may have removed it with a withdrawn type; it makes each once).
+    /**
+     * Reconciles what's been sent of each type with what the relationship lends now, then lends the link types between lent
+     * types. The same at acceptance, at startup and after a change.
+     */
     private void lendTypes(UUID relationshipId) {
         var schema = schemaService.getAdminSchema();
         var r = new Reconciliation(relationshipId, schema, outbox.typeStates(relationshipId), new HashSet<>(outbox.lentLinkTypes(relationshipId)),
@@ -99,13 +98,16 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
             else LOG.warn("Type {} is to be lent over {} but doesn't exist here", lend.type(), relationshipId);
         }
         withdrawUnlent(r);
-        // Withdrawals go before anything lent (§9.7): a type that stops going flat may arrive next as a copy's supertype.
+        // Withdrawals go before anything lent: a type that stops going flat may arrive next as a copy's supertype.
         r.lending().forEach(Runnable::run);
         lendLinkTypes(r);
     }
 
-    // One reconciliation of what's sent over a relationship with what it lends: what's been sent of each type, and its
-    // link types; the types lent now, and those lent again after being withdrawn; and what's to be lent, after withdrawals.
+    /**
+     * One reconciliation of what's sent over a relationship with what it lends: what's been sent of each type, and its
+     * link types; the types lent now, and those lent again after being withdrawn; and what's to be lent, after
+     * withdrawals.
+     */
     private record Reconciliation(UUID relationshipId, AdminSchemaView schema, Map<UUID, PeeringOutboxStore.Sent> sent, Set<UUID> linkTypesSent,
                                   Set<UUID> lentHere, Set<UUID> lentAgain, List<Runnable> lending) {
     }
@@ -125,7 +127,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         }
     }
 
-    // A type whose items are sent, as placeholders or copies.
+    /** A type whose items are sent, as placeholders or copies. */
     private void sendItems(Reconciliation r, AdminItemDefinitionView type, @org.springframework.lang.Nullable PeeringOutboxStore.Sent now, boolean copies) {
         PeeringOutboxStore.Sent wanted = copies ? PeeringOutboxStore.Sent.MATERIALIZED : PeeringOutboxStore.Sent.PLACEHOLDER;
         Delivery.LentType definition = copies ? copiesDefinitionOf(r.schema(), type) : definitionOf(type);
@@ -141,9 +143,9 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         LOG.info("Lending type {} over relationship {}, its items as {}", type.name(), r.relationshipId(), copies ? "copies" : "placeholders");
     }
 
-    // A type sent as nothing, but seen: referenced at the target.
+    /** A type sent as nothing, but seen: referenced at the target. */
     private void reference(Reconciliation r, AdminItemDefinitionView type, @org.springframework.lang.Nullable PeeringOutboxStore.Sent now) {
-        // Copies carry structure a referenced type doesn't (§9.7): what's held there goes, and it's lent again, flat.
+        // Copies carry structure a referenced type doesn't: what's held there goes, and it's lent again, flat.
         if (now == PeeringOutboxStore.Sent.MATERIALIZED) withdraw(r.relationshipId(), type.id(), null);
         String json = objectMapper.writeValueAsString(definitionOf(type));
         r.lending().add(() -> outbox.enqueue(r.relationshipId(), Delivery.Kind.TYPE_REACHABLE, type.id(), null, json));
@@ -156,7 +158,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 objectMapper.writeValueAsString(new Delivery.Withdrawal(keptAs == null ? null : keptAs.name())));
     }
 
-    // Types sent before that the relationship no longer lends, and that are still here.
+    /** Types sent before that the relationship no longer lends, and that are still here. */
     private void withdrawUnlent(Reconciliation r) {
         Map<UUID, String> names = new HashMap<>();
         r.schema().items().forEach(t -> names.put(t.id(), t.name()));
@@ -168,8 +170,10 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         });
     }
 
-    // Every link type whose ends are all lent, after the types, so the target has them when it makes the link type: any
-    // not sent yet, and any touching a type just lent again (the target may have removed it with a withdrawn type).
+    /**
+     * Every link type whose ends are all lent, after the types, so the target has them when it makes the link type: any
+     * not sent yet, and any touching a type just lent again (the target may have removed it with a withdrawn type).
+     */
     private void lendLinkTypes(Reconciliation r) {
         Map<String, UUID> ids = new HashMap<>();
         r.schema().items().forEach(t -> ids.put(t.name(), t.id()));
@@ -188,8 +192,10 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         }
     }
 
-    // A type lent as it was, whose definition has changed since it was last sent (§9.8): sent again, whole, after any
-    // withdrawals. Copies go again too, with their values as they are now, so a new property's arrive.
+    /**
+     * A type lent as it was, whose definition has changed since it was last sent: sent again, whole, after any
+     * withdrawals. Copies go again too, with their values as they are now, so a new property's arrive.
+     */
     private void redefineIfChanged(UUID relationshipId, AdminItemDefinitionView type, Delivery.LentType now, boolean copies, List<Runnable> lending) {
         var last = outbox.lastDefinition(relationshipId, type.id()).map(json -> objectMapper.readValue(json, Delivery.LentType.class));
         if (last.isPresent() && last.get().equals(now)) return;
@@ -204,13 +210,13 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         LOG.info("Type {} changed since it was lent over relationship {}; sending it again", type.name(), relationshipId);
     }
 
-    /** A schema change here may change what's lent (§9.8): each accepted relationship's lent types are checked again. */
+    /**  A schema change here may change what's lent: each accepted relationship's lent types are checked again. */
     @org.springframework.context.event.EventListener
     public void onSchemaApplied(org.ntrloc.graph.configuration.schema.SchemaAppliedEvent event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r -> lendTypes(r.relationshipId())));
     }
 
-    // Every perspective of the link type, on the type that defines it (not again on its subtypes).
+    /** Every perspective of the link type, on the type that defines it (not again on its subtypes). */
     private static Delivery.LentLinkType linkDefinitionOf(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, UUID linkId) {
         Map<UUID, Delivery.LentPerspective> perspectives = new java.util.LinkedHashMap<>();
         for (var type : schema.items()) {
@@ -235,7 +241,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         copied.forEach((item, type) -> outbox.enqueueSettled(relationshipId, type, item));
     }
 
-    // A lent type's items not sent yet; each copy among them is added to copied.
+    /** A lent type's items not sent yet; each copy among them is added to copied. */
     private void backfillItemsOf(UUID relationshipId, UUID type, PeeringOutboxStore.Sent sentAs, Set<UUID> sent, Map<UUID, UUID> copied) {
         boolean asCopies = sentAs == PeeringOutboxStore.Sent.MATERIALIZED;
         Delivery.Kind kind = asCopies ? Delivery.Kind.ITEM_COPIED : Delivery.Kind.ITEM_CREATED;
@@ -250,7 +256,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         if (queued > 0) LOG.info("Queued {} existing item(s) of type {} over relationship {}", queued, type, relationshipId);
     }
 
-    // The binaries copies already hold, not held there yet (§9.10).
+    /** The binaries copies already hold, not held there yet. */
     private void backfillBinaryLinks(UUID relationshipId) {
         var lentTypes = outbox.lentTypes(relationshipId);
         if (!lentTypes.containsValue(PeeringOutboxStore.Sent.MATERIALIZED)) return;
@@ -268,7 +274,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         if (queued > 0) LOG.info("Queued {} existing binary link(s) over relationship {}", queued, relationshipId);
     }
 
-    /** A copy's binary link as it's sent (§9.10): its binary as it's described now. Null if the binary's gone. */
+    /**  A copy's binary link as it's sent: its binary as it's described now. Null if the binary's gone. */
     @org.springframework.lang.Nullable Delivery.SentBinary sentBinaryLink(PeeringOutboxStore.BinaryLinkEnds ends) {
         String perspective = null;
         UUID typeId = register.findItemTypeId(ends.itemId()).orElse(null);
@@ -293,8 +299,8 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 provenanceOf(stored.provenance()));
     }
 
-    // How a derived binary was made (§9.11), with what it was made from, and that one's content if it's an original. A
-    // binary received from elsewhere and lent on doesn't pass on where it was received from.
+    // How a derived binary was made, with what it was made from, and that one's content if it's an original. A binary
+    // received from elsewhere and lent on doesn't pass on where it was received from.
     private @org.springframework.lang.Nullable Delivery.SentProvenance provenanceOf(org.ntrloc.graph.inventory.binary.BinaryProvenance provenance) {
         if (!(provenance instanceof org.ntrloc.graph.inventory.binary.BinaryProvenance.MadeBySystem made) || made.madeFrom() == null) return null;
         Map<String, Object> parameters = new java.util.LinkedHashMap<>(made.parameters());
@@ -305,7 +311,10 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 original ? from.sha256() : null, original ? from.md5() : null, original ? from.length() : null);
     }
 
-    /** A copy's binary link (§9.10), queued with its file's bytes and what's linked to the binary. Joins the caller's transaction. */
+    /**
+     *  A copy's binary link, queued with its file's bytes and what's linked to the binary. Joins the caller's
+     *  transaction.
+     */
     void sendBinaryLink(UUID relationshipId, UUID typeId, UUID linkId, UUID itemId, UUID perspectiveId, UUID binaryId) {
         outbox.enqueueBinaryLink(relationshipId, typeId, linkId, itemId, perspectiveId, binaryId);
         content.enqueue(relationshipId, binaryId, typeId, itemId);
@@ -313,7 +322,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
     }
 
     /**
-     * Everything linked, directly or through other links, to a binary held at the target (§9.11), queued where it hasn't
+     * Everything linked, directly or through other links, to a binary held at the target, queued where it hasn't
      * been: each link, nearest first, so a binary goes before what's made from it. Joins the caller's transaction.
      */
     void sendDerived(UUID relationshipId, UUID typeId, UUID binaryId) {
@@ -333,7 +342,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         }
     }
 
-    /** A link between binaries as it's sent (§9.11): both ends as they're described now. Null if it's gone. */
+    /**  A link between binaries as it's sent: both ends as they're described now. Null if it's gone. */
     @org.springframework.lang.Nullable Delivery.SentDerivation sentDerivation(UUID linkId, PeeringOutboxStore.DerivationEnds ends) {
         var link = binaries.linksOf(ends.binaryA()).stream().filter(l -> l.linkId().equals(linkId)).findFirst().orElse(null);
         if (link == null) return null;
@@ -343,7 +352,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return new Delivery.SentDerivation(a, link.perspective(), b, link.otherPerspective(), link.properties());
     }
 
-    /** The system linked two binaries: sent wherever either is held, with whatever's linked to the other (§9.11). */
+    /**  The system linked two binaries: sent wherever either is held, with whatever's linked to the other. */
     @org.springframework.context.event.EventListener
     public void onBinaryLinked(org.ntrloc.graph.inventory.binary.BinaryLinked event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r -> {
@@ -370,7 +379,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return binaries.content(binaryId).map(org.ntrloc.graph.inventory.binary.BinaryContentStream::stream);
     }
 
-    /** A binary's description changed (extraction finished, say): sent again wherever a copy holds it (§9.10). */
+    /**  A binary's description changed (extraction finished, say): sent again wherever a copy holds it. */
     @org.springframework.context.event.EventListener
     public void onBinaryDescribed(org.ntrloc.graph.inventory.binary.BinaryDescribed event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r ->
@@ -378,7 +387,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                         outbox.enqueue(r.relationshipId(), Delivery.Kind.BINARY_DESCRIBED, type, event.binaryId(), null))));
     }
 
-    // The links already there between items sent, at least one as a copy, of link types lent, not held there yet (§9.9).
+    /** The links already there between items sent, at least one as a copy, of link types lent, not held there yet. */
     private void backfillLinks(UUID relationshipId) {
         var lentTypes = outbox.lentTypes(relationshipId);
         if (!lentTypes.containsValue(PeeringOutboxStore.Sent.MATERIALIZED)) return;
@@ -396,7 +405,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         if (queued > 0) LOG.info("Queued {} existing link(s) over relationship {}", queued, relationshipId);
     }
 
-    // A copy's links to other items sent, not held there yet; how many were queued.
+    /** A copy's links to other items sent, not held there yet; how many were queued. */
     private int backfillLinksOf(UUID relationshipId, UUID copy, Map<UUID, PeeringOutboxStore.Sent> lentTypes, Set<UUID> lentLinkTypes,
                                 Set<UUID> sent, Set<UUID> held) {
         int queued = 0;
@@ -410,7 +419,9 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return queued;
     }
 
-    // Queues a link from a copy to an item sent too, if its other end's type and its own type are lent; whether it did.
+    /**
+     * Queues a link from a copy to an item sent too, if its other end's type and its own type are lent; whether it did.
+     */
     private boolean backfillLink(UUID relationshipId, Map<UUID, PeeringOutboxStore.Sent> lentTypes, Set<UUID> lentLinkTypes, UUID linkId, UUID otherItem) {
         UUID otherType = register.findItemTypeId(otherItem).orElse(null);
         UUID linkType = register.findLinkTypeId(linkId).orElse(null);
@@ -422,7 +433,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return true;
     }
 
-    /** A link as it's sent (§9.9): its ends' perspectives by name, as they are now. */
+    /**  A link as it's sent: its ends' perspectives by name, as they are now. */
     Delivery.SentLink sentLink(PeeringOutboxStore.LinkEnds ends) {
         Map<UUID, String> names = new HashMap<>();
         for (var type : schemaService.getAdminSchema().items()) {
@@ -447,9 +458,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return values;
     }
 
-    // A type as sent as copies (§9.7): its own lent properties, its display-label pattern, its supertype (the same way, up
-    // the chain) and its traits. A supertype or trait goes with every lent property it has, so one shared by several
-    // types holds the union of what they lend.
+    /**
+     * A type as sent as copies: its own lent properties, its display-label pattern, its supertype (the same way, up the
+     * chain) and its traits. A supertype or trait goes with every lent property it has, so one shared by several types
+     * holds the union of what they lend.
+     */
     private static Delivery.LentType copiesDefinitionOf(AdminSchemaView schema, AdminItemDefinitionView type) {
         var own = lentProperties(type).filter(p -> p.definedIn() == null).map(PeeringTypeLending::lentProperty).toList();
         var supertype = PeeringLendingService.supertypeOf(schema, type);
@@ -458,7 +471,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 .map(t -> new Delivery.LentTrait(t.id(), t.name(), t.description(),
                         t.properties().stream().filter(p -> p.controlledListId() == null).map(PeeringTypeLending::lentProperty).toList()))
                 .toList();
-        // Its own binary links (§9.10), and its display binary by name (its own or inherited).
+        /** Its own binary links, and its display binary by name (its own or inherited). */
         List<org.ntrloc.graph.peering.exchange.inbound.LentBinaryLink> binaryLinks = new java.util.ArrayList<>();
         String displayBinary = null;
         if (type.binaryLinks() != null) {
@@ -492,8 +505,10 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 .orElse(Set.of());
     }
 
-    // Properties without controlled lists go, for now. Binaries aren't properties: binary links aren't lent yet, and a
-    // type's display binary comes with each item a lookup answers (PeeringLookups).
+    /**
+     * Properties without controlled lists go, for now. Binaries aren't properties: binary links aren't lent yet, and a
+     * type's display binary comes with each item a lookup answers (PeeringLookups).
+     */
     private static java.util.stream.Stream<? extends org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView> lentProperties(
             AdminItemDefinitionView type) {
         return type.properties().stream().filter(p -> p.controlledListId() == null);

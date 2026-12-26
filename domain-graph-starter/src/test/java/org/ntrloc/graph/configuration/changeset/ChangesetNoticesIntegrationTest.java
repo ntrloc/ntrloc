@@ -24,9 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Live changes a changeset is told about (docs/ntrloc-system-model-notes.md §13.6): everything changed in live
-// since the changeset started, one notice per element (its latest change), each acknowledged on its own, and
-// never in the way of applying.
+/**
+ * Live changes a changeset is told about: everything changed in live since the changeset started, one notice per
+ * element (its latest change), each acknowledged on its own, and never in the way of applying.
+ */
 class ChangesetNoticesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -92,7 +93,7 @@ class ChangesetNoticesIntegrationTest extends AbstractIntegrationTest {
         return userService.createUserGroup(name + "-" + UUID.randomUUID(), root()).id();
     }
 
-    // The changeset's open notices, as returned by /changes.
+    /** The changeset's open notices, as returned by /changes. */
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> notices() {
         Map<String, Object> body = webTestClient.get().uri("/api/changesets/" + changesetId + "/changes").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ADMIN))
@@ -124,7 +125,7 @@ class ChangesetNoticesIntegrationTest extends AbstractIntegrationTest {
         assertThat(notices()).isEmpty();
     }
 
-    // The example that started it (notes §13.6): no changes in the changeset yet, and a group moves in live.
+    // The example that started it: no changes in the changeset yet, and a group moves in live.
     @Test
     void aGroupMovedInLive_isANotice_sayingWhereFromAndTo() {
         userService.setParent(a, b);

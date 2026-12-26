@@ -8,8 +8,10 @@ import Dialog from '../../controls/dialog/Dialog'
 import OptionList from '../../controls/option-list/OptionList'
 import './NewItemDialog.css'
 
-// Asks which link to make between two items, when more than one would fit. `options` are
-// UserSchemaModel.getLinkOptions entries; onChoose(option) on OK.
+/**
+ * Asks which link to make between two items, when more than one would fit. `options` are UserSchemaModel.getLinkOptions
+ * entries; onChoose(option) on OK.
+ */
 function LinkTypeDialog({ from, to, options, onChoose, onCancel }) {
   const [chosen, setChosen] = useState(null)
   const choices = options.map((o) => {

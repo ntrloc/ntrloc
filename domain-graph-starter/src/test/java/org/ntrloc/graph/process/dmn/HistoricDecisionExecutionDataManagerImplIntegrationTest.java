@@ -18,13 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers HistoricDecisionExecutionDataManagerImpl's CRUD, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(). Every DMN Task evaluation writes one of these rows for real
-// (see the class's own comment), but this test manufactures rows directly through the
-// DataManager rather than by evaluating a real decision table, for the same reason
-// DecisionDataManagerImplIntegrationTest does: it's the DataManager's own CRUD/finder logic under
-// test here, not the DMN engine's audit-trail wiring.
+/** HistoricDecisionExecutionDataManagerImpl's CRUD, inside a Flowable command, on rows made directly. */
 class HistoricDecisionExecutionDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

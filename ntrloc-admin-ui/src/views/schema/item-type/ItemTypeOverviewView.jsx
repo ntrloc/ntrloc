@@ -9,7 +9,7 @@ import OptionList from '../../../controls/option-list/OptionList'
 import CheckboxOptionList from '../../../controls/option-list/CheckboxOptionList'
 import './ItemTypeOverviewView.css'
 
-// `overview` is ItemTypeViewModel's Overview slice: current field values plus their setters.
+/** `overview` is ItemTypeViewModel's Overview slice: current field values plus their setters. */
 function ItemTypeOverviewView({ overview, editable }) {
   const { fields } = overview
 

@@ -33,17 +33,19 @@ export const USAGE_LABELS = {
   DEPRECATED: 'deprecated',
 }
 
-// The property types a controlled list can back (ControlledListManager.SUPPORTED_TYPES).
+/** The property types a controlled list can back (ControlledListManager.SUPPORTED_TYPES). */
 export const CONTROLLED_LIST_TYPES = ['STRING', 'INTEGER', 'DECIMAL', 'DATE', 'DATETIME']
 
-// Mirrors PropertyType.validCardinalities on the server.
+/** Mirrors PropertyType.validCardinalities on the server. */
 export function validCardinalities(type) {
   return type === 'BOOLEAN' ? ['SINGLE'] : ['SINGLE', 'LIST', 'SET']
 }
 
-// A single-glance summary in place of separate Type/Cardinality/Usage columns -- a prior granular,
-// per-value table (meant to double as an editor) turned out not worth it for a read-only view.
-// e.g. "String (required)", "Integer List (optional)".
+/**
+ * A single-glance summary in place of separate Type/Cardinality/Usage columns -- a prior granular, per-value table
+ * (meant to double as an editor) turned out not worth it for a read-only view. e.g. "String (required)", "Integer List
+ * (optional)".
+ */
 export function formatPropertyType(property) {
   const type = TYPE_LABELS[property.type] ?? property.type
   const cardinality = CARDINALITY_SUFFIXES[property.cardinality] ?? ''

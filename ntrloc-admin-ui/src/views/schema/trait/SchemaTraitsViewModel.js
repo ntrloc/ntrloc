@@ -5,8 +5,10 @@
 import { useSchemaStatus } from '../../../global/model/SchemaCache'
 import { useTraitModel } from '../../../global/model/TraitModel'
 
-// New traits not yet saved (`drafts`) are listed alongside the saved ones. `nameTaken` says whether a
-// new trait would clash with one already there, saved or not.
+/**
+ * New traits not yet saved (`drafts`) are listed alongside the saved ones. `nameTaken` says whether a new trait would
+ * clash with one already there, saved or not.
+ */
 export function useSchemaTraitsViewModel(drafts) {
   const status = useSchemaStatus()
   const { getTraits } = useTraitModel()

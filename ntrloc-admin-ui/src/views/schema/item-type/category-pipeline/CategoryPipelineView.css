@@ -2,26 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-/* This diagram's own fixed palette -- deliberately independent of the host app's --bg/--code-bg
-   light/dark tokens (see the design discussion this was built from). Colors are the "where to look"
-   cue for an admin, so they're kept explicit and local to this component rather than aliased from
-   app-wide tokens that could drift for unrelated reasons. The canvas itself has no background of its
-   own (see .category-pipeline-diagram-scroll below) -- only a block's own interior is painted.
-   -- mp-carrier-amber: pins, Start/End, carrier-flow edges, category-content chips -- the carrier
-     domain (categories actually being added/removed/set).
-   -- mp-signal-yellow: a top-level Condition/ConditionGroup's own node/pins, and the dashed
-     reference edges from one of its pins to every gate that reads it -- the signal domain (facts
-     being read, never pushed; see CategoryPipelineView.jsx's own comment on SignalReferenceEdge).
-   -- mp-subject-green / mp-predicate-magenta / mp-test-blue: three chip/box styles a Condition's own
-     text renders as (see TextChip, PredicateBox) -- a subject (what's being read, e.g.
-     "property: genres") is filled green; every predicate's own box (see PredicateBox) is an unfilled
-     magenta outline, one step dimmer than full opacity so a deeply nested box doesn't outweigh the
-     outer node itself; a predicate's own test -- what it's tested against, whether that's a predicate
-     box's own test pill ("= APPROVED", "any match") or a <select>/ConditionGroup row's own branch
-     caption ("= NATURE", same content, just read inline next to a row instead of inside a box) -- is
-     unfilled light-blue, kept distinct from the magenta box it sits inside so the two don't visually
-     merge. A different set of colors from the carrier/signal split above on purpose: this distinction
-     is about a chip's own grammatical role, not which domain (carrier vs. signal) it belongs to. */
+/* The diagram's own palette, independent of the app's theme: amber for the carrier (pins, Start and End, flow edges,
+   category chips), yellow for conditions and their reference edges, and green, magenta and blue for a condition's
+   subject, predicate boxes and tests. */
 category-pipeline-view {
   --mp-block-bg: #000;
   --mp-block-border: #cfcfcf;
@@ -43,12 +26,7 @@ category-pipeline-view {
   min-height: 0;
 }
 
-/* Fills the whole display area -- an infinite canvas (see the ViewModel: pan/zoom move an SVG
-   viewBox window, not this element's own scroll position), so overflow stays hidden rather than
-   auto; there's never anything here for the browser's own scrollbars to react to. user-select:none
-   is needed because a real mouse drag starting over any of the diagram's <text> content would
-   otherwise begin a native text-selection gesture instead of a pan (see the ViewModel's
-   onPointerDown for the other half of this fix). */
+/* An infinite canvas: pan and zoom move the SVG viewBox, so nothing scrolls. No text selection, so a drag pans. */
 .category-pipeline-diagram-scroll {
   position: relative;
   flex: 1;
@@ -202,12 +180,7 @@ category-pipeline-view {
   stroke-linejoin: round;
 }
 
-/* Every predicate's own box (see PredicateBox in CategoryPipelineView.jsx) -- a standalone Condition's
-   root predicate, and recursively, every nested sub-predicate a CountedPredicate/TotalityPredicate
-   wraps. Magenta border -- the same color a predicate's own test chip used to render in before the
-   box/pill split (see .mp-test-chip-rect below), now reserved for "this is a predicate's own
-   container" instead; one step dimmer than a fully-opaque border so a deeply nested box doesn't read
-   as more prominent than the outer node itself. */
+/* A predicate's box, nested ones included: a dimmed magenta border, so inner boxes don't outweigh the node. */
 .mp-predicate-box-rect {
   fill: none;
   stroke: var(--mp-predicate-magenta);
@@ -224,17 +197,7 @@ category-pipeline-view {
   opacity: 0.9;
 }
 
-/* TextChip's own three pill styles (see CategoryPipelineView.jsx) -- what a Condition's own subject
-   reads as (a <select>'s "property: X" header, a Condition's "linked item: X" line), what a
-   <select>/ConditionGroup row's own branch caption reads as ("= NATURE"), or what a predicate box's
-   own test reads as ("= APPROVED", "any match"). A subject is filled so it reads as the anchor/source
-   of the phrase; the other two stay unfilled so they read as a qualifier attached to something else,
-   never competing with it for visual weight. 'predicate' and 'test' share the same light-blue border
-   (mp-test-blue) -- a row's own branch caption and a predicate box's own test are the same kind of
-   content (a leaf predicate's own comparison text), just read in two different places -- kept as two
-   CSS classes rather than one only because they're reached from two different layout call sites
-   (selectRowLayout/signalRowLayout vs. placePredicateBox), not because they're meant to look
-   different. */
+/* Chips: a subject filled, as the phrase's anchor; predicates and tests outlined in blue, as qualifiers. */
 .mp-subject-chip-rect {
   fill: var(--mp-subject-green);
   stroke: var(--mp-subject-green);
@@ -360,11 +323,7 @@ category-pipeline-view {
   cursor: pointer;
 }
 
-/* An edge's own single adjustable bend -- only rendered while the diagram is in edit mode (see
-   CategoryPipelineView.jsx's EdgeHandle), same as a node's own cursor:move signals it can be dragged.
-   Neutral white rather than either edge color, since one handle shape serves both a carrier and a
-   signal edge -- the cursor (ew-resize/ns-resize) is what actually tells an admin which way it
-   moves, not the handle's own color. */
+/* An edge's bend handle, in edit mode; its cursor says which way it moves. */
 .mp-edge-handle {
   fill: var(--mp-text);
   stroke: var(--mp-block-bg);
@@ -379,11 +338,7 @@ category-pipeline-view {
   cursor: ns-resize;
 }
 
-/* The one edge whose own bend handle is actively being dragged (see CategoryPipelineView.jsx's
-   isDragging) -- plain white, overriding whichever domain color (amber/yellow) it'd normally have,
-   so it's unambiguous which line is actually moving under the cursor. Stacked after
-   .mp-signal-edge-path/.mp-edge-path in source order so this wins on specificity ties without
-   needing !important. */
+/* The edge being dragged, in white, after the edge colors so it wins. */
 .mp-edge-path-dragging {
   stroke: var(--mp-text);
 }

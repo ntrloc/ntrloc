@@ -41,7 +41,7 @@ class ItemLinkEndpointResolver {
         this.registerStore = registerStore;
     }
 
-    // refIdToItemId/refIdToItemTypeId: the items created earlier in the same request, by refId.
+    /** refIdToItemId/refIdToItemTypeId: the items created earlier in the same request, by refId. */
     Optional<ResolvedLink> resolve(ItemLinkCreateMutation m, String path, Map<String, UUID> refIdToItemId, Map<String, UUID> refIdToItemTypeId,
                                    List<ValidationError> errors) {
         Optional<ResolvedItem> item = resolveItem(m.item(), path + ".item", refIdToItemId, refIdToItemTypeId, errors);
@@ -94,7 +94,7 @@ class ItemLinkEndpointResolver {
         return Optional.empty();
     }
 
-    // Every perspective an item type has: its own, inherited and from its traits.
+    /** Every perspective an item type has: its own, inherited and from its traits. */
     private static List<AdminItemLinkPerspectiveView> perspectivesOf(AdminSchemaView schema, UUID itemTypeId) {
         return schema.items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()
                 .map(t -> t.links() == null ? List.<AdminItemLinkPerspectiveView>of() : t.links().values().stream().flatMap(List::stream).toList())

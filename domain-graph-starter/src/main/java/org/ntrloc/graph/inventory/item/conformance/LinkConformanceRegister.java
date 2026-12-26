@@ -18,8 +18,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Each link's current revision of its link type (table register_item_item_link_conformance; docs/ntrloc-schema-evolution-plan.md
- * decision 24). Written as link writes post, and by promotion; kept as ConformanceRegister keeps items'.
+ * Each link's current revision of its link type. Written as link writes post, and by promotion; kept as
+ * ConformanceRegister keeps items'.
  */
 @Component
 public class LinkConformanceRegister {

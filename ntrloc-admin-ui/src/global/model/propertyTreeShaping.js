@@ -2,8 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// Where something inherited comes from -- { kind: 'trait' | 'supertype', id, name } -- found by name,
-// which is all the server's definedIn carries.
+/**
+ * Where something inherited comes from -- { kind: 'trait' | 'supertype', id, name } -- found by name, which is all the
+ * server's definedIn carries.
+ */
 export function toSource(adminSchema, definedIn) {
   const kind = definedIn.entityType
   const candidates = kind === 'trait' ? adminSchema.traits : adminSchema.items
@@ -43,11 +45,10 @@ function toGroupNode(group, adminSchema) {
   }
 }
 
-// Shared by ItemTypeModel, TraitModel, and LinkModel alike -- an item type, trait, and link all
-// carry the same own properties/groups shape on the wire (AdminPropertyDefinitionView /
-// AdminPropertyGroupView), so this cares only about that shape, not which kind of container it came
-// from. Unflattened -- which rows are visible (a group can be collapsed) and in what order is
-// PropertyTreeViewModel's concern, not this.
+/**
+ * A container's properties and groups as a tree, for item types, traits and links alike; which rows show is
+ * PropertyTreeViewModel's.
+ */
 export function toPropertyTree(container, adminSchema) {
   return {
     properties: container.properties.map((p) => toPropertyNode(p, adminSchema)),

@@ -19,9 +19,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// A signed-in session keeps the principal it signed in with; the resolver answers with the user as they
-// are now (docs/ntrloc-drafts-plan.md step 2.3), so a change to their groups, admin flag or existence
-// applies on their next request, not their next sign-in.
+/**
+ * A signed-in session keeps the principal it signed in with; the resolver answers with the user as they are now, so a
+ * change to their groups, admin flag or existence applies on their next request, not their next sign-in.
+ */
 class PrincipalFreshnessIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -37,7 +38,7 @@ class PrincipalFreshnessIntegrationTest extends AbstractIntegrationTest {
         return userGroupStore.findUserGroupByName("everyone").orElseThrow().id();
     }
 
-    // What a session holds after sign-in: the principal as it was then.
+    /** What a session holds after sign-in: the principal as it was then. */
     private Authentication signedIn(String email) {
         return UsernamePasswordAuthenticationToken.authenticated(principals.byEmail(email).orElseThrow(), null, List.of());
     }

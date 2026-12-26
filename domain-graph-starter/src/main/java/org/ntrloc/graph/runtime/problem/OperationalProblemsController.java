@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-// The Operations screen's Problems card (docs/ntrloc-operational-problems-design.md §2.4), admins only.
+// The Operations screen's Problems card, admins only.
 @RestController
 @RequestMapping("/api/admin/operations/problems")
 public class OperationalProblemsController {

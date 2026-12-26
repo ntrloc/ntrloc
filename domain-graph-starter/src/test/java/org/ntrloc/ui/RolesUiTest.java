@@ -158,15 +158,15 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 new SetPropertyControlledListMutation(sideId, new NewControlledListReference("sides"))));
     }
 
-    // Roles change only through a changeset (docs/ntrloc-changesets-plan.md step 1.3): each test works in a sandbox
-    // with its own, and reads what it saved there; none is left open after.
+    // Roles change only through a changeset: each test works in a sandbox with its own, and reads what it saved there;
+    // none is left open after.
     @org.junit.jupiter.api.AfterEach
     void discardOpenChangesets() {
         var admin = principals.byId(admin().id()).orElseThrow();
         discardOpenChangesets(changesetService, changesetApplyService, admin);
     }
 
-    // Opened after the test's roles exist: the tab loads them once. In a changeset, where its changes go.
+    /** Opened after the test's roles exist: the tab loads them once. In a changeset, where its changes go. */
     private RolesPage openRoles() {
         openAdminUiAs(admin(), "/access");
         WorkspaceSwitchPage.of(driver).startChangeset("Roles " + tag);
@@ -174,7 +174,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         return roles.itemType(BOOK);
     }
 
-    // The roles as the open changeset has them: where the screen saves.
+    /** The roles as the open changeset has them: where the screen saves. */
     private org.ntrloc.graph.configuration.access.role.ChangesetRoles saved() {
         var admin = principals.byId(admin().id()).orElseThrow();
         return changesetRoleService.roles(changesetService.openChangesets(admin).getFirst().id());
@@ -521,7 +521,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.linkAvailable("cover", "side", "Edit")).isEqualTo("Any");
     }
 
-    // The pre-fill as JSON with no spacing, however it was stored.
+    /** The pre-fill as JSON with no spacing, however it was stored. */
     private String prefill(Role role, UUID propertyId) {
         String json = savedRole(role.id()).orElseThrow().properties().stream()
                 .filter(c -> propertyId.equals(c.propertyId())).findFirst().orElseThrow().prefillJson();
@@ -633,8 +633,8 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         assertThat(roles.editing()).isTrue();
     }
 
-    // Someone else saving the role while it's being edited shows at once (pushed), and the edit can take their
-    // changes rather than overwrite them (notes §51).
+    // Someone else saving the role while it's being edited shows at once (pushed), and the edit can take their changes
+    // rather than overwrite them.
     @Test
     void aRoleSavedBySomeoneElse_whileItsBeingEdited_isFlaggedAtOnce() {
         Role role = role("Shared", Kind.EDITOR, false, Set.of(published), List.of(), List.of());

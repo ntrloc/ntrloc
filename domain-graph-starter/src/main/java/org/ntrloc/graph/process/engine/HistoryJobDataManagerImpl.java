@@ -18,14 +18,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-// Backs history jobs (ACT_RU_HISTORY_JOB) with job_kind = 'HISTORY' rows in process_job. Standalone
-// rather than extending AbstractJobDataManager -- HistoryJobEntity doesn't extend
-// AbstractRuntimeJobEntity at all (no execution/process-instance/due-date fields, since a history
-// job isn't tied to one execution the way a runtime job is), so it doesn't share that base class's
-// field surface. Async history is never enabled (see ProcessEngineConfig), so this is unreachable
-// in practice today -- built for zero-MyBatis completeness, not because anything currently
-// creates a history job.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * History jobs, as HISTORY rows in process_job; not a runtime job, so not an AbstractJobDataManager. Async history is
+ * off, so nothing creates one.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class HistoryJobDataManagerImpl extends AbstractProcessDataManager implements HistoryJobDataManager {
 

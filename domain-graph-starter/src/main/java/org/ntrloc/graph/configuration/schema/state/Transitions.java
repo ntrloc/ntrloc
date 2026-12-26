@@ -17,9 +17,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): a property set required on create or
- * deprecated, or a perspective's minimum on create or maximum going forward, opens one; the setting changing again ends
- * it. Kept with each schema change.
+ * Open transitions: a property set required on create or deprecated, or a perspective's minimum on create or maximum
+ * going forward, opens one; the setting changing again ends it. Kept with each schema change.
  */
 @Service
 public class Transitions {

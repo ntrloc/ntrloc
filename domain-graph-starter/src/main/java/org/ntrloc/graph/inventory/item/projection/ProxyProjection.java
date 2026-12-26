@@ -35,32 +35,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Component;
 
-// Resolving proxies on demand (domain peering design summary §7): after a projection is assembled, every proxy in it
-// -- at the top or reached through links, however deep -- is marked as one, and its data looked up at its source
-// through the installed ProxyResolver, one call per source (and set of links to follow) per projection, never one per
-// item. What the source says replaces the proxy's (empty) values and its display label; a source that can't answer
-// leaves its proxies as they are, marked UNAVAILABLE, rather than failing the read: a projection resolves as far as
-// it can.
-//
-// Lent links (§11.12): a link the projection asks for on a proxy, leading to a lent type, is of a lent link type, whose
-// links are never held here -- they're the source's. Such links are sent along with the lookup and what comes back is
-// spliced in, put in local terms: an item of a placeholder type this domain holds a proxy for comes back as that proxy
-// (so its own links here still work), anything else marked REACHED (its id is the source's). One hop: links asked for
-// beyond what comes back aren't followed.
-//
-// Copies (§11.12, a materialized type's items) are held here with their values: they're read as they are, marked HELD,
-// and never looked up. Their links to other items held here are held here too (materialized-proxies-design §9.9) and
-// read as local links are; links to what isn't held aren't followed yet.
-//
-// An item not held here (of a referenced type, or of a placeholder type the source never sent) is read on its own at
-// its source (reach), with the links asked for on it. A collection projection over a referenced or placeholder type is
-// run at its source (search): its values are there, not here.
-//
-// Interim: only an admin's projections look proxies up. Whose grants govern a foreign item's properties (§9) isn't
-// settled, so nobody else sees more than the empty proxy yet (marked NOT_RESOLVED), and nobody else's search of a lent
-// type finds anything.
-//
-// Same place as ProjectedUserInfoEnricher, for the same reason: it crosses partitions (projection, schema, peering).
+/**
+ * Resolves the proxies in an assembled projection at their sources, one lookup per source per projection; a source that
+ * can't answer leaves its proxies UNAVAILABLE. Lent links are fetched with the lookup, one hop. Copies are read as held
+ * here. Only admins' projections look proxies up, for now; everyone else sees them NOT_RESOLVED.
+ */
 @Component
 public class ProxyProjection {
 
@@ -86,8 +65,8 @@ public class ProxyProjection {
     }
 
     /**
-     * An item of a reached-only type, read on its own: never held here, so asked of its source (§11.10). Empty if the type
-     * isn't reached-only, or the source says it can't be reached; marked UNAVAILABLE (values empty) if the source can't be
+     * An item of a reached-only type, read on its own: never held here, so asked of its source. Empty if the type isn't
+     * reached-only, or the source says it can't be reached; marked UNAVAILABLE (values empty) if the source can't be
      * asked, or NOT_RESOLVED if nothing here may ask. No links: what links to it is the source's.
      */
     public Optional<ProjectedItem> reach(UUID itemTypeId, String itemTypeName, UUID itemId, UserGrantsView grants, boolean displayBinary,
@@ -111,10 +90,10 @@ public class ProxyProjection {
     }
 
     /**
-     * A collection projection over a type lent to this domain (referenced or placeholder), run at its source (§11.12).
-     * Its items come back in local terms (a proxy held here, or REACHED), one page of them, with no links. Properties the
-     * spec didn't ask for (a display binary's, which comes along when one is asked for) are left out. A source that can't
-     * be asked, or a caller who may not look proxies up, finds nothing; a search the source refuses as asked is a 400.
+     * A collection projection over a type lent to this domain (referenced or placeholder), run at its source. Its items
+     * come back in local terms (a proxy held here, or REACHED), one page of them, with no links. Properties the spec
+     * didn't ask for (a display binary's, which comes along when one is asked for) are left out. A source that can't be
+     * asked, or a caller who may not look proxies up, finds nothing; a search the source refuses as asked is a 400.
      */
     public ProjectionResult search(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView grants, boolean displayBinary) {
         ForeignOrigin typeOrigin = origins.typeOrigin(itemTypeId).orElseThrow(() -> new IllegalArgumentException(itemTypeId + " isn't lent"));
@@ -135,7 +114,7 @@ public class ProxyProjection {
         }
     }
 
-    // Only the properties a projection asked for -- every one, when it named none -- by their top-level names.
+    /** Only the properties a projection asked for -- every one, when it named none -- by their top-level names. */
     private static ProjectedItem asked(ProjectedItem item, @Nullable List<String> requested) {
         if (requested == null) return item;
         Map<String, Object> properties = new LinkedHashMap<>();
@@ -184,7 +163,7 @@ public class ProxyProjection {
         if (proxies.isEmpty()) return new Lookup(Map.of(), Set.of(), Map.of(), Set.of(), Map.of(), displayBinary, this, Map.of());
         Map<UUID, String> typeOf = new HashMap<>();
         items.forEach(item -> typesOf(item, typeOf));
-        // Copies are read as they're held: not looked up.
+        /** Copies are read as they're held: not looked up. */
         Map<String, UUID> types = typesByName();
         Set<UUID> held = new HashSet<>();
         proxies.keySet().forEach(id -> {
@@ -193,7 +172,10 @@ public class ProxyProjection {
         });
         proxies.keySet().removeAll(held);
 
-        // Of the links asked for on each proxy, those leading to a lent type: of a lent link type, followed at the source.
+        /**
+         * Of the links asked for on each proxy, those leading to a lent type: of a lent link type, followed at the
+         * source.
+         */
         Map<String, Boolean> lent = new HashMap<>();
         Map<UUID, Set<String>> forwarded = new HashMap<>();
         proxies.keySet().forEach(id -> forwarded.put(id, new TreeSet<>(asked.get(id).stream()
@@ -281,8 +263,10 @@ public class ProxyProjection {
                     tried.contains(item.itemId()) ? ProjectedProxy.UNAVAILABLE : ProjectedProxy.NOT_RESOLVED);
         }
 
-        // The link isn't held here (nor, unless it's a proxy, its item), so there's nothing local to say of it: no audit, no
-        // permissions.
+        /**
+         * The link isn't held here (nor, unless it's a proxy, its item), so there's nothing local to say of it: no
+         * audit, no permissions.
+         */
         private ProjectedLink followed(String source, ProxyResolver.ResolvedLink link) {
             ProjectedItem item = projection.inLocalTerms(source, link.item(), displayBinary, types);
             return new ProjectedLink(link.linkId(), Map.of(), item, null, null, null, null, null, null, null);

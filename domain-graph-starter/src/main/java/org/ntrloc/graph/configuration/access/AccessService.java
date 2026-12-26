@@ -27,8 +27,8 @@ import java.util.Set;
 import org.ntrloc.graph.configuration.access.role.Role;
 import java.util.UUID;
 
-// Grants and categories (docs/ntrloc-drafts-plan.md step 1.2): their only writer, and where a user's
-// grants are read for permission checks. Categories exist to scope grants, so one service owns both
+// Grants and categories: their only writer, and where a user's grants are read for permission checks. Categories exist
+// to scope grants, so one service owns both
 // stores: a category's grants go before the category, in one transaction. Each write is one transaction;
 // the Grant Store rebuilds its view once that commits.
 @Service
@@ -57,9 +57,8 @@ public class AccessService {
     }
 
     /**
-     * This user's live grants, for every permission question in a request. Admins get a view that
-     * allows everything. Demands a real principal, as every read and write service does
-     * (docs/ntrloc-principal-enforcement-plan.md, Part C).
+     * This user's live grants, for every permission question in a request. Admins get a view that allows everything.
+     * Demands a real principal, as every read and write service does.
      */
     @PreAuthorize("#user != null")
     public UserGrantsView getUserGrants(NtrlocPrincipal user) {
@@ -68,8 +67,8 @@ public class AccessService {
 
     // --- Categories ---
 
-    // Categories change in live only by applying a changeset (docs/ntrloc-changesets-plan.md Phase 3), and set-up.
-    // Each change is one changelog entry (category:<id>), which open changesets reconcile against.
+    // Categories change in live only by applying a changeset, and set-up. Each change is one changelog entry
+    // (category:<id>), which open changesets reconcile against.
 
     @Transactional
     public CategoryRecord createCategory(String name, String description, String scopeKind, UUID scopeId) {

@@ -9,11 +9,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * How many transfers go at once (docs/ntrloc-operational-problems-design.md §3.7, core repo), on this node: overall,
- * so a domain sending to many peers keeps its threads, connections and bandwidth for the rest of its work; per peer,
- * not to swamp one; and of those, one kept from large files, so a picture or a batch of changes never queues behind
- * videos. A batch of changes is one transfer; so is a file. Fairness between peers is the scheduler's: it offers free
- * slots to peers in turn.
+ * How many transfers go at once, on this node: overall, so a domain sending to many peers keeps its threads,
+ * connections and bandwidth for the rest of its work; per peer, not to swamp one; and of those, one kept from large
+ * files, so a picture or a batch of changes never queues behind videos. A batch of changes is one transfer; so is a
+ * file. Fairness between peers is the scheduler's: it offers free slots to peers in turn.
  */
 public final class Transfers {
 
@@ -21,7 +20,7 @@ public final class Transfers {
     private final int perPeer;
     private final long smallBelow;
     private int inUse;
-    // A peer was turned away for want of a slot since the last release: the next one should offer it again.
+    /** A peer was turned away for want of a slot since the last release: the next one should offer it again. */
     private boolean wanted;
     private final Map<UUID, Integer> byPeer = new HashMap<>();
     private final Map<UUID, Integer> largeByPeer = new HashMap<>();

@@ -23,10 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Every error response the server sends (docs/ntrloc-error-pages-and-tracing.md), whatever caused it: a page for a
- * browser, JSON for everything else, each with the request's trace and span ids. A server error (5xx) never shows
- * what went wrong; it's logged here with those ids, so the trace id someone quotes finds its log lines. A refusal
- * (4xx) shows the reason the code gave it, if any, or words for its status.
+ * Every error response the server sends, whatever caused it: a page for a browser, JSON for everything else, each with
+ * the request's trace and span ids. A server error (5xx) never shows what went wrong; it's logged here with those ids,
+ * so the trace id someone quotes finds its log lines. A refusal (4xx) shows the reason the code gave it, if any, or
+ * words for its status.
  */
 @Component
 public class ErrorResponses {
@@ -79,7 +79,7 @@ public class ErrorResponses {
 
     private record Ids(@Nullable String traceId, @Nullable String spanId) {}
 
-    // The request's own (RequestTraceFilter), which outlive its span; else whatever span is current.
+    /** The request's own (RequestTraceFilter), which outlive its span; else whatever span is current. */
     private static Ids ids(HttpServletRequest request) {
         String traceId = (String) request.getAttribute(RequestTraceFilter.TRACE_ID);
         if (traceId != null) return new Ids(traceId, (String) request.getAttribute(RequestTraceFilter.SPAN_ID));

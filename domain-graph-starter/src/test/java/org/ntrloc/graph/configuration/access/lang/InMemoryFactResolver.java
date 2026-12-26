@@ -10,12 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// A simple in-memory FactResolver fake -- a small graph of items, each with its own properties and
-// current states, connected by named link perspectives. Pure, no database, used by every test in
-// this package that needs multi-instance traversal (ContextResolverTest, SignalEvaluatorTest,
-// PipelineEvaluatorTest) without paying for a real register. Production traversal is
-// RegisterStore's own job; this exists purely to keep this package's own tests as fast
-// and dependency-free as the rest of it.
+/**
+ * An in-memory FactResolver: a small graph of items with properties and states, linked by perspectives, for this
+ * package's tests.
+ */
 class InMemoryFactResolver implements FactResolver {
 
     private final Map<UUID, Map<UUID, List<UUID>>> linksByItemAndPerspective = new HashMap<>();
@@ -28,7 +26,7 @@ class InMemoryFactResolver implements FactResolver {
         return link(fromItemId, linkPerspectiveId, toItemId, Map.of());
     }
 
-    // A link with properties of its own, as seen from fromItemId's side.
+    /** A link with properties of its own, as seen from fromItemId's side. */
     InMemoryFactResolver link(UUID fromItemId, UUID linkPerspectiveId, UUID toItemId, Map<UUID, Object> linkProperties) {
         linksByItemAndPerspective
                 .computeIfAbsent(fromItemId, k -> new HashMap<>())

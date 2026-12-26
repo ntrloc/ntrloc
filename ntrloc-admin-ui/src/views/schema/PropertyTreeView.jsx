@@ -9,7 +9,7 @@ import { usePropertyTreeViewModel } from './PropertyTreeViewModel'
 import { formatPropertyType } from './propertyLabels'
 import './PropertyTreeView.css'
 
-// Add-group and add-property buttons for a container: the tree's top level (`name` null) or a group.
+/** Add-group and add-property buttons for a container: the tree's top level (`name` null) or a group. */
 function AddButtons({ name, onAddGroup, onAddProperty }) {
   const where = name ? ` to ${name}` : ''
   return (
@@ -32,8 +32,10 @@ function DeleteToggle({ id, name, deletion, variant }) {
   )
 }
 
-// "(trait)" or "(supertype)" after something inherited, linking to where it comes from -- the same
-// category an inherited link carries.
+/**
+ * "(trait)" or "(supertype)" after something inherited, linking to where it comes from -- the same category an
+ * inherited link carries.
+ */
 function SourceCategory({ source, actions }) {
   const open = source.kind === 'trait' ? actions.onSelectTrait : actions.onSelectItemType
   return (
@@ -56,8 +58,10 @@ function SourceCategory({ source, actions }) {
   )
 }
 
-// One container's own properties. Inside a group marked for deletion (`withinDeleted`), they go
-// with it, so they get no buttons of their own.
+/**
+ * One container's own properties. Inside a group marked for deletion (`withinDeleted`), they go with it, so they get no
+ * buttons of their own.
+ */
 function PropertyTable({ properties, actions, withinDeleted }) {
   const { deletion, onEdit } = actions
   return (
@@ -114,8 +118,10 @@ function ContainerContents({ node, actions, withinDeleted }) {
   )
 }
 
-// A group as its own box: a header with its name and, when editing a group this container declares
-// itself, its add, edit, and delete buttons, then its contents in the same shape as the top level.
+/**
+ * A group as its own box: a header with its name and, when editing a group this container declares itself, its add,
+ * edit, and delete buttons, then its contents in the same shape as the top level.
+ */
 function GroupBox({ group, actions, withinDeleted }) {
   const { deletion, onEdit, onAddGroup, onAddProperty, toggleGroup } = actions
   const marked = deletion?.isMarked(group.id)
@@ -155,20 +161,12 @@ function GroupBox({ group, actions, withinDeleted }) {
   )
 }
 
-// Shared by the item type and trait editors' Properties tab and each link's properties. Each group
-// is a box of its own, nested inside its parent's, holding its own properties table and then its
-// subgroups -- so every button sits on the thing it acts on. One filter narrows the whole tree by
-// property name or description, hiding groups with nothing matching. `filter`, when given, comes
-// from a filter box the caller shows elsewhere (e.g. its card's header) rather than this one's own.
-// `heading`, when given, is shown at the top of the box -- and `collapsed` leaves only it showing.
-//
-// `deletion` ({ isMarked, onToggle }), when given, puts edit and delete/undo buttons on every
-// property and group this container declares itself -- marking it for deletion rather than deleting
-// it outright; a group marked for deletion takes everything inside it along. `onEdit` opens the
-// editor on a property or group, and `onAddProperty`/`onAddGroup` add one at the top level (null) or
-// inside a group (its id). Anything inherited from a trait or supertype gets no buttons, and a
-// "(trait)" or "(supertype)" category linking there through onSelectTrait/onSelectItemType. Pending
-// edits (`edited` on a node) are flagged until they're saved.
+/**
+ * A property tree, each group a nested box of its own, with one filter over names and descriptions (filter: one shown
+ * elsewhere). heading: shown at the top; collapsed leaves only it. deletion ({ isMarked, onToggle }), onEdit,
+ * onAddProperty and onAddGroup make what this container declares editable; inherited entries link to where they come
+ * from. Pending edits are flagged.
+ */
 function PropertyTreeView({
   tree,
   filter: externalFilter,

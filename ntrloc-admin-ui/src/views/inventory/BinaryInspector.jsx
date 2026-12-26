@@ -6,7 +6,7 @@ import { formatSize } from '../search/itempane/ItemPaneBinariesModel'
 import PropertyTree from '../search/itempane/PropertyTree'
 import '../search/itempane/ItemPaneView.css'
 
-// The content, as a browser can show it: an image, a video or audio to play, or else a link to open it.
+/** The content, as a browser can show it: an image, a video or audio to play, or else a link to open it. */
 function Content({ binary }) {
   const type = binary.mimeType ?? ''
   if (type.startsWith('image/') && type !== 'image/tiff')
@@ -39,7 +39,7 @@ function Fact({ name, children }) {
   )
 }
 
-// Who or what made it: a person's upload, or the system's tool, with the binary it was made from.
+/** Who or what made it: a person's upload, or the system's tool, with the binary it was made from. */
 function Provenance({ provenance }) {
   if (!provenance) return null
   if (provenance.origin === 'PERSON')
@@ -54,8 +54,10 @@ function Provenance({ provenance }) {
   )
 }
 
-// A binary on the canvas: its content, what it is (binary type, mime type, size, hashes), where it came from, and its
-// properties -- those its binary type declares, then what extraction found, as it found it. Read-only.
+/**
+ * A binary on the canvas: its content, what it is (binary type, mime type, size, hashes), where it came from, and its
+ * properties -- those its binary type declares, then what extraction found, as it found it. Read-only.
+ */
 function BinaryInspector({ node }) {
   const { binary } = node
   const hasProperties = Object.keys(binary.properties ?? {}).length > 0

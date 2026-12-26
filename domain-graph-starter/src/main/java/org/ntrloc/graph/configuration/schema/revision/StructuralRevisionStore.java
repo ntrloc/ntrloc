@@ -26,9 +26,11 @@ public class StructuralRevisionStore {
 
     private static final String OWNER = "owner";
 
-    // A revision's copy as it judges items: without the properties removed after it was written (decision 44: the stored
-    // copy keeps them, as history), unless the removal took its owner too. A property restored on its own comes back
-    // as added (decision 43): to the latest revision, or a new one, never to copies written before its removal.
+    /**
+     * A revision's copy as it judges items: without the properties removed after it was written (decision 44: the
+     * stored copy keeps them, as history), unless the removal took its owner too. A property restored on its own comes
+     * back as added (decision 43): to the latest revision, or a new one, never to copies written before its removal.
+     */
     private static final String PROPERTIES = """
             jsonb_set(r.properties, '{properties}', COALESCE((
                     SELECT jsonb_agg(p.value ORDER BY p.ordinality)

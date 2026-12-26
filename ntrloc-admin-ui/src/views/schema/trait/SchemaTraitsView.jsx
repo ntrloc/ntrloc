@@ -8,9 +8,10 @@ import NewDefinitionDialog from '../NewDefinitionDialog'
 import { useSchemaTraitsViewModel } from './SchemaTraitsViewModel'
 import './SchemaTraitsView.css'
 
-// `dirtyTraitIds` are the traits with unsaved changes, marked like item types with them. `drafts` are
-// new traits not yet saved, listed with the rest; onCreateTrait starts one from the name the New
-// Trait dialog asks for.
+/**
+ * `dirtyTraitIds` are the traits with unsaved changes, marked like item types with them. `drafts` are new traits not
+ * yet saved, listed with the rest; onCreateTrait starts one from the name the New Trait dialog asks for.
+ */
 function SchemaTraitsView({ selectedTraitId, onSelectTrait, dirtyTraitIds, drafts, onCreateTrait }) {
   const { traits, nameTaken } = useSchemaTraitsViewModel(drafts)
   const [creating, setCreating] = useState(false)

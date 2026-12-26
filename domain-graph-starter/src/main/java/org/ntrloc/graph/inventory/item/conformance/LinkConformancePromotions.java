@@ -35,10 +35,9 @@ import org.springframework.lang.Nullable;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Link promotion (docs/ntrloc-schema-evolution-plan.md step 4.2, decision 24): ConformancePromotions for links. After a
- * link type gets a new revision, its links behind it whose values already meet a later revision move up, in the link
- * conformance register only, a batch at a time from a saved cursor, each batch one transaction. Links that can't
- * move yet stay where they are; a link's own later write moves it.
+ * Link promotion: ConformancePromotions for links. After a link type gets a new revision, its links behind it whose
+ * values already meet a later revision move up, in the link conformance register only, a batch at a time from a saved
+ * cursor, each batch one transaction. Links that can't move yet stay where they are; a link's own later write moves it.
  */
 @Service
 @Order(6)

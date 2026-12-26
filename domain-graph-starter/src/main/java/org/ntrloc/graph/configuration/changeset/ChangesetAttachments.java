@@ -8,10 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Which sandbox, if any, a changeset is attached to (docs/ntrloc-changesets-plan.md Phase 5). An attached changeset
- * is its sandbox's configuration, and is worked on only there (/api/sandbox/{sandboxId}/changeset/...); a detached
- * one only from live (/api/changesets/{changesetId}/...). Implemented where sandboxes are kept, so the changeset
- * package asks without depending on it.
+ * Which sandbox, if any, a changeset is attached to. An attached changeset is its sandbox's configuration, and is
+ * worked on only there (/api/sandbox/{sandboxId}/changeset/...); a detached one only from live
+ * (/api/changesets/{changesetId}/...). Implemented where sandboxes are kept, so the changeset package asks without
+ * depending on it.
  */
 public interface ChangesetAttachments {
 

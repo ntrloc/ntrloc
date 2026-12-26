@@ -71,7 +71,7 @@ class CoverLinkPropertyIntegrationTest extends AbstractIntegrationTest {
         pipelineStore.createPipeline(fixture.coverTypeId(), approvedLinkPipeline(), new PipelineLayout(Map.of(), Map.of()));
     }
 
-    // The product link's approved is true -> Add "Approved cover".
+    /** The product link's approved is true -> Add "Approved cover". */
     private Pipeline approvedLinkPipeline() {
         Condition linkApproved = new Condition(UUID.randomUUID(),
                 new StepToLink(fixture.productPerspectiveId(), false, new StepToProperty(fixture.approvedLinkPropertyId(), false, new Self())),

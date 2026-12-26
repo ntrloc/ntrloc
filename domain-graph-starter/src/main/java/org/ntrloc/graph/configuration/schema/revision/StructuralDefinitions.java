@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 /**
  * An item type's or trait's property definitions as items are judged by them, inherited ones included: what a
- * structural revision holds, complete (docs/ntrloc-schema-evolution-plan.md step 2.1, decision 10).
+ * structural revision holds, complete.
  */
 public record StructuralDefinitions(List<Property> properties) {
 

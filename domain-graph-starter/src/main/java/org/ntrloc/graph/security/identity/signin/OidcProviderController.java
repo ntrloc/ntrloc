@@ -32,14 +32,15 @@ import java.util.List;
 @RequestMapping("/api/admin/security/oidc")
 public class OidcProviderController {
 
-    // redirectUri and postLogoutRedirectUri are what to register at the provider, as this server is
-    // being reached right now: where it sends people back after signing in, and after signing out
-    // (SecurityConfig.logoutSuccessHandler).
+    /**
+     * redirectUri and postLogoutRedirectUri are what to register at the provider, as this server is being reached right
+     * now: where it sends people back after signing in, and after signing out (SecurityConfig.logoutSuccessHandler).
+     */
     public record OidcProviderView(String registrationId, String displayName, String issuerUri, String clientId,
                                    String scopes, boolean enabled, String redirectUri, String postLogoutRedirectUri,
                                    OffsetDateTime updatedAt) {}
 
-    // clientSecret: required on create; null or blank on update keeps the stored one.
+    /** clientSecret: required on create; null or blank on update keeps the stored one. */
     public record OidcProviderRequest(String registrationId, String displayName, String issuerUri, String clientId,
                                       String clientSecret, String scopes, boolean enabled) {
 

@@ -32,7 +32,7 @@ public class IdentityProperties {
         this.autoProvision = autoProvision;
     }
 
-    // Whether local username/password sign-in is offered: the way back in if LDAP, OIDC and SAML stop working.
+    /** Whether local username/password sign-in is offered: the way back in if LDAP, OIDC and SAML stop working. */
     public static class Local {
         private boolean enabled = true;
 
@@ -45,8 +45,10 @@ public class IdentityProperties {
         }
     }
 
-    // Whether someone an external identity provider (LDAP, OIDC, SAML) signs in, with no ntrloc account yet, gets one
-    // made at sign-in, or is turned away.
+    /**
+     * Whether someone an external identity provider (LDAP, OIDC, SAML) signs in, with no ntrloc account yet, gets one
+     * made at sign-in, or is turned away.
+     */
     public static class AutoProvision {
         private boolean enabled = false;
 

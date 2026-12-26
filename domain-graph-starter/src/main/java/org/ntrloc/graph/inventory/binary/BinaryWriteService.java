@@ -30,8 +30,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The binary subsystem's write surface: storing content, recording what extraction observed, and linking binaries
- * (docs/ntrloc-binary-space-plan.md §4). Only the system writes links for now (§3.3).
+ * The binary subsystem's write surface: storing content, recording what extraction observed, and linking binaries. Only
+ * the system writes links for now.
  */
 @Service
 public class BinaryWriteService {
@@ -53,10 +53,10 @@ public class BinaryWriteService {
         this.events = events;
     }
 
-    /** The tool a binary received from a peer is made by, in its provenance (materialized-proxies-design §9.10). */
+    /**  The tool a binary received from a peer is made by, in its provenance. */
     public static final String PEERING_TOOL = "peering";
 
-    // The marks a received binary's provenance carries: where it came from, and its id there (§9.10, §9.11).
+    /** The marks a received binary's provenance carries: where it came from, and its id there. */
     private static final String RECEIVED_SOURCE = "peering.source";
     private static final String RECEIVED_ID = "peering.originBinaryId";
 
@@ -66,8 +66,8 @@ public class BinaryWriteService {
     }
 
     /**
-     * A binary received from a peer that the source made from another (§9.11): the source's provenance, kept (tool,
-     * version, profile, parameters), made from madeFrom here (null if that isn't held here), and marked received.
+     * A binary received from a peer that the source made from another: the source's provenance, kept (tool, version,
+     * profile, parameters), made from madeFrom here (null if that isn't held here), and marked received.
      */
     public static BinaryProvenance receivedFrom(String source, UUID originBinaryId, String tool, @Nullable String version,
                                                 @Nullable String profile, Map<String, Object> parameters, @Nullable UUID madeFrom) {
@@ -93,8 +93,8 @@ public class BinaryWriteService {
     }
 
     /**
-     * Stores content received from a peer, with the description that came with it (§9.10), and returns its binary's id.
-     * It isn't extracted here. Of the binary type named, if this domain has it, else of the type its mime type is
+     * Stores content received from a peer, with the description that came with it, and returns its binary's id. It
+     * isn't extracted here. Of the binary type named, if this domain has it, else of the type its mime type is
      * recognized as. Content already here is that binary, keeping its type; it takes this description only if it was
      * received too, or has none yet.
      */
@@ -122,7 +122,7 @@ public class BinaryWriteService {
                 && (PEERING_TOOL.equals(made.tool()) || made.parameters().containsKey(RECEIVED_ID))).orElse(false);
     }
 
-    // Known properties this binary's type doesn't have here are left out: the two ends' modules may differ.
+    /** Known properties this binary's type doesn't have here are left out: the two ends' modules may differ. */
     private void describe(UUID binaryId, Description description) {
         BinaryRecord binary = reader.getBinary(binaryId).orElseThrow();
         BinarySchema current = schema.schema();
@@ -260,7 +260,9 @@ public class BinaryWriteService {
                 new IllegalArgumentException("Binary type '" + type.name() + "' has no perspective '" + name + "'"));
     }
 
-    // Values by name, checked against the properties they're for, as values by property id. Null values are left out.
+    /**
+     * Values by name, checked against the properties they're for, as values by property id. Null values are left out.
+     */
     private static Map<UUID, Object> valuesById(String owner, String what, Collection<BinaryPropertyDefinition> definitions,
                                                 Map<String, Object> values) {
         Map<String, BinaryPropertyDefinition> byName = definitions.stream()

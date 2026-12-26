@@ -31,9 +31,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Items record the structural revision they're at (docs/ntrloc-schema-evolution-plan.md step 2.2, decision 13):
-// their type's latest when created, on the ledger's create entry and in the conformance register; an update that
-// doesn't meet a later revision keeps it.
+/**
+ * Items record the structural revision they're at: their type's latest when created, on the ledger's create entry and
+ * in the conformance register; an update that doesn't meet a later revision keeps it.
+ */
 class ItemStructuralRevisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

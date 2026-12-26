@@ -26,15 +26,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// Runs once, self-triggered like every other DomainInitializer (see that interface's class
-// comment for why ApplicationRunner, not @PostConstruct), before any coordinator/mutation test
-// reads its fixture ids. Everything goes through SchemaService.applyMutations() -- the same API
-// the admin UI's schema editor uses -- rather than the lower-level SchemaStore, so
-// RegisterStore's reaction to SchemaChangeEvent creates the per-item-type/per-link-type
-// register tables exactly the way it would for a live admin edit. One consequence: an item type
-// can never share a literal property with another item type (never legal in this schema model,
-// just different properties that happen to share a name/label) -- Product and Contributor each get
-// their own separate "name" property here, not one shared id.
+/**
+ * The coordinator and mutation tests' fixture, made through SchemaService as an admin's edits would be. Product and
+ * Contributor each have their own "name" property: types never share one.
+ */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class CoordinatorTestDomainInitializer implements DomainInitializer, ApplicationRunner {
@@ -138,12 +133,7 @@ public class CoordinatorTestDomainInitializer implements DomainInitializer, Appl
                 .orElseThrow();
     }
 
-    // DefaultPipelineInitializer (see its own class comment) auto-creates a no-op pipeline for every
-    // item type the moment it exists, including productTypeId/contributorTypeId above -- call this
-    // from a test's own @BeforeEach before it creates its own pipeline against either, restoring the
-    // pristine, pipeline-less item type those tests were already written to assume. Idempotent (and
-    // cheap) past the first call: once a test's own pipeline replaces the auto-created one, there's
-    // nothing left for a later call to find.
+    /** Removes the do-nothing pipelines every type gets, for tests that make their own; harmless to call again. */
     public void removeAutoCreatedPipelines() {
         pipelineStore.findByItemTypeId(productTypeId).ifPresent(p -> pipelineStore.deletePipeline(p.id()));
         pipelineStore.findByItemTypeId(contributorTypeId).ifPresent(p -> pipelineStore.deletePipeline(p.id()));

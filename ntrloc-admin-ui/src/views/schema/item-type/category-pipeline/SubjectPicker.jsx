@@ -11,18 +11,12 @@ import './SubjectPicker.css'
 
 const ITSELF = 'itself'
 
-// What a condition reads, as a chain from the pipeline's own item type: one dropdown per thing the subject passes
-// through, each choosing its next step. On an item: that item ("the Cover"), one of its properties, an item it's
-// linked to (which adds a row for that item's type), its link itself (which adds a row for the link), or its state
-// in one of its state machines. On a link: the link itself, one of its own properties, or the item at its far end.
-// Offers only what the evaluator can read: no object-typed properties (nothing steps into them yet), no links to
-// traits; and, outside a counting condition, only links to at most one item (a plain condition reads one value). A
-// counting condition steps through a link to several items, or onto several links, once for each.
-//
-// subject: a Context, or null for the item itself. counting: it's a counting condition's subject. name: its label
-// ("Subject", or "Reads" for a test's own). itselfAllowed: whether the starting item (or link) is a choice -- not
-// for what a test reads, which is something of it. start: what the chain starts on, { kind: 'item', itemTypeId }
-// or { kind: 'link', link } (see linksOf) -- the pipeline's item type (itemTypeId) unless given.
+/**
+ * What a condition reads: a chain of dropdowns from the pipeline's item type, each choosing the next step (the item, a
+ * property, a linked item, a link, a state). Offers only what the evaluator reads; outside a counting condition, only
+ * links to one item. subject: a Context, or null for the item. start: { kind: 'item', itemTypeId } or { kind: 'link',
+ * link }.
+ */
 function SubjectPicker({ name = 'Subject', schema, itemTypeId, start = null, subject, counting, itselfAllowed = true, onChange }) {
   const steps = subjectSteps(subject)
   // What each row stands on: the start, then each item or link a step reaches.
@@ -83,7 +77,7 @@ function SubjectPicker({ name = 'Subject', schema, itemTypeId, start = null, sub
   )
 }
 
-// at: the row the step is taken from -- on a link, a step to an item goes through that link to its far item.
+/** at: the row the step is taken from -- on a link, a step to an item goes through that link to its far item. */
 function valueOf(step, at) {
   if (step.type === 'STEP_TO_PROPERTY') return `property:${step.propertyId}`
   if (step.type === 'STEP_TO_STATE_MACHINE') return `state:${step.stateMachineId}`
@@ -111,7 +105,7 @@ function optionsFor(schema, itemTypeId, counting) {
   ]
 }
 
-// On a link: the link itself, one of its own properties, or the item at its far end.
+/** On a link: the link itself, one of its own properties, or the item at its far end. */
 function linkOptions(schema, link) {
   if (!link) return [{ value: ITSELF, label: 'the link' }]
   return [

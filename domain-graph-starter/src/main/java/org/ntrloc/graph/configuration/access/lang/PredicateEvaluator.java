@@ -58,18 +58,19 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-// Pure value-testing: given a Predicate and the value ContextResolver resolved for it, returns
-// whether it holds. Knows nothing about how the value was resolved (own property, a traversed
-// link, a list aggregate, a state machine's current state) -- that's ContextResolver's job, built
-// up scenario by scenario as the evaluator grows. selfId is only read by IdentityPredicate, which
-// compares an already-resolved entity id back against the pipeline's own root item.
+/**
+ * Whether a predicate holds for a value already resolved; how it was resolved isn't its concern. selfId is for
+ * IdentityPredicate only.
+ */
 public final class PredicateEvaluator {
 
     private PredicateEvaluator() {
     }
 
-    // A missing value (an unset property, or nothing at the end of a link) passes no value test, "not" tests included:
-    // only the presence tests ask whether there is one. A list is the exception: a missing list is an empty one.
+    /**
+     * A missing value (an unset property, or nothing at the end of a link) passes no value test, "not" tests included:
+     * only the presence tests ask whether there is one. A list is the exception: a missing list is an empty one.
+     */
     @SuppressWarnings("unchecked")
     public static boolean evaluate(Predicate predicate, Object value, UUID selfId) {
         return switch (predicate) {
@@ -91,7 +92,7 @@ public final class PredicateEvaluator {
         };
     }
 
-    // An empty list has no value, same as an unset property.
+    /** An empty list has no value, same as an unset property. */
     private static boolean evaluatePresence(PresencePredicate p, Object value) {
         boolean exists = value != null && !(value instanceof Collection<?> c && c.isEmpty());
         return switch (p) {
@@ -100,8 +101,10 @@ public final class PredicateEvaluator {
         };
     }
 
-    // A date property is stored as ISO text: a date ("2020-01-20", the start of that day, UTC) or a
-    // date-time, with or without an offset (UTC when without).
+    /**
+     * A date property is stored as ISO text: a date ("2020-01-20", the start of that day, UTC) or a date-time, with or
+     * without an offset (UTC when without).
+     */
     static Instant toInstant(Object value) {
         if (value == null || value instanceof Instant) return (Instant) value;
         String text = value.toString();
@@ -127,8 +130,10 @@ public final class PredicateEvaluator {
         };
     }
 
-    // '%' = any run of characters, '_' = exactly one -- the same two wildcards SQL LIKE uses, since
-    // that's the vocabulary an admin authoring these is most likely to already know.
+    /**
+     * '%' = any run of characters, '_' = exactly one -- the same two wildcards SQL LIKE uses, since that's the
+     * vocabulary an admin authoring these is most likely to already know.
+     */
     private static boolean likeMatch(String value, String pattern) {
         StringBuilder regex = new StringBuilder();
         for (char c : pattern.toCharArray()) {

@@ -29,11 +29,10 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-// An item type's revisions and how many items are at each (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6), for
-// the Schema screen; admins only: its structure's; for each of its perspectives, the link-count revisions and how many
-// of its items are at each (not judged yet: a perspective it gained after they were made); and for each link type it
-// has a perspective onto, the link type's revisions and how many links are at each. Counts come from the conformance
-// registers, as of now.
+// An item type's revisions and how many items are at each, for the Schema screen; admins only: its structure's; for
+// each of its perspectives, the link-count revisions and how many of its items are at each (not judged yet: a
+// perspective it gained after they were made); and for each link type it has a perspective onto, the link type's
+// revisions and how many links are at each. Counts come from the conformance registers, as of now.
 @RestController
 public class ConformanceAdminController {
 
@@ -49,7 +48,7 @@ public class ConformanceAdminController {
     public record LinkTypeRevisions(UUID linkTypeId, String perspective, int latest, long linksBehind, List<RevisionCount> revisions,
                                     List<Integer> inUse, List<String> deprecatedHeld) {}
 
-    /** inUse: revisions some item or link is at, and the latest (step 5.3); deprecatedHeld: deprecated properties still held, by name. */
+    /** inUse: revisions some item or link is at, and the latest; deprecatedHeld: deprecated properties still held, by name. */
     public record TypeRevisions(int latest, long itemsBehind, List<RevisionCount> revisions, List<PerspectiveRevisions> perspectives,
                                 List<LinkTypeRevisions> linkTypes, List<Integer> inUse, List<String> deprecatedHeld) {}
 
@@ -101,7 +100,7 @@ public class ConformanceAdminController {
         return new TypeRevisions(latest, behind(latest, all), all, perspectives, linkTypes, used.revisions(), names(used, AdminSchemaView.properties(type)));
     }
 
-    // Not worked out yet (a type just made): only its latest.
+    /** Not worked out yet (a type just made): only its latest. */
     private InUseRegister.InUse inUse(UUID ownerId, int latest) {
         return inUse.of(ownerId).orElseGet(() -> new InUseRegister.InUse(List.of(latest), Map.of(), Set.of()));
     }

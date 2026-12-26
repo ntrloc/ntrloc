@@ -7,8 +7,10 @@ package org.ntrloc.graph.configuration.access.lang;
 import java.util.List;
 import java.util.UUID;
 
-// Same shape as AddCategories, opposite operation (set difference instead of union). Commutative, same
-// as AddCategories -- safe in any order, from any starting carrier.
+/**
+ * Same shape as AddCategories, opposite operation (set difference instead of union). Commutative, same as AddCategories
+ * -- safe in any order, from any starting carrier.
+ */
 public record RemoveCategories(UUID id, Gate gate, List<UUID> categoryIds) implements CarrierBlock {
 
     public RemoveCategories {

@@ -16,11 +16,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What a pipeline reads, as paths from the item it categorizes (docs/ntrloc-pipeline-links-plan.md step 2): the link
- * perspectives stepped through, in order, and what's read at the end -- a property, a state machine's state, or
- * (null) the linked items themselves. Subjects resolve as SignalEvaluator resolves them: a predicate's own subject
- * replaces the one it would inherit, and a counting condition's sub-test with a subject of its own starts from each
- * item it counts.
+ * What a pipeline reads, as paths from the item it categorizes: the link perspectives stepped through, in order, and
+ * what's read at the end -- a property, a state machine's state, or (null) the linked items themselves. Subjects
+ * resolve as SignalEvaluator resolves them: a predicate's own subject replaces the one it would inherit, and a counting
+ * condition's sub-test with a subject of its own starts from each item it counts.
  */
 public final class ReadPaths {
 
@@ -57,7 +56,7 @@ public final class ReadPaths {
         predicate(condition.predicate(), List.of(), false, subject != null ? subject : new Self(), paths);
     }
 
-    // atLink: base ends on a link (a count over links), which a subject here starts from.
+    /** atLink: base ends on a link (a count over links), which a subject here starts from. */
     private static void predicate(@Nullable Predicate predicate, List<UUID> base, boolean atLink, @Nullable Context inherited, Set<ReadPath> paths) {
         if (predicate == null) return;
         Context subject = predicate.subject() != null ? predicate.subject() : inherited;
@@ -72,15 +71,19 @@ public final class ReadPaths {
         }
     }
 
-    // A counting condition's test, per counted item: one with its own subject starts from that item; a group's tests
-    // each the same way; a bare test reads the counted value itself, already a path.
+    /**
+     * A counting condition's test, per counted item: one with its own subject starts from that item; a group's tests
+     * each the same way; a bare test reads the counted value itself, already a path.
+     */
     private static void perInstance(Predicate predicate, List<UUID> instanceBase, boolean atLink, Set<ReadPath> paths) {
         if (predicate.subject() != null) predicate(predicate, instanceBase, atLink, null, paths);
         else if (predicate instanceof TotalityPredicate t) t.subPredicates().forEach(sub -> perInstance(sub, instanceBase, atLink, paths));
     }
 
-    // Whether a subject ends standing on a link (or one of its properties): its last step through a link is onto the
-    // link, not on to its far item.
+    /**
+     * Whether a subject ends standing on a link (or one of its properties): its last step through a link is onto the
+     * link, not on to its far item.
+     */
     private static boolean endsOnLink(Context subject) {
         boolean onLink = false;
         Context step = subject;
@@ -101,8 +104,10 @@ public final class ReadPaths {
         }
     }
 
-    // atLink: base ends on a link -- a property read first is the link's, and a StepToItem first goes through it to its
-    // far item (already the base's last perspective), not through another link.
+    /**
+     * atLink: base ends on a link -- a property read first is the link's, and a StepToItem first goes through it to its
+     * far item (already the base's last perspective), not through another link.
+     */
     private static ReadPath path(List<UUID> base, boolean atLink, Context subject) {
         List<UUID> perspectives = new ArrayList<>(base);
         Context step = subject;

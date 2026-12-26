@@ -16,10 +16,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.Nullable;
 
 /**
- * What this domain, as a target, has refused from its sources, definitely (docs/ntrloc-operational-problems-design.md
- * §3.9, core repo): a type, or a thing about an item (the item, a link, a binary), with why. Its admin may be the one
- * who can fix the cause (rename a type, upgrade, reinstall copies), so it's shown here too. Cleared when that type or
- * thing is next applied.
+ * What this domain, as a target, has refused from its sources, definitely: a type, or a thing about an item (the item,
+ * a link, a binary), with why. Its admin may be the one who can fix the cause (rename a type, upgrade, reinstall
+ * copies), so it's shown here too. Cleared when that type or thing is next applied.
  */
 public class InboundRefusalService {
 

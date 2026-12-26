@@ -4,13 +4,7 @@
  */
 import { useState } from 'react'
 
-// Three states: locked (default -- full width, pushes content), collapsed (narrow rail, frees up
-// horizontal space) and floating (collapsed's rail hovered -- temporarily widens back out as an
-// overlay, without reflowing content, so the user can glance at it without committing to
-// re-locking). Shared by the nav Sidebar and any other CollapsiblePanel usage (see that
-// component's own comment) -- extracted from SidebarViewModel, which now composes this plus its
-// own nav-specific concerns (schemaPath/isSchemaActive) rather than owning the state machine
-// itself.
+/** A collapsible panel's state: locked (default), collapsed, or floating while the collapsed rail is hovered. */
 export function useCollapsiblePanel(initialLocked = true) {
   const [locked, setLocked] = useState(initialLocked)
   const [hovering, setHovering] = useState(false)

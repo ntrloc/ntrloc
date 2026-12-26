@@ -24,7 +24,7 @@ const REGISTERED = [
 
 const SOURCE = { name: 'Issuer', valueOf: (p) => p.issuerUri }
 
-// The OpenID Connect providers people can sign in with.
+/** The OpenID Connect providers people can sign in with. */
 function OidcProvidersView() {
   const vm = useOidcProvidersViewModel()
   return (

@@ -53,7 +53,7 @@ public final class UiBrowser {
     private static final Path ADMIN_UI_DIR = Path.of("..", "ntrloc-admin-ui").toAbsolutePath().normalize();
     private static final Path DEFAULT_UI_DIR = Path.of("..", "ntrloc-default-ui").toAbsolutePath().normalize();
     private static final Path FAILURE_OUTPUT_DIR = Path.of("target", "ui-test-failures").toAbsolutePath();
-    // Multi-arch (unlike selenium/standalone-chrome), so it runs natively on Apple Silicon too.
+    /** Multi-arch (unlike selenium/standalone-chrome), so it runs natively on Apple Silicon too. */
     private static final DockerImageName BROWSER_IMAGE = DockerImageName
             .parse("selenium/standalone-chromium:4.43.0-20260404")
             .asCompatibleSubstituteFor("selenium/standalone-chrome");
@@ -95,8 +95,10 @@ public final class UiBrowser {
     public UiBrowser(int port, List<String> originsTreatedAsSecure) {
         this.port = port;
         Testcontainers.exposeHostPorts(port);
-        // A typical desktop window; Chrome's default in the container is narrow enough to squeeze
-        // table columns down to nothing.
+        /**
+         * A typical desktop window; Chrome's default in the container is narrow enough to squeeze table columns down to
+         * nothing.
+         */
         ChromeOptions options = new ChromeOptions().addArguments("--window-size=1600,1000");
         if (!originsTreatedAsSecure.isEmpty()) {
             options.addArguments("--unsafely-treat-insecure-origin-as-secure=" + String.join(",", originsTreatedAsSecure));
@@ -158,12 +160,14 @@ public final class UiBrowser {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.name("username"))).sendKeys(username);
         driver.findElement(By.name("password")).sendKeys(password);
         driver.findElement(By.name("password")).submit();
-        // Spring Security returns to the saved request with "?continue" appended.
+        /** Spring Security returns to the saved request with "?continue" appended. */
         await().until(ExpectedConditions.urlMatches("^" + Pattern.quote(url) + "(\\?.*)?$"));
     }
 
-    // What a failure captures (see FailureCapture) starts from here: reading the browser's console
-    // log empties it, and the server's log is collected afresh.
+    /**
+     * What a failure captures (see FailureCapture) starts from here: reading the browser's console log empties it, and
+     * the server's log is collected afresh.
+     */
     private void restartLogCapture() {
         driver.manage().logs().get(LogType.BROWSER);
         ServerLogCapture.restart();
@@ -179,7 +183,7 @@ public final class UiBrowser {
         if (coverage == null) {
             return;
         }
-        // The UI the page is from: its own coverage only.
+        /** The UI the page is from: its own coverage only. */
         String path = java.net.URI.create(driver.getCurrentUrl()).getPath();
         Path output = (path.equals(DEFAULT_UI_PATH) || path.startsWith(DEFAULT_UI_PATH + "/") ? DEFAULT_UI_DIR : ADMIN_UI_DIR)
                 .resolve("target/coverage-data");

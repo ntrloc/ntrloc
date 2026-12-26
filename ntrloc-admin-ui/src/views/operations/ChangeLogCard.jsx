@@ -11,9 +11,10 @@ function retentionText(days) {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-// The live changelog (docs/ntrloc-system-model-notes.md §13.6): every change to users, groups,
-// memberships and grants. How long it keeps entries; entries an open changeset still needs are kept
-// regardless.
+/**
+ * The live changelog: every change to users, groups, memberships and grants. How long it keeps entries; entries an open
+ * changeset still needs are kept regardless.
+ */
 function ChangeLogCard() {
   const vm = useChangeLogCardViewModel()
 

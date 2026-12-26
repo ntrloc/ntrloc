@@ -9,12 +9,12 @@ const RESERVED_STATE_NAMES = new Set(['__start__', '__end__'])
 
 const fieldsOf = (thing) => ({ name: thing.name, description: thing.description ?? '' })
 
-// What an editor shows for a state or transition: its pending edits, or its saved fields.
+/** What an editor shows for a state or transition: its pending edits, or its saved fields. */
 export function editedFields(edits, thing) {
   return edits.get(thing.id) ?? fieldsOf(thing)
 }
 
-// The machine as edited -- for the diagram, whose boxes and labels follow the names as they're typed.
+/** The machine as edited -- for the diagram, whose boxes and labels follow the names as they're typed. */
 export function applyEdits(machine, edits) {
   if (edits.size === 0) return machine
   return {
@@ -27,8 +27,10 @@ export function applyEdits(machine, edits) {
   }
 }
 
-// What's wrong with each edited name, by id: a state's must be filled in, not one of the reserved
-// start/end names, and not another state's; a transition's must be filled in.
+/**
+ * What's wrong with each edited name, by id: a state's must be filled in, not one of the reserved start/end names, and
+ * not another state's; a transition's must be filled in.
+ */
 export function nameProblems(machine, edits) {
   const problems = new Map()
   const edited = applyEdits(machine, edits)
@@ -49,8 +51,10 @@ export function nameProblems(machine, edits) {
 
 const changed = (saved, edit) => edit.name.trim() !== saved.name || edit.description.trim() !== (saved.description ?? '')
 
-// Each transition's ends: { key, fromId, toId }, with the ones moved in the editor where they've
-// been moved to. endpoints: Map<transition id, { from?, to? }>.
+/**
+ * Each transition's ends: { key, fromId, toId }, with the ones moved in the editor where they've been moved to.
+ * endpoints: Map<transition id, { from?, to? }>.
+ */
 export function transitionEnds(machine, endpoints) {
   return machine.states.flatMap((s) =>
     s.transitions.map((t) => ({ key: t.id, fromId: endpoints.get(t.id)?.from ?? s.id, toId: endpoints.get(t.id)?.to ?? t.toStateId })),

@@ -64,9 +64,8 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
- * The schema as one user sees it, in two parts (docs/ntrloc-schema-evolution-plan.md step 5.4, decisions 26-28, 35,
- * 41): what may appear on what they can read (ProjectionSchemaView), and what they may create (CreateSchemaView) --
- * the admin schema cut down to what their roles reach, by name.
+ * The schema as one user sees it, in two parts: what may appear on what they can read (ProjectionSchemaView), and what
+ * they may create (CreateSchemaView) -- the admin schema cut down to what their roles reach, by name.
  *
  * <p>What they can read is the union over every category their roles name -- what they could see on some item of a
  * type; what they can see on a particular item is that item's projection to say. A property's cardinality there is the
@@ -132,7 +131,7 @@ public class UserSchemaService {
         return new CreateSchemaView(items, admin.schemaRevision());
     }
 
-    // One user's build: what they can read, by id, worked out once; then each type in turn.
+    /** One user's build: what they can read, by id, worked out once; then each type in turn. */
     private final class Build {
 
         private final AdminSchemaView admin;
@@ -259,8 +258,10 @@ public class UserSchemaService {
                     contents.properties(), contents.groups());
         }
 
-        // The item types at the far end the user can see: the type named, or for a trait, each type
-        // with it -- directly or through a type above it.
+        /**
+         * The item types at the far end the user can see: the type named, or for a trait, each type with it -- directly
+         * or through a type above it.
+         */
         private List<String> targets(AdminItemLinkPerspectiveView end) {
             Set<String> names = new LinkedHashSet<>();
             for (var target : end.targets()) {
@@ -289,7 +290,7 @@ public class UserSchemaService {
             return admin.items().stream().filter(t -> t.id().equals(type.supertypeId())).findFirst().orElse(null);
         }
 
-        // What the far end calls the link: its other perspective's name.
+        /** What the far end calls the link: its other perspective's name. */
         private String reverseName(AdminItemLinkPerspectiveView end) {
             return Stream.concat(admin.items().stream().map(AdminItemDefinitionView::links), admin.traits().stream().map(AdminTraitDefinitionView::links))
                     .filter(Objects::nonNull)
@@ -299,9 +300,11 @@ public class UserSchemaService {
                     .findFirst().orElse("");
         }
 
-        // What may be set when creating, from what the creator roles include (or what a link in
-        // them includes): each included property, plus every required one; the values allowed, unless some role
-        // allows any; and the roles' prefill, unless they disagree on it. Null when nothing may be created.
+        /**
+         * What may be set when creating, from what the creator roles include (or what a link in them includes): each
+         * included property, plus every required one; the values allowed, unless some role allows any; and the roles'
+         * prefill, unless they disagree on it. Null when nothing may be created.
+         */
         private Creation creation(List<List<RoleProperty>> propertiesByRole, List<AdminPropertyDefinitionView> properties,
                                   List<AdminPropertyGroupView> groups) {
             Map<UUID, AdminPropertyDefinitionView> leaves = RolePropertyLeaves.allLeaves(properties, groups);
@@ -324,7 +327,7 @@ public class UserSchemaService {
             return creation;
         }
 
-        // One creator role's say on each property it may set: the values it allows (none: any), and its prefill.
+        /** One creator role's say on each property it may set: the values it allows (none: any), and its prefill. */
         private void addRole(Creation creation, List<RoleProperty> roleProperties, Set<UUID> included,
                              Map<UUID, AdminPropertyDefinitionView> leaves) {
             Map<UUID, RoleProperty> byProperty = new HashMap<>();
@@ -351,9 +354,11 @@ public class UserSchemaService {
             }
         }
 
-        // The properties and groups readable (null: all), each as it may appear (decision 35): a deprecated one only while
-        // some item or link still holds it; a group only when something in it is shown. `used`: what's in use for their
-        // owner; null while not worked out yet (then as the latest has them).
+        /**
+         * The properties and groups readable (null: all), each as it may appear (decision 35): a deprecated one only
+         * while some item or link still holds it; a group only when something in it is shown. `used`: what's in use for
+         * their owner; null while not worked out yet (then as the latest has them).
+         */
         private Shown<ProjectionPropertyView, ProjectionPropertyGroupView> projectionContents(List<AdminPropertyDefinitionView> properties,
                                                                                               List<AdminPropertyGroupView> groups,
                                                                                               @Nullable Set<UUID> readable,
@@ -374,7 +379,7 @@ public class UserSchemaService {
             return new Shown<>(shown, shownGroups);
         }
 
-        // The properties and groups that may be set when creating, each with the values allowed and its prefill.
+        /** The properties and groups that may be set when creating, each with the values allowed and its prefill. */
         private Shown<CreatePropertyView, CreatePropertyGroupView> createContents(List<AdminPropertyDefinitionView> properties,
                                                                                   List<AdminPropertyGroupView> groups, Creation creation) {
             List<CreatePropertyView> shown = properties.stream()
@@ -409,8 +414,10 @@ public class UserSchemaService {
             return values.stream().filter(ok).toList();
         }
 
-        // The type's sortable fields over what's shown: the system ones, and those of a property shown that no item may
-        // hold as a list (decision 35).
+        /**
+         * The type's sortable fields over what's shown: the system ones, and those of a property shown that no item may
+         * hold as a list (decision 35).
+         */
         private List<SortableFieldView> sortable(AdminItemDefinitionView type, Shown<ProjectionPropertyView, ProjectionPropertyGroupView> shown) {
             List<String> shownPaths = new ArrayList<>();
             collectPaths(shown.properties(), shown.groups(), "", shownPaths);
@@ -432,8 +439,10 @@ public class UserSchemaService {
         return all;
     }
 
-    // What may be set when creating: the properties, the values allowed for those a role restricts
-    // (unless another doesn't), prefills, and the properties roles prefill differently (left blank).
+    /**
+     * What may be set when creating: the properties, the values allowed for those a role restricts (unless another
+     * doesn't), prefills, and the properties roles prefill differently (left blank).
+     */
     private record Creation(Set<UUID> settable, Map<UUID, Set<String>> allowed, Set<UUID> unrestricted, Map<UUID, Object> prefill,
                             Set<UUID> disputed) {
     }
@@ -441,7 +450,7 @@ public class UserSchemaService {
     private record Shown<P, G>(List<P> properties, List<G> groups) {
     }
 
-    // The cardinality to read a property by: the latest's, or a set or list some revision in use still gives it.
+    /** The cardinality to read a property by: the latest's, or a set or list some revision in use still gives it. */
     private static PropertyCardinality widest(AdminPropertyDefinitionView p, @Nullable InUseRegister.InUse used) {
         if (p.cardinality() != PropertyCardinality.SINGLE || used == null) return p.cardinality();
         Set<PropertyCardinality> inUse = used.cardinalities().getOrDefault(p.id(), Set.of());

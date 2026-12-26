@@ -54,9 +54,11 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     @Autowired private UserStore userStore;
     @Autowired private RegisterProjectionTestDomainInitializer fixture;
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal ADMIN;
 
     @BeforeEach
@@ -258,8 +260,10 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.message().contains("Not permitted to start")));
     }
 
-    // Adds an Available -> Discontinued transition named GuardedRetire with the given guard, replacing one
-    // an earlier test added (the fixture's schema is shared across the class); returns Discontinued's id.
+    /**
+     * Adds an Available -> Discontinued transition named GuardedRetire with the given guard, replacing one an earlier
+     * test added (the fixture's schema is shared across the class); returns Discontinued's id.
+     */
     private UUID addGuardedRetire(String guardJson) {
         machine().states().stream().flatMap(s -> s.transitions().stream())
                 .filter(t -> t.name().equals("GuardedRetire")).findFirst()

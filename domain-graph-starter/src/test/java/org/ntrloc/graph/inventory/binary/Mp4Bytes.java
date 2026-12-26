@@ -8,8 +8,10 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
-// The bytes of a minimal ISO base media (MP4/QuickTime) file, box by box: just the structure content detection looks at
-// (the "ftyp" box's brands; each track's handler, inside "moov"), no playable media.
+/**
+ * The bytes of a minimal ISO base media (MP4/QuickTime) file, box by box: just the structure content detection looks at
+ * (the "ftyp" box's brands; each track's handler, inside "moov"), no playable media.
+ */
 final class Mp4Bytes {
 
     private Mp4Bytes() {
@@ -30,7 +32,7 @@ final class Mp4Bytes {
                 .put(text, 4, text.length - 4).array());
     }
 
-    // A track whose media is of this handler type: "vide" (video) or "soun" (sound).
+    /** A track whose media is of this handler type: "vide" (video) or "soun" (sound). */
     static byte[] trak(String handler) {
         byte[] hdlr = box("hdlr", ByteBuffer.allocate(25).putInt(0).putInt(0)
                 .put(handler.getBytes(StandardCharsets.US_ASCII)).put(new byte[13]).array());
@@ -43,7 +45,7 @@ final class Mp4Bytes {
         return box("moov", tracks);
     }
 
-    // Media data: n bytes of stand-in samples.
+    /** Media data: n bytes of stand-in samples. */
     static byte[] mdat(int n) {
         return box("mdat", new byte[n]);
     }

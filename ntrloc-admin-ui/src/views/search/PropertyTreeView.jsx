@@ -5,14 +5,10 @@
 import { controlledListDisplayValue, isControlledListValue } from '../../global/model/ControlledListValue'
 import './PropertyTreeView.css'
 
-// Displays a projected item's (possibly nested) properties as a tree grouped by dot path, rather
-// than flattened to full dot-path/value rows (see flattenProperties.js, still used elsewhere) --
-// the shared ancestry a flat list spells out on every single row (e.g.
-// "dimensions.packaging.widthCm", "dimensions.packaging.heightCm", ...) only needs to be
-// said once, at the group it's nested under. Within a level, leaves come before subtrees (a
-// group's own direct values read like a summary of it, before drilling into its nested groups),
-// and each of those two bands is sorted alphabetically on its own -- independent of whatever order
-// the server returned them in, since insertion order isn't meaningful here.
+/**
+ * An item's properties as a tree by dot-path, each group said once: at each level leaves before subtrees, each
+ * alphabetical.
+ */
 function PropertyTreeView({ properties }) {
   return (
     <property-tree-view>
@@ -61,7 +57,7 @@ function isGroup(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && !isControlledListValue(value)
 }
 
-// A SET/LIST controlled-list leaf is an array of {value,label} objects; a SINGLE one is just one.
+/** A SET/LIST controlled-list leaf is an array of {value,label} objects; a SINGLE one is just one. */
 function formatLeafValue(value) {
   if (Array.isArray(value)) return value.map((v) => controlledListDisplayValue(v)).join(', ')
   return String(controlledListDisplayValue(value))

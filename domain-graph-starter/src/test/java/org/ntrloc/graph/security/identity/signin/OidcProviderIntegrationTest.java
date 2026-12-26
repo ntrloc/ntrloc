@@ -21,9 +21,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// OIDC providers managed through the admin API rather than YAML: changes apply to the next sign-in,
-// the client secret is encrypted and never returned, and only admins can touch them. Each test
-// starts from Keycloak registered as the "corporate-oidc" provider (AbstractOidcIntegrationTest).
+/**
+ * OIDC providers managed through the admin API rather than YAML: changes apply to the next sign-in, the client secret
+ * is encrypted and never returned, and only admins can touch them. Each test starts from Keycloak registered as the
+ * "corporate-oidc" provider (AbstractOidcIntegrationTest).
+ */
 class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
 
     private static final String API = "/api/admin/security/oidc";
@@ -159,7 +161,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
         return body;
     }
 
-    // Starting a sign-in with a provider that's gone lands on the login page's error, not at Keycloak.
+    /** Starting a sign-in with a provider that's gone lands on the login page's error, not at Keycloak. */
     private void assertSignInEndsAtTheLoginError() {
         webTestClient.get().uri("/oauth2/authorization/corporate-oidc").exchange()
                 .expectStatus().is3xxRedirection()

@@ -5,7 +5,10 @@
 import { useSchemaSnapshot } from './SchemaCache'
 import { toPropertyTree, toSource } from './propertyTreeShaping'
 
-// A perspective's limits; going forward, the minimum binds new items only and the maximum only stops additions (decision 20).
+/**
+ * A perspective's limits; going forward, the minimum binds new items only and the maximum only stops additions
+ * (decision 20).
+ */
 const cardinalityOf = (p) => ({
   min: p.minCardinality,
   max: p.maxCardinality,
@@ -13,16 +16,11 @@ const cardinalityOf = (p) => ({
   maximumGoingForward: Boolean(p.maximumGoingForward),
 })
 
-// Every link is really two perspectives (one on each side) sharing a linkId -- this item type's (or
-// trait's) own side is right there in its own links map, but the *reverse* perspective's own
-// name/cardinality only exists on the target's own links map. Found by scanning it for whichever
-// entry shares this perspective's linkId but isn't this exact perspective (id differs) -- the id
-// check is what keeps a self-link (an item type linking to its own kind) from matching itself as
-// its own reverse. Only the first target is resolved for now -- a link naming more than one
-// possible target type is a real (if rarer) case this doesn't yet have a diagram for.
-//
-// A symmetric link (both sides call it the same, e.g. Product's relatedProducts) has one perspective, shared
-// by the items at both ends: it has no reverse, and `symmetric` says so.
+/**
+ * A link's details from one side: its reverse perspective is found on the target type by linkId, a different
+ * perspective, so a link to its own type doesn't match itself. Only the first target is resolved. A symmetric link has
+ * one perspective and no reverse.
+ */
 function toLinkDetails(adminSchema, owner) {
   if (!owner?.links) return []
 
@@ -67,9 +65,11 @@ function toLinkDetails(adminSchema, owner) {
   return details
 }
 
-// A link's own properties/groups live in their own top-level list on the wire (one entry per
-// linkId, shared by both perspectives), not on either item type -- unlike an item type/trait's
-// properties, which live right on the container itself.
+/**
+ * A link's own properties/groups live in their own top-level list on the wire (one entry per linkId, shared by both
+ * perspectives), not on either item type -- unlike an item type/trait's properties, which live right on the container
+ * itself.
+ */
 function toLinkPropertyTree(adminSchema, linkId) {
   const link = adminSchema.links.find((l) => l.id === linkId)
   return link ? toPropertyTree(link, adminSchema) : { properties: [], groups: [] }

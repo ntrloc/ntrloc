@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 // The grants API inside a changeset: the same shapes as GrantsAdminController, at
-// /api/changesets/{changesetId}/admin/grants, read-only. Grants are compiled from roles and aren't changeseted
-// (docs/ntrloc-roles-plan.md A.4), so a changeset shows live's.
+// /api/changesets/{changesetId}/admin/grants, read-only. Grants are compiled from roles and aren't changeseted, so a
+// changeset shows live's.
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/admin/grants", "/api/sandbox/{sandboxId}/changeset/admin/grants"})
 public class ChangesetGrantsAdminController {

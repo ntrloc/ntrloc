@@ -18,9 +18,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Changesets' groups and memberships (docs/ntrloc-drafts-plan.md step 2.4): each changeset's changes (tables
-// changeset_group_change, changeset_membership_change) and its ChangesetGroups view, built from live's groups as they
-// are now. Written only by ChangesetUserService; other changeset code reads through ChangesetGroupStoreReader.
+// Changesets' groups and memberships: each changeset's changes (tables changeset_group_change,
+// changeset_membership_change) and its ChangesetGroups view, built from live's groups as they are now. Written only by
+// ChangesetUserService; other changeset code reads through ChangesetGroupStoreReader.
 @Component
 public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
@@ -32,7 +32,7 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
     private static final String PARAM_VALUE = "value";
     private static final String PARAM_USER_ID = "userId";
 
-    // A changeset's view, and the live generation it was built at: a later one means a rebuild.
+    /** A changeset's view, and the live generation it was built at: a later one means a rebuild. */
     private record CachedView(long liveGeneration, ChangesetGroups changeset) {}
 
     private final JdbcClient jdbcClient;
@@ -50,8 +50,10 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
     @Override
     public ChangesetGroups view(UUID changesetId) {
-        // Read before building: a live change committed during the build leaves the view a generation
-        // behind, so the next read builds it again.
+        /**
+         * Read before building: a live change committed during the build leaves the view a generation behind, so the
+         * next read builds it again.
+         */
         long generation = liveUsers.generation();
         return views.compute(changesetId, (id, cached) -> cached != null && cached.liveGeneration() == generation
                 ? cached
@@ -132,7 +134,7 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    // A group the changeset no longer changes at all has no base.
+    /** A group the changeset no longer changes at all has no base. */
     private void dropBaseIfUntouched(UUID changesetId, UUID groupId) {
         jdbcClient.sql("""
                 DELETE FROM changeset_group_base b WHERE b.changeset_id = :changesetId AND b.group_id = :groupId
@@ -151,8 +153,10 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         setField(changesetId, groupId, "parent_id", "base_parent_id", "uuid", parentId.equals(liveParentId) ? null : parentId, liveParentId);
     }
 
-    // A group the changeset makes takes the value as it is. A live group: the value and live's as its base, or,
-    // set back to live's, neither (and a row left with no change goes).
+    /**
+     * A group the changeset makes takes the value as it is. A live group: the value and live's as its base, or, set
+     * back to live's, neither (and a row left with no change goes).
+     */
     private void setField(UUID changesetId, UUID groupId, String column, String baseColumn, String type, Object value, Object base) {
         int updated = jdbcClient.sql("UPDATE changeset_group_change SET " + column + " = CAST(:value AS " + type + ") WHERE changeset_id = :changesetId AND group_id = :groupId AND created")
                 .param(PARAM_CHANGESET_ID, changesetId).param(PARAM_GROUP_ID, groupId).param(PARAM_VALUE, value).update();
@@ -240,8 +244,10 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    // Once the caller's transaction ends: drop this node's view of the changeset, then tell the other nodes. Rolled
-    // back too, since a view read inside the transaction may hold what it wrote.
+    /**
+     * Once the caller's transaction ends: drop this node's view of the changeset, then tell the other nodes. Rolled
+     * back too, since a view read inside the transaction may hold what it wrote.
+     */
     private void changed(UUID changesetId) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             publishChanged(changesetId);

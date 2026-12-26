@@ -26,8 +26,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // What the grants API says, whichever address it's served at: live (GrantsAdminController) or in a draft
-// (DraftGrantsAdminController). The shapes, the principal syntax ("user:{id}", "group:{id}"), and the
-// reads, given the grants to read. Read-only: grants are compiled from roles (docs/ntrloc-roles-plan.md A.4).
+// (DraftGrantsAdminController). The shapes, the principal syntax ("user:{id}", "group:{id}"), and the reads, given the
+// grants to read. Read-only: grants are compiled from roles.
 @Component
 public class GrantsApi {
 
@@ -36,7 +36,7 @@ public class GrantsApi {
     public record PrincipalPermissions(PrincipalRef principal, List<Permission> permissions) {}
 
 
-    // What there is to grant against.
+    /** What there is to grant against. */
     public record Named(UUID id, String name) {}
 
     public record PerspectiveTarget(UUID id, String name, List<Named> properties) {}
@@ -117,7 +117,7 @@ public class GrantsApi {
         return new ItemTypeTarget(item.id(), item.name(), properties(item.properties(), item.groups()), perspectives, stateMachines);
     }
 
-    // Grantable properties are leaves; a property inside a group is named by its path ("address.city").
+    /** Grantable properties are leaves; a property inside a group is named by its path ("address.city"). */
     private static List<Named> properties(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
         List<Named> out = new ArrayList<>();
         collectProperties("", properties, groups, out);

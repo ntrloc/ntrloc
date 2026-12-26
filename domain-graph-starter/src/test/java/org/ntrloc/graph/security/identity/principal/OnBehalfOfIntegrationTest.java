@@ -31,11 +31,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// An admin's request with an On-Behalf-Of header runs as the user it names: their schema, their
-// projections, their mutations -- each recorded as theirs (created_by), impersonated by the admin
-// (impersonated_by, set only then). Real users, real tokens, real roles. The fixture users come from
-// AuthorizationTestDataInitializer: alice sees AclTestPublicDoc, carol sees AclTestConfidentialDoc,
-// root is an admin.
+/**
+ * An admin's request with an On-Behalf-Of header runs as the user it names (their schema, projections and mutations),
+ * recorded as theirs and impersonated by the admin. Real users, tokens and roles: alice sees AclTestPublicDoc, carol
+ * AclTestConfidentialDoc, root is an admin.
+ */
 class OnBehalfOfIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ON_BEHALF_OF = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER;
@@ -108,7 +108,7 @@ class OnBehalfOfIntegrationTest extends AbstractIntegrationTest {
         collectionAs("root@example.com", carol, "AclTestPublicDoc").expectStatus().isNotFound();
     }
 
-    // A type of note with one optional property, and a user who may create notes, or not.
+    /** A type of note with one optional property, and a user who may create notes, or not. */
     private String noteType() {
         String name = "OboNote" + UUID.randomUUID().toString().replace("-", "");
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d",

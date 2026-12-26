@@ -8,31 +8,15 @@ import org.ntrloc.graph.configuration.access.lang.Context;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-// Split per base type only where the operator set carries real type-safety risk (string, list
-// membership/presence, boolean, state machine, identity); collapsed to one fielded class wherever
-// every operator is safely interchangeable (number, date, and any list/link reduced to a size, count,
-// sum, avg, min, or max -- all of which are themselves just numbers or dates). See the category
-// decision pipeline design notes, "Conditions: reading facts" / "Object shape", for the full reasoning.
-//
-// Every predicate -- a leaf value test, a TotalityPredicate, or a CountedPredicate, no exceptions by
-// kind -- carries its own `subject`, nullable, inherited from whatever contains it when absent (the
-// enclosing Condition, or an enclosing TotalityPredicate/CountedPredicate's own effective subject).
-// This is what lets two predicates nested in the same group address two different properties (see
-// ConditionGroup's own comment), and what makes a TotalityPredicate/CountedPredicate's sub-predicates
-// meaningfully composable instead of all being forced to share one subject declared only at the top.
-//
-// A predicate never has an output pin of its own -- only a Condition does (see Condition's own
-// comment); TotalityPredicate/CountedPredicate nest other predicates directly, never by reference to a
-// separately-pinned block.
-//
-// @JsonSubTypes lists every concrete leaf directly, skipping the intermediate sealed interfaces
-// (StringPredicate, NumberListPredicate, etc.) -- those exist for Java-level type safety among
-// PredicateEvaluator's own dispatch, but no field anywhere in this model is ever declared as one of
-// them (always the bare Predicate), so there's nothing for a second JSON discriminator level to do.
+/**
+ * A test of a value. Each carries its own subject, inherited from what contains it when absent, so nested predicates
+ * can read different things. Predicates have no pins: only a Condition does.
+ */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-//
-// EXISTS/NOT_EXISTS also read the names they replaced (STRING_EXISTS/STRING_NOT_EXISTS, NO_STATE), so a
-// pipeline saved before still loads.
+/**
+ * EXISTS/NOT_EXISTS also read the names they replaced (STRING_EXISTS/STRING_NOT_EXISTS, NO_STATE), so a pipeline saved
+ * before still loads.
+ */
 @JsonSubTypes({
         @JsonSubTypes.Type(value = ExistsPredicate.class, name = "EXISTS", names = "STRING_EXISTS"),
         @JsonSubTypes.Type(value = NotExistsPredicate.class, name = "NOT_EXISTS", names = {"STRING_NOT_EXISTS", "NO_STATE"}),

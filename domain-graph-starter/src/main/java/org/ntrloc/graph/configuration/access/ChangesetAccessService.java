@@ -36,7 +36,7 @@ public class ChangesetAccessService {
         this.groups = groups;
     }
 
-    /** The grants the changeset's roles make (docs/ntrloc-changesets-plan.md step 5.3), compiled on each read. */
+    /**  The grants the changeset's roles make, compiled on each read. */
     public GrantsView getGrantsView(UUID changesetId) {
         var changesetRoles = roles.roles(changesetId);
         return compiler.grantsView(changesetRoles.roles(), changesetRoles.assignments(), schema.getAdminSchema());

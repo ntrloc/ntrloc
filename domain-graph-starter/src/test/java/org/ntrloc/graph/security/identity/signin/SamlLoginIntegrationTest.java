@@ -16,9 +16,11 @@ import java.net.http.HttpResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// SAML 2.0 login with auto-provisioning off: the email Keycloak asserts must already belong to an
-// ntrloc account, or the sign-in is rejected. Each test uses its own Keycloak user (see
-// oidc/ntrloc-realm.json), so none depends on another's account.
+/**
+ * SAML 2.0 login with auto-provisioning off: the email Keycloak asserts must already belong to an ntrloc account, or
+ * the sign-in is rejected. Each test uses its own Keycloak user (see oidc/ntrloc-realm.json), so none depends on
+ * another's account.
+ */
 class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
 
     @DynamicPropertySource
@@ -160,7 +162,7 @@ class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
         assertThat(browser.lastSamlResponse()).contains("EncryptedAssertion");
     }
 
-    // Several tests here may use the same IdP user; its ntrloc account is created once.
+    /** Several tests here may use the same IdP user; its ntrloc account is created once. */
     private void account(String displayName, String email, boolean isAdmin) {
         userStore.findUserByEmail(email).orElseGet(() -> userStore.createUser(displayName, email, isAdmin));
     }

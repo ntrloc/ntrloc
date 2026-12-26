@@ -5,15 +5,19 @@
 import { useSchemaSnapshot } from './SchemaCache'
 import { toPropertyTree } from './propertyTreeShaping'
 
-// The binary schema as the Schema screen shows it, shaped as item types are (ItemTypeModel, LinkModel): binary types for
-// items and binary traits for traits, so the same property tree and link views show them. Read only: binary types are
-// declared in code.
+/**
+ * The binary schema as the Schema screen shows it, shaped as item types are (ItemTypeModel, LinkModel): binary types
+ * for items and binary traits for traits, so the same property tree and link views show them. Read only: binary types
+ * are declared in code.
+ */
 function binarySpace(schema) {
   return { items: schema.binaryTypes ?? [], traits: schema.binaryTraits ?? [], links: schema.binaryBinaryLinks ?? [] }
 }
 
-// A binary link's two sides, as LinkModel's are: this type's name for it, and the other side's, found on the binary type
-// or trait at that end.
+/**
+ * A binary link's two sides, as LinkModel's are: this type's name for it, and the other side's, found on the binary
+ * type or trait at that end.
+ */
 function toLinkDetails(space, owner) {
   return Object.entries(owner.links ?? {}).flatMap(([name, perspectives]) =>
     perspectives.map((perspective) => {
@@ -47,7 +51,7 @@ function toLinkDetails(space, owner) {
   )
 }
 
-// The binary type or trait at a link's other end.
+/** The binary type or trait at a link's other end. */
 function entityAt(space, target) {
   const candidates = target.kind === 'trait' ? space.traits : space.items
   return candidates.find((e) => e.name === target.name)
@@ -82,7 +86,7 @@ function toBinaryType(space, type) {
   }
 }
 
-// A binary trait as a trait is shown: its own properties and links, and the binary types built on it directly.
+/** A binary trait as a trait is shown: its own properties and links, and the binary types built on it directly. */
 function toBinaryTrait(space, trait) {
   return {
     id: trait.id,

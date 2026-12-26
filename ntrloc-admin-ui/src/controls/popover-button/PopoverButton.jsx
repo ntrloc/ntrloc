@@ -10,23 +10,11 @@ import { useWindowAnchoredPopover } from './useWindowAnchoredPopover'
 import '../button/Button.css'
 import './PopoverButton.css'
 
-// A Select-like trigger that reveals arbitrary content in a popover on click (a property tree,
-// Sort, Filter, item type, ...). Open/closed is this control's own internal state, never reported
-// outward -- whatever's inside the popover stays fully controlled from outside. `children` may
-// be a plain node (Sort/Filter's own multi-field panels, which should stay open until an outside
-// click since there's more than one thing to set) or a `({ close }) => node` render function, for
-// content like a single-select OptionList that should close itself immediately on pick -- the way
-// a native <select> does -- without this control needing to know anything about what "a pick" means.
-//
-// `name` turns it into a form field: a FieldLabel above an underlined trigger, matching Input. Left
-// out, it stays a compact boxed button for toolbars (Sort, Filter, ...). Not `editable`, it shows
-// just its summary as plain text, the same as Input's view mode.
-//
-// `icon` makes the trigger an icon-and-label button (like Button's ghost-secondary) instead of a Select-like
-// box: for an action that opens a picker ("Choose groups"), rather than a field showing its value.
-//
-// The popover is placed against the window, so a scrolling ancestor can't clip it (see
-// useWindowAnchoredPopover).
+/**
+ * A trigger opening a popover of any content; whether it's open is its own. children: a node, or ({ close }) => node
+ * for content that closes itself on a pick. name: a form field, labelled like Input. icon: an icon-and-label action
+ * button. The popover is placed against the window, so it isn't clipped.
+ */
 function PopoverButton({ name, summary, icon, editable = true, disabled = false, children }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)

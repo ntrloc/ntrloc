@@ -28,9 +28,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// SAML providers managed through the admin API: ntrloc generates each provider's key pair (or
-// takes an admin's own), keeps the private key encrypted and never returns it, rotates keys in
-// steps an IdP can follow, reports what to register at the IdP, and only admins can touch any of it. Each test starts from the IdP registered (AbstractSamlIntegrationTest).
+/**
+ * SAML providers managed through the admin API: ntrloc generates each provider's key pair (or takes an admin's own),
+ * keeps the private key encrypted and never returns it, rotates keys in steps an IdP can follow, reports what to
+ * register at the IdP, and only admins can touch any of it. Each test starts from the IdP registered
+ * (AbstractSamlIntegrationTest).
+ */
 class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
 
     private static final String API = "/api/admin/security/saml";

@@ -7,8 +7,10 @@ import './SandboxCategoryNotice.css'
 
 const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-// Under the header in a sandbox whose changeset changes pipelines (docs/ntrloc-changesets-plan.md step 5.7): while the
-// sandbox is still working out its items' categories, and then how many items it puts in other categories than live.
+/**
+ * Under the header in a sandbox whose changeset changes pipelines: while the sandbox is still working out its items'
+ * categories, and then how many items it puts in other categories than live.
+ */
 function noticeText(vm) {
   if (!vm.evaluating) {
     return `In this sandbox, ${count(vm.itemsDiffering, 'item is', 'items are')} in other categories than in live (${vm.differingTypes.join(', ')}).`

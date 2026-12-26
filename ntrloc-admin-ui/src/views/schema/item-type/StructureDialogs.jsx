@@ -7,8 +7,10 @@ import GroupEditDialog from './GroupEditDialog'
 import LinkEditDialog from './LinkEditDialog'
 import BinaryLinkEditDialog from './BinaryLinkEditDialog'
 
-// Whichever of the property, group, link and binary link editors is open on an item type or a trait. `vm` is that
-// editor's view model.
+/**
+ * Whichever of the property, group, link and binary link editors is open on an item type or a trait. `vm` is that
+ * editor's view model.
+ */
 function StructureDialogs({ vm }) {
   return (
     <>

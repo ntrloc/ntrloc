@@ -107,7 +107,7 @@ import static org.awaitility.Awaitility.await;
 @DisplayName("A two-node cluster")
 class ClusterIntegrationTest {
 
-    // One database for every node: they're one cluster.
+    /** One database for every node: they're one cluster. */
     private static final String DATABASE = TestDatabases.create("cluster");
     private static final GenericContainer<?> KEYCLOAK = KeycloakContainers.shared();
     private static final String ROOT = "root@example.com";
@@ -440,7 +440,7 @@ class ClusterIntegrationTest {
         // A third node works a category recalculation alone (the others' workers stopped) and dies midway: once items
         // past its saved cursor have committed, the database ends its connections at once, as a killed pod's are, and
         // its batch rolls back. The others go on from the saved cursor, and every item ends as an uninterrupted pass
-        // leaves it: categorized once (docs/ntrloc-changesets-plan.md step 5.6).
+        // leaves it: categorized once.
         @Test
         @DisplayName("a category recalculation a crashed node was working is finished by the others")
         void aRecalculationSurvivesANodeCrash() throws Exception {
@@ -489,9 +489,8 @@ class ClusterIntegrationTest {
             assertThat(passes.failures()).isEmpty();
         }
 
-        // A third node works a promotion alone and dies partway (docs/ntrloc-schema-evolution-plan.md step 2.4). A batch
-        // is one transaction, so nothing past the saved cursor was promoted; the others go on from there, and every
-        // item ends where its values put it.
+        // A third node works a promotion alone and dies partway. A batch is one transaction, so nothing past the saved
+        // cursor was promoted; the others go on from there, and every item ends where its values put it.
         @Test
         @DisplayName("a promotion a crashed node was working is finished by the others")
         void aPromotionSurvivesANodeCrash() throws Exception {
@@ -600,7 +599,7 @@ class ClusterIntegrationTest {
             return promotions.passes().stream().filter(p -> p.linkTypeId().equals(linkTypeId)).findFirst();
         }
 
-        // Each link between a new item of each type, all in one transaction.
+        /** Each link between a new item of each type, all in one transaction. */
         private List<UUID> createLinks(UUID linkTypeId, UUID typeA, UUID perspectiveA, UUID typeB, UUID perspectiveB, int count, UUID by,
                                        Map<UUID, Object> properties) {
             List<LedgerEntry> entries = new java.util.ArrayList<>();
@@ -631,12 +630,16 @@ class ClusterIntegrationTest {
             return promotions.passes().stream().filter(p -> p.itemTypeId().equals(itemTypeId)).findFirst();
         }
 
-        // The database ends every connection of the named node, as when its pod is killed.
-        // Postgres orders uuids byte by byte; UUID.compareTo compares signed halves.
+        /**
+         * The database ends every connection of the named node, as when its pod is killed. Postgres orders uuids byte
+         * by byte; UUID.compareTo compares signed halves.
+         */
         private static final java.util.Comparator<UUID> IN_THE_DATABASES_ORDER = java.util.Comparator.comparing(UUID::toString);
 
-        // Holds one row locked, as a write in flight would, until closed: a pass working in id order stops there, with the
-        // batches before it committed, so the crash comes mid-pass however fast the batches go.
+        /**
+         * Holds one row locked, as a write in flight would, until closed: a pass working in id order stops there, with
+         * the batches before it committed, so the crash comes mid-pass however fast the batches go.
+         */
         private AutoCloseable holdRow(String table, String idColumn, UUID id) throws java.sql.SQLException {
             java.sql.Connection connection = nodeA.getBean(javax.sql.DataSource.class).getConnection();
             connection.setAutoCommit(false);
@@ -655,7 +658,7 @@ class ClusterIntegrationTest {
                     .param("node", node).query((rs, _) -> rs.getBoolean(1)).list();
         }
 
-        // A batch holds its pass's row lock until it commits.
+        /** A batch holds its pass's row lock until it commits. */
         private boolean isMidBatch(UUID itemTypeId) {
             try {
                 new TransactionTemplate(nodeA.getBean(PlatformTransactionManager.class)).executeWithoutResult(_ ->
@@ -693,7 +696,7 @@ class ClusterIntegrationTest {
             return creates.stream().map(e -> ((ItemCreateEntry) e).itemId()).toList();
         }
 
-        // Start -> Add(category) -> End: every item gets it.
+        /** Start -> Add(category) -> End: every item gets it. */
         private static Pipeline addsAlways(UUID category) {
             AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(category));
             Start start = new Start(UUID.randomUUID());
@@ -702,7 +705,7 @@ class ClusterIntegrationTest {
                     List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
         }
 
-        // The cookie carries the session ID base64-encoded; Hazelcast keys the session by the ID.
+        /** The cookie carries the session ID base64-encoded; Hazelcast keys the session by the ID. */
         private boolean heldBy(HazelcastInstance node, String sessionCookie) {
             String sessionId = new String(Base64.getDecoder().decode(sessionCookie), StandardCharsets.UTF_8);
             return node.getCluster().getLocalMember().equals(node.getPartitionService().getPartition(sessionId).getOwner());
@@ -763,7 +766,7 @@ class ClusterIntegrationTest {
                 .expectStatus().isNoContent();
     }
 
-    // Access comes from roles (docs/ntrloc-roles-plan.md A.4): the seeded role that makes public docs visible.
+    /** Access comes from roles: the seeded role that makes public docs visible. */
     @SuppressWarnings("unchecked")
     private UUID publicDocViewersRole(UUID itemTypeId) {
         List<Map<String, Object>> roles = (List<Map<String, Object>>) (List<?>) a.get().uri("/api/admin/roles?itemTypeId={id}", itemTypeId)
@@ -772,13 +775,15 @@ class ClusterIntegrationTest {
         return UUID.fromString((String) roles.getFirst().get("id"));
     }
 
-    // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one made, applied, on node a.
+    /** Roles change through a changeset: one made, applied, on node a. */
     @SuppressWarnings("unchecked")
     private void changeAssignment(boolean assign, UUID roleId, UUID userId) {
         String changesetId = (String) a.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, rootToken)
                 .bodyValue(Map.of("name", "Cluster assignment")).exchange().expectStatus().isCreated()
                 .expectBody(Map.class).returnResult().getResponseBody().get("id");
-        // Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
+        /**
+         * Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
+         */
         Map<String, Object> role = new java.util.HashMap<>(a.get().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
                 .expectBody(Map.class).returnResult().getResponseBody());
@@ -818,9 +823,10 @@ class ClusterIntegrationTest {
         return node.get().uri("/api/account/me").cookie("SESSION", session).exchange();
     }
 
-    // Keycloak as both an OIDC and a SAML provider, saved through node A as an admin would, and
-    // ntrloc registered at Keycloak by its metadata at the load balancer's address. Re-enables
-    // whatever a previous scenario changed.
+    /**
+     * Keycloak as both an OIDC and a SAML provider, saved through node A as an admin would, and ntrloc registered at
+     * Keycloak by its metadata at the load balancer's address. Re-enables whatever a previous scenario changed.
+     */
     private void registerSsoProviders() {
         KeycloakContainers.register(nodeA.getBean(OidcProviderService.class), KeycloakContainers.issuerUri(KEYCLOAK));
         SamlProviderService saml = nodeA.getBean(SamlProviderService.class);

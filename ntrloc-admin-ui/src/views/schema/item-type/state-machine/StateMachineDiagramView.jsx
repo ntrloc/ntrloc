@@ -7,7 +7,7 @@ import { useDiagramView } from '../../../../controls/diagram/useDiagramView'
 import StateMachineShapes from './StateMachineShapes'
 import { layoutStateMachine, savedLayout } from './stateMachineDiagram'
 
-// A machine's diagram as it was saved, read-only, fitted to the width it's given.
+/** A machine's diagram as it was saved, read-only, fitted to the width it's given. */
 function StateMachineDiagramView({ machine }) {
   const { positions, edgeLayouts } = savedLayout(machine)
   const layout = layoutStateMachine(machine, positions, edgeLayouts)

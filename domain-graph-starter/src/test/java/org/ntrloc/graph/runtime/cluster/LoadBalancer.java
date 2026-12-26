@@ -57,7 +57,7 @@ final class LoadBalancer implements AutoCloseable {
     static final String NODE_B = "b";
 
     private static final String HOST = "host.testcontainers.internal";
-    // nginx logs the address it resolved the node's host name to, then the port.
+    /** nginx logs the address it resolved the node's host name to, then the port. */
     private static final Pattern SERVED_BY = Pattern.compile("served-by=\\S+:(\\d+)");
 
     private final int port;
@@ -171,7 +171,7 @@ final class LoadBalancer implements AutoCloseable {
         }
     }
 
-    // A certificate for localhost, the name the browser uses.
+    /** A certificate for localhost, the name the browser uses. */
     private static X509Certificate selfSigned(KeyPair keys) {
         try {
             X500Name subject = new X500Name("CN=localhost");

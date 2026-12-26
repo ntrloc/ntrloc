@@ -15,15 +15,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-// Backs Flowable's "due, waiting to be claimed" job (ACT_RU_JOB) with job_kind = 'JOB' rows in
-// process_job. Claim safety needs no bespoke logic: AcquireJobsCmd just loads via
-// findJobsToExecute, mutates lockOwner/
-// lockExpirationTime in memory, and lets the normal flush-time update() do the revision-checked
-// write -- that already works correctly via AbstractJobDataManager's cache/registerFlush pattern.
-// The async executor is never activated (see ProcessEngineConfig), so findJobsToExecute has no
-// caller today -- still implemented for real, since a future timer-start-event's job row needs
-// somewhere correct to land the moment it's inserted, independent of whether anything ever polls it.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * Due jobs waiting to be claimed, as JOB rows in process_job. A claim is safe through the revision-checked update at
+ * flush.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class JobDataManagerImpl extends AbstractJobDataManager<JobEntity> implements JobDataManager {
 

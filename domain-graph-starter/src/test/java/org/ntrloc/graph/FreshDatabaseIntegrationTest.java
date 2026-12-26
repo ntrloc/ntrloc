@@ -20,9 +20,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// What FreshDatabaseExtension promises each test class: the shared database as it was when the context had
-// just started -- whatever an earlier class made is gone, from the database and from what the application
-// keeps in memory -- while the context's own starting data (the fixtures, the seeded users) is still there.
+/**
+ * What FreshDatabaseExtension promises each test class: the shared database as it was when the context had just started
+ * -- whatever an earlier class made is gone, from the database and from what the application keeps in memory -- while
+ * the context's own starting data (the fixtures, the seeded users) is still there.
+ */
 class FreshDatabaseIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

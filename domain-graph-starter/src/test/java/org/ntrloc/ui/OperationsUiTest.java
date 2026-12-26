@@ -37,9 +37,10 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The Operations screen (docs/ntrloc-drafts-plan.md step 2.2): the changelog card shows how long entries
-// are kept and what the log holds, and an admin sets the retention in days, or blank to keep everything.
-// The Background work card lists what the system is working on (docs/ntrloc-changesets-plan.md step 5.6).
+/**
+ * The Operations screen: the changelog card shows how long entries are kept and what the log holds, and an admin sets
+ * the retention in days, or blank to keep everything. The Background work card lists what the system is working on.
+ */
 class OperationsUiTest extends AbstractUiIntegrationTest {
 
     @Autowired
@@ -142,7 +143,7 @@ class OperationsUiTest extends AbstractUiIntegrationTest {
         coordinator.commit(txn, UUID.randomUUID());
     }
 
-    // Start -> Add(category) -> End: every item gets it.
+    /** Start -> Add(category) -> End: every item gets it. */
     private static Pipeline addsAlways(UUID category) {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(category));
         Start start = new Start(UUID.randomUUID());

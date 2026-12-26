@@ -41,14 +41,10 @@ class ItemMutationApplier {
         this.binaryLinkMutationApplier = binaryLinkMutationApplier;
     }
 
-    // A flat dispatch by design -- each branch used to carry its own nested loop/conditional logic
-    // inline, which pushed this method's own Cognitive Complexity to 17 (Sonar's S3776, limit 15):
-    // every nested control-flow structure inside an instanceof branch was penalized twice, once
-    // for its own nesting and once for sitting inside the branch's own nesting level. Delegating to
-    // a private method per mutation type removes that outer nesting layer -- each handler's own
-    // complexity is far lower in isolation (worst case 4), and this method is now just a sequence
-    // of flat, unnested checks.
-    // refIdToEntityId: a created item type's (or trait's) id, by its refId, for later mutations in the batch.
+    /**
+     * Applies an item-type or trait mutation, if it's one, through a handler per kind. refIdToEntityId: ids created
+     * earlier in the batch, by refId.
+     */
     boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateItemDefinitionMutation m -> applyCreate(m, refIdToEntityId);
@@ -98,7 +94,7 @@ class ItemMutationApplier {
         store.updateItem(m.id(), m.name(), m.description(), m.supertypeId(), m.abstractType(), m.displayLabelPattern());
     }
 
-    // Blank and absent text are the same to an editor, so they're the same here too.
+    /** Blank and absent text are the same to an editor, so they're the same here too. */
     private void applyExpect(ExpectItemDefinitionMutation m) {
         var row = store.lockItem(m.id())
                 .orElseThrow(() -> new SchemaConflictException("This item type was deleted by someone else."));

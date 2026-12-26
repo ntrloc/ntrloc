@@ -19,11 +19,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.lang.Nullable;
 
 /**
- * Files' bytes to send, as units of their own (docs/ntrloc-operational-problems-design.md §3.7, core repo): queued
- * with the change that needs them, sent as soon as they can be, apart from it; the change waits for them. Bytes are
- * immutable and identified by their hash, so they have no order, but one: a rendition's go after its original's, as
- * the target records the one against the other. Claimed by a node while it sends them, for a while, so another can
- * take them if it goes.
+ * Files' bytes to send, as units of their own: queued with the change that needs them, sent as soon as they can be,
+ * apart from it; the change waits for them. Bytes are immutable and identified by their hash, so they have no order,
+ * but one: a rendition's go after its original's, as the target records the one against the other. Claimed by a node
+ * while it sends them, for a while, so another can take them if it goes.
  */
 public class PeeringContentOutboxStore {
 

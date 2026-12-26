@@ -25,9 +25,11 @@ import org.ntrloc.graph.inventory.lang.PropertyValuePredicate;
 import org.ntrloc.graph.inventory.lang.StateValuePredicate;
 import org.springframework.lang.Nullable;
 
-// A binary projection's filter and sort, by property name, as the query's conditions and sort keys, by property id:
-// each name checked against the properties declared where the projection (or link level) is rooted, each value against
-// its property's type.
+/**
+ * A binary projection's filter and sort, by property name, as the query's conditions and sort keys, by property id:
+ * each name checked against the properties declared where the projection (or link level) is rooted, each value against
+ * its property's type.
+ */
 final class BinaryConditions {
 
     private static final String CREATED_AT = "createdAt";

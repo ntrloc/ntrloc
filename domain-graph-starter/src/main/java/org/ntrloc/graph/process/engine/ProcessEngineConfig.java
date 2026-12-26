@@ -28,13 +28,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import javax.sql.DataSource;
 import java.util.List;
 
-// Zero-MyBatis: every Flowable entity this engine can actually touch during normal execution --
-// deployments/resources/process-definitions/executions/activity-instances/variables/tasks/
-// task-identity-links/jobs/event-subscriptions -- flows entirely through our own JDBC-backed
-// DataManagers and process_* tables (see the persistence sub-package), never Flowable's
-// MyBatis-managed ACT_*/FLW_* tables. IDM and the Event Registry are disabled outright rather
-// than given custom persistence. History stays off -- nothing reads/writes it, so its tables
-// simply never get created (see the schema-management override below).
+/**
+ * The process engine, persisting everything it touches through this package's data managers and the process_* tables,
+ * never MyBatis's. IDM and the event registry are off, and so is history.
+ */
 @Configuration
 @DependsOnDatabaseInitialization
 @EnableConfigurationProperties(ProcessScriptProperties.class)
@@ -63,13 +60,8 @@ public class ProcessEngineConfig {
         // ProcessRunAsUserListener: injects a declared principal for a process started with no
         // HTTP caller (a timer, e.g.) -- see that class's own comment.
         config.setEventListeners(List.of(taskEventListener, processRunAsUserListener));
-        // Suppress Flowable's own schema management entirely, rather than DB_SCHEMA_UPDATE_FALSE --
-        // that value still issues a real SELECT against ACT_GE_PROPERTY for a version check and
-        // hard-fails since that table will never exist. setSchemaManagementCmd pre-set to a literal
-        // no-op is the actual extension point (AbstractEngineConfiguration.initSchemaManagementCommand()
-        // only builds Flowable's own SchemaOperationsEngineBuild if this field is still null), so no
-        // ACT_*/FLW_* table gets created at all -- V1_0_0_1__baseline.sql owns process_* table DDL
-        // entirely independently.
+        // No schema management at all: even DB_SCHEMA_UPDATE_FALSE queries a table that doesn't exist. The baseline
+        // migration owns the process_* tables.
         config.setSchemaManagementCmd(commandContext -> null);
         // Flowable's default DbIdGenerator reads ACT_GE_PROPERTY at runtime, not just boot -- bypass
         // it entirely rather than rely on the per-DataManager workaround alone.
@@ -93,11 +85,7 @@ public class ProcessEngineConfig {
         // what this buys: configured classes usable by simple name in Groovy/JS process scripts.
         config.setScriptEngine(ProcessScriptEngineFactory.build(processScriptProperties));
         config.setHistory("none");
-        // Activated -- the plain default form (a node polls, claims, and executes its own due jobs), not yet the
-        // acquisition-disabled/targeted-push scheme that section designs for real multi-node routing.
-        // Correct for today's single-node deployment; needs that follow-on work, not just re-enabling,
-        // before this is trusted for genuine multi-node -- see this session's addition to that section
-        // for exactly what's verified vs. still open about the custom Job DataManagers' claim safety.
+        // Each node polls, claims and runs its own due jobs: right for one node, not yet trusted across several.
         config.setAsyncExecutorActivate(true);
         // Neither sub-engine is used -- this app has its own identity/authorization partition,
         // and no process triggers on external Kafka/HTTP/JMS channels. Disabling means the
@@ -134,14 +122,8 @@ public class ProcessEngineConfig {
         // every activity transition unconditionally, no history-level gate (Section 6).
         config.setActivityInstanceDataManager(new ActivityInstanceDataManagerImpl());
 
-        // VariableServiceConfiguration/TaskServiceConfiguration/IdentityLinkServiceConfiguration
-        // are shared cross-engine infrastructure that gets rebuilt from scratch during
-        // buildEngine() -- pre-setting a custom instance on any of them directly would be silently
-        // overwritten, so each DataManager is installed via the beforeInit() hook instead (see
-        // VariableServiceConfigurator for why). With Task and IdentityLink both on their own
-        // process_task/process_task_identitylink tables, nothing in this app ever writes a real row
-        // into Flowable's native ACT_RU_TASK/ACT_RU_IDENTITYLINK/ACT_RU_EXECUTION/ACT_RE_PROCDEF --
-        // no more shadow rows, no more deferred-constraint workaround.
+        // Shared service configurations are rebuilt during buildEngine(), so their data managers are installed through
+        // beforeInit() hooks.
         config.addVariableServiceConfigurator(new VariableServiceConfigurator());
         config.addTaskServiceConfigurator(new TaskServiceConfigurator());
         config.addIdentityLinkServiceConfigurator(new IdentityLinkServiceConfigurator());

@@ -48,7 +48,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The item–binary link part of a mutation request (docs/ntrloc-binary-space-plan.md §5.3), apart from items and item
+ * The item–binary link part of a mutation request, apart from items and item
  * links: an item holds a root binary of the type or trait its binary link accepts, with the link's properties, under the
  * principal's roles, within the binary link's cardinality.
  */
@@ -88,8 +88,10 @@ class BinaryLinkMutations {
 
     private final org.ntrloc.graph.peering.PeeringOrigins peeringOrigins;
 
-    // Peering (materialized-proxies-design §9.10): a proxy's binaries are its source's, held here only as received; a
-    // received binary link comes and goes only through the journal.
+    /**
+     * Peering: a proxy's binaries are its source's, held here only as received; a received binary link comes and goes
+     * only through the journal.
+     */
     private boolean foreign(@org.springframework.lang.Nullable UUID itemId, @org.springframework.lang.Nullable UUID linkId, String path,
                             List<ValidationError> errors) {
         var link = linkId == null ? Optional.<org.ntrloc.graph.peering.ForeignOrigin>empty() : peeringOrigins.linkOrigin(linkId);
@@ -205,8 +207,10 @@ class BinaryLinkMutations {
         return Optional.of(itemId);
     }
 
-    // An admin may attach any binary; anyone else one they could see held by an item, or one they uploaded
-    // (ItemReadService.attachableBinaries). One they couldn't is unknown to them, as one that doesn't exist is.
+    /**
+     * An admin may attach any binary; anyone else one they could see held by an item, or one they uploaded
+     * (ItemReadService.attachableBinaries). One they couldn't is unknown to them, as one that doesn't exist is.
+     */
     private boolean visible(@Nullable UUID binaryId, RequestState state) {
         if (binaryId == null || state.principal.isAdmin()) return true;
         UserGrantsView grants = accessService.getUserGrants(state.principal);
@@ -215,8 +219,10 @@ class BinaryLinkMutations {
         return binaryLinks.mayAttach(binaryId, types, grants.binaryLinkReadThrough(), state.principal.id());
     }
 
-    // The binary exists, is a root (an item holds the original; what the system makes from it is reached through it), and
-    // is of the binary type or trait the binary link accepts.
+    /**
+     * The binary exists, is a root (an item holds the original; what the system makes from it is reached through it),
+     * and is of the binary type or trait the binary link accepts.
+     */
     private boolean acceptable(@Nullable UUID binaryId, AdminBinaryLinkPerspectiveView perspective, String path, List<ValidationError> errors) {
         Optional<BinaryRecord> binary = binaryId == null ? Optional.empty() : binaryRead.binary(binaryId);
         if (binary.isEmpty()) {
@@ -242,7 +248,10 @@ class BinaryLinkMutations {
                 .filter(e -> e.getValue().id().equals(perspective.id())).map(Map.Entry::getKey).findFirst().orElse("?");
     }
 
-    // A change to an existing item's binary link, under one of the principal's editor roles; admins aren't limited by roles.
+    /**
+     * A change to an existing item's binary link, under one of the principal's editor roles; admins aren't limited by
+     * roles.
+     */
     private boolean allowed(NtrlocPrincipal principal, RoleChecks.ProposedBinaryLinkChange proposed, String path, String what,
                             List<ValidationError> errors) {
         if (principal.isAdmin()) return true;
@@ -259,8 +268,10 @@ class BinaryLinkMutations {
                 properties);
     }
 
-    // Each item the request changes the binaries of is left holding as many through each binary link as it allows; a new
-    // item, at least as many as it needs, through every one of its type's binary links.
+    /**
+     * Each item the request changes the binaries of is left holding as many through each binary link as it allows; a
+     * new item, at least as many as it needs, through every one of its type's binary links.
+     */
     private void checkCardinality(RequestState state) {
         Map<Holding, Integer> counts = new HashMap<>();
         state.binaryLinkDelta.forEach((holding, change) -> {

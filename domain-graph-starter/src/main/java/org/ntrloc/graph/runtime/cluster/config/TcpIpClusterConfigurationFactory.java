@@ -35,11 +35,11 @@ public class TcpIpClusterConfigurationFactory extends AbstractClusterConfigurati
     @Value("${cluster.port:5701}")
     private int port;
 
-    // host or host:port, every node including this one
+    /** host or host:port, every node including this one */
     @Value("${cluster.tcp-ip.members:}")
     private String[] members;
 
-    // optional; restricts which local interface the member binds to (e.g. 127.0.0.1)
+    /** optional; restricts which local interface the member binds to (e.g. 127.0.0.1) */
     @Value("${cluster.tcp-ip.interface:}")
     private String networkInterface;
 

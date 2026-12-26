@@ -21,7 +21,7 @@ function links(n) {
   return `${n.toLocaleString()} ${n === 1 ? 'link' : 'links'}`
 }
 
-// A cardinality revision's limits, with any that apply going forward marked.
+/** A cardinality revision's limits, with any that apply going forward marked. */
 function limits(r) {
   let range = `${r.min}-${r.max}`
   if (r.max == null) range = `${r.min}-any`
@@ -34,12 +34,12 @@ function LatestMark({ revision, latest }) {
   return revision === latest ? <span className="item-type-revisions-latest"> (latest)</span> : null
 }
 
-// A structural revision no item or link is at any more (step 5.3): nothing only it defines is offered to consumers.
+/** A structural revision no item or link is at any more: nothing only it defines is offered to consumers. */
 function RetiredMark({ revision, inUse }) {
   return inUse && !inUse.includes(revision) ? <span className="item-type-revisions-latest"> (retired)</span> : null
 }
 
-// Deprecated properties some item or link still holds a value for (step 5.3).
+/** Deprecated properties some item or link still holds a value for. */
 function StillHeld({ names, unit }) {
   if (!names?.length) return null
   return (
@@ -49,7 +49,7 @@ function StillHeld({ names, unit }) {
   )
 }
 
-// One perspective's link-count revisions (step 4.6): how many of this type's items are at each.
+/** One perspective's link-count revisions: how many of this type's items are at each. */
 function PerspectiveRevisions({ perspective }) {
   return (
     <section className="item-type-revisions-section" data-perspective={perspective.perspective}>
@@ -85,7 +85,7 @@ function PerspectiveRevisions({ perspective }) {
   )
 }
 
-// One link type's structural revisions (its properties, step 4.6): how many links are at each.
+/** One link type's structural revisions (its properties): how many links are at each. */
 function LinkTypeRevisions({ linkType }) {
   return (
     <section className="item-type-revisions-section" data-link-type={linkType.perspective}>
@@ -120,9 +120,11 @@ function LinkTypeRevisions({ linkType }) {
   )
 }
 
-// The item type's revisions in live, newest first, with how many items are at each (docs/ntrloc-schema-evolution-plan.md
-// steps 2.5, 4.6): its structure's, then for each of its links how many links its items have, and the link's
-// properties (counting links). Read again when the schema changes or a promotion moves on.
+/**
+ * The item type's revisions in live, newest first, with how many items are at each: its structure's, then for each of
+ * its links how many links its items have, and the link's properties (counting links). Read again when the schema
+ * changes or a promotion moves on.
+ */
 function ItemTypeRevisionsView({ itemTypeId }) {
   const [revisions, setRevisions] = useState(undefined)
 

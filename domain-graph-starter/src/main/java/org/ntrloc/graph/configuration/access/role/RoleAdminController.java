@@ -25,15 +25,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Live's roles over HTTP (docs/ntrloc-roles-plan.md C.1), admins only: list and read roles, what they let holders
- * reach but not see, and the roles a user or group holds. Roles change only through a changeset
- * (/api/changesets/{id}/roles, docs/ntrloc-changesets-plan.md step 1.3), in the same shapes.
+ * Live's roles over HTTP, admins only: list and read roles, what they let holders reach but not see, and the roles a
+ * user or group holds. Roles change only through a changeset, in the same shapes.
  */
 @RestController
 @RequestMapping("/api/admin/roles")
 public class RoleAdminController {
 
-    // Flags are Boolean, not boolean: absent means false (Jackson refuses a missing primitive).
+    /** Flags are Boolean, not boolean: absent means false (Jackson refuses a missing primitive). */
     public record PropertyBody(UUID propertyId, UUID propertyGroupId, Set<String> allowedValues, JsonNode prefill) {}
 
     public record LinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove, Set<UUID> farCategoryIds,
@@ -93,14 +92,14 @@ public class RoleAdminController {
         return view(roleService.getRole(id).orElseThrow(() -> notFound("role")));
     }
 
-    /** What the role lets its holders reach but not see, per assignment (docs/ntrloc-roles-plan.md D.2, D.3). */
+    /**  What the role lets its holders reach but not see, per assignment. */
     @GetMapping("/{id}/warnings")
     List<RoleWarnings.Warning> warnings(@PathVariable UUID id, Authentication authentication) {
         requireAdmin(authentication);
         return roleWarnings.forRole(roleService.getRole(id).orElseThrow(() -> notFound("role")));
     }
 
-    /** What of an item type no viewer or editor role shows anyone (docs/ntrloc-roles-plan.md D.1). */
+    /**  What of an item type no viewer or editor role shows anyone. */
     @GetMapping("/unseen")
     List<RoleWarnings.Unseen> unseen(@RequestParam UUID itemTypeId, Authentication authentication) {
         requireAdmin(authentication);

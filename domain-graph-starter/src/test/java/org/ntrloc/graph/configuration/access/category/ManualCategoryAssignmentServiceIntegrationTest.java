@@ -25,11 +25,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers ManualCategoryAssignmentService's ledger+register write path in isolation from any
-// permission enforcement (that's UserGrantsViewItemReadIntegrationTest) -- just: does
-// adding/removing a category actually write a ledger_entry and land in register_item_category. Items
-// only -- categories never apply to links (see docs/ntrloc-marker-admin-ui-design-notes.md,
-// "Decision: categories apply to items only").
+/**
+ * Covers ManualCategoryAssignmentService's ledger+register write path in isolation from any permission enforcement
+ * (that's UserGrantsViewItemReadIntegrationTest) -- just: does adding/removing a category actually write a ledger_entry
+ * and land in register_item_category. Items only -- categories never apply to links.
+ */
 class ManualCategoryAssignmentServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -140,11 +140,7 @@ class ManualCategoryAssignmentServiceIntegrationTest extends AbstractIntegration
 
         assertThat(registerStore.getCategoryIdsForItem(itemId)).doesNotContain(categoryId);
 
-        // Both add and remove write an ITEM_UPDATE entry now (categories are a facet, not their own
-        // entry type) -- entry_type alone can't distinguish them, so this checks the payload's
-        // categoriesRemoved facet specifically for this category. categoriesRemoved is an array of
-        // CategoryAttribution objects (not bare category-id strings), so this has to look inside each
-        // element rather than use jsonb's top-level string-array `?` existence operator.
+        // Adding and removing both write ITEM_UPDATE, so this looks for the category inside categoriesRemoved.
         Long ledgerRows = jdbcClient.sql("""
                 SELECT COUNT(*) FROM ledger_entry
                 WHERE target_type = 'ITEM' AND target_id = :itemId AND entry_type = 'ITEM_UPDATE' AND state = 'COMMITTED'

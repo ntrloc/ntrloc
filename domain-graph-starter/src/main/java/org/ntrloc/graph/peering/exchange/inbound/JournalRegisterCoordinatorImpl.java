@@ -242,7 +242,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         journalWriter.append(entry, linkId, removedBy, OffsetDateTime.now(ZoneOffset.UTC));
     }
 
-    // Each end's perspective, per item: whose link counts a link's coming or going changes.
+    /** Each end's perspective, per item: whose link counts a link's coming or going changes. */
     private static Map<UUID, Set<UUID>> ends(List<org.ntrloc.graph.inventory.item.RegisterLinkEndpoint> endpoints) {
         Map<UUID, Set<UUID>> ends = new java.util.HashMap<>();
         endpoints.forEach(end -> ends.computeIfAbsent(end.itemId(), _ -> new HashSet<>()).add(end.perspectiveId()));
@@ -267,7 +267,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         schemaService.applyMutations(List.of(new DeleteItemDefinitionMutation(itemTypeId)));
     }
 
-    // The proxy goes, and the entries that carried its data, leaving only the tombstone, which says why it went.
+    /** The proxy goes, and the entries that carried its data, leaving only the tombstone, which says why it went. */
     private void remove(JournalEntry tombstone, UUID by) {
         UUID itemId = proxyFor(tombstone.origin());
         if (!registerReader.findLinksForItem(itemId).isEmpty()) {

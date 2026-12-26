@@ -19,12 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Mirrors ProcessAdminControllerIntegrationTest exactly, DMN-side (same relationship as the
-// controllers themselves -- see DecisionAdminController's own class comment). Reuses
-// ProcessTestDomainInitializer's deployed "approvalDecision" decision table for the listing/XML
-// fetch tests; deployNewVersion tests use their own dedicated key, never "approvalDecision",
-// for the same reason ProcessAdminControllerIntegrationTest's TEST_KEY isn't "helloWorld" -- this
-// shared test database also backs other decision-deployment assertions elsewhere in the suite.
+/**
+ * DecisionAdminController, as ProcessAdminControllerIntegrationTest is for processes: listing and XML from the deployed
+ * approvalDecision, new versions under a key of their own.
+ */
 class DecisionAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String TEST_KEY = "adminEditorTestDecision";

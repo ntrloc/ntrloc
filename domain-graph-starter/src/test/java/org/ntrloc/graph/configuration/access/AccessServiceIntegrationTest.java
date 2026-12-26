@@ -20,9 +20,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// AccessService writes categories and the grants compiled from roles; each of its methods is one transaction,
-// and the grants view is rebuilt once that transaction commits. (Role compilation itself:
-// RoleCompilationIntegrationTest.)
+/**
+ * AccessService writes categories and the grants compiled from roles; each of its methods is one transaction, and the
+ * grants view is rebuilt once that transaction commits. (Role compilation itself: RoleCompilationIntegrationTest.)
+ */
 class AccessServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

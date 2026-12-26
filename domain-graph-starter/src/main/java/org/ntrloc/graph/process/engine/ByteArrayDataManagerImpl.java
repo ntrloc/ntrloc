@@ -13,9 +13,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 
-// Backs Flowable's byte arrays (ACT_GE_BYTEARRAY) with process_bytearray. Without it, anything Flowable
-// stores as bytes went to a table that doesn't exist: first found as a failing async job, whose stack
-// trace is one (AbstractJobDataManager's exception_stack_id).
+/**
+ * Backs Flowable's byte arrays (ACT_GE_BYTEARRAY) with process_bytearray. Without it, anything Flowable stores as bytes
+ * went to a table that doesn't exist: first found as a failing async job, whose stack trace is one
+ * (AbstractJobDataManager's exception_stack_id).
+ */
 public class ByteArrayDataManagerImpl extends AbstractProcessDataManager implements ByteArrayDataManager {
 
     private static final String SELECT = "SELECT id, revision, name, deployment_id, bytes FROM process_bytearray";

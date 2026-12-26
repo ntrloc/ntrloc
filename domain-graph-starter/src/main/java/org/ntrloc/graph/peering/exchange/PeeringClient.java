@@ -17,14 +17,11 @@ import java.time.Instant;
 
 import org.springframework.lang.Nullable;
 
-// Every request this domain makes to a peer: signed over its subject (a relationship id, or REQUEST_SUBJECT), its
-// timestamp and its body. The only place this module talks to another domain.
-//
-// Every answer is checked against the key this domain holds for that peer (RequestSigning.verifyResponse): signed with
-// it, as the answer to this very request, unchanged. One that isn't -- unsigned, signed with another key, altered on the
-// way, or an old answer replayed -- is refused here, as UnverifiedResponse, and never reaches the caller: it's treated
-// as no answer, like a peer that couldn't be reached. The one exception is the answer to a request for a relationship,
-// which carries the key it's signed with: postForKey returns it unchecked, for the caller to check against that key.
+/**
+ * Every request this domain makes to a peer, signed: the only place this module talks to another domain. Every answer
+ * is checked against the key held for that peer; one that doesn't verify is refused as UnverifiedResponse, as if the
+ * peer couldn't be reached. The exception is postForKey, whose answer carries the key it's checked against.
+ */
 public class PeeringClient {
 
     private static final String CONTENT_TYPE = "Content-Type";
@@ -125,11 +122,11 @@ public class PeeringClient {
                 response.headers().firstValue(RequestSigning.SIGNATURE_HEADER).orElse(null));
     }
 
-    /** The header carrying a pushed binary's description, base64: what's signed in place of its bytes (§9.10). */
+    /** The header carrying a pushed binary's description, base64: what's signed in place of its bytes. */
     public static final String CONTENT_HEADER = "X-Peering-Content";
 
     /**
-     * Pushes a binary's bytes (materialized-proxies-design §9.10). The signature covers its description, which names the
+     * Pushes a binary's bytes. The signature covers its description, which names the
      * bytes' hash; the target checks the bytes against it before keeping them. Streamed, never held whole.
      */
     public Response postContent(String baseUrl, String path, String subject, PrivateKey key, PublicKey peerKey, String description,

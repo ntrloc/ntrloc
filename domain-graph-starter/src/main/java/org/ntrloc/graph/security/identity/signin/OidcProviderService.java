@@ -29,11 +29,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-// The OpenID Connect providers people can sign in with, stored in the database and edited by admins
-// (OidcProviderController), so a change applies without a restart. Also the ClientRegistrationRepository
-// Spring's OAuth login asks for a provider's endpoints, built from the issuer's discovery document.
-// Confidential clients only: the client secret is required, kept as a secret (SecretStore), and
-// never returned.
+/**
+ * The OIDC providers people can sign in with, kept in the database and edited by admins, so changes need no restart;
+ * also Spring's ClientRegistrationRepository. Confidential clients only: the secret is required, stored as a secret,
+ * and never returned.
+ */
 @Service
 public class OidcProviderService implements ClientRegistrationRepository {
 
@@ -42,7 +42,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
     private static final Set<String> REQUIRED_SCOPES = Set.of("openid", "email");
     private static final String ISSUER_URI_SCHEME = "The issuer URI must start with http:// or https://";
 
-    // Everything but the client secret. scopes is space-separated.
+    /** Everything but the client secret. scopes is space-separated. */
     public record OidcProvider(String registrationId, String displayName, String issuerUri, String clientId,
                                String scopes, boolean enabled) {
 
@@ -66,7 +66,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
     private final SecretStore secrets;
     private final Map<String, CachedRegistration> registrations = new ConcurrentHashMap<>();
 
-    // Their version checks would compare against a database that's gone.
+    /** Their version checks would compare against a database that's gone. */
     @EventListener(DatabaseReplacedEvent.class)
     void onDatabaseReplaced() {
         registrations.clear();
@@ -131,8 +131,10 @@ public class OidcProviderService implements ClientRegistrationRepository {
         LOG.info("OIDC provider {} deleted by user {}", registrationId, deletedBy);
     }
 
-    // Fetches the issuer's discovery document, as a login would. Client ID and secret can only be
-    // checked by a real sign-in. Nothing is saved.
+    /**
+     * Fetches the issuer's discovery document, as a login would. Client ID and secret can only be checked by a real
+     * sign-in. Nothing is saved.
+     */
     public TestResult test(String issuerUri) {
         String issuer = issuerUri == null ? "" : issuerUri.trim();
         if (!issuer.startsWith("http://") && !issuer.startsWith("https://")) {

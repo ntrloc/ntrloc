@@ -16,18 +16,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// Delegates every call straight to a real JSR223FlowableScriptEngine, except for one thing:
-// for a JavaScript-family script, the source text is wrapped in
-// "with (new JavaImporter(Packages.pkg1, Packages.pkg2)) { <script> }" before it reaches
-// ScriptEngine.eval(). Nashorn's JavaImporter resolves an unqualified name against each argument
-// package lazily (NativeJavaImporter.createProperty: pkgName + "." + name, then
-// Context.findClass(...)), the same on-demand resolution Groovy's ImportCustomizer gives compiled
-// scripts -- see ProcessScriptEngineFactory for the Groovy side, which is fixed at the
-// ScriptEngineFactory/classloader level instead, since Groovy's `new X()` is a compile-time
-// construct `with` has no equivalent lever over.
-// `with` only affects lookups that don't already resolve to something in scope, so execution/
-// itemReadService/etc. (real script bindings) and Packages/Java (Nashorn's own globals, never
-// matched by JavaImporter's own property list) fall through completely unaffected.
+/**
+ * A script engine that lets JavaScript process scripts name classes in the configured packages without qualifying them,
+ * by wrapping each script in a JavaImporter "with" block. Names already in scope are unaffected.
+ */
 class ImportingFlowableScriptEngine implements FlowableScriptEngine {
 
     private static final Set<String> JAVASCRIPT_LANGUAGES =

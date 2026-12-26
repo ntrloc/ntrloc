@@ -18,15 +18,16 @@ import './WorkspaceSwitch.css'
 
 const LIVE = 'live'
 
-// A popover's action, closing it first.
+/** A popover's action, closing it first. */
 const then = (close, action) => () => {
   close()
   action()
 }
 
-// What the changeset switch offers (docs/ntrloc-changesets-plan.md Phase 5). In live: none, and every open changeset
-// (one attached to a sandbox enters it). In a sandbox: its changeset only, once it has one; until then none, or a
-// detached one to attach.
+/**
+ * What the changeset switch offers. In live: none, and every open changeset (one attached to a sandbox enters it). In a
+ * sandbox: its changeset only, once it has one; until then none, or a detached one to attach.
+ */
 function changesetChoices({ changeset, changesets, sandbox, changesetLocked }) {
   if (changesetLocked) {
     const attached = changesets.filter((c) => c.id === changeset?.id)
@@ -39,9 +40,11 @@ function changesetChoices({ changeset, changesets, sandbox, changesetLocked }) {
   ]
 }
 
-// The changeset switch's popover: the changesets this tab can work in; for the one it works in, what it changes
-// (with anything to review), applying it (from live) and discarding it; and starting a new one. The lists are read
-// again each time it opens.
+/**
+ * The changeset switch's popover: the changesets this tab can work in; for the one it works in, what it changes (with
+ * anything to review), applying it (from live) and discarding it; and starting a new one. The lists are read again each
+ * time it opens.
+ */
 function ChangesetOptions({ close, onNew, onClone, onClose, onReview }) {
   const workspace = useWorkspace()
   const { changeset, changesets, sandbox, changesetLocked, loading, error, loadAll, selectChangeset, reloadChanges, needsReconciling, notices } =

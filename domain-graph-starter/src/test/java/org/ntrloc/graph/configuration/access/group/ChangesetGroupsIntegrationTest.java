@@ -24,8 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Groups and memberships changed in a changeset (docs/ntrloc-drafts-plan.md step 2.4): seen in the changeset,
-// not in live, until the changeset is applied. Each test works on fresh groups and users.
+/**
+ * Groups and memberships changed in a changeset: seen in the changeset, not in live, until the changeset is applied.
+ * Each test works on fresh groups and users.
+ */
 class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -105,7 +107,10 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         return UUID.fromString((String) created.get("id"));
     }
 
-    // The group as the changeset has it (or, deleted there, as live has it), with its version: what a change sends back.
+    /**
+     * The group as the changeset has it (or, deleted there, as live has it), with its version: what a change sends
+     * back.
+     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> read(UUID group) {
         for (String list : List.of("/user-groups", "/user-groups/deleted")) {
@@ -121,7 +126,7 @@ class ChangesetGroupsIntegrationTest extends AbstractIntegrationTest {
         return (String) read(group).get("version");
     }
 
-    // Saves the group's name and parent together, as read, with one of them changed.
+    /** Saves the group's name and parent together, as read, with one of them changed. */
     @SuppressWarnings("unchecked")
     private WebTestClient.ResponseSpec save(UUID group, String name, UUID parent) {
         Map<String, Object> read = read(group);

@@ -21,13 +21,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers EventSubscriptionDataManagerImpl's CRUD/finder logic directly, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(). process_event_subscription is a shared table with no
-// per-row test-scoping column, so every test gives its own rows a UUID-suffixed event
-// name/execution id/process definition id and filters on that, never a shared literal, staying
-// isolated from whatever other test methods have left in the same singleton Postgres container
-// (see AbstractIntegrationTest's own comment on why the container isn't per-class).
+/**
+ * EventSubscriptionDataManagerImpl's CRUD and finders. Run inside a Flowable command
+ * (ManagementService.executeCommand); every test's rows have unique ids, filtered on.
+ */
 class EventSubscriptionDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

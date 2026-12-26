@@ -20,8 +20,10 @@ function uploadState(binary) {
   return binary.binaryId ? 'uploaded' : 'uploading…'
 }
 
-// The files a new item is to hold, through each binary link it may be given binaries through when created (the create
-// schema): each uploaded as it's chosen, with its link's properties to fill in.
+/**
+ * The files a new item is to hold, through each binary link it may be given binaries through when created (the create
+ * schema): each uploaded as it's chosen, with its link's properties to fill in.
+ */
 function NewItemBinaries({ node, onAdd, onChange, onRemove }) {
   const { getCreateBinaryLinks } = useUserSchemaModel()
   const binaryLinks = getCreateBinaryLinks(node.itemType)

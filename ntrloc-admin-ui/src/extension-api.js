@@ -2,14 +2,11 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// The admin UI's public API for extensions: what an extension bundle may use from the host page, exposed as
-// window.NtrlocAdminUI by main.jsx and imported by extensions as '@ntrloc/admin-ui' (externalized to that global in
-// their Vite build, like react -- see runtimes/domain-1/admin-ui-extensions/example/vite.config.js).
-//
-// A contract, not a convenience re-export: extensions outside this repo (commercial modules, users' own) build against
-// it, so it is curated -- generic controls and hooks only, nothing tied to one view's internals -- and VERSION goes up
-// whenever something here changes incompatibly. Everything not listed stays free to change. The controls' CSS ships in
-// the host bundle already, so an extension using them looks native without carrying styles of its own.
+/**
+ * The admin UI's API for extensions, exposed as window.NtrlocAdminUI and imported as '@ntrloc/admin-ui'. A contract for
+ * code outside this repo: only generic controls and hooks, and VERSION goes up on any incompatible change. The
+ * controls' CSS ships with the host.
+ */
 import Accordion from './controls/accordion/Accordion'
 import Button from './controls/button/Button'
 import ChevronIcon from './controls/chevron-icon/ChevronIcon'
@@ -30,7 +27,7 @@ import Select from './controls/select/Select'
 import Switch from './controls/switch/Switch'
 import TabView from './controls/tabview/TabView'
 
-// 1: the first published surface.
+/** 1: the first published surface. */
 export const VERSION = 1
 
 export {

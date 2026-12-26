@@ -9,7 +9,7 @@ async function readErrorMessage(res, fallback) {
   return body?.message || fallback
 }
 
-// The signed-in user: { displayName, email, isAdmin }.
+/** The signed-in user: { displayName, email, isAdmin }. */
 export async function fetchMe() {
   const res = await fetch('/api/account/me', { credentials: 'same-origin' })
   if (!res.ok) throw new Error(await readErrorMessage(res, `Failed to fetch the signed-in user (${res.status})`))

@@ -8,11 +8,10 @@ import Dialog from '../../controls/dialog/Dialog'
 import './item-type/PropertyEditDialog.css'
 import './DefinitionActions.css'
 
-// The top right of an item type's, trait's or controlled list's header: Edit, and for a saved one
-// Delete, which asks first and then deletes it straight away -- or, while editing, Cancel and Save.
-// `vm` is that editor's view model; `onEdit`, if given, starts editing in place of vm.startEditing.
-// `edit` / `remove` false leave out that part, for a view showing them in two places (an item type's
-// Edit is its Structure tab's, its Delete the whole item type's).
+/**
+ * An editor header's actions: Edit and (once saved) Delete, which asks first; while editing, Cancel and Save. vm: the
+ * editor's view model. onEdit replaces vm.startEditing. edit and remove false leave that part out.
+ */
 function DefinitionActions({ vm, name, onEdit = vm.startEditing, edit = true, remove = true }) {
   const [confirming, setConfirming] = useState(false)
   if (vm.editing) {
@@ -47,8 +46,10 @@ function DefinitionActions({ vm, name, onEdit = vm.startEditing, edit = true, re
   )
 }
 
-// Says what else goes with it, and shows why the server refused, if it does -- e.g. while there are
-// still items of an item type. Once deleted, the view model has already moved on from it.
+/**
+ * Says what else goes with it, and shows why the server refused, if it does -- e.g. while there are still items of an
+ * item type. Once deleted, the view model has already moved on from it.
+ */
 function DeleteDialog({ noun, name, deletion, onCancel }) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(null)

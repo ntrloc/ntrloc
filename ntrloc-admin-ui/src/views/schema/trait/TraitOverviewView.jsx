@@ -7,9 +7,10 @@ import Input from '../../../controls/input/Input'
 import '../EntityOverviewList.css'
 import './TraitOverviewView.css'
 
-// A trait's own fields -- the part of an item type's Overview that applies to a trait -- and the item
-// types that implement it, each a link to that item type. `overview` is the trait view model's
-// Overview slice.
+/**
+ * A trait's own fields -- the part of an item type's Overview that applies to a trait -- and the item types that
+ * implement it, each a link to that item type. `overview` is the trait view model's Overview slice.
+ */
 function TraitOverviewView({ overview, editable, onSelectItemType }) {
   const { fields, implementingItemTypes } = overview
   return (

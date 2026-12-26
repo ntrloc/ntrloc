@@ -10,7 +10,7 @@ import { resetPassword } from '../AccessDelegate'
 
 const MIN_LENGTH = 12
 
-// Sets a new password for a local account. Typed twice, so a typo can't lock the user out.
+/** Sets a new password for a local account. Typed twice, so a typo can't lock the user out. */
 function ResetPasswordDialog({ user, onClose }) {
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')

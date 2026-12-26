@@ -11,9 +11,8 @@ import java.util.UUID;
 
 /**
  * Where a sandbox request operates: an open sandbox, and the user, who may work in it. A controller under
- * /api/sandbox/{sandboxId}/... takes this as a parameter; SandboxScopeResolver makes one only after checking the
- * user may enter the sandbox (an admin, or a participant), so holding one is proof of access
- * (docs/ntrloc-system-model-notes.md §9.1).
+ * /api/sandbox/{sandboxId}/... takes this as a parameter; SandboxScopeResolver makes one only after checking the user
+ * may enter the sandbox (an admin, or a participant), so holding one is proof of access.
  */
 public record SandboxScope(SandboxRecord sandbox, NtrlocPrincipal user) {
 

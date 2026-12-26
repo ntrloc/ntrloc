@@ -22,11 +22,10 @@ import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// One benchmark run's results: saved as JSON under the results directory (outside target/, so
-// `mvn clean` keeps them), and compared against an earlier run.
-//
-// Timings depend on the machine, so compare runs from the same one. A run's median is what's
-// compared; one slower than the threshold counts as a regression.
+/**
+ * One benchmark run's results, saved as JSON outside target/ and compared with an earlier run by median; compare runs
+ * from the same machine.
+ */
 final class BenchmarkResults {
 
     record Timing(String scenario, String principal, int iterations, long resultCount,
@@ -79,8 +78,10 @@ final class BenchmarkResults {
         }
     }
 
-    // `compareTo` is "previous" (the latest run before this one), a label (the latest run with it),
-    // or a file name in the results directory.
+    /**
+     * `compareTo` is "previous" (the latest run before this one), a label (the latest run with it), or a file name in
+     * the results directory.
+     */
     Optional<Path> find(String compareTo, Path current) {
         List<Path> earlier = runs().stream().filter(p -> !p.equals(current)).toList();
         if (compareTo.equals("previous")) {
@@ -93,8 +94,9 @@ final class BenchmarkResults {
         return earlier.reversed().stream().filter(p -> compareTo.equals(read(p).path("label").asString())).findFirst();
     }
 
-    // Prints the comparison and returns the regressions (scenarios whose median rose by more than
-    // thresholdPercent).
+    /**
+     * Prints the comparison and returns the regressions (scenarios whose median rose by more than thresholdPercent).
+     */
     List<String> compare(Path baseline, List<Timing> timings, double thresholdPercent) {
         Map<String, Double> before = new LinkedHashMap<>();
         for (JsonNode t : read(baseline).path("timings")) {

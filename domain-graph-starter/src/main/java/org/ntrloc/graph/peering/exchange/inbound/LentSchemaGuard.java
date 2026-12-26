@@ -19,11 +19,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Lent schema is its source's (materialized-proxies-design §9.8): a lent type or trait changes here only as its source
- * changes it, through ProxyReceiver, never through an admin's edit. Refuses any other schema change that would alter
- * one -- its name, description, supertype, abstractness, display-label pattern, traits, or own properties -- or remove
- * it. What stays this domain's own choice is left alone: whether a lent property is facetable, and link types from
- * local types to lent ones.
+ * Lent schema is its source's: a lent type or trait changes here only as its source changes it, through ProxyReceiver,
+ * never through an admin's edit. Refuses any other schema change that would alter one -- its name, description,
+ * supertype, abstractness, display-label pattern, traits, or own properties -- or remove it. What stays this domain's
+ * own choice is left alone: whether a lent property is facetable, and link types from local types to lent ones.
  */
 @Component
 public class LentSchemaGuard {
@@ -99,7 +98,7 @@ public class LentSchemaGuard {
                 Map.of(), null);
     }
 
-    // Its own binary links (§9.10), as its source defines them.
+    /** Its own binary links, as its source defines them. */
     private static Object ownBinaryLinks(@org.springframework.lang.Nullable Map<String, org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView> links) {
         Map<String, List<Object>> own = new java.util.TreeMap<>();
         if (links != null) links.forEach((name, v) -> {
@@ -108,7 +107,7 @@ public class LentSchemaGuard {
         return own;
     }
 
-    // Its own properties, as its source defines them (not facetable, which is this domain's to choose).
+    /** Its own properties, as its source defines them (not facetable, which is this domain's to choose). */
     private static List<PropertyShape> own(List<AdminPropertyDefinitionView> properties) {
         return properties.stream().filter(p -> p.definedIn() == null)
                 .map(p -> new PropertyShape(p.id(), p.name(), Objects.toString(p.description(), ""), p.type(), p.cardinality(), p.usage(),

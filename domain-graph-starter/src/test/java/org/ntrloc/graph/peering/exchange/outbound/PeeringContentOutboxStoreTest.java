@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.configuration.peering.PeeringRelationshipStore.OutboundStatus;
 
-// Files' bytes as units of their own (docs/ntrloc-operational-problems-design.md §3.7, core repo).
+/** Files' bytes as units of their own. */
 class PeeringContentOutboxStoreTest {
 
     private final PeeringContentOutboxStore content = new PeeringContentOutboxStore(PeeringDatabase.JDBC);

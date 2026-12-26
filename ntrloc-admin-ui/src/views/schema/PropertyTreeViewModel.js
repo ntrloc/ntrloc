@@ -12,13 +12,10 @@ function propertyMatches(property, filter) {
   return property.name.toLowerCase().includes(filter) || (property.description ?? '').toLowerCase().includes(filter)
 }
 
-// One container (the tree's top level or a group) ready to render: its own properties, then its own
-// subgroups, each alphabetical. `inherited` carries down from a trait's or supertype's group to
-// everything under it -- not declared by this container, so not this container's to change.
-// Filtering keeps only properties whose name or description matches, and drops any group with no
-// match anywhere inside it -- a group's own name never matches. Collapsing a group hides only its
-// own contents, never a nested group's collapsed state, and is ignored while filtering so every
-// match stays visible.
+/**
+ * One level of the tree ready to render: properties, then subgroups, each alphabetical; inherited carries down.
+ * Filtering keeps matching properties and the groups holding them; collapsing is ignored while filtering.
+ */
 function shapeLevel(node, filter, collapsedGroupIds, inherited) {
   const properties = sortByName(node.properties)
     .filter((property) => !filter || propertyMatches(property, filter))
@@ -37,12 +34,10 @@ function shapeLevel(node, filter, collapsedGroupIds, inherited) {
   return { properties, groups }
 }
 
-// Shared by the item type and trait editors' Properties tab and each link's properties -- takes
-// whichever tree its caller already has rather than knowing where trees come from itself. Which
-// groups are collapsed, and the filter text, live here rather than in the Model layer: neither has a
-// counterpart in the schema, it's only how this view is looking at the tree it was handed. Starts
-// with everything expanded and no filter. `externalFilter`, when given, is a filter the caller
-// shows and owns itself, in place of this one's own.
+/**
+ * How a view looks at a property tree it's given: which groups are collapsed and the filter, starting expanded and
+ * unfiltered. externalFilter: a filter the caller owns.
+ */
 export function usePropertyTreeViewModel(tree, externalFilter) {
   const [collapsedGroupIds, setCollapsedGroupIds] = useState(() => new Set())
   const [ownFilter, setOwnFilter] = useState('')

@@ -7,21 +7,20 @@ import { controlledListDisplayValue } from '../../../global/model/ControlledList
 import { isWideLeaf } from './ItemPaneViewModel'
 import './ItemPanePropertyGroupsView.css'
 
-// A SET/LIST controlled-list leaf is an array of {value,label} objects; a SINGLE one is just one
-// (or, for an unlabeled list or a non-controlled-list property, the bare value is returned as-is
-// either way -- see ControlledListValue.js's own comment).
+/**
+ * A SET/LIST controlled-list leaf is an array of {value,label} objects; a SINGLE one is just one (or, for an unlabeled
+ * list or a non-controlled-list property, the bare value is returned as-is either way -- see ControlledListValue.js's
+ * own comment).
+ */
 function formatLeafValue(value) {
   if (Array.isArray(value)) return value.map((v) => controlledListDisplayValue(v)).join(', ')
   return String(controlledListDisplayValue(value))
 }
 
-// Experimental alternative to PropertyTreeView, item-pane-only for now: rather than indenting each
-// nesting level, a group's full dot-path becomes a single header line, and that group's own leaf
-// values lay out as a wrapping row of compact columns beneath it. Purely a renderer -- the grouping
-// itself (order, path flattening) is ItemPaneViewModel's own groupProperties, not this component's
-// concern (see its own comment for why). Each leaf is the shared Input control, same one
-// ItemPanePropertyGroupsEditView uses in edit mode -- not `editable` here, so a leaf always renders
-// as plain text, never the underlined field.
+/**
+ * The item pane's properties: each group's dot-path as a header over its leaves in compact columns. Only renders; the
+ * grouping is groupProperties'.
+ */
 function ItemPanePropertyGroupsView({ groups }) {
   return (
     <item-pane-property-groups>

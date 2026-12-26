@@ -44,16 +44,10 @@ public class BinaryController {
         this.principalResolver = principalResolver;
     }
 
-    // Spring MVC has no multipart handling that doesn't fully parse the request (via
-    // request.getParts()) before this method runs -- spring.servlet.multipart.enabled=false
-    // (application.yml) turns that off entirely, so this gets the raw, still-unconsumed
-    // HttpServletRequest instead. JakartaServletFileUpload's *streaming* API
-    // (getItemIterator, not parseRequest) reads bytes directly off the request body as they
-    // arrive, one FileItemInput at a time -- the servlet-world equivalent of what
-    // Flux<PartEvent> gave under WebFlux, and the reason this library is here at all rather
-    // than just MultipartFile. The returned iterator is single-pass: each item's stream must be
-    // consumed (or at least advanced past) before the next item becomes available, since both
-    // read directly off the one underlying request stream.
+    /**
+     * Streams the upload straight off the request (multipart resolution is off, so Spring doesn't consume it first).
+     * The parts come one at a time, each read before the next.
+     */
     @PostMapping("/upload")
     ResponseEntity<UploadResponse> upload(HttpServletRequest request, Authentication authentication,
                                           @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf)
@@ -82,9 +76,11 @@ public class BinaryController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file part found in the request");
     }
 
-    // An upload, to its uploader (or an admin) only: what they may see of it before an item holds it, and after. Anyone
-    // else reads binaries through the items holding them (ItemBinaryContentController). Not found, alike for what isn't
-    // there and what isn't theirs.
+    /**
+     * An upload, to its uploader (or an admin) only: what they may see of it before an item holds it, and after. Anyone
+     * else reads binaries through the items holding them (ItemBinaryContentController). Not found, alike for what isn't
+     * there and what isn't theirs.
+     */
     @GetMapping("/uploads/{id}/content")
     ResponseEntity<?> upload(@PathVariable UUID id, Authentication authentication,
                              @RequestHeader(value = ExternalPrincipalResolver.ON_BEHALF_OF_HEADER, required = false) @Nullable String onBehalfOf,

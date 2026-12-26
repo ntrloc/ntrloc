@@ -20,12 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Users and groups as a whole: every change to them goes through here, each in one transaction, so the
-// change and its changelog entry (UserStore writes it) commit or roll back together
-// (docs/ntrloc-system-model-notes.md §13.6). Removing a user or group also removes their grants, since
-// grant tables refer to principals by a bare UUID and nothing cascades (§13.2); the changelog gets one
-// entry for the deletion, listing what went with it. The start of Phase 2's service in front of the user
-// and group stores (docs/ntrloc-drafts-plan.md).
+// Users and groups as a whole: every change to them goes through here, each in one transaction, so the change and its
+// changelog entry (UserStore writes it) commit or roll back together. Removing a user or group also removes their
+// grants, since grant tables refer to principals by a bare UUID and nothing cascades; the changelog gets one entry for
+// the deletion, listing what went with it. The start of Phase 2's service in front of the user and group stores.
 @Service
 public class UserService {
 

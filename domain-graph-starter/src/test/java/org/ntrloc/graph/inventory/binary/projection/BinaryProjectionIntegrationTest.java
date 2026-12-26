@@ -26,12 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Binary projections through BinaryReadService: rooted at a binary type or trait, limited to the scope they're given,
-// filtered, sorted and paged on known properties, with controls at each link level.
+/**
+ * Binary projections through BinaryReadService: rooted at a binary type or trait, limited to the scope they're given,
+ * filtered, sorted and paged on known properties, with controls at each link level.
+ */
 class BinaryProjectionIntegrationTest extends AbstractIntegrationTest {
 
 
-    // Just enough of each format for content detection to recognize it.
+    /** Just enough of each format for content detection to recognize it. */
     private static final byte[] MP4 = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0x02, 0, 'i', 's', 'o', 'm', 'm', 'p', '4', '1'};
     private static final byte[] MP3 = {'I', 'D', '3', 4, 0, 0, 0, 0, 0, 0};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',

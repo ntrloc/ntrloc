@@ -57,10 +57,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Covers categorized from their Product (docs/ntrloc-pipeline-links-plan.md): the pipeline decides against the
- * register as the transaction will leave it (step 1), so a Cover made with its link -- and with its Product, in one
- * request -- is categorized when it's made; and a change to its Product, or to which Product it has, categorizes it
- * again in the same transaction (steps 2-3). Validation decides as the write does (step 4).
+ * Covers categorized from their Product: the pipeline decides against the register as the transaction will leave it,
+ * so a Cover made with its link -- and with its Product, in one request -- is categorized when it's made; and
+ * a change to its Product, or to which Product it has, categorizes it again in the same transaction.
+ * Validation decides as the write does.
  */
 class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
 
@@ -110,7 +110,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         pipelineStore.createPipeline(fixture.coverTypeId(), embargoedCoverPipeline(), new PipelineLayout(Map.of(), Map.of()));
     }
 
-    // product.embargoed is true -> Add "Embargoed cover".
+    /** product.embargoed is true -> Add "Embargoed cover". */
     private Pipeline embargoedCoverPipeline() {
         Condition productEmbargoed = new Condition(UUID.randomUUID(),
                 new StepToItem(fixture.productPerspectiveId(), false, new StepToProperty(fixture.embargoedPropertyId(), false, new Self())),
@@ -235,9 +235,9 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         assertThat(registerStore.getCategoryIdsForItem(coverId)).isEmpty();
     }
 
-    // --- Validation decides as the write does (step 4) ---
+    // --- Validation decides as the write does ---
 
-    // Makes Covers and Products, and sees only embargoed Covers.
+    /** Makes Covers and Products, and sees only embargoed Covers. */
     private NtrlocPrincipal embargoedCoverViewer() {
         var user = userStore.createUser("Viewer", "cover-" + UUID.randomUUID() + "@example.com", false);
         roles.creator(fixture.coverTypeId()).properties(fixture.propertyId(CoverTestDomainInitializer.COVER, "title"))

@@ -22,8 +22,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-// What a peer's answer has to be for this domain to act on it: signed with the peer's key, for this very request,
-// unchanged. Anything else -- the kind of thing a machine in the middle could produce -- is refused before it's read.
+/**
+ * What a peer's answer has to be for this domain to act on it: signed with the peer's key, for this very request,
+ * unchanged. Anything else -- the kind of thing a machine in the middle could produce -- is refused before it's read.
+ */
 class PeeringClientTest {
 
     private static final KeyPair OURS = RequestSigning.generateKeyPair();
@@ -32,7 +34,7 @@ class PeeringClientTest {
 
     private HttpServer server;
     private String url;
-    // How the peer answers: given the request's signature, the headers and body it sends back.
+    /** How the peer answers: given the request's signature, the headers and body it sends back. */
     private final AtomicReference<Function<String, Answer>> peer = new AtomicReference<>();
     private final PeeringClient client = new PeeringClient();
 

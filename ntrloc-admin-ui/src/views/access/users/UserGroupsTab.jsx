@@ -9,8 +9,10 @@ import { useChangesetChooser } from '../../../layout/useChangesetChooser'
 import '../AccessPanels.css'
 import './UserGroupsTab.css'
 
-// Which groups a user is in: tick a group to add them, untick to remove them. Groups they're in
-// through another group show ticked but dimmed.
+/**
+ * Which groups a user is in: tick a group to add them, untick to remove them. Groups they're in through another group
+ * show ticked but dimmed.
+ */
 function UserGroupsTab(props) {
   const vm = useUserGroupsViewModel(props)
   // Memberships change only in a changeset: while live, a click first asks for one.

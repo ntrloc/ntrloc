@@ -5,7 +5,7 @@
 /**
  * Domain peering: lending to and receiving from other domains, and what the rest of a domain uses to tell foreign
  * things from local ones. Always on; peers can be set up once an admin has given this domain a name and URL
- * (PeeringSelfService). See docs/domain-peering-design-summary.md (ntrloc-experimental), section 11.
+ * (PeeringSelfService).
  *
  * <p>A proxy for a foreign item is an ordinary local item of an ordinary local item type, so links,
  * cardinality and projections treat it like any other item. What marks either as foreign is its

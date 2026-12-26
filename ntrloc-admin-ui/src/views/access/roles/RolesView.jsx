@@ -22,12 +22,14 @@ import ModifiedDot from '../../../controls/modified-dot/ModifiedDot'
 import ChooseChangesetDialog from '../../../layout/ChooseChangesetDialog'
 import './RolesView.css'
 
-// The Roles tab (docs/ntrloc-roles-plan.md C.3): an item type on the left; its creator, viewer and editor
-// roles in tabs; a role's list beside the selected role's detail. Roles are created, edited and deleted here;
-// editing handles all but an editor's transitions and state machine starts.
+// The Roles tab: an item type on the left; its creator, viewer and editor roles in tabs; a role's list beside the
+// selected role's detail. Roles are created, edited and deleted here; editing handles all but an editor's transitions
+// and state machine starts.
 
-// What everything below shares: principals (users and groups by id, { kind: 'user' | 'group', name }), the
-// users and groups themselves (for the pickers), saveRole(role, draft) -- see draftOf -- and removeRole(role).
+/**
+ * What everything below shares: principals (users and groups by id, { kind: 'user' | 'group', name }), the users and
+ * groups themselves (for the pickers), saveRole(role, draft) -- see draftOf -- and removeRole(role).
+ */
 const RolesContext = createContext({ principals: {} })
 
 const KINDS = [
@@ -53,8 +55,10 @@ function principalName(principals, id) {
   return p ? p.name : id
 }
 
-// Each assignee as a pill marked G (group) or U (user); groups first, since roles are mostly held by groups,
-// then each kind by name.
+/**
+ * Each assignee as a pill marked G (group) or U (user); groups first, since roles are mostly held by groups, then each
+ * kind by name.
+ */
 function groupsFirst(principals, assignees) {
   return [...assignees].sort((a, b) => {
     const kindA = principals[a]?.kind === 'group' ? 0 : 1
@@ -89,8 +93,10 @@ function AssigneeChips({ assignees }) {
 
 const off = () => {}
 
-// A property tree (properties, and property groups with their own) as rows, each { node, depth, inherited }:
-// inherited when a group above it is granted, which grants everything inside it.
+/**
+ * A property tree (properties, and property groups with their own) as rows, each { node, depth, inherited }: inherited
+ * when a group above it is granted, which grants everything inside it.
+ */
 function flattenTree(nodes, isGranted, depth = 0, inherited = false) {
   return nodes.flatMap((node) => [
     { node, depth, inherited },
@@ -100,17 +106,10 @@ function flattenTree(nodes, isGranted, depth = 0, inherited = false) {
 
 const indent = (depth) => (depth ? { paddingLeft: `${depth * 20}px` } : undefined)
 
-// A role's properties: every property of the type, on where the role grants it -- `granted`, the ids of the
-// properties and property groups it includes (the draft's while editing). For a creator, required properties are
-// always on and can't be turned off (the schema implies them), and Selected shows a pre-fill; an editor must
-// include required properties like any other (nothing is implied for an edit) and has no pre-fills; a viewer
-// has neither available values nor pre-fills. A granted group grants everything inside it. While editing,
-// every other switch toggles (onToggle(id, on)), and a granted controlled-list property's Available values --
-// `available`, by property id -- can narrow (onAvailable(id, values)), and a creator's Selected values --
-// `selected`, by property id -- be chosen from them (onSelected(id, values)).
-// A controlled-list property's Available values: which of its list's values the role may choose from (`allowed`,
-// raw values -- the server's allowed values; none means any). While editing, a picker of the list's values,
-// shown by label.
+/**
+ * A controlled-list property's Available values: which of its list's values the role may choose from (allowed: none
+ * means any). While editing, a picker of the list's values.
+ */
 function AvailableCell({ property, allowed, editing, onChange }) {
   const { values } = useControlledListValues(property.listId)
   const options = values.map((v) => ({ value: String(v.value), label: v.label ?? String(v.value) }))
@@ -248,7 +247,7 @@ function PropertyGrants({
   )
 }
 
-// A property tree as rows, each { node, depth, groups }: `groups` the ids of the property groups above it.
+/** A property tree as rows, each { node, depth, groups }: `groups` the ids of the property groups above it. */
 function treeRows(nodes, depth = 0, groups = []) {
   return nodes.flatMap((node) => [
     { node, depth, groups },
@@ -268,23 +267,12 @@ const noLinkGrant = {
   selected: {},
 }
 
-// One link list of a role, as a block: its name, what it links to, its Categories (those the item at the other
-// end must carry, if any; a viewer has none) and the link's own switches, then its properties with a switch for
-// each of the link's that has properties -- and, for a controlled-list property a creator or editor grants, its
-// Available values beside it.
-//
-// What the switches are depends on the kind. A viewer's View sees the link and the properties turned on. A
-// creator's Add creates the item with this link -- always on for a required link -- setting the properties
-// turned on, and a link's required properties always. An editor's Add adds links, setting the properties
-// turned on in its Add column (required ones always); Edit changes those in its Edit column on existing links
-// (only offered where the link has properties); Remove removes links. A property's switch can only be turned on
-// while its link's is on; a granted group grants everything inside it.
-//
-// `grant` is what the role grants on this link list: { add, edit, remove, farCategories, properties, addProperties,
-// available, addAvailable } (farCategories a Set of category ids; properties and addProperties Sets of property
-// and group ids: `properties` a viewer's, a creator's, or an editor's Edit column, `addProperties` an editor's Add
-// column; available and addAvailable each column's available values by property id), or undefined for none.
-// While editing, onChange(grant) changes it, null taking it away.
+/**
+ * One link list of a role: its name, target, categories and switches, then its properties. A viewer's View sees what's
+ * on; a creator's Add creates with the link (always on if it's required); an editor adds, edits and removes. A
+ * property's switch needs its link's on. grant: { add, edit, remove, farCategories, properties, addProperties,
+ * available, addAvailable }, or undefined; onChange(grant), null removing it.
+ */
 function LinkBlock({ role, list, grant, editing, onChange }) {
   const creator = role.kind === 'CREATOR'
   const editor = role.kind === 'EDITOR'
@@ -497,8 +485,10 @@ function LinkBlock({ role, list, grant, editing, onChange }) {
   )
 }
 
-// A role's links, or its binary links (`binary`): every such list of the type, each a LinkBlock. `links` is what the
-// role grants, by list id (the draft's while editing); onChange(listId, grant) changes one.
+/**
+ * A role's links, or its binary links (`binary`): every such list of the type, each a LinkBlock. `links` is what the
+ * role grants, by list id (the draft's while editing); onChange(listId, grant) changes one.
+ */
 function LinkGrants({ role, type, links, binary = false, editing = false, onChange = off }) {
   return (
     <roles-section>
@@ -550,7 +540,7 @@ function AssigneeEditor({ assignees, onChange }) {
   )
 }
 
-// A role's categories as pills, by name; one from a trait or supertype says which.
+/** A role's categories as pills, by name; one from a trait or supertype says which. */
 function CategoryChips({ type, categoryIds }) {
   const categories = categoryIds
     .map((id) => type.categories.find((c) => c.id === id) ?? { id, name: id })
@@ -566,7 +556,7 @@ function CategoryChips({ type, categoryIds }) {
   )
 }
 
-// Each selected value of a granted property that isn't among its available values, as a problem.
+/** Each selected value of a granted property that isn't among its available values, as a problem. */
 function unavailableSelections(granted, selected, available, nameOf) {
   return Object.entries(selected)
     .filter(([id]) => granted.has(id) && available[id]?.length)
@@ -590,7 +580,7 @@ function propertyName(type, id) {
   return nodeName(type.properties, id)
 }
 
-// What a role grants on each link list (or binary link list) it includes, by list id (LinkGrants' `links`).
+/** What a role grants on each link list (or binary link list) it includes, by list id (LinkGrants' `links`). */
 const linksOf = (grants) =>
   Object.fromEntries(
     grants.map((l) => [
@@ -609,8 +599,10 @@ const linksOf = (grants) =>
     ]),
   )
 
-// A role's allowed values by property id, for the properties that name any.
-// A creator role's Selected (pre-filled) values by property id.
+/**
+ * A role's allowed values by property id, for the properties that name any. A creator role's Selected (pre-filled)
+ * values by property id.
+ */
 const selectedOf = (role) => Object.fromEntries(role.properties.map((c) => [c.id, c.selected]))
 
 const availableOf = (role) => Object.fromEntries(role.properties.filter((c) => c.allowed).map((c) => [c.id, c.allowed]))
@@ -636,7 +628,7 @@ function draftOf(role) {
   }
 }
 
-// A role not yet saved, of this kind on this type: nothing granted, nobody assigned.
+/** A role not yet saved, of this kind on this type: nothing granted, nobody assigned. */
 const blankRole = (type, kind) => ({
   id: null,
   itemType: type.id,
@@ -651,14 +643,16 @@ const blankRole = (type, kind) => ({
   canDelete: false,
 })
 
-// Why a property's switch can't change, if it can't: granted with its group, or required for a creator.
+/** Why a property's switch can't change, if it can't: granted with its group, or required for a creator. */
 function propertyLockReason(inherited, requiredForCreator) {
   if (inherited) return 'Granted with its group'
   return requiredForCreator ? 'Creator roles always grant required properties' : undefined
 }
 
-// What keeps a role's draft from being saved: the server's rules too (RoleValidator), checked here so Save
-// can wait until they're met.
+/**
+ * What keeps a role's draft from being saved: the server's rules too (RoleValidator), checked here so Save can wait
+ * until they're met.
+ */
 function draftProblems(draft, kind, type) {
   return [
     !draft.name.trim() && 'A role needs a name.',
@@ -672,8 +666,10 @@ function draftProblems(draft, kind, type) {
   ].filter(Boolean)
 }
 
-// The same for the grants on link lists (or binary link lists): selected values must be available, and editing links
-// needs something to change.
+/**
+ * The same for the grants on link lists (or binary link lists): selected values must be available, and editing links
+ * needs something to change.
+ */
 function linkProblems(lists, grants) {
   return [
     ...lists.flatMap((l) => {
@@ -688,8 +684,10 @@ function linkProblems(lists, grants) {
   ]
 }
 
-// A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so
-// until it's saved (onCreated(id, error), the error if not everything landed) or cancelled (onCancelNew).
+/**
+ * A role, shown -- or, while editing, its draft (draftOf). A new role (no id yet) starts editing and stays so until
+ * it's saved (onCreated(id, error), the error if not everything landed) or cancelled (onCancelNew).
+ */
 function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null }) {
   const { saveRole, changesetId, askForChangeset } = useContext(RolesContext)
   const isNew = !role.id
@@ -914,8 +912,10 @@ function RoleDetail({ role, type, onCreated, onCancelNew, initialError = null })
 
 const SETTLE_LABELS = { KEEP: 'Keep changeset change', USE_LIVE: 'Preserve live change', ABANDON: 'Abandon changeset change' }
 
-// What the changeset's change to the role (or one of its assignments) needs before it can be applied, now that live
-// has moved: each with its choices.
+/**
+ * What the changeset's change to the role (or one of its assignments) needs before it can be applied, now that live has
+ * moved: each with its choices.
+ */
 function RoleReconcile({ role }) {
   const { settleRole, principals } = useContext(RolesContext)
   const [error, setError] = useState(null)
@@ -946,8 +946,10 @@ function RoleReconcile({ role }) {
   )
 }
 
-// What the role lets its holders reach but not see (docs/ntrloc-roles-plan.md D.2, D.3), as the server finds it:
-// checked again whenever the roles change, since another role (a viewer's) can settle it.
+/**
+ * What the role lets its holders reach but not see, as the server finds it: checked again whenever the roles change,
+ * since another role (a viewer's) can settle it.
+ */
 function RoleWarnings({ role }) {
   const { changesetId } = useContext(RolesContext)
   const [fetched, setFetched] = useState(null)
@@ -977,7 +979,7 @@ function RoleWarnings({ role }) {
   )
 }
 
-// What of the type no one sees (docs/ntrloc-roles-plan.md D.1), checked again whenever the roles change.
+/** What of the type no one sees, checked again whenever the roles change. */
 function UnseenNotice({ type, roles }) {
   const { changesetId } = useContext(RolesContext)
   const [fetched, setFetched] = useState(null)
@@ -1002,7 +1004,7 @@ function UnseenNotice({ type, roles }) {
   )
 }
 
-// "items in 'Education Product', the property owner, the link list 'cover'".
+/** "items in 'Education Product', the property owner, the link list 'cover'". */
 function unseenWords(unseen) {
   return unseen
     .map((u) => {
@@ -1016,14 +1018,14 @@ function unseenWords(unseen) {
     .join(', ')
 }
 
-// "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)".
+/** "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)". */
 function who({ principalType, principalName, affected, holders }) {
   if (principalType === 'USER') return principalName
   if (affected.length === holders) return holders === 1 ? `${affected[0]} (in ${principalName})` : `All ${holders} members of ${principalName}`
   return `${affected.length} of ${holders} members of ${principalName} (${affected.join(', ')})`
 }
 
-// Deleting a role: asks first, saying who loses it, then deletes it straight away; shows why if the server refuses.
+/** Deleting a role: asks first, saying who loses it, then deletes it straight away; shows why if the server refuses. */
 function DeleteRoleDialog({ role, onCancel }) {
   const { principals, removeRole } = useContext(RolesContext)
   const [deleting, setDeleting] = useState(false)
@@ -1071,7 +1073,7 @@ function DeleteRoleDialog({ role, onCancel }) {
   )
 }
 
-// `focusRoleId`, when given, is the role to open on.
+/** `focusRoleId`, when given, is the role to open on. */
 function KindPanel({ type, kind, roles, focusRoleId }) {
   const { principals, changesetId, askForChangeset } = useContext(RolesContext)
   const kindRoles = roles.filter((r) => r.itemType === type.id && r.kind === kind.key)
@@ -1140,7 +1142,7 @@ function KindPanel({ type, kind, roles, focusRoleId }) {
   )
 }
 
-// `focus`, when given ({ itemTypeId, kind, roleId }), is a role to open on -- e.g. from a user's Roles tab.
+/** `focus`, when given ({ itemTypeId, kind, roleId }), is a role to open on -- e.g. from a user's Roles tab. */
 function RolesView({ focus }) {
   const { status, itemTypes, principals, roles, users, groups, saveRole, removeRole, settleRole, changesetId } = useRolesViewModel()
   const [chosenTypeId, setChosenTypeId] = useState(focus?.itemTypeId ?? null)

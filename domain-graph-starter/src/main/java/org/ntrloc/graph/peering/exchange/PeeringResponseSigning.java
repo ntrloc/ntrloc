@@ -19,19 +19,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 
-// Signs every answer this domain gives a peer (RequestSigning.signResponse), whatever it is -- an error included -- with
-// this domain's own key for the relationship the request names: the target's key for what a source asks of its target
-// (requests, status, changes, deliveries), the source's key for what a target asks of its source (lookups, searches,
-// binaries). The whole answer is held until it's complete, so its signature covers every byte of it.
-//
-// An answer about no relationship this domain knows (an unknown id) can't be signed, and goes unsigned: the asker
-// refuses it, as it would any unverifiable answer. A request for a relationship names none yet: the controller says
-// which one it created (RESPONDING_FOR), and the answer is signed with that one's new target key.
+/**
+ * Signs every answer this domain gives a peer, errors included, with its own key for the relationship the request
+ * names. The answer is held until it's complete, so the signature covers every byte. An answer about a relationship
+ * this domain doesn't know goes unsigned, and the asker refuses it.
+ */
 class PeeringResponseSigning extends OncePerRequestFilter {
 
     static final String RESPONDING_FOR = PeeringResponseSigning.class.getName() + ".relationship";
 
-    // What the source asks of its target; everything else under /peering/v1 the target asks of its source.
+    /** What the source asks of its target; everything else under /peering/v1 the target asks of its source. */
     private static final Set<String> ANSWERED_AS_TARGET = Set.of("requests", "status", "changes", "deliveries", "content-needed", "contents");
 
     private final PeeringRelationshipService store;

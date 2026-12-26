@@ -16,16 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 import java.util.Set;
 
-// The UIs' one SSE stream of ClusterEventBroadcaster's change signals. Each client asks for the
-// event types it wants (?types=), filtered here per connection before anything is written.
-//
-// No explicit security config: falls under SecurityConfig's default .anyRequest().authenticated()
-// same as every other endpoint not under /admin/** or the open paths.
-//
-// The heartbeat used to be built here, merged per-connection into each subscriber's own Flux --
-// it's now ClusterEventBroadcaster's concern instead (one shared scheduled task for every current
-// connection, see that class's own comment), since filtering is the only thing actually specific
-// to a given connection.
+/** The UIs' SSE stream of change signals, filtered per connection to the event types it asks for (?types=). */
 @RestController
 public class ClusterEventController {
 

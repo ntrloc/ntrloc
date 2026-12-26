@@ -65,7 +65,7 @@ public class TestProblems implements OperationalProblems<TestProblems.TestProble
         }
     }
 
-    // A peer's, as peering's kinds are: the Peering screen points to them by the relationship (operational problems §3.9).
+    /** A peer's, as peering's kinds are: the Peering screen points to them by the relationship. */
     public record Peer(String relationshipId, String name) {
     }
 
@@ -86,7 +86,7 @@ public class TestProblems implements OperationalProblems<TestProblems.TestProble
         }
     }
 
-    // Down for servicing, as planned: something to know, not something wrong.
+    /** Down for servicing, as planned: something to know, not something wrong. */
     public record Serviced(Machine machine, Instant since) implements TestProblem {
         @Override
         public String key() {

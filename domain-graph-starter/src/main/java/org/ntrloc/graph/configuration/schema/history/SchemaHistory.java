@@ -21,10 +21,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The schema's history in the live changelog (docs/ntrloc-schema-evolution-plan.md steps 1.1, 1.2): for a batch of
- * schema changes, one new schema revision, and one entry per element it created, changed, removed or restored
- * (`<kind>.created`, `.updated`, `.removed`, `.restored`; `.deleted` only for a trait implementation), with the element
- * before and after. A removal or restore also appends the element's status entry (decision 47). Worked out by comparing the schema's stored elements before and after the batch, so a
+ * The schema's history in the live changelog: for a batch of schema changes, one new schema revision, and one entry per
+ * element it created, changed, removed or restored (`<kind>.created`, `.updated`, `.removed`, `.restored`; `.deleted`
+ * only for a trait implementation), with the element before and after. A removal or restore also appends the element's
+ * status entry (decision 47). Worked out by comparing the schema's stored elements before and after the batch, so a
  * cascade (an item type's properties going with it) is recorded as what it really removed.
  */
 @Component

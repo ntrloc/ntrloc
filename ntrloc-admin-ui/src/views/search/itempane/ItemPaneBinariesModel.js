@@ -4,17 +4,13 @@
  */
 import { buildDraft, buildPropertyDiff, leafKey, mergeEditableGroups } from './ItemPaneViewModel'
 
-// The binaries an item holds through each of its type's binary links (docs/ntrloc-binary-space-plan.md §5.3), and,
-// while editing, what changes: binaries to attach through a binary link -- a file to upload, or a binary already
-// stored (`existing`, the binary as projected) -- binaries to detach, and each link's properties. Each binary the item
-// holds is projected as the binary itself, with `link`: { linkId, properties }. The draft is
-// { held: { linkId: { removed, draft } }, added: [{ key, link, file | existing, draft }] }, `draft` each link's
-// property draft (buildDraft). `groupsOf(link)` gives a binary link's property groups, each leaf marked editable as the
-// reader's rights on the item say (binaryLinkGroups).
+// The binaries an item holds, by binary link, and while editing what changes: binaries to attach (a file, or an
+// existing binary), to detach, and links' properties. Draft: { held: { linkId: { removed, draft } }, added: [{ key,
+// link, file | existing, draft }] }. groupsOf(link): a link's property groups, as the reader may edit them.
 
 let nextAddedKey = 1
 
-// A file's size in words.
+/** A file's size in words. */
 export function formatSize(bytes) {
   if (typeof bytes !== 'number') return ''
   if (bytes < 1024) return `${bytes} B`
@@ -22,18 +18,18 @@ export function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-// A key for something added to the draft, until it's saved.
+/** A key for something added to the draft, until it's saved. */
 export const newAddedKey = () => nextAddedKey++
 
-// What the reader may do with a binary link on this item (ItemEdit.BinaryLink): { attach, detach, properties }.
+/** What the reader may do with a binary link on this item (ItemEdit.BinaryLink): { attach, detach, properties }. */
 export const binaryLinkRights = (item, link) => item.edit?.binaryLinks?.[link.name] ?? { attach: false, detach: false, properties: [] }
 
-// Whether the reader may change anything about the item's binaries.
+/** Whether the reader may change anything about the item's binaries. */
 export function mayEditBinaries(edit) {
   return Object.values(edit?.binaryLinks ?? {}).some((r) => r.attach || r.detach || r.properties.length > 0)
 }
 
-// A binary link's property groups (`schemaGroups`), each leaf editable only where the rights name it.
+/** A binary link's property groups (`schemaGroups`), each leaf editable only where the rights name it. */
 export function binaryLinkGroups(schemaGroups, rights) {
   const editable = new Set(rights.properties)
   return schemaGroups.map((group) => ({
@@ -42,7 +38,7 @@ export function binaryLinkGroups(schemaGroups, rights) {
   }))
 }
 
-// The draft an edit starts from: every binary held, kept, with its link's properties as they are.
+/** The draft an edit starts from: every binary held, kept, with its link's properties as they are. */
 export function binaryDraftOf(item, binaryLinks, groupsOf) {
   const held = {}
   for (const link of binaryLinks) {
@@ -53,8 +49,10 @@ export function binaryDraftOf(item, binaryLinks, groupsOf) {
   return { held, added: [] }
 }
 
-// What the draft changes, as binary link mutations, once each added file is uploaded (`upload` resolves a file to its
-// binary id): detaching first, then property changes, then attaching.
+/**
+ * What the draft changes, as binary link mutations, once each added file is uploaded (`upload` resolves a file to its
+ * binary id): detaching first, then property changes, then attaching.
+ */
 export async function binaryLinkMutations(item, binaryLinks, binaryDraft, groupsOf, upload) {
   const mutations = []
   for (const link of binaryLinks) {

@@ -14,10 +14,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Items withheld from users (docs/ntrloc-operational-problems-design.md §3.7, core repo): there, and changed as
- * anything is, but left out of searches and of other items' links until they're shown, as if they weren't there yet.
- * Peering withholds an item that's arriving until all of it has. Reading an item by its id, which only those already
- * told of it can, isn't withheld.
+ * Items withheld from users: there, and changed as anything is, but left out of searches and of other items' links
+ * until they're shown, as if they weren't there yet. Peering withholds an item that's arriving until all of it has.
+ * Reading an item by its id, which only those already told of it can, isn't withheld.
  */
 @Component
 public class WithheldItems {

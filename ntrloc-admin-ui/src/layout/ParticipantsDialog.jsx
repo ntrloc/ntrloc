@@ -17,8 +17,10 @@ import {
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './ParticipantsDialog.css'
 
-// Who may work in this tab's sandbox besides admins: an admin invites non-admins and removes them.
-// Each change is made at once; there's nothing to save.
+/**
+ * Who may work in this tab's sandbox besides admins: an admin invites non-admins and removes them. Each change is made
+ * at once; there's nothing to save.
+ */
 function ParticipantsDialog({ onClose }) {
   // Kept from when the dialog opened, in case the tab leaves the sandbox meanwhile.
   const { sandbox: current } = useWorkspace()

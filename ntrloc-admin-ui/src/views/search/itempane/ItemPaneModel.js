@@ -4,13 +4,10 @@
  */
 import { fetchItemProjection } from '../searchpane/SearchDelegate'
 
-// Owns this pane's single-item fetch -- one instance per pane (see ItemPaneViewModel), not a
-// shared/global singleton. Unlike SearchModel, there's no property/link restriction: an ItemPane
-// exists to show the *entire* item, so properties/links are left null (every property, every direct
-// link -- see ItemProjectionSpec's own contract), and states are requested too. What may be edited comes with every
-// single-item read (its edit), so permissions aren't asked for.
-// The raw ProjectedItem is stored as-is rather than narrowed into its own view-model shape -- unlike
-// SearchResultItemModel, nothing here is deliberately dropped.
+/**
+ * One pane's item, fetched whole (every property and link, states too), kept as projected. What may be edited comes
+ * with the read.
+ */
 export class ItemPaneModel {
   #status = 'idle' // 'idle' | 'loading' | 'ready' | 'notFound' | 'error'
   #item = null

@@ -34,7 +34,7 @@ import {
 import { useItemTypeModel } from '../../../global/model/ItemTypeModel'
 import './ItemPaneView.css'
 
-// What deleting asks, naming the items that can't be without this one and go with it.
+/** What deleting asks, naming the items that can't be without this one and go with it. */
 function deleteQuestion(label, alsoDelete) {
   if (alsoDelete.length === 0) return `Delete "${label}"? This can't be undone.`
   const names = alsoDelete.map((d) => '"' + d.label + '"').join(', ')
@@ -67,8 +67,10 @@ function ItemPaneView({ itemTypeName, itemId, onClose, onItemDeleted, maximized,
   )
 }
 
-// An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too, without
-// the Binaries tab (`showBinaries`): there its binaries are nodes on the canvas.
+/**
+ * An item's actions, save errors and tabs, without the pane around them -- the Inventory inspector shows it too,
+ * without the Binaries tab (`showBinaries`): there its binaries are nodes on the canvas.
+ */
 export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSaved, writable, showBinaries = true }) {
   // The first binary the item holds that a browser can show, through any of its binary links.
   const previewable = Object.values(item.binaries ?? {})
@@ -97,8 +99,8 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   const linkEntries = Object.entries(item.links ?? {})
   const stateEntries = Object.entries(item.states ?? {})
 
-  // Checked (after a pause) whenever the edit changes: what saving it would mean for the user's sight of the
-  // item (docs/ntrloc-roles-plan.md E.2). An answer to an older edit is dropped.
+  // Checked (after a pause) whenever the edit changes: what saving it would mean for the user's sight of the item. An
+  // answer to an older edit is dropped.
   const [checked, setChecked] = useState(null)
   // A chosen file isn't checked (it has no id until it's uploaded), so it's left out here.
   const diffKey = editing ? JSON.stringify(buildPropertyDiff(editableGroups, draft)) : null
@@ -118,8 +120,8 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
   const warnings = checked?.key === diffKey ? checked.warnings : []
   const needs = checked?.key === diffKey ? checked.requirements : []
 
-  // Whether deleting it would go through, checked when it's shown (docs/ntrloc-roles-plan.md E.3): as is, or
-  // along with the items that need it (where the user may delete them), or not at all.
+  // Whether deleting it would go through, checked when it's shown: as is, or along with the items that need it (where
+  // the user may delete them), or not at all.
   const [deleteCheck, setDeleteCheck] = useState(null)
   const mayDelete = writable && Boolean(item.edit?.delete)
   useEffect(() => {
@@ -201,16 +203,8 @@ export function ItemPaneContent({ item, groupedProperties, onItemDeleted, onSave
     }
   }
 
-  // Properties/Links/States/Categories used to be always-visible, independently collapsible/plain
-  // sections; a tab view reads better now that each has real content worth its own screen space --
-  // only one needs to be visible at a time. States is omitted for an item in no state machine (the
-  // user schema doesn't say which types have them). Preview is the same kind of omission, and -- unlike every other tab -- goes
-  // first when present, since it's the thing most worth seeing immediately for a file whose content
-  // a browser can actually render. Properties itself is the flattened dot-path/grid layout
-  // (ItemPanePropertyGroupsView) rather than PropertyTreeView's indented tree -- an item-pane-only
-  // experiment for now; search results still use the indented tree. While editing, that tab swaps to
-  // ItemPanePropertyGroupsEditView, fed editableGroups (schema-driven -- every property the type
-  // defines, not just the ones groupedProperties' data-only walk happens to find set) instead.
+  // Tabs: Preview first when there's something a browser can show, States only for an item in a state machine.
+  // Properties shows groups, or, while editing, every property the type defines.
   const sections = [
     ...(canPreview ? [{ key: 'preview', label: 'Preview', view: <ItemPanePreview url={previewable.url} />, padding: 0 }] : []),
     {
@@ -412,10 +406,9 @@ function mayEdit(edit) {
   return Boolean(edit) && any(edit.properties, edit.groups)
 }
 
-// Shown only for an item behind its type's latest revision, or behind on how many links it has
-// (docs/ntrloc-schema-evolution-plan.md steps 2.5, 4.6, 5.7): for each newer revision, what it lacks for it (its
-// edit's toMeet). An edit that fills those gaps moves it up. No gaps listed: it already meets that revision and is
-// moved up shortly, or what it lacks is in properties this reader can't see.
+// Shown only for an item behind its type's latest revision, or behind on how many links it has: for each newer
+// revision, what it lacks for it (its edit's toMeet). An edit that fills those gaps moves it up. No gaps listed: it
+// already meets that revision and is moved up shortly, or what it lacks is in properties this reader can't see.
 function ItemPaneConformance({ conformance, toMeet }) {
   if (!conformance) return null
   const structureBehind = conformance.revision < conformance.latest
@@ -481,7 +474,7 @@ function GapList({ gaps }) {
   )
 }
 
-// A link behind its link type's latest revision (step 4.6) says so under its target, with what it lacks.
+// A link behind its link type's latest revision says so under its target, with what it lacks.
 export function ItemPaneLinkConformance({ conformance, toMeet }) {
   if (!conformance) return null
   return (

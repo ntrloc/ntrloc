@@ -11,8 +11,10 @@ import {
 } from './SecurityDelegate'
 import { useSignInProvidersViewModel } from './SignInProvidersViewModel'
 
-// The draft's client secret starts blank: required for a new provider, and a blank one keeps the
-// stored secret on an existing one.
+/**
+ * The draft's client secret starts blank: required for a new provider, and a blank one keeps the stored secret on an
+ * existing one.
+ */
 const OIDC_API = {
   fetchAll: fetchOidcProviders,
   create: createOidcProvider,

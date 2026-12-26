@@ -33,11 +33,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers NoOpMutationFilter: a mutation describes a desired state, and a request that asks for
-// exactly the state the system is already in must produce zero ledger rows, not a pointless one.
-// Every test counts ledger_entry rows directly (not just checking the end state looks right) --
-// the point being tested is specifically "nothing was recorded", which the end state alone can't
-// distinguish from "recorded redundantly but harmlessly".
+/**
+ * A request for the state things are already in writes no ledger rows: each test counts them, since the end state can't
+ * tell.
+ */
 class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -62,8 +61,10 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
-    // security_user.id -- every coordinator.prepare call below needs a real, backed actor.
+    /**
+     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * coordinator.prepare call below needs a real, backed actor.
+     */
     private UserStore.UserRecord actor;
 
     @BeforeEach
@@ -193,8 +194,10 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void creatingASecondLinkOnAToManyCardinalityPerspective_isNotANoOp() {
-        // fixture's "products"/"contributors" perspectives are to-many (maxCardinality null) --
-        // see CoordinatorTestDomainInitializer's own CreatePerspectiveDefinitionMutation calls.
+        /**
+         * fixture's "products"/"contributors" perspectives are to-many (maxCardinality null) -- see
+         * CoordinatorTestDomainInitializer's own CreatePerspectiveDefinitionMutation calls.
+         */
         UUID productId = createProduct(Map.of());
         UUID contributorId = createContributor();
 

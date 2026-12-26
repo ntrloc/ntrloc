@@ -12,9 +12,11 @@ import '../EntityOverviewList.css'
 import '../item-type/ItemTypeOverviewView.css'
 import '../trait/TraitDetailView.css'
 
-// A binary type or trait as an item type's Structure tab shows one -- Overview, Properties and Binary links -- read
-// only, since they're declared in code. Inherited properties and links say where they come from, opening the binary
-// type (onSelectType) or trait (onSelectTrait) there. cardPrefix keeps which cards are folded apart from other kinds'.
+/**
+ * A binary type or trait as an item type's Structure tab shows one -- Overview, Properties and Binary links -- read
+ * only, since they're declared in code. Inherited properties and links say where they come from, opening the binary
+ * type (onSelectType) or trait (onSelectTrait) there. cardPrefix keeps which cards are folded apart from other kinds'.
+ */
 function BinaryDefinitionView({ definition, cardPrefix, overview, onSelectType, onSelectTrait, collapsed, onToggleCollapsed }) {
   const [propertyFilter, setPropertyFilter] = useState('')
   const cardKey = (key) => `${cardPrefix}-${key}`
@@ -74,7 +76,7 @@ function BinaryDefinitionView({ definition, cardPrefix, overview, onSelectType, 
   )
 }
 
-// A labeled list of binary types or traits, each opening its own page; "None" when there are none.
+/** A labeled list of binary types or traits, each opening its own page; "None" when there are none. */
 export function DefinitionLinks({ label, definitions, onSelect }) {
   return (
     <input-control>

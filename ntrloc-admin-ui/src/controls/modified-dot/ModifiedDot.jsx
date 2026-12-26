@@ -9,7 +9,7 @@ export const RECONCILE_LABEL = 'Needs reconciling with live'
 export const NOTICE_LABEL = 'Changed in live'
 
 const LABELS = { modified: MODIFIED_LABEL, reconcile: RECONCILE_LABEL, notice: NOTICE_LABEL }
-// Nothing to draw: the dot is the image's own background (ModifiedDot.css).
+/** Nothing to draw: the dot is the image's own background (ModifiedDot.css). */
 const EMPTY_IMAGE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E'
 
 // A small dot beside anything that leads to (or is) a change the current draft makes, so an admin can

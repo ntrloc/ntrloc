@@ -32,12 +32,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Proves UserInfo actually shows up where the user asked for it: createdBy/updatedBy within a
-// real projection response (both single-item and collection), resolved by ProjectedUserInfoEnricher
-// at the ItemReadService layer -- going through ItemReadService (not RegisterStore
-// directly, unlike RegisterProvenanceIntegrationTest) is the whole point here, since enrichment
-// only runs at that layer precisely because RegisterStore must never import the
-// security partition.
+/**
+ * Who made and changed an item appears in single-item and collection projections, through ItemReadService, where it's
+ * filled in.
+ */
 class ProjectedUserInfoIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

@@ -27,27 +27,18 @@ public final class ProcessScriptEngineFactory {
         failFastOnCollisions(importPackages);
 
         JSR223FlowableScriptEngine flowableScriptEngine = new JSR223FlowableScriptEngine();
-        // registerEngineName("groovy", ...), not addScriptEngineFactory(...) -- the latter keys
-        // registration off ScriptEngineFactory.getEngineName() ("Groovy Scripting Engine" for
-        // Groovy's own factory class), not the "groovy" scriptFormat value Flowable actually
-        // looks up by. Registering directly under that exact key is what makes
-        // getEngineByName("groovy") resolve to this factory instead of falling through to the
-        // ServiceLoader-discovered stock one.
+        // Registered under "groovy", the name Flowable looks engines up by, so this factory is found instead of the
+        // stock one.
         flowableScriptEngine.getScriptEngineManager()
                 .registerEngineName("groovy", new ImportingGroovyScriptEngineFactory(importPackages));
 
         return new ImportingFlowableScriptEngine(flowableScriptEngine, importPackages);
     }
 
-    // Groovy's addStarImports and Nashorn's JavaImporter each resolve a bare name against
-    // whichever configured package happens to contain it -- neither engine agrees with the other
-    // on a tie-break if two packages both declare the same simple name (confirmed via
-    // NativeJavaImporter.createProperty: Nashorn favors the *last*-listed package; Groovy's
-    // import-resolution order wasn't even checked, deliberately, because relying on either engine
-    // picking "the same one" the other would is exactly the kind of silent guess we prefer
-    // to refuse outright -- see ProcessAccessible's own class comment for the same positive-
-    // assertion preference applied elsewhere in this package). Failing at startup, once, forces
-    // the collision to be resolved in config instead.
+    /**
+     * Fails at startup if two configured packages declare the same simple name: the two script languages would resolve
+     * it differently.
+     */
     private static void failFastOnCollisions(List<String> importPackages) {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter((_, _) -> true);

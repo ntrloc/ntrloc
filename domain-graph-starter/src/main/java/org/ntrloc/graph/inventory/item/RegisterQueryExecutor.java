@@ -88,8 +88,10 @@ public class RegisterQueryExecutor {
             counts = new Counts(total, faceted);
         }
 
-        // Disjunctive: a facet is narrowed by every terms filter except its own property's, so a client
-        // can see the other values it could switch to.
+        /**
+         * Disjunctive: a facet is narrowed by every terms filter except its own property's, so a client can see the
+         * other values it could switch to.
+         */
         Map<String, List<ValueCount>> termsFacetCounts = new LinkedHashMap<>();
         for (TermsFacet facet : projection.termsFacets()) {
             List<TermsFilter> others = projection.termsFilters().stream().filter(f -> !f.propertyId().equals(facet.propertyId())).toList();
@@ -106,8 +108,9 @@ public class RegisterQueryExecutor {
                 stateMachineFacetCounts);
     }
 
-    // Adds each item's categories and selected links: one batched query apiece per level of
-    // items, never one per item.
+    /**
+     * Adds each item's categories and selected links: one batched query apiece per level of items, never one per item.
+     */
     private List<ItemProjectionResult> withDetails(List<ItemProjectionResult> items, LinkSelection links, LinkAccess linkAccess, CategorySource categories) {
         if (items.isEmpty()) return items;
         List<UUID> ids = items.stream().map(ItemProjectionResult::registerItemId).distinct().toList();
@@ -151,8 +154,10 @@ public class RegisterQueryExecutor {
 
     private record PropertiesAndStates(Map<UUID, Object> properties, Map<UUID, UUID> currentStateIds) {}
 
-    // The visible links from these source items through the selected perspectives, with each target's
-    // own row and, through each perspective the selection nests under, the target's own links.
+    /**
+     * The visible links from these source items through the selected perspectives, with each target's own row and,
+     * through each perspective the selection nests under, the target's own links.
+     */
     private Map<UUID, Map<UUID, List<LinkProjectionResult>>> links(List<UUID> sourceIds, LinkSelection selection, LinkAccess access, CategorySource categories) {
         SqlFragment visibility = linkVisibility(access, categories);
         Map<String, Object> params = new HashMap<>(visibility.params());
@@ -162,14 +167,16 @@ public class RegisterQueryExecutor {
             perspectiveFilter = "AND rilp_mine.perspective_id IN (:perspectiveIds)";
             params.put("perspectiveIds", selection.perspectiveIds());
         }
-        // Each link's standing, when asked, from the link conformance register and its link type's latest revision.
+        /** Each link's standing, when asked, from the link conformance register and its link type's latest revision. */
         String standingColumns = selection.standings() ? """
                        , rlc.revision AS link_revision,
                        (SELECT MAX(sr.revision) FROM schema_structural_revision sr WHERE sr.link_type_id = rl.link_definition_id) AS link_latest
                 """ : "";
         String standingJoin = selection.standings() ? "LEFT JOIN register_item_item_link_conformance rlc ON rlc.link_id = rl.link_id" : "";
-        // Every row involved is COMMITTED -- the source, the link and the target -- stated for each
-        // rather than left to hold through how commits repoint perspective rows.
+        /**
+         * Every row involved is COMMITTED -- the source, the link and the target -- stated for each rather than left to
+         * hold through how commits repoint perspective rows.
+         */
         List<LinkHeader> headers = jdbcClient.sql("""
                 SELECT rilp_mine.register_item_id AS source_register_item_id, rilp_mine.perspective_id,
                        rl.id AS register_link_id, rl.link_id, rl.link_definition_id,
@@ -239,7 +246,7 @@ public class RegisterQueryExecutor {
         return revision == null || latest == null ? null : new LinkStanding(revision, latest);
     }
 
-    // Each target's properties and states, one query per target item type (each its own table).
+    /** Each target's properties and states, one query per target item type (each its own table). */
     private Map<UUID, PropertiesAndStates> targetPropertiesAndStates(List<LinkHeader> headers) {
         Map<UUID, PropertiesAndStates> result = new HashMap<>();
         headers.stream().collect(Collectors.groupingBy(LinkHeader::targetItemTypeId,
@@ -253,7 +260,7 @@ public class RegisterQueryExecutor {
         return result;
     }
 
-    // Each link's own properties, one query per link type (each its own table).
+    /** Each link's own properties, one query per link type (each its own table). */
     private Map<UUID, Map<UUID, Object>> linkProperties(List<LinkHeader> headers) {
         Map<UUID, Map<UUID, Object>> result = new HashMap<>();
         headers.stream().collect(Collectors.groupingBy(LinkHeader::linkTypeId,
@@ -267,9 +274,10 @@ public class RegisterQueryExecutor {
         return result;
     }
 
-    // LinkAccess as "AND ..." clauses over the link query's aliases: ri_mine (source item), rilp_mine
-    // (the perspective followed) and ri_other (target item). An item of a type the sandbox holds is judged by the
-    // sandbox's categories.
+    /**
+     * LinkAccess as "AND ..." clauses over the link query's aliases: ri_mine (source item), rilp_mine (the perspective
+     * followed) and ri_other (target item). An item of a type the sandbox holds is judged by the sandbox's categories.
+     */
     private SqlFragment linkVisibility(LinkAccess access, CategorySource categories) {
         return switch (access) {
             case LinkAccess.Unrestricted _ -> SqlFragment.empty();
@@ -328,7 +336,7 @@ public class RegisterQueryExecutor {
     // several are a UNION ALL of one branch per type (each its own table, and its own access), read through "combined".
     private record FromClause(SqlFragment sql, Columns columns) {}
 
-    // A query's filter, and its access per item type (which table a type's categories are read from).
+    /** A query's filter, and its access per item type (which table a type's categories are read from). */
     private record Where(SqlFragment filter, java.util.function.Function<UUID, SqlFragment> access) {
         SqlFragment filterFor(UUID itemTypeId, SqlFragment extra) {
             return combine(filter, access.apply(itemTypeId), extra);
@@ -431,7 +439,7 @@ public class RegisterQueryExecutor {
                 .list();
     }
 
-    // Every terms filter as "AND (...)" clauses over rt.
+    /** Every terms filter as "AND (...)" clauses over rt. */
     private SqlFragment termsFiltersClause(Collection<TermsFilter> filters) {
         List<SqlFragment> clauses = new ArrayList<>();
         int i = 0;
@@ -461,16 +469,20 @@ public class RegisterQueryExecutor {
         return new SqlFragment(String.join(" ", sql), params);
     }
 
-    // The filter as an "AND ..." clause (or nothing), over the aliases ri (register_item) and rt (the item type's
-    // properties table).
+    /**
+     * The filter as an "AND ..." clause (or nothing), over the aliases ri (register_item) and rt (the item type's
+     * properties table).
+     */
     private SqlFragment filterClause(Condition filter) {
         if (filter == Condition.All.INSTANCE) return SqlFragment.empty();
         SqlFragment condition = compile(filter, new AtomicInteger());
         return new SqlFragment("AND " + condition.sql(), condition.params());
     }
 
-    // Access to the type's rows as an "AND ..." clause (or nothing), over ri: by live's categories, or by the
-    // sandbox's for a type it holds.
+    /**
+     * Access to the type's rows as an "AND ..." clause (or nothing), over ri: by live's categories, or by the sandbox's
+     * for a type it holds.
+     */
     private static SqlFragment accessClause(Access access, UUID itemTypeId, CategorySource categories) {
         return switch (access) {
             case Access.Unrestricted _ -> SqlFragment.empty();
@@ -485,7 +497,7 @@ public class RegisterQueryExecutor {
         };
     }
 
-    // A boolean SQL expression. An empty And is true and an empty Or is false, as in logic.
+    /** A boolean SQL expression. An empty And is true and an empty Or is false, as in logic. */
     private SqlFragment compile(Condition condition, AtomicInteger paramCounter) {
         return switch (condition) {
             case Condition.All _ -> new SqlFragment("TRUE", Map.of());
@@ -515,8 +527,10 @@ public class RegisterQueryExecutor {
         return JsonbProperties.join(parts, operator, whenEmpty);
     }
 
-    // Which aliases a query's rows are read through: a single item type's register_item (ri) joined to
-    // its properties table (rt), or the cross-type UNION's "combined" columns.
+    /**
+     * Which aliases a query's rows are read through: a single item type's register_item (ri) joined to its properties
+     * table (rt), or the cross-type UNION's "combined" columns.
+     */
     private enum Columns {
         SINGLE_TYPE("ri.id", "ri.item_id", "ri.item_type_id", RT_PROPERTIES, "rt.states", "ri.state", "ri."),
         COMBINED("combined.register_item_id", "combined.item_id", "combined.item_type_id", "combined.properties",
@@ -576,7 +590,7 @@ public class RegisterQueryExecutor {
         return result;
     }
 
-    // The states document is {stateMachineId: {"currentStateId": stateId}}.
+    /** The states document is {stateMachineId: {"currentStateId": stateId}}. */
     private Map<UUID, UUID> currentStateIdsOf(String json) {
         Map<UUID, UUID> result = new HashMap<>();
         RegisterStore.parseJson(objectMapper, json, COL_STATES).forEach((stateMachineId, entry) -> {

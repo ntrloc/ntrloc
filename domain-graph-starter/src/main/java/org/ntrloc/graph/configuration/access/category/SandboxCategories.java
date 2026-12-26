@@ -43,9 +43,9 @@ import org.springframework.lang.Nullable;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Items' categories in a sandbox (docs/ntrloc-changesets-plan.md step 5.7). For each type whose pipeline the sandbox's
- * changeset changes, the sandbox holds every item's categories itself, as live would have them once the change were
- * applied and recalculated; reads of other types use live's. Live is never written, waited on or told.
+ * Items' categories in a sandbox. For each type whose pipeline the sandbox's changeset changes, the sandbox holds every
+ * item's categories itself, as live would have them once the change were applied and recalculated; reads of other types
+ * use live's. Live is never written, waited on or told.
  *
  * The work is a background task, after live's own, a batch at a time for one sandbox, which the batch locks (SKIP
  * LOCKED, so nodes share sandboxes). In order: hold, restart or drop types as the changeset's pipelines say; take in
@@ -189,8 +189,10 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return worked;
     }
 
-    // The types the changeset's pipelines change, each under the changeset's pipeline. One that's the same as live's
-    // is left to live.
+    /**
+     * The types the changeset's pipelines change, each under the changeset's pipeline. One that's the same as live's is
+     * left to live.
+     */
     private Map<UUID, Pipeline> wanted(UUID changesetId) {
         Map<UUID, Pipeline> wanted = new LinkedHashMap<>();
         for (ChangesetPipelines.Entry entry : changesetPipelines.pipelines(changesetId).byItemType().values()) {
@@ -201,7 +203,7 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return wanted;
     }
 
-    // Drops and restarts first; then holds at most one new type per batch, as its copy of live's rows may be large.
+    /** Drops and restarts first; then holds at most one new type per batch, as its copy of live's rows may be large. */
     private boolean keepTypes(UUID sandboxId, Map<UUID, Pipeline> wanted, Map<UUID, SandboxCategoryStore.HeldType> held) {
         boolean changed = false;
         for (SandboxCategoryStore.HeldType type : List.copyOf(held.values())) {
@@ -225,8 +227,10 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return false;
     }
 
-    // Reads live's ledger past the sandbox's position and queues the items of the types it holds. Stops at an entry
-    // that may still commit, or that's too recent for every entry before it to have appeared.
+    /**
+     * Reads live's ledger past the sandbox's position and queues the items of the types it holds. Stops at an entry
+     * that may still commit, or that's too recent for every entry before it to have appeared.
+     */
     private boolean takeInLiveEdits(SandboxCategoryStore.Sync sync) {
         long position = sync.ledgerPosition();
         Set<UUID> changed = new HashSet<>();
@@ -266,7 +270,7 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return true;
     }
 
-    // In a savepoint, so an item that fails is recorded and skipped without spoiling the batch.
+    /** In a savepoint, so an item that fails is recorded and skipped without spoiling the batch. */
     private boolean workOut(UUID sandboxId, SandboxCategoryStore.HeldType type, UUID itemId) {
         try {
             return Boolean.TRUE.equals(itemTransaction.execute(_ -> {

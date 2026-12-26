@@ -7,9 +7,10 @@ import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { indexGroupChanges } from '../groups/groupChangesModel'
 import { indexNotices, strongestMark } from './grantModel'
 
-// The current draft's group and membership changes and live-change notices, merged for the trail of
-// marks: each place gets the strongest mark that applies (strongestMark). None while live. (Grants come
-// from roles and aren't drafted, docs/ntrloc-roles-plan.md A.4.)
+/**
+ * The current draft's group and membership changes and live-change notices, merged for the trail of marks: each place
+ * gets the strongest mark that applies (strongestMark). None while live.
+ */
 export function useGrantChanges() {
   const { groupChanges, membershipChanges, notices } = useWorkspace()
   return useMemo(() => {

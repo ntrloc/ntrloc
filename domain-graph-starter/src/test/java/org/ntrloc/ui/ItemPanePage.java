@@ -30,7 +30,7 @@ class ItemPanePage {
     private static final By TITLE = By.cssSelector(".pane-view-title");
     private static final By EDIT = By.cssSelector("item-pane-actions button[title='Edit']");
     private static final By SAVE = By.cssSelector("item-pane-actions button[title='Save']");
-    // What a binary link holds (or "None"), and while editing what's added to it; not the row to attach more from.
+    /** What a binary link holds (or "None"), and while editing what's added to it; not the row to attach more from. */
     private static final By HELD = By.cssSelector(".item-pane-link-target:not(.item-pane-binary-attach)");
     private static final By SAVE_ERRORS = By.cssSelector(".item-pane-save-errors > div");
 

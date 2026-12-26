@@ -25,21 +25,21 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
-// The ways to a category a Select's row adds: the row's own test, and -- for a conditional Select -- its "if" too.
+/** The ways to a category a Select's row adds: the row's own test, and -- for a conditional Select -- its "if" too. */
 class CategoryPathFinderTest {
 
     private final UUID status = UUID.randomUUID();
     private final UUID region = UUID.randomUUID();
     private final UUID northern = UUID.randomUUID();
 
-    // These pipelines read only the item's own properties, so the finder never reads the register: it has none.
+    /** These pipelines read only the item's own properties, so the finder never reads the register: it has none. */
     private final CategoryPathFinder finder = new CategoryPathFinder(null, null);
 
     private Condition equals(UUID property, String value) {
         return new Condition(UUID.randomUUID(), new StepToProperty(property, false, new Self()), new StringEqualsPredicate(null, value));
     }
 
-    // Start -> Select (one output; its "if": ifGate) with one row, region = North -> Northern -> End.
+    /** Start -> Select (one output; its "if": ifGate) with one row, region = North -> Northern -> End. */
     private Pipeline selectByRegion(List<Condition> signals, Gate ifGate, Condition north) {
         Select select = new Select(UUID.randomUUID(), ifGate, List.of(new AddCategories(UUID.randomUUID(), Gate.of(north.id()), List.of(northern))), false);
         Start start = new Start(UUID.randomUUID());

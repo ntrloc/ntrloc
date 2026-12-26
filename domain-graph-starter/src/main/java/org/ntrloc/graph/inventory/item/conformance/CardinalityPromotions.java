@@ -38,10 +38,10 @@ import org.springframework.lang.Nullable;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Cardinality promotion (docs/ntrloc-schema-evolution-plan.md step 4.4, decision 23): ConformancePromotions for a
- * perspective's link counts. After a perspective gets a new cardinality revision, the items behind it whose link count
- * already meets a later revision move up, in the conformance register only, a batch at a time from a saved cursor,
- * each batch one transaction. Items that can't move yet stay where they are; their own link writes move them.
+ * Cardinality promotion: ConformancePromotions for a perspective's link counts. After a perspective gets a new
+ * cardinality revision, the items behind it whose link count already meets a later revision move up, in the conformance
+ * register only, a batch at a time from a saved cursor, each batch one transaction. Items that can't move yet stay
+ * where they are; their own link writes move them.
  */
 @Service
 @Order(7)

@@ -129,11 +129,7 @@ public class ProcessDefinitionDataManagerImpl extends AbstractProcessDataManager
                 .update();
     }
 
-    // Supports the filters an admin "list deployed process definitions" screen actually needs
-    // (id/ids, deploymentId, key/keyLike, name/nameLike, version comparisons, latest-per-key) --
-    // not full RepositoryService query-criteria parity. Category and tenant filters are silently
-    // ignored: nothing in this app sets a category or a non-null tenant on a process definition, so
-    // there's no case where honoring them would currently change the result.
+    /** The filters listing process definitions needs; category and tenant are ignored, as nothing sets them. */
     @Override
     public List<ProcessDefinition> findProcessDefinitionsByQueryCriteria(ProcessDefinitionQueryImpl query) {
         StringBuilder sql = new StringBuilder("""
@@ -149,13 +145,10 @@ public class ProcessDefinitionDataManagerImpl extends AbstractProcessDataManager
         return new ArrayList<>(spec.query(this::cacheOrMap).list());
     }
 
-    // Translates Flowable's own RES.<COLUMN>_ aliases (query.getOrderBy(), e.g. "order by RES.VERSION_
-    // asc") into this table's actual column names. id ASC is always appended as a final tiebreaker --
-    // two rows that tie on the requested column (or no ordering was requested at all) still need a
-    // fully deterministic order; relying on "whatever order the database happens to return with no
-    // ORDER BY at all" is undefined per the SQL standard, which was the actual cause of a real CI
-    // flake here: two definitions deployed back-to-back came back in a different physical scan order
-    // than they did locally, with no ORDER BY clause ever reaching the database to prevent it.
+    /**
+     * Flowable's order-by aliases, as this table's columns. Every query also orders by id last, so the order is always
+     * deterministic.
+     */
     private static final Map<String, String> ORDER_BY_COLUMN_ALIASES = Map.of(
             "RES.ID_", "id",
             "RES.KEY_", "process_key",

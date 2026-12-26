@@ -12,19 +12,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// Evaluates one specific signal pin (a Condition's own id, whether it sits standalone at the
-// pipeline's top level or nested inside a ConditionGroup) to a boolean, searching a pipeline's
-// topLevelSignals for whichever condition owns that id. This is the "pull" side of the signal domain
-// -- a carrier block's gate calls in here only when it actually needs the value, never the other way
-// around.
+/** Evaluates a condition pin, wherever its condition sits, when a gate asks for it. */
 public final class SignalEvaluator {
 
     private SignalEvaluator() {
     }
 
-    // Legacy overloads -- every existing caller (and its tests) keeps exactly the behavior it always
-    // had: a context needing a real register read (anything FactResolver would otherwise answer)
-    // still throws UnsupportedOperationException, since there's no resolver here to ask.
+    /**
+     * Legacy overloads -- every existing caller (and its tests) keeps exactly the behavior it always had: a context
+     * needing a real register read (anything FactResolver would otherwise answer) still throws
+     * UnsupportedOperationException, since there's no resolver here to ask.
+     */
     public static boolean evaluateGate(Gate gate, List<SignalBlock> topLevelSignals,
                                         Map<UUID, Object> selfProperties, UUID selfId) {
         return evaluateGate(gate, topLevelSignals, selfProperties, selfId, FactResolver.unsupported());
@@ -59,16 +57,18 @@ public final class SignalEvaluator {
         throw new IllegalArgumentException("No signal pin found for id " + pinId);
     }
 
-    // The value of pinId if it's this condition's (its own, or its otherwise); empty if it isn't.
+    /** The value of pinId if it's this condition's (its own, or its otherwise); empty if it isn't. */
     private static Optional<Boolean> conditionPin(Condition c, UUID pinId, ContextResolver.Scope self, UUID selfId, FactResolver facts) {
         if (c.id().equals(pinId)) return Optional.of(evaluateCondition(c, null, self, selfId, facts));
         if (pinId.equals(c.otherwiseId())) return Optional.of(!evaluateCondition(c, null, self, selfId, facts));
         return Optional.empty();
     }
 
-    // The value of pinId if it's this group's (one of its conditions', or its otherwise); empty if it isn't. A member
-    // condition with no subject of its own inherits the group's -- the same DRY/inheritance relationship a predicate
-    // has with whatever contains it.
+    /**
+     * The value of pinId if it's this group's (one of its conditions', or its otherwise); empty if it isn't. A member
+     * condition with no subject of its own inherits the group's -- the same DRY/inheritance relationship a predicate
+     * has with whatever contains it.
+     */
     private static Optional<Boolean> groupPin(ConditionGroup g, UUID pinId, ContextResolver.Scope self, UUID selfId, FactResolver facts) {
         if (pinId.equals(g.otherwiseId())) {
             return Optional.of(g.conditions().stream().noneMatch(c -> evaluateCondition(c, g.subject(), self, selfId, facts)));
@@ -77,11 +77,10 @@ public final class SignalEvaluator {
                 .map(c -> evaluateCondition(c, g.subject(), self, selfId, facts));
     }
 
-    // inherited is the subject a standalone condition has nothing to inherit from (null), or the
-    // enclosing ConditionGroup's own subject. scope is where the current evaluation is rooted -- the
-    // pipeline's own root item at the top level, or (once evaluateCountedPredicate starts enumerating
-    // instances) whichever item or link one of those instances landed on; selfId never changes, and is only ever read by IdentityPredicate to
-    // compare an already-resolved id back against the pipeline's true root.
+    /**
+     * inherited: the enclosing group's subject, or null. scope: where evaluation is rooted, the pipeline's item or a
+     * counted instance.
+     */
     private static boolean evaluateCondition(Condition condition, Context inherited, ContextResolver.Scope scope,
                                               UUID selfId, FactResolver facts) {
         // Falls all the way back to Self only once nothing anywhere above actually supplied one -- the
@@ -109,7 +108,7 @@ public final class SignalEvaluator {
         };
     }
 
-    // Every other predicate kind tests exactly one resolved value -- see PredicateEvaluator.
+    /** Every other predicate kind tests exactly one resolved value -- see PredicateEvaluator. */
     private static boolean evaluateAgainstSingleValue(Predicate predicate, Context subject, ContextResolver.Scope scope,
                                                       UUID selfId) {
         List<ContextResolver.Instance> instances = scope.resolve(subject);
@@ -123,14 +122,10 @@ public final class SignalEvaluator {
         return PredicateEvaluator.evaluate(predicate, value, selfId);
     }
 
-    // The mechanism CountedPredicate always needed and never had: enumerate every instance cp's own
-    // subject reaches (flattening each `each` step along the way -- see ContextResolver.resolveInstances),
-    // evaluate subPredicate once per instance, and test the fired count against countPredicate.
-    // subPredicate/countPredicate "inherit" cp's own subject the same way any nested predicate
-    // inherits an enclosing one when it declares none of its own (Predicate's own universal-subject
-    // rule) -- except here, inheriting means "use this specific instance's own already-resolved
-    // value directly," never "re-walk the shared, still-multi-valued chain again." That's what keeps
-    // each instance's evaluation correlated to that one instance instead of the whole enumerated set.
+    /**
+     * Counts the instances the subject reaches for which subPredicate holds, and tests the count. Each instance is
+     * evaluated on its own value, so it stays correlated.
+     */
     private static boolean evaluateCountedPredicate(CountedPredicate cp, Context subject, ContextResolver.Scope scope,
                                                      UUID selfId, FactResolver facts) {
         List<ContextResolver.Instance> instances = scope.resolve(subject);
@@ -144,12 +139,7 @@ public final class SignalEvaluator {
         return PredicateEvaluator.evaluate(cp.countPredicate(), fired, selfId);
     }
 
-    // A predicate with no subject of its own is tested directly against this one instance's already-
-    // resolved terminal value (no further Context resolution needed or possible -- that value IS the
-    // answer this instance produced). One that declares its own subject resolves it fresh, rooted at
-    // this instance's own item -- e.g. a CountedPredicate nested inside another's per-instance scope,
-    // stepping further from "the current photo" rather than flattening from the top (see
-    // CountedPredicate's own comment on why getting this right is what makes correlation work).
+    /** A predicate at one instance: on its value, or, with a subject of its own, resolved from its item. */
     private static boolean evaluateAtInstance(Predicate predicate, ContextResolver.Instance instance, UUID selfId, FactResolver facts) {
         if (predicate.subject() != null) {
             ContextResolver.Scope scope = instance.link() != null
@@ -165,11 +155,7 @@ public final class SignalEvaluator {
         return PredicateEvaluator.evaluate(predicate, instance.value(), selfId);
     }
 
-    // Shared by TotalityPredicate's own sub-predicates and a carrier block's own Gate -- both combine
-    // a list of booleans by ANY/ALL/NONE, evaluated lazily one at a time via `test`, short-circuiting
-    // as soon as the quantity's result is determined, the same way ordinary boolean short-circuiting
-    // works anywhere else. java.util.function.Predicate is fully qualified here deliberately, to avoid
-    // colliding with this package's own Predicate.
+    /** Whether the quantity holds over the items, testing lazily and stopping as soon as it's decided. */
     private static <T> boolean evaluateQuantity(Quantity quantity, List<T> items, java.util.function.Predicate<T> test) {
         for (T item : items) {
             boolean value = test.test(item);

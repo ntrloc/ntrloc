@@ -35,11 +35,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-// What applying a changeset would do (docs/ntrloc-changesets-plan.md Phases 2 and 3): for each person, what they'd gain
-// and lose -- their roles, and their groups, as live has them now against as the changeset has them -- and the
-// configuration warnings it would add or clear; and, for each item type whose pipeline it changes, how many of its
-// items the changeset's pipeline would categorize differently from live's (they don't move on apply: only when next
-// changed or recalculated). Read-only: nothing here changes anything. Admins see everything either way, and are left out.
+/**
+ * What applying a changeset would do: each person's roles and groups gained and lost, the configuration warnings it
+ * adds or clears, and per item type how many items its pipeline would categorize differently. Read-only; admins are
+ * left out.
+ */
 @Service
 public class ChangesetImpactService {
 
@@ -106,7 +106,9 @@ public class ChangesetImpactService {
             }
         }
 
-        // Warnings for the item types the changeset touches -- their roles, categories or pipeline -- before and after.
+        /**
+         * Warnings for the item types the changeset touches -- their roles, categories or pipeline -- before and after.
+         */
         Set<UUID> touchedTypes = touchedTypes(changesetId, before, after);
         Set<String> warningsBefore = warnings(before, touchedTypes);
         Set<String> warningsAfter = warnings(after, touchedTypes);
@@ -129,8 +131,10 @@ public class ChangesetImpactService {
         return types;
     }
 
-    // For each type whose pipeline the changeset changes: its items (the first ITEM_SAMPLE) under live's pipelines and
-    // the changeset's, and the categories that differ.
+    /**
+     * For each type whose pipeline the changeset changes: its items (the first ITEM_SAMPLE) under live's pipelines and
+     * the changeset's, and the categories that differ.
+     */
     private List<ItemImpact> items(UUID changesetId, RoleSet before, RoleSet after, Map<UUID, String> categoryNames) {
         Map<UUID, AdminItemDefinitionView> types = new HashMap<>();
         schemaService.getAdminSchema().items().forEach(t -> types.put(t.id(), t));
@@ -182,7 +186,7 @@ public class ChangesetImpactService {
         return warnings;
     }
 
-    // "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)".
+    /** "Pat", "All 3 members of Cover makers", "1 of 2 members of Cover makers (Pat)". */
     private static String who(RoleWarnings.Warning w) {
         if ("USER".equals(w.principalType())) return w.principalName();
         if (w.affected().size() == w.holders()) {

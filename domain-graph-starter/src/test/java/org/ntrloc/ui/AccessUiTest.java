@@ -102,8 +102,10 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         access = AccessPage.of(driver);
     }
 
-    // Groups and memberships change only in a changeset (docs/ntrloc-changesets-plan.md Phase 4): a test that changes
-    // them reloads, works in one, and applies it to see the change in live.
+    /**
+     * Groups and memberships change only in a changeset: a test that changes them reloads, works in one, and applies it
+     * to see the change in live.
+     */
     private WorkspaceSwitchPage inAChangeset(String name) {
         reload();
         var workspace = WorkspaceSwitchPage.of(driver);
@@ -288,10 +290,9 @@ class AccessUiTest extends AbstractUiIntegrationTest {
         assertThat(access.hasButton("Add group")).isTrue();
     }
 
-    // Read-only (docs/ntrloc-roles-plan.md A.4): what a group's roles compile to shows on the group, and on its
-    // members as through the group.
-    // A group's roles show on its own Roles tab as held directly, and on its members' as through it; a role's
-    // name opens it in the Roles tab.
+    // Read-only: what a group's roles compile to shows on the group, and on its members as through the group. A group's
+    // roles show on its own Roles tab as held directly, and on its members' as through it; a role's name opens it in
+    // the Roles tab.
     @Test
     void aGroupsRoles_areSeenOnItsMembers_asThroughTheGroup() {
         UUID group = newGroup("Granted");

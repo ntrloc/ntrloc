@@ -86,8 +86,8 @@ public class AuthorizationTestDataInitializer implements ApplicationRunner {
         userService.addMember(alice.id(), viewers.id());
         userService.addMember(bob.id(), viewers.id());
 
-        // Access comes only from roles (docs/ntrloc-roles-plan.md A.4): the viewers group sees public docs, Carol
-        // confidential ones, and nobody but admins sees the unmarked type.
+        // Access comes only from roles: the viewers group sees public docs, Carol confidential ones, and nobody but
+        // admins sees the unmarked type.
         viewerRole(publicDocId, "Public doc viewers", "USER_GROUP", viewers.id());
         viewerRole(confidentialDocId, "Confidential doc viewers", "USER", carol.id());
     }

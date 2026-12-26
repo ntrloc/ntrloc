@@ -25,14 +25,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// A state change is ledger-backed -- it's an ItemUpdateEntry with only its stateChanges facet
-// populated, staged/committed through the same LedgerRegisterCoordinator every other mutation uses,
-// not a direct, unaudited register UPDATE. This covers that write path specifically -- read-side
-// behavior (projectOne reflecting the new state, StateValuePredicate filtering, state facets) is
-// already covered by ItemProjectionEngineIntegrationTest and unaffected. The real
-// transition entry points (ItemWriteService.startStateMachine / executeTransition) are covered end to
-// end by StateMachineExecutionIntegrationTest; here we drive the coordinator directly so the write
-// path is tested in isolation from START-pseudostate wiring and permission checks.
+/**
+ * A state change is ledgered: an update with only state changes, through the coordinator like any write. Driven
+ * directly here; the transition entry points are StateMachineExecutionIntegrationTest's.
+ */
 class ItemStateChangeLedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -54,8 +50,10 @@ class ItemStateChangeLedgerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
-    // security_user.id -- every coordinator.prepare call below needs a real, backed actor.
+    /**
+     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * coordinator.prepare call below needs a real, backed actor.
+     */
     private UUID actor;
 
     @BeforeEach

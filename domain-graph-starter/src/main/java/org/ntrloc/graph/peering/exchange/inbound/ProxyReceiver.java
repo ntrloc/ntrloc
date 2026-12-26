@@ -90,17 +90,17 @@ public class ProxyReceiver {
     }
 
     /**
-     * The local item type a peer lends (§3, schema lending): made if it isn't here yet, from the peer's definition of
-     * it, and marked as lent so it's read-only here. Returns the local type id. A local type already using the name
-     * fails it: the two domains' names collide, and that's for an admin to resolve, not to be guessed at.
+     * The local item type a peer lends: made if it isn't here yet, from the peer's definition of it, and marked as lent
+     * so it's read-only here. Returns the local type id. A local type already using the name fails it: the two domains'
+     * names collide, and that's for an admin to resolve, not to be guessed at.
      */
     public UUID receiveLentType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition) {
         return receiveLentType(typeOrigin, definition, LentKind.PLACEHOLDER);
     }
 
     /**
-     * As receiveLentType(typeOrigin, definition), held here as kind says (§11.12): REFERENCED for a type whose items are
-     * never held here, lent for its definition alone, so projections can read and search its items at their source.
+     * As receiveLentType(typeOrigin, definition), held here as kind says: REFERENCED for a type whose items are never
+     * held here, lent for its definition alone, so projections can read and search its items at their source.
      */
     public UUID receiveLentType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind) {
         return lendType(typeOrigin, definition, kind, null).id();
@@ -111,11 +111,11 @@ public class ProxyReceiver {
     }
 
     /**
-     * A lent type, made here or brought up to date (§9.8). propertyOrigins: each property's id at the source, by name.
-     * Given, a type already here is made to match the definition: properties added, renamed (by origin, so their values
-     * and whatever uses them carry on), moved from or to its supertype, changed and removed; its name, description,
-     * pattern, supertype and traits as sent. A copy's type stays abstract only while it's sent as structure (§9.7).
-     * Null (a peer that doesn't send them), a type held as copies only gains what it lacks, and nothing else changes.
+     * A lent type, made here or brought up to date. propertyOrigins: each property's id at the source, by name. Given,
+     * a type already here is made to match the definition: properties added, renamed (by origin, so their values and
+     * whatever uses them carry on), moved from or to its supertype, changed and removed; its name, description,
+     * pattern, supertype and traits as sent. A copy's type stays abstract only while it's sent as structure. Null (a
+     * peer that doesn't send them), a type held as copies only gains what it lacks, and nothing else changes.
      */
     public Lent lendType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind,
                          @Nullable Map<String, UUID> propertyOrigins) {
@@ -130,8 +130,8 @@ public class ProxyReceiver {
             }
             UUID typeId = existing.get();
             boolean held = origins.isMaterialized(typeId);
-            // Lent again as something else (§11.13): a referenced type now sent as placeholders or copies. Anything else
-            // comes as a withdrawal first, which removes its proxies.
+            // Lent again as something else: a referenced type now sent as placeholders or copies. Anything else comes
+            // as a withdrawal first, which removes its proxies.
             if (kind != LentKind.REFERENCED && origins.isReferenced(typeId)) journal.changeKind(typeId, kind);
             if (propertyOrigins != null) return new Lent(typeId, redefineType(typeOrigin.source(), typeId, definition, propertyOrigins));
             if (kind == LentKind.MATERIALIZED && held) fillIn(typeId, definition);
@@ -140,16 +140,16 @@ public class ProxyReceiver {
     }
 
     /**
-     * A trait a copy's type is built on (materialized-proxies-design §9.7): made if it isn't here yet, from the peer's
-     * definition, and mapped to its origin. Already here, it gains any property it doesn't have yet: a trait shared by
-     * several lent types holds every property any of them lends. Returns the local trait id. A local trait already
-     * using the name fails it, as a lent type's does.
+     * A trait a copy's type is built on: made if it isn't here yet, from the peer's definition, and mapped to its
+     * origin. Already here, it gains any property it doesn't have yet: a trait shared by several lent types holds every
+     * property any of them lends. Returns the local trait id. A local trait already using the name fails it, as a lent
+     * type's does.
      */
     public UUID receiveLentTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition) {
         return lendTrait(traitOrigin, definition, null).id();
     }
 
-    /** A lent trait, made here or brought up to date, as lendType does a type (§9.8). */
+    /**  A lent trait, made here or brought up to date, as lendType does a type. */
     public Lent lendTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition, @Nullable Map<String, UUID> propertyOrigins) {
         return LentSchemaGuard.receiving(() -> {
             var existing = origins.localTraitId(traitOrigin);
@@ -168,7 +168,7 @@ public class ProxyReceiver {
         });
     }
 
-    // A lent trait made to match its definition (§9.8): renamed, described, and its properties reconciled.
+    /** A lent trait made to match its definition: renamed, described, and its properties reconciled. */
     private List<String> redefineTrait(String source, AdminTraitDefinitionView trait, CreateTraitDefinitionMutation definition,
                                        Map<String, UUID> propertyOrigins) {
         var changing = new Changing(source, PropertyContainerKind.TRAIT, trait.id(), definition.name(), new ArrayList<>(), new ArrayList<>());
@@ -182,7 +182,7 @@ public class ProxyReceiver {
         return changing.said();
     }
 
-    // From a peer that doesn't send property ids, a trait held already only gains what it lacks.
+    /** From a peer that doesn't send property ids, a trait held already only gains what it lacks. */
     private void addMissingProperties(AdminTraitDefinitionView trait, CreateTraitDefinitionMutation definition) {
         Set<String> present = new HashSet<>();
         trait.properties().forEach(p -> present.add(p.name()));
@@ -193,8 +193,10 @@ public class ProxyReceiver {
         if (!added.isEmpty()) schemaService.applyMutations(added);
     }
 
-    // A lent type made to match its definition (§9.8), all in one schema change, so checks that look at the result (a
-    // pattern naming a removed property) see it whole. Traits it no longer has go if nothing else uses them.
+    /**
+     * A lent type made to match its definition, all in one schema change, so checks that look at the result (a pattern
+     * naming a removed property) see it whole. Traits it no longer has go if nothing else uses them.
+     */
     private List<String> redefineType(String source, UUID typeId, CreateItemDefinitionMutation definition, Map<String, UUID> propertyOrigins) {
         var schema = schemaService.getAdminSchema();
         var type = schema.items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
@@ -209,13 +211,15 @@ public class ProxyReceiver {
         return said;
     }
 
-    // What a change to a lent type does here: the schema changes to make, and each in plain words. source, kind,
-    // containerId and containerName: the type or trait changing, and whom it's lent by.
+    /**
+     * What a change to a lent type does here: the schema changes to make, and each in plain words. source, kind,
+     * containerId and containerName: the type or trait changing, and whom it's lent by.
+     */
     private record Changing(String source, PropertyContainerKind kind, UUID containerId, String containerName,
                             List<DefinitionMutation> changes, List<String> said) {
     }
 
-    // Its name, description, supertype, abstractness and label pattern, as sent.
+    /** Its name, description, supertype, abstractness and label pattern, as sent. */
     private void updateType(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
                             CreateItemDefinitionMutation definition, Changing changing) {
         UUID typeId = type.id();
@@ -237,7 +241,7 @@ public class ProxyReceiver {
         }
     }
 
-    // The traits it's built on, as sent; those it no longer has, to go if nothing else uses them.
+    /** The traits it's built on, as sent; those it no longer has, to go if nothing else uses them. */
     private List<UUID> reconcileTraits(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, AdminItemDefinitionView type,
                                        CreateItemDefinitionMutation definition, Changing changing) {
         UUID typeId = type.id();
@@ -261,9 +265,9 @@ public class ProxyReceiver {
         return dropped;
     }
 
-    // A container's own properties made to match those sent (§9.8), matched by origin (or, once, by name, for one that
-    // arrived before properties carried their ids): removed first, so a name freed is free for a rename or an addition;
-    // then each moved here (from its supertype or subtype), changed, or added. A property whose type changed is
+    // A container's own properties made to match those sent, matched by origin (or, once, by name, for one that arrived
+    // before properties carried their ids): removed first, so a name freed is free for a rename or an addition; then
+    // each moved here (from its supertype or subtype), changed, or added. A property whose type changed is
     // replaced: its values can't be kept.
     private void reconcileProperties(Changing changing, List<AdminPropertyDefinitionView> current, List<CreatePropertyDefinitionMutation> sent,
                                      Map<String, UUID> propertyOrigins) {
@@ -307,7 +311,7 @@ public class ProxyReceiver {
         return local != null && everywhere.get(local).type() == p.propertyType() ? local : null;
     }
 
-    // A matched property moved here if it was elsewhere in the type's chain, and changed to match what was sent.
+    /** A matched property moved here if it was elsewhere in the type's chain, and changed to match what was sent. */
     private static void changeProperty(Changing changing, CreatePropertyDefinitionMutation p, AdminPropertyDefinitionView existing, boolean ownAlready) {
         if (!ownAlready) {
             changing.changes().add(new MovePropertyDefinitionMutation(existing.id(), changing.kind(), changing.containerId()));
@@ -321,7 +325,7 @@ public class ProxyReceiver {
         }
     }
 
-    // Each of a container's own properties mapped to the property it stands for at the source, by name.
+    /** Each of a container's own properties mapped to the property it stands for at the source, by name. */
     private void recordPropertyOrigins(String source, UUID containerId, @Nullable Map<String, UUID> propertyOrigins) {
         if (propertyOrigins == null || propertyOrigins.isEmpty()) return;
         var schema = schemaService.getAdminSchema();
@@ -336,7 +340,7 @@ public class ProxyReceiver {
         if (!recorded.isEmpty()) journal.recordPropertyOrigins(recorded);
     }
 
-    // A lent type about to be made here can't take a name a type here already has.
+    /** A lent type about to be made here can't take a name a type here already has. */
     private void requireNameFree(String name) {
         if (schemaService.getAdminSchema().items().stream().anyMatch(t -> t.name().equals(name))) throw new LentNameTakenException(name);
     }
@@ -361,9 +365,11 @@ public class ProxyReceiver {
         return text == null || text.isBlank() ? null : text;
     }
 
-    // A type held as copies, sent again (as its own, or as the supertype of another type lent as copies, §9.7): it gains
-    // what it doesn't have yet -- a supertype, traits, properties, a display-label pattern -- and, sent as its own, stops
-    // being abstract (structure only). Nothing it has is taken away: that's for definition changes, not built yet.
+    /**
+     * A type held as copies, sent again: it gains what it doesn't have yet -- a supertype, traits, properties, a
+     * display-label pattern -- and, sent as its own, stops being abstract (structure only). Nothing it has is taken
+     * away: that's for definition changes, not built yet.
+     */
     private void fillIn(UUID typeId, CreateItemDefinitionMutation definition) {
         var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
         List<DefinitionMutation> changes = new ArrayList<>();
@@ -386,7 +392,7 @@ public class ProxyReceiver {
     }
 
     /**
-     * A lent type is withdrawn (§11.13): its items are no longer sent here. Its proxies go as release removes them (links
+     * A lent type is withdrawn: its items are no longer sent here. Its proxies go as release removes them (links
      * through the ledger first). keptAs REFERENCED: the type stays, its items read and searched at their source; null:
      * it isn't lent at all any more, and goes from the schema, with the link types on it (still known as lent; lending
      * it again makes it anew). Safe to repeat. Returns what it removed.
@@ -413,7 +419,7 @@ public class ProxyReceiver {
             return new Release(proxies.size(), links, List.of(), List.of());
         }
         if (hasSubtypes(typeId.get())) {
-            // Still the supertype of a type lent as copies (§9.7): it stays, as structure only.
+            // Still the supertype of a type lent as copies: it stays, as structure only.
             if (!type.abstractType()) {
                 schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(type.id(), type.name(), type.description(),
                         type.supertypeId(), true, type.displayLabelPattern())));
@@ -426,9 +432,11 @@ public class ProxyReceiver {
         return new Release(proxies.size(), links, removed, List.of());
     }
 
-    // What a removed type was built on, once nothing lent from its source needs it (§9.7): each structure-only supertype
-    // (abstract and lent) with no subtypes left, up the chain, then each lent trait no type implements any more.
-    // Returns the names of what went.
+    /**
+     * What a removed type was built on, once nothing lent from its source needs it: each structure-only supertype
+     * (abstract and lent) with no subtypes left, up the chain, then each lent trait no type implements any more.
+     * Returns the names of what went.
+     */
     private List<String> tidy(String source, @Nullable UUID supertypeId, List<UUID> traitIds) {
         List<String> removed = new ArrayList<>();
         Set<UUID> traits = new LinkedHashSet<>(traitIds);
@@ -526,10 +534,10 @@ public class ProxyReceiver {
     private final org.ntrloc.graph.inventory.binary.BinaryReadService binaryRead;
 
     /**
-     * A lent type's own binary links and display binary (materialized-proxies-design §9.10), matched to what its source
-     * sent, by name: missing ones made, changed ones updated, ones no longer sent removed (with whatever was received
-     * through them), and the display binary set. What a link accepts is kept only if this domain has a binary type or trait
-     * by that name, else it accepts any. Returns what changed here, in plain words.
+     * A lent type's own binary links and display binary, matched to what its source sent, by name: missing ones made,
+     * changed ones updated, ones no longer sent removed (with whatever was received through them), and the display
+     * binary set. What a link accepts is kept only if this domain has a binary type or trait by that name, else it
+     * accepts any. Returns what changed here, in plain words.
      */
     public List<String> lendBinaryLinks(UUID itemTypeId, List<LentBinaryLink> sent, @Nullable String displayBinary, NtrlocPrincipal receiver) {
         return LentSchemaGuard.receiving(() -> {
@@ -551,7 +559,10 @@ public class ProxyReceiver {
         });
     }
 
-    // The type's own binary links its source no longer sends, removed with whatever was received through them; each in words.
+    /**
+     * The type's own binary links its source no longer sends, removed with whatever was received through them; each in
+     * words.
+     */
     private List<String> removeUnsentBinaryLinks(AdminItemDefinitionView type, Map<String, AdminBinaryLinkPerspectiveView> own,
                                                  List<LentBinaryLink> sent, NtrlocPrincipal receiver, List<DefinitionMutation> batch) {
         Set<String> sentNames = sent.stream().map(LentBinaryLink::name).collect(java.util.stream.Collectors.toSet());
@@ -604,7 +615,7 @@ public class ProxyReceiver {
         }
     }
 
-    // What was received through a binary link about to go, on the type's copies.
+    /** What was received through a binary link about to go, on the type's copies. */
     private void removeReceivedBinaryLinks(UUID itemTypeId, UUID perspectiveId, NtrlocPrincipal by) {
         for (UUID item : registerStore.itemIdsOfType(itemTypeId, Integer.MAX_VALUE)) {
             for (var link : binaryLinks.ofItem(item)) {
@@ -615,8 +626,10 @@ public class ProxyReceiver {
         }
     }
 
-    // A proxy's links, before it goes: those received with it through the journal (§9.9, and its binaries' §9.10), this
-    // domain's own through the ledger, as its facts. Returns how many item links went.
+    /**
+     * A proxy's links, before it goes: those received with it through the journal, this domain's own through the
+     * ledger, as its facts. Returns how many item links went.
+     */
     private int removeLinks(UUID proxy, NtrlocPrincipal by) {
         for (var link : binaryLinks.ofItem(proxy)) {
             origins.linkOrigin(link.linkId()).ifPresent(origin -> journal.removeBinaryLink(
@@ -638,10 +651,10 @@ public class ProxyReceiver {
     }
 
     /**
-     * A link at the source between two items held here (materialized-proxies-design §9.9), held here too: made if it
-     * isn't yet, between their proxies, of the lent link type the two perspectives belong to. Both items must be proxies
-     * from the link's own source, at least one a copy (a link between placeholders stays the source's, reached there),
-     * and each perspective must be on its item's type. Returns the local link id. Safe to repeat.
+     * A link at the source between two items held here, held here too: made if it isn't yet, between their proxies, of
+     * the lent link type the two perspectives belong to. Both items must be proxies from the link's own source, at
+     * least one a copy (a link between placeholders stays the source's, reached there), and each perspective must be on
+     * its item's type. Returns the local link id. Safe to repeat.
      */
     public UUID receiveLink(ForeignOrigin linkOrigin, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB, NtrlocPrincipal receiver) {
         var existing = origins.localLinkId(linkOrigin);
@@ -693,9 +706,9 @@ public class ProxyReceiver {
     }
 
     /**
-     * A copy holding a binary at its source (materialized-proxies-design §9.10), held here too: the copy's proxy linked to
-     * binaryId (received already, with its content) through the binary link perspective of that name on its type. Made
-     * if it isn't yet; returns the local link id. Safe to repeat.
+     * A copy holding a binary at its source, held here too: the copy's proxy linked to binaryId (received already, with
+     * its content) through the binary link perspective of that name on its type. Made if it isn't yet; returns the
+     * local link id. Safe to repeat.
      */
     public UUID receiveBinaryLink(ForeignOrigin linkOrigin, ForeignOrigin item, String perspective, UUID binaryId, NtrlocPrincipal receiver) {
         var existing = origins.localLinkId(linkOrigin);
@@ -715,19 +728,19 @@ public class ProxyReceiver {
                 proxy, binaryId), receiver.id());
     }
 
-    /** A received binary link goes, its source having detached the binary (§9.10). One that isn't here is already gone. */
+    /**  A received binary link goes, its source having detached the binary. One that isn't here is already gone. */
     public void removeBinaryLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
         if (origins.localLinkId(linkOrigin).isEmpty()) return;
         journal.removeBinaryLink(new org.ntrloc.graph.peering.exchange.inbound.journal.BinaryLinkRemoved(linkOrigin), receiver.id());
     }
 
-    /** A received link goes, its source having removed it (§9.9). One that isn't here is already gone. */
+    /**  A received link goes, its source having removed it. One that isn't here is already gone. */
     public void removeLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
         if (origins.localLinkId(linkOrigin).isEmpty()) return;
         journal.removeLink(new LinkRemoved(linkOrigin), receiver.id());
     }
 
-    // The link type a perspective of an item's type belongs to (its own, inherited, or from a trait).
+    /** The link type a perspective of an item's type belongs to (its own, inherited, or from a trait). */
     private UUID perspectiveLink(UUID itemTypeId, UUID perspectiveId) {
         var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
         return (type.links() == null ? Map.<String, List<org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView>>of()
@@ -749,7 +762,9 @@ public class ProxyReceiver {
         List<UUID> traits = origins.lentTraitsFrom(source);
         List<String> removedNames = java.util.stream.Stream.concat(typeNames.stream(),
                 schema.traits().stream().filter(t -> traits.contains(t.id())).map(t -> t.name())).sorted().toList();
-        // Each link type touching a lent type, described from the other end where there is one ("Shelf holds Product").
+        /**
+         * Each link type touching a lent type, described from the other end where there is one ("Shelf holds Product").
+         */
         Map<UUID, String> linkTypes = new TreeMap<>();
         for (var item : schema.items()) {
             boolean lent = types.contains(item.id());
@@ -769,8 +784,8 @@ public class ProxyReceiver {
     /**
      * Gives back everything that came from a source, when this domain ends the relationship it came over: each proxy as
      * reclaim does (its links through the ledger, then the proxy, leaving a data-free ProxyReleased), then the lent
-     * types, which are removed from the schema (as an ordinary removal, which can't be restored: they're still known
-     * as lent). Lending, not giving (§6): a borrower can always hand back what it borrowed.
+     * types, which are removed from the schema (as an ordinary removal, which can't be restored: they're still known as
+     * lent). Lending, not giving: a borrower can always hand back what it borrowed.
      *
      * <p>Safe to repeat, and resumable: each proxy and each type is its own transaction, and whatever an interrupted
      * release left is what the next one does. Returns what it removed.
@@ -785,7 +800,7 @@ public class ProxyReceiver {
             removeLinks(proxy, releaser);
             origins.itemOrigin(proxy).ifPresent(origin -> journal.release(new ProxyReleased(origin), releaser.id()));
         }
-        // Subtypes before their supertypes (a type with subtypes can't go), then the traits they were built on (§9.7).
+        /** Subtypes before their supertypes (a type with subtypes can't go), then the traits they were built on. */
         var items = schemaService.getAdminSchema().items();
         Map<UUID, UUID> supertypes = new java.util.HashMap<>();
         items.forEach(t -> { if (t.supertypeId() != null) supertypes.put(t.id(), t.supertypeId()); });

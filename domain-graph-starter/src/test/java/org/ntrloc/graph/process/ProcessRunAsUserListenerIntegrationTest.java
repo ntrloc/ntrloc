@@ -21,9 +21,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// flowable:runAsUser holds a user's id (UUID), never their email. Each process here waits at a
-// user task so its principal variable can still be read after start; the deployments (and with
-// them, the waiting instances) are deleted after each test.
+/**
+ * flowable:runAsUser holds a user's id (UUID), never their email. Each process here waits at a user task so its
+ * principal variable can still be read after start; the deployments (and with them, the waiting instances) are deleted
+ * after each test.
+ */
 class ProcessRunAsUserListenerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

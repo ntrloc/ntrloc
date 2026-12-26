@@ -14,16 +14,20 @@ import UserDetailView from './users/UserDetailView'
 import RolesView from './roles/RolesView'
 import './AccessView.css'
 
-// The group hierarchy as list entries, each indented under its parent; groups the draft deletes struck
-// through where they were.
+/**
+ * The group hierarchy as list entries, each indented under its parent; groups the draft deletes struck through where
+ * they were.
+ */
 function groupItems(groups) {
   const flatten = (nodes, depth) =>
     nodes.flatMap((n) => [{ id: n.key, label: n.label, depth, deleted: n.deleted }, ...flatten(n.children, depth + 1)])
   return flatten(groupHierarchy(groups, (g) => ({ deleted: Boolean(g.deleted) })), 0)
 }
 
-// Who can do what: users, groups (each a list beside the selected one's detail, with the roles it holds), and
-// the roles by item type.
+/**
+ * Who can do what: users, groups (each a list beside the selected one's detail, with the roles it holds), and the roles
+ * by item type.
+ */
 function AccessView() {
   const {
     status,

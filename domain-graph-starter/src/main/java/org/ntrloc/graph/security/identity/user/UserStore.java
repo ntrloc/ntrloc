@@ -53,7 +53,7 @@ public class UserStore {
 
     // --- Principal resolution reads ---
 
-    // Case-insensitive, matching the unique index on lower(email).
+    /** Case-insensitive, matching the unique index on lower(email). */
     public Optional<UserRecord> findUserByEmail(String email) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE lower(email) = lower(:email)")
                 .param(COL_EMAIL, email)
@@ -61,8 +61,10 @@ public class UserStore {
                 .optional();
     }
 
-    // What every stored user reference (ledger attribution, task assignee, process variable)
-    // resolves against -- never the email, which can change over a user's lifetime.
+    /**
+     * What every stored user reference (ledger attribution, task assignee, process variable) resolves against -- never
+     * the email, which can change over a user's lifetime.
+     */
     public Optional<UserRecord> findUserById(UUID id) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE id = :userId")
                 .param(PARAM_USER_ID, id)
@@ -82,16 +84,17 @@ public class UserStore {
                 .list();
     }
 
-    // Used by UserAdminController to populate assignee pickers (e.g. a User Task's assignee
-    // select in the process editor) -- not part of principal resolution, just a plain listing.
+    /**
+     * Used by UserAdminController to populate assignee pickers (e.g. a User Task's assignee select in the process
+     * editor) -- not part of principal resolution, just a plain listing.
+     */
     public List<UserRecord> listUsers() {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user ORDER BY display_name")
                 .query(USER_ROW)
                 .list();
     }
 
-    // --- Writes. Each appends its changelog entry (docs/ntrloc-system-model-notes.md §13.6), in the
-    // caller's transaction (UserService). ---
+    // --- Writes. Each appends its changelog entry, in the caller's transaction (UserService). ---
 
     public UserRecord createUser(String displayName, String email, boolean isAdmin) {
         UUID id = jdbcClient.sql("""
@@ -145,9 +148,10 @@ public class UserStore {
         }
     }
 
-    // Cascades to memberships, credentials, tokens and process_group_member. Grant tables refer to
-    // principals by a bare UUID, so the user's grants, and the changelog entry, are the caller's
-    // (UserService).
+    /**
+     * Cascades to memberships, credentials, tokens and process_group_member. Grant tables refer to principals by a bare
+     * UUID, so the user's grants, and the changelog entry, are the caller's (UserService).
+     */
     public void deleteUser(UUID userId) {
         accessCache.changed();
         jdbcClient.sql("DELETE FROM security_user WHERE id = :userId")

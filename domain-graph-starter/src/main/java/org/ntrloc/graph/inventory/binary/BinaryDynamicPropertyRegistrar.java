@@ -16,10 +16,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// Discovered binary properties (docs/ntrloc-dynamic-properties-design-notes.md §10), counted on the binaries: per binary
-// type, how many of its binaries' fields documents hold each dot-path. Kept by BinaryStore as a binary is stored and as
-// its metadata is extracted again, in the same transaction; what items hold plays no part (binary space plan §10).
-// binary_dynamic_property is the global catalog of paths, each with the type first observed for it.
+// Discovered binary properties, counted on the binaries: per binary type, how many of its binaries' fields documents
+// hold each dot-path. Kept by BinaryStore as a binary is stored and as its metadata is extracted again, in the same
+// transaction; what items hold plays no part. binary_dynamic_property is the global catalog of paths, each with the
+// type first observed for it.
 @Component
 class BinaryDynamicPropertyRegistrar {
 
@@ -61,7 +61,7 @@ class BinaryDynamicPropertyRegistrar {
                 .list();
     }
 
-    // Dot-paths to scalars, each with a type inferred from its value. Lists and nulls carry none and are skipped.
+    /** Dot-paths to scalars, each with a type inferred from its value. Lists and nulls carry none and are skipped. */
     private static Map<String, PropertyType> flattenPaths(@Nullable Map<String, Object> fields) {
         Map<String, PropertyType> result = new HashMap<>();
         if (fields != null) flattenPaths(fields, "", result);
@@ -85,8 +85,10 @@ class BinaryDynamicPropertyRegistrar {
         });
     }
 
-    // A unique-constraint upsert: concurrent first observations of a path race safely into one record, and the type
-    // first observed stays.
+    /**
+     * A unique-constraint upsert: concurrent first observations of a path race safely into one record, and the type
+     * first observed stays.
+     */
     private UUID catalogId(String path, PropertyType type) {
         jdbcClient.sql("INSERT INTO binary_dynamic_property (path, type) VALUES (:path, :type) ON CONFLICT (path) DO NOTHING")
                 .param("path", path).param("type", type.name()).update();
@@ -103,7 +105,9 @@ class BinaryDynamicPropertyRegistrar {
                 .param(PARAM_BINARY_TYPE_ID, binaryTypeId).param(PARAM_DYNAMIC_PROPERTY_ID, catalogId(path, type)).update();
     }
 
-    // Two statements: the table has no CHECK (reference_count > 0), so the decrement can reach zero before the delete.
+    /**
+     * Two statements: the table has no CHECK (reference_count > 0), so the decrement can reach zero before the delete.
+     */
     private void decrement(UUID binaryTypeId, String path, PropertyType type) {
         UUID dynamicPropertyId = catalogId(path, type);
         jdbcClient.sql("""

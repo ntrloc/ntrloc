@@ -7,12 +7,10 @@ package org.ntrloc.graph.configuration.access.lang;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-// A context is where a signal reads relative to: empty (Self) is the item the pipeline belongs to,
-// and every other variant is one step away from wherever it's nested, wrapping its own continuation.
-// StepToStateMachine has no `next` -- it's structurally terminal, so "a state machine leads somewhere
-// else" is impossible to construct rather than a rule enforced elsewhere. `each` on the three
-// steppable variants marks whether a to-many step is iterated (correlated per instance) or flattened;
-// see the category decision pipeline design notes, "Conditions: reading facts", for the full reasoning.
+/**
+ * Where a condition reads: Self (empty) is the pipeline's item; each step leads one hop on. A state machine step ends
+ * the chain. each, on a to-many step, says whether it's iterated per instance or flattened.
+ */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = Self.class, name = "SELF"),

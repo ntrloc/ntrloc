@@ -21,8 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The Operations screen's changelog retention (docs/ntrloc-drafts-plan.md step 2.2): read and set by
-// admins, honoured at once when saved.
+/** The Operations screen's changelog retention: read and set by admins, honoured at once when saved. */
 class ChangeLogRetentionControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

@@ -36,9 +36,9 @@ import {
 const REFRESH_MS = 5000
 
 // The Peering screen: this domain's relationships in both directions, kept fresh by polling (a peer's decision or
-// request arrives without anything here changing), adding a peer, changing what's lent to one (§11.13: the same dialog,
-// filled in with what it lends now; they decide), and deciding on what's asked of this domain -- relationships and
-// changes. Revoking asks first with what it would remove, then says what it did.
+// request arrives without anything here changing), adding a peer, changing what's lent to one, and deciding on what's
+// asked of this domain -- relationships and changes. Revoking asks first with what it would remove, then says what it
+// did.
 function peerOf(editing, about, typedUrl) {
   if (editing) return { name: editing.name, holdsCopies: editing.holdsCopies }
   return about && about.url === typedUrl ? about : { name: null, holdsCopies: null }
@@ -104,7 +104,7 @@ export function usePeeringViewModel() {
     setEditor((e) => ({ ...e, busy: true, error: null }))
     try {
       if (editing) await proposeChange(editing.id, lends)
-      // Lookups are offered whenever something is lent with access (§11.12), which is what they're for.
+      // Lookups are offered whenever something is lent with access, which is what they're for.
       else await requestRelationship(editor.url.trim(), lends.some((l) => l.access), lends)
       setEditor(null)
       await reload()

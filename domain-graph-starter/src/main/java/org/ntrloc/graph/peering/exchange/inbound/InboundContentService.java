@@ -23,7 +23,7 @@ import org.ntrloc.graph.peering.exchange.Delivery;
 import org.ntrloc.graph.peering.exchange.PeeringException;
 import org.springframework.lang.Nullable;
 
-/** The bytes of copies' binaries a source pushes (§9.10), kept only where copies can be held and only if they match. */
+/**  The bytes of copies' binaries a source pushes, kept only where copies can be held and only if they match. */
 public class InboundContentService {
 
     private final @Nullable HeldCopies copies;
@@ -32,7 +32,7 @@ public class InboundContentService {
         this.copies = copies;
     }
 
-    /** Which of these binaries' content this domain lacks (§9.10), by their ids at the source. */
+    /**  Which of these binaries' content this domain lacks, by their ids at the source. */
     public List<UUID> missingContent(InboundRelationshipRecord relationship, List<Delivery.SentBinary> binaries) {
         String source = accepted(relationship).id().toString();
         HeldCopies held = copies();
@@ -40,8 +40,8 @@ public class InboundContentService {
     }
 
     /**
-     * A copy's binary's bytes, pushed (§9.10): checked against its description, which names their hash and length, as
-     * they're read, and kept only if they match.
+     * A copy's binary's bytes, pushed: checked against its description, which names their hash and length, as they're
+     * read, and kept only if they match.
      */
     public void receiveContent(InboundRelationshipRecord relationship, Delivery.SentBinary binary, InputStream content) throws IOException {
         accepted(relationship);
@@ -73,7 +73,9 @@ public class InboundContentService {
         return relationship;
     }
 
-    // Copies are held only where something can hold them (HeldCopies); nothing else here ever keeps a peer's values.
+    /**
+     * Copies are held only where something can hold them (HeldCopies); nothing else here ever keeps a peer's values.
+     */
     private HeldCopies copies() {
         if (copies == null) throw new PeeringException(422, "This domain can't hold copies of what's lent to it");
         return copies;

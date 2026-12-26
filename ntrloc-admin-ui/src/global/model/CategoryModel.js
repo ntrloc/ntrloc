@@ -13,9 +13,9 @@ import { onAccessChanged, onChangesetChanged } from '../delegate/ClusterEventDel
 import { useWorkspace } from '../viewmodel/useWorkspace'
 
 // The categories as live has them, or as a changeset has them -- whichever the tab works in (useWorkspace) -- cached
-// per source and shared by every consumer. Categories change only in a changeset (docs/ntrloc-changesets-plan.md Phase
-// 3); a source is read again when it changes: live on accessChanged (a changeset applied), a changeset on
-// changesetChanged (anyone's edit to it). A write also updates its own source from the response at once.
+// per source and shared by every consumer. Categories change only in a changeset; a source is read again when it
+// changes: live on accessChanged (a changeset applied), a changeset on changesetChanged (anyone's edit to it). A write
+// also updates its own source from the response at once.
 
 const LIVE = 'live'
 // key -> { status: 'loading' | 'ready' | 'error', categories }
@@ -92,8 +92,10 @@ export function useCategoryStatus() {
   return useEntry().entry.status
 }
 
-// Reads, and -- in a changeset only -- changes. A change names the version the category was read at; refused (409)
-// if it has changed in the changeset since.
+/**
+ * Reads, and -- in a changeset only -- changes. A change names the version the category was read at; refused (409) if
+ * it has changed in the changeset since.
+ */
 export function useCategoryModel() {
   const { key, entry } = useEntry()
   const categories = entry.categories ?? []

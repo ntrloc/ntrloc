@@ -82,19 +82,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-// Covers SchemaService.applyMutations()'s mutation types that nothing else in the suite exercises
-// (jacoco showed create/delete-item, create-link-with-perspectives, create-state-machine/state/
-// transition already covered via other fixtures -- e.g. RegisterProjectionTestDomainInitializer --
-// but every trait mutation, every update*/delete* mutation, and ReplaceControlledListMutation
-// were not), plus buildAdminSchema()/buildSchema()'s trait-inheritance branches (a property or
-// perspective defined on a trait, surfaced on every item implementing it), which nothing else
-// exercises either since no other fixture in the suite gives an item a trait.
-//
-// One shared trait-implementing-item scenario (see itemWithTraitAndCrossTraitLink()) covers the
-// trait-inheritance branches in both buildAdminSchema() and buildSchema() at once, including
-// requireKnownItemOrTrait()'s trait-target branch (a link perspective whose target is a trait, not
-// an item type -- see that method's own class comment on why that distinction matters) and
-// TargetEntityView's "trait" kind (as opposed to "item").
+/**
+ * SchemaService's mutations no other test exercises (every trait, update and delete mutation), and trait inheritance in
+ * both schema views: one item implementing a trait, with a link perspective on the trait, covers the trait branches.
+ */
 class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -167,7 +158,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
         var adminItem = findItem(itemName);
         assertThat(adminItem.traits()).extracting(t -> t.name()).contains(traitName);
-        // A trait's contributions sit on the item under their own names, tagged with where they came from.
+        /** A trait's contributions sit on the item under their own names, tagged with where they came from. */
         assertThat(adminItem.properties()).filteredOn(p -> p.name().equals("inheritedProp")).singleElement()
                 .satisfies(p -> assertThat(p.definedIn().entityName()).isEqualTo(traitName));
         assertThat(adminItem.groups()).extracting(g -> g.name()).doesNotContain(traitName);
@@ -254,8 +245,10 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     // --- Batches are all-or-nothing ---
 
-    // Read straight from the database: the cached admin schema isn't rebuilt after a failed batch,
-    // so it would show the old state whether or not the batch was rolled back.
+    /**
+     * Read straight from the database: the cached admin schema isn't rebuilt after a failed batch, so it would show the
+     * old state whether or not the batch was rolled back.
+     */
     private Set<String> storedItemNames() {
         return schemaStore.getAllItems().stream().map(SchemaStore.ItemRecord::name).collect(Collectors.toSet());
     }
@@ -832,11 +825,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
                 .doesNotContain("count");
     }
 
-    // CreateControlledListMutation's own refId, resolved by a NewControlledListReference later in
-    // the *same* batch -- the whole point of adding it: create-and-attach as one real mutation
-    // batch (what SchemaAdminController's own PUT endpoint now does) instead of the two-call,
-    // look-it-up-by-name-in-between dance the test above still demonstrates for the "list already
-    // has a real id" case.
+    /** A list created and attached in one batch, by its refId. */
     @Test
     void createControlledListMutation_withARefId_resolvesInTheSameBatch_viaNewControlledListReference() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
@@ -928,7 +917,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     // --- Moving a transition between states ---
 
-    // A machine with states A, B and C, and one transition, A -> B, named "go".
+    /** A machine with states A, B and C, and one transition, A -> B, named "go". */
     private record MovingTransition(UUID itemId, UUID machineId, UUID a, UUID b, UUID c, UUID transitionId) {}
 
     private MovingTransition aMachineWithATransitionFromAToB() {
@@ -1036,11 +1025,11 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         var afterDelete = schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
                 .stateMachines().get(0).states();
-        // The user-defined state is gone; the START/END pseudostates remain.
+        /** The user-defined state is gone; the START/END pseudostates remain. */
         assertThat(afterDelete).extracting(s -> s.name()).containsExactlyInAnyOrder("__start__", "__end__");
     }
 
-    // The user-defined (NORMAL) state of a given name within the item's single state machine.
+    /** The user-defined (NORMAL) state of a given name within the item's single state machine. */
     private org.ntrloc.graph.configuration.schema.view.admin.AdminStateView normalStateNamed(UUID itemId, String name) {
         return schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
@@ -1105,13 +1094,13 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         UUID s1 = states.stream().filter(s -> s.name().equals("s1")).findFirst().orElseThrow().id();
         UUID s2 = states.stream().filter(s -> s.name().equals("s2")).findFirst().orElseThrow().id();
 
-        // into START -> rejected
+        /** into START -> rejected */
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(s1, startId, "x", null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("START");
-        // out of END -> rejected
+        /** out of END -> rejected */
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(endId, s1, "x", null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("END");
-        // START -> s1 with a guard -> rejected
+        /** START -> s1 with a guard -> rejected */
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(startId, s1, "start", null, null, guardJson()))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("guard");
         // START -> s1 (no guard) -> ok; a second outgoing from START -> rejected
@@ -1425,8 +1414,10 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(cName, "d", List.of(), bId, false, null)));
         UUID cId = findItem(cName).id();
 
-        // Chain: C's supertype is B, B's supertype is A. Setting A's supertype to C would close
-        // the loop (A -> C -> B -> A).
+        /**
+         * Chain: C's supertype is B, B's supertype is A. Setting A's supertype to C would close the loop (A -> C -> B
+         * -> A).
+         */
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(
                 new UpdateItemDefinitionMutation(aId, aName, "d", cId, false, null))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1481,7 +1472,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         return itemView(itemId).groups().stream().filter(g -> g.name().equals(name)).findFirst().orElseThrow();
     }
 
-    // Only item-owned groups are looked up afterwards; nested groups are reached through findGroup.
+    /** Only item-owned groups are looked up afterwards; nested groups are reached through findGroup. */
     private UUID createGroup(PropertyContainerKind parentKind, UUID parentId, String name) {
         schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(parentKind, parentId, name, "d", List.of(), List.of())));
         return findGroup(parentId, name).id();
@@ -1748,8 +1739,10 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(GROUP, outerId, "inner", "d", List.of(), List.of())));
         UUID innerId = findGroup(itemId, "outer").groups().get(0).id();
 
-        // inner is already nested inside outer -- moving outer to become a child of inner would
-        // create a cycle (outer -> inner -> outer).
+        /**
+         * inner is already nested inside outer -- moving outer to become a child of inner would create a cycle (outer
+         * -> inner -> outer).
+         */
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(
                 new MovePropertyGroupDefinitionMutation(outerId, GROUP, innerId))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1776,12 +1769,9 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     private static final org.ntrloc.graph.security.identity.principal.NtrlocPrincipal ADMIN =
             org.ntrloc.graph.security.identity.principal.TestPrincipals.of(UUID.randomUUID(), "Test Admin", null, java.util.Set.of(), true);
 
-    // --- Schema-view filtering by item-type:read permission (UserSchemaService.getProjectionSchema) ---
+    // --- The projection schema, filtered by item-type:read ---
     //
-    // A user not added to the default "everyone" group (which auto-grants item-type:read on every
-    // item type, existing or future -- see DefaultUserGroupInitializer.onItemTypeCreated) starts
-    // with zero item-type visibility; granting read on only one of two fresh types proves the
-    // filtering is genuinely per-type, not just "sees nothing."
+    // A user outside the default group sees no item types; granting read on one of two shows it's per type.
     @Test
     void getSchema_forAUserLackingItemTypeReadOnOneType_hidesThatTypeButShowsAGrantedOne() {
         String visibleTypeName = "Item-" + UUID.randomUUID();

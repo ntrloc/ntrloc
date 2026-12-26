@@ -15,9 +15,11 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// The benchmark talks to ntrloc only over HTTP, as a client would: seeding goes through the admin and
-// mutation APIs, and timing measures whole requests. Depending on nothing but the wire format keeps the
-// benchmark valid across internal refactors -- which is the point of a before/after comparison.
+/**
+ * The benchmark talks to ntrloc only over HTTP, as a client would: seeding goes through the admin and mutation APIs,
+ * and timing measures whole requests. Depending on nothing but the wire format keeps the benchmark valid across
+ * internal refactors -- which is the point of a before/after comparison.
+ */
 final class BenchmarkHttp {
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
@@ -41,8 +43,10 @@ final class BenchmarkHttp {
         return parse(send(token, "PUT", path, body));
     }
 
-    // A list serialized as List<elementType>, so each element carries the type id its declared
-    // (polymorphic) element type needs -- a plain List would be written as List<Object>, without it.
+    /**
+     * A list serialized as List<elementType>, so each element carries the type id its declared (polymorphic) element
+     * type needs -- a plain List would be written as List<Object>, without it.
+     */
     <T> JsonNode postList(String token, String path, List<? extends T> list, Class<T> elementType) {
         String body = json.writerFor(json.getTypeFactory().constructCollectionType(List.class, elementType)).writeValueAsString(list);
         return parse(send(token, "POST", path, new RawJson(body)));
@@ -50,8 +54,7 @@ final class BenchmarkHttp {
 
     private record RawJson(String body) {}
 
-    // Returns the response body; fails on anything but 2xx, so a broken request can't be timed as a
-    // fast one.
+    /** Returns the response body; fails on anything but 2xx, so a broken request can't be timed as a fast one. */
     String send(String token, String method, String path, Object body) {
         var builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofMinutes(5))

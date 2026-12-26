@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Reading item–binary links as committed (docs/ntrloc-binary-space-plan.md §5.3). See BinaryLinkRegister. */
+/**  Reading item–binary links as committed. See BinaryLinkRegister. */
 public interface BinaryLinkRegisterReader {
 
     Optional<BinaryLinkRegisterRecord> find(UUID linkId);

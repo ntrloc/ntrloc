@@ -11,10 +11,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// What a changeset has to hear about from live (docs/ntrloc-system-model-notes.md §13.6): live's changelog
-// entries since the changeset started, the latest per element, less what it has acknowledged. Reads live's log
-// (changesets read live, never the reverse); acknowledgements are the changeset's own (changeset_notice_ack).
-// Written only by ChangesetService.
+// What a changeset has to hear about from live: live's changelog entries since the changeset started, the latest per
+// element, less what it has acknowledged. Reads live's log (changesets read live, never the reverse); acknowledgements
+// are the changeset's own (changeset_notice_ack). Written only by ChangesetService.
 @Component
 public class LiveChangeAcknowledgementStore {
 

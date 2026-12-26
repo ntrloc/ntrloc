@@ -49,14 +49,10 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Slice C: mode-2 (field/capability-affecting) permission resolution -- property:read/write and
-// link_property:read/write filtering, plus item:delete/link:delete capability flags. Access comes only
-// from roles (docs/ntrloc-roles-plan.md A.4): each test gives its fixture user a viewer or editor role
-// over a category put on the item under test, so it isolates the property/capability gate specifically
-// -- the mode-1 existence gate is covered by InstanceReadFilteringIntegrationTest.
-//
-// Link grants are anchored to the *source* item's own category (categories only ever apply to items,
-// never links), so every link-related test below includes the link list in a role on the product.
+/**
+ * Property and link-property read and write, and item and link delete, from roles only: each test gives its user a
+ * viewer or editor role over the item's category. Link grants hang on the source item's category.
+ */
 class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -89,9 +85,11 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     @Autowired
     private SchemaService schemaService;
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal ADMIN;
 
     @BeforeEach
@@ -158,7 +156,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         return roles.editor(fixture.productTypeId()).categories(onProduct(productId));
     }
 
-    // The contributor at the far end of a link is readable, with none of its properties.
+    /** The contributor at the far end of a link is readable, with none of its properties. */
     private void contributorReadable(UUID contributorId, NtrlocPrincipal principal) {
         roles.viewer(fixture.contributorTypeId()).categories(onContributor(contributorId)).grantToUser(principal.id());
     }
@@ -227,7 +225,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         UUID productId = createProduct("Widget", "red");
         var principal = newUserInEveryoneUserGroup();
         productEditor(productId).properties(fixture.namePropertyId()).grantToUser(principal.id());
-        // An editor role reads what it edits (docs/ntrloc-conformance-discussion-notes.md §39).
+        // An editor role reads what it edits.
 
         var result = itemReadService.project(new ItemProjectionSpec("CoordinatorTestProduct", productId, null, true, false), "http://binary", principal);
 
@@ -246,10 +244,10 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
 
     // --- Item capability flags (edit / delete) ---
     //
-    // A collection's items carry permissions (includePermissions); a single-item read says the same in its edit
-    // (docs/ntrloc-schema-evolution-plan.md step 5.7), checked at the end of this section.
+    // A collection's items carry permissions (includePermissions); a single-item read says the same in its edit,
+    // checked at the end of this section.
 
-    // The product as a collection read with permissions lists it.
+    /** The product as a collection read with permissions lists it. */
     private java.util.Optional<org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem> listed(UUID productId, NtrlocPrincipal principal,
                                                                                 @org.springframework.lang.Nullable Map<String, LinkProjectionSpec> links) {
         return itemReadService.project(new CollectionProjectionSpec("CoordinatorTestProduct", null, null, null, null, null, null, null, null, 500,
@@ -366,12 +364,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         assertThat(result.get().permissions().createLinks()).isNull();
     }
 
-    // --- Nested item property read filtering (through a link) ---
+    // --- A linked item's properties ---
     //
-    // filterPropertiesByReadGrant is shared between the top-level item and every linked item at
-    // any depth -- these isolate the *linked* item's own property grant,
-    // with item:read/link:read/link_property:read on the path to it otherwise fully granted, so
-    // the only thing varying is whether "name" (the contributor's own property) is readable.
+    // Everything on the way to the contributor is readable; only its "name" grant varies.
 
     @Test
     void nestedItemPropertyWithNoReadGrant_isAbsentFromTheLinkedItemsProjection() {
@@ -484,21 +479,16 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         assertThat(link.item().permissions().edit()).isNull();
     }
 
-    // --- Filter/sort property-read enforcement (requirePropertyReadableByAnyCategory) ---
+    // --- Filtering and sorting by a property ---
     //
-    // Distinct from the per-item property:read filtering above -- a collection query has no single
-    // item in play yet, so this asks the coarser "could this principal ever read this property via
-    // *any* category they hold at all," independent of which item. Where a test gives its user no other
-    // role, it makes the type visible (typeVisibleTo) and includes no property, so it isolates this check.
+    // Allowed if any category the user holds lets them read it; with no other role, the type is visible and no property
+    // is.
 
     @Test
     void collectionProjection_sortingOnAPropertyNotReadableByAnyCategory_throwsIllegalArgumentException() {
         var principal = newUserInEveryoneUserGroup();
-        // The sort clause is only ever built once at least one row survives the item:read filter
-        // (project() short-circuits on facetedCount == 0 before reaching it) -- so there has to be
-        // a visible product here, with item:read granted but deliberately no property grant on
-        // "color" at all, to actually exercise the sort-field check rather than trivially returning
-        // empty before it runs.
+        // A visible product with no grant on "color", so the sort check runs rather than an empty result returning
+        // first.
         UUID productId = createProduct("Widget", "red");
         productViewer(productId).grantToUser(principal.id());
 
@@ -600,11 +590,10 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         assertThat(result.get().properties()).containsEntry("name", "Widget");
     }
 
-    // --- Explicitly requested links ---
+    // --- Links asked for by name ---
     //
-    // As for properties: naming a perspective is allowed whether or not the caller may read it; each
-    // item returns its links through it only if one of that item's categories grants link read on it. An
-    // error would reveal that links exist.
+    // Asking is always allowed; each item returns links through a perspective only if its categories grant reading it.
+    // An error would reveal they exist.
 
     @Test
     void itemProjection_explicitlyRequestedLinkPerspectiveWithoutLinkReadGrant_returnsNoLinks() {
@@ -651,12 +640,9 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
         assertThat(linksByItem.get(notGranted)).isEmpty();
     }
 
-    // --- Facet property-read enforcement (resolveRequestedFacets/buildTermsFacetFilterFragment) ---
+    // --- Facets ---
     //
-    // Facets resolve property names through the same path filter/sort already use, so the same
-    // "any category" check applies -- a fresh item type with its own facetable BOOLEAN property
-    // (facetable without needing a controlled list, see isTermsFacetable's own comment), never
-    // touching the shared fixture's own (non-facetable) properties.
+    // The same "any category" check as filters, on a type of its own with a facetable boolean.
 
     private String createFacetableItemType() {
         String typeName = "PcfFacet-" + UUID.randomUUID();

@@ -6,8 +6,10 @@ import { useState } from 'react'
 import { reconcileGroupChange, reconcileMembershipChange } from '../../../global/delegate/WorkspaceDelegate'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 
-// Settling group and membership items from wherever they're shown; every view showing the draft's groups
-// then reads them again (changesetEdited).
+/**
+ * Settling group and membership items from wherever they're shown; every view showing the draft's groups then reads
+ * them again (changesetEdited).
+ */
 export function useGroupReconcile() {
   const { changeset, changesetEdited } = useWorkspace()
   const [working, setWorking] = useState(false)

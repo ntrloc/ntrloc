@@ -17,10 +17,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * What a queued message is about, so a message the target hasn't applied holds up only what depends on it
- * (docs/ntrloc-operational-problems-design.md §3.6, core repo). A message touches things (its type, its item, a link,
- * a binary) and needs others there first (an item needs its type; a link, its link type). It waits for an earlier,
- * unapplied message that touches anything it touches or needs.
+ * What a queued message is about, so a message the target hasn't applied holds up only what depends on it. A message
+ * touches things (its type, its item, a link, a binary) and needs others there first (an item needs its type; a link,
+ * its link type). It waits for an earlier, unapplied message that touches anything it touches or needs.
  *
  * <p>A link touches both its ends, not just needs them: so a held link holds up its ends' later messages too. Otherwise
  * an end's removal could overtake the link, which would then fail at the target for ever, its own removal stuck behind
@@ -51,7 +50,7 @@ final class DeliveryScope {
             case TYPE_LENT, TYPE_MATERIALIZED, TYPE_REACHABLE, TYPE_REDEFINED, TYPE_WITHDRAWN -> new Scope(Set.of(type), Set.of());
             case LINK_TYPE_LENT -> new Scope(Set.of("linkType:" + p.originTypeId()), Set.of());
             case ITEM_CREATED, ITEM_COPIED, ITEM_UPDATED, ITEM_RECLAIMED -> new Scope(Set.of(ITEM + p.originItemId()), Set.of(type));
-            // After everything about its item and the group's files: so it goes only once they've all arrived (§3.7).
+            // After everything about its item and the group's files: so it goes only once they've all arrived.
             case ITEM_SETTLED -> new Scope(settledTouches(p), Set.of(type));
             case LINK_MADE -> new Scope(Set.of("link:" + p.originItemId(), ITEM + field(p, "itemA"), ITEM + field(p, "itemB")),
                     Set.of("linkType:" + p.originTypeId()));
@@ -80,8 +79,8 @@ final class DeliveryScope {
     }
 
     /**
-     * As above, with the binaries whose bytes haven't gone yet (§3.7): a message linking one waits for them, holding up
-     * what depends on it, and nothing else.
+     * As above, with the binaries whose bytes haven't gone yet: a message linking one waits for them, holding up what
+     * depends on it, and nothing else.
      */
     List<Chosen> choose(List<PeeringOutboxStore.Pending> queued, java.time.Instant now, int limit, Set<UUID> unsentContent) {
         Set<String> held = new HashSet<>();

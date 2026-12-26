@@ -15,13 +15,13 @@ import java.util.UUID;
  */
 public interface GrantStoreReader {
 
-    // Type-level permissions, as the grants view names them (derived from roles).
+    /** Type-level permissions, as the grants view names them (derived from roles). */
     String ITEM_TYPE_READ = "item-type:read";
     String ITEM_TYPE_CREATE = "item-type:create";
 
 
 
-    // Raw grant rows, one per grantee.
+    /** Raw grant rows, one per grantee. */
     record ItemTypeGrantRecord(String principalType, UUID principalId, String permission, UUID itemTypeId) {}
 
     record CategoryGrantRecord(String principalType, UUID principalId, UUID categoryId, boolean itemCanRead, boolean itemCanDelete) {}
@@ -32,8 +32,10 @@ public interface GrantStoreReader {
     /** An item–binary link's grant, through its perspective: create (attach), read, delete (detach). */
     record BinaryLinkGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID perspectiveId, boolean canCreate, boolean canRead, boolean canDelete) {}
 
-    // The two existence-only grant kinds (transition:execute, state-machine:start): targetId is a
-    // transition id or a state-machine id respectively.
+    /**
+     * The two existence-only grant kinds (transition:execute, state-machine:start): targetId is a transition id or a
+     * state-machine id respectively.
+     */
     record CategoryScopedGrantRecord(String principalType, UUID principalId, UUID categoryId, UUID targetId) {}
 
 

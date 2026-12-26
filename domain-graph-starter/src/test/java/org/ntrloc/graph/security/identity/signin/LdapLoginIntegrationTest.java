@@ -18,9 +18,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// LDAP login with auto-provisioning off: the directory checks the password, and the entry's email
-// must already belong to an ntrloc account, or the login is rejected. Each test uses its own
-// directory entry (see ldap/test-directory.ldif), so none depends on another's account.
+/**
+ * LDAP login with auto-provisioning off: the directory checks the password, and the entry's email must already belong
+ * to an ntrloc account, or the login is rejected. Each test uses its own directory entry (see
+ * ldap/test-directory.ldif), so none depends on another's account.
+ */
 class LdapLoginIntegrationTest extends AbstractLdapIntegrationTest {
 
     @DynamicPropertySource

@@ -8,9 +8,11 @@ import org.springframework.lang.Nullable;
 
 import java.util.UUID;
 
-// A request to start a state machine on an item (transitionId null: the START state's transition) or to
-// execute one of its transitions. Not part of the JSON MutationRequest: state changes only through a
-// transition, never as a raw value a client sets.
+/**
+ * A request to start a state machine on an item (transitionId null: the START state's transition) or to execute one of
+ * its transitions. Not part of the JSON MutationRequest: state changes only through a transition, never as a raw value
+ * a client sets.
+ */
 public record StateTransitionRequest(UUID itemId, String stateMachineName, @Nullable UUID transitionId) {
 
     public static StateTransitionRequest start(UUID itemId, String stateMachineName) {

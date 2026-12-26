@@ -26,8 +26,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.lang.Nullable;
 
 /**
- * What each message a source delivers means here (§11.7): a type lent, held or withdrawn; an item, a copy, a link, a
- * binary link received or removed. Everything received over a relationship is recorded as coming from it.
+ * What each message a source delivers means here: a type lent, held or withdrawn; an item, a copy, a link, a binary
+ * link received or removed. Everything received over a relationship is recorded as coming from it.
  */
 public class InboundMessageApplier {
 
@@ -42,7 +42,7 @@ public class InboundMessageApplier {
     private final PeeringSelfService self;
     private final WithheldItems withheld;
 
-    // A message that can't be applied here, and why (UNKNOWN_MESSAGE: a kind this domain doesn't know).
+    /** A message that can't be applied here, and why (UNKNOWN_MESSAGE: a kind this domain doesn't know). */
     static final class Unapplicable extends RuntimeException {
         final Delivery.Reason reason;
 
@@ -62,7 +62,7 @@ public class InboundMessageApplier {
         this.withheld = withheld;
     }
 
-    // Everything received over a relationship is recorded as coming from it: its id is the origin's source.
+    /** Everything received over a relationship is recorded as coming from it: its id is the origin's source. */
     void apply(UUID relationshipId, Delivery.Message message, NtrlocPrincipal peer) {
         String source = relationshipId.toString();
         ForeignOrigin typeOrigin = new ForeignOrigin(source, message.originTypeId());
@@ -87,7 +87,7 @@ public class InboundMessageApplier {
                     new ForeignOrigin(source, message.link().itemB()), message.link().perspectiveB(), peer);
             // Gone here already if an end went before it: nothing to do.
             case LINK_REMOVED -> receiver.removeLink(new ForeignOrigin(source, message.originItemId()), peer);
-            // A copy's binaries (§9.10); one gone at the source by the time this was sent has nothing to link.
+            // A copy's binaries; one gone at the source by the time this was sent has nothing to link.
             case BINARY_LINKED -> receiveBinaryLink(source, message, peer);
             case BINARY_UNLINKED -> receiver.removeBinaryLink(new ForeignOrigin(source, message.originItemId()), peer);
             case BINARY_DESCRIBED -> {
@@ -100,8 +100,10 @@ public class InboundMessageApplier {
         }
     }
 
-    // A copy, withheld from users if it's arriving here for the first time and its source will say when all of it has
-    // (ITEM_SETTLED, operational problems §3.7). One already here stays shown: what's added to it appears as it comes.
+    /**
+     * A copy, withheld from users if it's arriving here for the first time and its source will say when all of it has.
+     * One already here stays shown: what's added to it appears as it comes.
+     */
     private void receiveCopy(ForeignOrigin origin, UUID localTypeId, Delivery.Message message, NtrlocPrincipal peer) {
         boolean first = origins.localItemId(origin).isEmpty();
         copies().receive(origin, localTypeId, values(message), peer);
@@ -127,7 +129,7 @@ public class InboundMessageApplier {
                 .toList()));
     }
 
-    // The local type of an item sent over the relationship: its type has been lent over it first.
+    /** The local type of an item sent over the relationship: its type has been lent over it first. */
     private UUID itemType(ForeignOrigin typeOrigin, Delivery.Message message) {
         return origins.localTypeId(typeOrigin).orElseThrow(() -> new IllegalStateException(
                 "Item " + message.originItemId() + " is of type " + message.originTypeId() + NOT_LENT_OVER + typeOrigin.source()));
@@ -147,7 +149,7 @@ public class InboundMessageApplier {
         if (message.derivation() != null) copies().receiveDerivation(new ForeignOrigin(source, message.originItemId()), message.derivation(), peer);
     }
 
-    // As it's held here: what's sent of its items doesn't change (§9.8). One no longer here has nothing to update.
+    /** As it's held here: what's sent of its items doesn't change. One no longer here has nothing to update. */
     private void redefine(UUID relationshipId, ForeignOrigin typeOrigin, Delivery.LentType type, NtrlocPrincipal peer) {
         var kind = origins.localTypeId(typeOrigin).flatMap(origins::kind).orElse(null);
         if (kind == null) return;
@@ -158,12 +160,14 @@ public class InboundMessageApplier {
         }
     }
 
-    // A type lent flat (placeholders, referenced): made, or brought up to date if its properties carry their ids (§9.8).
+    /** A type lent flat (placeholders, referenced): made, or brought up to date if its properties carry their ids. */
     private List<String> lendFlat(ForeignOrigin typeOrigin, Delivery.LentType type, LentKind kind) {
         return receiver.lendType(typeOrigin, LentDefinitions.itemDefinition(type), kind, LentDefinitions.propertyOrigins(type.properties())).changes();
     }
 
-    // Copies are held only where something can hold them (HeldCopies); nothing else here ever keeps a peer's values.
+    /**
+     * Copies are held only where something can hold them (HeldCopies); nothing else here ever keeps a peer's values.
+     */
     private HeldCopies copies() {
         if (copies == null) throw new PeeringException(422, "This domain can't hold copies of what's lent to it");
         return copies;

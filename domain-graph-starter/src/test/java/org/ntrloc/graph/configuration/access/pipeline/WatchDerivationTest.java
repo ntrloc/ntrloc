@@ -36,9 +36,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Pins down the watch-derivation rule worked through in "Pipeline-level watches": the atomic unit is
-// each individually-referenced thing (a specific property/link/state machine id) anywhere in any
-// condition's subject chain, not the chain as a whole and not `each`.
+/**
+ * Pins down the watch-derivation rule worked through in "Pipeline-level watches": the atomic unit is each
+ * individually-referenced thing (a specific property/link/state machine id) anywhere in any condition's subject chain,
+ * not the chain as a whole and not `each`.
+ */
 class WatchDerivationTest {
 
     private static Pipeline pipelineOf(SignalBlock... signals) {
@@ -147,12 +149,10 @@ class WatchDerivationTest {
         assertThat(watches).containsExactly(genres);
     }
 
-    // A pipeline with no signals at all (e.g. a bare <set> with no gate) can never be triggered by
-    // a fact change, since it references no fact -- but it still needs exactly one trigger to ever
-    // run. ITEM_CREATED is that trigger; see WatchDerivation's own comment on the sentinel. This is
-    // deliberately distinct from selfSubjectWithNoStepsWatchesNothing above: that pipeline DOES have
-    // a real, admin-authored gate (a bare Self subject that just doesn't resolve to a watchable id),
-    // and must stay watching nothing rather than being mistaken for unconditional.
+    /**
+     * A pipeline with no conditions watches item creation, its only possible trigger. Unlike one gated on a bare Self,
+     * which watches nothing.
+     */
     @Test
     void aPipelineWithNoSignalsWatchesOnlyItemCreated() {
         Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(),

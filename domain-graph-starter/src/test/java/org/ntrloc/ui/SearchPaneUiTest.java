@@ -182,8 +182,9 @@ class SearchPaneUiTest extends AbstractUiIntegrationTest {
         return name;
     }
 
-    // The shared context lives for the whole test run, so the fixture is created once, by
-    // whichever test runs first.
+    /**
+     * The shared context lives for the whole test run, so the fixture is created once, by whichever test runs first.
+     */
     private void createFixtureOnce() {
         if (scratchTypeId != null) {
             return;

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.json.JsonMapper;
 
-// Why nothing could be sent to a peer, as the admin is told (docs/ntrloc-operational-problems-design.md §3.3, core repo).
+/** Why nothing could be sent to a peer, as the admin is told. */
 class PeerFailureTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -66,8 +66,8 @@ class PeerFailureTest {
         assertThat(PeerFailure.of(new PeeringClient.UnverifiedResponse("unsigned", 504, new byte[0])).observed()).isEqualTo(PeerFailure.Observed.GATEWAY_ERROR);
     }
 
-    // When a peer nothing can be sent to is tried next (§3.3): after growing waits, or when one in maintenance said it
-    // would be back; how long it's lasted kept across tries.
+    // When a peer nothing can be sent to is tried next: after growing waits, or when one in maintenance said it would
+    // be back; how long it's lasted kept across tries.
     @Test
     void tryAfterGrowingWaits_upToFiveMinutes_keepingWhenItBegan() {
         UUID relationship = UUID.randomUUID();

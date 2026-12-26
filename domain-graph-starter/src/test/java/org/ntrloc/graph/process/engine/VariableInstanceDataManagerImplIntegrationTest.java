@@ -17,14 +17,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers VariableInstanceDataManagerImpl's CRUD/finder logic directly, same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand(). findVariablesInstancesByQuery/findVariablesInstanceByQuery
-// are exercised via InternalVariableInstanceQueryImpl's own fluent list()/singleResult() -- the
-// real production entry point Flowable's own execution/variable-scope loading code calls (see the
-// class's own comment on why this path is load-bearing, not stubbed like the other query
-// surfaces). process_variable is a shared table, so every test gives its own rows a UUID-suffixed
-// executionId and filters on that, never a shared literal.
+/**
+ * VariableInstanceDataManagerImpl's CRUD and finders inside a Flowable command, the internal variable query through its
+ * own list() and singleResult(), as Flowable calls it. Every test's rows are unique, filtered on.
+ */
 class VariableInstanceDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

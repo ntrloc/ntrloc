@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A new item–binary link (docs/ntrloc-binary-space-plan.md §5.3): the item holds the binary through its link type's
- * perspective. properties is keyed by property id, as an item link's are.
+ * A new item–binary link: the item holds the binary through its link type's perspective. properties is keyed by
+ * property id, as an item link's are.
  */
 public record BinaryLinkCreateEntry(UUID linkId, UUID linkTypeId, UUID perspectiveId, UUID itemId, UUID binaryId,
                                     Map<UUID, Object> properties) implements LedgerEntry {

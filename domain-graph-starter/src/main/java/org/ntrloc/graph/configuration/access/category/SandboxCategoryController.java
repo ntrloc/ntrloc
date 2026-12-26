@@ -8,7 +8,7 @@ import org.ntrloc.graph.configuration.sandbox.SandboxScope;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// How far a sandbox has got working out its own categories (docs/ntrloc-changesets-plan.md step 5.7), for anyone in it.
+// How far a sandbox has got working out its own categories, for anyone in it.
 @RestController
 public class SandboxCategoryController {
 

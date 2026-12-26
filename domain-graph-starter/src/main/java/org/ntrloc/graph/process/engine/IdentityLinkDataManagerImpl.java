@@ -15,17 +15,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-// Backs candidate/assignee/participant identity links with our own process_task_identitylink
-// table -- the same JdbcClient-backed pattern as every other custom DataManager in this package.
-// Task-scoped links (type "candidate", "assignee") and process-instance-scoped links (type
-// "participant", written whenever a user claims/completes a task -- confirmed empirically, not
-// something this app deliberately uses) share the same table and DataManager, mirroring how
-// Flowable's own IdentityLinkEntity itself carries both a taskId and a processInstanceId field
-// and leaves whichever doesn't apply null. Only what this app actually reads back is implemented
-// for real (findIdentityLinksByTaskId, findIdentityLinkByTaskUserGroupAndType,
-// deleteIdentityLinksByTaskId, deleteIdentityLinksByProcessInstanceId, base CRUD); scope/process-
-// definition-level variants stub to empty/no-op, matching TaskDataManagerImpl's own precedent --
-// this app has no CMMN usage or process-definition-level candidate tracking.
+/**
+ * Identity links, in process_task_identitylink: a task's candidates and assignee, and a process's participants. Scope
+ * and process-definition finders are stubbed.
+ */
 public class IdentityLinkDataManagerImpl extends AbstractProcessDataManager implements IdentityLinkDataManager {
 
     private static final String PARAM_TASK_ID = "taskId";

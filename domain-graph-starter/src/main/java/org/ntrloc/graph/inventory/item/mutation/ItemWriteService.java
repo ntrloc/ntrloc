@@ -16,9 +16,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
-// Entity Write (docs/ntrloc-architecture-rationalization.md §5): mutations, their two-phase confirmation,
-// and state machine starts and transitions -- all through MutationRequestProcessor, the one write path.
-// MutationRequestProcessor does its own permission checks; @PreAuthorize guarantees a principal.
+// Entity Write: mutations, their two-phase confirmation, and state machine starts and transitions -- all through
+// MutationRequestProcessor, the one write path. MutationRequestProcessor does its own permission checks; @PreAuthorize
+// guarantees a principal.
 @Service
 public class ItemWriteService {
 
@@ -33,7 +33,7 @@ public class ItemWriteService {
         return mutationRequestProcessor.process(request, principal);
     }
 
-    /** What the request still needs before it can be executed; nothing is written (docs/ntrloc-conformance-discussion-notes.md §50). */
+    /**  What the request still needs before it can be executed; nothing is written. */
     @PreAuthorize("#principal != null")
     public MutationValidationResponse validate(MutationRequest request, NtrlocPrincipal principal) {
         return mutationRequestProcessor.validate(request, principal);

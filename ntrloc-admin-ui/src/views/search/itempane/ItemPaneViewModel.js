@@ -7,12 +7,10 @@ import { ItemPaneModel } from './ItemPaneModel'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { controlledListRawValue, isControlledListValue } from '../../../global/model/ControlledListValue'
 
-// One ItemPaneModel per pane, created once and reused across re-renders -- same convention as
-// useSearchPaneViewModel. itemTypeName/itemId are fixed for the pane's lifetime (an ItemPane always
-// shows one specific item), so the load effect only re-runs if those ever actually change.
-// groupedProperties/editableGroups are derived here (not left to the view) so
-// ItemPanePropertyGroupsView/ItemPanePropertyGroupsEditView stay dumb map-over-groups renderers --
-// same view/viewmodel split SearchPaneControlsViewModel's own summary strings already use.
+/**
+ * One pane's item, its property groups and, for editing, every property the type defines, worked out here so the views
+ * only render.
+ */
 export function useItemPaneViewModel(itemTypeName, itemId) {
   const [model] = useState(() => new ItemPaneModel())
   const status = useSyncExternalStore(model.subscribe, model.getStatus)
@@ -34,11 +32,13 @@ export function useItemPaneViewModel(itemTypeName, itemId) {
   }
 }
 
-// A group of an item's (STRUCTURE) or a link's (LINK_TYPE) own revisions: one with gaps and what it defines.
+/** A group of an item's (STRUCTURE) or a link's (LINK_TYPE) own revisions: one with gaps and what it defines. */
 const ownAxis = (g) => g.axis === 'STRUCTURE' || g.axis === 'LINK_TYPE'
 
-// The revisions an edit may aim at (docs/ntrloc-schema-evolution-plan.md step 5.7, decision 38): the item's (or
-// link's) own, as it is, then each newer one -- reaching any of them is progress.
+/**
+ * The revisions an edit may aim at: the item's (or link's) own, as it is, then each newer one -- reaching any of them
+ * is progress.
+ */
 export function editTargets(edit) {
   if (!edit) return []
   const newer = edit.toMeet.filter(ownAxis).map((g) => g.revision)
@@ -61,7 +61,7 @@ export function editableGroupsFor(item, target) {
   return mergeEditableGroups(editGroups(edit.properties, edit.groups, null, at, changed), item.properties)
 }
 
-// Leaves before subgroups at each level, each band alphabetical.
+/** Leaves before subgroups at each level, each band alphabetical. */
 function editGroups(properties, groups, path, at, changed) {
   const leaves = [...properties]
     .filter((p) => p.revision <= at)
@@ -76,13 +76,10 @@ function editGroups(properties, groups, path, at, changed) {
   return result
 }
 
-// Flattens a (possibly nested) properties object into an ordered list of { path, leaves } groups:
-// one entry per level that has its own direct leaf values, path being that level's full dot-path
-// (null for the root level, which gets no header of its own -- there's nothing to say "this is the
-// top" that isn't already obvious). Within a level, leaves are listed before descending into its
-// subgroups, and both bands are sorted alphabetically on their own -- the same two-band ordering
-// PropertyTreeView already uses (direct values read like a summary of a group, before drilling into
-// what it nests), just flattened into a list of groups instead of recursive JSX.
+/**
+ * Properties as ordered { path, leaves } groups, one per level with values (the root's path null): leaves before
+ * subgroups, each alphabetical.
+ */
 export function groupProperties(properties, path = null) {
   const entries = Object.entries(properties ?? {})
   const leafEntries = entries.filter(([, value]) => !isGroup(value)).sort(([a], [b]) => a.localeCompare(b))
@@ -106,24 +103,10 @@ function isGroup(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && !isControlledListValue(value)
 }
 
-// A leaf whose *name* doesn't fit comfortably on one line, or whose formatted display text simply
-// doesn't fit comfortably in one fixed-width grid column, spans two columns instead of wrapping
-// onto several cramped lines -- see ItemPanePropertyGroupsView.css's own comment on the grid this
-// feeds into. 20 is an approximate character count, not a measured pixel width -- there's no cheap
-// way to know a leaf's actual rendered width before layout, so this is a heuristic, not an exact
-// fit. Tuned against real EXIF property names (PascalCase, so heavier on wide capital letters than
-// typical prose): at 160px, ~20-21 characters is roughly where a name starts wrapping onto a
-// second line instead of fitting on one -- e.g. "formatDescription" (17) fits, "PhotographicSensitivity"
-// (23) wraps.
-//
-// Deliberately NOT keyed off cardinality/Array.isArray alone -- a SET/LIST property's *value* can
-// still be short ("WEDDINGS, NATURE" is 16 characters, well under the threshold below), and forcing
-// every multi-valued property to span two columns regardless of its actual formatted length is
-// what previously starved this grid of row-sharing opportunities: with stable (non-dense, see
-// ItemPanePropertyGroupsView.css) placement, an unnecessarily-wide leaf sandwiched between two
-// ordinary ones forces both onto their own separate rows instead of letting the narrow one before
-// it share a row. The formatted-text check below already widens a leaf whose *actual* combined
-// value is long, which is the only time a multi-valued property genuinely needs the extra room.
+/**
+ * A leaf whose name or text is longer than this (in characters, roughly) spans two columns. Multi-valued properties
+ * aren't widened unless their text is long.
+ */
 const WIDE_TEXT_THRESHOLD = 20
 
 export function isWideLeaf(name, formattedText) {
@@ -131,8 +114,10 @@ export function isWideLeaf(name, formattedText) {
   return typeof formattedText === 'string' && formattedText.length > WIDE_TEXT_THRESHOLD
 }
 
-// Reads a (possibly nested) properties object down to the object living at `path` -- the same
-// navigation resolveGroupValue performs server-side, just read-only here.
+/**
+ * Reads a (possibly nested) properties object down to the object living at `path` -- the same navigation
+ * resolveGroupValue performs server-side, just read-only here.
+ */
 function resolveGroupValue(properties, path) {
   if (!path) return properties ?? {}
   return path.split('.').reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), properties) ?? {}
@@ -145,18 +130,18 @@ export function mergeEditableGroups(schemaGroups, properties) {
   })
 }
 
-// The draft key an edit form's own <input> is keyed/controlled by -- the leaf's full dot-path, the
-// same identity buildPropertyDiff below re-parses it back from.
+/**
+ * The draft key an edit form's own <input> is keyed/controlled by -- the leaf's full dot-path, the same identity
+ * buildPropertyDiff below re-parses it back from.
+ */
 export function leafKey(path, name) {
   return path ? `${path}.${name}` : name
 }
 
-// Seeds an edit form's draft state from editableGroups' current values -- every editable leaf gets
-// a defined entry so each <input> is controlled from the moment edit mode opens, never undefined on
-// the first render. A controlled-list-backed SET/LIST keeps its real array (the checkbox picker's
-// own selected-values shape); a free-text SET/LIST instead joins into one comma-separated string
-// (the plain-text editor's own shape, parsed back apart in buildPropertyDiff). BOOLEAN becomes a
-// real boolean for a checkbox; everything else keeps its raw value, or '' when unset.
+/**
+ * An edit draft from the current values, every leaf defined: a list property's array (or comma-separated text without a
+ * list), booleans as booleans, '' when unset.
+ */
 export function buildDraft(editableGroups) {
   const draft = {}
   for (const group of editableGroups) {
@@ -167,18 +152,19 @@ export function buildDraft(editableGroups) {
   return draft
 }
 
-// Whether a leaf takes its values from a controlled list: one from the admin schema names the list,
-// one from the user schema carries its values.
+/**
+ * Whether a leaf takes its values from a controlled list: one from the admin schema names the list, one from the user
+ * schema carries its values.
+ */
 function hasList(leaf) {
   return Boolean(leaf.controlledListId || leaf.values)
 }
 
 function draftValue(leaf) {
-  // Every picker/input downstream (CheckboxOptionList's selectedValues, OptionList's value,
-  // a plain text input) works against raw values, never a {value,label} wrapper -- see
-  // ControlledListValue.js's own comment on why a labeled controlled list projects wrapped.
-  // A value held in another revision's shape (an edit towards a newer revision, docs/ntrloc-schema-evolution-plan.md
-  // step 5.7) starts in the field's shape: a list joined for a single value, a single value as a one-element list.
+  // Every picker/input downstream (CheckboxOptionList's selectedValues, OptionList's value, a plain text input) works
+  // against raw values, never a {value,label} wrapper -- see ControlledListValue.js's own comment on why a labeled
+  // controlled list projects wrapped. A value held in another revision's shape starts in the field's shape: a list
+  // joined for a single value, a single value as a one-element list.
   const value = controlledListRawValue(leaf.value)
   if (leaf.cardinality !== 'SINGLE') {
     const values = Array.isArray(value) ? value : [value].filter((v) => v != null)
@@ -189,11 +175,9 @@ function draftValue(leaf) {
   return value ?? ''
 }
 
-// Builds the nested properties diff ItemUpdateMutation expects: only leaves whose draft value actually
-// differs from the item's current value, nested back into the same group shape the server's own resolveGroupValue walks. A field emptied back to
-// nothing sends null (the protocol's own "clear this property" sentinel) when the property
-// currently has a value, and is left out entirely when it was already unset -- there is no
-// meaningful change to report in that case.
+/**
+ * The changed leaves as a nested properties diff; a cleared field sends null if it had a value, nothing if it didn't.
+ */
 export function buildPropertyDiff(editableGroups, draft) {
   const diff = {}
   for (const group of editableGroups) {
@@ -205,10 +189,10 @@ export function buildPropertyDiff(editableGroups, draft) {
   return diff
 }
 
-// null is a value (it clears the property), so "nothing to send" is its own marker.
+/** null is a value (it clears the property), so "nothing to send" is its own marker. */
 const NO_CHANGE = Symbol('no change')
 
-// What the leaf's draft value sends, or NO_CHANGE.
+/** What the leaf's draft value sends, or NO_CHANGE. */
 function changedValue(leaf, draftValue) {
   const nextValue = toWireValue(leaf, draftValue)
   // leaf.value may still be the server's {value,label}-wrapped shape -- unwrap before

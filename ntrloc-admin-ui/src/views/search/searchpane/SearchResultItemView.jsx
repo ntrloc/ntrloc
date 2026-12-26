@@ -7,10 +7,10 @@ import ModalPopupView from '../../../controls/modal/ModalPopupView'
 import PropertyTreeView from '../PropertyTreeView'
 import './SearchResultItemView.css'
 
-// The MIME type a dragged result carries, for whatever it's dropped on (the Inventory canvas).
+/** The MIME type a dragged result carries, for whatever it's dropped on (the Inventory canvas). */
 export const ITEM_DRAG_TYPE = 'application/x-ntrloc-item'
 
-// `draggable` lets the card be dragged, carrying the item's id, type and label as ITEM_DRAG_TYPE.
+/** `draggable` lets the card be dragged, carrying the item's id, type and label as ITEM_DRAG_TYPE. */
 function SearchResultItemView({ item, onOpen, onDelete, draggable = false }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 

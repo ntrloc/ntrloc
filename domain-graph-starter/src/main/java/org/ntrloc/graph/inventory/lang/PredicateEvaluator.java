@@ -9,11 +9,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
 
-// In-memory evaluation of a stored predicate against a single already-loaded item -- used to check
-// a transition's guard at execution time (RegisterStore.compile is the other
-// consumer, and only produces SQL). Guards are property/state predicates only (Predicate permits no
-// link leaf), so this needs just the item's name-keyed property values plus its current state per
-// machine.
+/**
+ * Evaluates a stored predicate against one loaded item, in memory: a transition's guard at execution time. Guards name
+ * only properties and states, never links.
+ */
 public final class PredicateEvaluator {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -45,7 +44,7 @@ public final class PredicateEvaluator {
         };
     }
 
-    // A value held as a list matches when any element does; not equals, when none equals (decision 35).
+    /** A value held as a list matches when any element does; not equals, when none equals (decision 35). */
     private static boolean compare(Object actual, Operator op, String expected) {
         if (actual instanceof java.util.List<?> list) {
             if (op == Operator.NOT_EQUALS) return list.stream().noneMatch(v -> v != null && compareOne(v, Operator.EQUALS, expected));

@@ -14,8 +14,10 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "graph.security.enforcement")
 public class EnforcementProperties {
 
-    // Ant-style path patterns (e.g. "/webhooks/**") an application built on ntrloc wants open, past the
-    // authenticated-by-default rule; added to "/login", which is always open. Null when unset.
+    /**
+     * Ant-style path patterns (e.g. "/webhooks/**") an application built on ntrloc wants open, past the
+     * authenticated-by-default rule; added to "/login", which is always open. Null when unset.
+     */
     private List<String> openPaths;
 
     public List<String> getOpenPaths() {

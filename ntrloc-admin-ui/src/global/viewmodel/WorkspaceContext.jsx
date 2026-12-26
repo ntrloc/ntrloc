@@ -21,25 +21,16 @@ import { WorkspaceContext } from './useWorkspace'
 import { useAccessChanged } from './useAccessChanged'
 import { onChangesetChanged } from '../delegate/ClusterEventDelegate'
 
-// Where this tab is working: which changeset its changes go into (none: live, read-only where changes must go through
-// a changeset), and which sandbox it's in (none: live). Two independent choices (docs/ntrloc-conformance-discussion-
-// notes.md §22): a changeset is a held set of changes, for admins, applied to live as a whole; a sandbox is an
-// environment overlaying live, optionally showing a changeset, where invited users work. The choice belongs to the
-// tab, not the user or the server, and is held in memory only, so a reload returns the tab to live.
-//
-// Views take what they need from here: Access reads and changes through the changeset; Search and items read through
-// the sandbox (/api/sandbox/{id}/...). A sandbox owns the changeset attached to it (docs/ntrloc-changesets-plan.md
-// Phase 5): the tab works in it there and nowhere else, so entering the sandbox works in its changeset, choosing it
-// from live enters its sandbox, and in a sandbox with none, the changeset chosen or started is attached to it. Closing
-// the sandbox detaches it: the tab is back in live, still working in it.
-//
-// What the changeset changes (for an admin) is kept here too, for the marks that lead to each change; a view that
-// changes something in it calls reloadChanges, or changesetEdited if other views showing it should read it again
-// (changesetRevision counts these). A change to it from anywhere (another admin, another tab) does the same, pushed.
+// Where this tab is working: the changeset its changes go into, and the sandbox it's in (neither: live). The tab's
+// choice, in memory only. A sandbox owns its changeset: entering one works in it, choosing a changeset from live enters
+// its sandbox. Also holds what the changeset changes, for the marks; reloadChanges and changesetEdited refresh it, and
+// changes from anywhere are pushed.
 const NO_CHANGES = []
 
-// Only the latest request's answer is kept, so quick changes can't leave an older answer showing. On failure the
-// marks stay as they were; a changeset that has gone leaves the tab's choice elsewhere.
+/**
+ * Only the latest request's answer is kept, so quick changes can't leave an older answer showing. On failure the marks
+ * stay as they were; a changeset that has gone leaves the tab's choice elsewhere.
+ */
 function loadChanges(changesetId, latestRequest, setChanges) {
   const request = ++latestRequest.current
   fetchChangesetChanges(changesetId)
@@ -51,8 +42,10 @@ function loadChanges(changesetId, latestRequest, setChanges) {
     .catch(() => {})
 }
 
-// The sidebar's mark: 'reconcile' if live has moved underneath any change, 'notice' if live changed something since,
-// 'modified' if there are changes, null if none.
+/**
+ * The sidebar's mark: 'reconcile' if live has moved underneath any change, 'notice' if live changed something since,
+ * 'modified' if there are changes, null if none.
+ */
 function changesMarkOf(needsReconciling, notices, anyChanges) {
   if (needsReconciling > 0) return 'reconcile'
   if (notices.length > 0) return 'notice'
@@ -161,7 +154,7 @@ export function WorkspaceProvider({ children }) {
   }, [reloadChanges])
 
   // Someone (another admin, another tab, or this one) changed this tab's changeset: its views read it again, so a
-  // change appears as soon as it's saved (notes §51). Also on (re)connecting, when changes made meanwhile weren't sent.
+  // change appears as soon as it's saved. Also on (re)connecting, when changes made meanwhile weren't sent.
   useEffect(
     () =>
       onChangesetChanged((change) => {
@@ -231,8 +224,8 @@ export function WorkspaceProvider({ children }) {
     [sandbox, attachHere],
   )
 
-  // Clones the tab's changeset (docs/ntrloc-changesets-plan.md step 5.8). The copy is detached in live: from live, the
-  // tab goes on in the copy; in a sandbox, it stays there with the sandbox's changeset.
+  // Clones the tab's changeset. The copy is detached in live: from live, the tab goes on in the copy; in a sandbox, it
+  // stays there with the sandbox's changeset.
   const cloneCurrentChangeset = useCallback(
     async (name) => {
       const created = { ...(await cloneChangeset(changeset.id, name)), sandbox: null }

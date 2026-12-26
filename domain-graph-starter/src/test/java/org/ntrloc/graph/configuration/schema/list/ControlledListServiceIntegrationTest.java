@@ -17,8 +17,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// ControlledListService's rules: the invariants a list's values hold, and each value type's typing
-// and matching. The DB is shared across the whole test run, so every list here is UUID-named.
+/**
+ * ControlledListService's rules: the invariants a list's values hold, and each value type's typing and matching. The DB
+ * is shared across the whole test run, so every list here is UUID-named.
+ */
 class ControlledListServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -27,11 +29,9 @@ class ControlledListServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ControlledListStore controlledListStore;
 
-    // --- addValues' own value/label invariants ---
+    // --- addValues' value and label rules ---
     //
-    // replaceValues (UpdateControlledListMutation, the admin-UI's own "replace" flow) delegates
-    // straight to addValues after its own DELETE, so these only need covering through addValues
-    // itself -- there's no separate code path to duplicate coverage for.
+    // Replacing values goes through addValues too, so these cover both.
 
     @Test
     void addValues_withADuplicateValue_throws() {
@@ -111,7 +111,7 @@ class ControlledListServiceIntegrationTest extends AbstractIntegrationTest {
                 .hasMessageContaining("Duplicate controlled list value");
     }
 
-    // Each list type's values, entered as text the way the admin API sends them.
+    /** Each list type's values, entered as text the way the admin API sends them. */
     private UUID listOf(PropertyType type, String... valuesAndLabels) {
         var list = controlledListService.createList("List-" + UUID.randomUUID(), type);
         List<ReplaceControlledListMutation.Entry> entries = new ArrayList<>();

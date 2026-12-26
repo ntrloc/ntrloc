@@ -34,10 +34,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Roles and assignments in a changeset (docs/ntrloc-changesets-plan.md Phase 1): live's rules applied to the
-// changeset's roles, each change held as an override with its live base, logged in the changeset's log; what the
-// changeset changes, and what needs reconciling with live; and applying it, through RoleService. The only writer
-// of ChangesetRoleStore.
+// Roles and assignments in a changeset: live's rules applied to the changeset's roles, each change held as an override
+// with its live base, logged in the changeset's log; what the changeset changes, and what needs reconciling with live;
+// and applying it, through RoleService. The only writer of ChangesetRoleStore.
 @Service
 public class ChangesetRoleService {
 
@@ -137,9 +136,8 @@ public class ChangesetRoleService {
 
     // --- Changing ---
     //
-    // A role is one element, its assignments included (docs/ntrloc-conformance-discussion-notes.md §51): who holds it
-    // and what it grants are saved together, against the role's version, so an edit to one can't pass unnoticed
-    // beside an edit to the other.
+    // A role is one element, its assignments included: who holds it and what it grants are saved together, against the
+    // role's version, so an edit to one can't pass unnoticed beside an edit to the other.
 
     /** A role as the changeset has it, with who holds it and its version (an opaque token). */
     public record VersionedRole(Role role, List<Role.Assignment> assignments, String version) {}
@@ -186,7 +184,7 @@ public class ChangesetRoleService {
             wanted.add(assignment);
         }
         String newVersion = changesets.holdForChange(scope, key(role.id()), version);
-        // Read again under the lock: what the role is now, which the version check has just vouched for.
+        /** Read again under the lock: what the role is now, which the version check has just vouched for. */
         roles = roles(scope.changesetId());
         if (!role.equals(roles.find(role.id()).orElseThrow())) {
             Optional<RoleOverride> existing = override(scope.changesetId(), role.id());
@@ -224,7 +222,7 @@ public class ChangesetRoleService {
         return Optional.of(newVersion);
     }
 
-    // An assignment as the changeset will have it: an override where it differs from live, none where it doesn't.
+    /** An assignment as the changeset will have it: an override where it differs from live, none where it doesn't. */
     private void writeAssignment(UUID changesetId, Role.Assignment a, boolean assigned) {
         boolean live = liveRoles.getAssignments(a.roleId()).contains(a);
         if (live == assigned) store.removeAssignment(changesetId, a.roleId(), a.principalType(), a.principalId());
@@ -378,7 +376,7 @@ public class ChangesetRoleService {
         return reasons;
     }
 
-    // The categories as the changeset has them: a role may name one it makes.
+    /** The categories as the changeset has them: a role may name one it makes. */
     private List<org.ntrloc.graph.configuration.access.category.CategoryStoreReader.CategoryRecord> categories(UUID changesetId) {
         return ChangesetCategories.of(liveCategories.getAllCategories(), categoryOverrides.categoryOverrides(changesetId)).categories();
     }
@@ -405,7 +403,7 @@ public class ChangesetRoleService {
         return ROLE_KEY_PREFIX + roleId;
     }
 
-    // --- Cloning (docs/ntrloc-changesets-plan.md step 5.8) ---
+    // --- Cloning ---
 
     /** The roles the changeset creates. */
     public Set<UUID> createdRoleIds(UUID changesetId) {

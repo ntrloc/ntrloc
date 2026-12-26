@@ -47,8 +47,10 @@ public final class KeycloakContainers {
         return Holder.KEYCLOAK;
     }
 
-    // Started when first referenced (the JVM's lazy class initialization), so a test run that
-    // never touches OIDC never starts Keycloak.
+    /**
+     * Started when first referenced (the JVM's lazy class initialization), so a test run that never touches OIDC never
+     * starts Keycloak.
+     */
     private static final class Holder {
         private static final GenericContainer<?> KEYCLOAK = newKeycloak();
 
@@ -123,7 +125,7 @@ public final class KeycloakContainers {
         }
     }
 
-    // Asserts the user's property as a SAML attribute of the given name.
+    /** Asserts the user's property as a SAML attribute of the given name. */
     private static ObjectNode userPropertyMapper(String userProperty, String attributeName) {
         ObjectNode mapper = JSON.createObjectNode();
         mapper.put("name", attributeName);

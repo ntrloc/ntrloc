@@ -65,7 +65,7 @@ public class FreshDatabaseExtension implements BeforeAllCallback {
         }
     }
 
-    // Waits for every connection in use to be given back, then closes them all.
+    /** Waits for every connection in use to be given back, then closes them all. */
     private static void closeConnections(HikariPoolMXBean pool) throws SQLException, InterruptedException {
         Instant deadline = Instant.now().plus(QUIET_TIMEOUT);
         while (pool.getActiveConnections() > 0) {

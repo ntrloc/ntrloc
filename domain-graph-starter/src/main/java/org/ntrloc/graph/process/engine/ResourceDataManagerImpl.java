@@ -10,8 +10,10 @@ import org.flowable.engine.impl.persistence.entity.data.ResourceDataManager;
 
 import java.util.List;
 
-// Backs the raw BPMN/DMN/CMMN XML bytes with our own process_resource table -- the piece that
-// ties directly into "direct control over how diagrams are stored" from the workflow design doc.
+/**
+ * Backs the raw BPMN/DMN/CMMN XML bytes with our own process_resource table -- the piece that ties directly into
+ * "direct control over how diagrams are stored" from the workflow design doc.
+ */
 public class ResourceDataManagerImpl extends AbstractProcessDataManager implements ResourceDataManager {
 
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";

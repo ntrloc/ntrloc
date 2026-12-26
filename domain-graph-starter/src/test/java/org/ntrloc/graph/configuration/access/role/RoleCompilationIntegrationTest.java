@@ -33,8 +33,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Roles compile to grants (docs/ntrloc-roles-plan.md A.3): what a holder may do follows the role, and
-// changes whenever the role, who holds it, or the schema changes.
+/**
+ * Roles compile to grants: what a holder may do follows the role, and changes whenever the role, who holds it, or the
+ * schema changes.
+ */
 class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -132,8 +134,8 @@ class RoleCompilationIntegrationTest extends AbstractIntegrationTest {
                 .doesNotContain(fixture.rolePropertyId());
     }
 
-    // A changeset's roles are compiled in memory, never stored (docs/ntrloc-changesets-plan.md step 5.3): given live's
-    // roles, that gives exactly the grants live stores for them.
+    // A changeset's roles are compiled in memory, never stored: given live's roles, that gives exactly the grants live
+    // stores for them.
     @Test
     void compiledInMemory_liveRolesGiveTheGrantsLiveStores() {
         UUID category = category(fixture.productTypeId());

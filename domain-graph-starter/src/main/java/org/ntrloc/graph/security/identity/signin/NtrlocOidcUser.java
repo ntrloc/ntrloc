@@ -12,9 +12,11 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import java.util.List;
 
-// An OIDC login's principal: Spring Security requires an OidcUser here, so this is one, carrying
-// the ntrloc account the login resolved to. Grants no authorities -- admin comes only from the
-// NtrlocPrincipal, never from the identity provider.
+/**
+ * An OIDC login's principal: Spring Security requires an OidcUser here, so this is one, carrying the ntrloc account the
+ * login resolved to. Grants no authorities -- admin comes only from the NtrlocPrincipal, never from the identity
+ * provider.
+ */
 final class NtrlocOidcUser extends DefaultOidcUser implements NtrlocPrincipalHolder {
 
     private final NtrlocPrincipal principal;

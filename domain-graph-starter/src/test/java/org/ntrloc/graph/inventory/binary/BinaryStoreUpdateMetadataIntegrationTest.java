@@ -17,9 +17,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Covers BinaryStore.updateMetadata -- the diff/replace write (design-notes section
-// 10's "trigger 3") -- on its own: the core has no caller of it that runs tools (metadata extraction is a
-// module's, such as the DAM's).
+/**
+ * Covers BinaryStore.updateMetadata -- the diff/replace write -- on its own: the core has no caller of it that runs
+ * tools (metadata extraction is a module's, such as the DAM's).
+ */
 class BinaryStoreUpdateMetadataIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

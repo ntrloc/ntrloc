@@ -44,8 +44,10 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
-    // security_user.id -- every coordinator.prepare call below needs a real, backed actor.
+    /**
+     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * coordinator.prepare call below needs a real, backed actor.
+     */
     private UserStore.UserRecord actor;
 
     @BeforeEach
@@ -280,14 +282,10 @@ class LedgerRegisterCoordinatorIntegrationTest extends AbstractIntegrationTest {
         assertThat(staged).isEqualTo(0L);
     }
 
-    // Foundational guarantee, not previously covered: an ordinary projection, outside any
-    // transaction, must only ever present COMMITTED data -- including for a LINKED item, not just
-    // the item being projected directly. The most adversarial case RegisterStore's link query
-    // allows for: an existing, already-committed link to an item that's independently had a *new*
-    // update staged (prepared, never committed) in a separate transaction. If the guarantee held
-    // only by accident -- relying on the link-perspective repoint happening at commit time rather
-    // than stage time, rather than on an explicit state check -- this is exactly the case that
-    // would expose it.
+    /**
+     * A projection shows only committed data, a linked item's included, even when that item has an update prepared and
+     * never committed.
+     */
     @Test
     void projectingThroughAnExistingLink_showsTheLinkedItemsOldCommittedPropertiesNotAConcurrentUnrelatedTransactionsStagedUpdate() {
         UUID productId = UUID.randomUUID();

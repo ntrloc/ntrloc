@@ -18,16 +18,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-// Backs Flowable's Execution/ProcessInstance runtime state with our own process_execution table.
-// Covers exactly the single-linear-execution case (as in the tests' hello-world process: one root execution,
-// no children, no concurrency, no sub-processes). Query-object/native-query variants (the
-// ExecutionQuery/ProcessInstanceQuery API surface, not used by startProcessInstanceByKey) and
-// process-instance locking are stubbed -- needed before this supports RuntimeService's generic
-// query API or concurrent access to the same process instance.
-//
-// Every finder routes through cacheOrMap() rather than mapRow() directly: the engine mutates an
-// execution in place (activity position, ended flag) across several lookups within one command,
-// and expects the *same* Java object back each time -- see ProcessSession's cache for why.
+/**
+ * Executions and process instances, in process_execution. Finders return the session's cached object when there is one:
+ * the engine mutates an execution in place across lookups and expects the same object each time.
+ */
 public class ExecutionDataManagerImpl extends AbstractProcessDataManager implements ExecutionDataManager {
 
     private static final String COL_REVISION = "revision";
@@ -50,18 +44,8 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
     @Override
     public void insert(ExecutionEntity entity) {
         assignIdIfMissing(entity);
-        // Flowable's own engine code isn't always careful about calling insert() at most once per
-        // entity within a command -- TakeOutgoingSequenceFlowsOperation.leaveFlowNode, for one,
-        // calls executionEntityManager.insert() a second time on a child execution that
-        // createChildExecution() already persisted internally just beforehand (unmodified
-        // Flowable source, not something this app's code controls). MyBatis's DbSqlSession
-        // tolerates this -- a second insert() of an entity it's already tracking as inserted this
-        // session is a no-op there -- so this needs the same guard, or the second call's raw SQL
-        // INSERT collides on the primary key. Identity check (not just id equality), since that's
-        // the precise signature of "this exact object already went through insert() this command"
-        // -- confirmed live: without this, every multi-outgoing-flow fork failed (Parallel Gateway
-        // included, but also a plain activity with two outgoing sequence flows and no gateway at
-        // all -- this isn't Parallel-Gateway-specific).
+        // Flowable can insert the same execution twice in one command (a fork does); the second time is a no-op, as it
+        // is in MyBatis.
         if (session().getCached(ExecutionEntity.class, entity.getId()) == entity) {
             return;
         }
@@ -95,11 +79,7 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
         session().registerFlush(ExecutionEntity.class, entity.getId(), entity, () -> update(entity));
     }
 
-    // Real optimistic locking (the workflow persistence layer): Flowable's own
-    // parallel-gateway join safety and async-job-claim safety both depend entirely on this
-    // REV_-column convention (bytecode-verified against flowable-engine/flowable-job-service) --
-    // without it, two concurrently-arriving branches (or two nodes racing to claim the same job)
-    // would both silently succeed instead of one losing and retrying.
+    /** Revision-checked: parallel joins and job claims rely on a concurrent update losing. */
     @Override
     public ExecutionEntity update(ExecutionEntity entity) {
         int rowsAffected = jdbcClient().sql("""
@@ -134,15 +114,10 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
         return entity;
     }
 
-    // Real Flowable's variable cleanup (ExecutionEntityManagerImpl.deleteVariables, called from
-    // deleteRelatedDataForExecution) is, confirmed live via bytecode, only reached from the same
-    // explicit-cascade path as the event-subscription cleanup elsewhere in this package
-    // (RuntimeService.deleteProcessInstance / deployment-cascade delete) -- never from normal
-    // completion. Real Flowable gets away with this because ACT_RU_VARIABLE has a DB-level FK to
-    // ACT_RU_EXECUTION; this app deliberately has no FKs (see V1_0_0_1__baseline.sql's process_* tables), so a
-    // process's own variables (greeting, greetingLength, ... in hello-world) would otherwise
-    // survive every normal completion forever. Confirmed empirically: helloWorldProcessRunsToCompletion
-    // left exactly the 3 variables the diagram sets behind until this was added.
+    /**
+     * Deletes the process's variables when it ends: Flowable relies on a foreign key for that, and these tables have
+     * none.
+     */
     @Override
     public void delete(String id) {
         List<String> variableIds = jdbcClient().sql("SELECT id FROM process_variable WHERE execution_id = :id")
@@ -157,12 +132,7 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
 
     @Override
     public void delete(ExecutionEntity entity) {
-        // Flowable doesn't itself clean up process-instance-scoped identity links (type
-        // "participant", written whenever a user claims/completes a task -- see
-        // IdentityLinkDataManagerImpl's class comment) when a process completes normally via its
-        // end event, only when explicitly removed via RuntimeService.deleteProcessInstance().
-        // Confirmed empirically: they'd otherwise accumulate forever, unlike every other entity in
-        // this app, which returns to zero rows once a process instance completes.
+        // Flowable leaves a process's participant links behind when it ends normally; they go here.
         if (entity.getId().equals(entity.getProcessInstanceId())) {
             jdbcClient().sql("DELETE FROM process_task_identitylink WHERE process_instance_id = :id")
                     .param("id", entity.getProcessInstanceId())
@@ -246,14 +216,10 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
         return new ArrayList<>();
     }
 
-    // Both finders below are read-your-own-write dependent: ParallelGatewayActivityBehavior (and
-    // anything else that does the same join-counting pattern, e.g. Inclusive Gateway) calls
-    // execution.inactivate() -- an in-memory field set only, see ProcessSession's class comment --
-    // and then immediately queries by that same is_active flag, in the same command, expecting to
-    // see it. flush() here is what makes that write visible to this SELECT before it runs; without
-    // it the query still sees whatever is_active was at the start of the command, so a Parallel
-    // Gateway join count never reaches its target and the gateway waits forever with no error.
-    // Confirmed live: this was a real, reproducible hang, not a hypothetical.
+    /**
+     * Flushes first: a parallel join counts inactive executions right after marking one inactive in memory, and must
+     * see it.
+     */
     @Override
     public Collection<ExecutionEntity> findInactiveExecutionsByProcessInstanceId(String processInstanceId) {
         session().flush();

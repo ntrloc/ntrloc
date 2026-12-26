@@ -23,9 +23,11 @@ import static org.mockito.Mockito.mock;
 // downstream to delegate to).
 class MountBasePathResourceTransformerTest {
 
-    // Pass-through: no other transformer is actually registered alongside this one in
-    // UiHostingConfiguration, so "the rest of the chain" is a no-op here, same as it would be in
-    // production for every mount this project actually configures.
+    /**
+     * Pass-through: no other transformer is actually registered alongside this one in UiHostingConfiguration, so "the
+     * rest of the chain" is a no-op here, same as it would be in production for every mount this project actually
+     * configures.
+     */
     private static final ResourceTransformerChain PASS_THROUGH = new ResourceTransformerChain() {
         @Override
         public ResourceResolverChain getResolverChain() {

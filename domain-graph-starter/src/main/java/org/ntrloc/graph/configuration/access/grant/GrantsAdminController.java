@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// The grants API, live and read-only: a principal's permissions, as compiled from the roles it holds
-// (docs/ntrloc-roles-plan.md A.4), and what can be granted. Roles are managed at /api/admin/roles.
+// The grants API, live and read-only: a principal's permissions, as compiled from the roles it holds, and what can be
+// granted. Roles are managed at /api/admin/roles.
 @RestController
 @RequestMapping("/api/admin/grants")
 public class GrantsAdminController {

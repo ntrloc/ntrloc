@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.lang.Nullable;
 
-// peering_outbox (V1_0_0_1__baseline.sql).
+/** peering_outbox (V1_0_0_1__baseline.sql). */
 public class PeeringOutboxStore {
 
     private static final String LATEST_BY_LINK = " AND l.origin_item_id = :link ORDER BY l.sequence_number DESC LIMIT 1";
@@ -53,7 +53,7 @@ public class PeeringOutboxStore {
         }
     }
 
-    /** A message the target refused and that hasn't gone since: for the problems it makes (§3.4, §3.5). */
+    /**  A message the target refused and that hasn't gone since: for the problems it makes. */
     public record Refused(UUID id, UUID relationshipId, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable String payload,
                    Delivery.Reason reason, String text, int refusals, java.time.Instant failingSince) {
     }
@@ -74,13 +74,13 @@ public class PeeringOutboxStore {
                 .update();
     }
 
-    /** A copy's first arrival, which its ITEM_SETTLED will complete (§3.7 of the operational problems design). */
+    /**  A copy's first arrival, which its ITEM_SETTLED will complete. */
     static final String ARRIVING = "{\"arriving\":true}";
 
     /**
-     * Ends a copy's arrival group (§3.7): queued after its ITEM_COPIED and what went with it (its file links, the
-     * derivations of their files, its links), it goes once they've all arrived, and the target shows the copy then. It
-     * names the group's files, so it waits for what's queued about them too.
+     * Ends a copy's arrival group: queued after its ITEM_COPIED and what went with it (its file links, the derivations
+     * of their files, its links), it goes once they've all arrived, and the target shows the copy then. It names the
+     * group's files, so it waits for what's queued about them too.
      */
     void enqueueSettled(UUID relationshipId, UUID originTypeId, UUID originItemId) {
         jdbc.sql("""
@@ -93,7 +93,7 @@ public class PeeringOutboxStore {
                 """).param(PARAM_RELATIONSHIP, relationshipId).param("typeId", originTypeId).param(PARAM_ITEM_ID, originItemId).update();
     }
 
-    /** What's been sent of a type over a relationship, by the last message about it (§11.13). */
+    /**  What's been sent of a type over a relationship, by the last message about it. */
     enum Sent { PLACEHOLDER, MATERIALIZED, REFERENCED, WITHDRAWN }
 
     /** How many changes are waiting to go over a relationship. */
@@ -103,7 +103,7 @@ public class PeeringOutboxStore {
     }
 
     /**
-     * The definition last sent of a type over a relationship (§9.8): the payload of its last TYPE_LENT, TYPE_MATERIALIZED,
+     * The definition last sent of a type over a relationship: the payload of its last TYPE_LENT, TYPE_MATERIALIZED,
      * TYPE_REACHABLE or TYPE_REDEFINED. Empty if none was ever sent.
      */
     Optional<String> lastDefinition(UUID relationshipId, UUID typeId) {
@@ -115,8 +115,8 @@ public class PeeringOutboxStore {
 
     /**
      * Each type's state over a relationship, as its last TYPE_LENT, TYPE_MATERIALIZED, TYPE_REACHABLE or TYPE_WITHDRAWN
-     * left it (§11.13): sent as placeholders, as copies, referenced (lent, or withdrawn to that), or withdrawn. A type
-     * never lent isn't there.
+     * left it: sent as placeholders, as copies, referenced (lent, or withdrawn to that), or withdrawn. A type never
+     * lent isn't there.
      */
     java.util.Map<UUID, Sent> typeStates(UUID relationshipId) {
         java.util.Map<UUID, Sent> states = new java.util.HashMap<>();
@@ -159,7 +159,7 @@ public class PeeringOutboxStore {
 
     /**
      * The items sent (or queued to be) over a relationship since their type was last lent as placeholders or copies: a
-     * type withdrawn and lent again (§11.13) has its proxies made anew.
+     * type withdrawn and lent again has its proxies made anew.
      */
     Set<UUID> sentItems(UUID relationshipId) {
         return Set.copyOf(jdbc.sql("""
@@ -169,7 +169,7 @@ public class PeeringOutboxStore {
                 """).param(PARAM_RELATIONSHIP, relationshipId).query(UUID.class).list());
     }
 
-    /** A link's two ends at the source, as queued with its LINK_MADE (§9.9); names are read when it's sent. */
+    /**  A link's two ends at the source, as queued with its LINK_MADE; names are read when it's sent. */
     record LinkEnds(UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB) {
     }
 
@@ -178,8 +178,10 @@ public class PeeringOutboxStore {
                 "{\"itemA\":\"%s\",\"perspectiveA\":\"%s\",\"itemB\":\"%s\",\"perspectiveB\":\"%s\"}".formatted(ends.itemA(), ends.perspectiveA(), ends.itemB(), ends.perspectiveB()));
     }
 
-    // A link is held at the target while its last LINK_MADE came after both its ends were last sent (an end sent anew,
-    // its type lent again, was made anew, without its links) and no LINK_REMOVED has followed it.
+    /**
+     * A link is held at the target while its last LINK_MADE came after both its ends were last sent (an end sent anew,
+     * its type lent again, was made anew, without its links) and no LINK_REMOVED has followed it.
+     */
     private static final String SENT_LINKS = """
             SELECT l.origin_item_id, l.origin_type_id FROM peering_outbox l WHERE l.relationship_id = :relationship AND l.kind = 'LINK_MADE'
             AND l.sequence_number > ALL (SELECT i.sequence_number FROM peering_outbox i WHERE i.relationship_id = :relationship
@@ -205,12 +207,14 @@ public class PeeringOutboxStore {
                 "{\"itemId\":\"%s\",\"perspectiveId\":\"%s\",\"binaryId\":\"%s\"}".formatted(itemId, perspectiveId, binaryId));
     }
 
-    /** A copy's binary link as queued (§9.10): the copy, its binary link, the binary. */
+    /**  A copy's binary link as queued: the copy, its binary link, the binary. */
     record BinaryLinkEnds(UUID itemId, UUID perspectiveId, UUID binaryId) {
     }
 
-    // A binary link is held at the target while its last BINARY_LINKED came after its copy was last sent and no
-    // BINARY_UNLINKED has followed it.
+    /**
+     * A binary link is held at the target while its last BINARY_LINKED came after its copy was last sent and no
+     * BINARY_UNLINKED has followed it.
+     */
     private static final String SENT_BINARY_LINKS = """
             SELECT l.origin_item_id, l.origin_type_id FROM peering_outbox l WHERE l.relationship_id = :relationship AND l.kind = 'BINARY_LINKED'
             AND l.sequence_number > ALL (SELECT i.sequence_number FROM peering_outbox i WHERE i.relationship_id = :relationship
@@ -231,8 +235,8 @@ public class PeeringOutboxStore {
     }
 
     /**
-     * A copy's type through which a binary is held at the target, if it is: held by a copy, or linked to such a binary
-     * (§9.11). Only then do its description and its links need sending.
+     * A copy's type through which a binary is held at the target, if it is: held by a copy, or linked to such a binary.
+     * Only then do its description and its links need sending.
      */
     Optional<UUID> typeHoldingBinary(UUID relationshipId, UUID binaryId) {
         return jdbc.sql(SENT_BINARY_LINKS + " AND (l.payload->>'binaryId')::uuid = :binary ORDER BY l.sequence_number DESC LIMIT 1")
@@ -246,12 +250,14 @@ public class PeeringOutboxStore {
                 "{\"binaryA\":\"%s\",\"binaryB\":\"%s\"}".formatted(binaryA, binaryB));
     }
 
-    /** A link between two binaries as queued (§9.11). */
+    /**  A link between two binaries as queued. */
     record DerivationEnds(UUID binaryA, UUID binaryB) {
     }
 
-    // A link between binaries is held at the target once sent, until it's unlinked: binaries and their links stay when a
-    // copy goes, as content does.
+    /**
+     * A link between binaries is held at the target once sent, until it's unlinked: binaries and their links stay when
+     * a copy goes, as content does.
+     */
     private static final String SENT_DERIVATIONS = """
             SELECT l.origin_item_id, l.origin_type_id FROM peering_outbox l WHERE l.relationship_id = :relationship AND l.kind = 'DERIVED_LINKED'
             AND NOT EXISTS (SELECT 1 FROM peering_outbox r WHERE r.relationship_id = :relationship AND r.kind = 'DERIVED_UNLINKED'
@@ -275,8 +281,10 @@ public class PeeringOutboxStore {
                 """).param(PARAM_RELATIONSHIP, relationshipId).param(PARAM_ITEM_ID, originItemId).query(UUID.class).optional().orElse(null);
     }
 
-    // In the order they happened, which is what "earlier" means when the dispatcher works out what waits for what (an
-    // item's delete can't go before its create). Locked for the caller's transaction.
+    /**
+     * In the order they happened, which is what "earlier" means when the dispatcher works out what waits for what (an
+     * item's delete can't go before its create). Locked for the caller's transaction.
+     */
     List<Pending> lockPending(UUID relationshipId, int limit) {
         return jdbc.sql("""
                 SELECT id, delivery_sequence, kind, origin_type_id, origin_item_id, payload::text AS payload, attempts, next_attempt_at,

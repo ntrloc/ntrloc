@@ -19,17 +19,8 @@ collapsible-panel[data-collapsed] {
   width: var(--collapsible-panel-collapsed-width);
 }
 
-/* Always absolutely positioned within collapsible-panel, even when not floating, so that
-   collapsed -> floating only ever changes this inner panel's own width -- never the space
-   collapsible-panel reserves in its container's layout. Floating is an overlay on top of
-   content, not a reflow of it.
-
-   Width is its own literal custom-property reference, not a percentage of collapsible-panel's
-   current width -- a percentage would recompute against the parent's own in-flight transition
-   value (e.g. falling back to the collapsed width the instant floating turns off mid-lock-
-   animation, before the parent has finished growing back), producing a visible shrink-then-expand
-   double-motion. Both elements transitioning from their own current rendered value to the same
-   target keeps them in lockstep. */
+/* Always absolute, so floating only changes this panel's width, never the space its container reserves. The width is
+   its own value, not a percentage, so the two elements animate in step. */
 collapsible-panel-content {
   position: absolute;
   inset: 0;
@@ -68,11 +59,7 @@ collapsible-panel-header {
   text-overflow: ellipsis;
 }
 
-/* Collapsed-and-not-floating's rail is narrower than most titles -- without this, the title and
-   toggle button compete for the same cramped header row and the button (flex's second child,
-   pushed to the far side by justify-content: space-between) ends up clipped out of view entirely
-   by the panel's own overflow: hidden, leaving the toggle unreachable. Hiding the title there
-   keeps the toggle the one thing the rail always guarantees room for. */
+/* On the collapsed rail the title is hidden, so the toggle always has room. */
 collapsible-panel[data-collapsed]:not([data-floating]) .collapsible-panel-title {
   display: none;
 }

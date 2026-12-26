@@ -10,7 +10,7 @@ import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { createGroup } from '../AccessDelegate'
 import './AddGroupDialog.css'
 
-// A new group under `parent` (the group selected in Access): asks only for its name.
+/** A new group under `parent` (the group selected in Access): asks only for its name. */
 function AddGroupDialog({ parent, onCancel, onCreated }) {
   const { changeset, reloadChanges } = useWorkspace()
   const [name, setName] = useState('')

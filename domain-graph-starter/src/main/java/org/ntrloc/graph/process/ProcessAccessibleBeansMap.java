@@ -10,27 +10,11 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
-// Replaces Flowable's own default beans map: SpringProcessEngineConfiguration.initBeans() only
-// builds its SpringBeanFactoryProxyMap -- get(key) is a bare beanFactory.getBean((String) key),
-// exposing the *entire* ApplicationContext by bean name to every ${...} in a script task or
-// delegateExpression -- if config.beans is still null when buildEngine() runs (confirmed against
-// that class's source directly). ProcessEngineConfig pre-sets this instance instead, before
-// buildEngine() runs, the same "pre-setting sticks because the default is only built if the field
-// is still null" pattern already used there for the DataManagers. SpringDmnEngineConfigurator
-// auto-shares whatever beans map the process engine ends up with (DmnEngineConfig's own comment),
-// so this closes off DMN expression resolution too, with no separate wiring there.
-//
-// Built once at startup from getBeansWithAnnotation(), not resolved live per lookup -- a process
-// script's ${x} either resolves to a bean explicitly marked @ProcessAccessible or it doesn't
-// resolve at all, the same "not found" outcome EL already gives for a genuinely nonexistent name.
-// A real, unannotated bean therefore fails to resolve exactly like a typo would, rather than with
-// some distinct "access denied" error -- deliberately: this is a closed-by-default allowlist, not
-// a permission check surfacing which beans exist but are off-limits.
-//
-// Copied into a real Map<Object, Object> up front (rather than wrapping the Map<String, Object>
-// getBeansWithAnnotation() returns) so every Map method below is a plain delegation -- wrapping
-// the narrower-keyed map directly would need per-method key/entry conversions to satisfy
-// Map<Object, Object>'s generic signature (Set<Object> is not a supertype of Set<String>).
+/**
+ * The beans process and decision expressions can resolve: only those marked @ProcessAccessible, collected once at
+ * startup. Replaces Flowable's default map, which exposes every bean in the context by name; any other bean fails to
+ * resolve exactly as a typo would.
+ */
 public class ProcessAccessibleBeansMap implements Map<Object, Object> {
 
     private final Map<Object, Object> beans;

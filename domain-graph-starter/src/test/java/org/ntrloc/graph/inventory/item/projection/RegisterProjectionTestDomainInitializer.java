@@ -73,34 +73,17 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
                         property("pageCount", PropertyType.INTEGER, PropertyCardinality.SINGLE),
                         property("inStock", PropertyType.BOOLEAN, PropertyCardinality.SINGLE, true),
                         property("genre", PropertyType.STRING, PropertyCardinality.SINGLE, true),
-                        // condition/format both back onto a controlled list, but deliberately differ from
-                        // genre/dimensions.material in whether that list's values carry a label distinct
-                        // from the value (condition) or no label at all (format) -- see rule (4) of the
-                        // controlled-list design: projection/facet label resolution only has real
-                        // behavior to exercise when label != value, and bare-scalar passthrough only has
-                        // real behavior to exercise when a list has no labels whatsoever. genre/material
-                        // happen to set label == value, which looks identical to "no label" in every
-                        // assertion that only checks FacetBucket.value() or a bare property value, so
-                        // neither of those actually covers either case on its own.
+                        // condition's list has labels unlike its values; format's has none: the two cases label
+                        // resolution has to handle.
                         property("condition", PropertyType.STRING, PropertyCardinality.SINGLE, true),
                         property("format", PropertyType.STRING, PropertyCardinality.SINGLE, true),
-                        // Not a domain property -- exists purely so the test class can scope every
-                        // query down to one test method's own rows despite every test sharing the
-                        // same singleton Postgres container and register table (AbstractIntegrationTest's
-                        // own class comment on why it's a singleton, not per-class). No controlled
-                        // list, so it's also not facetable -- doesn't show up in the "every
-                        // facetable property" auto-populate test.
+                        // Not a domain property: lets each test scope queries to its own rows. Not facetable.
                         property("testCategory", PropertyType.STRING, PropertyCardinality.SINGLE)),
                 // Display label pattern: lets the projection tests check labels, including when
                 // "title" itself isn't among the requested properties.
                 null, false, "title", List.of(),
-                // Two property groups, deliberately sharing a leaf name ("widthCm"), so dot-path
-                // resolution/filtering tests can exercise a real group-scoped lookup
-                // (dimensions.widthCm vs packaging.widthCm), not just a single unambiguous nested
-                // property. "dimensions.material" is facetable so facet tests can exercise
-                // ItemProjectionEngine.collectFacetableFieldNames' recursion through groups --
-                // a facetable leaf one level deep, resolved/auto-discovered under its dot-path
-                // name, the same way a top-level facetable property is.
+                // Two groups sharing a leaf name (widthCm), for group-scoped lookups; dimensions.material is facetable,
+                // for nested facets.
                 List.of(
                         group("dimensions",
                                 property("widthCm", PropertyType.INTEGER, PropertyCardinality.SINGLE),
@@ -120,11 +103,7 @@ public class RegisterProjectionTestDomainInitializer implements DomainInitialize
         var dimensions = book.groups().stream().filter(g -> g.name().equals("dimensions")).findFirst().orElseThrow();
         dimensionsMaterialPropertyId = findProperty(dimensions.properties(), "material");
 
-        // genre is controlled-list-backed AND marked facetable=true, so it exercises the STRING
-        // branch of isTermsFacetable (which requires both); inStock is BOOLEAN and also marked
-        // facetable=true, exercising the BOOLEAN branch (no controlled list needed, but the
-        // explicit admin opt-in still is) -- between the two, both facetable-property code paths
-        // are covered, not just one.
+        // genre (a list, facetable) and inStock (a boolean, facetable) cover both ways a property can be a facet.
         var genreList = controlledListStore.createList("RegisterProjectionTestGenre", PropertyType.STRING);
         controlledListStore.setPropertyControlledList(genrePropertyId, genreList.id());
         controlledListStore.addValue(genreList.id(), "Fiction", "Fiction", 0);

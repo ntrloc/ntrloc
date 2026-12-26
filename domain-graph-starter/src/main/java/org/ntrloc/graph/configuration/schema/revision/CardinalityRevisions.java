@@ -26,12 +26,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Perspectives' cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.3, decision 23): what an item's link
- * count on a perspective is judged by. A raised minimum or a lowered maximum makes the next revision; anything else
- * (a widened target, a loosened limit, a rename) updates the latest in place (decisions 6, 21). A perspective is the
- * same one on every type that has it (one declared on a trait or supertype is inherited, not copied), so it has one set.
- * A new perspective with a minimum, added to types that already have items, starts at a revision without the minimum:
- * every existing item meets its first revision.
+ * Perspectives' cardinality revisions: what an item's link count on a perspective is judged by. A raised minimum or a
+ * lowered maximum makes the next revision; anything else (a widened target, a loosened limit, a rename) updates the
+ * latest in place (decisions 6, 21). A perspective is the same one on every type that has it (one declared on a trait
+ * or supertype is inherited, not copied), so it has one set. A new perspective with a minimum, added to types that
+ * already have items, starts at a revision without the minimum: every existing item meets its first revision.
  */
 @Service
 public class CardinalityRevisions {
@@ -74,7 +73,7 @@ public class CardinalityRevisions {
         return all;
     }
 
-    // A load started before this doesn't keep its answer (all checks the generation).
+    /** A load started before this doesn't keep its answer (all checks the generation). */
     @EventListener(SchemaCacheRebuilt.class)
     void forget() {
         cacheGeneration.incrementAndGet();

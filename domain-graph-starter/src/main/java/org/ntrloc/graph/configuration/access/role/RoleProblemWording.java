@@ -78,7 +78,7 @@ final class RoleProblemWording {
         return linkPart(list, m, m.group(3).equals("addProperties") ? link.addProperties() : link.properties());
     }
 
-    // The link list or binary link named, or one of its properties.
+    /** The link list or binary link named, or one of its properties. */
     private String linkPart(String list, Matcher m, List<RoleProperty> properties) {
         if (m.group(3) == null) return list;
         int at = Integer.parseInt(m.group(4));
@@ -91,7 +91,7 @@ final class RoleProblemWording {
                 : "property group '" + names.getOrDefault(property.propertyGroupId(), "?") + "'";
     }
 
-    // An id in a message ("no such transition on this item type: <id>") becomes the name it had.
+    /** An id in a message ("no such transition on this item type: <id>") becomes the name it had. */
     private String withNames(String message) {
         return ID.matcher(message).replaceAll(r -> {
             String name = names.get(UUID.fromString(r.group()));

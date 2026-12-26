@@ -23,9 +23,10 @@ public class MutationTools {
 
     private static final Logger LOG = LoggerFactory.getLogger(MutationTools.class);
 
-    // Goes through ItemWriteService, not MutationRequestProcessor directly -- see
-    // MutationController's identical comment; ItemWriteService is the one entry point for both
-    // reads and writes now.
+    /**
+     * Goes through ItemWriteService, not MutationRequestProcessor directly -- see MutationController's identical
+     * comment; ItemWriteService is the one entry point for both reads and writes now.
+     */
     private final ItemWriteService itemWriteService;
     private final McpPrincipalResolverAdapter principalResolver;
 

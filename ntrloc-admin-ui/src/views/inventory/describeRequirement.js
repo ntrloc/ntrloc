@@ -4,7 +4,7 @@
  */
 // A guidance requirement (/api/mutation/validate) put in words, for the panels that show them.
 
-// What the subject must be, in words; `current` (what it is now) where it says something.
+/** What the subject must be, in words; `current` (what it is now) where it says something. */
 export function describe({ subject, predicate, current }) {
   const now = current !== undefined && current !== null && current !== '' ? ` (now ${String(current)})` : ''
   const property = subject.link && subject.property ? `${subject.link} link's ${subject.property}` : subject.property

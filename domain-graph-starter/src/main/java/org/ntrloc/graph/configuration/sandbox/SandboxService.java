@@ -16,11 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
-// The sandbox registry (docs/ntrloc-changesets-plan.md): admins start sandboxes and invite non-admins into them.
-// Admins reach every sandbox and are never invited; a non-admin reaches only the sandboxes they're invited to.
-// A sandbox owns the changeset attached to it (Phase 5): attached when the sandbox starts, or later to one that has
-// none; one sandbox per changeset. Closing the sandbox detaches it, open in live; discarding it from the sandbox
-// leaves the sandbox showing live as it is. The only writer of SandboxStore.
+/**
+ * Sandboxes: admins start them and invite non-admins; a non-admin reaches only those they're invited to. A sandbox owns
+ * its changeset, one each; closing it leaves the changeset open in live. The only writer of SandboxStore.
+ */
 @Service
 public class SandboxService {
 
@@ -120,7 +119,7 @@ public class SandboxService {
         return store.close(sandboxId, admin.id()).map(this::withOpenChangeset).orElseThrow(SandboxNotFoundException::new);
     }
 
-    // A sandbox whose changeset was discarded shows live as it is.
+    /** A sandbox whose changeset was discarded shows live as it is. */
     private SandboxRecord withOpenChangeset(SandboxRecord sandbox) {
         boolean open = sandbox.changesetId() != null
                 && changesets.find(sandbox.changesetId()).map(c -> c.status() == ChangesetRecord.Status.OPEN).orElse(false);

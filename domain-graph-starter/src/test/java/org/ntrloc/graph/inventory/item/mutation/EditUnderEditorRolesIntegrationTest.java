@@ -36,8 +36,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Edits checked against editor roles (docs/ntrloc-roles-plan.md B.3): one editor role over one of the item's
-// categories must include the whole edit, each value within its allowed values -- roles aren't combined.
+/**
+ * Edits checked against editor roles: one editor role over one of the item's categories must include the whole edit,
+ * each value within its allowed values -- roles aren't combined.
+ */
 class EditUnderEditorRolesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -126,7 +128,7 @@ class EditUnderEditorRolesIntegrationTest extends AbstractIntegrationTest {
         refused(Map.of("medium", "DIGITAL"), "property 'medium' must be one of [PRINT]");
     }
 
-    // The owner TRADE / medium PRINT example (notes §46.5): two roles each allowing part of an edit don't add up.
+    // The owner TRADE / medium PRINT example: two roles each allowing part of an edit don't add up.
     @Test
     void rolesArentCombined() {
         roles.editor(productTypeId).categories(trade).properties(note).grantToUser(editor.id());

@@ -15,24 +15,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Persists category decision pipelines, bound one-to-one with the item type they evaluate against --
-// enforced at the database level by a unique index on item_type_id (see the baseline migration), not
-// just a convention: an item type has at most one pipeline, never several, and a pipeline has no name
-// of its own -- it's identified by the item type it belongs to, the same way a state machine or a
-// trait is. The pipeline graph itself round-trips through JSONB via org.ntrloc.graph.access's own
-// sealed-interface Jackson annotations -- this repository never inspects its structure, only stores
-// and retrieves it. The real (only, for now) PipelineSource: LedgerRegisterCoordinatorImpl's
-// prepare()-time evaluation reads through pipelinesWatching below; everything else here is the
-// admin-authoring surface (raw JSON for now -- no visual editor yet).
-//
-// layout is the pipeline's own diagram (see PipelineLayout's own comment) -- stored alongside the
-// pipeline it describes, in the same row and the same create/update call, but never read by
-// pipelinesWatching: evaluation only ever needs the pipeline itself, never how it's drawn.
-//
-// Owns the watch-set invariant: createPipeline/updatePipeline always (re)derive and persist a
-// pipeline's watches (see WatchDerivation) in the same call that writes its graph, so there's no
-// path through this repository that can leave them out of sync -- callers never compute or pass
-// watches themselves.
+/**
+ * Category decision pipelines, one per item type (a unique index), identified by their type. Stored as JSON with their
+ * diagram layout, which evaluation never reads. Writing a pipeline always rewrites its watches too, so they can't get
+ * out of step. The PipelineSource that preparing a write reads through.
+ */
 @Component
 public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDecisionPipelineStoreWriter {
 
@@ -147,7 +134,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
 
     @Override
     public List<PipelineRecord> getAllPipelines() {
-        // A removed item type's pipeline is dormant with it (docs/ntrloc-schema-evolution-plan.md decision 48).
+        // A removed item type's pipeline is dormant with it.
         return jdbcClient.sql(SELECT_ROW + " WHERE item_type_id IN (SELECT id FROM schema_item WHERE removal_id IS NULL) ORDER BY item_type_id")
                 .query((rs, _) -> new PipelineRecord(
                         rs.getObject("id", UUID.class),

@@ -11,13 +11,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-// How long the live changelog keeps entries (docs/ntrloc-system-model-notes.md §13.6), set from the
-// Operations screen; with nothing set, it keeps everything. Pruning runs hourly on the cluster's leader.
-//
-// It never removes an entry an open draft may still need: anything after the earliest open draft's
-// starting position. That makes this the one live-side job that reads the draft table -- a maintenance
-// job, not a live write, so a fault here can only keep too much or prune what a draft wanted; it can't
-// hold up or break a change to live (§13.1).
+/**
+ * Prunes the live changelog to the retention set on the Operations screen (none set: keeps everything), hourly, on the
+ * leader. Never removes what an open draft may still need: the one live-side job that reads drafts, and it can only
+ * keep too much.
+ */
 @Component
 public class ChangeLogRetention {
 

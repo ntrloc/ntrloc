@@ -34,9 +34,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-// Promotion (docs/ntrloc-schema-evolution-plan.md step 2.4, decision 13): when an item type gets a new structural
-// revision, its items whose values already meet it move up in the background, without being written to; the rest
-// stay. Operations shows a pass while it runs.
+/**
+ * Promotion: when an item type gets a new structural revision, its items whose values already meet it move up in the
+ * background, without being written to; the rest stay. Operations shows a pass while it runs.
+ */
 class ConformancePromotionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PASS = Duration.ofSeconds(30);

@@ -10,9 +10,10 @@ import { describeNotice, describeNoticeOrigin } from './permissions/grantModel'
 import { useGrantChanges } from './permissions/useGrantChanges'
 import './LiveNotices.css'
 
-// In a draft: what has changed in live about this user or group since the draft started, each change in
-// words with who made it, and Acknowledge (docs/ntrloc-system-model-notes.md §13.6). Each stays until
-// acknowledged, on its own; nothing here stops the draft being applied.
+/**
+ * In a draft: what has changed in live about this user or group since the draft started, each change in words with who
+ * made it, and Acknowledge. Each stays until acknowledged, on its own; nothing here stops the draft being applied.
+ */
 function LiveNotices({ principal }) {
   const { acknowledgeNotice } = useWorkspace()
   const notices = useGrantChanges().noticesFor(principal)

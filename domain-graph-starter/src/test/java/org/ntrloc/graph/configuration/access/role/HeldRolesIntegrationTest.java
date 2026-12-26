@@ -19,8 +19,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// The roles someone holds, asked on every create and edit, come from memory (docs/ntrloc-roles-plan.md, C.3
-// server gaps); each change to roles or who holds them shows in the very next answer.
+/**
+ * The roles someone holds, asked on every create and edit, come from memory; each change to roles or who holds them
+ * shows in the very next answer.
+ */
 class HeldRolesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

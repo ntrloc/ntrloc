@@ -16,16 +16,10 @@ import InventoryView from './views/inventory/InventoryView'
 import PeeringView from './views/peering/PeeringView'
 import './App.css'
 
-// Every top-level view stays mounted forever once first activated -- visibility (not mounting)
-// is what tracks the current route after that, via a plain CSS display toggle. Using
-// <Routes>/<Route> here instead would unmount whichever view isn't current, destroying its
-// component state (open search panes, the schema editor's selected item type, ...) every time the
-// user navigates away and back.
-//
-// Mounting is still deferred until a view's first activation, rather than mounting every view
-// upfront -- so e.g. SchemaView's initial schema fetch only fires once the user actually visits
-// it, not for every view (including admin UI extensions) at app startup regardless of whether
-// it's ever opened.
+/**
+ * Mounts a view the first time it's visited, then keeps it mounted and only hides it, so its state (open panes, the
+ * selected item type) survives navigating away.
+ */
 function ViewGate({ active, children }) {
   const everActive = useRef(false)
   everActive.current ||= active

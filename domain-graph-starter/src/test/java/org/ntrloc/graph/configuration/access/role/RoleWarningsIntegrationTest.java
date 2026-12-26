@@ -45,9 +45,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Warnings for the admins setting up roles (roles plan D.2, D.3), on the Cover example: a Cover needs one
-// Product; a Product's owner (Trade or Education) puts it in Trade Product or Education Product. Each test gives
-// people roles and asks what a role lets them reach that they won't see.
+/**
+ * Warnings for the admins setting up roles, on the Cover example: a Cover needs one Product; a Product's owner (Trade
+ * or Education) puts it in Trade Product or Education Product. Each test gives people roles and asks what a role lets
+ * them reach that they won't see.
+ */
 class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -247,7 +249,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
         return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
     }
 
-    // The Product pipeline: owner = Trade adds Trade Product; owner = Education adds Education Product.
+    /** The Product pipeline: owner = Trade adds Trade Product; owner = Education adds Education Product. */
     private void ownerDecides(Map<String, UUID> categoryByOwner) {
         List<Condition> conditions = new java.util.ArrayList<>();
         List<AddCategories> adds = new java.util.ArrayList<>();

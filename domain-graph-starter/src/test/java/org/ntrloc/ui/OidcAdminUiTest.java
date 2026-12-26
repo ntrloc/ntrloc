@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(UiBrowser.FailureCapture.class)
 class OidcAdminUiTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
+    /** Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config). */
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
 
     private static final GenericContainer<?> KEYCLOAK = KeycloakContainers.shared();
@@ -99,8 +99,10 @@ class OidcAdminUiTest implements UiBrowser.Holder {
         browser.close(getClass().getSimpleName() + "-" + testInfo.getTestMethod().orElseThrow().getName());
     }
 
-    // Opens an admin UI page, is sent to ntrloc's login page, picks Keycloak there, signs in on
-    // Keycloak's own form, and waits to be returned to the page it asked for.
+    /**
+     * Opens an admin UI page, is sent to ntrloc's login page, picks Keycloak there, signs in on Keycloak's own form,
+     * and waits to be returned to the page it asked for.
+     */
     private void openAdminUiThroughKeycloakAs(String username, String path) {
         browser.driver().get(browser.serverUrl(UiBrowser.ADMIN_UI_PATH + path));
         browser.await().until(ExpectedConditions.elementToBeClickable(

@@ -16,39 +16,31 @@ import Button from '../../../../controls/button/Button'
 import './CategoryPipelineView.css'
 
 const PIN_RING_R = 7
-// The ring shown around an empty output pin when it's hovered, to draw a new connection from.
+/** The ring shown around an empty output pin when it's hovered, to draw a new connection from. */
 const NEW_CONNECTION_RADIUS = 11
-// Start's circle for drawing new connections, at its middle.
+/** Start's circle for drawing new connections, at its middle. */
 const START_CONNECTOR_RADIUS = 6
 const PIN_FILL_R = 3.5
-// A carrier input's own arrowhead outline, and the smaller filled one every carrier edge's own
-// terminus draws to nest inside it -- see Pin's own `shape="arrow"` and PipelineEdge below. Both
-// always point the same way (+x, rightward) and never need to rotate: every edge this diagram draws
-// enters horizontally by construction (see orthogonalPath), the same invariant that makes a fixed
-// carrier-input pin shape meaningful in the first place. Symmetric (same half-width ahead of and
-// behind cx,cy), not just anchored at the same point -- a triangle's own visual weight sits toward
-// its wider back edge, not its tip, so an asymmetric one (tip further from cx than back) wouldn't
-// actually look centered on the pin even while technically sharing its anchor; this does.
+// A carrier input's arrowhead, and the smaller one an edge ends in, both pointing right, as every edge enters
+// horizontally; symmetric about the pin, so they look centered.
 const PIN_ARROW_HALF_WIDTH = 7
 const PIN_ARROW_HALF_HEIGHT = 8
 const EDGE_ARROW_HALF_WIDTH = 4
 const EDGE_ARROW_HALF_HEIGHT = 5
-// Nudges the terminator left of the exact pin center it'd otherwise sit concentric on -- a deliberate
-// final offset on top of that centering, not a correction to it.
+/**
+ * Nudges the terminator left of the exact pin center it'd otherwise sit concentric on -- a deliberate final offset on
+ * top of that centering, not a correction to it.
+ */
 const EDGE_ARROW_OFFSET_X = 1
 
 function arrowPoints(cx, cy, halfWidth, halfHeight) {
   return `${cx + halfWidth},${cy} ${cx - halfWidth},${cy - halfHeight} ${cx - halfWidth},${cy + halfHeight}`
 }
 
-// A pin: ring + dot, the same bullseye motif as End, scaled down -- see CategoryPipelineView.css.
-// variant: 'signal' recolors it amber->yellow for a Condition/ConditionGroup's own pins, the same
-// domain split the carrier/signal edge colors already make. shape: 'arrow' replaces the bullseye
-// with a hollow right-pointing triangle instead -- a carrier block's own input port only (never an
-// output, never a signal pin), giving carrier flow an explicit direction beyond "left is in, right
-// is out" alone. See PipelineEdge for the smaller filled arrow every carrier edge draws to nest
-// inside this one.
-// empty: a carrier output nothing is connected to -- just the ring.
+/**
+ * A pin: a ring and dot. variant 'signal': a condition's pin, in yellow. shape 'arrow': a carrier input. empty: an
+ * unconnected carrier output, ring only.
+ */
 function Pin({ cx, cy, variant, shape, empty }) {
   if (shape === 'arrow') {
     return (
@@ -66,13 +58,7 @@ function Pin({ cx, cy, variant, shape, empty }) {
   )
 }
 
-// A subject ('linked item: X', 'property: X'), predicate ('= NATURE', a <select> row's own branch
-// caption), or test ('= APPROVED', 'any match' -- a predicate box's own comparison) chip -- see
-// textChip in categoryPipelineLayout.js. kind drives which pill style it renders as (see
-// CategoryPipelineView.css): a filled green rounded rect for a subject, an unfilled light-blue one for
-// predicate/test alike -- the same content (a leaf predicate's own comparison text) read in two
-// different places, reached via two different CSS classes only because they're built by two
-// different layout call sites.
+// A chip's kinds: a subject ("property: X"), filled green; a predicate or test ("= APPROVED"), outlined blue.
 const CHIP_KINDS = new Set(['subject', 'test', 'predicate'])
 
 function TextChip({ chip }) {
@@ -88,11 +74,10 @@ function TextChip({ chip }) {
   )
 }
 
-// One predicate's own box (see categoryPipelineLayout.placePredicateBox and
-// pipelineConditionText.describePredicateBox) -- a bordered rect labeled with the predicate's family
-// ('count', 'totality', 'value'), its own subject chip (if any), each child predicate's own box
-// (recursively -- a CountedPredicate/TotalityPredicate's own sub-predicate(s), nested arbitrarily
-// deep), then its own test chip (if any) last.
+/**
+ * A predicate's box: its family ('count', 'totality', 'value'), its subject chip, its children's boxes, then its test
+ * chip.
+ */
 function PredicateBox({ box }) {
   if (!box) return null
   return (
@@ -114,23 +99,12 @@ function PredicateBox({ box }) {
   )
 }
 
-// A node's class: draggable while editing, highlighted while selected, marked while incomplete.
+/** A node's class: draggable while editing, highlighted while selected, marked while incomplete. */
 function nodeClassName(editable, selected, invalid) {
   return ['mp-node', editable && 'mp-node-editable', selected && 'mp-node-selected', invalid && 'mp-node-invalid'].filter(Boolean).join(' ')
 }
 
-// START = a plain filled dot (the standard UML initial-pseudostate convention); END = a ring around
-// a filled dot. Same shape family as a pin, just bigger -- pin < Start < End. Start previously had a
-// notch bitten out toward its outgoing edge, but a notch is a fixed direction while an edge's actual
-// angle depends on where the connected block ends up (rank/sibling layout, or a saved position later)
-// -- the two didn't reliably line up, which read as a stray triangle rather than an opening. Plain
-// and unambiguous beats a decoration that can't stay aligned with what it's decorating. Its own
-// "start"/"end" label sits outside the shape, on whichever side carrier flow isn't pointing --
-// before Start (nothing flows in from further left), after End (nothing flows out further right) --
-// so it never has to compete with an edge landing on the shape itself.
-// editable + the three pointer handlers: present only while the diagram is in edit mode (see
-// CategoryPipelineDiagram), letting Start/End be dragged around like any other node -- PipelineLayout
-// itself makes no distinction between a pseudostate's position and a carrier block's.
+/** Start (a filled dot) or End (a ring around one), labelled on the side flow doesn't use. Draggable while editing. */
 function PseudoStateNode({ rect, kind, editable, selected, invalid, onPointerDown, onPointerMove, onPointerUp }) {
   const cx = rect.x + rect.width / 2
   const cy = rect.y + rect.height / 2
@@ -154,9 +128,11 @@ function PseudoStateNode({ rect, kind, editable, selected, invalid, onPointerDow
   )
 }
 
-// A block's or condition's delete icon, at its header's right (see categoryPipelineLayout.headerIcons),
-// only while editing; shown while the pointer is over the node (see CategoryPipelineView.css). An
-// SVG-in-SVG viewport, the same stroke-icon convention as ChevronIcon.
+/**
+ * A block's or condition's delete icon, at its header's right (see categoryPipelineLayout.headerIcons), only while
+ * editing; shown while the pointer is over the node (see CategoryPipelineView.css). An SVG-in-SVG viewport, the same
+ * stroke-icon convention as ChevronIcon.
+ */
 function DeleteIcon({ icons, onDelete }) {
   if (!icons) return null
   return (
@@ -184,13 +160,10 @@ function DeleteIcon({ icons, onDelete }) {
   )
 }
 
-// A block is a full-width header band (its "<add>"-style title, divided from the rest by a
-// full-width rule) over a body band. The body's single output port always gets its own divided strip
-// on the right, unlabeled -- there's only ever one. The input side is the same, symmetric, on the
-// left, for a block with exactly one input port (<add>/<set>/<remove>). A block with several
-// distinct input ports -- just <filter>, carrier "input" plus its "if" gate reference -- gets its
-// own FilterNode below instead, with each port its own labeled row.
-// A conditional block (see conditionalPortLayout) splits its input strip: its input over its "if".
+/**
+ * A carrier block: a title band over a body, its one output in a strip on the right and its input on the left; a
+ * conditional block splits the input strip into input and "if".
+ */
 function CarrierBlockNode({ id, rect, label, outputConnected, gateConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const rightStripX = rect.x + rect.width - STRIP_WIDTH
   const midY = bodyMidY(rect)
@@ -235,14 +208,10 @@ function CarrierBlockNode({ id, rect, label, outputConnected, gateConnected, edi
   )
 }
 
-// <filter> is 3 sections: a full-width title band on top, then exactly 2 below it, divided by one
-// vertical rule -- the lower-left section holds both input ports (carrier "input", then "if") with
-// their own labels, the lower-right section holds nothing but the single output pin, the same shape
-// every other carrier block's own right-side strip has. No separate strip carved out around the left
-// pins themselves -- that would read as a third, empty-looking middle area, which is exactly the
-// "central area" this shape deliberately has none of. The "if" pin is drawn in the signal domain's
-// own color, since it's literally where a dashed signal-reference edge lands (see
-// SignalReferenceEdge).
+/**
+ * A filter: a title band over two sections, the inputs ("input" and "if", the latter in the condition colour) on the
+ * left and the output on the right.
+ */
 function FilterNode({ id, rect, label, outputConnected, gateConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const rightStripX = rect.x + rect.width - STRIP_WIDTH
   const midY = bodyMidY(rect)
@@ -277,14 +246,10 @@ function FilterNode({ id, rect, label, outputConnected, gateConnected, editable,
   )
 }
 
-// <select>'s own shape: one shared input pin (centered on the whole body, same as any other block --
-// it broadcasts internally to every row, see Select.java's own doc comment), then a stack of
-// independently-gated rows sharing one open content area -- no divider between them, the same as the
-// stacked chips in an ordinary CarrierBlockNode -- each still with its own output pin at its own
-// row's y even though nothing visually marks where one row ends and the next begins. The last row is
-// always the synthetic Otherwise branch -- no chips, just the "(Otherwise)" text (see
-// CategoryPipelineViewModel's blockLabel) -- a plain routing pin, not a category-adding action, so it's
-// rendered distinctly from a real row's dashed category chips.
+/**
+ * A select: one input, broadcast to a stack of rows, each with its own output; the last row is Otherwise, a plain
+ * routing pin.
+ */
 function SelectNode({ id, rect, label, outputConnected, gateConnected, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const rightStripX = rect.x + rect.width - STRIP_WIDTH
   const midY = bodyMidY(rect)
@@ -355,12 +320,10 @@ function SelectNode({ id, rect, label, outputConnected, gateConnected, editable,
   )
 }
 
-// A top-level Condition/ConditionGroup -- read, not routed, so it gets no left input strip at all
-// (see signalNodeDimensions' own comment). Two different internal shapes, matching
-// signalNodeDimensions/signalRowLayout/signalConditionLayout: a ConditionGroup (more than one pin)
-// is a title over a stacked pin-row per member Condition, each with its own short label; a bare
-// Condition (always exactly one pin) is a title over its own root predicate box (see describeCondition
-// and PredicateBox), with one pin centered on the whole body.
+/**
+ * A condition or condition group, read rather than routed, so it has no input: a group is a row per condition, each
+ * with a pin; a condition is its predicate box with one pin.
+ */
 function SignalNode({ rect, node, description, pinRead, editable, selected, invalid, onDelete, onContextMenu, onPointerDown, onPointerMove, onPointerUp }) {
   const bodyRight = rect.x + rect.width - STRIP_WIDTH
   const isGroup = node.isGroup
@@ -424,19 +387,16 @@ function SignalNode({ rect, node, description, pinRead, editable, selected, inva
   )
 }
 
-// How sharply an edge's own interior bends soften into a curve instead of a sharp right angle --
-// one named constant, easy to tune later, rather than a magic number buried in edgePathD below.
+/**
+ * How sharply an edge's own interior bends soften into a curve instead of a sharp right angle -- one named constant,
+ * easy to tune later, rather than a magic number buried in edgePathD below.
+ */
 const EDGE_CORNER_RADIUS = 16
 
-// Every edge is a polyline (see orthogonalPath) that always connects horizontally at both ends --
-// turned into an SVG path string, M/L straight into and out of each endpoint, with every *interior*
-// bend (never the first or last point -- those are real pin terminals, not corners) rounded off by
-// EDGE_CORNER_RADIUS instead of left as a sharp right angle: each straight run is trimmed short by
-// the corner's own radius on both sides of it, joined by a quadratic curve through the original
-// corner point. The radius is clamped to half of whichever of that corner's own two segments is
-// shorter, so a short stub (e.g. a tight detour) never produces a curve bigger than the straight run
-// it has to fit on -- without that, two adjacent corners on a short segment could overlap. Shared by
-// both edge kinds below so the two can never draw their own points differently.
+/**
+ * An edge's SVG path, its inner corners rounded, the radius capped at half the shorter segment so corners never
+ * overlap.
+ */
 function edgePathD(points) {
   if (points.length < 3) {
     return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
@@ -464,24 +424,16 @@ function edgePathD(points) {
   return d
 }
 
-// A "pulled" reference from a Condition's own pin to whatever gate reads it -- dashed and yellow
-// (see CategoryPipelineView.css), distinct from a solid amber carrier-flow edge, since nothing is
-// actually pushed along it: see rankByLongestPath's own comment on why signal references carry no
-// Route at all. isDragging: true for the one edge whose own bend handle is actively being dragged
-// (see CategoryPipelineViewModel's draggingEdgeKey) -- drawn white instead of its own domain color so
-// it's unambiguous which edge is actually moving under the cursor, even where it crosses close by
-// another one.
+/**
+ * A dashed yellow reference from a condition's pin to a gate reading it: nothing flows along it. White while its bend
+ * is dragged.
+ */
 function SignalReferenceEdge({ edge, isDragging }) {
   const className = isDragging ? 'mp-signal-edge-path mp-edge-path-dragging' : 'mp-signal-edge-path'
   return <path className={className} d={edgePathD(edge.points)} />
 }
 
-// Carrier-flow edges -- end in their own small filled arrowhead, always pointing +x (every edge
-// enters horizontally by construction -- see orthogonalPath), sized to nest inside the hollow one
-// its own carrier input pin draws at the exact same point (see Pin's own shape="arrow"). A signal
-// edge draws no such arrow (see SignalReferenceEdge) -- it's pulled, not pushed, so there's nothing
-// here for a "this is the direction it flows" cue to be about. isDragging: see SignalReferenceEdge's
-// own comment.
+/** A carrier edge, ending in an arrowhead that nests in its input pin's. White while its bend is dragged. */
 function PipelineEdge({ edge, isDragging }) {
   const className = isDragging ? 'mp-edge-path mp-edge-path-dragging' : 'mp-edge-path'
   const arrowClassName = isDragging ? 'mp-edge-arrowhead mp-edge-arrowhead-dragging' : 'mp-edge-arrowhead'
@@ -494,7 +446,7 @@ function PipelineEdge({ edge, isDragging }) {
   )
 }
 
-// A connection, carrier or condition: drawn highlighted while selected or dragged.
+/** A connection, carrier or condition: drawn highlighted while selected or dragged. */
 function Connection({ edge, signal, highlighted }) {
   const Edge = signal ? SignalReferenceEdge : PipelineEdge
   return (
@@ -522,13 +474,10 @@ function EdgeHandle({ handle, onPointerDown, onPointerMove, onPointerUp }) {
   )
 }
 
-// Diagram for the item type's one pipeline -- condition/predicate text is the one place this diagram
-// does surface gate detail (see pipelineConditionText.js), since a Condition has no admin-authored
-// name of its own the way a category or a block's title does; everywhere else stays the same shape-only
-// restraint StateMachineDiagramView's own comment describes. `vm` is its view model
-// (useCategoryPipelineViewModel): read-only on the Access Categories tab; in the editor dialog, editable
-// in the sense of repositioning nodes and edge bends -- no editing the pipeline's own structure yet.
-// No name/title shown -- a pipeline has none; it's identified by its item type.
+/**
+ * The item type's pipeline as a diagram, condition text included, since conditions have no names. vm: its view model;
+ * read-only on the Access Categories tab, and in the editor its nodes and bends can be moved.
+ */
 export function CategoryPipelineDiagram({ vm }) {
   const {
     layout,
@@ -575,11 +524,7 @@ export function CategoryPipelineDiagram({ vm }) {
     draggingEdgeKey,
   } = vm
 
-  // An SVG viewBox is an infinite-canvas window into the diagram's fixed coordinate space: (x, y)
-  // is its top-left corner, (width/zoom, height/zoom) is how much of the diagram it shows. Panning
-  // moves (x, y); zooming shrinks/grows the window. The SVG itself always stays at a fixed 100%/100%
-  // of the container (see the stylesheet) -- nothing about its own size ever changes, only what
-  // portion of the diagram it's looking at.
+  // The viewBox is a window onto the diagram: panning moves its corner, zooming its size.
   const viewBox = view ? `${view.x} ${view.y} ${view.width / view.zoom} ${view.height / view.zoom}` : undefined
 
   // At most one of these is ever set -- draggingEdgeKey names exactly one edge, which is either a

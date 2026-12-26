@@ -220,7 +220,7 @@ public abstract class AbstractOidcIntegrationTest {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    // The absolute URL a redirect response points at.
+    /** The absolute URL a redirect response points at. */
     private static String redirectTarget(HttpClient http, HttpRequest request) throws IOException, InterruptedException {
         HttpResponse<String> response = send(http, request);
         assertThat(response.statusCode()).as("redirect from %s", request.uri()).isBetween(300, 399);

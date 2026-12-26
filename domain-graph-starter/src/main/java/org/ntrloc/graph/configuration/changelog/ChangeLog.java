@@ -17,8 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Live's changelog (config_change_log): every change to users, groups, memberships and grants, appended by
- * the store that makes it, in the same transaction (docs/ntrloc-system-model-notes.md §13.6).
+ * Live's changelog (config_change_log): every change to users, groups, memberships and grants, appended by the store
+ * that makes it, in the same transaction.
  *
  * Once that transaction commits, browsers are told ("accessChanged", admins only, once per transaction),
  * so a tab showing Access -- live, or a draft floating on live -- reads it again. Live doesn't know
@@ -44,7 +44,7 @@ public class ChangeLog extends ChangeEntries {
         announceAfterCommit();
     }
 
-    /** A schema change, part of the schema revision `schemaRevision` (docs/ntrloc-schema-evolution-plan.md step 1.2). */
+    /**  A schema change, part of the schema revision `schemaRevision`. */
     public void appendSchemaChange(long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
                                    Map<String, ?> after) {
         append(null, schemaRevision, kind, elementKey, refs, before, after);

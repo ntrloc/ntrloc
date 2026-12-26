@@ -18,13 +18,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What may be edited on a single projected item (docs/ntrloc-schema-evolution-plan.md step 5.7, decisions 36-38, 40):
- * always part of a single-item read, never asked for. `revision`: the item's own structural revision. `properties` and
- * `groups`: each property the reader may read, as the item's own revision defines it (or, for one its revision doesn't
- * have, the first newer revision that does: `revision` says which), and whether this reader may change it. `links`: per
- * link name the reader may see, the limits at the item's own cardinality revision, and whether they may add one.
- * `binaryLinks`: per binary link the reader may see, what they may do with it (BinaryLink).
- * `toMeet`: per axis, one group per revision newer than the item's, each listing only what the item lacks for it.
+ * What may be edited on a single projected item: always part of a single-item read, never asked for. `revision`: the
+ * item's own structural revision. `properties` and `groups`: each property the reader may read, as the item's own
+ * revision defines it (or, for one its revision doesn't have, the first newer revision that does: `revision` says
+ * which), and whether this reader may change it. `links`: per link name the reader may see, the limits at the item's
+ * own cardinality revision, and whether they may add one. `binaryLinks`: per binary link the reader may see, what they
+ * may do with it (BinaryLink). `toMeet`: per axis, one group per revision newer than the item's, each listing only what
+ * the item lacks for it.
  */
 public record ItemEdit(int revision, List<Property> properties, List<Group> groups, Map<String, Link> links,
                        Map<String, BinaryLink> binaryLinks, boolean delete, List<ToMeet> toMeet) {

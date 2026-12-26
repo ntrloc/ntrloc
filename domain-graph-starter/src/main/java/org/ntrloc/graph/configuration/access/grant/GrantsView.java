@@ -18,14 +18,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// An in-memory view of every grant definition -- schema-sized, admin-curated, rarely changing -- never
-// item categories (data-sized; those stay a real query). Immutable: one for live (GrantStore) and one per
-// draft (DraftGrantStore, from live's rows with the draft's overrides), each replaced whole on change. See docs/ntrloc-acl-design-notes.md "Caching grant definitions, not
-// item-category assignments".
-//
-// Indexed by grantee (user or group), never by resolved principal: a principal's effective set is a
-// lookup-time union over their own key and each of their groups' keys -- a few hashmap lookups, no I/O.
-// So group-membership changes need no rebuild, and a grant change on one group never touches its members.
+/**
+ * Every grant definition, in memory (item categories stay a query): one for live, one per draft, each replaced whole on
+ * change. Indexed by grantee, so a principal's grants are a union over them and their groups, and membership changes
+ * need no rebuild.
+ */
 public final class GrantsView {
 
     private static final String OP_CREATE = "create";
@@ -34,14 +31,14 @@ public final class GrantsView {
     private static final String PRINCIPAL_USER = "USER";
     private static final String PRINCIPAL_GROUP = "USER_GROUP";
 
-    // item-type grant permission -> the grants API's op.
+    /** item-type grant permission -> the grants API's op. */
     private static final Map<String, String> PERMISSION_OPS = Map.of(GrantStoreReader.ITEM_TYPE_READ, "read", GrantStoreReader.ITEM_TYPE_CREATE, OP_CREATE);
 
     private record PrincipalKey(String principalType, UUID principalId) {}
 
     private record PrincipalOpKey(String principalType, UUID principalId, String operation) {}
 
-    // Every grant row, as read from the store's tables.
+    /** Every grant row, as read from the store's tables. */
     public record Rows(List<ItemTypeGrantRecord> itemTypeGrants, List<CategoryGrantRecord> categoryGrants,
                 List<PropertyGrantRecord> propertyGrants, List<PropertyGrantRecord> linkPropertyGrants,
                 List<LinkPerspectiveGrantRecord> linkPerspectiveGrants, List<BinaryLinkGrantRecord> binaryLinkGrants,
@@ -63,10 +60,10 @@ public final class GrantsView {
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkDeleteGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkPropertyReadGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> binaryLinkPropertyWriteGrants = new HashMap<>();
-    // Existence-only grants (transition:execute, state-machine:start): a row present == granted.
+    /** Existence-only grants (transition:execute, state-machine:start): a row present == granted. */
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> transitionExecuteGrants = new HashMap<>();
     private final Map<PrincipalKey, Map<UUID, Set<UUID>>> stateMachineStartGrants = new HashMap<>();
-    // Each grantee's own permissions, as the grants API lists them.
+    /** Each grantee's own permissions, as the grants API lists them. */
     private final Map<PrincipalKey, Set<Permission>> permissions = new HashMap<>();
 
     private final Rows rows;

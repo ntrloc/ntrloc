@@ -292,11 +292,8 @@ class SignalEvaluatorTest {
 
     @Test
     void aCountedPredicate_withTwoNestedEachSteps_reproducesTheLivePhotographerScenario() {
-        // The exact shape the live Photographer category-decision pipeline authored: self -> photos
-        // (each) -> portfolios (each) -> state machine, subPredicate STATE_EQUALS with no subject of
-        // its own (inherits the per-(photo,portfolio)-pair resolved state directly), countPredicate
-        // "count > 0". This is the scenario that threw UnsupportedOperationException in production
-        // before this round of work.
+        // Self, photos (each), portfolios (each), then the state machine: each photo-portfolio pair's state counted, as
+        // in a real pipeline that once failed to evaluate.
         UUID photosPerspective = UUID.randomUUID();
         UUID portfoliosPerspective = UUID.randomUUID();
         UUID stateMachineId = UUID.randomUUID();

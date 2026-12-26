@@ -5,8 +5,8 @@
 package org.ntrloc.graph.peering;
 
 /**
- * How a lent item type is held here (design summary §11.12), which decides where its items are read and searched.
- * A type with no origin is local.
+ * How a lent item type is held here, which decides where its items are read and searched. A type with no origin is
+ * local.
  */
 public enum LentKind {
 

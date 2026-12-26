@@ -25,22 +25,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
-// The receiving side of a relationship (§2, §11.7). A request is unauthenticated by nature -- nothing is known about
-// the sender yet -- so it proves only that the sender holds the key it sent (it's signed with it). It's held as
-// pending, and nothing it carries is used, until an admin here accepts it, having checked the fingerprint with the
-// requester's admin by some other means: that check is what establishes who the key belongs to. The id minted here is
-// the relationship's from then on; a rejected or revoked relationship's id never works again (asking again mints a
-// new one), so revoking also gives back everything received over it.
-//
-// Every request gets a key pair made here for this domain's side of the relationship (the target key), now rather
-// than at acceptance, so the answer carries its public half and both admins can compare both fingerprints before
-// deciding. Its private half signs everything this domain says over the relationship: its answers to the source
-// (PeeringResponseSigning), which the source refuses unless they're signed with it, and its lookups, if the source
-// offered them (§11.9). It stays as long as the relationship does, finished or not: a finished relationship's status
-// is still answered, signed, so its source can trust that it's over.
-//
-// Names and URLs: a source's status check tells this domain what it calls itself now (and its URL, if it answers
-// lookups), which is taken; the answer tells it the same of this domain (Delivery.Identity).
+/**
+ * The receiving side of a relationship: holds a request as pending until an admin here accepts it, answers its source's
+ * status checks, and takes proposed changes. A request proves only that its sender holds the key it sent; who that is,
+ * the admins settle by comparing fingerprints.
+ */
 public class InboundHandshake {
 
     private static final Logger LOG = LoggerFactory.getLogger(InboundHandshake.class);
@@ -160,7 +149,7 @@ public class InboundHandshake {
         return answer;
     }
 
-    // What the source says it calls itself, and where it answers lookups (only if it offered them): taken, if it makes sense.
+    /** What the source says it calls itself, and where it answers lookups (only if it offered them): taken, if it makes sense. */
     private void recordSource(InboundRelationshipRecord relationship, String body) {
         Delivery.Identity said;
         try {
@@ -186,7 +175,7 @@ public class InboundHandshake {
     }
 
     /**
-     * A change to what the relationship lends, proposed by its source (§11.13): held, replacing any pending before it,
+     * A change to what the relationship lends, proposed by its source: held, replacing any pending before it,
      * until an admin here decides. Only over an accepted relationship.
      */
     public void receiveChange(InboundRelationshipRecord relationship, String body) {
@@ -208,8 +197,7 @@ public class InboundHandshake {
                 relationship.id(), change.changeId(), change.lends());
     }
 
-    // Copies are held only by a domain able to hold them (HeldCopies, materialized-proxies-design.md §9): one that isn't
-    // says so up front, before anything's asked of its admin, rather than accepting what it would then refuse to apply.
+    /** Refuses copies up front unless this domain can hold them (HeldCopies), before its admin is asked. */
     private void refuseCopiesUnlessHeld(String us, @Nullable java.util.List<Delivery.Lend> lends) {
         if (holdsCopies || lends == null) return;
         var copies = lends.stream().filter(l -> l.send() == Delivery.Send.MATERIALIZED).map(Delivery.Lend::type).toList();

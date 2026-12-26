@@ -14,7 +14,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-// What this domain has refused from a source, one refusal per thing it's about (operational problems §3.9).
+/** What this domain has refused from a source, one refusal per thing it's about. */
 class InboundRefusalStoreTest {
 
     private final PeeringRelationshipStore store = new PeeringRelationshipStore(PeeringDatabase.JDBC, PeeringDatabase.SECRETS);

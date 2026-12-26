@@ -27,11 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import tools.jackson.databind.ObjectMapper;
 
-// The display binary of an item looked up at a source (§11.10) -- a cover image, a barcode -- fetched from the source by
-// this domain, signed with the relationship's lookup key, and passed on. Projections point display binaries here
-// (PeeringProxyResolver), so a user's browser only ever talks to this domain: the source answers this domain alone,
-// checks the item is one the target may see, and serves only the binary the item holds through its display binary
-// link. Admins only, as lookups are (§11.6).
+/**
+ * Serves the display binary of an item looked up at a source, fetched from the source and passed on, so a browser only
+ * ever talks to this domain. Admins only, as lookups are.
+ */
 @RestController
 public class PeeringBinaryController {
 

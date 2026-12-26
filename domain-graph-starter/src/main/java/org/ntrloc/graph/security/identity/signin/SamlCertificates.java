@@ -81,8 +81,10 @@ final class SamlCertificates {
         }
     }
 
-    // An admin's own key pair, instead of a generated one: an RSA key, the certificate for it, and
-    // a certificate that's valid now. Returns them as ntrloc stores them.
+    /**
+     * An admin's own key pair, instead of a generated one: an RSA key, the certificate for it, and a certificate that's
+     * valid now. Returns them as ntrloc stores them.
+     */
     static SigningPair uploaded(String privateKeyPem, String certificatePem) {
         X509Certificate certificate;
         try {

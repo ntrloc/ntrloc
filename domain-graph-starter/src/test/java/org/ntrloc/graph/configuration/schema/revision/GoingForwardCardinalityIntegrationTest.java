@@ -49,11 +49,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-// Going-forward cardinality (docs/ntrloc-schema-evolution-plan.md step 4.5, decision 20): a minimum on create binds new
-// items only, and a maximum going forward only stops links being added. Neither makes a revision: existing items meet
-// them as they are. Each opens a transition, counting the items still short of the minimum or over the maximum; making
-// the limit apply to every item is a tightening, so a new revision. Products take contributors, who take any number of
-// products; a contributor's link to a product may carry a role.
+/**
+ * Going-forward cardinality: a minimum on create binds new items only, and a maximum going forward only stops links
+ * being added. Neither makes a revision: existing items meet them as they are. Each opens a transition, counting the
+ * items still short of the minimum or over the maximum; making the limit apply to every item is a tightening, so a new
+ * revision. Products take contributors, who take any number of products; a contributor's link to a product may carry a
+ * role.
+ */
 class GoingForwardCardinalityIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PASS = Duration.ofSeconds(30);

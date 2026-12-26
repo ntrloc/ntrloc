@@ -20,20 +20,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers ProcessDefinitionDataManagerImpl's CRUD/finder logic directly (same style as
-// JobDataManagerImplIntegrationTest -- run inside a Flowable command via
-// ManagementService.executeCommand()), plus findProcessDefinitionsByQueryCriteria/
-// findProcessDefinitionCountByQueryCriteria via the real RepositoryService query DSL rather than
-// constructing ProcessDefinitionQueryImpl by hand -- see DecisionDataManagerImplIntegrationTest's
-// class comment for why that's the actual production entry point for those two methods.
-//
-// create()/findById()/insert()/findLatestProcessDefinitionByKey()/most of the query-criteria
-// filters are already exercised elsewhere (real process deployment fixtures) -- this test targets
-// specifically what jacoco showed as still uncovered: update()'s revision-checked write,
-// delete(), the *AndTenantId/derived/parentDeployment delegate and stub methods, and the
-// query-criteria filters (ids/keyLike/name/nameLike/version comparisons) nothing else happened to
-// exercise. process_definition is a shared table, so every test gives its own rows a
-// UUID-suffixed key/deploymentId and filters on that, never a shared literal.
+/**
+ * What deployments don't already reach in ProcessDefinitionDataManagerImpl: revision-checked update, delete, the stub
+ * and delegate methods, and the less used query filters, the last through RepositoryService's query API. Every test's
+ * rows have unique keys, filtered on.
+ */
 class ProcessDefinitionDataManagerImplIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

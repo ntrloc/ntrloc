@@ -6,9 +6,11 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { onOperationalProblemsChanged } from '../delegate/ClusterEventDelegate'
 import { actOnProblem, fetchProblems } from '../delegate/ProblemsDelegate'
 
-// The server's current problems (docs/ntrloc-operational-problems-design.md §2), shared by everything that shows them:
-// the Operations screen's Problems card and the sidebar's count. Fetched once, kept, and fetched again whenever the
-// server says problems may have changed, so every consumer updates together.
+/**
+ * The server's current problems, shared by everything that shows them: the Operations screen's Problems card and the
+ * sidebar's count. Fetched once, kept, and fetched again whenever the server says problems may have changed, so every
+ * consumer updates together.
+ */
 let problems = []
 let status = 'loading' // 'loading' | 'ready' | 'error'
 let started = false
@@ -48,8 +50,10 @@ function start() {
   onOperationalProblemsChanged(() => load())
 }
 
-// { status, problems }: problems as the server sends them, newest first. Only admins see problems: with enabled
-// false (not an admin, or not known yet) nothing is fetched.
+/**
+ * { status, problems }: problems as the server sends them, newest first. Only admins see problems: with enabled false
+ * (not an admin, or not known yet) nothing is fetched.
+ */
 export function useProblems({ enabled = true } = {}) {
   useEffect(() => {
     if (enabled) start()
@@ -59,8 +63,10 @@ export function useProblems({ enabled = true } = {}) {
   return { status: currentStatus, problems: currentProblems }
 }
 
-// Does an action, then reads the problems again (the change event follows too, but the admin shouldn't wait for it),
-// whether it was done or refused: a refusal means the list was out of date.
+/**
+ * Does an action, then reads the problems again (the change event follows too, but the admin shouldn't wait for it),
+ * whether it was done or refused: a refusal means the list was out of date.
+ */
 export async function act(problem, action) {
   try {
     await actOnProblem(problem.key, action.id)
@@ -69,7 +75,7 @@ export async function act(problem, action) {
   }
 }
 
-// Problems by area, in order of each area's newest problem: [{ area, label, problems }].
+/** Problems by area, in order of each area's newest problem: [{ area, label, problems }]. */
 export function byArea(list) {
   const groups = new Map()
   for (const problem of list) {

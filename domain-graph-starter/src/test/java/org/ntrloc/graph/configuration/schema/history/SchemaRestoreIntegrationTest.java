@@ -50,8 +50,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Restore (docs/ntrloc-schema-evolution-plan.md step 5.2, decisions 31, 43, 45, 46): a removed element comes back as it
-// was, with its id and everything its removal took along, as if added: its revisions follow decision 6.
+/**
+ * Restore: a removed element comes back as it was, with its id and everything its removal took along, as if added: its
+ * revisions follow decision 6.
+ */
 class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

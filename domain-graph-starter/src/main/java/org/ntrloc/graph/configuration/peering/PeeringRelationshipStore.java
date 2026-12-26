@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.ntrloc.graph.security.secret.SecretStore;
 import org.springframework.lang.Nullable;
 
-// peering_outbound and peering_inbound (V1_0_0_1__baseline.sql).
+/** peering_outbound and peering_inbound (V1_0_0_1__baseline.sql). */
 public class PeeringRelationshipStore {
 
     private static final String PARAM_LENDS = "lends";
@@ -47,9 +47,9 @@ public class PeeringRelationshipStore {
     public enum ProposalStatus { PENDING, ACCEPTED, DECLINED }
 
     /**
-     * A change to what a relationship lends (§11.13): the grants proposed, whole, and how the proposal stands. by: who
-     * proposed it (outbound) or decided it (inbound), by name. decidedAt: when it was accepted or declined, if it was
-     * (outbound: when this domain learned so).
+     * A change to what a relationship lends: the grants proposed, whole, and how the proposal stands. by: who proposed
+     * it (outbound) or decided it (inbound), by name. decidedAt: when it was accepted or declined, if it was (outbound:
+     * when this domain learned so).
      */
     public record Proposal(UUID id, List<Delivery.Lend> lends, ProposalStatus status, Instant proposedAt, @Nullable String by,
                     @Nullable Instant decidedAt) {
@@ -203,7 +203,7 @@ public class PeeringRelationshipStore {
                 instant(rs, "proposed_at"), rs.getString("proposal_by_name"), instant(rs, "proposal_decided_at"));
     }
 
-    // ---- what changed here because of what arrived (§9.8)
+    // ---- what changed here because of what arrived
 
     /** A change made here because of what arrived over an inbound relationship, in plain words, as it was made. */
     public record ChangeHere(Instant changedAt, String description) {
@@ -222,7 +222,7 @@ public class PeeringRelationshipStore {
                 .query((rs, _) -> new ChangeHere(rs.getTimestamp("changed_at").toInstant(), rs.getString("description"))).list();
     }
 
-    // ---- changes (§11.13)
+    // ---- changes
 
     /** Records a change this domain proposed, replacing any before it. */
     public void propose(UUID relationshipId, UUID changeId, List<Delivery.Lend> lends, UUID by) {

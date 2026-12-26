@@ -501,7 +501,7 @@ class PeeringIntegrationTest {
             assertThat(refusedThere).containsEntry("kind", "peering.type-refused");
             assertThat(view(refusedThere, "summary")).isEqualTo("Refusing " + book + " from source");
             assertThat((List<?>) refusedThere.get("actions")).isEmpty();
-            // The Peering screen points to them, on both sides (§3.9).
+            // The Peering screen points to them, on both sides.
             assertThat(source.outbound(id).get("problems")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                     .containsEntry("alerts", 1).containsEntry("headline", book + " can't be sent to target");
             assertThat(target.inbound(id).get("problems")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
@@ -740,7 +740,7 @@ class PeeringIntegrationTest {
         return UUID.fromString((String) source.request(target, lends).ok().get("relationshipId"));
     }
 
-    // Asked for, accepted by the target's admin, and the source told so: what it lends is on its way.
+    /** Asked for, accepted by the target's admin, and the source told so: what it lends is on its way. */
     private UUID accepted(Lend... lends) {
         UUID id = requested(lends);
         target.post("/api/admin/peering/inbound/" + id + "/accept", null).ok();
@@ -752,7 +752,7 @@ class PeeringIntegrationTest {
         return target.read(typeName, itemId).orElseThrow();
     }
 
-    // A PNG of its own: the header, then something unique.
+    /** A PNG of its own: the header, then something unique. */
     private static byte[] png() {
         byte[] header = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0};
         byte[] tail = UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);

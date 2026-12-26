@@ -236,7 +236,7 @@ peering-dialog {
   }
 }
 
-/* How sending to a peer is going, when there's something to say (operational problems design §3.3, core repo). */
+/*  How sending to a peer is going, when there's something to say. */
 .peering-delivery {
   margin: 4px 0 8px;
   padding: 8px 12px;

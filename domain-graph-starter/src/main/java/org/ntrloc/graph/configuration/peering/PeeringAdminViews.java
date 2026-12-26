@@ -20,12 +20,14 @@ import java.util.UUID;
 import org.ntrloc.graph.inventory.item.WithheldItems;
 import org.springframework.lang.Nullable;
 
-// The Peering screen's views of relationships: each with its grants, its peer's state, what's waiting or arriving, a
-// pointer to its problems, and whether its peer has heard this domain's name and URL as they are now (upToDate; null
-// for a finished relationship, or with none set).
+/**
+ * The Peering screen's views of relationships: each with its grants, its peer's state, what's waiting or arriving, a
+ * pointer to its problems, and whether its peer has heard this domain's name and URL as they are now (upToDate; null
+ * for a finished relationship, or with none set).
+ */
 public class PeeringAdminViews {
 
-    /** A peer nothing can be sent to now (§3.3 of the operational problems design): why, since when, and when it's next tried. */
+    /**  A peer nothing can be sent to now: why, since when, and when it's next tried. */
     record PeerView(String state, Instant since, @Nullable String observed, @Nullable String detail, @Nullable Instant maintenanceUntil,
                     @Nullable String maintenanceNote, Instant nextTry) {
         static PeerView of(OutboundStateStore.PeerState s) {
@@ -69,16 +71,16 @@ public class PeeringAdminViews {
     }
 
     /**
-     * The Peering screen's pointer to the Problems card (operational problems §3.9): a relationship's problems there,
-     * by how much they ask (alerts: something wrong; notices: something to know), and the first alert's headline. The
-     * screen says so and points to them; it doesn't repeat them.
+     * The Peering screen's pointer to the Problems card: a relationship's problems there, by how much they ask (alerts:
+     * something wrong; notices: something to know), and the first alert's headline. The screen says so and points to
+     * them; it doesn't repeat them.
      */
     record ProblemsPointer(int alerts, int notices, @Nullable String headline) {
     }
 
     /**
-     * Copies arriving from the source, not shown to users until all of each has (operational problems §3.7): how many,
-     * and since when the oldest has been waiting.
+     * Copies arriving from the source, not shown to users until all of each has: how many, and since when the oldest
+     * has been waiting.
      */
     record Arriving(int items, Instant since) {
     }
@@ -96,7 +98,10 @@ public class PeeringAdminViews {
     private final WithheldItems withheld;
     private final PeeringSelfService self;
 
-    // Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting changes, arriving copies and problems.
+    /**
+     * Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting
+     * changes, arriving copies and problems.
+     */
     @SuppressWarnings("java:S107")
     public PeeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
                       PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems, WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService,
@@ -118,7 +123,7 @@ public class PeeringAdminViews {
         return new All(store.outbound().stream().map(o -> outboundView(o, pointers, us)).toList(), inboundViews(store.inbound(), pointers, us));
     }
 
-    // Each relationship's problems, by how much they ask; the first alert's headline.
+    /** Each relationship's problems, by how much they ask; the first alert's headline. */
     private Map<UUID, ProblemsPointer> pointers() {
         Map<UUID, ProblemsPointer> byRelationship = new java.util.HashMap<>();
         for (var problem : problems.current()) {
@@ -130,7 +135,7 @@ public class PeeringAdminViews {
         return byRelationship;
     }
 
-    // Each relationship's copies arriving, read once for all.
+    /** Each relationship's copies arriving, read once for all. */
     private List<InboundView> inboundViews(List<InboundRelationshipRecord> all, Map<UUID, ProblemsPointer> pointers, Optional<PeeringSelfRecord> us) {
         var arriving = withheld.all(WithheldItems.ARRIVING);
         var from = origins.itemOrigins(arriving.stream().map(WithheldItems.Withheld::itemId).toList());
@@ -143,7 +148,7 @@ public class PeeringAdminViews {
         return all.stream().map(i -> inboundView(i, bySource.get(i.id().toString()), pointers.get(i.id()), us)).toList();
     }
 
-    // An accepted relationship's grants as in force here; a pending one's as asked for.
+    /** An accepted relationship's grants as in force here; a pending one's as asked for. */
     InboundView inbound(InboundRelationshipRecord i) {
         return inboundViews(List.of(i), pointers(), self.current()).getFirst();
     }

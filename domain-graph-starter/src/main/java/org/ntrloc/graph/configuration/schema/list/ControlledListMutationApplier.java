@@ -24,14 +24,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Applies the list-centric controlled-list mutations -- controlled lists are a first-class,
-// reusable schema element now, not a per-property appendage. (The property-keyed
-// ReplaceControlledListMutation still exists for API back-compat and is handled inline in
-// SchemaService.) refIdToListId/results are threaded through from SchemaService.applyMutations'
-// own batch walk: a CreateControlledListMutation that supplies a refId records its real id into
-// refIdToListId (so a SetPropertyControlledListMutation later in the *same* batch can resolve a
-// NewControlledListReference against it) and always appends to results (so the caller can learn
-// the new list's id either way, refId or not).
+/**
+ * Applies the controlled-list mutations. A list created with a refId can be named by later mutations in the batch;
+ * every list created is returned.
+ */
 @Component
 public class ControlledListMutationApplier {
 
@@ -111,8 +107,7 @@ public class ControlledListMutationApplier {
         throw new IllegalArgumentException("Unsupported controlled list reference: " + ref.getClass().getSimpleName());
     }
 
-    // Values compare in order, by canonical text (ControlledListValues.key), with a blank label the
-    // same as none.
+    /** Values compare in order, by canonical text (ControlledListValues.key), with a blank label the same as none. */
     private void requireUnchanged(ExpectControlledListMutation m) {
         var list = controlledListStore.lockList(m.listId())
                 .orElseThrow(() -> new SchemaConflictException("This controlled list was deleted by someone else."));

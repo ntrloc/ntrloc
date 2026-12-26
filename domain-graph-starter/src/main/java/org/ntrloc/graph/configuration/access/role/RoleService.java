@@ -23,11 +23,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Roles and their assignments (docs/ntrloc-roles-plan.md): the Role Store's only writer. Each write is one
-// transaction and leaves one changelog entry. A role is checked against the schema before it's saved
-// (RoleValidator, A.2), and its grants are compiled again in the same transaction whenever the role or
-// who holds it changes (RoleCompiler, A.3) -- and for every role once a schema change has been applied,
-// since property groups are expanded at compile time.
+// Roles and their assignments: the Role Store's only writer. Each write is one transaction and leaves one changelog
+// entry. A role is checked against the schema before it's saved (RoleValidator, A.2), and its grants are compiled again
+// in the same transaction whenever the role or who holds it changes (RoleCompiler, A.3) -- and for every role once a
+// schema change has been applied, since property groups are expanded at compile time.
 @Service
 public class RoleService {
 
@@ -171,9 +170,10 @@ public class RoleService {
         }
     }
 
-    // Locks the role first: compiling replaces all its grants, so two changes to one role compiling at once
-    // would each miss the rows the other inserts. Waiting here, the later change then reads what the earlier
-    // one committed.
+    /**
+     * Locks the role first: compiling replaces all its grants, so two changes to one role compiling at once would each
+     * miss the rows the other inserts. Waiting here, the later change then reads what the earlier one committed.
+     */
     private void compile(UUID roleId) {
         if (!roleWriter.lockRole(roleId)) return;
         roleReader.findRole(roleId).ifPresent(role ->

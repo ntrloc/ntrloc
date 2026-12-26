@@ -22,8 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What's in use across the inventory, per item type or link type (table register_in_use; docs/ntrloc-schema-evolution-plan.md
- * step 5.3), and the reads it's worked out from. Written only by InUse.
+ * What's in use across the inventory, per item type or link type, and the reads it's worked out from. Written only by
+ * InUse.
  */
 @Component
 public class InUseRegister {
@@ -95,7 +95,7 @@ public class InUseRegister {
         return distinct("register_item_item_link_conformance", "link_type_id", "revision", linkTypeId);
     }
 
-    // table and columns are this class's own.
+    /** table and columns are this class's own. */
     private List<Integer> distinct(String table, String ownerColumn, String revisionColumn, UUID ownerId) {
         return jdbcClient.sql("""
                 WITH RECURSIVE r(revision) AS (

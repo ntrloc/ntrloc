@@ -34,7 +34,7 @@ public final class TestDatabases {
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
     private static final AtomicInteger COUNT = new AtomicInteger();
-    // Databases made so far and not yet dropped.
+    /** Databases made so far and not yet dropped. */
     private static final List<String> CREATED = new ArrayList<>();
 
     static {
@@ -121,8 +121,10 @@ public final class TestDatabases {
         return POSTGRES.getPassword();
     }
 
-    // A context's database is no use once the context is closed. One still connected to can't be
-    // dropped yet -- it's tried again next time.
+    /**
+     * A context's database is no use once the context is closed. One still connected to can't be dropped yet -- it's
+     * tried again next time.
+     */
     private static void dropUnused() {
         CREATED.removeIf(database -> {
             try {
@@ -140,7 +142,7 @@ public final class TestDatabases {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
-    // Made once, however often the property is read.
+    /** Made once, however often the property is read. */
     private static Supplier<Object> memoized(Supplier<String> supplier) {
         return new Supplier<>() {
             private String value;
@@ -153,7 +155,7 @@ public final class TestDatabases {
         };
     }
 
-    // On the container's own database, outside a transaction, as CREATE/DROP DATABASE need.
+    /** On the container's own database, outside a transaction, as CREATE/DROP DATABASE need. */
     private static void execute(String sql) {
         try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
             connection.createStatement().execute(sql);

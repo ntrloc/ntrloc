@@ -25,7 +25,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 import tools.jackson.databind.ObjectMapper;
 
-// What the dispatcher makes of a target's answer (docs/ntrloc-operational-problems-design.md §3.4, §3.5, core repo).
+/** What the dispatcher makes of a target's answer. */
 class PeeringDispatcherTest {
 
     private final PeeringOutboxStore outbox = new PeeringOutboxStore(PeeringDatabase.JDBC);

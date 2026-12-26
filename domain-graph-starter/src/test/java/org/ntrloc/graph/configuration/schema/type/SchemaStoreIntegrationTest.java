@@ -18,11 +18,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers SchemaStore's update/delete methods and trait CRUD, none of which were previously
-// exercised -- SchemaService's own tests only ever *create* schema objects (see this class's
-// jacoco gap: every create*/getAllX method was already covered, every update*/delete* method
-// wasn't). Talks straight to the repository, not through SchemaService.applyMutations()'s
-// higher-level mutation API, since these are plain CRUD wrappers being tested in their own right.
+/** SchemaStore's updates, deletes and trait CRUD, tested directly rather than through mutations. */
 class SchemaStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

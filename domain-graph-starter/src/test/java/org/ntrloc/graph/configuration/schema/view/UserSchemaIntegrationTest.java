@@ -58,14 +58,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// GET /api/schema/projection and /api/schema/create as different users (docs/ntrloc-schema-evolution-plan.md step
-// 5.4): each sees only the types, properties and links their roles reach, by name and without ids -- what may appear on
-// what they can read, and what they may set and link when creating. Real users, real tokens, real roles.
-//
-// The fixture: Products (name, required; medium, from a list; secret; a "dims" group with width) with
-// Covers (title, note, format from the same list), linked Cover "product" (exactly one) to Product
-// "covers" with link properties active (required), remark and internal; and Hiddens, linked from
-// Products as "hidden", which nobody but an admin can see.
+/**
+ * GET /api/schema/projection and /api/schema/create as different users: each sees only the types, properties and links
+ * their roles reach, by name and without ids. Real users, tokens and roles.
+ *
+ * The fixture: Products (name, required; medium, from a list; secret; a "dims" group with width) with Covers (title,
+ * note, format from the same list), linked Cover "product" (exactly one) to Product "covers" with link properties
+ * active (required), remark and internal; and Hiddens, linked from Products as "hidden", seen only by admins.
+ */
 class UserSchemaIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -206,7 +206,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         return properties.stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
     }
 
-    // Sees Products' name, medium and dims, and their covers with remark; Covers' title.
+    /** Sees Products' name, medium and dims, and their covers with remark; Covers' title. */
     private String reader() {
         String email = newUser();
         roles.viewer(type(product).id()).categories(roles.category(type(product).id()))

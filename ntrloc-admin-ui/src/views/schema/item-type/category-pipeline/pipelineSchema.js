@@ -10,7 +10,7 @@ export function findItemType(schema, itemTypeId) {
   return schema?.items.find((it) => it.id === itemTypeId) ?? null
 }
 
-// An item type's properties, its groups' included.
+/** An item type's properties, its groups' included. */
 export function propertiesOf(schema, itemTypeId) {
   const properties = []
   function walk(container) {
@@ -22,9 +22,11 @@ export function propertiesOf(schema, itemTypeId) {
   return properties
 }
 
-// An item type's links, one per perspective from its side: { id, linkId, name, targetItemTypeId, targetName,
-// toMany }. A perspective names its target type by name; targetItemTypeId is null for one whose target
-// isn't an item type (a trait).
+/**
+ * An item type's links, one per perspective from its side: { id, linkId, name, targetItemTypeId, targetName, toMany }.
+ * A perspective names its target type by name; targetItemTypeId is null for one whose target isn't an item type (a
+ * trait).
+ */
 export function linksOf(schema, itemTypeId) {
   const item = findItemType(schema, itemTypeId)
   return Object.entries(item?.links ?? {}).flatMap(([name, perspectives]) =>
@@ -43,7 +45,7 @@ export function linksOf(schema, itemTypeId) {
   )
 }
 
-// A link's own properties, its groups' included.
+/** A link's own properties, its groups' included. */
 export function linkPropertiesOf(schema, linkId) {
   const properties = []
   function walk(container) {

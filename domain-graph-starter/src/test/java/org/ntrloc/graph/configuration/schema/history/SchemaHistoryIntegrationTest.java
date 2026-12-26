@@ -26,9 +26,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// The schema's history in the live changelog (docs/ntrloc-schema-evolution-plan.md steps 1.1, 1.2): each batch of
-// schema changes makes one schema revision, and records one entry per element it created, changed or deleted, with
-// the element before and after.
+/**
+ * The schema's history in the live changelog: each batch of schema changes makes one schema revision, and records one
+ * entry per element it created, changed or deleted, with the element before and after.
+ */
 class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

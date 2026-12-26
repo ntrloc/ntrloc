@@ -51,10 +51,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-// A sandbox's own item categories (docs/ntrloc-changesets-plan.md step 5.7). Each test has a new "red" category no
-// pipeline gives in live, and a new user who may read Products through it, so in live they see none. The sandbox's
-// changeset gives red to red Products (earlier tests' too), so in the sandbox they see those, and live's register
-// stays as it was.
+/**
+ * A sandbox's own item categories. Each test has a new "red" category no pipeline gives in live, and a new user who may
+ * read Products through it, so in live they see none. The sandbox's changeset gives red to red Products (earlier tests'
+ * too), so in the sandbox they see those, and live's register stays as it was.
+ */
 class SandboxCategoriesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -279,7 +280,7 @@ class SandboxCategoriesIntegrationTest extends AbstractIntegrationTest {
                 .query(Long.class).single();
     }
 
-    // The test's user's Products, through `base` (live's /api, or the sandbox's).
+    /** The test's user's Products, through `base` (live's /api, or the sandbox's). */
     private List<String> productIdsFor(String base) {
         return idsOf(base, Map.of("itemTypeName", PRODUCT, "limit", 500), user.email());
     }
@@ -300,7 +301,7 @@ class SandboxCategoriesIntegrationTest extends AbstractIntegrationTest {
                 .bodyValue(Map.of("itemTypeName", PRODUCT, "itemId", itemId)).exchange();
     }
 
-    // Start -> Add(categoryId, when color is value) -> End.
+    /** Start -> Add(categoryId, when color is value) -> End. */
     private Pipeline colorIs(String value, UUID categoryId) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
                 new StringEqualsPredicate(null, value));

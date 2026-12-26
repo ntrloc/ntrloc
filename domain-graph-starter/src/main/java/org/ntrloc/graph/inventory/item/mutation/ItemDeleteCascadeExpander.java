@@ -20,12 +20,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// Expands each ItemDeleteEntry into the full cascade (Section 9 of the ledger design): the
-// item's own DELETE, a ItemLinkDeleteEntry per link it's currently party to, a BinaryLinkDeleteEntry per binary it
-// holds, and an empty-diff
-// ItemUpdateEntry for each surviving connected item -- unless that item is also being deleted
-// in this same batch, in which case it needs no ripple entry (its own DELETE already
-// supersedes everything about it, links included).
+/**
+ * Expands each item deletion into its cascade: its links' and binary links' deletions, and an empty update for each
+ * surviving item it was linked to.
+ */
 @Component
 public class ItemDeleteCascadeExpander {
 

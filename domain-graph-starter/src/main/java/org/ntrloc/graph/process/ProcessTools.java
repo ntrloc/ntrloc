@@ -24,22 +24,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * The process tools offered over MCP. Every method needs a resolvable principal, but applies no permissions yet:
+ * listTasks returns every task, and claimTask and completeTask take the user as a parameter.
+ */
 @Component
 public class ProcessTools {
 
     private static final Logger LOG = LoggerFactory.getLogger(ProcessTools.class);
 
-    // Every method here now requires a real, resolvable principal (Part D) before doing
-    // anything else, same floor as the other three MCP tool services -- but, same as
-    // SchemaTools, that's as far as Part D goes: the resolved principal isn't used for
-    // anything beyond existence-checking. These task operations still don't go through ntrloc's
-    // own category/permission system at all (TaskAdminController's principal-based filtering needs
-    // both an HttpServletRequest and an Authentication, resolved as controller-method
-    // parameters, which an MCP tool call doesn't have) -- listTasks still returns every task
-    // unfiltered, and claimTask/completeTask still take an explicit assignee/userId parameter
-    // rather than inferring one from the resolved principal. That's a separate, still-open gap
-    // (see docs/ntrloc-principal-enforcement-plan.md, Part D's own note on why it's deliberately
-    // not folded into this pass), not something this change fixes.
     private final RepositoryService repositoryService;
     private final RuntimeService runtimeService;
     private final TaskService taskService;
@@ -155,8 +148,10 @@ public class ProcessTools {
         }
     }
 
-    // What the tool's caller is told: the app's own words, never the engine's or a library's (they name internals,
-    // docs/ntrloc-error-pages-and-tracing.md); the cause is already logged, with the request's trace id.
+    /**
+     * What the tool's caller is told: the app's own words, never the engine's or a library's; the cause is already
+     * logged, with the request's trace id.
+     */
     private static RuntimeException failure(String otherwise, Exception e) {
         String reason = switch (e) {
             case org.flowable.common.engine.api.FlowableObjectNotFoundException _ -> "No such process or task.";

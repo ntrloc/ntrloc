@@ -49,7 +49,7 @@ function standing(t) {
   return `${t.remaining.toLocaleString()} of ${counted(t.of, t.unit)} ${STANDING[t.kind]}`
 }
 
-// The change since the oldest daily count shown (the trend keeps up to 90 days), once there's one before today.
+/** The change since the oldest daily count shown (the trend keeps up to 90 days), once there's one before today. */
 function trend(t) {
   const today = new Date().toISOString().slice(0, 10)
   const first = t.trend[0]
@@ -59,10 +59,10 @@ function trend(t) {
   return `${change < 0 ? '' : '+'}${change.toLocaleString()} since ${first.day}`
 }
 
-// The item type's open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): for each property set required
-// on create or deprecated, and each perspective whose minimum or maximum applies going forward, how many of this type's
-// items -- or, for a link's property, of those links -- still stand in the way, since when, and the trend from the
-// daily counts. Read again when the schema changes or background work moves on.
+// The item type's open transitions: for each property set required on create or deprecated, and each perspective whose
+// minimum or maximum applies going forward, how many of this type's items -- or, for a link's property, of those links
+// -- still stand in the way, since when, and the trend from the daily counts. Read again when the schema changes or
+// background work moves on.
 function ItemTypeTransitionsView({ itemTypeId }) {
   const [transitions, setTransitions] = useState(undefined)
 

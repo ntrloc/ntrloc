@@ -11,7 +11,7 @@ function stateName(state) {
   return state.name
 }
 
-// A name and description being edited, with what's wrong with the name under it.
+/** A name and description being edited, with what's wrong with the name under it. */
 function EditableFields({ thing, fieldsOf, onEdit, problem }) {
   const fields = fieldsOf(thing)
   return (
@@ -57,9 +57,11 @@ function TransitionDetails({ transition, editing }) {
   )
 }
 
-// The selected state's or transition's details, in the editor's Details panel. Its name and description can be edited: fieldsOf(thing) gives them
-// as edited, onEdit(thing, field, value) changes one, and problems has what's wrong with a name, by
-// id. The rest is read-only for now.
+/**
+ * The selected state's or transition's details, in the editor's Details panel. Its name and description can be edited:
+ * fieldsOf(thing) gives them as edited, onEdit(thing, field, value) changes one, and problems has what's wrong with a
+ * name, by id. The rest is read-only for now.
+ */
 function StateMachineInspector({ machine, selection, panel, fieldsOf, onEdit, problems }) {
   const statesById = new Map(machine.states.map((s) => [s.id, s]))
   const editing = (thing) => ({ fieldsOf, onEdit, problem: problems.get(thing.id) })

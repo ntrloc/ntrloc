@@ -25,15 +25,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-// Backs BPMN message/signal start-event subscriptions (ACT_RU_EVENT_SUBSCR) with our own
-// process_event_subscription table -- load-bearing, not cleanup: RuntimeService.
-// startProcessInstanceByMessage and signal dispatch 
-// depend on this. Only the finder methods actually called by deployment-time subscription
-// management (EventSubscriptionManager) and message/signal dispatch are implemented for real --
-// compensate events, CMMN-scope variants, and lock-time methods are stubbed, matching this
-// package's existing convention (e.g. ExecutionDataManagerImpl). Tenants aren't modeled -- no
-// column, tenantId parameters are accepted but ignored, same as every other DataManager here.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/**
+ * Message and signal subscriptions, in process_event_subscription: starting by message and dispatching signals depend
+ * on them. Compensation, CMMN and locking finders are stubbed; tenants aren't modelled.
+ */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager implements EventSubscriptionDataManager {
 

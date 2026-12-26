@@ -30,11 +30,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Item types' and traits' structural revisions (docs/ntrloc-schema-evolution-plan.md step 2.1). After each batch of
- * schema changes, each one's property definitions (inherited ones included, so a trait's or supertype's change reaches
- * every type that has its properties) are compared with its latest revision: a change that could leave items not
- * conforming makes the next revision; any other change updates the latest revision's copy in place. A new item type
- * or trait starts at revision 1. Each new revision is noted in the live changelog (`structure:<id>`).
+ * Item types' and traits' structural revisions. After each batch of schema changes, each one's property definitions
+ * (inherited ones included, so a trait's or supertype's change reaches every type that has its properties) are compared
+ * with its latest revision: a change that could leave items not conforming makes the next revision; any other change
+ * updates the latest revision's copy in place. A new item type or trait starts at revision 1. Each new revision is
+ * noted in the live changelog (`structure:<id>`).
  */
 @Component
 public class StructuralRevisions {
@@ -116,7 +116,7 @@ public class StructuralRevisions {
         return all;
     }
 
-    // A load started before this doesn't keep its answer (cached checks the generation).
+    /** A load started before this doesn't keep its answer (cached checks the generation). */
     @EventListener(SchemaCacheRebuilt.class)
     void forget() {
         cacheGeneration.incrementAndGet();
@@ -209,7 +209,7 @@ public class StructuralRevisions {
         if (!revisedLinkTypes.isEmpty()) events.publishEvent(new LinkRevisionsMade(revisedLinkTypes));
     }
 
-    // True when an existing type, trait or link type got a new revision.
+    /** True when an existing type, trait or link type got a new revision. */
     private boolean keepUp(Owner owner, UUID ownerId, StructuralDefinitions now, Latest latest, long schemaRevision) {
         if (latest == null) {
             store.insert(owner, ownerId, 1, schemaRevision, now);

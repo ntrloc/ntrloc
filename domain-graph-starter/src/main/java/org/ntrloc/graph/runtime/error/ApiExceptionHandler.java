@@ -30,8 +30,10 @@ public class ApiExceptionHandler {
         this.responses = responses;
     }
 
-    // Only one this app threw: its message is the app's own words. One from a library (or the JDK) would show the
-    // library's, so it's a server error, logged and not shown.
+    /**
+     * Only one this app threw: its message is the app's own words. One from a library (or the JDK) would show the
+     * library's, so it's a server error, logged and not shown.
+     */
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<Object> handleIllegalArgument(IllegalArgumentException e, HttpServletRequest request) {
         return ErrorResponses.thrownByThisApp(e)
@@ -40,8 +42,10 @@ public class ApiExceptionHandler {
     }
 
 
-    // A path or query value that isn't of its parameter's type (an id that isn't a UUID): the request's fault. Says
-    // which parameter, not the value or the conversion's own message.
+    /**
+     * A path or query value that isn't of its parameter's type (an id that isn't a UUID): the request's fault. Says
+     * which parameter, not the value or the conversion's own message.
+     */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ResponseEntity<Object> handleTypeMismatch(MethodArgumentTypeMismatchException e, HttpServletRequest request) {
         return responses.render(request, HttpStatus.BAD_REQUEST, "Not a valid " + e.getName(), Map.of(), e);
@@ -52,8 +56,10 @@ public class ApiExceptionHandler {
         return responses.render(request, HttpStatus.CONFLICT, e.getMessage(), Map.of(), e);
     }
 
-    // Every caller that doesn't handle it itself, e.g. ItemWriteService.startStateMachine/executeTransition via
-    // ItemController: a rejection (validation or permission) is a 400 with its errors, never a bare 500.
+    /**
+     * Every caller that doesn't handle it itself, e.g. ItemWriteService.startStateMachine/executeTransition via
+     * ItemController: a rejection (validation or permission) is a 400 with its errors, never a bare 500.
+     */
     @ExceptionHandler(MutationValidationException.class)
     ResponseEntity<Object> handleMutationValidation(MutationValidationException e, HttpServletRequest request) {
         return responses.render(request, HttpStatus.BAD_REQUEST, joined(e.errors().stream().map(ValidationError::message).toList()), Map.of("errors", e.errors()), e);

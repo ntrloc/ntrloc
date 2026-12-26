@@ -20,7 +20,7 @@ const toDraft = (values) => ({
   accepts: values.accepts ?? '',
 })
 
-// What's wrong with the draft, or null. A blank maximum means any number.
+/** What's wrong with the draft, or null. A blank maximum means any number. */
 function problem(draft) {
   if (draft.name.trim() === '') return 'This binary link needs a name.'
   if (!WHOLE_NUMBER.test(draft.min.trim())) return 'Its minimum must be a whole number.'

@@ -17,9 +17,10 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.springframework.beans.factory.annotation.Autowired;
 
-// The Operations screen's Problems card and the sidebar's count (docs/ntrloc-operational-problems-design.md §2.5): the
-// server's problems, by area, kept up to date as they appear and clear, with their actions; a kind without a layout of
-// its own shown with its general view.
+/**
+ * The Operations screen's Problems card and the sidebar's count: the server's problems, by area, kept up to date as
+ * they appear and clear, with their actions; a kind without a layout of its own shown with its general view.
+ */
 class ProblemsUiTest extends AbstractUiIntegrationTest {
 
     private static final TestProblems.Machine PRESS = new TestProblems.Machine("press-1", "The press");

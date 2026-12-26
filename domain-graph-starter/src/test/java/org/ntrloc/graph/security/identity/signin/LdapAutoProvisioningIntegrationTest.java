@@ -15,9 +15,11 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// LDAP login with auto-provisioning on: a first-time LDAP user gets an ntrloc account -- no local
-// credentials, the default user group, never admin, profile taken from the directory once. Each
-// test uses its own directory entry (see ldap/test-directory.ldif).
+/**
+ * LDAP login with auto-provisioning on: a first-time LDAP user gets an ntrloc account -- no local credentials, the
+ * default user group, never admin, profile taken from the directory once. Each test uses its own directory entry (see
+ * ldap/test-directory.ldif).
+ */
 class LdapAutoProvisioningIntegrationTest extends AbstractLdapIntegrationTest {
 
     @DynamicPropertySource

@@ -179,8 +179,10 @@ public class UserAdminController {
         }
     }
 
-    // The request's "role" ("ADMIN" or "USER", any case) sets security_user.is_admin -- the
-    // only place admin comes from.
+    /**
+     * The request's "role" ("ADMIN" or "USER", any case) sets security_user.is_admin -- the only place admin comes
+     * from.
+     */
     private static boolean isAdminRole(String role) {
         return "ADMIN".equalsIgnoreCase(role);
     }

@@ -15,9 +15,11 @@ export async function fetchCollectionProjection(draftId, spec) {
   return postProjection(`${projectionAddress(draftId)}/collection`, spec)
 }
 
-// Unlike fetchCollectionProjection, a 404 here is a real, expected outcome (the item was deleted,
-// or the caller can no longer read it) -- returned as null rather than thrown, so callers don't
-// need to special-case an HTTP status out of a generic error path.
+/**
+ * Unlike fetchCollectionProjection, a 404 here is a real, expected outcome (the item was deleted, or the caller can no
+ * longer read it) -- returned as null rather than thrown, so callers don't need to special-case an HTTP status out of a
+ * generic error path.
+ */
 export async function fetchItemProjection(draftId, spec) {
   const res = await fetch(`${projectionAddress(draftId)}/item`, {
     method: 'POST',
@@ -30,8 +32,10 @@ export async function fetchItemProjection(draftId, spec) {
   return res.json()
 }
 
-// A DELETE mutation, same POST /api/mutation endpoint create/update use (MutationRequestProcessor
-// dispatches on each item's own "type").
+/**
+ * A DELETE mutation, same POST /api/mutation endpoint create/update use (MutationRequestProcessor dispatches on each
+ * item's own "type").
+ */
 export async function deleteItem(itemId) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
@@ -43,7 +47,7 @@ export async function deleteItem(itemId) {
   return res.json()
 }
 
-// A file stored as a binary, for a binary link to attach: resolves to its id.
+/** A file stored as a binary, for a binary link to attach: resolves to its id. */
 export async function uploadBinary(file) {
   const body = new FormData()
   body.append('file', file, file.name)
@@ -52,7 +56,7 @@ export async function uploadBinary(file) {
   return (await res.json()).id
 }
 
-// Several items deleted in one request: all or none.
+/** Several items deleted in one request: all or none. */
 export async function deleteItems(itemIds) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
@@ -64,8 +68,10 @@ export async function deleteItems(itemIds) {
   return res.json()
 }
 
-// An admin's request to recalculate an item's categories: its type's pipelines decide again from the item
-// as it is now. Always as the admin, never on anyone's behalf. Resolves to { added, removed }, by name.
+/**
+ * An admin's request to recalculate an item's categories: its type's pipelines decide again from the item as it is now.
+ * Always as the admin, never on anyone's behalf. Resolves to { added, removed }, by name.
+ */
 export async function recalculateCategories(itemId) {
   const res = await fetch(`/api/admin/items/${itemId}/categories/recalculate`, {
     method: 'POST',
@@ -75,9 +81,10 @@ export async function recalculateCategories(itemId) {
   return res.json()
 }
 
-// Any mutation request ({ items, itemLinks }), sent as one: { ok: true, response } once applied, or
-// { ok: false, errors } when the server refuses it (a missing required property, a role that
-// doesn't allow it, ...).
+/**
+ * Any mutation request ({ items, itemLinks }), sent as one: { ok: true, response } once applied, or { ok: false, errors
+ * } when the server refuses it (a missing required property, a role that doesn't allow it, ...).
+ */
 export async function sendMutation(request) {
   const res = await fetch('/api/mutation', {
     method: 'POST',
@@ -93,9 +100,11 @@ export async function sendMutation(request) {
   return { ok: true, response: await res.json() }
 }
 
-// The same request, checked and not executed (POST /api/mutation/validate): { ready, requirements, problems,
-// warnings } -- what it still needs, each a subject in the request and a predicate it must meet, with the ways to
-// meet it; and what the user won't see once it's saved.
+/**
+ * The same request, checked and not executed (POST /api/mutation/validate): { ready, requirements, problems, warnings }
+ * -- what it still needs, each a subject in the request and a predicate it must meet, with the ways to meet it; and
+ * what the user won't see once it's saved.
+ */
 export async function validateMutation(request) {
   const res = await fetch('/api/mutation/validate', {
     method: 'POST',
@@ -118,14 +127,19 @@ async function postProjection(url, spec) {
   return res.json()
 }
 
-// The binaries the user could attach through an item type's binary link ({ itemTypeName, binaryLink, offset, limit }):
-// those items already hold where the user may see them, and their own uploads, of the type the link accepts, newest
-// first. Resolves to { binaries, more }, `more` saying older ones follow.
+/**
+ * The binaries the user could attach through an item type's binary link ({ itemTypeName, binaryLink, offset, limit }):
+ * those items already hold where the user may see them, and their own uploads, of the type the link accepts, newest
+ * first. Resolves to { binaries, more }, `more` saying older ones follow.
+ */
 export async function fetchAttachableBinaries(spec) {
   return postProjection('/api/projection/binary/attachable', spec)
 }
 
-// The items holding a binary, as far as the caller may see: { items: [{ itemId, itemType, displayLabel, binaryLink, linkId }], totalCount }.
+/**
+ * The items holding a binary, as far as the caller may see: { items: [{ itemId, itemType, displayLabel, binaryLink,
+ * linkId }], totalCount }.
+ */
 export async function fetchLinkedItems(spec) {
   return postProjection('/api/projection/binary/linked-items', spec)
 }

@@ -16,9 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Where a property write leaves a link's revision (docs/ntrloc-schema-evolution-plan.md decisions 22, 24): as for
- * items (ItemRevisions), its committed values with the diff applied, judged by its link type's revisions from the
- * link's own, in the link conformance register. A link is judged by its own revision alone, never by its ends'.
+ * Where a property write leaves a link's revision: as for items (ItemRevisions), its committed values with the diff
+ * applied, judged by its link type's revisions from the link's own, in the link conformance register. A link is judged
+ * by its own revision alone, never by its ends'.
  */
 @Component
 public class LinkRevisions {

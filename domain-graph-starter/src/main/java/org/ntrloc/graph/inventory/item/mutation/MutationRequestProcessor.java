@@ -63,24 +63,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-// Turns a client-facing MutationRequest -- which speaks only in names (item type, property,
-// perspective), never internal schema ids -- into concrete LedgerEntry objects (which speak
-// only in ids), resolving refIds and all name lookups along the way. Drives the result through
-// the coordinator as one atomic unit.
-//
-// Validates the whole request before touching anything: every mutation is checked and every
-// resolvable reference is resolved in one pass, accumulating a ValidationError per bad reference
-// rather than failing on the first one. If anything failed, MutationValidationException carries
-// the complete list and the coordinator is never called -- nothing has been written yet at that
-// point (schema lookups are all against SchemaService's in-memory cache), so there's nothing to
-// roll back. Permission checks live in this same accumulation (see checkCanCreateItemType and
-// friends) -- a denial is a mutation rejection like any other, not a separate mechanism.
-//
-// process() demands a real, non-null principal via @PreAuthorize (see
-// docs/ntrloc-principal-enforcement-plan.md, Part C) -- this is a top-level component
-// independently reachable from ItemWriteService, so it carries its own guard. The helpers that
-// take a principal (processItemCreate here, PropertyValidator's write checks) are only called from
-// process(), so they take a plain NtrlocPrincipal with no null check of their own.
+/**
+ * Turns a MutationRequest, which names things, into ledger entries, which use ids, and drives them through the
+ * coordinator as one unit. The whole request is validated first, collecting every error (permission denials included),
+ * so nothing is written unless all of it is valid.
+ */
 @Component
 public class MutationRequestProcessor {
 
@@ -155,8 +142,8 @@ public class MutationRequestProcessor {
     }
 
     /**
-     * Everything process() would check, and nothing written: whether the request is ready, and if not, what's
-     * still needed to make it so (docs/ntrloc-conformance-discussion-notes.md §50).
+     * Everything process() would check, and nothing written: whether the request is ready, and if not, what's still
+     * needed to make it so.
      */
     // Not read-only: categories are decided in a preview, staged and rolled back.
     @Transactional
@@ -206,9 +193,11 @@ public class MutationRequestProcessor {
         return state;
     }
 
-    // The categories each new item's pipelines give it, and those of any existing item the request moves (edited, and
-    // with includeReached, reached through a link), decided by the same preview preparing the write runs: what a link
-    // to a new item is judged by, and whether the user will still see what they've made or changed.
+    /**
+     * The categories each new item's pipelines give it, and those of any existing item the request moves (edited, and
+     * with includeReached, reached through a link), decided by the same preview preparing the write runs: what a link
+     * to a new item is judged by, and whether the user will still see what they've made or changed.
+     */
     private void decideCategories(RequestState state, boolean includeReached) {
         List<LedgerEntry> decided = coordinator.previewCategories(state.entries, state.principal.id(), OffsetDateTime.now(ZoneOffset.UTC),
                 includeReached);
@@ -231,8 +220,10 @@ public class MutationRequestProcessor {
         }
     }
 
-    // A far item's categories and readability: an existing one's from the register; a new one's as decided above
-    // (and it's the creator's own, so not a question of reading).
+    /**
+     * A far item's categories and readability: an existing one's from the register; a new one's as decided above (and
+     * it's the creator's own, so not a question of reading).
+     */
     private RoleChecks.FarItems farItems(RequestState state) {
         var grants = state.grants;
         NtrlocPrincipal principal = state.principal;
@@ -256,16 +247,14 @@ public class MutationRequestProcessor {
         };
     }
 
-    // The one way into the coordinator for item and link changes: prepare, then commit unless the caller
-    // asked to confirm later.
+    /**
+     * The one way into the coordinator for item and link changes: prepare, then commit unless the caller asked to
+     * confirm later.
+     */
     private UUID submit(List<LedgerEntry> entries, NtrlocPrincipal principal, boolean commit) {
         UUID transactionId = UUID.randomUUID();
         UUID commitId = UUID.randomUUID();
-        // principal is non-null here (both callers carry @PreAuthorize) -- this is
-        // also ledger attribution (who made this change), not just a permission-check artifact.
-        // One OffsetDateTime generated here, not left to each write's own NOW(): this exact value
-        // becomes both the ledger entries' created_date and the register rows' resulting
-        // created_date/updated_date (see LedgerRegisterCoordinatorImpl.prepare).
+        /** The actor, and one timestamp for the whole request: the ledger entries' and the register rows' alike. */
         UUID actorUserId = principal.id();
         OffsetDateTime createdDate = OffsetDateTime.now(ZoneOffset.UTC);
         // prepare() now durably commits on its own (see LedgerRegisterCoordinatorImpl's
@@ -280,9 +269,9 @@ public class MutationRequestProcessor {
         return transactionId;
     }
 
-    // A transition is a mutation like any other (docs/ntrloc-architecture-rationalization.md §5.2): resolve
-    // its targets, check permission first, then ask StateTransitionMutationAdvisor what it involves, and
-    // submit. The grant to start the machine or execute the transition covers whatever the transition does.
+    // A transition is a mutation like any other: resolve its targets, check permission first, then ask
+    // StateTransitionMutationAdvisor what it involves, and submit. The grant to start the machine or execute the
+    // transition covers whatever the transition does.
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationResponse processTransition(StateTransitionRequest request, NtrlocPrincipal principal) {
@@ -301,7 +290,7 @@ public class MutationRequestProcessor {
                         .filter(t -> t.id().equals(request.transitionId())).findFirst()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown transition"));
 
-        // A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation.
+        /** A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation. */
         var grants = accessService.getUserGrants(principal);
         Supplier<Set<UUID>> categoryIds = () -> registerStore.getCategoryIdsForItem(itemId);
         if (request.isStart() && !grants.mayStartStateMachine(categoryIds, machine.id())) {
@@ -368,8 +357,7 @@ public class MutationRequestProcessor {
         return peeringOrigins.itemOrigin(itemId);
     }
 
-    // A link received with copies (materialized-proxies-design §9.9) is its source's, like the copies: it comes and goes
-    // only through the journal.
+    /** A link received with copies is its source's, like the copies: it comes and goes only through the journal. */
     private boolean refuseReceivedLink(UUID linkId, String path, List<ValidationError> errors) {
         Optional<ForeignOrigin> origin = peeringOrigins.linkOrigin(linkId);
         origin.ifPresent(o -> errors.add(new ValidationError(path + ".linkId",
@@ -388,7 +376,7 @@ public class MutationRequestProcessor {
             errors.add(new ValidationError(path + ITEM_TYPE_NAME_PATH_SUFFIX, "Unknown item type: " + m.itemTypeName()));
             return;
         }
-        // Permission before anything else about the request (§5.3): without it nothing else is relevant.
+        // Permission before anything else about the request: without it nothing else is relevant.
         if (!accessService.getUserGrants(principal).mayCreateItemType(itemTypeId.get())) {
             errors.add(new ValidationError(path + ITEM_TYPE_NAME_PATH_SUFFIX, "Not permitted to create items of type: " + m.itemTypeName()));
             return;
@@ -436,8 +424,8 @@ public class MutationRequestProcessor {
         Map<UUID, String> paths = new HashMap<>();
         Map<UUID, Object> properties = propertyValidator.resolveItemUpdatePropertyIds(itemTypeId.get(), m.properties(), path + PROPERTIES_PATH_SUFFIX,
                 errors, paths);
-        // One editor role over one of the item's categories must include the whole edit, values and all
-        // (docs/ntrloc-roles-plan.md B.3). What a create may set is its creator role's to say (checkCreatorRoles).
+        // One editor role over one of the item's categories must include the whole edit, values and all. What a create
+        // may set is its creator role's to say (checkCreatorRoles).
         if (!principal.isAdmin()) {
             var outcome = roleChecks.checkItemEdit(principal.id(), principal.groupIds(), itemTypeId.get(),
                     registerStore.getCategoryIdsForItem(m.itemId()), properties);
@@ -461,9 +449,9 @@ public class MutationRequestProcessor {
             state.errors.add(new ValidationError(path, "Not permitted to delete this item"));
             return;
         }
-        // Every link the item is party to goes with it (ItemDeleteCascadeExpander writes a ledger entry for
-        // each), so each counts against both ends' link totals: an item on the other end left below its
-        // minimum blocks the delete, unless the same request deletes or relinks it (docs/ntrloc-roles-plan.md B.5).
+        // Every link the item is party to goes with it (ItemDeleteCascadeExpander writes a ledger entry for each), so
+        // each counts against both ends' link totals: an item on the other end left below its minimum blocks the
+        // delete, unless the same request deletes or relinks it.
         state.deletedItems.add(m.itemId());
         for (var linked : registerStore.findLinksForItem(m.itemId())) {
             if (!state.removedLinks.add(linked.linkId())) continue;
@@ -494,8 +482,8 @@ public class MutationRequestProcessor {
         boolean aIsNew = state.newItems.containsKey(endpointA.itemId());
         boolean bIsNew = state.newItems.containsKey(endpointB.itemId());
         if (aIsNew || bIsNew) {
-            // A link created with a new item is part of that item's proposal: the creator role it's created
-            // under decides it, link properties included (checkCreatorRoles, docs/ntrloc-roles-plan.md B.2).
+            // A link created with a new item is part of that item's proposal: the creator role it's created under
+            // decides it, link properties included.
             if (aIsNew) state.proposedLink(endpointA, endpointB, bIsNew, linkTypeId, properties);
             if (bIsNew) state.proposedLink(endpointB, endpointA, aIsNew, linkTypeId, properties);
         } else if (!linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.ADD, endpointA.itemId(), endpointA.perspectiveId(),
@@ -530,8 +518,10 @@ public class MutationRequestProcessor {
         state.linkResults.add(new ItemLinkMutationResult(m.linkId(), MutationOperation.UPDATE));
     }
 
-    // An update never changes endpoints (Section 8 -- see stageLinkUpdate's own comment), so unlike
-    // create/delete there is no perspective-cardinality delta to record here.
+    /**
+     * An update never changes endpoints (Section 8 -- see stageLinkUpdate's own comment), so unlike create/delete there
+     * is no perspective-cardinality delta to record here.
+     */
     private void processLinkDelete(ItemLinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {
         if (refuseReceivedLink(m.linkId(), path, state.errors)) return;
         List<RegisterLinkEndpoint> endpoints = registerStore.findLinkEndpoints(m.linkId());
@@ -551,12 +541,14 @@ public class MutationRequestProcessor {
         state.linkResults.add(new ItemLinkMutationResult(m.linkId(), MutationOperation.DELETE));
     }
 
-    // A change to a link between two existing items, each end an item and its perspective.
+    /** A change to a link between two existing items, each end an item and its perspective. */
     private record LinkChangeRequest(RoleChecks.LinkChange change, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB,
                                      UUID linkTypeId, Map<UUID, Object> properties) {}
 
-    // A link between existing items is changed under a role on either end's type (docs/ntrloc-roles-plan.md B.4);
-    // admins aren't limited by roles. Adds the refusal, with its reasons, to errors.
+    /**
+     * A link between existing items is changed under a role on either end's type; admins aren't limited by roles. Adds
+     * the refusal, with its reasons, to errors.
+     */
     private boolean linkChangeAllowed(NtrlocPrincipal principal, LinkChangeRequest request, String path, String what,
                                       List<ValidationError> errors) {
         if (principal.isAdmin()) return true;
@@ -574,8 +566,10 @@ public class MutationRequestProcessor {
         return false;
     }
 
-    // Each new item must be allowed, whole, by one of the principal's creator roles: its properties and the
-    // links it's created with (docs/ntrloc-roles-plan.md B.2). Admins aren't limited by roles.
+    /**
+     * Each new item must be allowed, whole, by one of the principal's creator roles: its properties and the links it's
+     * created with. Admins aren't limited by roles.
+     */
     private void checkCreatorRoles(NtrlocPrincipal principal, RequestState state) {
         if (principal.isAdmin() || state.newItems.isEmpty()) return;
         state.newItems.forEach((itemId, info) -> {
@@ -588,12 +582,10 @@ public class MutationRequestProcessor {
 
     record LinkPerspectiveKey(UUID itemId, UUID perspectiveId) {}
 
-    // Everything process() accumulates while walking one request.
-    //
-    // Perspective cardinality can only be judged once the whole request has been walked: a new
-    // item's minCardinality can only be met by link creates elsewhere in the same request. So
-    // perspectiveDelta accumulates a net change per (item, perspective), and
-    // checkLinkPerspectiveCardinality judges the totals at the end.
+    /**
+     * What process() accumulates over one request. Cardinality is judged at the end, from each perspective's net
+     * change: a new item's minimum can be met by links elsewhere in the request.
+     */
     static final class RequestState {
         final List<ValidationError> errors = new ArrayList<>();
         final Map<String, UUID> refIdToItemId = new HashMap<>();
@@ -651,25 +643,25 @@ public class MutationRequestProcessor {
         }
     }
 
-    // Where checkLinkPerspectiveCardinality learns a new item's own type from, to enumerate its
-    // perspectives in the second pass below -- see that method's own comment.
+    /**
+     * Where checkLinkPerspectiveCardinality learns a new item's own type from, to enumerate its perspectives in the
+     * second pass below -- see that method's own comment.
+     */
     record NewItemInfo(String path, UUID itemTypeId, @org.springframework.lang.Nullable String refId) {}
 
-    // An existing item's edit: where it is in the request, its type, the property changes, and its categories now.
+    /** An existing item's edit: where it is in the request, its type, the property changes, and its categories now. */
     record EditInfo(String path, UUID itemTypeId, Map<UUID, Object> properties, Set<UUID> categoryIds) {}
 
-    // An existing item the request leaves with fewer links through a list than the schema requires (a delete of an
-    // item it links to, say): its type and categories, the count it's left with, and the error that says so.
+    /**
+     * An existing item the request leaves with fewer links through a list than the schema requires (a delete of an item
+     * it links to, say): its type and categories, the count it's left with, and the error that says so.
+     */
     record Shortfall(UUID itemId, UUID itemTypeId, Set<UUID> categoryIds, UUID perspectiveId, int count, int min, ValidationError error) {}
 
-    // An existing item's categories before and after the request, where it changes them.
+    /** An existing item's categories before and after the request, where it changes them. */
     record Recategorized(@org.springframework.lang.Nullable UUID itemTypeId, Set<UUID> before, Set<UUID> after) {}
 
-    // Judged only once the whole request has been walked -- see RequestState's comment on why a
-    // per-mutation check can't work for minCardinality. Two passes: the first judges every
-    // perspective some link create/delete in this request actually touched; the second catches a
-    // new item's own perspective that nothing touched at all (zero link creates for it, so it never
-    // becomes a perspectiveDelta key), which would otherwise slip past the first pass entirely.
+    /** Judges each touched perspective's cardinality, then each new item's perspectives that nothing touched. */
     private void checkLinkPerspectiveCardinality(RequestState state) {
         checkTouchedPerspectives(state);
         checkNewItemsUntouchedPerspectives(state);
@@ -678,12 +670,11 @@ public class MutationRequestProcessor {
     private void checkTouchedPerspectives(RequestState state) {
         Map<UUID, NewItemInfo> newItems = state.newItems;
         // A net-zero delta (one add and one remove on the same perspective) changes no count, so isn't judged. An
-        // existing item's count is judged by its own cardinality revision, with the latest maximum as a ratchet
-        // (ItemCardinality, docs/ntrloc-schema-evolution-plan.md step 4.4).
+        // existing item's count is judged by its own cardinality revision, with the latest maximum as a ratchet.
         state.perspectiveDelta.forEach((key, change) -> {
             // An item deleted in this request has no links left to count.
             if (change == 0 || state.deletedItems.contains(key.itemId())) return;
-            // A removed link type's perspectives have no limits left to judge (docs/ntrloc-schema-evolution-plan.md decision 44).
+            // A removed link type's perspectives have no limits left to judge.
             PerspectiveLookup perspective = findPerspectiveById(key.perspectiveId()).orElse(null);
             if (perspective == null) return;
             NewItemInfo newItem = newItems.get(key.itemId());
@@ -718,7 +709,10 @@ public class MutationRequestProcessor {
         });
     }
 
-    // A new item's count, judged by the perspective's latest limits (its current definition): creates target the latest.
+    /**
+     * A new item's count, judged by the perspective's latest limits (its current definition): creates target the
+     * latest.
+     */
     private void reportCardinalityViolation(PerspectiveLookup perspective, int finalCount, String path, List<ValidationError> errors) {
         if (finalCount < perspective.view().minCardinality()) {
             errors.add(cardinalityError(perspective.name(), true, perspective.view().minCardinality(), finalCount, path));
@@ -758,8 +752,10 @@ public class MutationRequestProcessor {
                 .toList();
     }
 
-    // Mirrors ItemReadService.resolveItemTypeId -- the one existing name->id precedent in
-    // this codebase, on the read side.
+    /**
+     * Mirrors ItemReadService.resolveItemTypeId -- the one existing name->id precedent in this codebase, on the read
+     * side.
+     */
     private Optional<UUID> findItemTypeIdByName(String itemTypeName) {
         return schemaService.getAdminSchema().items().stream()
                 .filter(item -> item.name().equals(itemTypeName))

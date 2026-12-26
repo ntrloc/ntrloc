@@ -18,8 +18,8 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 
 /**
- * What's been removed from the schema, for admins (docs/ntrloc-schema-evolution-plan.md step 5.2, decision 25): each
- * removal by the element removed, with what it took along and the element's removals and restores so far.
+ * What's been removed from the schema, for admins: each removal by the element removed, with what it took along and the
+ * element's removals and restores so far.
  */
 @Component
 public class SchemaRemovals {
@@ -29,7 +29,7 @@ public class SchemaRemovals {
     public record Removal(UUID removalId, Element element, boolean restorable, OffsetDateTime at, @Nullable String by, long schemaRevision,
                           List<Element> alsoRemoved, List<Entry> history) {}
 
-    // The element a removal was of: the first of these kinds among what it took.
+    /** The element a removal was of: the first of these kinds among what it took. */
     private static final List<String> ORDER = List.of("item-type", "trait", "link", "binary-link", "state-machine", "controlled-list", "state",
             "property-group", "property", "transition", "perspective", "binary-link-perspective");
 

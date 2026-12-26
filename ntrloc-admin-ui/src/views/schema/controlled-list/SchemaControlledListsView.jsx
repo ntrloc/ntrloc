@@ -8,9 +8,10 @@ import NewDefinitionDialog from '../NewDefinitionDialog'
 import { useSchemaControlledListsViewModel } from './SchemaControlledListsViewModel'
 import './SchemaControlledListsView.css'
 
-// Like the item types and traits lists: `dirtyControlledListIds` are marked as having unsaved
-// changes, `drafts` are new lists not yet saved, and onCreateControlledList starts one from the
-// name the New Controlled List dialog asks for.
+/**
+ * Like the item types and traits lists: `dirtyControlledListIds` are marked as having unsaved changes, `drafts` are new
+ * lists not yet saved, and onCreateControlledList starts one from the name the New Controlled List dialog asks for.
+ */
 function SchemaControlledListsView({
   selectedControlledListId,
   onSelectControlledList,

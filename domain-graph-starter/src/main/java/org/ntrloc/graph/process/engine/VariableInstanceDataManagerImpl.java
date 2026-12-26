@@ -18,18 +18,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Backs runtime process variables with our own process_variable table. Only the plain-value
-// columns this proof's variables actually use (text/long/double, matching String/Integer/etc.)
-// are covered -- ByteArrayRef-backed types (serialized objects) aren't persisted here yet.
-// Native-query variants and task/CMMN-scope deletes are stubbed -- the trivial process has no
-// user tasks and isn't a CMMN case, and nothing in this app issues a native variable query.
-// findVariablesInstancesByQuery/findVariablesInstanceByQuery (the InternalVariableInstanceQuery
-// path) are NOT stubbed, despite looking like the same kind of "unused query API" -- discovered
-// live (2026-07) that this is exactly what ExecutionEntityImpl.loadVariableInstances() and
-// getSpecificVariable() call to reload an execution's variables any time they're not already in
-// the current command's in-memory cache, which includes every async continuation (a timer firing,
-// an async job resuming) -- not just genuine ad-hoc queries. Leaving this stubbed silently made
-// every process variable invisible to a script task running after any wait state.
+/**
+ * Process variables, in process_variable: plain values only, not serialized objects. The internal variable query is
+ * implemented, not stubbed: an execution reloads its variables through it after every wait state.
+ */
 public class VariableInstanceDataManagerImpl extends AbstractProcessDataManager implements VariableInstanceDataManager {
 
     private static final String PARAM_EXECUTION_ID = "executionId";
@@ -114,13 +106,7 @@ public class VariableInstanceDataManagerImpl extends AbstractProcessDataManager 
             spec = spec.param(entry.getKey(), entry.getValue());
         }
         List<VariableInstanceEntity> candidates = spec.query(this::cacheOrMap).list();
-        // task_id/scope_id/sub_scope_id/scope_type have no columns in process_variable, so a
-        // loaded entity never has them set -- query.isRetained() (Flowable's own predicate for
-        // this exact query object, already trusted by its in-memory cache-matching path) still
-        // applies those criteria correctly against that always-null shape: a query that requires
-        // a specific taskId/scopeId correctly excludes everything, one that requires
-        // withoutTaskId()/withoutSubScopeId() correctly keeps everything. No bespoke SQL needed
-        // for task/CMMN-scope support this app doesn't use.
+        // These variables have no task or scope columns, so Flowable's own predicate filters them correctly.
         return candidates.stream().filter(entity -> query.isRetained(entity, query)).toList();
     }
 

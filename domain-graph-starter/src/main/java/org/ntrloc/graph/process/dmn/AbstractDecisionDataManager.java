@@ -11,13 +11,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.UUID;
 
-// DMN-side counterpart of AbstractProcessDataManager -- deliberately duplicated (not imported)
-// since the original is package-private in a different package. Reuses ProcessSession/
-// ProcessSessionFactory as-is: Session/SessionFactory are shared Flowable base types with no
-// process-engine-specific state, and the same ProcessSessionFactory instance is registered on
-// both the process engine and the DMN engine (see DmnEngineConfig) -- Context.getCommandContext()
-// resolves to whichever engine's command is currently running, and that command's own
-// ProcessSession is what's returned here regardless of which engine started it.
+/**
+ * The DMN engine's counterpart to AbstractProcessDataManager, sharing its ProcessSession: one session factory serves
+ * both engines.
+ */
 abstract class AbstractDecisionDataManager {
 
     protected ProcessSession session() {

@@ -11,8 +11,10 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 
-// The Peering screen is always offered. A domain starts with no name or URL for peers: its admin gives it both there,
-// and only then can add a peer; with no peers, they can be removed again.
+/**
+ * The Peering screen is always offered. A domain starts with no name or URL for peers: its admin gives it both there,
+ * and only then can add a peer; with no peers, they can be removed again.
+ */
 class PeeringSetupUiTest extends AbstractUiIntegrationTest {
 
     private static final By SELF = By.cssSelector("peering-self");

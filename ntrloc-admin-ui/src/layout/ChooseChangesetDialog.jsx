@@ -9,10 +9,10 @@ import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import NewChangesetDialog from './NewChangesetDialog'
 import './NewDraftDialog.css'
 
-// Asked when an admin starts changing something that changes only through a changeset while this tab works in none
-// (docs/ntrloc-changesets-plan.md step 1.6): work in an open changeset, or start one. Either way the tab then shows
-// things as the changeset has them, to make the change there. In live, one attached to a sandbox is worked on there,
-// so choosing it enters the sandbox; in a sandbox, the one chosen (or started) is attached to it (Phase 5).
+// Asked when an admin starts changing something that changes only through a changeset while this tab works in none:
+// work in an open changeset, or start one. Either way the tab then shows things as the changeset has them, to make the
+// change there. In live, one attached to a sandbox is worked on there, so choosing it enters the sandbox; in a sandbox,
+// the one chosen (or started) is attached to it (Phase 5).
 function ChooseChangesetDialog({ what, onClose }) {
   const { changesets, sandbox, loadAll, selectChangeset } = useWorkspace()
   const [error, setError] = useState(null)

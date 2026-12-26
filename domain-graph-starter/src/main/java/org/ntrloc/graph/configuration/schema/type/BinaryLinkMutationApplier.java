@@ -23,8 +23,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Applies item–binary link definition mutations (docs/ntrloc-binary-space-plan.md §5.3). A link type has one perspective,
- * its item end, which may name the binary type or trait the link accepts (none: any binary).
+ * Applies item–binary link definition mutations. A link type has one perspective, its item end, which may name the
+ * binary type or trait the link accepts (none: any binary).
  */
 @Component
 class BinaryLinkMutationApplier {
@@ -42,7 +42,7 @@ class BinaryLinkMutationApplier {
         this.eventPublisher = eventPublisher;
     }
 
-    // refIdToEntityId: item types and traits created earlier in the batch, by refId, for a perspective's itemRefId.
+    /** refIdToEntityId: item types and traits created earlier in the batch, by refId, for a perspective's itemRefId. */
     boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateBinaryLinkDefinitionMutation m -> applyCreate(m, refIdToEntityId);
@@ -84,8 +84,11 @@ class BinaryLinkMutationApplier {
         store.updateBinaryLinkPerspective(m.id(), m.name(), m.description(), m.minCardinality(), m.maxCardinality(), acceptsId);
     }
 
-    // Item–binary links have no revisions or going-forward limits yet, so limits and what a binary link accepts change only
-    // where every item already meets them (perspectiveId null: a new binary link, which every item holds none through).
+    /**
+     * Item–binary links have no revisions or going-forward limits yet, so limits and what a binary link accepts change
+     * only where every item already meets them (perspectiveId null: a new binary link, which every item holds none
+     * through).
+     */
     private void requireMetByWhatItemsHold(@Nullable UUID perspectiveId, UUID entityId, String name, Integer min, @Nullable Integer max,
                                            @Nullable UUID acceptsId) {
         long holdingFewer = store.itemsHoldingFewer(SchemaMutationValidation.itemTypesHaving(store, entityId), perspectiveId, min);
@@ -114,7 +117,7 @@ class BinaryLinkMutationApplier {
         store.removeBinaryLink(m.id(), UUID.randomUUID());
     }
 
-    // Removing an item type or trait takes every binary link with its end there along, as part of the same removal.
+    /** Removing an item type or trait takes every binary link with its end there along, as part of the same removal. */
     void removeBinaryLinksTouching(UUID entityId, UUID removal) {
         store.binaryLinkIdsTouching(entityId).forEach(linkId -> store.removeBinaryLink(linkId, removal));
     }

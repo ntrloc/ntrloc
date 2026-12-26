@@ -181,8 +181,10 @@ class StateMachineEditorPage {
         new Actions(driver).moveToElement(element).click().perform();
     }
 
-    // Through a few points on the way, so the drag passes the distances at which a line end lets go
-    // of one state and snaps to another.
+    /**
+     * Through a few points on the way, so the drag passes the distances at which a line end lets go of one state and
+     * snaps to another.
+     */
     private void drag(WebElement from, WebElement to) {
         Actions actions = new Actions(driver).moveToElement(from).clickAndHold().moveByOffset(0, -60);
         actions.moveToElement(to).moveByOffset(2, 2).moveToElement(to).release().perform();

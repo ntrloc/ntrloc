@@ -16,11 +16,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// The changeset registry (docs/ntrloc-changesets-plan.md): admins start, list and close changesets. Changesets
-// are admins' only; a non-admin reaches a changeset's effect only through a sandbox. For now one may be open at
-// a time. The only writer of ChangesetStore; what a changeset holds is written by the services for each kind of
-// change, each holding the changeset for its change first (holdForChange), and applied or discarded by
-// ChangesetApplyService.
+// The changeset registry: admins start, list and close changesets. Changesets are admins' only; a non-admin reaches a
+// changeset's effect only through a sandbox. For now one may be open at a time. The only writer of ChangesetStore; what
+// a changeset holds is written by the services for each kind of change, each holding the changeset for its change first
+// (holdForChange), and applied or discarded by ChangesetApplyService.
 @Service
 public class ChangesetService {
 
@@ -96,7 +95,7 @@ public class ChangesetService {
         return store.find(changesetId).filter(c -> c.status() == Status.OPEN).orElseThrow(ChangesetNotFoundException::new);
     }
 
-    /** The sandbox the changeset is attached to, if any (docs/ntrloc-changesets-plan.md Phase 5). */
+    /**  The sandbox the changeset is attached to, if any. */
     public Optional<ChangesetAttachments.Attachment> attachmentOf(UUID changesetId) {
         return attachments.attachmentOf(changesetId);
     }
@@ -144,9 +143,9 @@ public class ChangesetService {
     }
 
     /**
-     * Starts a clone of an open changeset (docs/ntrloc-changesets-plan.md step 5.8), detached in live: based where the
-     * original is, with its element versions (keys naming created elements under their new ids). The caller copies
-     * what the original holds, in the same transaction.
+     * Starts a clone of an open changeset, detached in live: based where the original is, with its element versions
+     * (keys naming created elements under their new ids). The caller copies what the original holds, in the same
+     * transaction.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     ChangesetRecord startClone(ChangesetRecord original, String name, NtrlocPrincipal admin, ChangesetIdMap ids) {
@@ -160,9 +159,8 @@ public class ChangesetService {
     }
 
     /**
-     * An element's version as the changeset has it (docs/ntrloc-conformance-discussion-notes.md §51), an opaque token:
-     * the changeset's own once it has changed the element ("c" and a count), otherwise live's (its latest changelog
-     * entry).
+     * An element's version as the changeset has it, an opaque token: the changeset's own once it has changed the
+     * element ("c" and a count), otherwise live's (its latest changelog entry).
      */
     public String versionOf(UUID changesetId, String elementKey) {
         var own = store.elementVersion(changesetId, elementKey);
@@ -171,8 +169,8 @@ public class ChangesetService {
 
     /**
      * Holds an open changeset for a change to one of its elements, until the caller's transaction ends: its row is
-     * locked, so changes to it are made one at a time on whichever node they arrive (§51), and applying or discarding
-     * it waits meanwhile. Under that lock, the version the change was made against (null: none to check, e.g. a new
+     * locked, so changes to it are made one at a time on whichever node they arrive, and applying or discarding it
+     * waits meanwhile. Under that lock, the version the change was made against (null: none to check, e.g. a new
      * element) is compared with the element's: a change against one it has moved on from is refused. The element's
      * version and the changeset's revision move on; once the change commits, browsers working in the changeset are
      * told. Returns the element's new version. Not found when the changeset isn't open.
@@ -180,7 +178,7 @@ public class ChangesetService {
     @Transactional(propagation = Propagation.MANDATORY)
     public String holdForChange(ChangesetScope scope, String elementKey, @org.springframework.lang.Nullable String expectedVersion) {
         if (store.bumpRevision(scope.changesetId()).isEmpty()) throw new ChangesetNotFoundException();
-        // Under the changeset's lock, which attaching takes too: so where it may be changed from is current.
+        /** Under the changeset's lock, which attaching takes too: so where it may be changed from is current. */
         requireWorkableFrom(scope.changeset(), scope.sandboxId());
         if (expectedVersion != null && !expectedVersion.equals(versionOf(scope.changesetId(), elementKey))) {
             throw new ElementChangedException("It has changed in the changeset since you read it: read it again and retry");
@@ -227,8 +225,8 @@ public class ChangesetService {
     }
 
     /**
-     * Live changes, made since the changeset started, that it hasn't acknowledged (docs/ntrloc-system-model-notes.md
-     * §13.6): informational, so never in apply's way. One per element: its latest change, and how many there were.
+     * Live changes, made since the changeset started, that it hasn't acknowledged: informational, so never in apply's
+     * way. One per element: its latest change, and how many there were.
      */
     public List<LiveChange> unacknowledgedLiveChanges(ChangesetScope scope) {
         return acknowledgements.open(scope.changesetId(), scope.changeset().changelogPosition());
@@ -242,7 +240,7 @@ public class ChangesetService {
         changesetLog.append(scope.changesetId(), "notice.acknowledged", elementKey, List.of(), null, Map.of("seq", seq));
     }
 
-    /** Copies the live changes the changeset has acknowledged into its clone (docs/ntrloc-changesets-plan.md step 5.8). */
+    /**  Copies the live changes the changeset has acknowledged into its clone. */
     @Transactional(propagation = Propagation.MANDATORY)
     void copyLiveChangeAcknowledgements(UUID original, UUID clone) {
         acknowledgements.copy(original, clone);

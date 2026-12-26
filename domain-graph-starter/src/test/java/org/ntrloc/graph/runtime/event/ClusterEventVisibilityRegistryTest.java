@@ -14,9 +14,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// No real scoped event type exists yet (chatMessage is still hypothetical) -- this proves the
-// registry mechanism itself: a type with no registered predicate is open to everyone, a type with
-// one is actually enforced per-principal, and multiple predicates for the same type must all agree.
+/**
+ * No real scoped event type exists yet (chatMessage is still hypothetical) -- this proves the registry mechanism
+ * itself: a type with no registered predicate is open to everyone, a type with one is actually enforced per-principal,
+ * and multiple predicates for the same type must all agree.
+ */
 class ClusterEventVisibilityRegistryTest {
 
     private static NtrlocPrincipal principal(UUID id) {

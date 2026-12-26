@@ -22,28 +22,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-// Derives a pipeline's watch set directly from its signal graph -- not separately authored. Revises
-// the original design (explicit, admin-declared watches, never derived) now that a pipeline's signals
-// are a fully typed Context graph the admin already built deliberately, block by block: deriving
-// watches from that graph is just reading back out exactly what was already, consciously authored,
-// not inferring from looser logic the way the original "never derived" decision was guarding against.
-//
-// The atomic unit is each individual "thing" referenced anywhere in any condition's subject chain -- a
-// specific property, link, or state machine, by id -- not the chain as a whole: a change to any one of
-// them is independently a reason to re-run the pipeline. `each` doesn't matter for identity: it's
-// about how a step gets consumed within one particular chain, not what's being referenced. See
-// "Pipeline-level watches" in the category decision pipeline design notes.
+/**
+ * A pipeline's watches, derived from its conditions: every property, link and state machine any condition's subject
+ * names, each a reason to run it again.
+ */
 public final class WatchDerivation {
 
-    // Reserved sentinel, not a real property/link/state-machine id -- stands for "this item was
-    // just created." Added only when a pipeline has no signal blocks at all (see derive() below): a
-    // pipeline built from nothing but unconditional category actions (e.g. a bare <set> with no gate)
-    // can never be triggered by a fact change, since it doesn't reference any fact, but it still
-    // needs exactly one trigger to ever run -- item creation. A pipeline that has a real condition is
-    // never touched by this, even one whose own watch set happens to come out empty (e.g. a bare
-    // Self subject with no steps) -- that pipeline was deliberately gated on something, just not on
-    // anything WatchDerivation can currently identify, which is a different situation from having no
-    // gate at all and must not be papered over by this sentinel.
+    /** Stands for "item created": the one trigger of a pipeline with no conditions at all, which watches no fact. */
     public static final UUID ITEM_CREATED = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private WatchDerivation() {
@@ -73,11 +58,10 @@ public final class WatchDerivation {
         collectPredicateWatches(condition.predicate(), subject, ids);
     }
 
-    // Walks a predicate's own tree collecting every *effective* subject at any depth -- a leaf value
-    // predicate's own subject, or (when it has none) whatever it would inherit from its parent; a
-    // TotalityPredicate/CountedPredicate's own effective subject, plus everything nested inside it,
-    // each resolving the same way. Self (or an entirely absent chain) contributes nothing, same as
-    // collectReferencedIds below.
+    /**
+     * Every effective subject in a predicate's tree, inherited where a predicate has none of its own; Self adds
+     * nothing.
+     */
     private static void collectPredicateWatches(Predicate predicate, Context inherited, Set<UUID> ids) {
         Context subject = predicate.subject() != null ? predicate.subject() : inherited;
         if (subject != null) {

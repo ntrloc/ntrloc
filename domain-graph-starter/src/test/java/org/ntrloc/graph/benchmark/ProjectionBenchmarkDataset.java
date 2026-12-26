@@ -48,16 +48,17 @@ import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 
 import tools.jackson.databind.JsonNode;
 
-// Seeds the benchmark's dataset entirely through ntrloc's HTTP APIs, as an admin:
-//
-// - BenchAsset, with subtypes BenchProduct and BenchPart (for cross-type projection), and
-//   BenchSupplier, linked to products (products see "suppliers", suppliers see "products");
-// - four region categories, applied by each concrete type's category decision pipeline from the item's
-//   region, so every item carries exactly one;
-// - a non-admin in a "bench-readers" group that may read items marked North (and their properties
-//   and links), so a quarter of the data is visible to them -- the permission-filtered path.
-//
-// Values come from a fixed seed, so every run builds the same data.
+/**
+ * Seeds the benchmark's dataset entirely through ntrloc's HTTP APIs, as an admin:
+ *
+ * <ul>
+ * <li>BenchAsset, with subtypes BenchProduct and BenchPart (for cross-type projection), and BenchSupplier, linked to products (products see "suppliers", suppliers see "products");</li>
+ * <li>four region categories, applied by each concrete type's category decision pipeline from the item's region, so every item carries exactly one;</li>
+ * <li>a non-admin in a "bench-readers" group that may read items marked North (and their properties and links), so a quarter of the data is visible to them: the permission-filtered path.</li>
+ * </ul>
+ *
+ * Values come from a fixed seed, so every run builds the same data.
+ */
 final class ProjectionBenchmarkDataset {
 
     static final String ASSET = "BenchAsset";
@@ -75,7 +76,7 @@ final class ProjectionBenchmarkDataset {
 
     record Size(int products, int parts, int suppliers) {}
 
-    // What the scenarios need to know about what was seeded.
+    /** What the scenarios need to know about what was seeded. */
     record Seeded(Size size, String userToken, String readerGroupId, UUID visibleProductId, long seedMillis) {
 
         long visibleProducts() {
@@ -86,7 +87,7 @@ final class ProjectionBenchmarkDataset {
             return regionCount(size.products()) + regionCount(size.parts());
         }
 
-        // Items are assigned regions round-robin, so the visible region holds every fourth one.
+        /** Items are assigned regions round-robin, so the visible region holds every fourth one. */
         private static long regionCount(int total) {
             return (total + REGIONS.size() - 1) / REGIONS.size();
         }
@@ -105,8 +106,10 @@ final class ProjectionBenchmarkDataset {
         long started = System.nanoTime();
         createSchema();
         JsonNode schema = http.get(adminToken, "/api/admin/schema");
-        // Categories belong to a type (roles check it): assets' region categories for products and parts,
-        // suppliers' own for suppliers.
+        /**
+         * Categories belong to a type (roles check it): assets' region categories for products and parts, suppliers'
+         * own for suppliers.
+         */
         Map<String, UUID> assetCategories = createRegionCategories(itemTypeId(schema, ASSET), "Bench");
         Map<String, UUID> supplierCategories = createRegionCategories(itemTypeId(schema, SUPPLIER), "Bench supplier");
         UUID regionPropertyId = propertyId(schema, ASSET, "region");
@@ -153,7 +156,7 @@ final class ProjectionBenchmarkDataset {
     }
 
     private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId, String prefix) {
-        // Categories change through a changeset (docs/ntrloc-changesets-plan.md Phase 3): made in one, applied at once.
+        /** Categories change through a changeset: made in one, applied at once. */
         Map<String, UUID> categories = new LinkedHashMap<>();
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + prefix)).get("id").asString();
         for (String region : REGIONS) {
@@ -166,12 +169,12 @@ final class ProjectionBenchmarkDataset {
         return categories;
     }
 
-    // A subtype's region property is its supertype's; a supplier has its own.
+    /** A subtype's region property is its supertype's; a supplier has its own. */
     private static UUID regionPropertyId(JsonNode schema, String type, UUID assetRegionPropertyId) {
         return type.equals(SUPPLIER) ? propertyId(schema, SUPPLIER, "region") : assetRegionPropertyId;
     }
 
-    // Replaces the type's auto-created pipeline with one that adds the category for the item's region.
+    /** Replaces the type's auto-created pipeline with one that adds the category for the item's region. */
     private void setRegionPipeline(UUID itemTypeId, UUID regionPropertyId, Map<String, UUID> categories) {
         List<SignalBlock> conditions = new ArrayList<>();
         List<CarrierBlock> adds = new ArrayList<>();
@@ -192,7 +195,7 @@ final class ProjectionBenchmarkDataset {
         routes.add(new Route(previous, List.of(end.id())));
         var pipeline = new Pipeline(UUID.randomUUID(), conditions, adds, start, end, routes);
 
-        // Saved whole in a changeset, with the version it was read at, and applied.
+        /** Saved whole in a changeset, with the version it was read at, and applied. */
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench pipeline")).get("id").asString();
         String uri = "/api/changesets/" + changesetId + "/pipelines/by-item-type/" + itemTypeId;
         Map<String, Object> update = new HashMap<>();
@@ -205,8 +208,10 @@ final class ProjectionBenchmarkDataset {
 
     private record Reader(String token, String groupId) {}
 
-    // A non-admin who can read North items, their properties and their links -- and nothing else: one viewer
-    // role per type (docs/ntrloc-roles-plan.md A.4), held through a group.
+    /**
+     * A non-admin who can read North items, their properties and their links -- and nothing else: one viewer role per
+     * type, held through a group.
+     */
     private Reader createReader(JsonNode schema, UUID visibleAssetCategoryId, UUID visibleSupplierCategoryId) {
         JsonNode everyone = null;
         for (JsonNode group : http.get(adminToken, "/api/admin/user-groups")) {
@@ -220,7 +225,7 @@ final class ProjectionBenchmarkDataset {
         String userId = http.post(adminToken, "/api/admin/users", Map.of(
                 "displayName", "Bench Reader", "email", "bench-reader@example.com",
                 "password", "bench-" + UUID.randomUUID(), "role", "USER")).get("id").asString();
-        // Groups change through a changeset (docs/ntrloc-changesets-plan.md Phase 4): made with its member, applied.
+        /** Groups change through a changeset: made with its member, applied. */
         String changeset = "/api/changesets/" + http.post(adminToken, "/api/changesets", Map.of("name", "Bench readers")).get("id").asString();
         JsonNode group = http.post(adminToken, changeset + "/admin/user-groups",
                 Map.of("name", "bench-readers", "parentUserGroupId", everyone.get("id").asString()));
@@ -261,7 +266,7 @@ final class ProjectionBenchmarkDataset {
         role.put("properties", properties);
         role.put("links", perspectiveId == null ? List.of() : List.of(Map.of("perspectiveId", perspectiveId)));
         role.put("binaryLinks", binaryLinks);
-        // Roles change through a changeset (docs/ntrloc-changesets-plan.md step 1.3): one per role, applied at once.
+        /** Roles change through a changeset: one per role, applied at once. */
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + type)).get("id").asString();
         // Made whole, with who holds it.
         role.put("assignments", List.of(Map.of("principalType", "USER_GROUP", "principalId", groupId)));
@@ -269,8 +274,10 @@ final class ProjectionBenchmarkDataset {
         http.post(adminToken, "/api/changesets/" + changesetId + "/apply", Map.of());
     }
 
-    // Videos (docs/ntrloc-binary-space-plan.md §7, phase 7): BenchVideo, holding one video through its `media` binary
-    // link, with region categories as the assets have, and the reader's group seeing North videos and their media.
+    /**
+     * Videos: BenchVideo, holding one video through its `media` binary link, with region categories as the assets have,
+     * and the reader's group seeing North videos and their media.
+     */
     void createVideoSchema(String readerGroupId) {
         http.postList(adminToken, "/api/admin/schema/mutations", List.<DefinitionMutation>of(
                 new CreateItemDefinitionMutation(VIDEO, "Benchmark video", List.of(
@@ -290,8 +297,10 @@ final class ProjectionBenchmarkDataset {
                         "properties", List.of(), "addProperties", List.of())), readerGroupId);
     }
 
-    // Videos numbered from `from`, one per binary in `binaries`, each holding it through `media`. Returns their ids,
-    // in order, so video i has region REGIONS[i % 4].
+    /**
+     * Videos numbered from `from`, one per binary in `binaries`, each holding it through `media`. Returns their ids, in
+     * order, so video i has region REGIONS[i % 4].
+     */
     List<UUID> createVideos(int from, List<UUID> binaries) {
         List<UUID> ids = new ArrayList<>(binaries.size());
         for (int start = 0; start < binaries.size(); start += BATCH_SIZE) {
@@ -311,8 +320,10 @@ final class ProjectionBenchmarkDataset {
         return ids;
     }
 
-    // Creates `count` items in batches; products each link to a supplier. Returns ids in creation
-    // order, so item i has region REGIONS[i % 4].
+    /**
+     * Creates `count` items in batches; products each link to a supplier. Returns ids in creation order, so item i has
+     * region REGIONS[i % 4].
+     */
     private List<UUID> createItems(String type, int count, List<UUID> suppliers) {
         List<UUID> ids = new ArrayList<>(count);
         for (int start = 0; start < count; start += BATCH_SIZE) {

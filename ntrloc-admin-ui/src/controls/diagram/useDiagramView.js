@@ -7,7 +7,7 @@ import { startDiagramDrag } from './startDiagramDrag'
 
 const MIN_ZOOM = 0.3
 const MAX_ZOOM = 3
-// A read-only diagram is never drawn larger than life, only shrunk to fit.
+/** A read-only diagram is never drawn larger than life, only shrunk to fit. */
 const MAX_FIT_ZOOM = 1
 
 function fit(bounds, size, maxZoom) {
@@ -19,13 +19,10 @@ function fit(bounds, size, maxZoom) {
   }
 }
 
-// Which part of a diagram a DiagramCanvas shows. `bounds` ({ minX, minY, width, height }, in diagram
-// units) is everything drawn.
-//
-// interactive: the canvas pans (drag the background, or scroll) and zooms (ctrl/cmd + scroll),
-// starting fitted to the bounds. Otherwise it always shows the whole diagram, never larger than life,
-// and doesn't take the wheel -- so a page of them still scrolls -- and `height` is the height that
-// fits the diagram at the canvas's width.
+/**
+ * Which part of a diagram a DiagramCanvas shows; bounds is everything drawn. Interactive: pans and zooms, starting
+ * fitted. Otherwise: the whole diagram, never enlarged, leaving the wheel to the page, with the height that fits.
+ */
 export function useDiagramView(bounds, { interactive = false } = {}) {
   const containerRef = useRef(null)
   const [size, setSize] = useState(null)

@@ -29,14 +29,7 @@ public class ClusterEventBroadcaster {
     private static final Logger LOG = LoggerFactory.getLogger(ClusterEventBroadcaster.class);
     private static final String EVENTS_TOPIC = "ntrloc.events";
 
-    // Comfortably under the common ~60s default idle-connection timeout used by most reverse
-    // proxies/load balancers/Kubernetes Ingress controllers -- an SSE comment line (ignored by
-    // EventSource's message/named-event handling, so it never reaches application listeners) is
-    // enough to keep those from treating this connection as idle and killing it. One shared timer
-    // for every connected client, not one per connection (ClusterEventController used to merge a
-    // fresh Flux.interval(...) into each individual subscriber's own stream) -- this broadcaster is
-    // a singleton, so one scheduled task reaching every current registration is strictly less
-    // overhead for the same effect.
+    /** Under the usual 60-second idle timeout of proxies and load balancers: one shared heartbeat for every client. */
     private static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(30);
 
     private final ITopic<ClusterEvent> topic;

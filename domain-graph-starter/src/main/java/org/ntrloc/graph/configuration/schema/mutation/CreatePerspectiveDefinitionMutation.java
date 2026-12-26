@@ -8,10 +8,11 @@ import org.springframework.lang.Nullable;
 
 import java.util.UUID;
 
-// One direction of a new link, on the item type or trait it belongs to: an existing one (itemId),
-// or one created earlier in the same batch (itemRefId, its CreateItemDefinitionMutation's refId).
-// Exactly one of the two is given. minimumOnCreate, maximumGoingForward: the limits apply going forward
-// (docs/ntrloc-schema-evolution-plan.md decision 20); absent means not.
+/**
+ * One direction of a new link, on the item type or trait it belongs to: an existing one (itemId), or one created
+ * earlier in the same batch (itemRefId, its CreateItemDefinitionMutation's refId). Exactly one of the two is given.
+ * minimumOnCreate, maximumGoingForward: the limits apply going forward; absent means not.
+ */
 public record CreatePerspectiveDefinitionMutation(@Nullable UUID itemId, String name, String description, Integer minCardinality,
                                                   Integer maxCardinality, @Nullable String itemRefId,
                                                   @Nullable Boolean minimumOnCreate, @Nullable Boolean maximumGoingForward) {

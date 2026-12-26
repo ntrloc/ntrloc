@@ -37,8 +37,10 @@ public abstract class AbstractIntegrationTest {
         TestDatabases.registerShared(registry);
     }
 
-    // One token per user, until the database is put back to its starting point (FreshDatabaseExtension),
-    // which takes the tokens with it.
+    /**
+     * One token per user, until the database is put back to its starting point (FreshDatabaseExtension), which takes
+     * the tokens with it.
+     */
     private static final Map<String, String> BEARER_TOKENS = new ConcurrentHashMap<>();
 
     static void forgetTokens() {

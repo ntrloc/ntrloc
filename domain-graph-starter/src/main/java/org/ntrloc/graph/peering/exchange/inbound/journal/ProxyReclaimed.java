@@ -7,7 +7,9 @@ package org.ntrloc.graph.peering.exchange.inbound.journal;
 import org.ntrloc.graph.peering.ForeignOrigin;
 
 
-// The origin took its item back: the proxy is gone and the journal entries that carried its data are purged. This is
-// all that remains, and it carries no data.
+/**
+ * The origin took its item back: the proxy is gone and the journal entries that carried its data are purged. This is
+ * all that remains, and it carries no data.
+ */
 public record ProxyReclaimed(ForeignOrigin origin) implements JournalEntry {
 }

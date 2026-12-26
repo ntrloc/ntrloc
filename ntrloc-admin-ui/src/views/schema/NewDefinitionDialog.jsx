@@ -8,9 +8,11 @@ import Dialog from '../../controls/dialog/Dialog'
 import Input from '../../controls/input/Input'
 import './item-type/PropertyEditDialog.css'
 
-// Asks for a new item type's or trait's name (`noun` says which) -- all it needs to be listed and
-// edited. Nothing is saved yet: Add opens it in the editor, where everything else is set and saved
-// with Save. `nameTaken` says whether one of the same kind, saved or not, already has a given name.
+/**
+ * Asks for a new item type's or trait's name (`noun` says which) -- all it needs to be listed and edited. Nothing is
+ * saved yet: Add opens it in the editor, where everything else is set and saved with Save. `nameTaken` says whether one
+ * of the same kind, saved or not, already has a given name.
+ */
 function NewDefinitionDialog({ noun, nameTaken, onAdd, onCancel }) {
   const [name, setName] = useState('')
   const [touched, setTouched] = useState(false)

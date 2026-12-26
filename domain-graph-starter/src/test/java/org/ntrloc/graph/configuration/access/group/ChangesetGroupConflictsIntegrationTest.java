@@ -21,9 +21,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Group and membership changes live has put in question (docs/ntrloc-system-model-notes.md §13.4.1, plan
-// step 2.5): conflicts, settled by keeping the changeset's change or live's; changes no longer valid, settled
-// by editing or abandoning them; and the cases that aren't either. Apply waits for all of them.
+/**
+ * Group and membership changes live has put in question: conflicts, settled by keeping the changeset's change or
+ * live's; changes no longer valid, settled by editing or abandoning them; and the cases that aren't either. Apply waits
+ * for all of them.
+ */
 class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -92,7 +94,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         return UUID.fromString((String) created.get("id"));
     }
 
-    // The group as the changeset has it, with its version (the changes list has it for a group live has deleted).
+    /** The group as the changeset has it, with its version (the changes list has it for a group live has deleted). */
     @SuppressWarnings("unchecked")
     private Map<String, Object> read(UUID group) {
         for (String list : List.of("/user-groups", "/user-groups/deleted")) {
@@ -109,7 +111,9 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         return (String) read(group).get("version");
     }
 
-    // Saves the group's name and parent together, as read, with one of them changed, from the version it was read at.
+    /**
+     * Saves the group's name and parent together, as read, with one of them changed, from the version it was read at.
+     */
     @SuppressWarnings("unchecked")
     private WebTestClient.ResponseSpec save(UUID group, String name, UUID parent, String version) {
         Map<String, Object> read = read(group);
@@ -180,7 +184,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
                 .map(n -> (String) ((Map<String, Object>) n.get("latest")).get("elementKey")).toList();
     }
 
-    // Settles one of the group's reasons (`field` null: the group as a whole), with its version.
+    /** Settles one of the group's reasons (`field` null: the group as a whole), with its version. */
     private WebTestClient.ResponseSpec reconcile(UUID group, String field, String resolution) {
         Map<String, Object> body = new HashMap<>();
         body.put("groupId", group);
@@ -213,7 +217,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
 
     private record Moves(UUID a, UUID p1, UUID p2, UUID p3) {}
 
-    // A under P1; the changeset moves A to P2; then live moves it to P3.
+    /** A under P1; the changeset moves A to P2; then live moves it to P3. */
     private Moves bothMoveA() {
         UUID p1 = liveGroup(unique("P1"), root);
         UUID p2 = liveGroup(unique("P2"), root);
@@ -224,8 +228,8 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         return new Moves(a, p1, p2, p3);
     }
 
-    // A group reconciles whole (docs/ntrloc-changesets-plan.md Phase 4): live changing it at all since the changeset's
-    // change is one conflict about the group, keep or take live's.
+    // A group reconciles whole: live changing it at all since the changeset's change is one conflict about the group,
+    // keep or take live's.
     @Test
     void liveMovingAGroupTheChangesetMoved_isAConflict_aboutTheWholeGroup() {
         var m = bothMoveA();
@@ -309,7 +313,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         var m = bothMoveA();
         String key = "group:" + m.a();
 
-        // While the conflict stands, live's move is shown with it, not as a notice of its own.
+        /** While the conflict stands, live's move is shown with it, not as a notice of its own. */
         assertThat(noticeKeys()).doesNotContain(key);
         @SuppressWarnings("unchecked")
         var behind = (List<Map<String, Object>>) onlyReason(m.a()).get("liveChanges");

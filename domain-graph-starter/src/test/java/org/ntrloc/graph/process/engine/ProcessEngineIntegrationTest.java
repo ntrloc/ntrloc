@@ -21,9 +21,11 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// History is off (see ProcessEngineConfig), so this verifies success by querying our own
-// process_* tables directly instead -- proof that persistence is genuinely flowing through the
-// custom DataManagers rather than silently falling back to Flowable's MyBatis defaults.
+/**
+ * History is off (see ProcessEngineConfig), so this verifies success by querying our own process_* tables directly
+ * instead -- proof that persistence is genuinely flowing through the custom DataManagers rather than silently falling
+ * back to Flowable's MyBatis defaults.
+ */
 class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -53,12 +55,8 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
     void helloWorldProcessRunsToCompletion() {
         ProcessInstance instance = runtimeService.startProcessInstanceByKey("helloWorld");
 
-        // helloWorld ends in a User Task ("Review Greeting"), a genuine wait state -- the process
-        // legitimately pauses here rather than reaching the end event on its own, so completion
-        // requires claiming and completing it, same as userTaskClaimAndCompleteAdvancesProcessToCompletion
-        // below. instance itself is a snapshot from startProcessInstanceByKey and won't reflect
-        // this, hence no isEnded() check here -- the executions/variables == 0 assertions below
-        // are the real proof completion actually happened.
+        // helloWorld waits at a user task, so it's claimed and completed; executions and variables reaching zero shows
+        // it ended.
         Task task = taskService.createTaskQuery()
                 .processInstanceId(instance.getId())
                 .taskCandidateGroup("reviewers")
@@ -70,15 +68,7 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
                 .processDefinitionId(instance.getProcessDefinitionId())
                 .singleResult();
 
-        // Repository-level entities (deployment/resource) persist independently of any single
-        // process instance's lifecycle -- proves the custom Deployment/Resource DataManagers are
-        // genuinely in effect, not just the runtime ones. Scoped to this specific deployment
-        // (not a whole-table count): other tests (e.g. ProcessAdminControllerIntegrationTest)
-        // deploy their own unrelated processes in this shared test database. The resources count
-        // is further scoped to hello-world's own resource name -- ProcessEngineConfig bundles
-        // hello-world into the same single deployment as the rest of ntrloc.deploymentResources
-        // (all deployed together via one setDeploymentResources() call), so this deployment
-        // legitimately contains more than just hello-world's own resource(s).
+        // The deployment and its resources outlive the instance, scoped to this deployment and hello-world's resource.
         long deployments = jdbcClient.sql("SELECT COUNT(*) FROM process_deployment WHERE id = :id")
                 .param("id", definition.getDeploymentId())
                 .query(Long.class).single();
@@ -107,12 +97,7 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
         assertThat(variables).isEqualTo(0);
     }
 
-    // Exercises RepositoryService's real query API (createProcessDefinitionQuery()), not just
-    // the direct table counts above -- this is the path an admin UI "list definitions" screen
-    // actually uses, and findProcessDefinitionsByQueryCriteria() was, until now, stubbed to
-    // always return an empty list regardless of what was deployed. Scoped to the helloWorld key
-    // throughout (not an unfiltered list()): other tests deploy their own unrelated processes in
-    // this shared test database.
+    /** Process definitions through RepositoryService's query API, scoped to helloWorld. */
     @Test
     void repositoryServiceListsDeployedProcessDefinitions() {
         List<ProcessDefinition> definitions = repositoryService.createProcessDefinitionQuery()
@@ -130,11 +115,10 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
                 .hasSize(1);
     }
 
-    // The actual acceptance criterion for the zero-MyBatis work (docs/ntrloc-workflow-summary.md
-    // Section 6): Flowable's own schema management must never run, so none of its ACT_*/FLW_*
-    // tables get created -- not just "unused," genuinely absent. Runs after the engine has already
-    // booted and deployed/started a process (via the other tests' shared context), so this also
-    // catches a table only ever created lazily on first real use, not just at engine startup.
+    // The actual acceptance criterion for the zero-MyBatis work: Flowable's own schema management must never run, so
+    // none of its ACT_*/FLW_* tables get created -- not just "unused," genuinely absent. Runs after the engine has
+    // already booted and deployed/started a process (via the other tests' shared context), so this also catches a table
+    // only ever created lazily on first real use, not just at engine startup.
     @Test
     void noFlowableDefaultTablesExist() {
         List<String> flowableTables = jdbcClient.sql("""
@@ -147,12 +131,9 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
         assertThat(flowableTables).isEmpty();
     }
 
-    // helloWorld's own "reviewGreeting" user task (candidateGroups="reviewers") is exactly why
-    // helloWorldProcessRunsToCompletion's isEnded() assertion fails -- the process legitimately
-    // blocks there. This exercises the other side: claim/complete against that same task, driving
-    // the process the rest of the way to completion and proving TaskDataManagerImpl and the
-    // candidate/assignee identity-link handling (process_task_identitylink) work end-to-end, not
-    // just insert().
+    /**
+     * Claiming and completing helloWorld's review task takes the process to its end, through tasks and identity links.
+     */
     @Test
     void userTaskClaimAndCompleteAdvancesProcessToCompletion() {
         ProcessInstance instance = runtimeService.startProcessInstanceByKey("helloWorld");
@@ -191,11 +172,7 @@ class ProcessEngineIntegrationTest extends AbstractIntegrationTest {
         assertThat(remainingLinks).isEqualTo(0);
     }
 
-    // Deploys its own tiny fixture rather than reusing hello-world.bpmn20.xml -- message start
-    // events are otherwise untested anywhere in this codebase. Proves EventSubscriptionDataManagerImpl
-    // actually round-trips a deploy-time subscription row and that
-    // findMessageStartEventSubscriptionByName resolves it for real dispatch, not just that the
-    // table exists (Section 4/5's actual load-bearing claim).
+    /** A message start event: its subscription is stored on deploy and found by name to start the process. */
     @Test
     void messageStartEventDispatchesToWaitingProcessDefinition() {
         Deployment deployment = repositoryService.createDeployment()

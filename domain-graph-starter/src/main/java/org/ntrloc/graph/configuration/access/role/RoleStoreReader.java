@@ -18,7 +18,7 @@ public interface RoleStoreReader {
 
     List<Role> getAllRoles();
 
-    /** Roles on item types that have been removed: dormant, with their type (docs/ntrloc-schema-evolution-plan.md decision 48). */
+    /**  Roles on item types that have been removed: dormant, with their type. */
     List<UUID> getRoleIdsOfRemovedItemTypes();
 
     List<Role.Assignment> getAssignments(UUID roleId);

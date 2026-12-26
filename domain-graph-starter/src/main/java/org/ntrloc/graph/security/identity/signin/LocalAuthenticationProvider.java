@@ -19,15 +19,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import java.util.Optional;
 
-// Local (email + password) login. Authenticates with the user's NtrlocPrincipal itself as the
-// Authentication's principal, like a PAT does. Every failure -- unknown email, no local
-// credentials, inactive account, wrong password -- is the same BadCredentialsException, and an
-// unknown email still pays for one hash comparison, so neither the message nor the timing reveals
-// which emails have accounts.
-//
-// Deliberately not a Spring bean: Spring Security would put a lone AuthenticationProvider bean into
-// its global fallback AuthenticationManager, where it would accept local logins even with
-// graph.security.identity.local.enabled off. SecurityConfig constructs it only when local login is enabled.
+/**
+ * Email and password sign-in. Every failure is the same BadCredentialsException, and an unknown email still costs a
+ * hash comparison, so neither says which emails have accounts. Not a bean: SecurityConfig makes it only when local
+ * sign-in is on, so Spring can't fall back to it otherwise.
+ */
 public class LocalAuthenticationProvider implements AuthenticationProvider {
 
     private final ExternalPrincipalResolver principals;

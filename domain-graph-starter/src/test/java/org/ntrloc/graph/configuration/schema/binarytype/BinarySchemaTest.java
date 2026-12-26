@@ -13,7 +13,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// A small registry: image (dimensions; colorSpace) -> raster, vector; text; unknown; and a crop link, image to raster.
+/**
+ * A small registry: image (dimensions; colorSpace) -> raster, vector; text; unknown; and a crop link, image to raster.
+ */
 class BinarySchemaTest {
 
     private final BinaryTrait dimensions = new BinaryTrait(UUID.randomUUID(), "dimensions", null);

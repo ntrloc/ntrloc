@@ -24,14 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Covers TaskAdminController's task listing/claim/complete and process-group listing endpoints.
-// Reuses ProcessTestDomainInitializer's
-// deployed helloWorld process (its own "reviewGreeting" user task, candidateGroups="reviewers") --
-// same precedent as ProcessEngineIntegrationTest.userTaskClaimAndCompleteAdvancesProcessToCompletion.
-// Every non-admin check below uses a freshly created, UUID-suffixed throwaway user rather than
-// the standing alice/bob/carol fixture, since this class also needs "reviewers" process-group
-// membership (a distinct concept from security_group -- see ProcessGroupStore's own comment)
-// and doesn't want to risk perturbing another test class's assumptions about those three.
+/**
+ * TaskAdminController's task listing, claiming and completing, and process groups, on helloWorld's review task. Each
+ * non-admin is a new user, as this needs "reviewers" process-group membership.
+ */
 class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -56,11 +52,10 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ProcessGroupStore groupStore;
 
-    // Filters by process instance in memory, not via .processInstanceId(instance.getId()) on the
-    // query itself: TaskDataManagerImpl's whereClause() doesn't support that filter (only
-    // taskId/assignee/candidateUser/candidateGroups -- see that class's own test coverage notes),
-    // so it would silently be ignored and return every unclaimed "reviewers"-candidate task left
-    // over from other tests sharing this singleton container, not just this one.
+    /**
+     * Starts helloWorld and finds its review task, filtered in memory: the task query doesn't filter by process
+     * instance.
+     */
     private Task startProcessAndGetReviewTask() {
         ProcessInstance instance = runtimeService.startProcessInstanceByKey("helloWorld");
         return taskService.createTaskQuery()
@@ -75,13 +70,10 @@ class TaskAdminControllerIntegrationTest extends AbstractIntegrationTest {
         return userStore.createUser("Test User", "user-" + UUID.randomUUID() + "@example.com", false);
     }
 
-    // Every test that starts a process instance must reach this by its end: the reviewGreeting
-    // task it creates is a *candidate-group* task with no per-instance scoping in our own query
-    // layer (see startProcessAndGetReviewTask's own comment), so an uncompleted one doesn't just
-    // linger harmlessly -- it becomes a second "reviewers"-candidate row that breaks any other
-    // test class's own .singleResult()/.taskCandidateGroup() call relying on there being exactly
-    // one (confirmed live: this broke ProcessEngineIntegrationTest's two such assertions the first
-    // time a test here left one behind).
+    /**
+     * Every test that starts an instance completes its task: a leftover "reviewers" task breaks other tests'
+     * single-result queries.
+     */
     private void completeTask(String taskId) {
         taskService.complete(taskId);
     }

@@ -25,10 +25,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * What a set of roles lets its holder do, as facts that can be compared (docs/ntrloc-changesets-plan.md Phase 2): one
- * person's held roles under live and under a changeset give two sets, whose difference is what the changeset gains or
- * loses them. A fact is coarse on purpose -- what an admin would say ("sees Products in 'Trade Product'", "edits a
- * Product's 'owner'"), not each compiled grant.
+ * What a set of roles lets its holder do, as facts that can be compared: one person's held roles under live and under a
+ * changeset give two sets, whose difference is what the changeset gains or loses them. A fact is coarse on purpose --
+ * what an admin would say ("sees Products in 'Trade Product'", "edits a Product's 'owner'"), not each compiled grant.
  */
 @Component
 public class AccessFacts {
@@ -97,7 +96,7 @@ public class AccessFacts {
         return facts;
     }
 
-    // One role's facts. A creator role only creates; a viewer or editor role covers nothing without a category.
+    /** One role's facts. A creator role only creates; a viewer or editor role covers nothing without a category. */
     private static void addFacts(Role role, AdminItemDefinitionView type, Set<Fact> facts) {
         UUID t = type.id();
         if (role.kind() == Kind.CREATOR) {

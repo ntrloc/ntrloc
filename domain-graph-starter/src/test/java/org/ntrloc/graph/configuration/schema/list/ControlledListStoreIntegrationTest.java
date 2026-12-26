@@ -20,9 +20,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// ControlledListStore's list lifecycle: the catalog row, the per-list value table, and the property
-// reference. The DB is shared across the whole test run, so every list here is UUID-named and
-// assertions filter by id.
+/**
+ * ControlledListStore's list lifecycle: the catalog row, the per-list value table, and the property reference. The DB
+ * is shared across the whole test run, so every list here is UUID-named and assertions filter by id.
+ */
 class ControlledListStoreIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

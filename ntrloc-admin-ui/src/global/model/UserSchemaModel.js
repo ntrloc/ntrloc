@@ -5,16 +5,14 @@
 import { useMemo } from 'react'
 import { useUserSchemaSnapshot } from './UserSchemaCache'
 
-// Shaped getters over the user schema (UserSchemaCache), by name -- the user schema has no ids. An
-// item type's `id` here is its name, so pickers built for the admin schema's types work unchanged.
-//
-// Property groups come in the { path, leaves } shape the item pane's editors take: each leaf { name, type, cardinality,
-// usage, values, editable, value }, `values` being a controlled list's values when it has one. Only creating takes
-// them from here; editing what exists takes them from its own read (docs/ntrloc-schema-evolution-plan.md step 5.7).
+// Getters over the user schema, by name: a type's id is its name. Property groups come as { path, leaves }, each leaf {
+// name, type, cardinality, usage, values, editable, value }; only creating takes them from here.
 
-// The projection and create schemata as one: each type the user can read or create, each property with what may be
-// set when creating (`create`: { values, prefill, cardinality }) where it may, each link end with its limits and
-// `addOnCreate` where it may be added then. `required` comes from the create schema.
+/**
+ * The projection and create schemata as one: each type the user can read or create, each property with what may be set
+ * when creating (`create`: { values, prefill, cardinality }) where it may, each link end with its limits and
+ * `addOnCreate` where it may be added then. `required` comes from the create schema.
+ */
 function combine({ projection, create }) {
   const creatable = new Map(create.items.map((t) => [t.name, t]))
   const names = [...new Set([...projection.items.map((t) => t.name), ...creatable.keys()])]
@@ -43,7 +41,9 @@ function combine({ projection, create }) {
   }
 }
 
-// A property or group tree read, with what may be set when creating laid over it; properties only settable are added.
+/**
+ * A property or group tree read, with what may be set when creating laid over it; properties only settable are added.
+ */
 function mergeTree(read, made) {
   const settable = new Map(made.properties.map((p) => [p.name, p]))
   const properties = read.properties.map((p) => withCreate(p, settable.get(p.name)))
@@ -92,7 +92,7 @@ function typeNamed(schema, name) {
   return schema.items.find((t) => t.name === name) ?? null
 }
 
-// Leaves before subgroups at each level, each band alphabetical -- as the admin-schema version does.
+/** Leaves before subgroups at each level, each band alphabetical -- as the admin-schema version does. */
 function walk(properties, groups, path, pick) {
   const leaves = [...properties]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -122,14 +122,16 @@ function leaf(p, values = p.values) {
   }
 }
 
-// What may be set when creating, each leaf with the values allowed then and its prefill (`value`, so
-// a draft starts from it).
+/**
+ * What may be set when creating, each leaf with the values allowed then and its prefill (`value`, so a draft starts
+ * from it).
+ */
 function createLeaf(p) {
   if (!p.create) return null
   return { ...leaf(p, p.create.values ?? p.values), cardinality: p.create.cardinality, value: p.create.prefill ?? undefined }
 }
 
-// Every leaf's dot path; a group's own name isn't one.
+/** Every leaf's dot path; a group's own name isn't one. */
 function paths(properties, groups, prefix = '') {
   return [
     ...properties.map((p) => prefix + p.name),
@@ -137,14 +139,14 @@ function paths(properties, groups, prefix = '') {
   ]
 }
 
-// The type and every type above it the user can see.
+/** The type and every type above it the user can see. */
 function lineage(schema, name) {
   const names = []
   for (let t = typeNamed(schema, name); t; t = t.supertype ? typeNamed(schema, t.supertype) : null) names.push(t.name)
   return names
 }
 
-// A type's link ends, each with its name, the type it's on, and the first far type (for a short label).
+/** A type's link ends, each with its name, the type it's on, and the first far type (for a short label). */
 function linkEnds(schema, typeName) {
   const type = typeNamed(schema, typeName)
   if (!type) return []

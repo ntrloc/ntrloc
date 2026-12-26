@@ -15,11 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Backs org.flowable.engine.repository.Deployment with our own process_deployment table instead
-// of Flowable's ACT_RE_DEPLOYMENT. Query-criteria/native-query finder methods are stubbed with
-// empty results -- unused by a single deployment (as in the tests' hello-world process); needed before
-// this supports the RepositoryService query API or multiple concurrent deployments.
-// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
+/** Process deployments, in process_deployment. Query finders return nothing. */
+/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
 @SuppressWarnings("java:S2143")
 public class DeploymentDataManagerImpl extends AbstractProcessDataManager implements DeploymentDataManager {
 

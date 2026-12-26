@@ -13,7 +13,7 @@ import static org.ntrloc.graph.configuration.schema.PropertyType.INTEGER;
 import static org.ntrloc.graph.configuration.schema.PropertyType.STRING;
 import static org.ntrloc.graph.configuration.schema.PropertyUsage.REQUIRED;
 
-/** The core binary types, traits and links (docs/ntrloc-binary-space-plan.md §3.1a, §3.3d). Modules add their own. */
+/**  The core binary types, traits and links. Modules add their own. */
 @Component
 class CoreBinaryTypes implements BinaryTypeDeclarations {
 

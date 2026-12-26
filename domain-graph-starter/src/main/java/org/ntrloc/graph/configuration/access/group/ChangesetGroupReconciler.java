@@ -20,9 +20,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-// Which of a changeset's group and membership changes live has put in question (docs/ntrloc-system-model-notes.md
-// §13.4.1): conflicts, where both sides changed the same thing from the same start; and changes no longer
-// valid against live as it is now. Changeset work: it reads live and the changeset, and writes nothing.
+// Which of a changeset's group and membership changes live has put in question: conflicts, where both sides changed the
+// same thing from the same start; and changes no longer valid against live as it is now. Changeset work: it reads live
+// and the changeset, and writes nothing.
 @Component
 public class ChangesetGroupReconciler {
 
@@ -31,8 +31,8 @@ public class ChangesetGroupReconciler {
 
     public enum Kind {
         /**
-         * Live changed the group (renamed, moved, a member added or removed) since the changeset's change to it was made:
-         * keep the changeset's, or take live's (docs/ntrloc-changesets-plan.md Phase 4: a group reconciles whole).
+         * Live changed the group (renamed, moved, a member added or removed) since the changeset's change to it was
+         * made: keep the changeset's, or take live's.
          */
         CONFLICT,
         /** Live deleted the group the change is about. */
@@ -99,8 +99,10 @@ public class ChangesetGroupReconciler {
         Map<UUID, UserGroupRecord> live = liveGroups.listUserGroups().stream().collect(Collectors.toMap(UserGroupRecord::id, Function.identity()));
         Names names = new Names(live, changeset);
         List<Found> found = new ArrayList<>();
-        // The live groups the changeset still changes something about: one live has since caught up with entirely
-        // (renamed or moved it the same way, made the same member changes) is no longer in question.
+        /**
+         * The live groups the changeset still changes something about: one live has since caught up with entirely
+         * (renamed or moved it the same way, made the same member changes) is no longer in question.
+         */
         java.util.Set<UUID> touched = checkChanges(changes, changeset, live, names, found);
         java.util.Set<List<UUID>> liveMembers = liveGroups.listMemberships().stream().map(m -> List.of(m.userId(), m.groupId()))
                 .collect(Collectors.toSet());
@@ -117,7 +119,7 @@ public class ChangesetGroupReconciler {
         return found;
     }
 
-    // Checks each group change; returns the live groups the changeset still changes.
+    /** Checks each group change; returns the live groups the changeset still changes. */
     private java.util.Set<UUID> checkChanges(List<ChangesetGroupChange> changes, ChangesetGroups changeset, Map<UUID, UserGroupRecord> live, Names names,
                                              List<Found> found) {
         java.util.Set<UUID> touched = new java.util.LinkedHashSet<>();
@@ -179,7 +181,7 @@ public class ChangesetGroupReconciler {
         }
     }
 
-    // Removing a member from a group or user live deleted is already done; adding one can't be.
+    /** Removing a member from a group or user live deleted is already done; adding one can't be. */
     private void checkMemberships(List<ChangesetMembershipChange> memberships, ChangesetGroups changeset, Map<UUID, UserGroupRecord> live, List<Found> found) {
         List<ChangesetMembershipChange> adding = memberships.stream().filter(ChangesetMembershipChange::member).filter(m -> !changeset.deletes(m.groupId())).toList();
         if (adding.isEmpty()) return;
@@ -223,7 +225,7 @@ public class ChangesetGroupReconciler {
         return new Side(g.id(), g.name());
     }
 
-    // A group's name wherever it's found: live, the changeset, or live's record of deleting it.
+    /** A group's name wherever it's found: live, the changeset, or live's record of deleting it. */
     private final class Names {
         private final Map<UUID, UserGroupRecord> live;
         private final ChangesetGroups changeset;

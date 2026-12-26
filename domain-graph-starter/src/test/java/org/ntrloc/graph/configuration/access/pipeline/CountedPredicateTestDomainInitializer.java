@@ -24,13 +24,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// Dedicated fixture for CountedPredicateCategoryDecisionIntegrationTest -- mirrors the real,
-// production Photographer category-decision pipeline's own shape (self -> photos (each) -> portfolios
-// (each) -> state machine) at a scale small enough to drive deliberately from a test: Photographer
-// -> (photos) -> Photo -> (portfolios) -> Portfolio, with Portfolio carrying the one state machine
-// the CountedPredicate reads. Kept separate from CoordinatorTestDomainInitializer (no link/state
-// machine chain of its own) rather than extending it, same reasoning every other dedicated fixture in
-// this test tree already uses.
+/**
+ * The fixture for CountedPredicateCategoryDecisionIntegrationTest: Photographer, photos, Photo, portfolios, Portfolio,
+ * which carries the state machine counted.
+ */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class CountedPredicateTestDomainInitializer implements DomainInitializer, ApplicationRunner {

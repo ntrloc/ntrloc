@@ -26,8 +26,10 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// RoleService is the Role Store's one writer (docs/ntrloc-roles-plan.md A.1): a role is written and read
-// back whole, and each change leaves one changelog entry.
+/**
+ * RoleService is the Role Store's one writer: a role is written and read back whole, and each change leaves one
+ * changelog entry.
+ */
 class RoleServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

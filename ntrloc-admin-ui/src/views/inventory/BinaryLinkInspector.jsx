@@ -19,8 +19,10 @@ function End({ role, node }) {
   )
 }
 
-// A binary link on the canvas: an item's to a binary it holds, or one binary's to another (a keyframe, a rendition…),
-// with the name its from end gives it and its properties. Read-only.
+/**
+ * A binary link on the canvas: an item's to a binary it holds, or one binary's to another (a keyframe, a rendition…),
+ * with the name its from end gives it and its properties. Read-only.
+ */
 function BinaryLinkInspector({ link, from, to }) {
   const hasProperties = Object.keys(link.properties ?? {}).length > 0
   return (

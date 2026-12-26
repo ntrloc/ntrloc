@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// The cursors of promotion passes (conformance_promotion; docs/ntrloc-schema-evolution-plan.md step 2.4).
+// The cursors of promotion passes.
 @Repository
 public class ConformancePromotionStore {
 

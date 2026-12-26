@@ -22,15 +22,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// Lives at the top level, same reason LedgerPropertyHistoryService does: it crosses partition
-// boundaries (register + security) that RegisterStore's own rule -- never import the
-// security partition, directly or via an injected resolver -- was never meant to extend to.
-// RegisterStore populates every ProjectedItem/ProjectedLink's createdByUserId/
-// updatedByUserId (plain UUIDs) but leaves createdBy/updatedBy null; this is the one place that
-// resolves them into real UserInfo, batched once per call across the whole tree (every item,
-// every link, every linked item, however deeply nested), never one lookup per node. Called from
-// ItemReadService right before a projection result reaches its caller -- the only three places
-// that construct a ProjectedItem/ProjectionResult the outside world ever sees.
+/**
+ * Fills in who created and last updated each item and link in a projection, in one batch across the whole tree. Here
+ * because it crosses partitions (register and security), which RegisterStore never does.
+ */
 @Component
 public class ProjectedUserInfoEnricher {
 

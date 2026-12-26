@@ -17,7 +17,7 @@ import java.util.UUID;
 /**
  * A projection already resolved against the schema: every name is an id, every permission is a plain
  * category condition, and every request error has already been raised. RegisterStore compiles it to SQL
- * against its own tables and trusts it as given. See docs/ntrloc-architecture-rationalization.md §5.1.
+ * against its own tables and trusts it as given.
  *
  * @param itemTypeIds        the item types whose rows are read (exactly one, until cross-type queries move here)
  * @param filter             which rows match
@@ -71,10 +71,10 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
     }
 
     /**
-     * Which links to follow from a row: through these perspectives (null: every perspective), and from
-     * each link's target, the nested selection keyed by the perspective it was reached through (none
-     * when absent). standings: also read where each link at this level stands against its link type's
-     * revisions (docs/ntrloc-schema-evolution-plan.md step 4.6), for a single-item projection's own links.
+     * Which links to follow from a row: through these perspectives (null: every perspective), and from each link's
+     * target, the nested selection keyed by the perspective it was reached through (none when absent). standings: also
+     * read where each link at this level stands against its link type's revisions, for a single-item projection's own
+     * links.
      */
     public record LinkSelection(@Nullable Set<UUID> perspectiveIds, Map<UUID, LinkSelection> nested, boolean standings) {
         public static final LinkSelection NONE = new LinkSelection(Set.of(), Map.of());
@@ -145,8 +145,8 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         record PropertyExists(UUID propertyId) implements Condition {}
 
         /**
-         * The property's stored value, as text, compared with {@code value}. {@code mayHoldList}: some item may hold it as
-         * a list (docs/ntrloc-schema-evolution-plan.md decision 35); then a list matches when any element does (not
+         * The property's stored value, as text, compared with {@code value}. {@code mayHoldList}: some item may hold it
+         * as a list; then a list matches when any element does (not
          * equals: when none equals).
          */
         record PropertyCompare(UUID propertyId, Comparison comparison, String value, boolean mayHoldList) implements Condition {}

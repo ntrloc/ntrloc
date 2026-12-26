@@ -16,7 +16,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-// How sending over a relationship is going, as stored (docs/ntrloc-operational-problems-design.md §3.3, core repo).
+/** How sending over a relationship is going, as stored. */
 class OutboundStateStoreTest {
 
     private final OutboundStateStore peers = new OutboundStateStore(PeeringDatabase.JDBC);

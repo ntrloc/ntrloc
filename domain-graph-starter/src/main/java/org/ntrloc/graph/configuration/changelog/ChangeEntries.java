@@ -24,11 +24,10 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * An append-only log of configuration changes (docs/ntrloc-system-model-notes.md §13.6), in one table:
- * live's (ChangeLog), or drafts' (DraftChangeLog, each entry scoped to its draft). Appending joins the
- * caller's transaction, so an entry commits or rolls back with the change it records. Who made it comes
- * from the request's principal; {@link #withSource} names where it came from, and with no principal (work
- * outside a request) the change is the system's.
+ * An append-only log of configuration changes, in one table: live's (ChangeLog), or drafts' (DraftChangeLog, each entry
+ * scoped to its draft). Appending joins the caller's transaction, so an entry commits or rolls back with the change it
+ * records. Who made it comes from the request's principal; {@link #withSource} names where it came from, and with no
+ * principal (work outside a request) the change is the system's.
  */
 public abstract class ChangeEntries {
 
@@ -42,7 +41,7 @@ public abstract class ChangeEntries {
 
     private final JdbcClient jdbcClient;
     private final String table;
-    // The column an entry's scope goes in (draft_id), or null for an unscoped log (live's).
+    /** The column an entry's scope goes in (draft_id), or null for an unscoped log (live's). */
     private final String scopeColumn;
 
     protected ChangeEntries(JdbcClient jdbcClient, String table, String scopeColumn) {
@@ -81,7 +80,7 @@ public abstract class ChangeEntries {
         append(scope, null, kind, elementKey, refs, before, after);
     }
 
-    // schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else).
+    /** schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else). */
     protected void append(UUID scope, Long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
                           Map<String, ?> after) {
         NtrlocPrincipal actor = currentActor();

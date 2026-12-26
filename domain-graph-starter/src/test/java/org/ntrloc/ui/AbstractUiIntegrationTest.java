@@ -54,7 +54,7 @@ public abstract class AbstractUiIntegrationTest extends AbstractIntegrationTest 
     @Autowired
     private LedgerRegisterCoordinator coordinator;
 
-    // Per test class (see the class comment); JUnit runs test classes one after another.
+    /** Per test class (see the class comment); JUnit runs test classes one after another. */
     private static UiBrowser browser;
     private static LocalUser admin;
     private static LocalUser signedInAs;

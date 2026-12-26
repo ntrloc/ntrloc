@@ -17,10 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Turns records into projected binaries: names for ids, the binary's own facts, and the properties asked for.
+/** Turns records into projected binaries: names for ids, the binary's own facts, and the properties asked for. */
 record BinaryAssembly(BinarySchema schema, Map<UUID, BinaryRecord> binaries) {
 
-    // The groups of what extraction found, beside the declared properties (ProjectedBinary.properties).
+    /** The groups of what extraction found, beside the declared properties (ProjectedBinary.properties). */
     static final List<String> GROUPS = List.of(BinaryRecord.EXTRACTED, BinaryRecord.CALCULATED);
 
     ProjectedBinary binary(BinaryProjectionRecord projected, @Nullable List<String> selection,
@@ -59,7 +59,7 @@ record BinaryAssembly(BinarySchema schema, Map<UUID, BinaryRecord> binaries) {
                 binary(link.target(), selection, nested == null ? Map.of() : nested));
     }
 
-    // What the selection names in one group of the fields: the whole group, or each path in it, nested as found.
+    /** What the selection names in one group of the fields: the whole group, or each path in it, nested as found. */
     private static Map<String, Object> selected(Map<String, Object> fields, String group, List<String> selection) {
         if (selection.contains(group)) return asMap(fields.get(group));
         Map<String, Object> found = new LinkedHashMap<>();
@@ -74,7 +74,7 @@ record BinaryAssembly(BinarySchema schema, Map<UUID, BinaryRecord> binaries) {
         return found;
     }
 
-    // Into the tree at the path, copying what's on the way; what's there already stays.
+    /** Into the tree at the path, copying what's on the way; what's there already stays. */
     private static void put(Map<String, Object> into, String[] segments, Object value) {
         Map<String, Object> node = into;
         for (int i = 0; i < segments.length - 1; i++) {

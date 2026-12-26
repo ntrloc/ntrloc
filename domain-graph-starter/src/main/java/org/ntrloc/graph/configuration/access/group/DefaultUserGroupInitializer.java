@@ -14,13 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
-// @DependsOnDatabaseInitialization (not a literal @DependsOn on Flyway's own bean name) is Boot's
-// purpose-built mechanism for this: FlywayAutoConfiguration already @Imports
-// DatabaseInitializationDependencyConfigurer, which wires a real BeanDefinition-level dependsOn
-// from any bean carrying this annotation onto whatever DatabaseInitializerDetector finds (Flyway's
-// migration bean) -- guaranteed ordering, not an assumption about JdbcClient bean wiring. Needed
-// because ensureUserGroupExists() below is the only DML left running at boot now that schema_* tables
-// are Flyway-managed rather than always-already-there via the old *Initializer @PostConstruct DDL.
+/** Creates the default user group at startup, after the migrations (@DependsOnDatabaseInitialization). */
 @Component
 @DependsOnDatabaseInitialization
 public class DefaultUserGroupInitializer {
@@ -53,13 +47,10 @@ public class DefaultUserGroupInitializer {
         return userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).orElseThrow().id();
     }
 
-    // Every user-creation path (UserAdminController, LocalAccountSeeder, and the tests' seeding)
-    // must call this so nobody ends up uncovered until the next
-    // restart's populateAfterStartup backfill catches them -- addUserToUserGroup is itself idempotent
-    // (ON CONFLICT DO NOTHING) so calling this twice for the same user is harmless. A caller that
-    // constructor-injects DefaultUserGroupInitializer is guaranteed ensureUserGroupExists() has already run
-    // (Spring fully initializes a bean, @PostConstruct included, before handing it to a dependent
-    // bean's constructor), so getDefaultUserGroupId() below never races the group's own creation.
+    /**
+     * Every way of creating a user calls this, so nobody is left without the default group; calling it twice is
+     * harmless.
+     */
     public void addUserToDefaultUserGroup(UUID userId) {
         userService.addMember(userId, getDefaultUserGroupId());
     }

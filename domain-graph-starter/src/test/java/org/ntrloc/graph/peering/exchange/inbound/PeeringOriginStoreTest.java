@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-// What's foreign here, as peering stores it for the starter (peering_type_origin, peering_item_origin).
+/** What's foreign here, as peering stores it for the starter (peering_type_origin, peering_item_origin). */
 class PeeringOriginStoreTest {
 
     private final PeeringOriginStore store = new PeeringOriginStore(PeeringDatabase.JDBC);

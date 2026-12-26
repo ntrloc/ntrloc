@@ -14,14 +14,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-// Fanout to every connected SSE client (ClusterEventBroadcaster's): the owner says how an event
-// becomes an SSE payload; the registry only knows about delivery and cleanup, never event shape.
-//
-// Direct delivery, not a buffered queue: a slow/dead client must never grow an unbounded backlog
-// for everyone else, matching the directBestEffort() semantics the old Sinks.Many-based
-// broadcasters used deliberately (see either class's own comment on why onBackpressureBuffer()
-// silently killed the whole stream under sustained volume with no draining subscriber). A
-// registration that fails to send is torn down immediately, not retried.
+/**
+ * Delivers events to every connected SSE client, directly rather than through a queue, so a slow client never builds a
+ * backlog; one that fails to receive is dropped.
+ */
 public class SseEmitterRegistry<T> {
 
     private static final Logger LOG = LoggerFactory.getLogger(SseEmitterRegistry.class);
@@ -32,8 +28,10 @@ public class SseEmitterRegistry<T> {
     private final java.util.function.Supplier<SseEmitter> emitters;
     private final List<Registration<T>> registrations = new CopyOnWriteArrayList<>();
 
-    // No timeout (0L): these streams are meant to stay open until the client disconnects, same as
-    // the Flux-based versions they replace, which only ever completed on cancellation.
+    /**
+     * No timeout (0L): these streams are meant to stay open until the client disconnects, same as the Flux-based
+     * versions they replace, which only ever completed on cancellation.
+     */
     public SseEmitterRegistry(Function<T, SseEmitter.SseEventBuilder> toEvent) {
         this(toEvent, () -> new SseEmitter(0L));
     }
@@ -55,8 +53,10 @@ public class SseEmitterRegistry<T> {
         emitter.onCompletion(() -> unregister(registration, "completed"));
         emitter.onTimeout(() -> unregister(registration, "timed out"));
         emitter.onError(e -> unregister(registration, "failed"));
-        // Sent at once, so the response starts now: otherwise nothing reaches the client, not even the
-        // headers that open its EventSource, until the first event or heartbeat (up to 30 seconds).
+        /**
+         * Sent at once, so the response starts now: otherwise nothing reaches the client, not even the headers that
+         * open its EventSource, until the first event or heartbeat (up to 30 seconds).
+         */
         send(registration, SseEmitter.event().comment("connected"));
         return emitter;
     }
@@ -71,7 +71,7 @@ public class SseEmitterRegistry<T> {
         return registrations.size();
     }
 
-    // Returns how many clients it was sent to.
+    /** Returns how many clients it was sent to. */
     public int publish(T event) {
         int delivered = 0;
         for (Registration<T> registration : registrations) {
@@ -82,11 +82,10 @@ public class SseEmitterRegistry<T> {
         return delivered;
     }
 
-    // Ends every open stream. Each owning broadcaster calls this on ContextClosedEvent, which Spring
-    // publishes before graceful shutdown starts waiting for in-flight requests: these streams have
-    // no timeout and a closed browser never tells the server, so otherwise every shutdown with an
-    // admin UI open waits out the full graceful-shutdown timeout (30s) for them. A client's
-    // EventSource sees the stream end and reconnects on its own.
+    /**
+     * Ends every open stream, on context close, so graceful shutdown doesn't wait out these endless streams; clients
+     * reconnect.
+     */
     public void completeAll() {
         List<Registration<T>> ending = List.copyOf(registrations);
         registrations.removeAll(ending);
@@ -99,9 +98,11 @@ public class SseEmitterRegistry<T> {
         }
     }
 
-    // For a shared heartbeat: a comment line is ignored by EventSource's message/named-event
-    // handling, so it never reaches application listeners, but it's enough to keep a reverse
-    // proxy/load balancer from treating an otherwise-idle connection as dead.
+    /**
+     * For a shared heartbeat: a comment line is ignored by EventSource's message/named-event handling, so it never
+     * reaches application listeners, but it's enough to keep a reverse proxy/load balancer from treating an
+     * otherwise-idle connection as dead.
+     */
     public void broadcastComment(String comment) {
         for (Registration<T> registration : registrations) {
             send(registration, SseEmitter.event().comment(comment));

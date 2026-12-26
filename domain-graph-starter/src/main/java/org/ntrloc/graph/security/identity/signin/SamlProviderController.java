@@ -35,9 +35,11 @@ import java.util.List;
 @RequestMapping("/api/admin/security/saml")
 public class SamlProviderController {
 
-    // entityId, acsUrl and sloUrl are what to register at the IdP, as this server is being reached
-    // right now. ntrloc's entity ID is its metadata URL, which carries the other two and its
-    // certificate (for signing and encryption) for an IdP that imports metadata.
+    /**
+     * entityId, acsUrl and sloUrl are what to register at the IdP, as this server is being reached right now. ntrloc's
+     * entity ID is its metadata URL, which carries the other two and its certificate (for signing and encryption) for
+     * an IdP that imports metadata.
+     */
     public record SamlProviderView(String registrationId, String displayName, String metadataUri, String emailAttribute,
                                    String displayNameAttribute, boolean enabled, String entityId, String acsUrl,
                                    String sloUrl, List<StoredKey> keys, OffsetDateTime updatedAt) {}
@@ -52,7 +54,7 @@ public class SamlProviderController {
 
     public record TestRequest(String metadataUri) {}
 
-    // Both blank: generate a key pair. Otherwise the admin's own, as PEM.
+    /** Both blank: generate a key pair. Otherwise the admin's own, as PEM. */
     public record KeyRequest(String privateKey, String certificate) {}
 
     private final SamlProviderService providers;
@@ -103,7 +105,7 @@ public class SamlProviderController {
         return view(providers.activateNextKey(registrationId, admin.id()));
     }
 
-    // next cancels a pending key; retiring retires the previous one.
+    /** next cancels a pending key; retiring retires the previous one. */
     @DeleteMapping("/{registrationId}/keys/{role}")
     SamlProviderView removeKey(@PathVariable("registrationId") String registrationId, @PathVariable("role") String role,
                                Authentication authentication) {

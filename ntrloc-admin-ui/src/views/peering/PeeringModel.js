@@ -29,7 +29,7 @@ function by(name) {
 
 const FINISHED = new Set(['REJECTED', 'REVOKED'])
 
-// What was seen of a peer that can't be reached, in words (docs/ntrloc-operational-problems-design.md §3.3, core repo).
+/** What was seen of a peer that can't be reached, in words. */
 export const OBSERVED = {
   NAME_NOT_FOUND: 'Its address can’t be found',
   CONNECTION_REFUSED: 'Nothing answers at its address',
@@ -39,7 +39,7 @@ export const OBSERVED = {
   OTHER: 'It doesn’t answer as it should',
 }
 
-// Copies arriving from a source, not shown to people until all of each has (a video and its renditions, say).
+/** Copies arriving from a source, not shown to people until all of each has (a video and its renditions, say). */
 export function arrivingText(arriving, name) {
   if (!arriving?.items) return null
   const items = arriving.items === 1 ? '1 item' : `${arriving.items} items`
@@ -51,11 +51,10 @@ export function waitingText(count) {
   return count === 1 ? '1 change waiting to go' : `${count} changes waiting to go`
 }
 
-// How sending to an accepted peer is going: nothing to say if all's well and nothing's waiting; else what's in the
-// way, if anything, since when, and when it's next tried.
-// The pointer to a relationship's problems on Operations (operational problems design §3.9, core repo): said here, shown
-// there. Only alerts: a notice (down for maintenance) is said by the delivery line already. When the delivery line
-// says what's wrong (the peer can't be reached), the pointer adds only where to see it.
+// How sending to an accepted peer is going: nothing to say if all's well and nothing's waiting; else what's in the way,
+// if anything, since when, and when it's next tried. The pointer to a relationship's problems on Operations: said here,
+// shown there. Only alerts: a notice (down for maintenance) is said by the delivery line already. When the delivery
+// line says what's wrong (the peer can't be reached), the pointer adds only where to see it.
 export function pointerFor(problems, relationshipId, held, saidAlready) {
   if (!problems?.alerts) return null
   const more = problems.alerts > 1 ? ` (and ${problems.alerts - 1} more)` : ''
@@ -88,14 +87,16 @@ function deliveryFor(o) {
   }
 }
 
-// Peering down here for maintenance, if it is: since when, by whom, until when, and what peers are told.
+/** Peering down here for maintenance, if it is: since when, by whom, until when, and what peers are told. */
 function maintenanceFor(m) {
   if (!m) return { on: false }
   return { on: true, since: `${when(m.since)}${by(m.setBy)}`, until: m.until ? when(m.until) : null, note: m.note ?? null }
 }
 
-// Lookups (§11.9, §11.12): whether the receiving domain may see, live, what's lent with access -- reading and searching
-// it at the source.
+/**
+ * Lookups: whether the receiving domain may see, live, what's lent with access -- reading and searching it at the
+ * source.
+ */
 function lookupsFor(offered, direction, sourceUrl) {
   if (!offered) return { offered: false, summary: direction === 'outbound' ? "They can't see anything here, live" : "Can't see anything there, live" }
   return {
@@ -104,8 +105,10 @@ function lookupsFor(offered, direction, sourceUrl) {
   }
 }
 
-// Active relationships in each direction; finished ones (rejected or revoked, which are final) together, newest first,
-// as history.
+/**
+ * Active relationships in each direction; finished ones (rejected or revoked, which are final) together, newest first,
+ * as history.
+ */
 export function shapeOverview(overview) {
   const outbound = overview.outbound.map((o) => ({
       id: o.relationshipId,
@@ -178,8 +181,10 @@ export function shapeOverview(overview) {
   }
 }
 
-// What a relationship lends, in words (§11.12): "Product (placeholders); Cover (referenced)". One asked for before
-// that names links to follow: "Product (following cover, barcode)".
+/**
+ * What a relationship lends, in words: "Product (placeholders); Cover (referenced)". One asked for before that names
+ * links to follow: "Product (following cover, barcode)".
+ */
 export function describeLends(lends) {
   if (lends == null) return null
   if (lends.length === 0) return 'Nothing'
@@ -194,8 +199,10 @@ function describeLend(l) {
 
 const SENDS = { PLACEHOLDER: 'Placeholders', NONE: 'Nothing', MATERIALIZED: 'Copies' }
 
-// A relationship's grants as table rows: per type, what's sent of its items and whether they can be seen. One asked for
-// before §11.12 (no send) sent its type as placeholders, seen, and named links to follow.
+/**
+ * A relationship's grants as table rows: per type, what's sent of its items and whether they can be seen. One asked for
+ * before lends were chosen per type (no send) sent its type as placeholders, seen, and named links to follow.
+ */
 export function grantRows(lends) {
   if (!lends) return []
   return lends
@@ -207,7 +214,10 @@ export function grantRows(lends) {
     .sort((a, b) => a.type.localeCompare(b.type))
 }
 
-// Each type's state under some grants: PLACEHOLDER, MATERIALIZED (copies), REFERENCED (nothing sent, but seen), or absent (not lent).
+/**
+ * Each type's state under some grants: PLACEHOLDER, MATERIALIZED (copies), REFERENCED (nothing sent, but seen), or
+ * absent (not lent).
+ */
 function statesOf(lends) {
   const states = {}
   for (const l of lends ?? []) {
@@ -220,8 +230,10 @@ function statesOf(lends) {
 
 const STATE_WORDS = { PLACEHOLDER: 'placeholders', REFERENCED: 'referenced', MATERIALIZED: 'copies' }
 
-// What going from one set of grants to another does, type by type, in words -- from this domain's side: 'outbound' (the
-// source, whose items they'd hold or not) or 'inbound' (the target, where proxies are made or removed).
+/**
+ * What going from one set of grants to another does, type by type, in words -- from this domain's side: 'outbound' (the
+ * source, whose items they'd hold or not) or 'inbound' (the target, where proxies are made or removed).
+ */
 export function describeChanges(from, to, side) {
   const before = statesOf(from)
   const after = statesOf(to)
@@ -238,7 +250,7 @@ export function describeChanges(from, to, side) {
     })
 }
 
-// What a type going from one state to another does: at the target (here) and, as the source sees it, there.
+/** What a type going from one state to another does: at the target (here) and, as the source sees it, there. */
 const EFFECTS = [
   {
     applies: (before) => before === 'PLACEHOLDER',
@@ -277,7 +289,7 @@ const PROPOSAL = {
   },
 }
 
-// A relationship's change, if it has one (§11.13): pending, with what it would do; or the last one's outcome, briefly.
+/** A relationship's change, if it has one: pending, with what it would do; or the last one's outcome, briefly. */
 function proposalFor(proposal, lends, side) {
   if (!proposal) return null
   const pending = proposal.status === 'PENDING'
@@ -293,7 +305,7 @@ function proposalFor(proposal, lends, side) {
   }
 }
 
-// A relationship's grants as the dialog's choice, to edit.
+/** A relationship's grants as the dialog's choice, to edit. */
 export function choiceFromLends(lends) {
   const choice = {}
   for (const l of lends ?? []) {
@@ -302,14 +314,16 @@ export function choiceFromLends(lends) {
   return choice
 }
 
-// Whether two sets of grants say the same.
+/** Whether two sets of grants say the same. */
 export function sameGrants(a, b) {
   const key = (lends) => JSON.stringify(Object.entries(statesOf(lends)).sort(([a], [b]) => a.localeCompare(b)))
   return key(a) === key(b)
 }
 
-// What can be sent of a type's items (§11.12). Copies are held only by a domain able to hold them, so they're offered
-// only to a peer that hasn't said it can't (holdsCopies false). One that can't refuses them anyway.
+/**
+ * What can be sent of a type's items. Copies are held only by a domain able to hold them, so they're offered only to a
+ * peer that hasn't said it can't (holdsCopies false). One that can't refuses them anyway.
+ */
 export function sendOptions(holdsCopies) {
   return [
     { value: 'NONE', label: 'Nothing' },
@@ -318,13 +332,15 @@ export function sendOptions(holdsCopies) {
   ]
 }
 
-// What the dialog says of the peer's ability to hold copies, or null when there's nothing to say.
+/** What the dialog says of the peer's ability to hold copies, or null when there's nothing to say. */
 export function copiesNote(name, holdsCopies) {
   return holdsCopies === false ? `${name ?? 'This domain'} can't hold copies of what's lent to it, so it can take placeholders, not copies.` : null
 }
 
-// What one type's choice comes to, in words: not lent at all, referenced (nothing sent, but seen), or sent.
-// Copies bring what their type is built on (§9.7): "Lent as copies, with Offering and Tagged".
+/**
+ * What one type's choice comes to, in words: not lent at all, referenced (nothing sent, but seen), or sent. Copies
+ * bring what their type is built on: "Lent as copies, with Offering and Tagged".
+ */
 export function describeChoice(send, access, brought) {
   if (send === 'PLACEHOLDER') return access ? 'Lent as placeholders' : 'Placeholders need access'
   if (send === 'MATERIALIZED') {
@@ -339,17 +355,21 @@ function listOf(names) {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
-// The choice of what a new relationship lends, as { [type]: { send, access } } -> the request's lends: each type
-// sent as something, or seen.
+/**
+ * The choice of what a new relationship lends, as { [type]: { send, access } } -> the request's lends: each type sent
+ * as something, or seen.
+ */
 export function lendsFromChoice(choice) {
   return Object.entries(choice)
     .filter(([, c]) => c.send !== 'NONE' || c.access)
     .map(([type, c]) => ({ type, send: c.send, access: c.access }))
 }
 
-// Why a choice can't be asked for, if it can't: a type sent as placeholders, or referenced, that the target couldn't
-// see into (the server refuses the same).
-// brought: what each type brings as copies (§9.7). A type copies bring along can't also go as placeholders or referenced.
+/**
+ * Why a choice can't be asked for, if it can't: a type sent as placeholders, or referenced, that the target couldn't
+ * see into (the server refuses the same). brought: what each type brings as copies. A type copies bring along can't
+ * also go as placeholders or referenced.
+ */
 export function lendProblems(choice, brought = {}, holdsCopies = null) {
   const problems = Object.entries(choice)
     .filter(([, c]) => c.send === 'PLACEHOLDER' && !c.access)
@@ -374,7 +394,9 @@ function count(n, one, many) {
   return `${n} ${n === 1 ? one : many}`
 }
 
-// What a release removes, in words ("1 proxy, 1 link to it, the type Product and the link type Shelf holds Product").
+/**
+ * What a release removes, in words ("1 proxy, 1 link to it, the type Product and the link type Shelf holds Product").
+ */
 export function describeRelease(release) {
   const parts = []
   if (release.proxies) parts.push(count(release.proxies, 'item', 'items'))
@@ -397,7 +419,7 @@ export function validateUrl(url) {
   }
 }
 
-// What an admin is asked before a decision that can't be undone. release: for revoke, what it would remove.
+/** What an admin is asked before a decision that can't be undone. release: for revoke, what it would remove. */
 export function confirmationFor(decision, relationship, release) {
   switch (decision) {
     case 'accept':

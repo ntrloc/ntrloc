@@ -4,13 +4,10 @@
  */
 import './PaneView.css'
 
-// Shared shell for a pane in the search view: header (title + minimize/maximize/close) plus
-// whatever body content the caller provides as children. SearchPaneView and ItemPaneView both wrap
-// this rather than owning their own header markup -- neither knows or cares what the other renders.
-// `maximized` is owned by SearchViewModel (one pane at a time, see its own toggleMaximize) rather
-// than local state here, since SearchContentsView's own layout CSS needs to know which pane (if
-// any) is maximized to lift it above the rest -- see the data-maximized attribute and
-// SearchContentsView.css's own rule for it.
+/**
+ * A search-view pane: a header (title, minimize or maximize, close) over its children. maximized is SearchViewModel's,
+ * as the layout needs it.
+ */
 function PaneView({ title, onClose, maximized = false, onToggleMaximize, children }) {
   return (
     <pane-view data-maximized={maximized || undefined}>

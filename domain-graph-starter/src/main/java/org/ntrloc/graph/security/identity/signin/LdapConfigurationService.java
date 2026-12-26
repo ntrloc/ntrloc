@@ -35,13 +35,15 @@ public class LdapConfigurationService {
 
     private static final Logger LOG = LoggerFactory.getLogger(LdapConfigurationService.class);
 
-    // A directory that doesn't answer must fail a login quickly, not hang it: an admin can save a
-    // wrong URL, and local login (tried after LDAP) is the way back in.
+    /**
+     * A directory that doesn't answer must fail a login quickly, not hang it: an admin can save a wrong URL, and local
+     * login (tried after LDAP) is the way back in.
+     */
     private static final Map<String, Object> TIMEOUTS = Map.of(
             "com.sun.jndi.ldap.connect.timeout", "5000",
             "com.sun.jndi.ldap.read.timeout", "10000");
 
-    // Everything but the bind password.
+    /** Everything but the bind password. */
     public record LdapSettings(boolean enabled, String url, String baseDn, String bindDn, String userSearchBase,
                                String userSearchFilter, String emailAttribute, String displayNameAttribute) {
 
@@ -66,7 +68,7 @@ public class LdapConfigurationService {
 
     public record TestResult(boolean ok, String message) {}
 
-    // The directory logins currently go to, ready to authenticate against.
+    /** The directory logins currently go to, ready to authenticate against. */
     public record Directory(LdapSettings settings, LdapAuthenticator authenticator) {}
 
     private record CachedDirectory(long version, Optional<Directory> directory) {}
@@ -75,7 +77,7 @@ public class LdapConfigurationService {
     private final SecretStore secrets;
     private final AtomicReference<CachedDirectory> cached = new AtomicReference<>();
 
-    // Its version check would compare against a database that's gone.
+    /** Its version check would compare against a database that's gone. */
     @EventListener(DatabaseReplacedEvent.class)
     void onDatabaseReplaced() {
         cached.set(null);
@@ -128,8 +130,10 @@ public class LdapConfigurationService {
         return stored();
     }
 
-    // Binds with the given settings (the stored password, unless a new one is given) and looks up the
-    // user search base -- what every login needs to work. Nothing is saved.
+    /**
+     * Binds with the given settings (the stored password, unless a new one is given) and looks up the user search base
+     * -- what every login needs to work. Nothing is saved.
+     */
     public TestResult test(LdapSettings requested, String newPassword) {
         LdapSettings settings = requested.trimmed();
         try {
@@ -164,8 +168,10 @@ public class LdapConfigurationService {
         }
     }
 
-    // One cheap version read per login; the directory connection is rebuilt only after a save, on
-    // whichever node next needs it -- which is how a save reaches every node in a cluster.
+    /**
+     * One cheap version read per login; the directory connection is rebuilt only after a save, on whichever node next
+     * needs it -- which is how a save reaches every node in a cluster.
+     */
     public Optional<Directory> directory() {
         Optional<Long> version = store.findVersion();
         if (version.isEmpty()) {

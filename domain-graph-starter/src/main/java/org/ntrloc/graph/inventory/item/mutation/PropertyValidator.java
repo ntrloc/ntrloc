@@ -57,8 +57,10 @@ class PropertyValidator {
         return resolvePropertyIds(propertiesByName, itemScope(itemTypeId), path, errors, true, new HashMap<>());
     }
 
-    // An existing item's values are judged by its structural revision, not by the schema as it is now
-    // (checkItemWrite), so this only resolves names (which carry across revisions) to ids, noting each one's path.
+    /**
+     * An existing item's values are judged by its structural revision, not by the schema as it is now (checkItemWrite),
+     * so this only resolves names (which carry across revisions) to ids, noting each one's path.
+     */
     Map<UUID, Object> resolveItemUpdatePropertyIds(UUID itemTypeId, Map<String, Object> propertiesByName, String path,
                                                    List<ValidationError> errors, Map<UUID, String> paths) {
         return resolvePropertyIds(propertiesByName, itemScope(itemTypeId), path, errors, false, paths);
@@ -76,12 +78,12 @@ class PropertyValidator {
         return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors, true, new HashMap<>());
     }
 
-    // Link counterpart to checkRequiredItemProperties, scoped via linkScope.
+    /** Link counterpart to checkRequiredItemProperties, scoped via linkScope. */
     void checkRequiredLinkProperties(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         checkRequiredProperties(linkScope(linkTypeId), propertiesByName, path, errors);
     }
 
-    // As resolveItemUpdatePropertyIds: an existing link's values are judged by its own revision (checkLinkWrite).
+    /** As resolveItemUpdatePropertyIds: an existing link's values are judged by its own revision (checkLinkWrite). */
     Map<UUID, Object> resolveLinkUpdatePropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path,
                                                    List<ValidationError> errors, Map<UUID, String> paths) {
         return resolvePropertyIds(propertiesByName, linkScope(linkTypeId), path, errors, false, paths);
@@ -95,8 +97,10 @@ class PropertyValidator {
                 .orElse(PropertyScope.of(List.of(), List.of()));
     }
 
-    // An item–binary link's properties, checked against its type as it is now: these links have no revisions yet, so a
-    // change is judged as a create is.
+    /**
+     * An item–binary link's properties, checked against its type as it is now: these links have no revisions yet, so a
+     * change is judged as a create is.
+     */
     Map<UUID, Object> resolveBinaryLinkPropertyIds(UUID linkTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         return resolvePropertyIds(propertiesByName, binaryLinkScope(linkTypeId), path, errors, true, new HashMap<>());
     }
@@ -105,16 +109,10 @@ class PropertyValidator {
         checkRequiredProperties(binaryLinkScope(linkTypeId), propertiesByName, path, errors);
     }
 
-    // Create only, never called for an update -- an update's own payload is a partial diff (a key
-    // absent from it means "leave alone", not "clear"), so there is nothing to enforce there; an
-    // explicit null on a REQUIRED property would leave the item invalid too, but that is a separate,
-    // not-yet-built concern (PropertyValueValidator.resolvePropertyIds' null branch is the update-clear sentinel and
-    // deliberately never type- or presence-checked). Walks the item type's *full* schema shape, not
-    // just the payload's own keys the way PropertyValueValidator.resolvePropertyIds does -- that is what lets this notice a
-    // REQUIRED property the payload never mentions at all, which resolvePropertyIds structurally
-    // cannot (it only ever iterates keys actually present). Recurses into groups the same way
-    // resolveGroupValue does, so a REQUIRED property nested inside a group is enforced identically to
-    // a top-level one.
+    /**
+     * On create only: every REQUIRED property in the type's full shape, groups included, must be given. An update is a
+     * partial diff, so there's nothing to enforce.
+     */
     void checkRequiredItemProperties(UUID itemTypeId, Map<String, Object> propertiesByName, String path, List<ValidationError> errors) {
         checkRequiredProperties(itemScope(itemTypeId), propertiesByName, path, errors);
     }
@@ -147,14 +145,16 @@ class PropertyValidator {
         }
     }
 
-    // An existing item's write is judged by its structural revision (docs/ntrloc-schema-evolution-plan.md decision
-    // 12): its values with the diff applied must fully conform to its own revision or a later one; the coordinator
-    // records the move. Refused otherwise, with every problem against its own revision.
+    /**
+     * An existing item's write is judged by its structural revision: its values with the diff applied must fully
+     * conform to its own revision or a later one; the coordinator records the move. Refused otherwise, with every
+     * problem against its own revision.
+     */
     void checkItemWrite(UUID itemId, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
         report(itemRevisions.judgeWrite(itemId, propertiesDiff), propertiesDiff, paths, path, errors);
     }
 
-    // The same for an existing link, by its own revision (decisions 22, 24): never by the revisions of its ends.
+    /** The same for an existing link, by its own revision (decisions 22, 24): never by the revisions of its ends. */
     void checkLinkWrite(UUID linkId, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
         report(linkRevisions.judgeWrite(linkId, propertiesDiff), propertiesDiff, paths, path, errors);
     }
@@ -166,7 +166,7 @@ class PropertyValidator {
     }
 
 
-    // checkValues false: names only, plus a binary id's existence (its own revision judges the rest).
+    /** checkValues false: names only, plus a binary id's existence (its own revision judges the rest). */
     private Map<UUID, Object> resolvePropertyIds(Map<String, Object> propertiesByName, PropertyScope scope, String path, List<ValidationError> errors,
                                                  boolean checkValues, Map<UUID, String> paths) {
         Map<UUID, Object> byId = new HashMap<>();
@@ -189,7 +189,7 @@ class PropertyValidator {
         return byId;
     }
 
-    // One leaf's value, put into byId when it's valid (or, with checkValues false, as it is).
+    /** One leaf's value, put into byId when it's valid (or, with checkValues false, as it is). */
     private void resolveLeaf(String path, AdminPropertyDefinitionView property, Object value, Map<UUID, Object> byId, List<ValidationError> errors,
                              boolean checkValues) {
         if (!checkValues) {
@@ -211,11 +211,10 @@ class PropertyValidator {
         if (errors.size() == before) byId.put(property.id(), value);
     }
 
-    // A group is structure, not a value: its payload is a nested object whose keys are resolved
-    // against the group's *own* children, which is what lets two properties named the same thing
-    // coexist under different groups -- the JSON nesting scopes the lookup. There is deliberately no
-    // way to write to the group itself, so null (which would mean "clear everything under it") is a
-    // validation error; clear the leaves you mean to clear.
+    /**
+     * A group's value is an object resolved against the group's own children, so same-named properties can sit in
+     * different groups. A group itself can't be written: null for one is an error.
+     */
     private void resolveGroupValue(String path, AdminPropertyGroupView group, Object value,
                                    Map<UUID, Object> byId, List<ValidationError> errors, boolean checkValues, Map<UUID, String> paths) {
         if (value == null) {

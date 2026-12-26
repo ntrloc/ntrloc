@@ -19,9 +19,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The sandbox registry, and who gets into a sandbox (docs/ntrloc-changesets-plan.md step 0.3): admins and its
-// participants; everyone else gets the same 404 as for a sandbox that doesn't exist. Each test has one sandbox,
-// showing an open changeset, with Alice invited.
+/**
+ * The sandbox registry, and who gets into a sandbox: admins and its participants; everyone else gets the same 404 as
+ * for a sandbox that doesn't exist. Each test has one sandbox, showing an open changeset, with Alice invited.
+ */
 class SandboxIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

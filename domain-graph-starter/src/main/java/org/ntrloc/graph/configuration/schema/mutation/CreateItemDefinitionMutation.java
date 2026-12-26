@@ -9,8 +9,10 @@ import org.springframework.lang.Nullable;
 import java.util.List;
 import java.util.UUID;
 
-// refId is optional -- a caller-assigned tag letting a CreatePerspectiveDefinitionMutation later in
-// the same batch refer to this not-yet-created item type (mirrors CreateControlledListMutation's).
+/**
+ * refId is optional -- a caller-assigned tag letting a CreatePerspectiveDefinitionMutation later in the same batch
+ * refer to this not-yet-created item type (mirrors CreateControlledListMutation's).
+ */
 public record CreateItemDefinitionMutation(String name, String description, List<CreatePropertyDefinitionMutation> properties,
                                             @Nullable UUID supertypeId, boolean abstractType,
                                             @Nullable String displayLabelPattern, List<UUID> traitIds,
@@ -27,8 +29,10 @@ public record CreateItemDefinitionMutation(String name, String description, List
         if (groups == null) groups = List.of();
     }
 
-    // Traits and groups are optional on most callers -- these overloads keep them compiling against
-    // the canonical constructor above rather than threading List.of() through every call site.
+    /**
+     * Traits and groups are optional on most callers -- these overloads keep them compiling against the canonical
+     * constructor above rather than threading List.of() through every call site.
+     */
     public CreateItemDefinitionMutation(String name, String description, List<CreatePropertyDefinitionMutation> properties,
                                          @Nullable UUID supertypeId, boolean abstractType,
                                          @Nullable String displayLabelPattern, List<UUID> traitIds,

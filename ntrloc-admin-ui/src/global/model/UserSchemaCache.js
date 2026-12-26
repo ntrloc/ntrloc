@@ -7,18 +7,15 @@ import { onAccessChanged, onChangesetChanged, onSchemaChanged } from '../delegat
 import { sandboxAddress } from '../delegate/draftAddress'
 import { onActingForChanged, onBehalfOfHeaders } from '../viewmodel/actingFor'
 
-// The user schema (GET /api/schema/projection and /api/schema/create, or /api/sandbox/{id}/schema/... in a sandbox):
-// what may appear on what the user acted for -- or the admin themselves -- can read, and what they may create, by name.
-// Cached as { projection, create }; UserSchemaModel puts the two together. What a user sees and does
-// (Search, Inventory) is built on it; schema management uses the admin schema (SchemaCache). Reloaded when the
-// schema or anyone's access changes, when the user acted for changes, and when the tab enters or leaves a sandbox
-// or the sandbox's changeset changes (setUserSchemaSandbox, from WorkspaceContext).
+// The user schema (or a sandbox's): what the user acted for, or the admin, can read and create, by name, cached as {
+// projection, create }. Search and Inventory build on it. Reloaded when the schema or access changes, the user acted
+// for changes, or the tab's sandbox or its changeset does.
 let cached = null
 let status = 'loading' // 'loading' | 'ready' | 'error'
 let started = false
 let latest = 0
 const listeners = new Set()
-// Where the schema is read: { sandboxId, changesetId } while the tab is in a sandbox, null in live.
+/** Where the schema is read: { sandboxId, changesetId } while the tab is in a sandbox, null in live. */
 let where = null
 
 function notify() {
@@ -42,7 +39,7 @@ async function fetchUserSchema() {
   return { projection, create }
 }
 
-// Only the latest load lands, so a slow one can't overwrite a newer schema (or another user's).
+/** Only the latest load lands, so a slow one can't overwrite a newer schema (or another user's). */
 function load() {
   started = true
   const thisLoad = ++latest

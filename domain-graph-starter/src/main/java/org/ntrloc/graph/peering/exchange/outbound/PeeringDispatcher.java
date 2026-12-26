@@ -36,24 +36,19 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-// Delivery (§11.4; docs/ntrloc-operational-problems-design.md §3.7, core repo): asynchronous, from the outbox, over each
-// accepted relationship, as a dependency graph sent in parallel. A pass, on a poll and whenever nudged (after a commit,
-// or when a transfer ends), offers free transfer slots to peers in turn (Transfers: overall, per peer, and one kept
-// from large files), starting what's ready: for a peer, a delivery of its ready changes (one at a time per relationship,
-// across the cluster: an advisory lock), and its files' bytes, each on its own, as soon as they're queued. A change
-// that needs a file waits for its bytes; nothing else does. Each transfer runs on its own (virtual) thread, so a large
-// file or a slow peer holds up nothing but what depends on it.
-//
-// The outbox rows of a delivery stay locked for its duration: a batch of changes, which is quick. Files' bytes are sent
-// with nothing locked but the claim on them.
+/**
+ * Delivers the outbox over each accepted relationship, asynchronously, on a poll and whenever nudged. Changes go in
+ * batches, one at a time per relationship across the cluster; files' bytes go on their own, and only what needs a file
+ * waits for it. Each transfer runs on its own virtual thread.
+ */
 public class PeeringDispatcher implements DisposableBean {
 
     private static final Logger LOG = LoggerFactory.getLogger(PeeringDispatcher.class);
     private static final int BATCH = 100;
-    // A refused message waits 1s, doubling with each refusal, up to this, before it goes again.
+    /** A refused message waits 1s, doubling with each refusal, up to this, before it goes again. */
     private static final Duration MAX_RETRY_WAIT = Duration.ofMinutes(5);
     private static final long SLOW_MS = 5_000;
-    // How far into the queue to look for what can go, past what's held.
+    /** How far into the queue to look for what can go, past what's held. */
     private static final int SCAN = 1000;
 
     private final PeeringRelationshipService relationships;
@@ -69,18 +64,18 @@ public class PeeringDispatcher implements DisposableBean {
     private final ReentrantLock running = new ReentrantLock();
     private final AtomicBoolean nudged = new AtomicBoolean();
     private final ExecutorService background = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("peering-dispatch").factory());
-    // Each transfer on a thread of its own.
+    /** Each transfer on a thread of its own. */
     private final ExecutorService transferring = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("peering-transfer-", 0).factory());
     private final Transfers transfers;
-    // Relationships with a delivery of changes under way on this node: one at a time each.
+    /** Relationships with a delivery of changes under way on this node: one at a time each. */
     private final java.util.Set<UUID> delivering = ConcurrentHashMap.newKeySet();
-    // Where the next pass starts offering slots, so peers take turns.
+    /** Where the next pass starts offering slots, so peers take turns. */
     private int turn;
     private final DeliveryScope scope;
     private final OutboundStateStore peers;
     private final Duration unreachableAfter;
     private final ObjectProvider<ProblemsChanged> problemsChanged;
-    // When the last pass began: a peer unreachable for long enough since then has just become a problem.
+    /** When the last pass began: a peer unreachable for long enough since then has just become a problem. */
     private volatile Instant lastPass = Instant.EPOCH;
 
     public PeeringDispatcher(PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringClient client, TransactionTemplate transactions,
@@ -91,7 +86,7 @@ public class PeeringDispatcher implements DisposableBean {
                 problemsChanged, transfers, Clock.systemUTC());
     }
 
-    // clock: what "now" is, for when to send again; a test fixes it.
+    /** clock: what "now" is, for when to send again; a test fixes it. */
     public PeeringDispatcher(PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringClient client, TransactionTemplate transactions,
                       ObjectMapper objectMapper, ObjectProvider<OutboundHandshake> outboundHandshake,
                       ObjectProvider<PeeringTypeLending> lending, OutboundStateStore peers, Duration unreachableAfter,
@@ -171,7 +166,7 @@ public class PeeringDispatcher implements DisposableBean {
         }
     }
 
-    // A delivery of a peer's ready changes, if none is under way for it and there's a slot.
+    /** A delivery of a peer's ready changes, if none is under way for it and there's a slot. */
     private boolean startChanges(OutboundRelationshipRecord relationship, Instant pass) {
         UUID id = relationship.relationshipId();
         if (delivering.contains(id) || !transfers.take(id)) return false;
@@ -195,8 +190,10 @@ public class PeeringDispatcher implements DisposableBean {
         return true;
     }
 
-    // A file's bytes to a peer, if one can go and there's a slot for it: not to a peer nothing can be sent to now (its
-    // probe says when it's back), and a large one only while a slot's left for small files and changes.
+    /**
+     * A file's bytes to a peer, if one can go and there's a slot for it: not to a peer nothing can be sent to now (its
+     * probe says when it's back), and a large one only while a slot's left for small files and changes.
+     */
     private boolean startFile(OutboundRelationshipRecord relationship, boolean blocked) {
         UUID id = relationship.relationshipId();
         if (blocked || !transfers.take(id)) return false;
@@ -222,9 +219,9 @@ public class PeeringDispatcher implements DisposableBean {
         return true;
     }
 
-    // True if it sent something.
+    /** True if it sent something. */
     private boolean dispatchOver(OutboundRelationshipRecord relationship, Instant pass) {
-        // A peer nothing can be sent to gets only a probe, when it's due (§3.3); answered, delivery resumes.
+        /** A peer nothing can be sent to gets only a probe, when it's due; answered, delivery resumes. */
         var blocked = peers.of(relationship.relationshipId());
         blocked.filter(b -> b.state() == OutboundStateStore.State.UNREACHABLE).map(b -> b.since().plus(unreachableAfter))
                 .filter(due -> due.isAfter(lastPass) && !due.isAfter(pass)).ifPresent(_ -> problemsChanged());
@@ -244,7 +241,7 @@ public class PeeringDispatcher implements DisposableBean {
         return sent;
     }
 
-    // One request's worth over one relationship: MORE when a full batch went, so there may be more.
+    /** One request's worth over one relationship: MORE when a full batch went, so there may be more. */
     private Result dispatch(OutboundRelationshipRecord relationship) {
         UUID id = relationship.relationshipId();
         Result result = transactions.execute(_ -> {
@@ -267,11 +264,13 @@ public class PeeringDispatcher implements DisposableBean {
         return result == null ? Result.IDLE : result;
     }
 
-    // IDLE: nothing was ready; SENT: a batch went; MORE: a full one went, so there may be more.
+    /** IDLE: nothing was ready; SENT: a batch went; MORE: a full one went, so there may be more. */
     private enum Result { IDLE, SENT, MORE, FAILED, ENDED }
 
-    // A probe of a peer nothing could be sent to: its status, signed. Answered, true (delivery is tried); not, its state
-    // is recorded again, with the next probe's time. A relationship that has ended is left to its check.
+    /**
+     * A probe of a peer nothing could be sent to: its status, signed. Answered, true (delivery is tried); not, its
+     * state is recorded again, with the next probe's time. A relationship that has ended is left to its check.
+     */
     private boolean probe(OutboundRelationshipRecord relationship) {
         UUID id = relationship.relationshipId();
         PeerFailure failure;
@@ -294,8 +293,10 @@ public class PeeringDispatcher implements DisposableBean {
         return false;
     }
 
-    // Records why the peer can't be sent to. A new state that's a problem at once (not unreachable: that waits, so a
-    // blip raises nothing) changes the Operations screen.
+    /**
+     * Records why the peer can't be sent to. A new state that's a problem at once (not unreachable: that waits, so a
+     * blip raises nothing) changes the Operations screen.
+     */
     private OutboundStateStore.PeerState recordFailure(UUID relationshipId, PeerFailure failure) {
         var current = peers.of(relationshipId);
         var before = current.map(OutboundStateStore.PeerState::state).orElse(null);
@@ -315,7 +316,7 @@ public class PeeringDispatcher implements DisposableBean {
         if (changed != null) changed.publish();
     }
 
-    // How sending went: failure null if the target answered for each message (outcome); else why it couldn't.
+    /** How sending went: failure null if the target answered for each message (outcome); else why it couldn't. */
     private record Attempt(@org.springframework.lang.Nullable PeerFailure failure, @org.springframework.lang.Nullable Delivery.Outcome outcome) {
     }
 
@@ -335,7 +336,7 @@ public class PeeringDispatcher implements DisposableBean {
         }
     }
 
-    // Each message with the earlier ones of its batch it depends on, by their delivery sequence.
+    /** Each message with the earlier ones of its batch it depends on, by their delivery sequence. */
     private static List<Delivery.Message> withAfter(List<Delivery.Message> messages, List<PeeringOutboxStore.Pending> pending, List<DeliveryScope.Chosen> chosen) {
         Map<UUID, Long> sequences = new java.util.HashMap<>();
         for (PeeringOutboxStore.Pending p : pending) sequences.put(p.id(), p.deliverySequence());
@@ -346,16 +347,18 @@ public class PeeringDispatcher implements DisposableBean {
         return result;
     }
 
-    // What the target applied is delivered. What it refused waits (1s, doubling with each refusal, up to five minutes)
-    // and goes again, holding up only what depends on it; what waited for it in the batch (WAITING) goes with it. A
-    // message it didn't answer for at all is left as it was.
+    /**
+     * What the target applied is delivered. What it refused waits (1s, doubling with each refusal, up to five minutes)
+     * and goes again, holding up only what depends on it; what waited for it in the batch (WAITING) goes with it. A
+     * message it didn't answer for at all is left as it was.
+     */
     void recordOutcome(OutboundRelationshipRecord relationship, List<PeeringOutboxStore.Pending> pending, Delivery.Outcome outcome) {
         Map<Long, PeeringOutboxStore.Pending> bySequence = new java.util.HashMap<>();
         for (PeeringOutboxStore.Pending p : pending) bySequence.put(p.deliverySequence(), p);
         var applied = outcome.applied().stream().map(bySequence::get).filter(java.util.Objects::nonNull).toList();
         var delivered = applied.stream().map(PeeringOutboxStore.Pending::id).toList();
         if (!delivered.isEmpty()) outbox.markDelivered(delivered);
-        // A refused message that went may clear a problem; one refused definitely, or FAILED often, may make one.
+        /** A refused message that went may clear a problem; one refused definitely, or FAILED often, may make one. */
         boolean changesProblems = applied.stream().anyMatch(p -> p.refusal() != null);
         int refused = 0;
         for (Delivery.Refused r : outcome.refused()) {
@@ -370,10 +373,10 @@ public class PeeringDispatcher implements DisposableBean {
                 refused == 0 ? "" : ", " + refused + " refused");
     }
 
-    // Records a refusal, and says whether it may change the problems shown.
+    /** Records a refusal, and says whether it may change the problems shown. */
     private boolean refused(OutboundRelationshipRecord relationship, PeeringOutboxStore.Pending p, Delivery.Refused r) {
         if (r.reason().definite()) {
-            // Asking again gets the same answer until something changes: held until an admin tries again (§3.4, §3.5).
+            // Asking again gets the same answer until something changes: held until an admin tries again.
             outbox.markRefused(p.id(), r.reason(), r.text(), null);
             LOG.warn("{} refused {} {} ({}): {}; held until it's tried again", relationship.targetName(), p.kind(), r.sequence(), r.reason(), r.text());
             return p.refusal() != r.reason();
@@ -390,7 +393,7 @@ public class PeeringDispatcher implements DisposableBean {
         return wait.compareTo(MAX_RETRY_WAIT) > 0 ? MAX_RETRY_WAIT : wait;
     }
 
-    // Nothing got through: the messages stay pending, and the peer gets only probes until it answers (§3.3).
+    /** Nothing got through: the messages stay pending, and the peer gets only probes until it answers. */
     private void failed(OutboundRelationshipRecord relationship, List<UUID> ids, PeerFailure failure) {
         outbox.markFailed(ids, failure.detail());
         if (failure.kind() == PeerFailure.Kind.ENDED) return;
@@ -400,7 +403,7 @@ public class PeeringDispatcher implements DisposableBean {
                 state.nextProbeAt());
     }
 
-    // Numbers the messages being sent for the first time, after any being resent (which keep theirs), in order.
+    /** Numbers the messages being sent for the first time, after any being resent (which keep theirs), in order. */
     private List<PeeringOutboxStore.Pending> numbered(UUID relationshipId, List<PeeringOutboxStore.Pending> pending) {
         long unnumbered = pending.stream().filter(p -> p.deliverySequence() == null).count();
         if (unnumbered == 0) return pending;
@@ -419,9 +422,9 @@ public class PeeringDispatcher implements DisposableBean {
     private static final java.util.Set<Delivery.Kind> NOT_A_TYPE = java.util.EnumSet.of(Delivery.Kind.LINK_TYPE_LENT, Delivery.Kind.TYPE_WITHDRAWN,
             Delivery.Kind.LINK_MADE, Delivery.Kind.BINARY_LINKED, Delivery.Kind.DERIVED_LINKED, Delivery.Kind.ITEM_COPIED, Delivery.Kind.ITEM_SETTLED);
 
-    // A file's bytes, sent on their own (§3.7): the target says whether it lacks them, and gets them only then. Bytes
-    // that don't match their description there are refused definitely (CONTENT_MISMATCH); a peer that can't be reached
-    // or is down is the peer's state, not the file's, and the file goes again when it's back; anything else (a timeout
+    // A file's bytes, sent on their own: the target says whether it lacks them, and gets them only then. Bytes that
+    // don't match their description there are refused definitely (CONTENT_MISMATCH); a peer that can't be reached or is
+    // down is the peer's state, not the file's, and the file goes again when it's back; anything else (a timeout
     // halfway through a large one, say) is tried again after growing waits.
     private void sendFile(OutboundRelationshipRecord relationship, PeeringContentOutboxStore.Unit unit) {
         Delivery.SentBinary binary = lending.getObject().sentBinary(unit.originItemId(), null, unit.binaryId());
@@ -447,8 +450,10 @@ public class PeeringDispatcher implements DisposableBean {
         fileNotSent(relationship, unit, binary, peerFailure, failure);
     }
 
-    // Offers the file, and sends its bytes if the target lacks them. Null when that settled it (sent, there already, or
-    // refused); otherwise the answer that didn't get through.
+    /**
+     * Offers the file, and sends its bytes if the target lacks them. Null when that settled it (sent, there already, or
+     * refused); otherwise the answer that didn't get through.
+     */
     private PeeringClient.Response offerFile(OutboundRelationshipRecord relationship, PeeringContentOutboxStore.Unit unit, Delivery.SentBinary binary)
             throws IOException, InterruptedException {
         String subject = relationship.relationshipId().toString();
@@ -509,8 +514,10 @@ public class PeeringDispatcher implements DisposableBean {
     record ContentNeeded(List<UUID> missing) {
     }
 
-    // A copy's values are read now, as they are when sent (an item gone since has none: its reclaim follows); so are a
-    // binary's description and a link's names.
+    /**
+     * A copy's values are read now, as they are when sent (an item gone since has none: its reclaim follows); so are a
+     * binary's description and a link's names.
+     */
     private List<Delivery.Message> messages(List<PeeringOutboxStore.Pending> pending) {
         return pending.stream().map(this::message).toList();
     }
@@ -537,7 +544,7 @@ public class PeeringDispatcher implements DisposableBean {
         return p.kind() == Delivery.Kind.ITEM_COPIED && p.payload() != null && p.payload().contains("arriving") ? Boolean.TRUE : null;
     }
 
-    // BINARY_LINKED carries the binary and the copy holding it; BINARY_DESCRIBED, the binary alone.
+    /** BINARY_LINKED carries the binary and the copy holding it; BINARY_DESCRIBED, the binary alone. */
     private Delivery.SentBinary binaryOf(PeeringOutboxStore.Pending p) {
         if (p.kind() == Delivery.Kind.BINARY_LINKED) {
             return lending.getObject().sentBinaryLink(objectMapper.readValue(p.payload(), PeeringOutboxStore.BinaryLinkEnds.class));

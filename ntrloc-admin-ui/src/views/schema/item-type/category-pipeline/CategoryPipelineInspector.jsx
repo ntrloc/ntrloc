@@ -17,8 +17,7 @@ import { subjectEnd } from './pipelineTests'
 
 const QUANTITY_JOIN = { ALL: ' and ', ANY: ' or ' }
 
-// A gate in words: "Always" with no conditions, otherwise its conditions joined by how many of them
-// have to hold.
+/** A gate in words: "Always" with no conditions, otherwise its conditions joined by how many of them have to hold. */
 function describeGate(gate, pinDescriptions) {
   const pins = gate?.conditionOutputPinIds ?? []
   if (pins.length === 0) return 'Always'
@@ -27,15 +26,14 @@ function describeGate(gate, pinDescriptions) {
   return texts.join(QUANTITY_JOIN[gate.quantity] ?? ' and ')
 }
 
-// The blocks that act on categories: what each is called, and what its categories field says it does.
+/** The blocks that act on categories: what each is called, and what its categories field says it does. */
 const CATEGORY_BLOCKS = {
   ADD_CATEGORIES: { kind: 'Add categories', what: 'Adds' },
   REMOVE_CATEGORIES: { kind: 'Remove categories', what: 'Removes' },
   SET_CATEGORIES: { kind: 'Set categories', what: 'Sets' },
 }
 
-// Which of the item type's categories a block (or a Select's test) adds, removes or sets: chosen from a
-// checklist.
+/** Which of the item type's categories a block (or a Select's test) adds, removes or sets: chosen from a checklist. */
 function CategoryChoice({ name, categoryIds, onChange, vm }) {
   const chosen = new Set(categoryIds)
   const summary = vm.categoryOptions.filter((o) => chosen.has(o.value)).map((o) => o.label).join(', ') || 'None'
@@ -85,16 +83,18 @@ function BlockDetails({ block, label, pinDescriptions, vm }) {
   return <p className="diagram-inspector-kind">{block.type}</p>
 }
 
-// What a condition (or group) is called, by what it does.
+/** What a condition (or group) is called, by what it does. */
 function conditionKind(signal) {
   if (signal.type === 'CONDITION_GROUP') return 'Condition group'
   if (signal.predicate?.type === 'COUNTED') return 'Counting condition'
   return 'Condition'
 }
 
-// Conditional: the Select is evaluated only when the conditions connected to its "if" hold; otherwise no
-// test is, and items pass on through Otherwise. Separate outputs: one per test plus Otherwise; off, one
-// output carrying every matched test's categories (and items unchanged when none matched).
+/**
+ * Conditional: the Select is evaluated only when the conditions connected to its "if" hold; otherwise no test is, and
+ * items pass on through Otherwise. Separate outputs: one per test plus Otherwise; off, one output carrying every
+ * matched test's categories (and items unchanged when none matched).
+ */
 function SelectSwitches({ select, label, vm }) {
   return (
     <>
@@ -104,8 +104,10 @@ function SelectSwitches({ select, label, vm }) {
   )
 }
 
-// A Select: the subject its tests read, and each test with the categories it adds -- every test that
-// holds adds its categories, on its own row; when none does, Otherwise passes items on unchanged.
+/**
+ * A Select: the subject its tests read, and each test with the categories it adds -- every test that holds adds its
+ * categories, on its own row; when none does, Otherwise passes items on unchanged.
+ */
 function SelectDetails({ select, group, label, vm }) {
   const conditionOf = (row) => group.conditions.find((c) => c.id === row.gate?.conditionOutputPinIds?.[0])
   return (
@@ -143,9 +145,11 @@ function SelectDetails({ select, group, label, vm }) {
   )
 }
 
-// One condition's test, in a condition (or group, or Select): what it reads, under the item itself
-// (one of the item's properties, a linked item, a state), and the test. heading/onRemove: a group's
-// or Select's numbering, and its remove button (none when it's the last). children: more of it, after.
+/**
+ * One condition's test, in a condition (or group, or Select): what it reads, under the item itself (one of the item's
+ * properties, a linked item, a state), and the test. heading/onRemove: a group's or Select's numbering, and its remove
+ * button (none when it's the last). children: more of it, after.
+ */
 function ConditionEditor({ signal, condition, heading, onRemove, vm, children }) {
   const itself = !subjectOf(signal) || subjectOf(signal).type === 'SELF'
   return (
@@ -185,13 +189,11 @@ const QUANTITIES = [
   { value: 'NONE', label: 'none' },
 ]
 
-// A condition's test at path within its whole test (see pipelineDraft's predicateAt): a single test,
-// which can be moved into a group of its own, or a group -- all, any or none of its tests, each one
-// of these again. context: what a test reads unless it reads its own. onRemove: its group's remove
-// button (none when it's the group's last test).
-// scope: within a counting condition, the items or links it counts ({ items, start }: their chain from the pipeline's
-// item, and what each is -- see SubjectPicker's start), which this test's subject and context are relative to; null
-// elsewhere.
+/**
+ * A condition's test at path: a single test, or a group of tests (all, any or none), recursively. context: what it
+ * reads unless it reads its own. onRemove: none for a group's last test. scope: within a counting condition, the items
+ * or links counted; null elsewhere.
+ */
 function TestEditor({ condition, path, context, scope = null, onRemove, vm }) {
   const predicate = predicateAt(condition.predicate, path)
   const trash = onRemove && <IconButton icon="trash" label="Remove test" onClick={onRemove} />
@@ -273,8 +275,10 @@ function TestEditor({ condition, path, context, scope = null, onRemove, vm }) {
   )
 }
 
-// A counting condition, once it reads a link to several items: how many of them must pass (and n, where it takes
-// one), and its test of each item -- relative to that item.
+/**
+ * A counting condition, once it reads a link to several items: how many of them must pass (and n, where it takes one),
+ * and its test of each item -- relative to that item.
+ */
 function CountingEditor({ condition, vm }) {
   const counted = condition.predicate
   const quantifier = countQuantifierOf(counted)
@@ -363,8 +367,7 @@ function PseudoDetails({ kind }) {
   )
 }
 
-// What a carrier pin (or gate) belongs to, in words: Start, End, a block's kind, or a <select> row's
-// condition.
+/** What a carrier pin (or gate) belongs to, in words: Start, End, a block's kind, or a <select> row's condition. */
 function pinOwnerName(pipeline, vm, id) {
   if (id === pipeline.start.id) return 'Start'
   if (id === pipeline.end.id) return 'End'
@@ -396,8 +399,11 @@ function ConnectionDetails({ edge, pipeline, vm }) {
   )
 }
 
-// The selected node's (or connection's) details, in the pipeline editor's Details panel -- an Add,
-// Remove or Set block's categories can be chosen; the rest is read-only for now -- and what it still needs before it can be saved. vm: the editor's view model (useCategoryPipelineViewModel).
+/**
+ * The selected node's (or connection's) details, in the pipeline editor's Details panel -- an Add, Remove or Set
+ * block's categories can be chosen; the rest is read-only for now -- and what it still needs before it can be saved.
+ * vm: the editor's view model (useCategoryPipelineViewModel).
+ */
 function CategoryPipelineInspector({ pipeline, vm, panel }) {
   const nodeId = vm.selection?.kind === 'node' ? vm.selection.id : null
   let details = null

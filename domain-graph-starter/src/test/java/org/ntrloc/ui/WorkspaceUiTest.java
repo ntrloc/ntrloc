@@ -87,14 +87,13 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         testData.createItem(widgetTypeId, Map.of(UiTestData.propertyId(type, "name"), "Draft widget"));
     }
 
-    // Groups made after the page loaded its lists only show after a reload.
+    /** Groups made after the page loaded its lists only show after a reload. */
     private void reload() {
         openAdminUiAs(admin(), "/access");
         drafts = WorkspaceSwitchPage.of(driver);
     }
 
-    // Renames the group through its overview, in whatever mode the tab is in. (Grants aren't drafted any
-    // more, docs/ntrloc-roles-plan.md A.4; a group change is what a draft holds.)
+    /** Renames the group through its overview, in whatever mode the tab is in. */
     private void rename(String groupName, String newName) {
         AccessPage access = AccessPage.of(driver).section("Groups").select(groupName);
         access.click("Edit").type("Name", newName).click("Save");
@@ -139,8 +138,8 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         assertThat(drafts.headerMarked()).isFalse();
     }
 
-    // A changeset attached to a sandbox is the sandbox's (docs/ntrloc-changesets-plan.md step 5.2): worked on there,
-    // the only one there, applied only once the sandbox closes and it's back in live.
+    // A changeset attached to a sandbox is the sandbox's: worked on there, the only one there, applied only once the
+    // sandbox closes and it's back in live.
     @Test
     void aChangesetAttachedToASandbox_isWorkedOnThere_andBackInLiveWhenTheSandboxCloses() {
         drafts.startChangeset("Attached " + tag);
@@ -191,7 +190,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
     }
 
     // While a sandbox's changeset conflicts with live, the bar under the header says so on every screen, and what the
-    // sandbox shows meanwhile (docs/ntrloc-changesets-plan.md step 5.5).
+    // sandbox shows meanwhile.
     @Test
     void aSandboxsChangesetInConflict_isShownUnderTheHeader() {
         UUID group = userGroupStore.createUserGroup("Conflicted " + tag).id();
@@ -275,7 +274,7 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         access.await().until(d -> access.modified().isEmpty());
     }
 
-    // The other example behind notices (notes §13.6): nothing changed in the draft, and a group moves in live.
+    // The other example behind notices: nothing changed in the draft, and a group moves in live.
     @Test
     void aGroupMovedInLive_isAChangeToReview_inContextAndFromTheBar_untilAcknowledged() {
         UUID moving = userGroupStore.createUserGroup("Moving " + tag).id();

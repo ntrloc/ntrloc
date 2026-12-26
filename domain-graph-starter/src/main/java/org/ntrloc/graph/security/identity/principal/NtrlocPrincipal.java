@@ -12,16 +12,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-// The authenticated user, as every authorization check sees them. The constructor is package-private:
-// an NtrlocPrincipal can only come from PrincipalResolverImpl, which resolves it against security_user
-// rather than fabricating identity, so a caller holding a non-null NtrlocPrincipal can trust it came from
-// a real resolution path (tests use TestPrincipals) -- see docs/ntrloc-principal-enforcement-plan.md,
-// Part A. A class rather than a record because a record's constructor can't be less visible than the
-// record itself.
-//
-// Implements java.security.Principal (getName() is the email) so an Authentication whose principal
-// is an NtrlocPrincipal behaves sensibly under Spring Security's own getName() convention too, and
-// Serializable because a login session holds it.
+/**
+ * The authenticated user, as every authorization check sees them. Only PrincipalResolverImpl can make one (the
+ * constructor is package-private), so holding one means it was resolved against security_user.
+ */
 public final class NtrlocPrincipal implements Principal, Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -48,8 +42,10 @@ public final class NtrlocPrincipal implements Principal, Serializable {
         this.impersonatedBy = impersonatedBy;
     }
 
-    // This user, impersonated by the admin `admin` (an On-Behalf-Of request, see
-    // ExternalPrincipalResolver.resolveOnBehalf). Everything still runs as this user.
+    /**
+     * This user, impersonated by the admin `admin` (an On-Behalf-Of request, see
+     * ExternalPrincipalResolver.resolveOnBehalf). Everything still runs as this user.
+     */
     NtrlocPrincipal impersonated(UUID admin) {
         return new NtrlocPrincipal(id, displayName, email, groupIds, isAdmin, admin);
     }

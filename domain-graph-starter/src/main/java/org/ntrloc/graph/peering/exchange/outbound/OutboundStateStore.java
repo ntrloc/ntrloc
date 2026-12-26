@@ -16,9 +16,8 @@ import org.springframework.lang.Nullable;
 
 /**
  * How sending over each outbound relationship is going (peering_outbound_state): the delivery sequences handed out, the
- * last status check, and peers nothing can be sent to now (docs/ntrloc-operational-problems-design.md §3.3, core repo),
- * stored so a restart neither retries at once nor forgets how long a peer has been unreachable, and every node agrees.
- * When such a peer is probed next is PeerFailure's to say.
+ * last status check, and peers nothing can be sent to now, stored so a restart neither retries at once nor forgets how
+ * long a peer has been unreachable, and every node agrees. When such a peer is probed next is PeerFailure's to say.
  */
 public class OutboundStateStore {
 

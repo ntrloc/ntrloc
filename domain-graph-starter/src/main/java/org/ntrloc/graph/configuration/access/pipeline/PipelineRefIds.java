@@ -15,11 +15,10 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// A pipeline editor names the blocks and conditions it adds by refIds -- new-block-N, new-condition-N
-// -- until they're saved, as the browser doesn't make ids. One refId can turn up anywhere in a save:
-// a block's or condition's id, a gate's pins, a route's ends, the layout's position keys and the
-// edge keys built from them ("new-block-1->...", "group-new-condition-3"). This gives each refId one
-// new id and puts it in every place, values and keys alike, before the save is read as a Pipeline.
+/**
+ * Gives each refId in a pipeline save (new-block-N, new-condition-N, which the editor uses until ids exist) one new id,
+ * everywhere it appears, values and layout keys alike.
+ */
 public final class PipelineRefIds {
 
     private static final Pattern REF_ID = Pattern.compile("new-(?:block|condition|otherwise)-\\d+");

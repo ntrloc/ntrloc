@@ -4,7 +4,7 @@
  */
 import './ChevronIcon.css'
 
-// Shared by any collapse/expand toggle -- points right collapsed, rotates to point down expanded.
+/** Shared by any collapse/expand toggle -- points right collapsed, rotates to point down expanded. */
 function ChevronIcon({ expanded }) {
   return (
     <svg

@@ -7,10 +7,10 @@ import { applySchemaMutations } from '../../../global/delegate/SchemaDelegate'
 import { reload } from '../../../global/model/SchemaCache'
 import { useRemovals } from '../../../global/model/RemovalModel'
 
-// Kinds with a name of their own, which a restore can change when the name is taken now.
+/** Kinds with a name of their own, which a restore can change when the name is taken now. */
 const RENAMEABLE = new Set(['item-type', 'trait', 'perspective', 'property-group', 'property'])
 
-// One removal, and restoring it: everything it took comes back, under new names where given.
+/** One removal, and restoring it: everything it took comes back, under new names where given. */
 export function useRemovalDetailViewModel(removalId, navigation) {
   const { status, removals } = useRemovals()
   const [restoring, setRestoring] = useState(false)

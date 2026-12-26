@@ -53,17 +53,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Covers MutationRequestProcessor's remaining uncovered surface directly (bean-level, not via
-// MutationController's HTTP layer) -- MutationControllerIntegrationTest already exercises the
-// item-create/update/delete and link-create happy/error paths extensively; this class targets
-// specifically what jacoco showed as still uncovered: a null items/links request, a null
-// principal, the ItemLinkUpdateMutation/ItemLinkDeleteMutation top-level dispatch, an unknown perspective
-// name, resolveLinkTypeId's "no common link" branch (not reachable via
-// CoordinatorTestDomainInitializer's single-link fixture -- see
-// MutationRequestProcessorTestDomainInitializer's own comment for why a second fixture was
-// needed), the null-properties and null-property-value ("clear this property") branches, and the
-// INTEGER/DATETIME validateScalar branches (CoordinatorTestDomainInitializer only has
-// STRING/DATE properties).
+/**
+ * MutationRequestProcessor directly, for what the HTTP tests don't reach: null requests and principals, link updates
+ * and deletes, unknown perspectives, types with no common link, clearing values, and integer and date-time values.
+ */
 class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PRODUCT_TYPE = "CoordinatorTestProduct";
@@ -71,9 +64,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private static final String PRODUCT_PERSPECTIVE = "products";
     private static final String CONTRIBUTOR_PERSPECTIVE = "contributors";
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal SOME_PRINCIPAL;
 
     @Autowired
@@ -136,13 +131,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.itemLinks()).isEmpty();
     }
 
-    // Was nullPrincipal_isAcceptedAndAttributesNothing_attributionIsBestEffortNotRequired: process()
-    // used to tolerate a null principal, treating an unresolvable caller as a displayable ledger
-    // state rather than a reason to refuse. SEV-0 lockdown (see
-    // docs/ntrloc-principal-enforcement-plan.md, Part C) decided there is no legitimate anonymous
-    // mutation -- process() now demands a real principal via @PreAuthorize, enforced by Spring,
-    // not a scattered null-check. AuthorizationDeniedException, not NullPointerException, is what
-    // proves the guard fired before the method body ever ran.
+    /** There's no anonymous mutation: a null principal is refused before the method runs. */
     @Test
     void nullPrincipal_isRejectedBeforeTheMethodBodyRuns() {
         assertThatThrownBy(() -> processor.process(new MutationRequest(null, null), null))
@@ -269,14 +258,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(item.properties()).doesNotContainKey("name");
     }
 
-    // --- Required properties (PropertyUsage.REQUIRED) ---
+    // --- Required properties ---
     //
-    // Covers creation-time (missing-at-create), update-time explicit-null, and update-time
-    // retroactive (became REQUIRED after the item was created) enforcement, all in
-    // MutationRequestProcessor. Each item type is a fresh, UUID-suffixed one defined inline, not a
-    // shared fixture -- CoordinatorTestDomainInitializer and MutationRequestProcessorTestDomainInitializer
-    // both hardcode every property OPTIONAL and are relied on elsewhere to accept Map.of(); a
-    // REQUIRED property on either would break those.
+    // Missing at create, cleared by an update, and required after the item was made. Each test defines its own type:
+    // the shared fixtures have every property optional.
 
     @Test
     void itemCreateMutation_missingARequiredProperty_reportsAValidationErrorNamingIt() {
@@ -347,12 +332,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
     // An existing item's writes are judged by its structural revision: ItemRevisionWriteIntegrationTest.
 
-    // --- Required link properties (mirrors the item-side sections above) ---
+    // --- Required link properties ---
     //
-    // A fresh link type between two fresh, UUID-suffixed item types, defined inline per test -- the
-    // shared fixtures' own link (CoordinatorTestDomainInitializer's C/D link) has every property
-    // OPTIONAL and is relied on elsewhere to accept Map.of()/arbitrary values, same reasoning as the
-    // item-side sections' own fixture note.
+    // Each test defines its own link type, as above.
 
     private record FreshLinkFixture(String perspectiveA, String perspectiveB, UUID aItemId, UUID bItemId) {
         ItemLinkCreateMutation create(Map<String, Object> properties) {
@@ -407,14 +389,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("itemLinks[0].properties.role") && err.message().toLowerCase().contains("null")));
     }
 
-    // --- Property cardinality (PropertyCardinality.SINGLE/LIST/SET) ---
+    // --- Property cardinality ---
     //
-    // A value's shape has to match its property's declared cardinality -- a LIST/SET property
-    // expects a JSON array, a SINGLE property expects a bare scalar -- regardless of whether the
-    // mutation is a create or an update, since both resolve through the same
-    // resolvePropertyIds/validatePropertyValue path. Each item/link type here is a fresh,
-    // UUID-suffixed one defined inline, not a shared fixture, same reasoning as the
-    // required sections above.
+    // A value's shape matches its cardinality, an array for LIST and SET, on create and update alike.
 
     private String createCardinalityTestItemType() {
         String typeName = "MutReqProcCardinality-" + UUID.randomUUID();
@@ -577,17 +554,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("itemLinks[0].properties.single")));
     }
 
-    // --- Controlled-list-backed property values ---
+    // --- Controlled-list values ---
     //
-    // A property pointing at a controlled list (AdminPropertyDefinitionView.controlledListId()) can
-    // only ever be set to one of that list's own values. Not yet enforced anywhere -- the schema
-    // records which list a property is backed by, but nothing in MutationRequestProcessor reads it
-    // today, so these are written TDD-first against the intended behavior (fail red until that
-    // enforcement exists), the same approach the required sections above used. Checked
-    // per scalar value, so it applies identically whether the property's cardinality is SINGLE (the
-    // value itself) or LIST/SET (each element) -- covering all three the same way the cardinality
-    // section above did. Each item/link type here is a fresh, UUID-suffixed one defined inline, not
-    // a shared fixture, same reasoning as the sections above.
+    // A property with a controlled list takes only that list's values, each element of a LIST or SET included.
 
     private UUID createControlledList(String... allowedValues) {
         var list = controlledListStore.createList("MutReqProcList-" + UUID.randomUUID(), PropertyType.STRING);
@@ -776,20 +745,16 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.path().equals("itemLinks[0].properties." + propertyName + "[1]") && err.message().toLowerCase().contains("controlled list")));
     }
 
-    // --- Link perspective cardinality (minCardinality/maxCardinality) ---
+    // --- Link perspective cardinality ---
     //
-    // Not yet enforced anywhere -- CreatePerspectiveDefinitionMutation records min/maxCardinality
-    // and NoOpMutationFilter reads maxCardinality for its own, unrelated to-one dedup special case,
-    // but nothing in MutationRequestProcessor checks a link's actual count against either bound, so
-    // these are written TDD-first against the intended behavior (fail red until that enforcement
-    // exists). Each schema here is a fresh pair of UUID-suffixed item types joined by one fresh
-    // link, with the cardinality bound under test on side A's own perspective only -- side B's is
-    // left unconstrained (0, null) so a test only ever exercises the one bound it names.
+    // Each test joins two new types with one link, bounded on side A only.
 
     private record CardinalityLinkSchema(String perspectiveA, String perspectiveB, String aTypeName, String bTypeName) {}
 
-    // minA is NOT NULL at the schema level (minimum_cardinality has a CHECK >= 0, no null case) --
-    // pass 0, not null, for "no minimum." maxA may genuinely be null for "no maximum."
+    /**
+     * minA is NOT NULL at the schema level (minimum_cardinality has a CHECK >= 0, no null case) -- pass 0, not null,
+     * for "no minimum." maxA may genuinely be null for "no maximum."
+     */
     private CardinalityLinkSchema createCardinalityLinkSchema(Integer minA, Integer maxA) {
         String aName = "MutReqProcCardLinkA-" + UUID.randomUUID();
         String bName = "MutReqProcCardLinkB-" + UUID.randomUUID();
@@ -858,9 +823,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void linkDeleteMutation_removingALinkThatWouldDropBelowThePerspectivesMinimumCardinality_reportsAValidationError() {
         var schema = createCardinalityLinkSchema(1, null);
         UUID bItemId = createItem(schema.bTypeName());
-        // The new A item's own minCardinality=1 has to be satisfied at creation time -- same
-        // atomic-request shape as the create-above-maximum test above -- so there's a real link to
-        // remove afterward without the setup itself tripping the very check under test here.
+        /**
+         * The new A item's own minCardinality=1 has to be satisfied at creation time -- same atomic-request shape as
+         * the create-above-maximum test above -- so there's a real link to remove afterward without the setup itself
+         * tripping the very check under test here.
+         */
         MutationResponse createResponse = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
                 List.of(new ItemLinkCreateMutation(
@@ -1238,11 +1205,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .hasMessageContaining(typeName);
     }
 
-    // Phase 2: confirms a link perspective declared on a supertype is usable by a subtype
-    // instance -- researched and expected to already work with zero production-code changes,
-    // since resolveEndpoint looks up perspectives via AdminItemDefinitionView.links(), which
-    // SchemaViewBuilder.effectiveLinksAdmin already walks the supertype chain to build (Phase 1).
-    // This test is the actual proof, not an assumption.
+    /** A perspective declared on a supertype works on a subtype's items. */
     @Test
     void linkCreateMutation_perspectiveDeclaredOnASupertype_isUsableByASubtypeInstance() {
         String vehicleName = "MutReqProcVehicle-" + UUID.randomUUID();
@@ -1284,10 +1247,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(typeId, typeName, "d", null, true, null)));
 
-        // Existing instance is untouched -- still readable, not retroactively invalidated.
+        /** Existing instance is untouched -- still readable, not retroactively invalidated. */
         assertThat(projectionEngine.projectOne(typeId, existingItemId)).isPresent();
 
-        // New instances are rejected going forward.
+        /** New instances are rejected going forward. */
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)
@@ -1295,11 +1258,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.message().contains("abstract")));
     }
 
-    // --- Item-create permission (item-type:create) ---
+    // --- item-type:create ---
     //
-    // Independent of item-type:read (SchemaServiceIntegrationTest's own schema-view test) -- a user
-    // can see a type exists without being allowed to create instances of it, and vice versa. A null
-    // principal fails closed, same as one with no grants at all -- see this class's own doc comment.
+    // Independent of item-type:read. A null principal is refused, as one with no grants is.
 
     @Test
     void itemCreateMutation_byAUserLackingItemTypeCreatePermission_reportsAValidationError() {
@@ -1436,7 +1397,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.items()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link-create permission (docs/ntrloc-roles-plan.md B.4) ---
+    // --- Link-create permission ---
     //
     // From either side: a role on one end including its link list is enough, as long as the user can read the
     // other end. These tests give the user a role on side A only, with side B unreadable, or roles on both sides.
@@ -1488,7 +1449,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.itemLinks()).hasSize(1);
     }
 
-    // --- Link-delete permission (docs/ntrloc-roles-plan.md B.4): from either side, as link create ---
+    // --- Link-delete permission: from either side, as link create ---
 
     @Test
     void linkDeleteMutation_toAnItemTheUserCantSee_reportsAValidationError() {
@@ -1535,8 +1496,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.itemLinks()).extracting(r -> r.operation().name()).containsExactly("DELETE");
     }
 
-    // --- Link property-write permission (docs/ntrloc-roles-plan.md B.4): from either side, the role including the
-    // property as part of the link list ---
+    // --- Link property-write permission: from either side, the role including the property as part of the link list
+    // ---
 
     // AdminLinkView has no name of its own to filter links by first, so the property name has to
     // be globally unique to find this exact property back afterward -- same reasoning as

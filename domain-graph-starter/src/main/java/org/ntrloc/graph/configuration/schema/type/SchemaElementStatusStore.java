@@ -18,8 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Removal and restore entries for schema elements (table schema_element_status; docs/ntrloc-schema-evolution-plan.md
- * decisions 44, 47): appended, never changed or pruned. Written only by SchemaHistory.
+ * Removal and restore entries for schema elements: appended, never changed or pruned. Written only by SchemaHistory.
  */
 @Component
 public class SchemaElementStatusStore {

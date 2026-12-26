@@ -4,7 +4,9 @@
  */
 package org.ntrloc.graph.configuration.access.lang;
 
-// The empty context: the item the pipeline belongs to. The default/root case -- nothing has
-// established a different context yet.
+/**
+ * The empty context: the item the pipeline belongs to. The default/root case -- nothing has established a different
+ * context yet.
+ */
 public record Self() implements Context {
 }

@@ -36,9 +36,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Roles include binary links as they include item links (docs/ntrloc-binary-space-plan.md §5.3), and compile them to
-// grants of their own: a viewer sees a binary link and the link properties it lists; an editor attaches, detaches and
-// changes link properties as it says.
+/**
+ * Roles include binary links as they include item links, and compile them to grants of their own: a viewer sees a
+ * binary link and the link properties it lists; an editor attaches, detaches and changes link properties as it says.
+ */
 class BinaryLinkRoleIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

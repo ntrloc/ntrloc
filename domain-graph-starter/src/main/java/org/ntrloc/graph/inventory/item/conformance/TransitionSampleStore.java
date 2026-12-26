@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Daily counts per open transition and the item type or link type it reaches (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5). UTC days. */
+/**  Daily counts per open transition and the item type or link type it reaches. UTC days. */
 @Repository
 public class TransitionSampleStore {
 

@@ -18,12 +18,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// Dedicated fixture for SelfLinkIntegrationTest -- a Person item type linked to itself two ways,
-// the two shapes a same-type self-link can take: a "mother"/"children" link (two distinctly-named
-// perspectives on the same entity) and a symmetric "sibling" link (one perspective, which both
-// siblings share). See LinkMutationApplier and
-// SchemaMutationValidation.requireConsistentPerspectiveTarget for what makes both possible now
-// that schema_item_item_link_perspective's old UNIQUE(entity_id, link_definition_id) is gone.
+/** The fixture for SelfLinkIntegrationTest: Person linked to itself as mother/children and as symmetric sibling. */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class SelfLinkTestDomainInitializer implements DomainInitializer, ApplicationRunner {

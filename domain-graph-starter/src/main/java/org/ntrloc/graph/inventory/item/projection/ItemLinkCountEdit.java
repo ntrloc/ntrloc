@@ -28,9 +28,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The link-count axis of a single-item read's edit (docs/ntrloc-schema-evolution-plan.md steps 4.6, 5.7; decisions 23,
- * 38): per link name the reader may see, the limits at the item's own cardinality revision and whether they may add
- * one; for each name the item is behind on, its standing and one LINK_COUNT group per newer revision.
+ * The link-count axis of a single-item read's edit: per link name the reader may see, the limits at the item's own
+ * cardinality revision and whether they may add one; for each name the item is behind on, its standing and one
+ * LINK_COUNT group per newer revision.
  */
 @Component
 class ItemLinkCountEdit {
@@ -85,7 +85,7 @@ class ItemLinkCountEdit {
         return !revision.minOnCreate() && count < revision.min() ? ProjectedConformance.Limit.MIN : ProjectedConformance.Limit.MAX;
     }
 
-    // A perspective is seen by a reader who may read an item type at its far end (as its links are).
+    /** A perspective is seen by a reader who may read an item type at its far end (as its links are). */
     private static boolean maySee(AdminSchemaView schema, Map<UUID, AdminItemLinkPerspectiveView> all, AdminItemLinkPerspectiveView p,
                                   UserGrantsView grants) {
         if (grants.isAdmin()) return true;

@@ -8,13 +8,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Schema revisions (table schema_revision; docs/ntrloc-schema-evolution-plan.md step 1.2): UTC milliseconds, one per
- * applied batch of schema changes. The database's clock is the one that counts, so nodes' clocks can't disagree.
+ * Schema revisions: UTC milliseconds, one per applied batch of schema changes. The database's clock is the one that
+ * counts, so nodes' clocks can't disagree.
  */
 @Component
 public class SchemaRevisionStore {
 
-    // Any key works, as long as only schema batches take it.
+    /** Any key works, as long as only schema batches take it. */
     private static final long LOCK_KEY = 0x5C4E3A_0001L;
 
     private final JdbcClient jdbcClient;

@@ -53,12 +53,15 @@ import org.ntrloc.graph.security.identity.principal.TestPrincipals;
 import org.springframework.beans.factory.annotation.Autowired;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// An item type's display binary: one of its binary links, holding at most one binary, whose binary represents its items
-// visually, returned on every projected item as displayBinary (id, mime type, url) -- at the top or through links,
-// inherited by subtypes, as far as the caller may read that binary link -- and guarded like a display label's properties.
+/**
+ * An item type's display binary: one of its binary links, holding at most one binary, whose binary represents its items
+ * visually, returned on every projected item as displayBinary (id, mime type, url) -- at the top or through links,
+ * inherited by subtypes, as far as the caller may read that binary link -- and guarded like a display label's
+ * properties.
+ */
 class DisplayBinaryIntegrationTest extends AbstractIntegrationTest {
 
-    // The smallest valid PNG: 1x1.
+    /** The smallest valid PNG: 1x1. */
     private static final byte[] PNG = java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
@@ -195,7 +198,7 @@ class DisplayBinaryIntegrationTest extends AbstractIntegrationTest {
         assertThat(type(cover).binaryLinks()).containsOnlyKeys("image");
     }
 
-    // Projections asking for display binaries (ProjectionSpec.includeDisplayBinary).
+    /** Projections asking for display binaries (ProjectionSpec.includeDisplayBinary). */
     private static ItemProjectionSpec shown(String typeName, UUID id, Map<String, LinkProjectionSpec> links, List<String> properties) {
         return new ItemProjectionSpec(typeName, id, links, properties, null, null, true);
     }

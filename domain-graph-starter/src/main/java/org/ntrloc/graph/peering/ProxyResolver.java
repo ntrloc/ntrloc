@@ -14,29 +14,29 @@ import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 import org.springframework.lang.Nullable;
 
 /**
- * Looks up, live, the items behind proxies from one source (§7 of the design summary): the seam a peering
- * implementation fills. With none installed, proxies are projected as they are held -- empty.
+ * Looks up, live, the items behind proxies from one source: the seam a peering implementation fills. With none
+ * installed, proxies are projected as they are held -- empty.
  */
 public interface ProxyResolver {
 
     /**
      * What the source says of these items, keyed by their ids there. An item it doesn't answer for is left out.
-     * links: perspectives to follow from each, at the source, along lent link types (§11.12); one hop.
-     * Throws if the source can't be asked at all (down, no longer related, not allowed to look up).
+     * links: perspectives to follow from each, at the source, along lent link types; one hop. Throws if the source
+     * can't be asked at all (down, no longer related, not allowed to look up).
      */
     Map<UUID, ResolvedItem> resolve(String source, Set<UUID> originItemIds, Set<String> links);
 
     /**
      * Items not held here, by their ids at the source, read on their own: an item of a referenced type, or one of a
-     * placeholder type the source never sent (§11.12). links: as resolve's, followed from each. The source answers only
-     * for items the target may see. Throws as resolve does.
+     * placeholder type the source never sent. links: as resolve's, followed from each. The source answers only for
+     * items the target may see. Throws as resolve does.
      */
     Map<UUID, ReachedItem> reach(String source, Set<UUID> originItemIds, Set<String> links);
 
     /**
-     * A collection projection over a type lent by this source (by its id there), run at the source (§11.12): spec's
-     * filter, sort, paging and properties, which may only name lent properties. displayBinary: whether each item's
-     * display binary is asked for; if so, each comes with its item. No links followed. Throws as resolve does;
+     * A collection projection over a type lent by this source (by its id there), run at the source: spec's filter,
+     * sort, paging and properties, which may only name lent properties. displayBinary: whether each item's display
+     * binary is asked for; if so, each comes with its item. No links followed. Throws as resolve does;
      * IllegalArgumentException, with the source's reason, if the source refuses the search as asked (a filter on a
      * property it doesn't lend, say).
      */

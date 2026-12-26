@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * A binary projection, by name: the binaries of one binary type (and its subtypes) or trait, among those it's scoped
- * to (docs/ntrloc-binary-space-plan.md §5). Exactly one of {@code binaryTypeName} and {@code traitName} is set.
+ * to. Exactly one of {@code binaryTypeName} and {@code traitName} is set.
  *
  * @param properties    the properties to return, by path as {@link ProjectedBinary#properties} nests them: a declared
  *                      property by name, a group whole ({@code extracted}), or a path in one ({@code extracted.exif.Make}).

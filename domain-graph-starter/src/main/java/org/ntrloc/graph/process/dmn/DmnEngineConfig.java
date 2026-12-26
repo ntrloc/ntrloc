@@ -16,14 +16,10 @@ import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitializat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// Zero-MyBatis DMN engine wiring, mirroring ProcessEngineConfig's own conventions. Registered as
-// a configurator on the process engine (see ProcessEngineConfig.processEngineConfiguration) --
-// SpringDmnEngineConfigurator.configure() auto-shares the process engine's datasource/transaction-
-// manager/beans map (initialiseCommonProperties, verified via source), so none of that is set
-// here. Reuses ProcessSessionFactory as-is: Session/SessionFactory are shared Flowable base types
-// with no engine-specific state (verified directly against ProcessSessionFactory.java), so the
-// same instance registered on both engines resolves correctly per-command regardless of which
-// engine's CommandContext is current.
+/**
+ * The DMN engine, persisting through this package's data managers rather than MyBatis. Configured on the process
+ * engine, from which it takes its datasource, transactions and beans map.
+ */
 @Configuration
 @DependsOnDatabaseInitialization
 public class DmnEngineConfig {

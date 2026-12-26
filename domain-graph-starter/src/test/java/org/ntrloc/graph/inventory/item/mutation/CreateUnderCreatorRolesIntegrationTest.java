@@ -41,9 +41,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Creates checked against creator roles (docs/ntrloc-roles-plan.md B.2), on the Cover example (notes §35.1,
-// §37.4): a Cover must link to exactly one Product, and that link has a required "active" property. Before
-// roles, a non-admin couldn't create a Cover at all -- the new Cover had no categories to grant the link under.
+/**
+ * Creates checked against creator roles, on the Cover example: a Cover must link to exactly one Product, and that link
+ * has a required "active" property. Before roles, a non-admin couldn't create a Cover at all -- the new Cover had no
+ * categories to grant the link under.
+ */
 class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -114,7 +116,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
 
         tradeOfficial = roles.category(productTypeId);
         tradeProduct = productIn(tradeOfficial);
-        // The author can see Trade Official products (writing requires reading; notes §36).
+        // The author can see Trade Official products.
         roles.viewer(productTypeId).categories(tradeOfficial).grantToUser(author.id());
     }
 
@@ -137,7 +139,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
         return id;
     }
 
-    // A Cover with its required link to `productId`, plus whatever else is given.
+    /** A Cover with its required link to `productId`, plus whatever else is given. */
     private MutationResponse createCover(Map<String, Object> coverProperties, UUID productId, Map<String, Object> linkProperties,
                                          ItemLinkCreateMutation... more) {
         List<ItemLinkMutation> links = new java.util.ArrayList<>(List.of(new ItemLinkCreateMutation(
@@ -208,7 +210,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
         refused(() -> createCover(Map.of(), tradeProduct, Map.of("active", "yes", "remark", "r")), "'product' link property 'remark'");
     }
 
-    // One role authorizes a create; roles aren't combined property by property (notes §37.3).
+    // One role authorizes a create; roles aren't combined property by property.
     @Test
     void rolesArentCombined() {
         coverAuthors().properties(title).grantToUser(author.id());

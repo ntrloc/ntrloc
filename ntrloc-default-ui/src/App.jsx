@@ -5,8 +5,10 @@
 import { Route, Routes } from 'react-router-dom'
 import LayoutView from './layout/LayoutView'
 
-// The default UI: what a domain's users work in, when the domain has no UI of its own (one that has mounts it at /ui
-// instead). Its pages come as they're built.
+/**
+ * The default UI: what a domain's users work in, when the domain has no UI of its own (one that has mounts it at /ui
+ * instead). Its pages come as they're built.
+ */
 function App() {
   return (
     <LayoutView>

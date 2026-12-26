@@ -122,8 +122,10 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         return store.putProperty(parent, property.name(), property.description(), property.type(), property.usage());
     }
 
-    // The link these perspectives already belong to, or a new one. Moving a registered perspective to another link
-    // would change what its existing links mean, so it stops startup.
+    /**
+     * The link these perspectives already belong to, or a new one. Moving a registered perspective to another link
+     * would change what its existing links mean, so it stops startup.
+     */
     private UUID registeredLink(Link link, Map<String, UUID> entityIds) {
         Set<UUID> registered = new HashSet<>();
         link.perspectives().forEach(p -> store.linkOf(entityIds.get(p.on()), p.name()).ifPresent(registered::add));
@@ -201,7 +203,7 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         }
     }
 
-    // Each mime type is well formed and claimed by one type only.
+    /** Each mime type is well formed and claimed by one type only. */
     private static void checkMimeTypes(Type type, Map<String, String> claimedBy, List<String> problems) {
         for (String mime : type.mimeTypes()) {
             if (!MIME_TYPE.matcher(mime).matches()) {
@@ -259,8 +261,10 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         }
     }
 
-    // A binary sees links through its type's and supertypes' perspectives and its traits'; no two may share a name,
-    // or a name with one of its properties.
+    /**
+     * A binary sees links through its type's and supertypes' perspectives and its traits'; no two may share a name, or
+     * a name with one of its properties.
+     */
     private static void checkInheritedPerspectiveNames(Type type, Map<String, Type> typesByName, Map<String, Trait> traitsByName,
                                                        List<Link> links, List<String> problems) {
         Set<String> has = new HashSet<>();
@@ -293,7 +297,7 @@ class BinaryTypeRegistrar implements SmartInitializingSingleton {
         return false;
     }
 
-    // A binary's known properties come from its type, its supertypes and their traits; no two may share a name.
+    /** A binary's known properties come from its type, its supertypes and their traits; no two may share a name. */
     private static void checkInheritedPropertyNames(Type type, Map<String, Type> typesByName, Map<String, Trait> traitsByName,
                                                     List<String> problems) {
         Map<String, String> declaredBy = new HashMap<>();

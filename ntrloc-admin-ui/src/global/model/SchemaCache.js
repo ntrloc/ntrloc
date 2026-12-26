@@ -7,26 +7,20 @@ import { fetchAdminSchema } from '../delegate/SchemaDelegate'
 import { onSchemaChanged } from '../delegate/ClusterEventDelegate'
 import { logInfo } from '../log'
 
-// The only thing in the app that knows GET /api/admin/schema exists, or that a "schemaChanged"
-// cluster event even exists -- every schema-related Model (ItemTypeModel, TraitModel, LinkModel,
-// ControlledListModel, StateMachineModel) builds its own shaped getters on top of useSchemaSnapshot
-// below, rather than each fetching/caching/subscribing to the schema itself. Fetched once, cached,
-// shared by every consumer -- and reloaded automatically whenever a schemaChanged event arrives, so
-// every subscriber updates together instead of each wiring its own SSE listener.
+// The admin schema, fetched once, cached, shared by every schema model, and reloaded on a schemaChanged event, so all
+// of them update together. The only code that knows GET /api/admin/schema or the event exists.
 
-// Seeded from import.meta.hot.data when present (see the dispose handler below) -- a Vite HMR
-// update to this file re-evaluates all of this from scratch otherwise, resetting an
-// already-mounted SchemaView back to its initial 'loading' status forever (nothing re-fires its
-// mount effect to call load() again). Plain init values in production, where import.meta.hot is
-// undefined.
+// Carried across a Vite hot update (see the dispose handler below), so a mounted view doesn't stay loading.
 let cachedSchema = import.meta.hot?.data?.cachedSchema ?? null
 let status = import.meta.hot?.data?.status ?? 'loading' // 'loading' | 'ready' | 'error'
 let hasStartedLoading = import.meta.hot?.data?.hasStartedLoading ?? false
 const listeners = new Set()
 let latestLoad = 0
 let latestLoading = Promise.resolve()
-// Refreshes of data kept beside the schema (a controlled list's values), run with every reload so
-// they land together with it.
+/**
+ * Refreshes of data kept beside the schema (a controlled list's values), run with every reload so they land together
+ * with it.
+ */
 const reloadHooks = new Set()
 
 export function addSchemaReloadHook(hook) {
@@ -46,26 +40,18 @@ function getStatusSnapshot() {
   return status
 }
 
-// Every per-concept Model's own hook subscribes on this too, separately from status -- load()
-// always reassigns cachedSchema to a brand-new object rather than mutating it in place (see its own
-// comment), so its identity alone is a true reflection of "the schema changed", the same way
-// SearchModel's own #items/#offset/etc. each get their own useSyncExternalStore subscription in
-// SearchPaneViewModel rather than one combined signal. status intentionally stays pinned at 'ready'
-// through a background reload (so an already-rendered tree isn't torn down), so it can't be the only
-// thing consumers watch for "there's new data" -- this is.
+/**
+ * The schema itself: a new object whenever it's reloaded, so its identity says it changed. status stays 'ready' through
+ * a reload, so it can't.
+ */
 function getSchemaSnapshot() {
   return cachedSchema
 }
 
-// `reason` is only for the log: what this load is responding to.
+/** `reason` is only for the log: what this load is responding to. */
 function load(reason) {
   hasStartedLoading = true
-  // Only the very first fetch should flip status to 'loading' -- a later reload (schemaChanged)
-  // already has a working cachedSchema to keep showing while the new one comes in. Consumers key
-  // their rendering off status, so leaving it at 'ready' throughout a background reload is what
-  // keeps e.g. SchemaView's currently-selected item type and open tabs from being torn down and
-  // rebuilt every time someone else edits the schema -- the new data just flows through to
-  // whatever's already on screen once it arrives, same as any other re-render.
+  // Only the first fetch shows 'loading'; a reload keeps showing the old schema, so open views aren't torn down.
   const isInitialLoad = cachedSchema === null
   if (isInitialLoad) {
     status = 'loading'
@@ -105,7 +91,7 @@ export function reload(reason = 'requested') {
   return load(reason)
 }
 
-// `data` is null when the event stream (re)connected rather than delivering an event.
+/** `data` is null when the event stream (re)connected rather than delivering an event. */
 const unsubscribeFromSchemaChanged = onSchemaChanged((data) => {
   void reload(data === null ? 'event stream connected' : 'schemaChanged event')
 })
@@ -113,14 +99,7 @@ const unsubscribeFromSchemaChanged = onSchemaChanged((data) => {
 const schemaSize = (schema) =>
   `${schema.items?.length ?? 0} item types, ${schema.traits?.length ?? 0} traits, ${schema.controlledLists?.length ?? 0} controlled lists`
 
-// Dev-only: Vite HMR re-evaluates this module's top-level code (including the subscription above)
-// on every edit, but ClusterEventDelegate's own listener set is a separate module that doesn't get
-// reset alongside it -- without unsubscribing the old listener first, repeated edits pile up stale
-// listeners pointing at abandoned module instances instead of replacing the one that matters.
-// Handing cachedSchema/status/hasStartedLoading forward through import.meta.hot.data (read back at
-// the top of this file) is what lets the next module instance pick up where this one left off,
-// instead of resetting to 'loading' with nothing left to ever call load() again. All inert in a
-// production build, where import.meta.hot is undefined.
+// Dev only: on a hot update, drops the old event listener and hands the state on to the new module.
 if (import.meta.hot) {
   import.meta.hot.dispose((data) => {
     unsubscribeFromSchemaChanged()
@@ -134,9 +113,11 @@ function ensureLoadStarted() {
   if (!hasStartedLoading) void load('first use')
 }
 
-// For a consumer that only needs to know whether the schema is loaded (e.g. to show a loading/error
-// state) without needing any shaped data itself -- SchemaView, and every schema section's own list
-// ViewModel, call this directly rather than going through any one concept's Model.
+/**
+ * For a consumer that only needs to know whether the schema is loaded (e.g. to show a loading/error state) without
+ * needing any shaped data itself -- SchemaView, and every schema section's own list ViewModel, call this directly
+ * rather than going through any one concept's Model.
+ */
 export function useSchemaStatus() {
   const status = useSyncExternalStore(subscribe, getStatusSnapshot)
   useEffect(() => {
@@ -145,9 +126,11 @@ export function useSchemaStatus() {
   return status
 }
 
-// The raw schema snapshot every per-concept Model's own hook builds its shaped getters on top of --
-// not meant to be used directly by a View or ViewModel. See ItemTypeModel/TraitModel/LinkModel/
-// ControlledListModel/StateMachineModel instead.
+/**
+ * The raw schema snapshot every per-concept Model's own hook builds its shaped getters on top of -- not meant to be
+ * used directly by a View or ViewModel. See ItemTypeModel/TraitModel/LinkModel/ ControlledListModel/StateMachineModel
+ * instead.
+ */
 export function useSchemaSnapshot() {
   const schema = useSyncExternalStore(subscribe, getSchemaSnapshot)
   useEffect(() => {
@@ -156,8 +139,7 @@ export function useSchemaSnapshot() {
   return schema
 }
 
-// Escape hatch for ad-hoc/debugging use -- real features should use one of the shaped Models above,
-// not this.
+/** Escape hatch for ad-hoc/debugging use -- real features should use one of the shaped Models above, not this. */
 export function getRawSchema() {
   return cachedSchema
 }

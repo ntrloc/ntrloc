@@ -19,7 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The changeset registry's API. Each test starts and ends with none open.
+/** The changeset registry's API. Each test starts and ends with none open. */
 class ChangesetControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

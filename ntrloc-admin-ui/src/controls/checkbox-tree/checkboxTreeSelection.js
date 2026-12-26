@@ -2,20 +2,12 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// Selection models for CheckboxTree. A model decides what each node shows and what a click does:
-//   stateOf(node, ancestors, selectedKeys) -> { checked, indeterminate, implied, disabled }
-//   toggle(node, ancestors, selectedKeys) -> the new selectedKeys (a new Set)
-// selectedKeys holds only what was chosen; anything implied is worked out from it. `ancestors` are
-// root-first and don't include the node. A node with `disabled: true` can't be toggled in any model.
+// Selection models for CheckboxTree, each with stateOf(node, ancestors, selectedKeys) giving { checked, indeterminate,
+// implied, disabled }, and toggle(node, ancestors, selectedKeys) giving the new keys. selectedKeys holds only what was
+// chosen. A disabled node can't be toggled.
 
-// Selecting downward (search's property tree): a selected branch covers everything beneath it.
-// selectedKeys may hold node keys at any mix of granularity (a
-// whole branch's own key, individual leaf keys, or both at once) -- toggling never invents automatic
-// consolidation (checking every child individually does not retroactively collapse into the parent's
-// key) or cascading "preserve bare keys at every intermediate level" logic: unchecking one leaf under
-// an already-broad selection flattens that one covering ancestor down to individual leaves once,
-// rather than fanning out sibling bare-keys at every level in between. Deliberately simple over
-// deliberately compact -- see the search feature's own notes on why.
+// Selecting downward (search's property tree): a selected branch covers everything beneath it. Keys never consolidate;
+// unchecking a leaf under a selected branch replaces the branch with its other leaves.
 
 function collectLeafKeys(node) {
   if (!node.children || node.children.length === 0) return [node.key]
@@ -66,8 +58,10 @@ export const selectUpward = {
   },
 }
 
-// Selecting each node on its own (choosing groups to hold a role): a node's selection says nothing about
-// the nodes above or below it.
+/**
+ * Selecting each node on its own (choosing groups to hold a role): a node's selection says nothing about the nodes
+ * above or below it.
+ */
 export const selectEach = {
   stateOf(node, ancestors, selectedKeys) {
     return {
@@ -82,8 +76,10 @@ export const selectEach = {
   },
 }
 
-// Like selectUpward, but exactly one node is chosen (a group's single parent): choosing another
-// replaces it, and the chosen one can't be cleared, only replaced.
+/**
+ * Like selectUpward, but exactly one node is chosen (a group's single parent): choosing another replaces it, and the
+ * chosen one can't be cleared, only replaced.
+ */
 export const selectOneUpward = {
   stateOf: selectUpward.stateOf,
   toggle(node, ancestors, selectedKeys) {

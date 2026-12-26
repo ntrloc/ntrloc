@@ -23,9 +23,11 @@ public class LocalAccountSeeder {
     private final UserService userService;
     private final DefaultUserGroupInitializer defaultUserGroupInitializer;
 
-    // Constructor-injecting DefaultUserGroupInitializer (rather than just calling a static constant)
-    // is what guarantees ensureUserGroupExists()'s @PostConstruct has already run by the time init()
-    // below fires -- see addUserToDefaultUserGroup's own comment.
+    /**
+     * Constructor-injecting DefaultUserGroupInitializer (rather than just calling a static constant) is what guarantees
+     * ensureUserGroupExists()'s @PostConstruct has already run by the time init() below fires -- see
+     * addUserToDefaultUserGroup's own comment.
+     */
     public LocalAccountSeeder(UserStore store, UserService userService, DefaultUserGroupInitializer defaultUserGroupInitializer) {
         this.store = store;
         this.userService = userService;

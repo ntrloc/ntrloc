@@ -100,8 +100,10 @@ class PropertyMutationApplier {
         store.updateGroup(m.id(), m.name(), m.description());
     }
 
-    // The property's current parent is looked up server-side rather than trusted from the mutation,
-    // so a client working off a stale schema can't repoint the wrong thing.
+    /**
+     * The property's current parent is looked up server-side rather than trusted from the mutation, so a client working
+     * off a stale schema can't repoint the wrong thing.
+     */
     private void applyMoveProperty(MovePropertyDefinitionMutation m) {
         var property = store.findProperty(m.propertyId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown property: " + m.propertyId()));
@@ -123,9 +125,10 @@ class PropertyMutationApplier {
         store.moveGroup(m.groupId(), target);
     }
 
-    // Creates one leaf property under an already-existing parent, with its controlled list if it names
-    // one. Name availability is the caller's job (it differs between a standalone add and an
-    // initial-contents batch).
+    /**
+     * Creates one leaf property under an already-existing parent, with its controlled list if it names one. Name
+     * availability is the caller's job (it differs between a standalone add and an initial-contents batch).
+     */
     private void createPropertyUnder(PropertyOwnerRef parent, CreatePropertyDefinitionMutation spec) {
         SchemaMutationValidation.requireFacetableEligible(spec.propertyType(), spec.cardinality(), spec.facetable());
         AdminPropertyDefinitionView property = store.createProperty(
@@ -152,7 +155,7 @@ class PropertyMutationApplier {
         }
     }
 
-    // Names declared at the top level of a create payload, for up-front namespace checks.
+    /** Names declared at the top level of a create payload, for up-front namespace checks. */
     static Set<String> topLevelNames(List<CreatePropertyDefinitionMutation> properties, List<CreatePropertyGroupDefinitionMutation> groups) {
         Set<String> names = new HashSet<>();
         properties.forEach(p -> names.add(p.name()));
@@ -160,8 +163,10 @@ class PropertyMutationApplier {
         return names;
     }
 
-    // Recursively creates a group with its full subtree, each child attached under its parent's real
-    // id as soon as the parent exists.
+    /**
+     * Recursively creates a group with its full subtree, each child attached under its parent's real id as soon as the
+     * parent exists.
+     */
     private void createGroupRecursive(PropertyOwnerRef parent, CreatePropertyGroupDefinitionMutation spec) {
         var group = store.createGroup(parent, spec.name(), spec.description());
         createContents(new PropertyOwnerRef(PropertyContainerKind.GROUP, group.id()),

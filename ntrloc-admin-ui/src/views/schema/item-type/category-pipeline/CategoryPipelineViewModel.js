@@ -57,15 +57,10 @@ import {
 const MIN_ZOOM = 0.3
 const MAX_ZOOM = 3
 
-// title/categoryNames shown on a carrier block's box -- one chip per category, always a single line
-// (see categoryPipelineLayout's own comment: the block sizes to fit the name, never the other way
-// around). A pipeline's own carrier blocks only ever reference categories scoped to the same item type
-// it's bound to (same assumption AccessCategoriesView makes), so resolving names via that item type's
-// own category list is enough -- no need to search every category in the system.
-//
-// ctx: { categoryNamesById, pipeline, schema, itemTypeId } -- schema/itemTypeId only matter for
-// SELECT's own subjectLabel/conditionLabel text (see pipelineConditionText.js); every other block
-// type only ever needs categoryNamesById, the same as before condition text existed.
+/**
+ * A block's title and category names, one chip each, from the item type's categories. ctx: { categoryNamesById,
+ * pipeline, schema, itemTypeId }, the last two for a select's condition text.
+ */
 function blockLabel(block, ctx) {
   const { categoryNamesById, pipeline, schema, itemTypeId, conditional, testPill } = ctx
   function categoryNames(categoryIds) {
@@ -84,11 +79,7 @@ function blockLabel(block, ctx) {
       // filterNodeDimensions' own comment.
       return { title: 'Filter', isFilter: true }
     case 'SELECT': {
-      // A <select> whose rows are each gated by one member of a ConditionGroup it wholly owns
-      // (see inlinedConditionGroupFor) shows that group inline -- a "property: X" header plus each
-      // row's own branch caption (e.g. "NATURE") -- rather than as a separate standalone signal
-      // node purely referenced back in via dashed lines to the very rows that already say the same
-      // thing.
+      // A select whose rows are gated by a condition group it alone uses shows that group inline.
       const group = inlinedConditionGroupFor(pipeline, block.id)
       const subjectLabel = group ? describeConditionGroupSubject(schema, itemTypeId, group) : null
       // Each row's test, as a pill (see testPill), read off the condition its gate reads.
@@ -126,7 +117,7 @@ function blockLabel(block, ctx) {
   }
 }
 
-// Each condition's pin, described in a line: its subject and its test, e.g. "product.owner = Clubs".
+/** Each condition's pin, described in a line: its subject and its test, e.g. "product.owner = Clubs". */
 function pinDescriptionsOf(schema, itemTypeId, pipeline) {
   const descriptions = new Map()
   for (const signal of pipeline.topLevelSignals ?? []) {
@@ -137,7 +128,7 @@ function pinDescriptionsOf(schema, itemTypeId, pipeline) {
   return descriptions
 }
 
-// A group's conditions: its shared subject, then each one's test.
+/** A group's conditions: its shared subject, then each one's test. */
 function describeGroupPins(schema, itemTypeId, group, descriptions) {
   const subject = describeConditionSubject(schema, itemTypeId, group.subject).path.join('.')
   for (const c of group.conditions) {
@@ -146,18 +137,16 @@ function describeGroupPins(schema, itemTypeId, group, descriptions) {
   }
 }
 
-// A lone condition -- nothing until it has a test: a subject alone doesn't say when it holds.
+/** A lone condition -- nothing until it has a test: a subject alone doesn't say when it holds. */
 function describeConditionPin(schema, itemTypeId, condition) {
   const box = describeCondition(schema, itemTypeId, condition)
   return box?.testText ? [box.subjectText, box.testText].filter(Boolean).join(' ') : ''
 }
 
-// A standalone signal node's own text -- a ConditionGroup's shared subject plus each member's own
-// short label (same shape blockLabel's SELECT case builds for an *inlined* group, since the content
-// is the same either way, just drawn in a different place), or a bare Condition's full description
-// (see describeCondition -- stacked lines, or a nested "count" sub-box for a COUNTED predicate).
-// testPill(signal, condition, context) / groupBox(group, context): a condition's test as a pill, a
-// group of tests as a box (see the view model's).
+/**
+ * A condition node's text: a group's subject and each condition's label, or a condition's full description. testPill
+ * and groupBox draw tests.
+ */
 function signalNodeLabel(schema, itemTypeId, signal, { testPill, groupBox }) {
   if (signal.type === 'CONDITION_GROUP') {
     return {
@@ -172,7 +161,7 @@ function signalNodeLabel(schema, itemTypeId, signal, { testPill, groupBox }) {
   return { subjectLabel, test: testPill(signal, signal, signal.subject) }
 }
 
-// What's drawn: the draft while editing, otherwise what's saved.
+/** What's drawn: the draft while editing, otherwise what's saved. */
 function shownPipeline(pipelineView, draft) {
   if (draft) return { pipeline: draft.pipeline, positions: draft.positions, edgeBends: draft.edgeBends }
   return {
@@ -182,8 +171,10 @@ function shownPipeline(pipelineView, draft) {
   }
 }
 
-// A connection whose end is being dragged (endDrag: { key, end, point }), drawn to where that end is
-// now: { movingEdge, points }, or nulls while nothing is.
+/**
+ * A connection whose end is being dragged (endDrag: { key, end, point }), drawn to where that end is now: { movingEdge,
+ * points }, or nulls while nothing is.
+ */
 function draggedConnection(layout, endDrag) {
   const movingEdge = endDrag ? [...layout.edges, ...layout.signalEdges].find((e) => e.key === endDrag.key) : null
   if (!movingEdge) return { movingEdge: null, points: null }
@@ -193,8 +184,10 @@ function draggedConnection(layout, endDrag) {
   return { movingEdge, points: orthogonalPath(ends[0], ends[1]).points }
 }
 
-// A dot marks a dragged line's moving end where no arrowhead does: a condition line's either end, a
-// carrier line's start; and a new condition line's end. { x, y, signal } or null.
+/**
+ * A dot marks a dragged line's moving end where no arrowhead does: a condition line's either end, a carrier line's
+ * start; and a new condition line's end. { x, y, signal } or null.
+ */
 function dragEndDotOf(dragged, endDrag, newConnection, newConnectionPoints) {
   const { movingEdge, points } = dragged
   if (movingEdge && (movingEdge.pinId || endDrag.end === 'from')) {
@@ -206,15 +199,16 @@ function dragEndDotOf(dragged, endDrag, newConnection, newConnectionPoints) {
 }
 
 const NO_HISTORY = { undo: () => {}, redo: () => {} }
-// How far (screen pixels) a press on Start's circle has to move to draw a connection, not select Start.
+/** How far (screen pixels) a press on Start's circle has to move to draw a connection, not select Start. */
 const START_DRAG_THRESHOLD = 4
-// Roughly half a new block's size, to center it on where it's placed.
+/** Roughly half a new block's size, to center it on where it's placed. */
 const NEW_NODE_HALF_WIDTH = 80
 const NEW_NODE_HALF_HEIGHT = 30
 
-// editable: the diagram opens ready to edit (in the editor dialog), rather than read-only -- its
-// pipeline and layout then a draft (see pipelineDraft) with each change a step to undo (Cmd/Ctrl+Z)
-// or redo (Cmd/Ctrl+Shift+Z, or Ctrl+Y).
+/**
+ * editable: the diagram opens ready to edit (in the editor dialog), rather than read-only -- its pipeline and layout
+ * then a draft (see pipelineDraft) with each change a step to undo (Cmd/Ctrl+Z) or redo (Cmd/Ctrl+Shift+Z, or Ctrl+Y).
+ */
 export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipeline, initialView, onViewChange, { editable = false } = {}) {
   const { getCategoriesForItemType } = useCategoryModel()
   const categoryNamesById = new Map(getCategoriesForItemType(itemTypeId).map((m) => [m.id, m.name]))
@@ -282,27 +276,9 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
   // What's selected while editing: a node (kind 'node'), by its id.
   const selection = useDiagramSelection()
 
-  // Pan/zoom -- an infinite canvas (viewBox window into the diagram's own coordinate space), not
-  // native container scrolling. useStateMachineDiagramViewModel's own pan (scrollLeft/scrollTop
-  // under a bigger-than-container SVG) only ever has somewhere to go once zoomed in past 1:1, which
-  // is fine there since that diagram always starts at a plain 1x. This one starts zoomed to *fit* the
-  // display area instead (so it fills the space from the moment it renders, same as before pan/zoom
-  // existed at all), meaning right at that starting point there's typically no overflow for native
-  // scrolling to pan through -- panning would silently do nothing exactly where someone would first
-  // try it. A viewBox window has no such constraint: pan.x/pan.y can move freely in any direction at
-  // any zoom, the same "grab the canvas" feel as the legacy admin UI's BPMN/DMN process editor.
-  //
-  // view: { x, y, zoom, width, height } -- (x, y) is the diagram-space point shown at the
-  // container's top-left corner; zoom is container-pixels-per-diagram-unit; width/height are the
-  // container's own CSS pixel size as of the last measurement, carried in state (rather than read
-  // from the ref during render, which React refs don't support -- a ref mutation alone never
-  // triggers a re-render) so the View can build a viewBox from plain state with no ref access of its
-  // own. Seeded from initialView (the caller's own remembered pan/zoom for this item type, if any --
-  // see AccessCategoriesView's viewByItemTypeIdRef) rather than always starting null, so switching back
-  // to a pipeline already visited this session resumes exactly where it was left; the fit-zoom effect
-  // below only ever computes a fresh fit when there's truly nothing to resume. Still null on a first
-  // visit, so the very first layout effect can set the real fit view before the browser ever paints a
-  // frame, rather than visibly snapping from some placeholder to the fit view.
+  // Pan and zoom as a viewBox window, starting fitted, so panning works at any zoom. view: { x, y, zoom, width, height
+  // }, the container's size held in state for rendering. Seeded from initialView, so a pipeline visited before resumes
+  // where it was.
   const [view, setView] = useState(initialView ?? null)
   const containerRef = useRef(null)
   const dragRef = useRef(null)
@@ -447,12 +423,7 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     if (!el || view !== null) return
     const zoom = Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height, MAX_ZOOM)
     const clampedZoom = Math.max(MIN_ZOOM, zoom)
-    // Centers the diagram within the container, the same centering preserveAspectRatio="xMidYMid
-    // meet" used to give for free -- the container is usually a little wider or taller than the
-    // diagram's own aspect ratio, so one axis has slack to split evenly on both sides. Anchored at
-    // layout.minX/minY, not (0, 0) -- content doesn't necessarily start there (an admin-dragged
-    // position can put a node, or Start's own label overhang, left of or above wherever the
-    // fallback layout ever would -- see computeLayout's own comment on minX).
+    // Centred in the container, from the layout's own minimum corner.
     const x = layout.minX + layout.width / 2 - el.clientWidth / 2 / clampedZoom
     const y = layout.minY + layout.height / 2 - el.clientHeight / 2 / clampedZoom
     setView({ x, y, zoom: clampedZoom, width: el.clientWidth, height: el.clientHeight })
@@ -504,12 +475,8 @@ export function useCategoryPipelineViewModel(pipelineView, itemTypeId, savePipel
     }
   }
 
-  // Wheel: plain scroll pans (including a trackpad's two-finger gesture, which the browser reports
-  // as deltaX/deltaY on a wheel event), Ctrl/Cmd+wheel zooms (also how a trackpad pinch is reported)
-  // anchored so whatever diagram point was under the cursor stays under it. Wired as a native
-  // listener (not a React onWheel prop) because React's synthetic wheel handler is passive by
-  // default -- calling preventDefault() inside it is silently ignored, which would leave the
-  // browser's own page-scroll/zoom fighting this one.
+  // Scrolling pans; ctrl/cmd + scroll (or pinch) zooms about the pointer. A native listener, as React's is passive and
+  // can't prevent the page's own scroll.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return

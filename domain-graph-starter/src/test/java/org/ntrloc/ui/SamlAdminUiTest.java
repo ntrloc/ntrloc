@@ -43,7 +43,7 @@ import java.util.List;
 @ExtendWith(UiBrowser.FailureCapture.class)
 class SamlAdminUiTest implements UiBrowser.Holder {
 
-    // Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config).
+    /** Seeded by AuthorizationTestDataInitializer (graph.test.seed-data in the test config). */
     private static final String SEEDED_ITEM_TYPE = "AclTestUnmarkedDoc";
     private static final String REGISTRATION_ID = "corporate-saml";
 
@@ -123,7 +123,7 @@ class SamlAdminUiTest implements UiBrowser.Holder {
         browser.await().until(ExpectedConditions.visibilityOfElementLocated(By.id("username")));
     }
 
-    // From ntrloc's login page: the SAML button, then the IdP's own login form.
+    /** From ntrloc's login page: the SAML button, then the IdP's own login form. */
     private void signInAtIdp(String username) {
         clickSamlButton();
         browser.await().until(ExpectedConditions.visibilityOfElementLocated(By.id("username"))).sendKeys(username);

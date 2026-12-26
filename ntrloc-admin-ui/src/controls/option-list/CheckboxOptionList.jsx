@@ -5,11 +5,7 @@
 import './OptionList.css'
 import './CheckboxOptionList.css'
 
-// Multi-select counterpart to OptionList (flat, single-select, closes its own PopoverButton on
-// pick) -- a controlled-list-backed SET/LIST property's own editor, where picking one value isn't
-// meant to close the panel, since picking more is the whole point. Shares OptionList's own list
-// shell (min-width/max-height/scroll) but not its button-per-row markup -- a checkbox needs its own
-// label/input pairing, not a single clickable row.
+/** A multi-select list of checkboxes, staying open as values are picked. */
 function CheckboxOptionList({ options, selectedValues, onChange }) {
   const selected = new Set(selectedValues)
 

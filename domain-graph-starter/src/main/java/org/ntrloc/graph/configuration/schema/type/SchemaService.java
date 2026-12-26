@@ -55,12 +55,9 @@ public class SchemaService {
 
     private static final Logger LOG = LoggerFactory.getLogger(SchemaService.class);
 
-    // Cluster-wide "the schema changed, refresh your own copy" signal -- an ITopic, not the
-    // IMap.put()-as-a-side-channel trick the old domain-graph-starter SchemaManagerImpl used
-    // (its own comment flagged that as a hack). Every node's own SchemaService, including the one
-    // that made the change, subscribes; the publishing node's rebuild already happened locally
-    // (see applyMutations), so its own message is filtered out by publishing-member comparison
-    // rather than skipped some other way.
+    /**
+     * Tells every node the schema changed; the node that changed it has already rebuilt, and ignores its own message.
+     */
     private static final String SCHEMA_CHANGED_TOPIC = "schemaChanged";
 
     private final ControlledListService controlledListService;
@@ -76,7 +73,7 @@ public class SchemaService {
     private final AccessService accessService;
     private final ClusterService clusterService;
     private final ITopic<String> schemaChangedTopic;
-    // Tells the admin UI (over /api/events) the schema changed.
+    /** Tells the admin UI (over /api/events) the schema changed. */
     private final ClusterEventBroadcaster clusterEventBroadcaster;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher events;
@@ -85,11 +82,7 @@ public class SchemaService {
     private final Transitions transitions;
     private final CardinalityRevisions cardinalityRevisions;
 
-    // AtomicReference, not a plain volatile field: rebuildCache() can now run on the Hazelcast
-    // message-listener thread (a remote node's change arriving) as well as on whatever thread
-    // called applyMutations() -- readers of getAdminSchema() need to see a completed
-    // rebuild from either thread promptly, not just eventually. AdminSchemaView is
-    // itself an immutable record, so this is safe publication of the reference either way.
+    /** Rebuilt on the thread making a change or on a cluster message's, and read from any. */
     private final AtomicReference<AdminSchemaView> cachedAdminSchema = new AtomicReference<>();
 
     public SchemaService(ControlledListService controlledListService, SchemaAdminViewBuilder adminViewBuilder,
@@ -142,17 +135,12 @@ public class SchemaService {
         events.publishEvent(new SchemaCacheRebuilt());
     }
 
-    // Returns one ControlledListMutationResult per controlled list the batch created: the caller's
-    // only way to learn a new list's id. Later mutations in the batch refer to a list, item type or
-    // trait created earlier in it by its refId.
-    //
-    // The batch is all-or-nothing: one transaction covers every mutation, including the register
-    // tables, grants and pipelines the SchemaChangeEvent listeners create along the way, and a
-    // SchemaApplyingEvent listener (roles, pipelines, guards or display labels that would no longer be valid) may
-    // still refuse it. What it changed goes into the live changelog in the same transaction (SchemaHistory), item
-    // types' and traits' structural revisions keep up with it (StructuralRevisions), and so do open transitions
-    // (Transitions). The cache is
-    // rebuilt (and other nodes told) only after that transaction commits.
+    /**
+     * Applies a batch of schema mutations, all or nothing: one transaction covers them, what listeners create along the
+     * way, the changelog, structural revisions and open transitions, and a SchemaApplyingEvent listener may still
+     * refuse it. Later mutations name what earlier ones created by refId. The cache is rebuilt, and other nodes told,
+     * after commit. Returns each controlled list created, the only way to learn its id.
+     */
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
             var before = history.before();
@@ -177,8 +165,10 @@ public class SchemaService {
         return results;
     }
 
-    // Public because BinaryDynamicPropertyRegistrar writes new dynamic field paths straight to the
-    // DB, outside applyMutations.
+    /**
+     * Public because BinaryDynamicPropertyRegistrar writes new dynamic field paths straight to the DB, outside
+     * applyMutations.
+     */
     public void refreshCache() {
         rebuildCache();
         accessService.schemaChanged();
@@ -213,8 +203,10 @@ public class SchemaService {
         return cachedAdminSchema.get();
     }
 
-    // A state machine name is mutable, so callers translate it to the machine's stable id here and
-    // never store the name.
+    /**
+     * A state machine name is mutable, so callers translate it to the machine's stable id here and never store the
+     * name.
+     */
     public UUID resolveStateMachineId(UUID itemTypeId, String stateMachineName) {
         return getAdminSchema().items().stream()
                 .filter(item -> item.id().equals(itemTypeId))
@@ -226,8 +218,10 @@ public class SchemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state machine: " + stateMachineName));
     }
 
-    // A state's name is only unique within its own machine (schema_state's UNIQUE constraint is
-    // (state_machine_id, name)), so resolution is scoped to a specific machine id, not global.
+    /**
+     * A state's name is only unique within its own machine (schema_state's UNIQUE constraint is (state_machine_id,
+     * name)), so resolution is scoped to a specific machine id, not global.
+     */
     public UUID resolveStateId(UUID stateMachineId, String stateName) {
         return getAdminSchema().items().stream()
                 .flatMap(item -> Optional.ofNullable(item.stateMachines()).orElse(List.of()).stream())
@@ -240,11 +234,7 @@ public class SchemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state: " + stateName));
     }
 
-    // Root plus every transitive descendant -- the "polymorphic by default" resolution a
-    // supertype-rooted cross-type query needs. Cycles can't exist (SchemaMutationValidation.
-    // requireNoSupertypeCycle guards every supertype assignment), but result.add()'s
-    // already-present check is a cheap defensive guard against ever infinite-looping if that
-    // guard were somehow bypassed, rather than trusting it silently.
+    /** An item type and all its descendants: what a query by a supertype covers. */
     public Set<UUID> resolveSupertypeInclusiveItemTypeIds(UUID rootItemTypeId) {
         var items = getAdminSchema().items();
         Map<UUID, List<UUID>> childrenByParent = items.stream()
@@ -262,11 +252,7 @@ public class SchemaService {
         return result;
     }
 
-    // Every item type that implements the given trait, directly or via any ancestor in its
-    // supertype chain. AdminItemDefinitionView.traits() only reflects an item's own direct
-    // assignments (it isn't walked up the chain the way properties/links/state machines are), so
-    // a naive itemTraits.contains(traitId) check would miss a subtype whose supertype implements
-    // the trait -- this walks the chain explicitly instead.
+    /** Every item type implementing the trait, itself or through a supertype. */
     public Set<UUID> resolveTraitImplementerItemTypeIds(UUID traitId) {
         var items = getAdminSchema().items();
         Map<UUID, AdminItemDefinitionView> itemById = items.stream()

@@ -14,9 +14,11 @@ function ClearIcon() {
   )
 }
 
-// A free-text filter box -- plain controlled input plus a clear button, generic enough to reuse
-// anywhere a list needs a "type to narrow it down" control (matching is each consumer's own
-// concern, same as this control not knowing what it's filtering).
+/**
+ * A free-text filter box -- plain controlled input plus a clear button, generic enough to reuse anywhere a list needs a
+ * "type to narrow it down" control (matching is each consumer's own concern, same as this control not knowing what it's
+ * filtering).
+ */
 function Filter({ value, onChange, placeholder, name }) {
   return (
     <filter-view>

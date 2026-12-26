@@ -31,21 +31,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Proves the register-side provenance semantics Part E of docs/ntrloc-principal-enforcement-plan.md
-// decided on, for both items and links: createdDate/createdBy are set once, from the entry that
-// first creates the row, and never change again no matter how many updates follow; updatedDate/
-// updatedBy are null until the first real update -- an item/link that's only ever been created
-// has no "updated" at all, not an updated equal to its own creation -- then always reflect the
-// most recent one. This is the one behavior the user explicitly required test coverage for --
-// not optional, called out by name in that doc's Part E section.
-//
-// Goes through LedgerRegisterCoordinator.prepare/commit directly (not through MutationRequestProcessor)
-// and reads back via ItemProjectionEngine.projectOne, one level below ItemReadService. Asserts
-// against createdByUserId/updatedByUserId (the raw UUID ItemProjectionEngine populates), not createdBy/updatedBy (the resolved UserInfo
-// ProjectedUserInfoEnricher fills in afterward, at the ItemReadService layer this test
-// deliberately bypasses) -- see ProjectedItem's own comment for why those are two different
-// fields. createdDate/updatedDate are read straight off the register row, never recomputed, so
-// asserting against them is asserting against the actual persisted columns.
+/**
+ * Who made and changed items and links, as the register keeps it: created date and user set once and never changed;
+ * updated date and user null until the first update, then the latest. Through the coordinator, read with projectOne,
+ * asserting the raw user ids.
+ */
 class RegisterProvenanceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -60,9 +50,11 @@ class RegisterProvenanceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // Truncated to microseconds -- Postgres TIMESTAMPTZ's own precision -- and pinned to UTC, so
-    // the round trip through the DB can be compared by instant (isEqual), not exact string/offset
-    // representation, without losing any precision the DB would have kept anyway.
+    /**
+     * Truncated to microseconds -- Postgres TIMESTAMPTZ's own precision -- and pinned to UTC, so the round trip through
+     * the DB can be compared by instant (isEqual), not exact string/offset representation, without losing any precision
+     * the DB would have kept anyway.
+     */
     private static OffsetDateTime now() {
         return OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }

@@ -19,7 +19,7 @@ function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-// Who a user is, how they sign in, and their access tokens.
+/** Who a user is, how they sign in, and their access tokens. */
 function UserOverviewTab({ detail, reload, onUserChanged }) {
   const vm = useUserOverviewViewModel({ detail, reload, onUserChanged })
   const { user } = vm

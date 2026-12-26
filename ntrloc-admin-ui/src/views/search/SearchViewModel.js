@@ -4,12 +4,7 @@
  */
 import { useRef, useState } from 'react'
 
-// Owns the set of currently-open panes -- the one thing SearchView itself needs to track. A pane is
-// either a search pane or an item pane (kind discriminates the two); SearchContentsView renders the
-// right component for each. Pane identity is a stable, ever-incrementing id (not array position), so
-// a pane's label/key never shifts if an earlier pane is later removed -- matches ntrloc-search.js's
-// own "Search {pane.id}" convention. maximizedPaneId is at most one pane at a time (a window-manager
-// "maximize", not a multi-select) -- null means none maximized.
+/** The open panes, search or item, each with a stable id, and which one (if any) is maximized. */
 export function useSearchViewModel() {
   const [panes, setPanes] = useState([])
   const [maximizedPaneId, setMaximizedPaneId] = useState(null)
@@ -41,12 +36,7 @@ export function useSearchViewModel() {
     setMaximizedPaneId((current) => (current === id ? null : id))
   }
 
-  // Called after an item's own delete succeeds, from either a search result or an ItemPane's own
-  // delete button -- an ItemPane is identified by which item it shows, not by the pane id a search
-  // result has no way to know, so this filters on itemId rather than reusing removePane. Closes
-  // every ItemPane showing this item, not just one -- "no dedup" on open (addItemPane's own
-  // comment) means more than one can exist for the same item. Same maximized-pane hygiene as
-  // removePane above -- one of the closed panes may have been the maximized one.
+  // Closes every item pane showing an item that's been deleted (there may be several).
   function closeItemPanesFor(itemId) {
     const closedIds = new Set(panes.filter((pane) => pane.kind === 'item' && pane.itemId === itemId).map((pane) => pane.id))
     setPanes((current) => current.filter((pane) => !(pane.kind === 'item' && pane.itemId === itemId)))

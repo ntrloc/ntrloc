@@ -51,9 +51,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Removing a property (docs/ntrloc-schema-evolution-plan.md step 3.3, decisions 14-15) works like a foreign key: it's
-// refused while a role, a category pipeline, a state machine guard or a display label refers to it, naming each. Once
-// removed, it's as if it never existed: no revision of its type holds it any more.
+/**
+ * Removing a property works like a foreign key: it's refused while a role, a category pipeline, a state machine guard
+ * or a display label refers to it, naming each. Once removed, it's as if it never existed: no revision of its type
+ * holds it any more.
+ */
 class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -187,7 +189,7 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
         assertThat(type().properties()).extracting(p -> p.name()).contains("region");
     }
 
-    // Start -> Add(category, when region is value) -> End.
+    /** Start -> Add(category, when region is value) -> End. */
     private Pipeline regionIs(String value, UUID category) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToProperty(region, false, new Self()), new StringEqualsPredicate(null, value));
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(category));

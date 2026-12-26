@@ -18,8 +18,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// The binary schema for the admin UI, to admins only: what a binary link can accept (every binary type and trait, by name),
-// and the binary links a binary type has.
+/**
+ * The binary schema for the admin UI, to admins only: what a binary link can accept (every binary type and trait, by
+ * name), and the binary links a binary type has.
+ */
 class BinarySchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired private WebTestClient webTestClient;

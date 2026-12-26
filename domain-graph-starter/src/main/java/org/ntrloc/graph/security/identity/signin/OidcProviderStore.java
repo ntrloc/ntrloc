@@ -64,7 +64,7 @@ public class OidcProviderStore {
                 .update();
     }
 
-    // version and updated_at come from the database, not the row passed in.
+    /** version and updated_at come from the database, not the row passed in. */
     public boolean update(OidcProviderRecord row, UUID updatedBy) {
         return jdbcClient.sql("""
                         UPDATE security_oidc_provider SET display_name = :displayName, issuer_uri = :issuerUri,

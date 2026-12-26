@@ -8,9 +8,10 @@ import Dialog from '../../../controls/dialog/Dialog'
 import Input from '../../../controls/input/Input'
 import './PropertyEditDialog.css'
 
-// Creates a property group (`isNew`) or edits one, saved or not. As with
-// PropertyEditDialog, Apply only hands the values back to the item type's pending edits, and waits
-// for a name.
+/**
+ * Creates a property group (`isNew`) or edits one, saved or not. As with PropertyEditDialog, Apply only hands the
+ * values back to the item type's pending edits, and waits for a name.
+ */
 function GroupEditDialog({ group, isNew = false, onApply, onCancel }) {
   const [draft, setDraft] = useState(() => ({ name: group.name, description: group.description }))
   const [nameTouched, setNameTouched] = useState(false)

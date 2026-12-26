@@ -17,10 +17,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// The core binary types as registered at startup, and the type content gets when it's stored.
+/** The core binary types as registered at startup, and the type content gets when it's stored. */
 class BinaryTypeRegistrationIntegrationTest extends AbstractIntegrationTest {
 
-    // A PNG's signature and header chunk: enough for content detection to say image/png.
+    /** A PNG's signature and header chunk: enough for content detection to say image/png. */
     private static final byte[] PNG_HEADER = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
             0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0};
 

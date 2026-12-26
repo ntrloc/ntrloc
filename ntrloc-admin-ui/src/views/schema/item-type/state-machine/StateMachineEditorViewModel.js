@@ -18,12 +18,12 @@ import { applyEdits, canMoveEnd, editedFields, nameProblems, transitionEnds } fr
 
 const GRID = 8
 const snap = (value) => Math.round(value / GRID) * GRID
-// Where a transition's end is drawn while it's dragged loose of any state.
+/** Where a transition's end is drawn while it's dragged loose of any state. */
 const LOOSE_END = 'loose-end'
-// The transition being drawn from a state's add button, before it's let go on another.
+/** The transition being drawn from a state's add button, before it's let go on another. */
 const PENDING_TRANSITION = 'pending-transition'
 
-// A name not already in `taken`: `base`, or `base 2`, `base 3`...
+/** A name not already in `taken`: `base`, or `base 2`, `base 3`... */
 function distinctName(base, taken) {
   const nameFor = (n) => (n === 1 ? base : `${base} ${n}`)
   let n = 1
@@ -31,12 +31,10 @@ function distinctName(base, taken) {
   return nameFor(n)
 }
 
-// Editing a machine: its name and description; its states and transitions -- adding, deleting,
-// naming and describing them, and moving a transition's ends to other states; and arranging its
-// diagram -- dragging states, and the segments and ends of transitions. All of it is a draft (see
-// stateMachineDraft) until it's saved, with each change a step to undo (Cmd/Ctrl+Z) or redo
-// (Cmd/Ctrl+Shift+Z, or Ctrl+Y). onClose closes the editor, after a save or without one. Pressing a
-// state or a transition selects it, shows it in the inspector, and starts dragging it.
+/**
+ * Editing a machine: its name, description, states, transitions and diagram, all a draft until saved, each change a
+ * step to undo or redo. Pressing a state or transition selects it and starts dragging it. onClose closes the editor.
+ */
 export function useStateMachineEditorViewModel(machine, onClose) {
   const inspector = useCollapsiblePanel(true)
   const history = useUndoable(() => drafts.initialDraft(machine))
@@ -240,8 +238,10 @@ export function useStateMachineEditorViewModel(machine, onClose) {
   }
 }
 
-// What the diagram is drawn from while a transition's end is dragged: that transition's line as it's
-// being dragged, between the states it's being dragged to -- or to a point, while it's loose.
+/**
+ * What the diagram is drawn from while a transition's end is dragged: that transition's line as it's being dragged,
+ * between the states it's being dragged to -- or to a point, while it's loose.
+ */
 function withEndDrag(edgeLayouts, endpoints, endDrag) {
   if (!endDrag) return [edgeLayouts, { endpoints }]
   const { edgeKey, end, nodeId, point, lineLayout } = endDrag

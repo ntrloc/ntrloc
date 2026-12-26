@@ -7,9 +7,11 @@ package org.ntrloc.graph.process.engine;
 import org.flowable.common.engine.impl.ServiceConfigurator;
 import org.flowable.task.service.TaskServiceConfiguration;
 
-// Same beforeInit()-hook reasoning as VariableServiceConfigurator: TaskServiceConfiguration is
-// rebuilt from scratch during buildEngine(), so pre-setting a custom TaskDataManager on the engine
-// config beforehand would get silently overwritten.
+/**
+ * Same beforeInit()-hook reasoning as VariableServiceConfigurator: TaskServiceConfiguration is rebuilt from scratch
+ * during buildEngine(), so pre-setting a custom TaskDataManager on the engine config beforehand would get silently
+ * overwritten.
+ */
 public class TaskServiceConfigurator implements ServiceConfigurator<TaskServiceConfiguration> {
 
     @Override

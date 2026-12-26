@@ -20,7 +20,7 @@ function linkLimits(link) {
   return link.max == null ? accepts : `${accepts}, at most ${link.max}`
 }
 
-// A binary: a thumbnail for an image, and its type and size.
+/** A binary: a thumbnail for an image, and its type and size. */
 function BinarySummary({ binary }) {
   return (
     <span className="item-pane-binary-summary">
@@ -46,8 +46,10 @@ function PropertyList({ properties }) {
   ))
 }
 
-// A held binary's own properties (those its binary type declares, then the groups extraction filled, as found) and its
-// link's, each under a heading when it has any.
+/**
+ * A held binary's own properties (those its binary type declares, then the groups extraction filled, as found) and its
+ * link's, each under a heading when it has any.
+ */
 function HeldProperties({ binary, linkProperties }) {
   const own = Object.keys(binary.properties ?? {}).length > 0
   const link = Object.keys(linkProperties ?? {}).length > 0
@@ -69,9 +71,11 @@ function HeldProperties({ binary, linkProperties }) {
   )
 }
 
-// Binaries already stored that the reader could attach through `link` (EntityReadService.attachableBinaries): those items
-// hold where the reader may see them, and their own uploads, of the type the link accepts, newest first. Picking one
-// calls onPick(binary); those the item already holds through the link (`heldIds`) aren't offered.
+/**
+ * Binaries already stored that the reader could attach through `link` (EntityReadService.attachableBinaries): those
+ * items hold where the reader may see them, and their own uploads, of the type the link accepts, newest first. Picking
+ * one calls onPick(binary); those the item already holds through the link (`heldIds`) aren't offered.
+ */
 function StoredBinaryPicker({ itemType, link, heldIds, onPick }) {
   const [found, setFound] = useState(null)
   useEffect(() => {

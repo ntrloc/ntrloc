@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.function.Consumer;
 
-// The only way changeset code reaches the cluster (notes §13.1): every topic it gets is named under "changeset.",
-// so changeset code can't listen to, or publish on, a live topic. ArchitectureRulesTest keeps the rest of the
-// changeset package off ClusterService and Hazelcast, and live code out of the "changeset." names.
+// The only way changeset code reaches the cluster: every topic it gets is named under "changeset.", so changeset code
+// can't listen to, or publish on, a live topic. ArchitectureRulesTest keeps the rest of the changeset package off
+// ClusterService and Hazelcast, and live code out of the "changeset." names.
 @Component
 public class ChangesetTopics {
 

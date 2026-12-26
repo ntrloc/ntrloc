@@ -10,14 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Multi-mount static UI hosting: each mount serves a directory of precompiled/static UI assets
-// (an Angular/React/etc. build output, or hand-written HTML/JS) at a configurable path prefix,
-// with an index.html fallback for client-side routing. General-purpose -- any domain runtime can
-// register as many mounts as it needs, each independently configured.
-//
-// Two UIs are bundled in this starter's jar and mounted by default: the admin UI (ntrloc-admin-ui) at ADMIN_UI_PATH,
-// and the default UI for a domain's users (ntrloc-default-ui) at UI_PATH, where / redirects (RootRedirectController).
-// A mount a runtime declares at either path replaces the bundled one: a domain with a UI of its own mounts it at /ui.
+/**
+ * UI mounts: each serves a directory of built UI files at a path, falling back to index.html for client-side routes.
+ * The admin UI (at ADMIN_UI_PATH) and the default UI (at UI_PATH, where / redirects) are bundled; a runtime's mount at
+ * either path replaces it.
+ */
 @ConfigurationProperties(prefix = "graph.ui")
 public record UiHostingProperties(List<Mount> mounts) {
 
@@ -41,8 +38,10 @@ public record UiHostingProperties(List<Mount> mounts) {
         return path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
     }
 
-    // path is the URL prefix this mount is served at (e.g. "/admin"). location is a Spring
-    // resource location (classpath:... or file:...) pointing at the directory of assets.
+    /**
+     * path is the URL prefix this mount is served at (e.g. "/admin"). location is a Spring resource location
+     * (classpath:... or file:...) pointing at the directory of assets.
+     */
     public record Mount(String path, String location) {
     }
 }

@@ -20,11 +20,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Binary links, written and read through the services, with the core link types: what each end may be, the link's
-// properties, and how many links each end may have.
+/**
+ * Binary links, written and read through the services, with the core link types: what each end may be, the link's
+ * properties, and how many links each end may have.
+ */
 class BinaryLinkIntegrationTest extends AbstractIntegrationTest {
 
-    // Just enough of each format for content detection to recognize it.
+    /** Just enough of each format for content detection to recognize it. */
     private static final byte[] MP4 = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0x02, 0, 'i', 's', 'o', 'm', 'm', 'p', '4', '1'};
     private static final byte[] MP3 = {'I', 'D', '3', 4, 0, 0, 0, 0, 0, 0};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
@@ -33,7 +35,7 @@ class BinaryLinkIntegrationTest extends AbstractIntegrationTest {
     @Autowired private BinaryWriteService binaryWrite;
     @Autowired private BinaryReadService binaryRead;
 
-    // The format's header with something unique after it, so each test's content is its own.
+    /** The format's header with something unique after it, so each test's content is its own. */
     private static ByteArrayInputStream content(byte[] header) {
         byte[] tail = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
         byte[] bytes = new byte[header.length + tail.length];

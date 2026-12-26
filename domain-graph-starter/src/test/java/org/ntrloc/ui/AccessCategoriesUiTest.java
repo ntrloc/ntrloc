@@ -79,7 +79,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     @Autowired
     private CategoryDecisionPipelineStore pipelineStore;
 
-    // Category names are unique system-wide, so every name a test creates carries this.
+    /** Category names are unique system-wide, so every name a test creates carries this. */
     private final String tag = UUID.randomUUID().toString().substring(0, 8);
 
     private SchemaPage schema;
@@ -99,8 +99,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     @Autowired
     private org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver principals;
 
-    // Categories and pipelines change only in a changeset (docs/ntrloc-changesets-plan.md Phase 3): each test works in
-    // one, and reads what it saved from there.
+    // Categories and pipelines change only in a changeset: each test works in one, and reads what it saved from there.
     @BeforeEach
     void signInAndOpenSchemaView() {
         createFixtureOnce();
@@ -617,7 +616,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         assertThat(page.isEditingLayout()).isTrue();
     }
 
-    // What the tab changed is in its changeset, not live.
+    /** What the tab changed is in its changeset, not live. */
     private UUID changesetId() {
         return changesetService.openChangesets(principals.byId(admin().id()).orElseThrow()).getFirst().id();
     }
@@ -683,14 +682,15 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         return UiTestData.propertyId(testData.itemType(REVIEWER_TYPE), "name");
     }
 
-    // Every item type is created with a pass-through pipeline, and may only have one.
+    /** Every item type is created with a pass-through pipeline, and may only have one. */
     private void replacePipeline(UUID itemTypeId, Pipeline pipeline) {
         UUID id = pipelineStore.findByItemTypeId(itemTypeId).orElseThrow().id();
         pipelineStore.updatePipeline(id, pipeline, new PipelineLayout(Map.of(), Map.of()));
     }
 
-    // The shared context lives for the whole test run, so the fixture is created once, by whichever
-    // test runs first.
+    /**
+     * The shared context lives for the whole test run, so the fixture is created once, by whichever test runs first.
+     */
     private void createFixtureOnce() {
         if (fixtureCreated) {
             return;

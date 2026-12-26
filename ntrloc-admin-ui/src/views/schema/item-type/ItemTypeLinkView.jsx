@@ -10,15 +10,19 @@ import IconButton from '../../../controls/icon-button/IconButton'
 import PropertyTreeView from '../PropertyTreeView'
 import './ItemTypeLinkView.css'
 
-// max unset means "any" -- nothing meaningful to show alongside min then except the range itself.
-// "(1)" when min and max are the same, "(0-1)" when they differ, "(0-any)" with no max.
+/**
+ * max unset means "any" -- nothing meaningful to show alongside min then except the range itself. "(1)" when min and
+ * max are the same, "(0-1)" when they differ, "(0-any)" with no max.
+ */
 function formatCardinality({ min, max }) {
   if (max == null) return `${min}-any`
   return min === max ? `${max}` : `${min}-${max}`
 }
 
-// Limits that apply going forward (docs/ntrloc-schema-evolution-plan.md decision 20), on a line of their own: kept to
-// the arrows' width, so a long note never runs into the target's box.
+/**
+ * Limits that apply going forward, on a line of their own: kept to the arrows' width, so a long note never runs into
+ * the target's box.
+ */
 function LimitsNote({ cardinality, className }) {
   const notes = [
     cardinality.minimumOnCreate && 'minimum for new items only',
@@ -28,8 +32,10 @@ function LimitsNote({ cardinality, className }) {
   return <span className={className ? `item-type-link-limits-note ${className}` : 'item-type-link-limits-note'}>{notes.join('; ')}</span>
 }
 
-// A perspective's name and cardinality, then -- when it has a description -- an (i) that shows it
-// on hover, and gives it to screen readers.
+/**
+ * A perspective's name and cardinality, then -- when it has a description -- an (i) that shows it on hover, and gives
+ * it to screen readers.
+ */
 function ArrowLabel({ perspective }) {
   return (
     <span className="item-type-link-arrow-label" data-edited={perspective.edited || undefined}>
@@ -48,18 +54,11 @@ function ArrowLabel({ perspective }) {
   )
 }
 
-// One link, as a box of its own: the arrow out to its target labeled above with this item type's
-// name for it, the arrow back labeled below with the target's (or, for a symmetric link, that both sides
-// call it the same), and then the link's properties --
-// shown and edited the same way as the item type's own, in a box with its own heading and filter.
-// The triangle folds the box down to just the arrows. An inherited link says where it comes from,
-// linking there, and can't be changed here. A binary link (`noun` 'binary link') has the one arrow, to the binary type
-// or trait it accepts.
-//
-// `expanded`/`propertiesExpanded` and their toggles are owned by the caller, so they last while
-// browsing. onToggleDelete and onEdit, when given, add delete/undo and edit buttons for the link
-// itself; propertyEditing ({ deletion, onEdit, onAddProperty, onAddGroup }) makes its properties
-// editable, adding at their top level adding to the link itself.
+/**
+ * One link: the arrow to its target with this type's name for it, the arrow back with the target's (or that it's
+ * symmetric), then its properties. An inherited link says where it's from. A binary link has one arrow. Expansion is
+ * the caller's; onToggleDelete, onEdit and propertyEditing make it editable.
+ */
 function ItemTypeLinkView({
   link,
   noun = 'item link',

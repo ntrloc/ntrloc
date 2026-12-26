@@ -24,9 +24,9 @@ import org.springframework.lang.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Why nothing could be sent to a peer (docs/ntrloc-operational-problems-design.md §3.3, core repo): it can't be
- * reached, with what was observed, since the cause can't be known but the observation points at it; it's down for
- * maintenance, with until when and why; or it doesn't recognise this domain. A relationship that has ended is none of
+ * Why nothing could be sent to a peer: it can't be reached, with what was observed, since the cause can't be known but
+ * the observation points at it; it's down for maintenance, with until when and why; or it doesn't recognise this
+ * domain. A relationship that has ended is none of
  * these: the relationship's check records that.
  */
 public record PeerFailure(Kind kind, @Nullable Observed observed, String detail, @Nullable Instant until, @Nullable String note) {
@@ -92,9 +92,11 @@ public record PeerFailure(Kind kind, @Nullable Observed observed, String detail,
         return unreachable(status == 502 || status == 503 || status == 504 ? Observed.GATEWAY_ERROR : Observed.OTHER, detail);
     }
 
-    // An answer that isn't signed can't be trusted to say anything about the relationship (so never that it ended), but
-    // what it says of the way there is worth showing: a gateway's error; a target that doesn't know the relationship
-    // can't sign, so a 401 is one that doesn't recognise it; one down for maintenance says so, for anyone.
+    /**
+     * An answer that isn't signed can't be trusted to say anything about the relationship (so never that it ended), but
+     * what it says of the way there is worth showing: a gateway's error; a target that doesn't know the relationship
+     * can't sign, so a 401 is one that doesn't recognise it; one down for maintenance says so, for anyone.
+     */
     private static PeerFailure unverified(PeeringClient.UnverifiedResponse e) {
         int status = e.response().status();
         if (status == 401) return new PeerFailure(Kind.NOT_RECOGNISED, null, "It doesn't recognise this relationship", null, null);
@@ -121,7 +123,7 @@ public record PeerFailure(Kind kind, @Nullable Observed observed, String detail,
         }
     }
 
-    // What was seen, in words: the first message along the causes, else what the observation is, plainly.
+    /** What was seen, in words: the first message along the causes, else what the observation is, plainly. */
     private static String describe(Exception e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t.getMessage() != null && !t.getMessage().isBlank()) return t.getMessage();

@@ -10,9 +10,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Context has no behavior of its own yet -- these just pin down the shape: Self is the empty/root
-// context, the three steppable variants recurse via `next`, and StepToStateMachine really can't be
-// constructed with a continuation (there's no field for one, so that's a compile error, not a test).
+/**
+ * Context has no behavior of its own yet -- these just pin down the shape: Self is the empty/root context, the three
+ * steppable variants recurse via `next`, and StepToStateMachine really can't be constructed with a continuation
+ * (there's no field for one, so that's a compile error, not a test).
+ */
 class ContextTest {
 
     @Test

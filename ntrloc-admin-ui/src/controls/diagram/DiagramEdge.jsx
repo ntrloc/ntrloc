@@ -11,13 +11,15 @@ const ARROW_LENGTH = 9
 const ARROW_HALF_WIDTH = 4.5
 const END_HANDLE_RADIUS = 4.5
 
-// The points without repeats -- a straight line still has its unused corners, at the same spot.
+/** The points without repeats -- a straight line still has its unused corners, at the same spot. */
 function distinct(points) {
   return points.filter((p, i) => i === 0 || p.x !== points[i - 1].x || p.y !== points[i - 1].y)
 }
 
-// A path through `points` with its corners rounded, each radius held to half the shorter of the two
-// segments meeting there.
+/**
+ * A path through `points` with its corners rounded, each radius held to half the shorter of the two segments meeting
+ * there.
+ */
 function roundedPath(points) {
   let d = `M ${points[0].x} ${points[0].y} `
   for (let i = 1; i < points.length - 1; i++) {
@@ -35,7 +37,7 @@ function roundedPath(points) {
   return `${d}L ${last.x} ${last.y}`
 }
 
-// The points with the last one pulled back by the arrowhead's length, so the line stops at its base.
+/** The points with the last one pulled back by the arrowhead's length, so the line stops at its base. */
 function shortenEnd(points) {
   const tip = points[points.length - 1]
   const from = points[points.length - 2]
@@ -45,7 +47,7 @@ function shortenEnd(points) {
   return [...points.slice(0, -1), { x: from.x + (tip.x - from.x) * t, y: from.y + (tip.y - from.y) * t }]
 }
 
-// The arrowhead at the end of the path, pointing along its last segment.
+/** The arrowhead at the end of the path, pointing along its last segment. */
 function arrowPoints(points) {
   const tip = points[points.length - 1]
   const from = points[points.length - 2]
@@ -57,7 +59,7 @@ function arrowPoints(points) {
   return `${tip.x},${tip.y} ${baseX - uy * ARROW_HALF_WIDTH},${baseY + ux * ARROW_HALF_WIDTH} ${baseX + uy * ARROW_HALF_WIDTH},${baseY - ux * ARROW_HALF_WIDTH}`
 }
 
-// A selected segment's grip: a short bar across its middle, along the segment.
+/** A selected segment's grip: a short bar across its middle, along the segment. */
 const GRIP_LENGTH = 14
 const GRIP_THICKNESS = 5
 const GRIP_MIN_SEGMENT = 24
@@ -83,13 +85,10 @@ function SegmentGrip({ segment, onPointerDown }) {
   )
 }
 
-// One routed edge (from routeEdges): its line, an arrowhead, and an optional label on its middle
-// segment.
-//
-// Given onSegmentPointerDown(event, segment), each segment (and the label, for its segment) can be
-// grabbed to drag it sideways; given onEndPointerDown(event, 'from' | 'to'), its ends can be dragged
-// round their boxes. `selected` draws it highlighted, with a grip on each segment and a handle on
-// each end -- and, given onDelete, a delete button under its label.
+/**
+ * One routed edge: its line, arrowhead and optional label. onSegmentPointerDown and onEndPointerDown make its segments
+ * and ends draggable; selected highlights it, with grips, and a delete button given onDelete.
+ */
 function DiagramEdge({ route, label, arrow = true, selected = false, className, onSegmentPointerDown, onEndPointerDown, onDelete }) {
   const points = distinct(route.points)
   const classes = ['diagram-edge', selected && 'diagram-edge-selected', className].filter(Boolean).join(' ')
@@ -144,8 +143,10 @@ function DiagramEdge({ route, label, arrow = true, selected = false, className, 
   )
 }
 
-// A selected connection's end, to drag to another place (see lineEnds' dragLineEnd): a hollow ring in
-// the selection color (--diagram-selected, on a --diagram-label-bg fill).
+/**
+ * A selected connection's end, to drag to another place (see lineEnds' dragLineEnd): a hollow ring in the selection
+ * color (--diagram-selected, on a --diagram-label-bg fill).
+ */
 export function DiagramEndHandle({ x, y, onPointerDown }) {
   return <circle className="diagram-edge-end" cx={x} cy={y} r={END_HANDLE_RADIUS} onPointerDown={onPointerDown} />
 }

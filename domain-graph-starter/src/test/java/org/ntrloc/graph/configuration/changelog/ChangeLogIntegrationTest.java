@@ -30,8 +30,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// The live changelog (docs/ntrloc-system-model-notes.md §13.6): every change to users, groups, memberships
-// and roles leaves exactly one entry, in its own transaction, saying who or what made it.
+/**
+ * The live changelog: every change to users, groups, memberships and roles leaves exactly one entry, in its own
+ * transaction, saying who or what made it.
+ */
 class ChangeLogIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";

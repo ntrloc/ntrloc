@@ -12,12 +12,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-// This module's own generic examples (hello-world.bpmn20.xml, approval-decision.dmn) are test-only
-// seed content -- ProcessEngineIntegrationTest/ProcessAdminControllerIntegrationTest need them
-// deployed, but no production runtime should ship them. Same self-triggering pattern as any other
-// DomainInitializer implementation (see that interface's class comment for why ApplicationRunner,
-// not @PostConstruct) -- this is the test-scope equivalent of CoordinatorTestDomainInitializer,
-// just for the process/DMN partition instead of the schema partition.
+/** Deploys the test-only examples, hello-world.bpmn20.xml and approval-decision.dmn, for the process tests. */
 @Component
 @ConditionalOnProperty(prefix = "graph.test", name = "seed-data", havingValue = "true")
 public class ProcessTestDomainInitializer implements DomainInitializer, ApplicationRunner {

@@ -22,7 +22,7 @@ const toDraft = (perspective) => ({
 
 const WHOLE_NUMBER = /^\d+$/
 
-// What's wrong with one direction's draft, or null. A blank maximum means any number.
+/** What's wrong with one direction's draft, or null. A blank maximum means any number. */
 function problem(draft, label) {
   if (draft.name.trim() === '') return `${label} needs a name.`
   if (!WHOLE_NUMBER.test(draft.min.trim())) return `${label}'s minimum must be a whole number.`
@@ -43,8 +43,10 @@ const toValues = (draft) => ({
   maximumGoingForward: draft.maximumGoingForward && draft.max.trim() !== '',
 })
 
-// A minimum on create binds only items created from now on; a maximum going forward only stops links being added, so
-// items already over it keep theirs (docs/ntrloc-schema-evolution-plan.md decision 20). Each opens a transition.
+/**
+ * A minimum on create binds only items created from now on; a maximum going forward only stops links being added, so
+ * items already over it keep theirs. Each opens a transition.
+ */
 function DirectionFields({ heading, draft, onChange, autoFocus }) {
   const set = (key) => (e) => onChange({ ...draft, [key]: e.target.value })
   const toggle = (key) => (on) => onChange({ ...draft, [key]: on })
@@ -69,14 +71,11 @@ function DirectionFields({ heading, draft, onChange, autoFocus }) {
   )
 }
 
-// Creates a link (`isNew`) or edits one: its two directions, this item type's own (`forward`) and
-// the target's way back (`reverse`, absent for a symmetric link), each with its name, description,
-// and how many items it allows. A new link from this item type to itself (`sourceId`) can be made
-// symmetric: both sides call it the same, so it has the one direction, shared -- chosen now, for good. Only a new link's target -- an item type or a trait -- can be
-// chosen, from `targetOptions`; `targetName` names the target with a given id. Properties are added once the link is in the
-// list, not here. As with PropertyEditDialog, Apply only hands the values back to the item type's
-// pending edits, and waits until everything is valid. Problems show once something has been
-// changed, not as soon as the dialog opens.
+/**
+ * Creates or edits a link: its direction from this type (forward) and back (reverse, absent if symmetric), each with
+ * name, description and cardinality. A new link to this type itself can be made symmetric, for good. Only a new link's
+ * target can be chosen. Apply hands the values to the pending edits, once valid.
+ */
 function LinkEditDialog({ isNew = false, sourceName, sourceId, symmetric: initiallySymmetric = false, targetOptions, targetId, targetName, forward, reverse, onApply, onCancel }) {
   const [target, setTarget] = useState(targetId)
   const [forwardDraft, setForwardDraft] = useState(() => toDraft(forward))

@@ -15,12 +15,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
-// OIDC login: Spring's own OidcUserService validates the ID token and loads the claims; the
-// provider's *verified* email then decides which ntrloc account this is. An unverified email is
-// never trusted -- otherwise anyone at a provider that lets users set their own email could sign
-// in as an existing ntrloc user. An email with no ntrloc account is provisioned or rejected, per
-// graph.security.identity.auto-provision.enabled. Nothing else from the provider affects what the user can
-// do in ntrloc.
+/** OIDC sign-in: the provider's verified email picks the account; an unverified one is never trusted. */
 public class NtrlocOidcUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
 
     private static final Logger LOG = LoggerFactory.getLogger(NtrlocOidcUserService.class);

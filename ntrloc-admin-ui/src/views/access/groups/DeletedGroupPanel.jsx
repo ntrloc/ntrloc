@@ -12,8 +12,10 @@ import { useGroupReconcile } from './useGroupReconcile'
 import '../AccessPanels.css'
 import './DeletedGroupPanel.css'
 
-// A group the draft deletes: that, with Restore, and what live has done to it since (§13.4.1), each with
-// its choices. Live still has it until the draft is applied.
+/**
+ * A group the draft deletes: that, with Restore, and what live has done to it since, each with its choices. Live still
+ * has it until the draft is applied.
+ */
 function DeletedGroupPanel({ group }) {
   const { changeset, changesetEdited } = useWorkspace()
   const reconcile = useGroupReconcile()

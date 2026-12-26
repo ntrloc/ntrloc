@@ -42,7 +42,7 @@ class TraitMutationApplier {
         this.binaryLinkMutationApplier = binaryLinkMutationApplier;
     }
 
-    // refIdToEntityId: a created trait's id, by its refId, for later mutations in the batch.
+    /** refIdToEntityId: a created trait's id, by its refId, for later mutations in the batch. */
     boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {
             case CreateTraitDefinitionMutation m -> {

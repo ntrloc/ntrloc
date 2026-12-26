@@ -21,9 +21,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// Shared validation helpers for the per-family mutation appliers (ItemMutationApplier,
-// TraitMutationApplier, etc.) -- split out alongside them so each applier stays focused on its
-// own mutation family without duplicating these checks.
+/**
+ * Shared validation helpers for the per-family mutation appliers (ItemMutationApplier, TraitMutationApplier, etc.) --
+ * split out alongside them so each applier stays focused on its own mutation family without duplicating these checks.
+ */
 public final class SchemaMutationValidation {
 
     private static final String THIS_ITEM_TYPE = "this item type";
@@ -34,22 +35,15 @@ public final class SchemaMutationValidation {
 
     // --- Names ---
     //
-    // A property or group's name only needs to be unique among its siblings -- the other properties
-    // and groups directly under the same parent. Properties and groups live in separate tables, so
-    // that can't be a DB constraint; it is enforced here, in the application.
-    //
-    // An item type's top level is the exception to "just look at the parent". Its own properties and
-    // groups, those of every trait it implements, and those of its whole supertype chain (in both
-    // directions -- a subtype inherits whatever is added to a supertype) share one flat namespace: a
-    // trait's members appear on the item type under their own names, so how a type is composed never
-    // shows in a path. Its link perspectives form a second namespace of the same shape -- a
-    // perspective name appears once per item type. Inside a link type or a group there is nothing
-    // else in the namespace, so the sibling check is all it takes; a trait's top level is checked
-    // against every item type that implements it.
+    // A property or group's name is unique among its siblings, checked here since they're in separate tables. An item
+    // type's top level shares one namespace with its traits and its whole supertype chain, both ways, so composition
+    // never shows in a path; its perspectives form another. A trait's top level is checked against every item type
+    // implementing it.
 
-    // Names supplied together in one create payload (an item/trait/link's initial contents, or a new
-    // group's) -- properties and groups share the one namespace, so callers pass both kinds through
-    // the same set.
+    /**
+     * Names supplied together in one create payload (an item/trait/link's initial contents, or a new group's) --
+     * properties and groups share the one namespace, so callers pass both kinds through the same set.
+     */
     static void requireUniqueName(Set<String> namesSeenSoFar, String name, String context) {
         if (!namesSeenSoFar.add(name)) {
             throw new IllegalArgumentException("'" + name + "' is defined more than once for " + context);
@@ -62,7 +56,7 @@ public final class SchemaMutationValidation {
     // link are two owners: a link both sides call the same is a symmetric link, with one perspective.
     private record OwnedName(String name, UUID owner) {}
 
-    // One of the two namespaces an item type has, as declared by an item type or by a trait.
+    /** One of the two namespaces an item type has, as declared by an item type or by a trait. */
     private record Namespace(String noun, Function<UUID, List<OwnedName>> declaredByItem,
                              Function<UUID, List<OwnedName>> declaredByTrait) {}
 
@@ -80,7 +74,7 @@ public final class SchemaMutationValidation {
         return new Namespace("a link perspective", declared, declared);
     }
 
-    // Item–binary link perspectives are a namespace of their own, apart from properties and item link perspectives.
+    /** Item–binary link perspectives are a namespace of their own, apart from properties and item link perspectives. */
     private static Namespace binaryLinkPerspectiveNames(SchemaStore store) {
         Map<UUID, List<SchemaStore.BinaryLinkPerspectiveRecord>> byEntity = store.getBinaryLinkPerspectivesByEntity();
         Function<UUID, List<OwnedName>> declared = entityId -> byEntity.getOrDefault(entityId, List.of()).stream()
@@ -97,8 +91,10 @@ public final class SchemaMutationValidation {
         return names.stream().map(name -> new OwnedName(name, owner)).toList();
     }
 
-    // What one item type puts into a namespace at its own level: what it declares, and what each trait
-    // it implements directly declares.
+    /**
+     * What one item type puts into a namespace at its own level: what it declares, and what each trait it implements
+     * directly declares.
+     */
     private static List<OwnedName> levelOf(Namespace namespace, Map<UUID, List<UUID>> traitIdsByItem, UUID itemId) {
         List<OwnedName> names = new ArrayList<>(namespace.declaredByItem().apply(itemId));
         for (UUID traitId : traitIdsByItem.getOrDefault(itemId, List.of())) {
@@ -117,8 +113,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // `added` joining item type itemId's namespace: checked against its own level and every level of
-    // its supertype chain in both directions.
+    /**
+     * `added` joining item type itemId's namespace: checked against its own level and every level of its supertype
+     * chain in both directions.
+     */
     private static void requireAvailableAcrossChain(SchemaStore store, Namespace namespace, UUID itemId, List<OwnedName> added) {
         Map<UUID, UUID> supertypeById = supertypeById(store);
         Map<UUID, List<UUID>> traitIdsByItem = store.getTraitIdsByItem();
@@ -171,7 +169,7 @@ public final class SchemaMutationValidation {
         return descendants;
     }
 
-    // e.g. "supertype 'Vehicle'", for naming where a collision is.
+    /** e.g. "supertype 'Vehicle'", for naming where a collision is. */
     private static String named(String role, SchemaStore store, UUID itemId) {
         return role + " '" + itemName(store, itemId) + "'";
     }
@@ -197,9 +195,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A new property or group named `name` under `parent` (also used for a rename, and a move's
-    // target). At an item type's or a trait's top level, it joins every implementing item type's
-    // namespace as well.
+    /**
+     * A new property or group named `name` under `parent` (also used for a rename, and a move's target). At an item
+     * type's or a trait's top level, it joins every implementing item type's namespace as well.
+     */
     static void requireNameAvailable(SchemaStore store, SchemaStore.PropertyOwnerRef parent, String name, String context) {
         if (store.findChildNames(parent).contains(name)) {
             throw new IllegalArgumentException("'" + name + "' already exists on " + context);
@@ -214,9 +213,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Implementing a trait puts its properties, groups and perspectives of both kinds into the item type's
-    // namespaces, so none of their names can already be taken there or anywhere in its supertype
-    // chain in either direction.
+    /**
+     * Implementing a trait puts its properties, groups and perspectives of both kinds into the item type's namespaces,
+     * so none of their names can already be taken there or anywhere in its supertype chain in either direction.
+     */
     static void requireTraitMembersAvailable(SchemaStore store, UUID itemId, UUID traitId) {
         for (Namespace namespace : namespaces(store)) {
             requireAvailableAcrossChain(store, namespace, itemId, namespace.declaredByTrait().apply(traitId));
@@ -248,8 +248,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Re-parenting: the item type's own namespaces, plus every descendant's (they all inherit the new
-    // ancestors too), against the proposed supertype's whole chain.
+    /**
+     * Re-parenting: the item type's own namespaces, plus every descendant's (they all inherit the new ancestors too),
+     * against the proposed supertype's whole chain.
+     */
     static void requireNoTopLevelCollisionsForSupertype(SchemaStore store, UUID itemId, UUID proposedSupertypeId) {
         Map<UUID, UUID> supertypeById = supertypeById(store);
         Map<UUID, List<UUID>> traitIdsByItem = store.getTraitIdsByItem();
@@ -267,16 +269,15 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A perspective named `name`, one end of link linkId, on an item type or trait. On an item type
-    // it joins that type's perspective namespace; on a trait, the trait's own and every implementing
-    // item type's.
-    // owner: the perspective being renamed, or (for one not created yet) anything no existing perspective
-    // is, such as its new link's id.
+    /**
+     * A perspective name is free on an item type, or on a trait and every item type implementing it. owner: the
+     * perspective being renamed, or anything that isn't one, such as a new link's id.
+     */
     static void requirePerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID owner) {
         requireNameAvailableIn(store, perspectiveNames(store), entityId, name, owner);
     }
 
-    // The same for the item end of an item–binary link, in that namespace.
+    /** The same for the item end of an item–binary link, in that namespace. */
     static void requireBinaryLinkPerspectiveNameAvailable(SchemaStore store, UUID entityId, String name, UUID owner) {
         requireNameAvailableIn(store, binaryLinkPerspectiveNames(store), entityId, name, owner);
     }
@@ -292,7 +293,9 @@ public final class SchemaMutationValidation {
         implementersOf(store, entityId).forEach(itemId -> requireAvailableAcrossChain(store, namespace, itemId, added));
     }
 
-    // The whole live schema's names, after a restore brought back names that may have been taken since (decision 46).
+    /**
+     * The whole live schema's names, after a restore brought back names that may have been taken since (decision 46).
+     */
     public static void requireNoNameCollisions(SchemaStore store, SchemaRestoreStore restores) {
         restores.duplicateSiblingNames().stream().findFirst().ifPresent(d -> {
             throw new IllegalArgumentException("'" + d.name() + "' would be used twice on '" + d.where() + "'; restore it under another name");
@@ -315,9 +318,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // startId and every supertype above it.
-    // The item types that have what's declared on entityId (an item type or trait): it and its subtypes, or the trait's
-    // implementers and their subtypes.
+    /**
+     * startId and every supertype above it. The item types that have what's declared on entityId (an item type or
+     * trait): it and its subtypes, or the trait's implementers and their subtypes.
+     */
     static Set<UUID> itemTypesHaving(SchemaStore store, UUID entityId) {
         Map<UUID, UUID> supertypeById = supertypeById(store);
         Set<UUID> declaring = new HashSet<>(implementersOf(store, entityId));
@@ -334,15 +338,7 @@ public final class SchemaMutationValidation {
         return chain;
     }
 
-    // Despite the parameter name (CreatePerspectiveDefinitionMutation.itemId(), inherited here),
-    // a perspective can target either an item type or a trait -- schema_item.id and
-    // schema_trait.id are both valid values for schema_item_item_link_perspective.entity_id (see
-    // that column's own comment in V1_0_0_1__baseline.sql -- it's deliberately polymorphic and has no
-    // FK constraint of its own, so this is the only place a bad id gets caught at all). Checking
-    // only getAllItems() meant any perspective whose target was actually a trait (e.g. Pack ->
-    // PackComponent, where PackComponent is a trait implemented by several item types, not an
-    // item type itself) threw "Unknown item" here even though the id was perfectly valid -- just
-    // valid for a trait.
+    /** An item type or a trait: a perspective can be on either, and nothing else in the database checks the id. */
     static void requireKnownItemOrTrait(SchemaStore store, UUID id) {
         boolean known = store.getAllItems().stream().anyMatch(item -> item.id().equals(id))
                 || store.getAllTraits().stream().anyMatch(trait -> trait.id().equals(id));
@@ -351,11 +347,10 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Deletion must never be allowed to touch already-persisted instance data, even behind a
-    // confirmation -- ntrloc's data is append-only/immutable by design. "Not in use" is therefore
-    // a hard, symmetric gate for both traits and item types, not a warn-and-proceed check: if
-    // either is in use, the fix is for the admin to remove the in-use references first (unassign
-    // the trait, delete the items), never for the deletion itself to cascade into that data.
+    /**
+     * Data is never removed by deleting its schema, even with a warning: a trait in use can't be deleted until it's
+     * unassigned.
+     */
     static void requireTraitNotInUse(SchemaStore store, UUID traitId) {
         if (store.isTraitInUse(traitId)) {
             String name = store.getAllTraits().stream()
@@ -380,7 +375,7 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A subtype's shape includes everything it inherits, so its parent can't go out from under it.
+    /** A subtype's shape includes everything it inherits, so its parent can't go out from under it. */
     static void requireNoSubtypes(SchemaStore store, UUID itemTypeId) {
         var items = store.getAllItems();
         List<String> subtypes = items.stream()
@@ -396,11 +391,7 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A supertype must be a concrete item type -- unlike a link perspective's polymorphic
-    // target (see requireKnownItemOrTrait), "is-a" identity doesn't make sense against a trait,
-    // which is a horizontal capability with no identity claim of its own.
-    // An item type's name is its own among item types, and a trait's among traits (the database's unique
-    // indexes say the same; this says it in words). `self` is the one being renamed, or null for a new one.
+    /** An item type's name is free among item types (a trait's among traits); self: the one being renamed, or null. */
     static void requireItemTypeNameAvailable(SchemaStore store, String name, UUID self) {
         if (store.getAllItems().stream().anyMatch(i -> i.name().equals(name) && !i.id().equals(self))) {
             throw new IllegalArgumentException("There's already an item type named " + name + ".");
@@ -420,13 +411,17 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Item types form a single-parent tree, not a DAG -- walk proposedSupertypeId's own ancestor
-    // chain and reject if itemId would appear in it (including the trivial one-node cycle where
-    // proposedSupertypeId equals itemId itself, an item can't be its own supertype).
+    /**
+     * Item types form a single-parent tree, not a DAG -- walk proposedSupertypeId's own ancestor chain and reject if
+     * itemId would appear in it (including the trivial one-node cycle where proposedSupertypeId equals itemId itself,
+     * an item can't be its own supertype).
+     */
     static void requireNoSupertypeCycle(SchemaStore store, UUID itemId, UUID proposedSupertypeId) {
-        // Collectors.toMap uses Map.merge internally and throws on a null value, so items with no
-        // supertype (the common case) are filtered out rather than mapped to null -- an absent key
-        // and a key mapped to null behave identically for this walk (get() returns null either way).
+        /**
+         * Collectors.toMap uses Map.merge internally and throws on a null value, so items with no supertype (the common
+         * case) are filtered out rather than mapped to null -- an absent key and a key mapped to null behave
+         * identically for this walk (get() returns null either way).
+         */
         Map<UUID, UUID> supertypeById = store.getAllItems().stream()
                 .filter(item -> item.supertypeId() != null)
                 .collect(Collectors.toMap(SchemaStore.ItemRecord::id, SchemaStore.ItemRecord::supertypeId));
@@ -439,9 +434,11 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Property groups nest in a single-parent tree, the same shape as the supertype chain above --
-    // same cycle risk, same walk. Only relevant when the *new* parent of a moved group is itself a
-    // group (nesting into an item/trait/link can never cycle, and a property is always a leaf).
+    /**
+     * Property groups nest in a single-parent tree, the same shape as the supertype chain above -- same cycle risk,
+     * same walk. Only relevant when the *new* parent of a moved group is itself a group (nesting into an
+     * item/trait/link can never cycle, and a property is always a leaf).
+     */
     static void requireNoGroupContainmentCycle(SchemaStore store, UUID groupId, UUID proposedParentGroupId) {
         Map<UUID, UUID> parentByGroup = store.getParentGroupIdByGroup();
         UUID current = proposedParentGroupId;
@@ -453,7 +450,7 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A group that still contains anything is never deleted, and never cascades into what it holds.
+    /** A group that still contains anything is never deleted, and never cascades into what it holds. */
     static void requireGroupEmpty(SchemaStore store, UUID groupId) {
         if (!store.isGroupEmpty(groupId)) {
             String name = store.findGroup(groupId).map(SchemaStore.GroupRecord::name).orElse(groupId.toString());
@@ -461,16 +458,9 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Facetable is an admin-controlled opt-in (ItemProjectionEngine.isTermsFacetable), but
-    // only ever meaningful on top of real structural eligibility -- SINGLE cardinality, and
-    // either BOOLEAN or a type that can carry a controlled list (ControlledListValues.SUPPORTED_TYPES).
-    // Deliberately does NOT also require a controlled list already be
-    // attached: an admin drafting a brand-new property has no property id yet to attach one to
-    // (that's a separate call, after this one returns), so "facetable checked, list not attached
-    // yet" is a normal, transient step in the real workflow, not an invalid state -- it just means
-    // isTermsFacetable won't actually treat it as facetable until the list catches up. What this
-    // rejects is only the combinations that could never be valid regardless of sequencing:
-    // LIST/SET cardinality, or a type that can't carry a controlled list and isn't BOOLEAN.
+    /**
+     * Types that can be facetable: BOOLEAN, or one a controlled list can carry. The list itself may be attached later.
+     */
     private static boolean facetableType(PropertyType type) {
         return type == PropertyType.BOOLEAN || ControlledListValues.SUPPORTED_TYPES.contains(type);
     }
@@ -502,9 +492,11 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // Structural rules for a transition between fromStateId and toStateId, with the given
-    // (already-serialized) guard: one being created, or `moving` (an existing one's id) being moved
-    // there. Enforced here rather than the DB so the message is useful.
+    /**
+     * Structural rules for a transition between fromStateId and toStateId, with the given (already-serialized) guard:
+     * one being created, or `moving` (an existing one's id) being moved there. Enforced here rather than the DB so the
+     * message is useful.
+     */
     public static void requireValidTransitionEndpoints(SchemaStore store, UUID fromStateId, UUID toStateId, String serializedGuard,
                                                 UUID moving) {
         SchemaStore.StateRecord from = store.findState(fromStateId)
@@ -539,7 +531,7 @@ public final class SchemaMutationValidation {
         }
     }
 
-    // A guard may not be added to the START -> first-state transition on update either.
+    /** A guard may not be added to the START -> first-state transition on update either. */
     public static void requireGuardAllowedOnTransition(SchemaStore store, UUID transitionId, String serializedGuard) {
         if (serializedGuard == null) return;
         SchemaStore.TransitionRecord transition = store.findTransition(transitionId)

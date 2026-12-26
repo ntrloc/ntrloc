@@ -17,11 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Backs org.flowable.task.api.Task with our own process_task table -- the same JdbcClient-backed
-// pattern as every other custom DataManager in this package (see ExecutionDataManagerImpl). Covers
-// exactly what TaskAdminController's queries need (see whereClause()); everything this app doesn't
-// exercise (CMMN scope finders, native queries, parent-task queries, tenant/entity-count
-// bookkeeping) stubs to empty/no-op, matching ProcessDefinitionDataManagerImpl's own precedent.
+/** Tasks, in process_task: what TaskAdminController queries; the rest is stubbed. */
 public class TaskDataManagerImpl extends AbstractProcessDataManager implements TaskDataManager {
 
     private static final String PARAM_ASSIGNEE = "assignee";
@@ -184,26 +180,16 @@ public class TaskDataManagerImpl extends AbstractProcessDataManager implements T
                 .update();
     }
 
-    // Covers exactly what TaskAdminController's queries need: a plain taskId() lookup (claim's
-    // re-query), and assignee/candidateUser/candidateGroupIn -- the latter two check
-    // process_task_identitylink via EXISTS, since candidates aren't columns on the task itself.
-    // Flowable's .or()...endOr() surfaces as getOrQueryObjects(): every sub-query in that list gets
-    // its own applicable conditions ANDed together, and the sub-queries themselves are ORed as one
-    // parenthesized group alongside whatever top-level (AND) conditions are also present -- robust
-    // to however Flowable happens to bucket individual .taskXxx() calls within the or() block,
-    // rather than assuming exactly one field per sub-object.
+    /**
+     * A task query as SQL: by id, assignee, candidate user or candidate group, the candidates through
+     * process_task_identitylink.
+     */
     private Map<String, Object> whereClause(TaskQueryImpl query, StringBuilder sql) {
         Map<String, Object> params = new LinkedHashMap<>();
         List<String> conditions = new ArrayList<>(fieldConditions(query, params, "top"));
 
-        // Confirmed empirically (not assumed): Flowable's .or()...endOr() puts every chained
-        // .taskAssignee()/.taskCandidateUser()/.taskCandidateGroupIn() call onto a *single* shared
-        // sub-query object, not one object per call -- so every field found across every sub-object
-        // in this list is one alternative in the same flat OR group, never ANDed with siblings on
-        // the same object. (An earlier version of this method ANDed same-object fields together,
-        // which silently turned "assignee OR candidateUser OR candidateGroup" into "assignee AND
-        // candidateUser AND candidateGroup" -- nothing ever matched all three at once, so every
-        // non-admin task query returned empty.)
+        // Every field across or()'s sub-queries is one alternative of a single OR group: Flowable puts chained calls on
+        // one shared sub-query.
         List<TaskQueryImpl> orObjects = query.getOrQueryObjects();
         if (orObjects != null && !orObjects.isEmpty()) {
             List<String> orGroup = new ArrayList<>();

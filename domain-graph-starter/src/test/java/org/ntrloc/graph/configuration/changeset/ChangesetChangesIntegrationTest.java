@@ -24,9 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// What a changeset changes against live (GET /api/changesets/{id}/changes), which the UI marks with modified
-// dots. Grants aren't changeseted (docs/ntrloc-roles-plan.md A.4); group and membership changes are covered in
-// detail by ChangesetGroupsIntegrationTest.
+/**
+ * What a changeset changes against live (GET /api/changesets/{id}/changes), which the UI marks with modified dots.
+ * Grants aren't changeseted; group and membership changes are covered in detail by ChangesetGroupsIntegrationTest.
+ */
 class ChangesetChangesIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -76,7 +77,7 @@ class ChangesetChangesIntegrationTest extends AbstractIntegrationTest {
         return webTestClient.get().uri("/api/changesets/" + changesetId + "/changes").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(as)).exchange();
     }
 
-    // Everything the changeset changes, by family, as one list of entries.
+    /** Everything the changeset changes, by family, as one list of entries. */
     private List<Object> changes() {
         Map<String, Object> body = getChanges(ADMIN).expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
         List<Object> all = new java.util.ArrayList<>();

@@ -40,18 +40,18 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * What's in use across the whole inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32), per item
- * type and link type: the revisions items or links are at, with the latest (new ones land there); each property's
- * cardinalities in those revisions; the deprecated properties some item or link still holds. Worked out again after
- * the commit of anything that can change it: a write moving an item or link to another revision, a delete, a
- * promotion, a schema change. Each owner's row is worked out under its own lock, so the last of two concurrent changes
- * sees both. When a row changes, consumers are told (`schemaChanged`, decision 42) and re-request their schema.
+ * What's in use across the whole inventory, per item type and link type: the revisions items or links are at, with the
+ * latest (new ones land there); each property's cardinalities in those revisions; the deprecated properties some item
+ * or link still holds. Worked out again after the commit of anything that can change it: a write moving an item or link
+ * to another revision, a delete, a promotion, a schema change. Each owner's row is worked out under its own lock, so
+ * the last of two concurrent changes sees both. When a row changes, consumers are told (`schemaChanged`, decision 42)
+ * and re-request their schema.
  */
 @Component
 public class InUse {
 
     static final String SIGNAL = "schemaChanged";
-    // Every node's own cache of what may be held as a list is dropped when any node changes what's in use.
+    /** Every node's own cache of what may be held as a list is dropped when any node changes what's in use. */
     private static final String CHANGED_TOPIC = "inUseChanged";
 
     private final InUseRegister register;
@@ -96,7 +96,7 @@ public class InUse {
         return held.contains(propertyId);
     }
 
-    // A load started before this doesn't keep its answer (mayHoldList checks the generation).
+    /** A load started before this doesn't keep its answer (mayHoldList checks the generation). */
     @EventListener(DatabaseReplacedEvent.class)
     void forget() {
         heldAsListGeneration.incrementAndGet();

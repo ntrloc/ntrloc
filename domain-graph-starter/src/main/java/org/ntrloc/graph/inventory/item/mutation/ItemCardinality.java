@@ -22,9 +22,9 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * An item's cardinality revision per perspective (docs/ntrloc-schema-evolution-plan.md decision 23, step 4.4): the
- * newest revision of the perspective's limits its link count meets, from its own on. Used by validation (to refuse a
- * link count change) and by the coordinator (to record where link writes leave each end).
+ * An item's cardinality revision per perspective: the newest revision of the perspective's limits its link count meets,
+ * from its own on. Used by validation (to refuse a link count change) and by the coordinator (to record where link
+ * writes leave each end).
  *
  * <p>A link count change is judged by the item's own revision, as property writes are (decision 18): a change that
  * leaves the count meeting its own revision or a later one is allowed, and moves it to the newest it meets. A lowered

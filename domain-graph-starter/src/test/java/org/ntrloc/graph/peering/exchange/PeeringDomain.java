@@ -111,7 +111,7 @@ final class PeeringDomain implements AutoCloseable {
         this.admin = TestPrincipals.of(root.id(), root.displayName(), root.email(), Set.of(), true);
         this.adminToken = tokenFor(ADMIN);
         this.nonAdminToken = tokenFor(NON_ADMIN);
-        // Named and reachable, as its admin sets it up on the Peering screen.
+        /** Named and reachable, as its admin sets it up on the Peering screen. */
         put("/api/admin/peering/self", Map.of("name", name, "url", url())).ok();
     }
 

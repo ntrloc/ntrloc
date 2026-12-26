@@ -19,20 +19,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// Minimal, direct category assignment -- ledgered and posted to the register like any other
-// mutation, but deliberately decoupled from the mutation-validation pipeline and from *how*
-// categories get assigned automatically (see the category decision pipeline / PipelineAppliedCategory for
-// that). Every category change made through this service is manual by construction --
-// ManuallyAppliedCategory requires both who did it and why, so both are required parameters here too.
-//
-// Items only -- categories never apply to links (see docs/ntrloc-marker-admin-ui-design-notes.md,
-// "Decision: categories apply to items only").
-//
-// Takes a real NtrlocPrincipal, not a bare user id -- same reasoning as every other top-level
-// principal-accepting method (docs/ntrloc-principal-enforcement-plan.md, Part C): the coordinator
-// itself never reads SecurityContextHolder, so whoever calls this must already hold a resolved
-// principal. principal.id() feeds both the ledger entry's own created_by (Part E) and
-// ManuallyAppliedCategory's own payload-level userId.
+/**
+ * Applies and removes categories by hand, ledgered like any change but outside mutation validation; who and why are
+ * both required. Items only.
+ */
 @Service
 public class ManualCategoryAssignmentService {
 

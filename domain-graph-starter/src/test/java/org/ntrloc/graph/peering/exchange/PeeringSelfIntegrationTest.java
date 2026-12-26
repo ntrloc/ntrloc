@@ -19,8 +19,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-// This domain's name and URL for peers, set by an admin on the Peering screen (PeeringSelfService). The test domain
-// starts with neither: peering is there, but no peer can be set up until both are.
+/**
+ * This domain's name and URL for peers, set by an admin on the Peering screen (PeeringSelfService). The test domain
+ * starts with neither: peering is there, but no peer can be set up until both are.
+ */
 class PeeringSelfIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN = "root@example.com";
@@ -113,7 +115,7 @@ class PeeringSelfIntegrationTest extends AbstractIntegrationTest {
                 .expectBody(Map.class).returnResult().getResponseBody();
     }
 
-    // Another domain asking for a relationship, as any would: signed with the key it sends.
+    /** Another domain asking for a relationship, as any would: signed with the key it sends. */
     private WebTestClient.ResponseSpec askedBy(String name) {
         KeyPair keys = RequestSigning.generateKeyPair();
         String body = "{\"name\":\"" + name + "\",\"publicKey\":\"" + RequestSigning.encode(keys.getPublic()) + "\"}";

@@ -49,7 +49,7 @@ public class LdapConfigurationStore {
         return jdbcClient.sql("SELECT version FROM security_ldap_config").query(Long.class).optional();
     }
 
-    // version and updated_at come from the database, not the row passed in.
+    /** version and updated_at come from the database, not the row passed in. */
     public void save(LdapConfigurationRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_ldap_config (enabled, url, base_dn, bind_dn, bind_password_secret_id,

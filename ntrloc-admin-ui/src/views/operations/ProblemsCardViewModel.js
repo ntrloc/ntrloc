@@ -7,9 +7,11 @@ import { useLocation } from 'react-router-dom'
 import { act, byArea, useProblems } from '../../global/model/ProblemsModel'
 import { layoutFor } from './problems/problemLayouts'
 
-// The Problems card: the server's current problems, by area, each with a layout of its own if its kind has one, and its
-// actions. One action at a time. An action that fails says so on the card, naming the problem, since the problem may
-// be gone from the list read again after it (refused because it was resolved meanwhile).
+/**
+ * The Problems card: the server's current problems, by area, each with a layout of its own if its kind has one, and its
+ * actions. One action at a time. An action that fails says so on the card, naming the problem, since the problem may be
+ * gone from the list read again after it (refused because it was resolved meanwhile).
+ */
 export function useProblemsCardViewModel() {
   const { status, problems } = useProblems()
   // Come from the Peering screen's pointer: that relationship's problems are marked, and the first scrolled to.

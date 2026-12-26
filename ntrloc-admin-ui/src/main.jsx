@@ -24,11 +24,10 @@ window.ReactRouterDOM = ReactRouterDOM
 // The admin UI's own controls and services, for extensions (see extension-api.js): imported there as '@ntrloc/admin-ui'.
 window.NtrlocAdminUI = NtrlocAdminUI
 
-// Read off the <base> tag's own href (see vite.config.js's injectBaseHrefPlaceholder), not
-// import.meta.env.BASE_URL -- that's frozen at build time to the literal relative string ('./'),
-// not the real mount path a server resolves the placeholder to at serve time. The trailing slash
-// <base href> uses is stripped: BrowserRouter's own basename convention has none (and an
-// unstripped one on "/" alone would otherwise reduce to "", not "/").
+/**
+ * The router's basename, from the <base> tag the server fills in (not BASE_URL, fixed at build time), without its
+ * trailing slash.
+ */
 function resolveBasename() {
   const href = document.querySelector('base')?.getAttribute('href') ?? '/'
   return href === '/' ? href : href.replace(/\/$/, '')

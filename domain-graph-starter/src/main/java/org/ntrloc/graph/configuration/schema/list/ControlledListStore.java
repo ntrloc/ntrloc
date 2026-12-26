@@ -25,7 +25,7 @@ public class ControlledListStore {
     private static final String PARAM_LABEL = "label";
     private static final String COL_VALUE_TYPE = "value_type";
 
-    // Batches into multi-row INSERTs so seeding a large list doesn't pay a round trip per value.
+    /** Batches into multi-row INSERTs so seeding a large list doesn't pay a round trip per value. */
     private static final int BATCH_SIZE = 1000;
 
     private final JdbcClient jdbcClient;
@@ -57,7 +57,7 @@ public class ControlledListStore {
         return new ControlledList(listId, name, valueType);
     }
 
-    // Unchecked single insert, for test fixtures.
+    /** Unchecked single insert, for test fixtures. */
     public void addValue(UUID listId, Object value, String label, int sortOrder) {
         jdbcClient.sql("INSERT INTO %s (value, label, sort_order) VALUES (:value, :label, :sortOrder)"
                         .formatted(tableNameFor(listId)))
@@ -67,7 +67,7 @@ public class ControlledListStore {
                 .update();
     }
 
-    // Sort order is each entry's position in the list.
+    /** Sort order is each entry's position in the list. */
     public void addValues(UUID listId, List<ValueEntry> entries) {
         String tableName = tableNameFor(listId);
         for (int start = 0; start < entries.size(); start += BATCH_SIZE) {
@@ -100,7 +100,7 @@ public class ControlledListStore {
                 .list();
     }
 
-    // The value must already be in the column's type.
+    /** The value must already be in the column's type. */
     public boolean containsValue(UUID listId, Object value) {
         return jdbcClient.sql("SELECT 1 FROM %s WHERE value = :value LIMIT 1".formatted(tableNameFor(listId)))
                 .param(PARAM_VALUE, value)
@@ -133,8 +133,10 @@ public class ControlledListStore {
                 .optional();
     }
 
-    // The list's row, locked until the transaction ends, so what's checked against it can't change
-    // before the batch commits.
+    /**
+     * The list's row, locked until the transaction ends, so what's checked against it can't change before the batch
+     * commits.
+     */
     public Optional<ControlledList> lockList(UUID listId) {
         return jdbcClient.sql("SELECT id, name, value_type FROM schema_controlled_list WHERE id = :id AND removal_id IS NULL FOR UPDATE")
                 .param("id", listId)
@@ -165,8 +167,10 @@ public class ControlledListStore {
                 .param("name", name).param("id", listId).update();
     }
 
-    // Marks the list removed (docs/ntrloc-schema-evolution-plan.md decision 48), keeping its values, and detaches every
-    // property still using it. A removed property keeps its reference.
+    /**
+     * Marks the list removed, keeping its values, and detaches every property still using it. A removed property keeps
+     * its reference.
+     */
     public void removeList(UUID listId, UUID removal) {
         jdbcClient.sql("UPDATE schema_controlled_list SET removal_id = :removal WHERE id = :id AND removal_id IS NULL")
                 .param("id", listId).param("removal", removal).update();

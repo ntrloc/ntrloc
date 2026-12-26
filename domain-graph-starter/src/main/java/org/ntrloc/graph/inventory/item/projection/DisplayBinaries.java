@@ -76,8 +76,10 @@ public class DisplayBinaries {
         return items.stream().map(item -> withDisplayBinary(item, shown)).toList();
     }
 
-    // The binary each holder holds through its display binary link, where the caller may read that link: one query per
-    // display binary link, and one lookup of the binaries' mime types.
+    /**
+     * The binary each holder holds through its display binary link, where the caller may read that link: one query per
+     * display binary link, and one lookup of the binaries' mime types.
+     */
     private Map<UUID, DisplayBinary> displayBinaries(Map<UUID, List<UUID>> holdersByPerspective, Map<UUID, UUID> linkTypeByPerspective,
                                                      UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
         Map<UUID, Set<UUID>> categoriesByItem = grants.isAdmin() ? Map.of()
@@ -109,8 +111,10 @@ public class DisplayBinaries {
         return byItem;
     }
 
-    // Every item whose binaries are held here, at the top or reached through links: local items, and copies, whose
-    // binaries are received with them (materialized-proxies-design §9.10). Another proxy's display binary is its source's.
+    /**
+     * Every item whose binaries are held here, at the top or reached through links: local items, and copies, whose
+     * binaries are received with them. Another proxy's display binary is its source's.
+     */
     private static boolean heldHere(ProjectedItem item) {
         return item.proxy() == null || item.proxy().status() == org.ntrloc.graph.inventory.item.projection.lang.ProjectedProxy.Status.HELD;
     }

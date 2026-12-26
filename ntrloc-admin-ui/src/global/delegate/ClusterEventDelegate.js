@@ -2,14 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-// One shared EventSource for the whole app, opened only once the page has fully finished loading
-// (window 'load', not on React mount) so it never competes with other page resources for one of the
-// browser's limited per-origin HTTP/1.1 connections while the page is still coming up.
-//
-// Event types are hardcoded for now (just schemaChanged) -- the eventual design has this list built
-// from the union of the core UI's own needs plus whatever admin-ui-extensions declare wanting, but
-// that's not built yet; see ClusterEventController on the backend for the server side of this same
-// "start simple" step.
+// One EventSource for the app, opened once the page has loaded, so it doesn't take a connection the page still needs.
+// Only schemaChanged events, for now.
 import { logInfo } from '../log'
 
 // accessChanged: users, groups, memberships or grants changed in live (sent to admins only).
@@ -61,23 +55,25 @@ export function onSchemaChanged(listener) {
   return on('schemaChanged', listener)
 }
 
-// Also called when the stream (re)connects, since changes made meanwhile weren't sent.
+/** Also called when the stream (re)connects, since changes made meanwhile weren't sent. */
 export function onAccessChanged(listener) {
   return on('accessChanged', listener)
 }
 
-// A change to a changeset (`listener(payload)`, payload { changesetId, element, by }); also called with null when the
-// stream (re)connects, since changes made meanwhile weren't sent.
+/**
+ * A change to a changeset (`listener(payload)`, payload { changesetId, element, by }); also called with null when the
+ * stream (re)connects, since changes made meanwhile weren't sent.
+ */
 export function onChangesetChanged(listener) {
   return on('changesetChanged', (data) => listener(data ? JSON.parse(data) : null))
 }
 
-// Also called when the stream (re)connects, since changes made meanwhile weren't sent.
+/** Also called when the stream (re)connects, since changes made meanwhile weren't sent. */
 export function onBackgroundWorkChanged(listener) {
   return on('backgroundWorkChanged', listener)
 }
 
-// Also called when the stream (re)connects, since changes made meanwhile weren't sent.
+/** Also called when the stream (re)connects, since changes made meanwhile weren't sent. */
 export function onOperationalProblemsChanged(listener) {
   return on('operationalProblemsChanged', listener)
 }

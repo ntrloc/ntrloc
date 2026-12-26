@@ -22,24 +22,11 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 import java.util.EnumSet;
 
-// Registered on SpringProcessEngineConfiguration (see ProcessEngineConfig) alongside
-// TaskEventListener -- same "engine calls onEvent() as things happen" mechanism, different event.
-//
-// Closes a real gap: a timer/signal/message start event never goes through
-// ProcessAdminController.startProcessInstance, so nothing ever sets the "principal" variable a
-// script might need for itemReadService.project(...).
-//
-// PROCESS_STARTED, not PROCESS_CREATED, is what makes this safe to layer on top of a real HTTP
-// caller without a race: confirmed by reading ProcessInstanceHelper directly --
-// PROCESS_CREATED fires *before* the caller-supplied variables map is applied to the new
-// instance, but PROCESS_STARTED fires after, so by the time this listener runs,
-// event.getVariables() already reflects whatever ProcessAdminController set (if this was an
-// HTTP-triggered run) -- checking for that first is what keeps a declared run-as-user from ever
-// overriding a real caller, no explicit "was this HTTP-triggered" tracking needed.
-//
-// No implicit "system" user fallback if a process declares nothing -- prefer admins state
-// this explicitly, per process (in the process editor's Run As User field), over an engine-wide
-// default nobody chose.
+/**
+ * Sets the "principal" variable for a process started without an HTTP caller (a timer, signal or message start) to the
+ * process's declared run-as user. Runs on PROCESS_STARTED, after the caller's variables are applied, so a real caller
+ * is never overridden; a process that declares no run-as user gets none.
+ */
 @Component
 public class ProcessRunAsUserListener extends AbstractFlowableEventListener {
 
@@ -48,13 +35,7 @@ public class ProcessRunAsUserListener extends AbstractFlowableEventListener {
     private final RepositoryService repositoryService;
     private final InternalPrincipalResolver principalResolver;
 
-    // @Lazy on RepositoryService specifically: this bean is itself wired into
-    // ProcessEngineConfig.processEngineConfiguration(...) (config.setEventListeners(...)) so its
-    // constructor runs *during* that @Bean method -- but RepositoryService is
-    // processEngine.getRepositoryService(), and ProcessEngine is built *from* the very
-    // SpringProcessEngineConfiguration that method returns. A real circular dependency without
-    // this: @Lazy defers resolving the actual RepositoryService bean behind a proxy until
-    // onEvent() first uses it, by which point the whole engine is long since built.
+    /** RepositoryService is @Lazy: this listener is wired into the engine configuration that builds it. */
     public ProcessRunAsUserListener(@Lazy RepositoryService repositoryService, InternalPrincipalResolver principalResolver) {
         this.repositoryService = repositoryService;
         this.principalResolver = principalResolver;

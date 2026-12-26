@@ -6,7 +6,7 @@ import { csrfToken } from '../global/csrf'
 import { useLayoutViewModel } from './LayoutViewModel'
 import './LayoutView.css'
 
-// The page: a header naming the domain and who's signed in (and a way to sign out), over the content.
+/** The page: a header naming the domain and who's signed in (and a way to sign out), over the content. */
 function LayoutView({ children }) {
   const { domain, user } = useLayoutViewModel()
   return (

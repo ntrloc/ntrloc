@@ -30,16 +30,11 @@ import org.springframework.lang.Nullable;
 
 import tools.jackson.databind.ObjectMapper;
 
-// Looking up and searching, as the target of a relationship, what it may see over it (§7, §11.9, §11.12): the
-// starter's projections ask for a source's proxies once per projection, with the links to follow from them; this signs
-// one lookup per (up to) PeeringLookups.MAX_ITEMS of them with the relationship's lookup key and sends it to the URL the
-// source gave. Items not held here are read the same way (reach), and a collection projection over a lent type is sent
-// as a search. Kept short: a projection waits on it, and one that can't be answered quickly shows its proxies as
-// unavailable rather than holding the read up.
-//
-// What comes back is named in local terms -- each item's type by its lent type's name here, and its display binary's
-// url pointing at this domain (PeeringBinaryController), which fetches the content from the source: a user's browser
-// never talks to the source. The starter decides which items are proxies held here.
+/**
+ * Looks up and searches, as a relationship's target, what it may see at the source, for the starter's projections. Kept
+ * short: a projection that can't be answered quickly shows its proxies as unavailable. Results are named in local
+ * terms, with display binaries served through PeeringBinaryController.
+ */
 public class PeeringProxyResolver implements ProxyResolver {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
@@ -101,7 +96,7 @@ public class PeeringProxyResolver implements ProxyResolver {
         return new Found(items, result.totalCount());
     }
 
-    // The links followed from an item at the source, each to the item at its other end there.
+    /** The links followed from an item at the source, each to the item at its other end there. */
     private Map<String, List<ResolvedLink>> followed(String source, Delivery.LookedUp item, Map<UUID, String> typeNames) {
         Map<String, List<ResolvedLink>> followed = new LinkedHashMap<>();
         item.links().forEach((perspective, list) -> followed.put(perspective, list.stream().map(link -> new ResolvedLink(link.linkId(),

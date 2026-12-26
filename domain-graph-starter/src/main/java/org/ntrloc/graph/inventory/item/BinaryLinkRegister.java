@@ -28,9 +28,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The item–binary link register (docs/ntrloc-binary-space-plan.md §5.3): register_item_binary_link, staged and committed
- * as item links are, with each link type's properties in its own table. A link is on its item's register record, which
- * RegisterStore moves forward when the item's record is replaced.
+ * The item–binary link register: register_item_binary_link, staged and committed as item links are, with each link
+ * type's properties in its own table. A link is on its item's register record, which RegisterStore moves forward when
+ * the item's record is replaced.
  */
 @Component
 public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkRegisterWriter {
@@ -168,12 +168,16 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
         return new AttachableBinariesQuery.Page(all.subList(from, to), all.size() > query.offset() + query.limit());
     }
 
-    // One candidate: a binary held through a link the caller may see (link set), or uploaded by them; `at` when, and `key`
-    // its tiebreak, the link record's or the binary's id.
+    /**
+     * One candidate: a binary held through a link the caller may see (link set), or uploaded by them; `at` when, and
+     * `key` its tiebreak, the link record's or the binary's id.
+     */
     private record Candidate(UUID binaryId, @Nullable UUID itemId, @Nullable UUID linkId, OffsetDateTime at, UUID key) {}
 
-    // The next `chunk` candidates, newest first, after `last` (null: from the newest). Each source is read in its own
-    // index order and only as far as the chunk.
+    /**
+     * The next `chunk` candidates, newest first, after `last` (null: from the newest). Each source is read in its own
+     * index order and only as far as the chunk.
+     */
     private List<Candidate> candidates(AttachableBinariesQuery query, int chunk, @Nullable Candidate last) {
         Map<String, Object> params = new HashMap<>();
         params.put("chunk", chunk);
@@ -234,7 +238,9 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                 .params(params).query(Boolean.class).single());
     }
 
-    // Only links read through a perspective granted on one of their item's categories (category id to perspective ids).
+    /**
+     * Only links read through a perspective granted on one of their item's categories (category id to perspective ids).
+     */
     private static String readableThrough(Map<UUID, Set<UUID>> readable, Map<String, Object> params) {
         List<UUID> categories = new java.util.ArrayList<>();
         List<UUID> perspectives = new java.util.ArrayList<>();
@@ -251,7 +257,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
                              WHERE c.register_item_id = ri.id AND g.perspective_id = l.perspective_id)""";
     }
 
-    // A boolean SQL expression over a link's properties document; an empty And is true and an empty Or false.
+    /** A boolean SQL expression over a link's properties document; an empty And is true and an empty Or false. */
     private static SqlFragment compile(BinaryLinkQuery.Condition condition, String properties, AtomicInteger params) {
         return switch (condition) {
             case BinaryLinkQuery.Condition.All _ -> new SqlFragment("TRUE", Map.of());
@@ -283,7 +289,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
         return counts;
     }
 
-    // Committed links matching the condition (on l, the link, and ri, its item's record), with their properties.
+    /** Committed links matching the condition (on l, the link, and ri, its item's record), with their properties. */
     private List<BinaryLinkRegisterRecord> committed(String condition, Map<String, Object> params) {
         return jdbcClient.sql("""
                 SELECT l.id, l.link_id, l.link_definition_id, l.perspective_id, ri.item_id, l.binary_id, l.created_date, l.created_by
@@ -335,7 +341,7 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
 
     private record Staged(UUID linkId, UUID linkTypeId, UUID perspectiveId, UUID itemId, UUID binaryId) {}
 
-    // The new version is on the item's record as this transaction has it: its staged one if the item changes too.
+    /** The new version is on the item's record as this transaction has it: its staged one if the item changes too. */
     private void insert(Staged link, Map<String, Object> properties, StagingContext staging, OffsetDateTime createdDate, UUID createdBy,
                         @Nullable OffsetDateTime updatedDate, @Nullable UUID updatedBy) {
         UUID registerLinkId = jdbcClient.sql("""

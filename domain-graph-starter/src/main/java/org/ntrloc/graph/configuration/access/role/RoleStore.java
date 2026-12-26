@@ -33,14 +33,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-// The Role Store: roles (authorization_role and its child tables) and their assignments
-// (docs/ntrloc-roles-plan.md A.1). A role is written and read whole; replacing one rewrites its children.
-// Reads through RoleStoreReader, writes through RoleStoreWriter.
-//
-// The roles a user holds, asked on every create and edit, are answered from an in-memory snapshot of every role
-// and assignment, loaded when first asked for. Any committed role write clears it here and, through a cluster
-// topic, on the other nodes; so does an applied schema change, since deleting an item type deletes its roles by
-// cascade. Everything else reads the database.
+/**
+ * Roles and their assignments, each role written and read whole. The roles a user holds come from an in-memory
+ * snapshot, cleared on every node by any role write or applied schema change; everything else reads the database.
+ */
 @Component
 public class RoleStore implements RoleStoreReader, RoleStoreWriter {
 
@@ -51,14 +47,14 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     private static final String PARAM_PRINCIPAL_TYPE = "principalType";
 
     private static final String TOPIC_NAME = "rolesChanged";
-    // Roles of a removed item type are dormant with it (docs/ntrloc-schema-evolution-plan.md decision 48).
+    /** Roles of a removed item type are dormant with it. */
     private static final String LIVE_TYPE = " JOIN schema_item ri ON ri.id = r.item_type_id AND ri.removal_id IS NULL";
 
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
     private final ITopic<String> topic;
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
-    // Bumped on every clear: a load that began before a clear isn't kept, since it may hold what the clear was for.
+    /** Bumped on every clear: a load that began before a clear isn't kept, since it may hold what the clear was for. */
     private final AtomicLong generation = new AtomicLong();
 
     public RoleStore(JdbcClient jdbcClient, ClusterService clusterService) {
@@ -97,7 +93,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         return loaded;
     }
 
-    // Roles or assignments changed: clear once the caller's transaction commits, here and on every node.
+    /** Roles or assignments changed: clear once the caller's transaction commits, here and on every node. */
     private void changed() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             clearEverywhere();
@@ -126,7 +122,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         clearEverywhere();
     }
 
-    // Only this node's: whoever replaced the database tells each node.
+    /** Only this node's: whoever replaced the database tells each node. */
     @EventListener(DatabaseReplacedEvent.class)
     void onDatabaseReplaced() {
         clear();
@@ -142,7 +138,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Role createRole(Role role) {
-        // A role a changeset made keeps the id it had there.
+        /** A role a changeset made keeps the id it had there. */
         UUID id = jdbcClient.sql("""
                 INSERT INTO authorization_role (id, item_type_id, name, description, kind, can_delete)
                 VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :itemTypeId, :name, :description, :kind, :canDelete) RETURNING id
@@ -228,8 +224,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         return roles;
     }
 
-    // Links (and with them their categories and properties) and the role's own properties cascade from
-    // these deletes; allowed values cascade from the properties.
+    /**
+     * Links (and with them their categories and properties) and the role's own properties cascade from these deletes;
+     * allowed values cascade from the properties.
+     */
     private void deleteChildren(UUID roleId) {
         for (String table : List.of("authorization_role_category", "authorization_role_item_item_link",
                 "authorization_role_item_binary_link", "authorization_role_property",
@@ -298,7 +296,10 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
         }
     }
 
-    // What a role property is under: the role itself, one of its item links, or one of its binary links (one of the three).
+    /**
+     * What a role property is under: the role itself, one of its item links, or one of its binary links (one of the
+     * three).
+     */
     private record PropertyOwner(UUID roleId, UUID roleLinkId, UUID roleBinaryLinkId) {}
 
     private void insertProperty(PropertyOwner owner, boolean onAdd, RoleProperty property) {
@@ -367,7 +368,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     private record PropertyRecord(UUID id, UUID roleId, UUID roleLinkId, UUID roleBinaryLinkId, boolean onAdd, UUID propertyId, UUID propertyGroupId,
                                String prefill) {}
 
-    // One query per table, each restricted to the selected roles by the same condition on authorization_role.
+    /** One query per table, each restricted to the selected roles by the same condition on authorization_role. */
     private List<Role> loadRoles(String where, UUID value) {
         String roles = "SELECT r.id FROM authorization_role r" + LIVE_TYPE + where;
 

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): written only by Transitions. */
+/**  Open transitions: written only by Transitions. */
 @Repository
 public class TransitionStore {
 

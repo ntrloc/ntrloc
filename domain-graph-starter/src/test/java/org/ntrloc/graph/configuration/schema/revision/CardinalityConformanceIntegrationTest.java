@@ -42,11 +42,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-// Items' cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.4, decision 23): each item records, per
-// perspective, the newest revision of its link-count limits it meets. A link count change is judged by the item's own
-// revision, and moves it to the newest it then meets; a lowered maximum is a ratchet (no adding past the latest), and
-// a removal can't leave the other end below its minimum. After a new revision, items whose count already meets it move
-// up in the background. Products take 0-5 contributors; contributors take any number of products.
+/**
+ * Items' cardinality revisions: each item records, per perspective, the newest revision of its link-count limits it
+ * meets. A link count change is judged by the item's own revision, and moves it to the newest it then meets; a lowered
+ * maximum is a ratchet (no adding past the latest), and a removal can't leave the other end below its minimum. After a
+ * new revision, items whose count already meets it move up in the background. Products take 0-5 contributors;
+ * contributors take any number of products.
+ */
 class CardinalityConformanceIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PASS = Duration.ofSeconds(30);
@@ -192,7 +194,7 @@ class CardinalityConformanceIntegrationTest extends AbstractIntegrationTest {
                 .items().getFirst().itemId();
     }
 
-    // Links `count` new contributors to the product.
+    /** Links `count` new contributors to the product. */
     private List<UUID> linkContributors(UUID aProduct, int count) {
         List<ItemLinkMutation> links = new ArrayList<>();
         for (int i = 0; i < count; i++) links.add(linkOf(aProduct, create(contributor)));

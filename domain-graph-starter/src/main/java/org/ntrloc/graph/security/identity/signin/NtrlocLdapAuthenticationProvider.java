@@ -20,15 +20,10 @@ import org.springframework.security.core.Authentication;
 import java.util.List;
 import java.util.Optional;
 
-// LDAP login: the directory checks the password (search for the user, then bind as them), and the
-// entry's email attribute decides which ntrloc account this is. An email with no ntrloc account is
-// provisioned or rejected, per graph.security.identity.auto-provision.enabled. Nothing else from the
-// directory -- groups in particular -- affects what the user can do in ntrloc.
-//
-// Always registered; the directory itself comes from LdapConfigurationService on each login, so an
-// admin's change applies to the next one. With LDAP disabled this abstains, and when the directory
-// can't be reached it fails with an exception the AuthenticationManager moves past -- either way,
-// local login still gets its turn, so a bad LDAP configuration can't lock admins out.
+/**
+ * LDAP sign-in: the directory checks the password, and the entry's email picks the account. The directory is read from
+ * LdapConfigurationService on each sign-in; disabled or unreachable, this steps aside, so local sign-in still works.
+ */
 public class NtrlocLdapAuthenticationProvider implements AuthenticationProvider {
 
     private static final Logger LOG = LoggerFactory.getLogger(NtrlocLdapAuthenticationProvider.class);

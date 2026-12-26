@@ -19,14 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Optional;
 import java.util.UUID;
 
-// Principal Resolver (docs/ntrloc-architecture-rationalization.md §4, §7): the identity component, and the
-// only code that builds an NtrlocPrincipal (its constructor is package-private for exactly this reason).
-// Callers depend on whichever of the two interfaces fits them: ExternalPrincipalResolver for requests,
-// InternalPrincipalResolver for stored user references.
-//
-// Every principal it hands out is current (docs/ntrloc-drafts-plan.md step 2.3): name, email, groups and
-// admin flag come from UserAccessCache, so a change applies on the user's next request, not their next
-// sign-in, and a deleted user's session stops resolving at all. The cache makes that a map lookup.
+/**
+ * The only code that builds an NtrlocPrincipal, for requests (ExternalPrincipalResolver) and stored user references
+ * (InternalPrincipalResolver). Every principal is current, from UserAccessCache: a change applies on the user's next
+ * request, and a deleted user's session stops resolving.
+ */
 @Component
 class PrincipalResolverImpl implements ExternalPrincipalResolver, InternalPrincipalResolver {
 
@@ -102,7 +99,7 @@ class PrincipalResolverImpl implements ExternalPrincipalResolver, InternalPrinci
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not authenticated");
     }
 
-    // The user as they are now; empty once they've been deleted.
+    /** The user as they are now; empty once they've been deleted. */
     private Optional<NtrlocPrincipal> current(UUID id) {
         return access.of(id).map(a -> new NtrlocPrincipal(id, a.displayName(), a.email(), a.groupIds(), a.isAdmin()));
     }

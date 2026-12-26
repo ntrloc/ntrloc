@@ -33,9 +33,9 @@ public final class LentDefinitions {
     }
 
     /**
-     * A type as lent with its structure (copies, materialized-proxies-design §9.7): its own properties and display-label
-     * pattern, on the local supertype and traits it's built on. abstractType: sent as another type's supertype, not in its
-     * own right, so it's structure only here.
+     * A type as lent with its structure: its own properties and display-label pattern, on the local supertype and
+     * traits it's built on. abstractType: sent as another type's supertype, not in its own right, so it's structure
+     * only here.
      */
     public static CreateItemDefinitionMutation itemDefinition(Delivery.LentType type, @Nullable UUID supertypeId, List<UUID> traitIds,
                                                               boolean abstractType) {
@@ -48,7 +48,7 @@ public final class LentDefinitions {
     }
 
     /**
-     * Each property's id at the source, by name (§9.8): what lets a type already here be brought up to date. Null if any
+     * Each property's id at the source, by name: what lets a type already here be brought up to date. Null if any
      * property came without one (a peer too old to send them), so the type is only added to, as before.
      */
     public static @Nullable Map<String, UUID> propertyOrigins(List<Delivery.LentProperty> properties) {

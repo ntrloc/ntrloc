@@ -8,26 +8,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// properties is a diff keyed by property id, not name (see ItemCreateEntry): an absent key
-// leaves that property unchanged, a null value clears it. stateChanges is the same kind of
-// sparse delta, one entry per state machine actually transitioning (an absent machine id is left
-// alone). categoriesAdded/categoriesRemoved are set deltas, not a wholesale replacement -- unlike state
-// (one value per machine, so "replace" and "diff" are the same operation), an item can carry
-// several independent categories, and two different writers touching different categories in the same
-// transaction must not be able to clobber each other by each submitting "the new complete set."
-//
-// stateMachinesEnded is the counterpart to stateChanges for the END pseudostate: the listed
-// machine ids are removed from the item's _state entirely (the item stops participating), rather
-// than moved to a new current state. No tombstone -- re-entry via START is valid, so "ended" and
-// "never started" are the same register shape.
-//
-// One entry, four optional facets -- not four entry types -- because a coincident change (say,
-// a state transition that also adjusts a property) shows up as one ledger row with multiple
-// populated facets, which is a much stronger and more legible signal of relatedness for an admin
-// reading the ledger than two separate rows correlated only by a shared transaction_id.
-//
-// conformance: a property write's conclusion about the item's structural revision (docs/ntrloc-schema-evolution-plan.md
-// decisions 12-13), stamped by the coordinator as it prepares the entry; null for an entry that writes no properties.
+/**
+ * An item changed: a property diff by id (absent unchanged, null cleared), state changes per machine, categories added
+ * and removed (so two writers can't clobber each other), and machines ended. One entry with several facets, so a
+ * coincident change reads as one. conformance: the structural revision a property write concludes; null without one.
+ */
 public record ItemUpdateEntry(UUID itemId, Map<UUID, Object> properties, Map<UUID, UUID> stateChanges,
                                Set<UUID> stateMachinesEnded,
                                Set<CategoryAttribution> categoriesAdded, Set<CategoryAttribution> categoriesRemoved,

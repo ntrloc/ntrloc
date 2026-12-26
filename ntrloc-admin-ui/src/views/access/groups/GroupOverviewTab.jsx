@@ -19,9 +19,11 @@ import { useChangesetChooser } from '../../../layout/useChangesetChooser'
 import '../AccessPanels.css'
 import './GroupOverviewTab.css'
 
-// A group's name and the group it sits under (left), and its direct members (right). 'everyone' is
-// fixed: it can't be renamed or moved, and every user is in it. Add group makes a new group under this
-// one. In a draft, what live has put in question shows beside the field it's about.
+/**
+ * A group's name and the group it sits under (left), and its direct members (right). 'everyone' is fixed: it can't be
+ * renamed or moved, and every user is in it. Add group makes a new group under this one. In a draft, what live has put
+ * in question shows beside the field it's about.
+ */
 function GroupOverviewTab(props) {
   const vm = useGroupOverviewViewModel(props)
   const [adding, setAdding] = useState(false)

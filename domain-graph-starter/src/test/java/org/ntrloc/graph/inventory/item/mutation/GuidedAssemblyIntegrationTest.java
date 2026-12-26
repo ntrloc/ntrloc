@@ -62,10 +62,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Guided assembly of a mutation request (notes §50), on the Cover example: a Cover needs exactly one Product, and
-// the Cover author's role links Covers only to Trade Products. A Product's owner (Trade or Education) decides its
-// category. The author may create Products of either owner. /api/mutation/validate says, at each step, what's
-// still needed -- down to which property to set, on which item, to what.
+// Guided assembly of a mutation request, on the Cover example: a Cover needs exactly one Product, and the Cover
+// author's role links Covers only to Trade Products. A Product's owner (Trade or Education) decides its category. The
+// author may create Products of either owner. /api/mutation/validate says, at each step, what's still needed -- down to
+// which property to set, on which item, to what.
 class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -216,7 +216,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         assertThat(owner.predicate()).containsEntry("type", "ONE_OF").containsEntry("values", List.of("Trade", "Education"));
     }
 
-    // Creates Covers linked to Trade or Education Products, and Products of either owner.
+    /** Creates Covers linked to Trade or Education Products, and Products of either owner. */
     private NtrlocPrincipal eitherAuthor() {
         var user = userStore.createUser("Either", "ga-e-" + UUID.randomUUID() + "@example.com", false);
         NtrlocPrincipal either = TestPrincipals.of(user.id(), "Either", user.email(), Set.of(), false);
@@ -228,8 +228,8 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return either;
     }
 
-    // --- Warnings: what the user won't see once it's saved (roles plan E.1, E.2) ---
-    // (No role here reads Covers, so a new Cover is always warned about too; these look at the Product.)
+    // --- Warnings: what the user won't see once it's saved --- (No role here reads Covers, so a new Cover is always
+    // warned about too; these look at the Product.)
 
     @Test
     void creatingAProductNoneOfYourRolesSee_isReady_butWarned_withTheLinkToItToo() {
@@ -286,7 +286,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         assertThat(validate(tradeEditor, new ItemUpdateMutation(productId, Map.of("owner", "Trade"))).warnings()).isEmpty();
     }
 
-    // --- Edits and deletes (roles plan E.3) ---
+    // --- Edits and deletes ---
 
     @Test
     void anEditOutsideTheRolesAllowedValues_isToldWhichValuesItAllows() {
@@ -443,7 +443,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
         return categories.getCategoryNames(Set.of(id)).get(id);
     }
 
-    // The Product pipeline: owner = Trade adds Trade Product; owner = Education adds Education Product.
+    /** The Product pipeline: owner = Trade adds Trade Product; owner = Education adds Education Product. */
     private void ownerDecides(UUID productTypeId, UUID owner, Map<String, UUID> categoryByOwner) {
         List<Condition> conditions = new ArrayList<>();
         List<AddCategories> adds = new ArrayList<>();

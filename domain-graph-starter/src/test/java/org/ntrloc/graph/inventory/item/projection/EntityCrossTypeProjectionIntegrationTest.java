@@ -42,16 +42,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Phase 2 of item-type inheritance: the cross-type query engine (RegisterStore.
-// projectAcrossTypes, SchemaService's supertype-inclusive/trait-implementer resolvers, and
-// ItemReadService's dispatch between the single-table and cross-type paths), driven end to end
-// through the real /api/projection/collection HTTP endpoint against a real Postgres, matching
-// AuthorizationEndpointsIntegrationTest's own style for the permission-scoped case.
+/** Projections across types (supertypes and trait implementers), end to end through /api/projection/collection. */
 class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal SOME_PRINCIPAL;
 
     @BeforeEach
@@ -360,11 +358,10 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
                 .expectBody().returnResult().getResponseBody();
     }
 
-    // A type is visible only through a role (docs/ntrloc-roles-plan.md A.4). "everyone" gets a viewer role on
-    // Vehicle and none on Car -- so a
-    // polymorphic query by a principal who can read Vehicle but not Car should see only the
-    // Vehicle instance, not fail outright (the partial-drop case), while a principal who can't
-    // read *either* branch still gets 404 (the empty-after-filtering case), not an empty 200.
+    // A type is visible only through a role. "everyone" gets a viewer role on Vehicle and none on Car -- so a
+    // polymorphic query by a principal who can read Vehicle but not Car should see only the Vehicle instance, not fail
+    // outright (the partial-drop case), while a principal who can't read *either* branch still gets 404 (the
+    // empty-after-filtering case), not an empty 200.
     @Test
     void collectionProjection_silentlyDropsAnUnreadableBranch_butStillWorksForReadableOnes() {
         String vehicleName = "CrossTypeVehicle-" + UUID.randomUUID();

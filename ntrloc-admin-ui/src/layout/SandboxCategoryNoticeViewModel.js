@@ -7,8 +7,10 @@ import { onBackgroundWorkChanged, onChangesetChanged } from '../global/delegate/
 import { fetchSandboxCategoryStatus } from '../global/delegate/WorkspaceDelegate'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 
-// The sandbox's own categories, read again as background work moves on and as its changeset changes. Null outside a
-// sandbox, for non-admins, and until loaded.
+/**
+ * The sandbox's own categories, read again as background work moves on and as its changeset changes. Null outside a
+ * sandbox, for non-admins, and until loaded.
+ */
 export function useSandboxCategoryNoticeViewModel() {
   const { sandbox, isAdmin } = useWorkspace()
   const sandboxId = isAdmin ? (sandbox?.id ?? null) : null

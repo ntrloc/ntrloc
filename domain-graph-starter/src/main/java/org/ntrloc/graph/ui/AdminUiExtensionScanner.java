@@ -17,18 +17,10 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Discovers admin UI extensions by classpath convention -- classpath*:/static/admin-ui-extensions/
-// <key>/manifest.json, one directory per extension, contributed by any JAR on the classpath (this
-// starter's own, a use-case-specific one like ntrloc-dam, or a user's own ad-hoc module) -- the
-// same "just show up on the classpath" discovery UiHostingProperties.ADMIN_UI_DEFAULT_LOCATION
-// already uses for the bundled admin-ui itself, just pluralized with classpath*: across every JAR
-// instead of one fixed classpath: location. No Java registration required: an extension author
-// drops a built bundle.js and a small manifest.json at the conventional path and it's found
-// automatically.
-//
-// bundle.js is expected to be an IIFE build that expects react, react-dom and react-router-dom as
-// globals on window, set by the core admin UI's own bootstrap before any extension script loads --
-// avoids every extension bundling its own copy of React.
+/**
+ * Finds admin UI extensions on the classpath: any jar's /static/admin-ui-extensions/<key>/manifest.json, beside its
+ * bundle.js. A bundle takes React, ReactDOM and React Router from the admin UI's globals.
+ */
 @Component
 public class AdminUiExtensionScanner {
 

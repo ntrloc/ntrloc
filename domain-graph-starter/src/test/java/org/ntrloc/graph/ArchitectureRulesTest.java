@@ -77,12 +77,17 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-// The architecture's rules (docs/ntrloc-architecture-rationalization.md §2), checked against production
-// classes. Tests may use the store classes directly to set up fixtures.
+/**
+ * The architecture's rules, checked against production classes. Tests may use the store classes directly to set up
+ * fixtures.
+ */
 @AnalyzeClasses(packages = "org.ntrloc.graph", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureRulesTest {
 
-    // Every package a rule names, so that a rule naming a package that has moved away fails instead of passing silently.
+    /**
+     * Every package a rule names, so that a rule naming a package that has moved away fails instead of passing
+     * silently.
+     */
     private static final Set<String> NAMED_PACKAGES = new LinkedHashSet<>();
 
     private static String pkg(String name) {
@@ -109,15 +114,15 @@ class ArchitectureRulesTest {
             .should().dependOnClassesThat().belongToAnyOf(JournalRegisterCoordinator.class)
             .because("every proxy write goes through ProxyReceiver");
 
-    // §5.2: one write path. Item and link changes, transitions included, go through MutationRequestProcessor.
-    // ManualCategoryAssignmentService is a known second path (§8), allowed here so the exception stays visible.
+    // one write path. Item and link changes, transitions included, go through MutationRequestProcessor.
+    // ManualCategoryAssignmentService is a known second path, allowed here so the exception stays visible.
     @ArchTest
     static final ArchRule onlyTheMutationProcessorCallsTheCoordinator = noClasses()
             .that().doNotBelongToAnyOf(LedgerRegisterCoordinatorImpl.class, MutationRequestProcessor.class, ManualCategoryAssignmentService.class)
             .should().dependOnClassesThat().belongToAnyOf(LedgerRegisterCoordinator.class)
             .because("every write goes through MutationRequestProcessor");
 
-    // §7: Access answers permission questions about a principal; it doesn't depend on how that principal
+    // Access answers permission questions about a principal; it doesn't depend on how that principal
     // was authenticated or resolved. (The access admin controllers and startup initializers, which look
     // up users and groups, are I/O and may.)
     @ArchTest
@@ -162,11 +167,11 @@ class ArchitectureRulesTest {
             .should().dependOnClassesThat(serviceLayer())
             .because("stores never depend on services");
 
-    // ---- Changesets and sandboxes (docs/ntrloc-changesets-plan.md step 0.1; system model notes §9.3, §13.1) ----
+    // ---- Changesets and sandboxes ----
     //
     // A draft form is a Changeset… class and a sandbox form a Sandbox… class, wherever it sits; everything in the
-    // changeset and sandbox packages is one or the other. "Live" is every other class. A draft class without its
-    // prefix counts as live, so its own references to changeset code fail these rules (docs/ntrloc-package-structure-plan.md §2.6).
+    // changeset and sandbox packages is one or the other. "Live" is every other class. A draft class without its prefix
+    // counts as live, so its own references to changeset code fail these rules.
 
     private static final String CHANGESET_PACKAGE = pkg("org.ntrloc.graph.configuration.changeset..");
     private static final String SANDBOX_PACKAGE = pkg("org.ntrloc.graph.configuration.sandbox..");
@@ -194,7 +199,7 @@ class ArchitectureRulesTest {
         return nested < 0 ? name : name.substring(0, nested);
     }
 
-    // §9.3: the live path has no changeset or sandbox code in it. Live never consults, waits on or pushes to them.
+    // the live path has no changeset or sandbox code in it. Live never consults, waits on or pushes to them.
     @ArchTest
     static final ArchRule theLivePathNeverRefersToChangesetsOrSandboxes = noClasses()
             .that(not(draftsAndSandboxes()))
@@ -208,7 +213,7 @@ class ArchitectureRulesTest {
             .should().dependOnClassesThat(sandboxForms())
             .because("a changeset is inert until applied, whether or not a sandbox shows it");
 
-    // Notes §13.1: a changeset learns what live did only by comparing itself with live, never by listening, so
+    // a changeset learns what live did only by comparing itself with live, never by listening, so
     // it can't hold up or break live's events. Its cluster topics come only through ChangesetTopics, which names
     // them all under "changeset."; sandboxes use none.
     @ArchTest
@@ -217,22 +222,22 @@ class ArchitectureRulesTest {
             .and().doNotBelongToAnyOf(ChangesetTopics.class)
             .should().dependOnClassesThat().belongToAnyOf(ClusterService.class)
             .orShould().dependOnClassesThat().resideInAPackage("com.hazelcast..")
-            .because("changesets and sandboxes may use only their own cluster topics, never live's (notes §13.1)");
+            .because("changesets and sandboxes may use only their own cluster topics, never live's");
 
     @ArchTest
     static final ArchRule changesetsAndSandboxesNeverListenToEvents = noMethods()
             .that().areDeclaredInClassesThat(draftsAndSandboxes())
             .should().beMetaAnnotatedWith(EventListener.class)
-            .because("a changeset compares itself with live; it never listens for live's events (notes §13.1)");
+            .because("a changeset compares itself with live; it never listens for live's events");
 
     @ArchTest
     static final ArchRule changesetAndSandboxClassesAreNotEventListeners = noClasses()
             .that(draftsAndSandboxes())
             .should().beAssignableTo(ApplicationListener.class)
             .orShould().beAssignableTo(FlowableEventListener.class)
-            .because("a changeset compares itself with live; it never listens for live's events (notes §13.1)");
+            .because("a changeset compares itself with live; it never listens for live's events");
 
-    // Notes §13.6: a change to users or groups and its changelog entry commit together, so every one goes
+    // a change to users or groups and its changelog entry commit together, so every one goes
     // through UserService, whose methods are transactional (UserStore writes the entry).
     @ArchTest
     static final ArchRule usersAndGroupsChangeOnlyThroughUserService = noClasses()
@@ -244,14 +249,14 @@ class ArchitectureRulesTest {
                     .and(com.tngtech.archunit.core.domain.JavaCall.Predicates.target(
                             com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching(
                                     "create(Root)?UserGroup|createUser|updateUser(Group)?|deleteUser(Group)?|setParent|addUserToUserGroup|removeUserFromUserGroup|addAllUsersToUserGroup"))))
-            .because("a change to users or groups is logged in the same transaction, which UserService provides (notes §13.6)");
+            .because("a change to users or groups is logged in the same transaction, which UserService provides");
 
-    // Stores covered by the transaction rule below. Listed as each partition is restructured.
+    /** Stores covered by the transaction rule below. Listed as each partition is restructured. */
     private static final List<Class<?>> TRANSACTION_FREE_STORES = List.of(GrantStore.class, CategoryStore.class, RoleStore.class, ChangesetStore.class, LiveChangeAcknowledgementStore.class,
             ChangesetGroupStore.class, SandboxStore.class, org.ntrloc.graph.configuration.access.role.ChangesetRoleStore.class,
             org.ntrloc.graph.configuration.access.category.SandboxCategoryStore.class, org.ntrloc.graph.security.secret.SecretStore.class);
 
-    // §8.6: stores own their storage, not transactions. The logical layer decides where a transaction
+    // stores own their storage, not transactions. The logical layer decides where a transaction
     // starts and ends; a store method needing atomicity requires one (Propagation.MANDATORY) without
     // starting it.
     @ArchTest
@@ -292,14 +297,14 @@ class ArchitectureRulesTest {
         };
     }
 
-    // Plan §3.2: a kind's root (its store, and the executor that runs a resolved query against it) sits below the
+    // a kind's root (its store, and the executor that runs a resolved query against it) sits below the
     // projections and mutations over it, and never uses them.
     @ArchTest
     static final ArchRule theItemRegisterDoesntUseItsProjectionsOrMutations = noClasses()
             .that().resideInAPackage("org.ntrloc.graph.inventory.item")
             .should().dependOnClassesThat().resideInAnyPackage(pkg("org.ntrloc.graph.inventory.item.projection.."),
                     pkg("org.ntrloc.graph.inventory.item.mutation.."))
-            .because("projections and mutations sit above the register (docs/ntrloc-package-structure-plan.md §3.2)");
+            .because("projections and mutations sit above the register");
 
     @ArchTest
     static final ArchRule theBinaryRegisterDoesntUseItsProjections = noClasses()
@@ -307,10 +312,10 @@ class ArchitectureRulesTest {
             // binary space's interface reads through its projection engine
             .and().doNotBelongToAnyOf(org.ntrloc.graph.inventory.binary.BinaryReadService.class)
             .should().dependOnClassesThat().resideInAPackage(pkg("org.ntrloc.graph.inventory.binary.projection.."))
-            .because("projections sit above binary space's register (docs/ntrloc-package-structure-plan.md §3.2)");
+            .because("projections sit above binary space's register");
 
-    // Binary space's internals are public only so binary.projection can reach them; the rest of the graph goes
-    // through BinaryReadService and BinaryWriteService (binary-space plan §4).
+    // Binary space's internals are public only so binary.projection can reach them; the rest of the graph goes through
+    // BinaryReadService and BinaryWriteService.
     @ArchTest
     static final ArchRule binarySpacesInternalsStayInside = noClasses()
             .that().resideOutsideOfPackage(pkg("org.ntrloc.graph.inventory.binary.."))
@@ -318,15 +323,15 @@ class ArchitectureRulesTest {
                     org.ntrloc.graph.inventory.binary.BinaryQueryExecutor.class, org.ntrloc.graph.inventory.binary.ExplicitBinaryProjection.class,
                     org.ntrloc.graph.inventory.binary.BinaryProjectionRecords.class,
                     org.ntrloc.graph.inventory.binary.projection.BinaryProjectionEngine.class)
-            .because("binary space is read through BinaryReadService (docs/ntrloc-binary-space-plan.md §4)");
+            .because("binary space is read through BinaryReadService");
 
-    // Rationalization §5: a binary's bytes are reached only through BinaryStore, which owns the storage adapter.
+    // a binary's bytes are reached only through BinaryStore, which owns the storage adapter.
     @ArchTest
     static final ArchRule onlyBinaryStoreUsesTheStorageAdapter = noClasses()
             .that().doNotHaveFullyQualifiedName("org.ntrloc.graph.inventory.binary.BinaryStore")
             .and().resideOutsideOfPackage(pkg("org.ntrloc.graph.inventory.binary.storage.."))
             .should().dependOnClassesThat().belongToAnyOf(org.ntrloc.graph.inventory.binary.storage.BinaryStorageAdapter.class)
-            .because("only BinaryStore reaches the storage adapter (docs/ntrloc-package-structure-plan.md §2.2)");
+            .because("only BinaryStore reaches the storage adapter");
 
     // Peering's configuration and its exchange with other domains use each other's classes, public for that across the
     // package line; the rest of the graph reaches peering only through its face in graph.peering (origins, proxy
@@ -336,17 +341,17 @@ class ArchitectureRulesTest {
             .that().resideOutsideOfPackages(pkg("org.ntrloc.graph.peering.."), pkg("org.ntrloc.graph.configuration.peering.."))
             .should().dependOnClassesThat().resideInAnyPackage(pkg("org.ntrloc.graph.peering.exchange.."),
                     pkg("org.ntrloc.graph.configuration.peering.."))
-            .because("the rest of the graph reaches peering through its face (docs/ntrloc-package-structure-plan.md §3)");
+            .because("the rest of the graph reaches peering through its face");
 
-    // Plan §6.4: the only way to keep a secret is through SecretStore, which alone uses the (package-private) cipher.
+    // the only way to keep a secret is through SecretStore, which alone uses the (package-private) cipher.
     @ArchTest
     static final ArchRule onlySecretStoreUsesTheCipher = noClasses()
             .that().doNotBelongToAnyOf(org.ntrloc.graph.security.secret.SecretStore.class)
             .and().doNotHaveFullyQualifiedName("org.ntrloc.graph.security.secret.SecretCipher")
             .should().dependOnClassesThat().haveFullyQualifiedName("org.ntrloc.graph.security.secret.SecretCipher")
-            .because("every secret is kept through SecretStore (docs/ntrloc-package-structure-plan.md §6.4)");
+            .because("every secret is kept through SecretStore");
 
-    // ---- Packages (docs/ntrloc-package-structure-plan.md §2.4, §2.6) ----
+    // ---- Packages ----
 
     private static final String GRAPH = "org.ntrloc.graph";
     private static final Set<String> LAYER_NAMES = Set.of("controller", "service", "store", "repository", "impl");
@@ -378,7 +383,7 @@ class ArchitectureRulesTest {
     static final ArchRule sqlUsesNothingElseInTheGraph = noClasses()
             .that().resideInAPackage(pkg("org.ntrloc.graph.sql.."))
             .should().dependOnClassesThat(resideInAPackage("org.ntrloc.graph..").and(not(resideInAPackage("org.ntrloc.graph.sql.."))))
-            .because("sql is plumbing every area uses (docs/ntrloc-package-structure-plan.md §3.1)");
+            .because("sql is plumbing every area uses");
 
     // Everything in the starter is under org.ntrloc.graph.
     @Test

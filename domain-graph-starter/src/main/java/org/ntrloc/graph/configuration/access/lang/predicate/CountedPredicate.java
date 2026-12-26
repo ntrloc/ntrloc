@@ -12,19 +12,11 @@ import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.lang.StepToStateMachine;
 import org.springframework.lang.Nullable;
 
-// Replaces CountedSignal -- wraps exactly one sub-predicate, evaluated repeatedly (once per instance
-// of a to-many relationship via an `each` step somewhere in its own subject), and compares how many of
-// those evaluations fired against how many ran, via an ordinary predicate (`count > 0`, `all matched`,
-// etc.). This is how any/all/arbitrary-threshold quantification over a to-many link is expressed -- not
-// as separate quantity kinds, just different thresholds on the same count. The wrapped sub-predicate
-// can itself be a TotalityPredicate or another CountedPredicate, nested arbitrarily deep.
-//
-// Unlike every other predicate, `subject` here is required, not optional -- there's nothing sensible
-// to inherit "repeat this per instance of ___" from if nothing names the to-many relationship at this
-// level.
-//
-// `counts`: which instances are counted, those whose sub-predicate holds (PASSING, the default when null) or those
-// whose doesn't (FAILING) -- "all of them" is no instance failing, `count = 0` over FAILING.
+/**
+ * A sub-predicate evaluated for each instance its subject reaches, and a predicate on how many held: any, all and
+ * thresholds alike. The subject is required. counts: count those that hold (PASSING, the default) or those that don't
+ * (FAILING).
+ */
 public record CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate, @Nullable Counts counts) implements Predicate {
 
     public enum Counts { PASSING, FAILING }

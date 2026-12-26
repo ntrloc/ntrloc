@@ -18,9 +18,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-// Pins down Pipeline's two jobs: start/end are structurally singular (dedicated fields, not list
-// entries), and every gate/signal reference and every Route id is validated against the actual graph
-// at construction time, not discovered later at evaluation time.
+/**
+ * Pins down Pipeline's two jobs: start/end are structurally singular (dedicated fields, not list entries), and every
+ * gate/signal reference and every Route id is validated against the actual graph at construction time, not discovered
+ * later at evaluation time.
+ */
 class PipelineTest {
 
     @Test

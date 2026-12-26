@@ -20,8 +20,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.graph.inventory.binary.TestBinaries.SEEDED;
 
-// Discovered binary properties are counted on the binaries, per binary type: a path is listed for a type while some
-// binary of that type holds it, from when the binary is stored or its metadata extracted, with no item involved.
+/**
+ * Discovered binary properties are counted on the binaries, per binary type: a path is listed for a type while some
+ * binary of that type holds it, from when the binary is stored or its metadata extracted, with no item involved.
+ */
 class DiscoveredBinaryPropertiesIntegrationTest extends AbstractIntegrationTest {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',

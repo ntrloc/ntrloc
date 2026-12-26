@@ -6,8 +6,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { addSchemaReloadHook, useSchemaSnapshot } from './SchemaCache'
 import { fetchControlledListValues } from '../delegate/ControlledListDelegate'
 
-// `usedBy` is every property pointing at the list: { propertyId, propertyName, ownerLabel, ownerId,
-// ownerKind }, ownerKind being ITEM, TRAIT or LINK.
+/**
+ * `usedBy` is every property pointing at the list: { propertyId, propertyName, ownerLabel, ownerId, ownerKind },
+ * ownerKind being ITEM, TRAIT or LINK.
+ */
 const toControlledList = (list) => ({
   id: list.id,
   name: list.name,
@@ -71,9 +73,11 @@ addSchemaReloadHook(() =>
   ),
 )
 
-// `listId` may be null/undefined (a property with no controlled list) -- returns a permanently-idle
-// snapshot rather than requiring every caller to guard the hook call itself, since the hook still
-// has to run unconditionally either way (rules of hooks).
+/**
+ * `listId` may be null/undefined (a property with no controlled list) -- returns a permanently-idle snapshot rather
+ * than requiring every caller to guard the hook call itself, since the hook still has to run unconditionally either way
+ * (rules of hooks).
+ */
 export function useControlledListValues(listId) {
   const snapshot = useSyncExternalStore(
     (listener) => {

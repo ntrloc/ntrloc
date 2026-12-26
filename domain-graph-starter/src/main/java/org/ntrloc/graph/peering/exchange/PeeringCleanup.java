@@ -16,11 +16,11 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// Finishing what a finished relationship left behind (§11.8), at startup. Both cleanups are safe to repeat, so whatever
-// an interruption -- a crash, a restart, a delivery racing a revocation -- left undone is done here:
-//   revoked relationships this domain received over: what was received is given back (ProxyReceiver.release), as the
-//     admin who revoked it where that user still exists, else as the relationship's own service user;
-//   finished relationships this domain sent over: the private key and anything still queued are deleted.
+/**
+ * Finishes, at startup, what finished relationships left behind: gives back what was received over revoked ones, and
+ * deletes the private key and anything still queued for ones this domain sent over. Safe to repeat, so whatever an
+ * interruption left undone is done here.
+ */
 class PeeringCleanup implements ApplicationListener<ApplicationReadyEvent> {
 
     private static final Logger LOG = LoggerFactory.getLogger(PeeringCleanup.class);

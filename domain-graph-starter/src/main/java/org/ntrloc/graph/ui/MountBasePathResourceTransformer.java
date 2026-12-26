@@ -13,20 +13,10 @@ import org.springframework.web.servlet.resource.ResourceTransformerChain;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-// Vite can't know a mount's real runtime path at build time -- a UI's production build instead
-// bakes a literal placeholder into an injected <base href> tag (see ntrloc-admin-ui's own
-// vite.config.js), and this is the one place that gets replaced with the REAL configured mount
-// path, at serve time, for index.html specifically. Every relative asset reference and link in
-// that document resolves against whatever <base href> says, not the document's own request URL
-// -- which is what lets one build (never rebuilt per consumer, per mount) serve correctly at
-// whatever path a given runtime configures, including a deep client-side route served fresh via
-// SpaFallbackResourceResolver, where a plain relative path would otherwise resolve against the
-// wrong directory.
-//
-// A no-op for any resource that doesn't actually contain the placeholder -- every non-HTML
-// asset, and any HTML not built with it. Safe to
-// register on every mount uniformly; this class doesn't need to know which mount(s) actually use
-// the mechanism.
+/**
+ * Puts a mount's path into its index.html's <base href>, in place of the build's placeholder, so one build serves at
+ * any path. A no-op for anything without the placeholder.
+ */
 public class MountBasePathResourceTransformer implements ResourceTransformer {
 
     static final String PLACEHOLDER = "__NTRLOC_UI_BASE_PATH__";
@@ -56,13 +46,7 @@ public class MountBasePathResourceTransformer implements ResourceTransformer {
                 return transformed.getFilename();
             }
 
-            // AbstractResource.lastModified()'s default delegates to getFile(), which
-            // ByteArrayResource can't support (no backing file at all) and throws
-            // FileNotFoundException instead -- ResourceHttpRequestHandler calls this for
-            // Last-Modified/conditional-GET support on every resource it serves, turning that
-            // into a real 500 for exactly this resource. There's no real file to report a
-            // timestamp for, so treat it as modified right now, same as any other
-            // freshly-computed response.
+            // There's no file behind the transformed resource, so it's modified now.
             @Override
             public long lastModified() {
                 return System.currentTimeMillis();

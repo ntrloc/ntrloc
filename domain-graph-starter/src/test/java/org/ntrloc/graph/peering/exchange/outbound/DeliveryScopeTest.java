@@ -15,8 +15,10 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.json.JsonMapper;
 
-// What goes and what waits (docs/ntrloc-operational-problems-design.md §3.6, core repo): a message the target hasn't
-// applied holds up only what depends on it, and within a batch each message names the earlier ones it depends on.
+/**
+ * What goes and what waits: a message the target hasn't applied holds up only what depends on it, and within a batch
+ * each message names the earlier ones it depends on.
+ */
 class DeliveryScopeTest {
 
     private final DeliveryScope scope = new DeliveryScope(JsonMapper.builder().build());
@@ -93,7 +95,7 @@ class DeliveryScopeTest {
                 java.util.Set.of(), java.util.Set.of(bookLent.id()), java.util.Set.of(bookLent.id()), java.util.Set.of(bookLent.id(), duneCopied.id()));
     }
 
-    // A file link waits for its file's bytes, holding up its item's later changes, nothing else (§3.7).
+    // A file link waits for its file's bytes, holding up its item's later changes, nothing else.
     @Test
     void aFileLinkWaitsForItsBytes() {
         UUID picture = UUID.randomUUID();
@@ -109,8 +111,8 @@ class DeliveryScopeTest {
                 .extracting(DeliveryScope.Chosen::message).containsExactly(duneCopied, pictured, duneUpdated, emmaCopied);
     }
 
-    // A copy's ITEM_SETTLED goes only once its group has (§3.7): its file link, waiting for its bytes, and a derivation
-    // of the group's file; another item's changes don't wait.
+    // A copy's ITEM_SETTLED goes only once its group has: its file link, waiting for its bytes, and a derivation of the
+    // group's file; another item's changes don't wait.
     @Test
     void anItemSettlesOnlyOnceItsGroupHasGone() {
         UUID picture = UUID.randomUUID(), thumbnail = UUID.randomUUID();

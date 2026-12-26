@@ -25,7 +25,7 @@ import org.springframework.context.annotation.FilterType;
         @ComponentScan.Filter(type = FilterType.CUSTOM, classes = {TypeExcludeFilter.class, AutoConfigurationExcludeFilter.class}),
         @ComponentScan.Filter(type = FilterType.REGEX,
                 pattern = "org\\.ntrloc\\.graph\\.peering\\.(StubProxyResolver|RecordingPeeringObserver)"),
-        // TestApplication would scan org.ntrloc.graph again, without these exclusions.
+        /** TestApplication would scan org.ntrloc.graph again, without these exclusions. */
         @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = TestApplication.class)})
 class PeeringDomainApplication {
 }

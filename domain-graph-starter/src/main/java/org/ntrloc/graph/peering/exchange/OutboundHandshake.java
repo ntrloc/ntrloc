@@ -29,33 +29,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-// The requesting side of a relationship (§2, §11.7). Asking: a key pair is made for this relationship alone, and the
-// target is sent this domain's name and the public key, signed with the private one (which proves this domain holds it,
-// not who this domain is -- that's what the fingerprint check between admins is for). The target answers with the id
-// it minted for the relationship; from then on that id is how both sides refer to it.
-//
-// Learning the answer: the target never contacts this domain (only the source of a relationship initiates anything,
-// §2), so this domain asks -- a signed status check, repeated while the request is pending, and now and then once
-// it's accepted, to notice a revocation even when there's nothing to deliver. Once accepted, the types this domain
-// lends are queued for the target. Once it's rejected or revoked -- final either way -- the private key is deleted and
-// whatever was queued dropped; the relationship stays, as history.
-//
-// The target's key: the target answers a request with the public half of a key pair it made for the relationship, and
-// signs that answer with it, and every answer after it (PeeringClient checks each one). Both fingerprints are
-// compared by the admins before anyone accepts.
-//
-// Lookups (§11.9): the request may also let the target look up, live, what's sent over the relationship -- what makes
-// an empty proxy worth having. It carries where this domain answers them (its URL, PeeringSelfService); the target signs
-// its lookups with the same target key.
-//
-// Names and URLs: every status check tells the target what this domain calls itself now (and its URL, if it answers
-// lookups), and the target's signed answer says the same of it, which this domain takes. So a change on either side
-// reaches the other at its next check; one made here is checked at once, for every open relationship.
-//
-// Changing what's lent (§11.13): an accepted relationship's grants change by consensus. This domain proposes the new
-// grants (checked as a request's are), the target's admin accepts or declines, and this domain learns which through the
-// same status check -- asked as often as for a pending request while a change is pending. Once accepted, the proposal
-// is the relationship's grants, and what's been sent is reconciled with them, through the delivery stream.
+/**
+ * The requesting side of a relationship: asks a target for one, learns the answer by checking its status, and proposes
+ * changes to what's lent. The target never calls this domain, so every exchange starts here, signed with a key pair made
+ * for this relationship alone.
+ */
 public class OutboundHandshake {
 
     private static final Logger LOG = LoggerFactory.getLogger(OutboundHandshake.class);
@@ -70,7 +48,10 @@ public class OutboundHandshake {
     private final TransactionTemplate transactions;
     private final OutboundStateStore peers;
 
-    // Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the relationship, the lending, the client, delivery and state.
+    /**
+     * Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the
+     * relationship, the lending, the client, delivery and state.
+     */
     @SuppressWarnings("java:S107")
     OutboundHandshake(PeeringSelfService self, PeeringRelationshipService store, PeeringClient client, PeeringTypeLending lending,
                           PeeringDispatcher dispatcher, ObjectMapper objectMapper, TransactionTemplate transactions, OutboundStateStore peers, PeeringLendingService lendingService) {
@@ -85,7 +66,7 @@ public class OutboundHandshake {
         this.transactions = transactions;
     }
 
-    // Lookups are offered whenever a type is lent with access (§11.12): seeing its items here is what they're for.
+    /** Asks the target at targetUrl for a relationship lending these types; lookups are offered whenever a type is lent with access. */
     public OutboundRelationshipRecord request(String targetUrl, boolean lookupsAsked, List<Delivery.Lend> lends, UUID requestedBy) {
         String url = normalize(targetUrl);
         lendingService.validate(lends);
@@ -123,8 +104,10 @@ public class OutboundHandshake {
         if (answer.relationshipId() == null || answer.name() == null) {
             throw new PeeringException(502, url + " answered without a relationship id");
         }
-        // The answer carries the key it should be signed with: checked against it, it proves the answer is whole and
-        // comes from whoever holds that key. Who that is, the admins settle by comparing its fingerprint.
+        /**
+         * The answer carries the key it should be signed with: checked against it, it proves the answer is whole and
+         * comes from whoever holds that key. Who that is, the admins settle by comparing its fingerprint.
+         */
         java.security.PublicKey targetKey;
         try {
             targetKey = RequestSigning.decodePublicKey(answer.targetPublicKey() == null ? "" : answer.targetPublicKey());
@@ -166,7 +149,7 @@ public class OutboundHandshake {
         }
     }
 
-    /** Proposes new grants for an accepted relationship (§11.13); nothing changes until the target accepts them. */
+    /** Proposes new grants for an accepted relationship; nothing changes until the target accepts them. */
     public OutboundRelationshipRecord propose(UUID relationshipId, List<Delivery.Lend> lends, UUID proposedBy) {
         OutboundRelationshipRecord relationship = store.outbound(relationshipId)
                 .orElseThrow(() -> new PeeringException(404, "No relationship " + relationshipId));
@@ -223,7 +206,7 @@ public class OutboundHandshake {
         return store.outbound(relationshipId).orElseThrow();
     }
 
-    // What the target said of the relationship: its status, or why it couldn't be learned; and the rest of its answer.
+    /** What the target said of the relationship: its status, or why it couldn't be learned; and the rest of its answer. */
     private record StatusAnswer(@Nullable OutboundStatus status, @Nullable String error, Map<?, ?> answered) {
         @Nullable Boolean holdsCopies() {
             Object holds = answered.get("holdsCopies");
@@ -236,7 +219,7 @@ public class OutboundHandshake {
         }
     }
 
-    // This domain as told to the target: its URL only if it answers lookups there. Empty if it has none to tell.
+    /** This domain as told to the target: its URL only if it answers lookups there. Empty if it has none to tell. */
     private Delivery.Identity toldOf(OutboundRelationshipRecord relationship) {
         return self.current().map(us -> new Delivery.Identity(us.name(), relationship.lookupsOffered() ? us.url() : null))
                 .orElse(new Delivery.Identity(null, null));
@@ -260,7 +243,7 @@ public class OutboundHandshake {
         }
     }
 
-    // Records the answer; true if there's something new to deliver (just accepted, or a change accepted).
+    /** Records the answer; true if there's something new to deliver (just accepted, or a change accepted). */
     private boolean recordAnswer(OutboundRelationshipRecord relationship, StatusAnswer answer, Delivery.Identity told) {
         UUID relationshipId = relationship.relationshipId();
         OutboundStatus status = answer.status();
@@ -279,7 +262,7 @@ public class OutboundHandshake {
         return status == OutboundStatus.ACCEPTED && learnDecision(relationship, answer.answered());
     }
 
-    // What the target says it calls itself, and where it's reached, now: taken, if it's said and makes sense.
+    /** What the target says it calls itself, and where it's reached, now: taken, if it's said and makes sense. */
     private void recordTarget(OutboundRelationshipRecord relationship, @Nullable String name, @Nullable String url) {
         String newName = name == null || name.isBlank() || name.strip().length() > PeeringSelfService.MAX_NAME_LENGTH ? relationship.targetName() : name.strip();
         String newUrl = relationship.targetUrl();
@@ -296,8 +279,7 @@ public class OutboundHandshake {
         }
     }
 
-    // A new name or URL here: every open relationship's target hears it now, not at its next check. Off the admin's
-    // request, since each is a round trip to a peer.
+    /** A new name or URL here: every open relationship's target hears it now, off the admin's request. */
     @EventListener
     void onSelfChanged(PeeringSelfService.Changed changed) {
         Thread.ofVirtual().name("peering-identity").start(this::checkOpen);
@@ -315,8 +297,7 @@ public class OutboundHandshake {
         }
     }
 
-    // The target's decision on the change pending, if it's made one (§11.13). Accepted: the change is the relationship's
-    // grants, and what's been sent is reconciled with them. True if there's something new to deliver.
+    /** Takes the target's decision on the pending change, if it's made one; true if there's something new to deliver. */
     private boolean learnDecision(OutboundRelationshipRecord relationship, Map<?, ?> answer) {
         var proposal = relationship.proposal();
         if (proposal == null || proposal.status() != PeeringRelationshipStore.ProposalStatus.PENDING) return false;
@@ -336,7 +317,7 @@ public class OutboundHandshake {
         return false;
     }
 
-    // Pending requests, and accepted relationships with a change pending: both await a decision there.
+    /** Checks pending requests, and accepted relationships with a change pending: both await a decision there. */
     @Scheduled(fixedDelayString = "${ntrloc.peering.request-poll-interval:5000}")
     void checkRequested() {
         store.outbound(OutboundStatus.REQUESTED).forEach(r -> check(r.relationshipId()));

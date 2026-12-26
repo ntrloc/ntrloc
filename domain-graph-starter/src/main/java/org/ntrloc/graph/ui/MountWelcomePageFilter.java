@@ -12,18 +12,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-// Spring's static resource handler rejects an empty resource path before the resolver chain
-// (and its SpaFallbackResourceResolver fallback) ever runs -- so a request for exactly a mount's
-// root (e.g. "/admin" or "/admin/") 404s instead of serving index.html, even though any non-empty
-// sub-path correctly falls back. This forwards the request to .../index.html for exactly the
-// trailing-slash root request, before resource handling sees it.
-//
-// The slash-less root request (e.g. "/admin") gets a real redirect to the trailing-slash form
-// instead, rather than also being forwarded in place: index.html's own asset references are
-// relative (e.g. "vendor/alpinejs.min.js"), which only resolve correctly against the mount's own
-// directory as the browser's URL bar sees it. Serving index.html's bytes at the slash-less URL
-// without an actual redirect would leave the browser resolving those relative paths against the
-// mount's parent directory instead, breaking every asset load.
+/**
+ * Serves a mount's index.html at its root, which Spring's resource handling refuses: forwards "/admin/" to it, and
+ * redirects "/admin" to "/admin/" so relative asset paths resolve.
+ */
 public class MountWelcomePageFilter extends OncePerRequestFilter {
 
     private final UiHostingProperties properties;

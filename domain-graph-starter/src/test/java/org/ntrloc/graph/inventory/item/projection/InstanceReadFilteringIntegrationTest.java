@@ -39,11 +39,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Slice B: the item/link existence semi-joins wired into RegisterStore's actual query
-// paths (project/projectAcrossTypes, projectOne, and the link query in RegisterStore), driven through
-// ItemReadService exactly the way the real HTTP endpoints do. Every non-admin fixture user can see the
-// fixture types (through roles that read no items) -- so every test here is isolating the
-// *instance*-level category gate specifically, not type-level visibility.
+/**
+ * Which items and links a user sees, through ItemReadService as the HTTP endpoints use it. Every user here can see the
+ * types, so the tests isolate the per-item category gate.
+ */
 class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -79,9 +78,11 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private DefaultUserGroupInitializer defaultUserGroupInitializer;
 
-    // Not static/final: needs a real, backed security_user row now that ledger_entry.created_by
-    // (Part E) has a NOT NULL FK to security_user.id -- created fresh per test in setUp() via the
-    // already-autowired userStore, which a static initializer can't reach.
+    /**
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
+     * initializer can't reach.
+     */
     private NtrlocPrincipal ADMIN;
 
     @BeforeEach
@@ -130,7 +131,7 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
         return TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(everyoneUserGroupId), false);
     }
 
-    // A viewer role over a category on this item.
+    /** A viewer role over a category on this item. */
     private void grantItemRead(UUID itemId, NtrlocPrincipal principal) {
         UUID typeId = registerReader.findItemTypeId(itemId).orElseThrow();
         var category = categoryStore.createCategory("irf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", typeId);
@@ -138,10 +139,11 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
         roles.viewer(typeId).categories(category.id()).grantToUser(principal.id());
     }
 
-    // link:read is anchored to the *source* item's own category via a specific perspective now
-    // (categories only ever apply to items, never links -- see
-    // docs/ntrloc-marker-admin-ui-design-notes.md), so this grants a category on sourceItemId itself,
-    // with a link-perspective grant for the perspective the link is being traversed through.
+    /**
+     * link:read is anchored to the *source* item's own category via a specific perspective now, so this grants a
+     * category on sourceItemId itself, with a link-perspective grant for the perspective the link is being traversed
+     * through.
+     */
     private void grantLinkRead(UUID sourceItemId, UUID perspectiveId, NtrlocPrincipal principal) {
         var category = categoryStore.createCategory("irf-" + UUID.randomUUID(), "test fixture", "ITEM_TYPE", fixture.productTypeId());
         categoryAssignmentService.addItemCategory(sourceItemId, category.id(), ADMIN, "test reason");
@@ -244,7 +246,7 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
         return name;
     }
 
-    // A viewer role over the item's categories.
+    /** A viewer role over the item's categories. */
     private void readCategoriesOf(UUID itemId, NtrlocPrincipal principal) {
         UUID typeId = registerReader.findItemTypeId(itemId).orElseThrow();
         Set<UUID> categoryIds = registerReader.getCategoryIdsForItem(itemId);
@@ -267,12 +269,7 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
                 .hasMessageContaining("404");
     }
 
-    // Covers requireReadAccess's own type-level gate (ItemReadService) on the
-    // single-item projection path specifically -- AuthorizationEndpointsIntegrationTest already
-    // covers this same gate on the *collection* path, and the test above covers this path's
-    // separate *instance*-category gate, but nothing yet proved the type-level gate also fires here
-    // (newUserInEveryoneUserGroup's own fixture user always has type-level read, by design, so it
-    // can't exercise this). A user never added to "everyone" at all has zero item-type:read.
+    /** A user with no item-type:read is refused a single item by type, as for collections. */
     @Test
     void singleItemProjection_typeNotGrantedAtAll_throwsNotFound() {
         UUID productId = createProduct();
