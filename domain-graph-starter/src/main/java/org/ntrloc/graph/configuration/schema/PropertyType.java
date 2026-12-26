@@ -12,8 +12,29 @@ import java.util.Set;
  * a separate kind of schema node, not a type of property.
  */
 public enum PropertyType {
-    STRING, INTEGER, DECIMAL, DATE, DATETIME, BOOLEAN;
+    /** Text. */
+    STRING,
 
+    /** A whole number. */
+    INTEGER,
+
+    /** A decimal number. */
+    DECIMAL,
+
+    /** A date. */
+    DATE,
+
+    /** A date and time. */
+    DATETIME,
+
+    /** True or false. */
+    BOOLEAN;
+
+    /**
+     * The cardinalities a property of this type may have.
+     *
+     * @return the cardinalities
+     */
     public Set<PropertyCardinality> validCardinalities() {
         return switch (this) {
             case BOOLEAN -> EnumSet.of(PropertyCardinality.SINGLE);

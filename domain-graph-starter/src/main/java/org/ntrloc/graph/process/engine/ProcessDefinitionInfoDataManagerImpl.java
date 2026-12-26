@@ -17,6 +17,10 @@ public class ProcessDefinitionInfoDataManagerImpl extends AbstractProcessDataMan
 
     private static final String COL_REVISION = "revision";
 
+    /** Creates the data manager. */
+    public ProcessDefinitionInfoDataManagerImpl() {
+    }
+
     @Override
     public ProcessDefinitionInfoEntity create() {
         return new ProcessDefinitionInfoEntityImpl();

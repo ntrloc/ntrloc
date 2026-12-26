@@ -41,7 +41,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Required on create: a create must supply it; once set, it can't be cleared (by the item's own revision, decision 18);
+// Required on create: a create must supply it; once set, it can't be cleared (by the item's own revision);
 // existing items conform without it. Making it required closes the transition: a new revision, which items lacking it
 // don't meet.
 class RequiredOnCreateIntegrationTest extends AbstractIntegrationTest {

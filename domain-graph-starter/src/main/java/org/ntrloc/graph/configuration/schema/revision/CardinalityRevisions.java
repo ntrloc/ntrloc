@@ -28,7 +28,7 @@ import java.util.UUID;
 /**
  * Perspectives' cardinality revisions: what an item's link count on a perspective is judged by. A raised minimum or a
  * lowered maximum makes the next revision; anything else (a widened target, a loosened limit, a rename) updates the
- * latest in place (decisions 6, 21). A perspective is the same one on every type that has it (one declared on a trait
+ * latest in place. A perspective is the same one on every type that has it (one declared on a trait
  * or supertype is inherited, not copied), so it has one set. A new perspective with a minimum, added to types that
  * already have items, starts at a revision without the minimum: every existing item meets its first revision.
  */
@@ -43,17 +43,35 @@ public class CardinalityRevisions {
     private final Map<UUID, List<Revision>> cache = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong cacheGeneration = new java.util.concurrent.atomic.AtomicLong();
 
+    /**
+     * Creates the revisions.
+     *
+     * @param store stores them
+     * @param changeLog notes each new revision
+     * @param events publishes CardinalityRevisionsMade
+     */
     public CardinalityRevisions(CardinalityRevisionStore store, ChangeLog changeLog, ApplicationEventPublisher events) {
         this.store = store;
         this.changeLog = changeLog;
         this.events = events;
     }
 
+    /**
+     * A perspective's latest revision.
+     *
+     * @param perspectiveId the perspective
+     * @return the revision, or empty if it has none
+     */
     public Optional<Revision> latest(UUID perspectiveId) {
         return store.latest(perspectiveId);
     }
 
-    /** Each perspective's revisions, oldest first, by perspective id: cached until the schema cache is next rebuilt. */
+    /**
+     * Each perspective's revisions, oldest first, by perspective id: cached until the schema cache is next rebuilt.
+     *
+     * @param perspectiveIds the perspectives
+     * @return the revisions, by perspective id
+     */
     public Map<UUID, List<Revision>> all(java.util.Collection<UUID> perspectiveIds) {
         Map<UUID, List<Revision>> all = new HashMap<>();
         List<UUID> missing = new ArrayList<>();
@@ -80,15 +98,26 @@ public class CardinalityRevisions {
         cache.clear();
     }
 
-    /** The perspective's revisions from `revision` on, oldest first. */
+    /**
+     * The perspective's revisions from {@code revision} on, oldest first.
+     *
+     * @param perspectiveId the perspective
+     * @param revision the first revision
+     * @return the revisions
+     */
     public List<Revision> from(UUID perspectiveId, int revision) {
         return store.from(perspectiveId, revision);
     }
 
     /**
-     * The newest of a perspective's `revisions`, from `from` on, whose limits a link count of `count` meets; empty
-     * when none does. Conformance never goes back, so only an item's own revision and later ones count; `from` 0: an
+     * The newest of a perspective's {@code revisions}, from {@code from} on, whose limits a link count of {@code count} meets; empty
+     * when none does. Conformance never goes back, so only an item's own revision and later ones count; {@code from} 0: an
      * item not judged on the perspective yet.
+     *
+     * @param revisions the perspective's revisions, oldest first
+     * @param from the item's own revision; 0 if not judged yet
+     * @param count the link count
+     * @return the revision, or empty
      */
     public static Optional<Integer> newestMet(List<Revision> revisions, int from, int count) {
         for (Revision r : revisions.reversed()) {
@@ -98,13 +127,25 @@ public class CardinalityRevisions {
         return Optional.empty();
     }
 
-    /** The item types that have this perspective, declared or inherited (abstract ones included). */
+    /**
+     * The item types that have this perspective, declared or inherited (abstract ones included).
+     *
+     * @param schema the schema
+     * @param perspectiveId the perspective
+     * @return the item types
+     */
     public static List<UUID> itemTypesWith(AdminSchemaView schema, UUID perspectiveId) {
         Declared declared = perspectives(schema).get(perspectiveId);
         return declared == null ? List.of() : declared.itemTypes();
     }
 
-    /** Each perspective an item of this type has, by id. */
+    /**
+     * Each perspective an item of this type has, by id.
+     *
+     * @param schema the schema
+     * @param itemTypeId the item type
+     * @return the perspectives' ids
+     */
     public static List<UUID> perspectivesOf(AdminSchemaView schema, UUID itemTypeId) {
         return schema.items().stream().filter(t -> t.id().equals(itemTypeId) && t.links() != null).findFirst()
                 .map(t -> t.links().values().stream().flatMap(List::stream).map(AdminItemLinkPerspectiveView::id).distinct().toList())
@@ -112,7 +153,7 @@ public class CardinalityRevisions {
     }
 
     /**
-     * Whether an item meeting `earlier` might not meet `now`. A limit that applies going forward binds no existing item,
+     * Whether an item meeting {@code earlier} might not meet {@code now}. A limit that applies going forward binds no existing item,
      * so setting one makes no revision, and making one apply to every item is a tightening.
      */
     static boolean tightens(Revision earlier, Revision now) {
@@ -131,7 +172,12 @@ public class CardinalityRevisions {
         return r.maxGoingForward() ? null : r.max();
     }
 
-    /** Brings every perspective's revisions up to the schema as it now is, as part of `schemaRevision`. */
+    /**
+     * Brings every perspective's revisions up to the schema as it now is, as part of {@code schemaRevision}.
+     *
+     * @param schema the schema as it now is
+     * @param schemaRevision the schema revision
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void keepUp(AdminSchemaView schema, long schemaRevision) {
         Map<UUID, Revision> latest = store.latest();

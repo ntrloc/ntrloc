@@ -20,12 +20,24 @@ public final class JsonbProperties {
     private JsonbProperties() {
     }
 
-    /** The property's stored value, as text: NULL when absent. */
+    /**
+     * The property's stored value, as text: NULL when absent.
+     *
+     * @param propertiesColumn the JSONB column holding the properties, by property id
+     * @param propertyId the property
+     * @return the SQL expression
+     */
     public static String text(String propertiesColumn, UUID propertyId) {
         return "(" + propertiesColumn + "::jsonb)->>'" + propertyId + "'";
     }
 
-    /** Whether the document has a value for the property. */
+    /**
+     * Whether the document has a value for the property.
+     *
+     * @param propertiesColumn the JSONB column holding the properties, by property id
+     * @param propertyId the property
+     * @return the SQL condition
+     */
     public static SqlFragment exists(String propertiesColumn, UUID propertyId) {
         return new SqlFragment("jsonb_exists(" + propertiesColumn + "::jsonb, '" + propertyId + "')", Map.of());
     }
@@ -33,6 +45,14 @@ public final class JsonbProperties {
     /**
      * The property's stored value compared with {@code value}, bound as {@code param}, both as {@code type}: text, or
      * cast (so 9 is less than 10).
+     *
+     * @param propertiesColumn the JSONB column holding the properties, by property id
+     * @param propertyId the property
+     * @param comparison how the values are compared
+     * @param param the name of the parameter {@code value} is bound as
+     * @param value the value to compare with, as text
+     * @param type the type both are compared as
+     * @return the SQL condition, binding {@code param}
      */
     public static SqlFragment compare(String propertiesColumn, UUID propertyId, Comparison comparison, String param, String value,
                                       ValueType type) {
@@ -44,6 +64,13 @@ public final class JsonbProperties {
     /**
      * The property's stored value compared as text with {@code value}, bound as {@code param}, where it may be held as a
      * list: then a list matches when any element does (for not equals: when none equals).
+     *
+     * @param propertiesColumn the JSONB column holding the properties, by property id
+     * @param propertyId the property
+     * @param comparison how the values are compared
+     * @param param the name of the parameter {@code value} is bound as
+     * @param value the value to compare with
+     * @return the SQL condition, binding {@code param}
      */
     public static SqlFragment compareMaybeList(String propertiesColumn, UUID propertyId, Comparison comparison, String param,
                                                String value) {
@@ -56,7 +83,14 @@ public final class JsonbProperties {
                 Map.of(param, value));
     }
 
-    /** These joined with AND or OR. Empty: true for AND, false for OR, as in logic. */
+    /**
+     * These joined with AND or OR. Empty: true for AND, false for OR, as in logic.
+     *
+     * @param parts the conditions to join
+     * @param operator AND or OR
+     * @param whenEmpty the SQL to use when there are no parts
+     * @return the joined condition, binding every part's parameters
+     */
     public static SqlFragment join(List<SqlFragment> parts, String operator, String whenEmpty) {
         if (parts.isEmpty()) return new SqlFragment(whenEmpty, Map.of());
         List<String> sql = new ArrayList<>();
@@ -68,6 +102,12 @@ public final class JsonbProperties {
         return new SqlFragment("(" + String.join(operator, sql) + ")", params);
     }
 
+    /**
+     * The SQL operator for a comparison.
+     *
+     * @param comparison the comparison
+     * @return its operator
+     */
     public static String sqlOperator(Comparison comparison) {
         return switch (comparison) {
             case EQUALS -> "=";
@@ -80,8 +120,14 @@ public final class JsonbProperties {
         };
     }
 
-    // ->> always yields text, so an INTEGER would sort "1", "10", "2" uncast. NULLIF(_, '') keeps an
-    // empty string from failing the cast.
+    /**
+     * A text expression cast to a type, with an empty string as NULL so it doesn't fail the cast; unchanged for text.
+     * ->> always yields text, so an INTEGER would sort "1", "10", "2" uncast.
+     *
+     * @param text the SQL text expression
+     * @param type the type to cast to
+     * @return the SQL expression
+     */
     public static String cast(String text, ValueType type) {
         return type == ValueType.TEXT ? text : "NULLIF(" + text + ", '')::" + sqlType(type);
     }

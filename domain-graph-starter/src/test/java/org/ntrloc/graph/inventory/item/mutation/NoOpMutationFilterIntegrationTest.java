@@ -62,7 +62,7 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
     private UserStore userStore;
 
     /**
-     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * ledger_entry.created_by/register_item.created_by are NOT NULL FKs to security_user.id -- every
      * coordinator.prepare call below needs a real, backed actor.
      */
     private UserStore.UserRecord actor;
@@ -194,10 +194,8 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void creatingASecondLinkOnAToManyCardinalityPerspective_isNotANoOp() {
-        /**
-         * fixture's "products"/"contributors" perspectives are to-many (maxCardinality null) -- see
-         * CoordinatorTestDomainInitializer's own CreatePerspectiveDefinitionMutation calls.
-         */
+        // fixture's "products"/"contributors" perspectives are to-many (maxCardinality null) -- see
+        // CoordinatorTestDomainInitializer's own CreatePerspectiveDefinitionMutation calls.
         UUID productId = createProduct(Map.of());
         UUID contributorId = createContributor();
 

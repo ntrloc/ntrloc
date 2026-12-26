@@ -14,9 +14,18 @@ import java.util.UUID;
  * detached changeset from live (/api/changesets/{changesetId}/..., sandboxId null), an attached one through its sandbox
  * (/api/sandbox/{sandboxId}/changeset/...). ChangesetScopeResolver makes one only for an admin and an open changeset,
  * so holding one is proof of access.
+ *
+ * @param changeset the changeset
+ * @param user the admin
+ * @param sandboxId the sandbox it was addressed through; null from live
  */
 public record ChangesetScope(ChangesetRecord changeset, NtrlocPrincipal user, @Nullable UUID sandboxId) {
 
+    /**
+     * The changeset's id.
+     *
+     * @return the id
+     */
     public UUID changesetId() {
         return changeset.id();
     }

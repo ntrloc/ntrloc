@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // How the item pane says what keeps an item or link from its type's latest revision: the read gives requirements, not
-// prose (decisions 37, 39); these put them in words.
+// prose; these put them in words.
 
 const element = (gap) => (gap.index == null ? '' : ` (value ${gap.index + 1})`)
 

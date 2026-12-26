@@ -9,5 +9,11 @@ import org.ntrloc.graph.configuration.schema.PropertyType;
 
 import java.util.Set;
 
+/**
+ * A property type, and the cardinalities a property of it may have.
+ *
+ * @param type the type
+ * @param validCardinalities the cardinalities
+ */
 public record PropertyTypeView(PropertyType type, Set<PropertyCardinality> validCardinalities) {
 }

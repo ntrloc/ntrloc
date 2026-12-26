@@ -11,8 +11,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.UUID;
 
-// A changeset's role and assignment overrides (tables changeset_role, changeset_role_assignment). A role is held
-// whole, as JSON. Written only by ChangesetRoleService.
+/**
+ * A changeset's role and assignment overrides (tables changeset_role, changeset_role_assignment). A role is held whole,
+ * as JSON. Written only by ChangesetRoleService.
+ */
 @Component
 public class ChangesetRoleStore implements ChangesetRoleStoreWriter {
 
@@ -22,6 +24,11 @@ public class ChangesetRoleStore implements ChangesetRoleStoreWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ChangesetRoleStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

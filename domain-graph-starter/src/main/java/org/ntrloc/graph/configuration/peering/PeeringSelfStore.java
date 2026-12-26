@@ -14,10 +14,20 @@ public class PeeringSelfStore {
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public PeeringSelfStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    /**
+     * This domain's name and URL, if set.
+     *
+     * @return them, or empty
+     */
     public Optional<PeeringSelfRecord> current() {
         return jdbc.sql("""
                 SELECT s.name, s.url, s.changed_at, u.display_name FROM peering_self s LEFT JOIN security_user u ON u.id = s.changed_by

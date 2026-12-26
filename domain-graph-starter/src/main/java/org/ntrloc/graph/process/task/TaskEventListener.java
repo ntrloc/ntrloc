@@ -14,8 +14,10 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 import java.util.EnumSet;
 
-// Registered on SpringProcessEngineConfiguration (see ProcessEngineConfig) for these three event
-// types. getTypes scopes the listener; onEvent double-checks the type as a backstop.
+/**
+ * Registered on SpringProcessEngineConfiguration (see ProcessEngineConfig) for these three event types. getTypes scopes
+ * the listener; onEvent double-checks the type as a backstop.
+ */
 @Component
 public class TaskEventListener extends AbstractFlowableEventListener {
 
@@ -26,6 +28,11 @@ public class TaskEventListener extends AbstractFlowableEventListener {
 
     private final ClusterEventBroadcaster clusterEventBroadcaster;
 
+    /**
+     * Creates the listener.
+     *
+     * @param clusterEventBroadcaster tells the cluster a task changed
+     */
     public TaskEventListener(ClusterEventBroadcaster clusterEventBroadcaster) {
         this.clusterEventBroadcaster = clusterEventBroadcaster;
     }

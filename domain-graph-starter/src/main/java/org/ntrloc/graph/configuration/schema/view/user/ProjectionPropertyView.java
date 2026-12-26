@@ -12,9 +12,14 @@ import org.springframework.lang.Nullable;
 import java.util.List;
 
 /**
- * A property the caller can read. {@code cardinality}: the widest any revision in use gives it, so a set or list
- * while any item may still hold one (decision 35). {@code values}: a controlled list's. {@code deprecated}: its values
- * can't be set or changed.
+ * A property the caller can read.
+ *
+ * @param name its name
+ * @param description its description
+ * @param type its type
+ * @param cardinality the widest any revision in use gives it, so a set or list while any item may still hold one
+ * @param deprecated whether its values can't be set or changed
+ * @param values a controlled list's values
  */
 public record ProjectionPropertyView(String name, @Nullable String description, PropertyType type, PropertyCardinality cardinality,
                                      boolean deprecated, @Nullable List<AllowedControlledListValue> values) {

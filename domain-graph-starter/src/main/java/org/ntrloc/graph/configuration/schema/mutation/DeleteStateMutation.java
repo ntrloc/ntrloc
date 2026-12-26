@@ -6,5 +6,10 @@ package org.ntrloc.graph.configuration.schema.mutation;
 
 import java.util.UUID;
 
+/**
+ * Removes a state, with its transitions.
+ *
+ * @param id the state
+ */
 public record DeleteStateMutation(UUID id) implements DefinitionMutation {
 }

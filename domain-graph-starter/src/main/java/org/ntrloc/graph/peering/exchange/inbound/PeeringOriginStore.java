@@ -29,6 +29,11 @@ public class PeeringOriginStore implements PeeringOrigins, PeeringOriginWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public PeeringOriginStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

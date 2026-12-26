@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.stream.Collectors;
 
+/** The MCP tool for running mutation requests. */
 @Component
 public class MutationTools {
 
@@ -30,11 +31,24 @@ public class MutationTools {
     private final ItemWriteService itemWriteService;
     private final McpPrincipalResolverAdapter principalResolver;
 
+    /**
+     * Creates the tools.
+     *
+     * @param itemWriteService writes items
+     * @param principalResolver who is calling
+     */
     public MutationTools(ItemWriteService itemWriteService, McpPrincipalResolverAdapter principalResolver) {
         this.itemWriteService = itemWriteService;
         this.principalResolver = principalResolver;
     }
 
+    /**
+     * Runs a mutation request.
+     *
+     * @param request the request
+     * @param requestContext the MCP request
+     * @return what it did
+     */
     @McpTool(description = """
             Creates, updates, or deletes items and links in one atomic request.
 

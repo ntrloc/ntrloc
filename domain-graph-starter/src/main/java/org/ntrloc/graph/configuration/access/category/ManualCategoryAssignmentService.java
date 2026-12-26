@@ -28,15 +28,36 @@ public class ManualCategoryAssignmentService {
 
     private final LedgerRegisterCoordinator coordinator;
 
+    /**
+     * Creates the service.
+     *
+     * @param coordinator ledgers the change
+     */
     public ManualCategoryAssignmentService(LedgerRegisterCoordinator coordinator) {
         this.coordinator = coordinator;
     }
 
+    /**
+     * Adds a category to an item by hand, with why.
+     *
+     * @param itemId the item
+     * @param categoryId the category
+     * @param principal who makes it
+     * @param reason why
+     */
     @PreAuthorize("#principal != null")
     public void addItemCategory(UUID itemId, UUID categoryId, NtrlocPrincipal principal, String reason) {
         commit(List.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), Set.of(manual(categoryId, principal.id(), reason)), Set.of())), principal);
     }
 
+    /**
+     * Removes a category from an item by hand, with why.
+     *
+     * @param itemId the item
+     * @param categoryId the category
+     * @param principal who makes it
+     * @param reason why
+     */
     @PreAuthorize("#principal != null")
     public void removeItemCategory(UUID itemId, UUID categoryId, NtrlocPrincipal principal, String reason) {
         commit(List.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), Set.of(), Set.of(manual(categoryId, principal.id(), reason)))), principal);

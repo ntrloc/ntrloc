@@ -13,6 +13,15 @@ import java.util.Map;
 /**
  * An item type the caller can read. {@code supertype} names its parent when they can read that too; {@code links} are
  * by the name this type gives each link; {@code sortableFields} are those of what they can read.
+ *
+ * @param name the item type
+ * @param description its description
+ * @param abstractType whether it's abstract
+ * @param supertype its parent, when the caller can read that
+ * @param properties what they can read
+ * @param groups the groups of those
+ * @param links the links they can read, by this type's name for each
+ * @param sortableFields what they can sort on
  */
 public record ProjectionItemTypeView(String name, @Nullable String description, boolean abstractType, @Nullable String supertype,
                                      List<ProjectionPropertyView> properties, List<ProjectionPropertyGroupView> groups,

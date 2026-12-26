@@ -44,7 +44,7 @@ import java.util.stream.Stream;
  * latest (new ones land there); each property's cardinalities in those revisions; the deprecated properties some item
  * or link still holds. Worked out again after the commit of anything that can change it: a write moving an item or link
  * to another revision, a delete, a promotion, a schema change. Each owner's row is worked out under its own lock, so
- * the last of two concurrent changes sees both. When a row changes, consumers are told (`schemaChanged`, decision 42)
+ * the last of two concurrent changes sees both. When a row changes, consumers are told ({@code schemaChanged})
  * and re-request their schema.
  */
 @Component
@@ -64,6 +64,17 @@ public class InUse {
     private final AtomicReference<Set<UUID>> heldAsList = new AtomicReference<>();
     private final java.util.concurrent.atomic.AtomicLong heldAsListGeneration = new java.util.concurrent.atomic.AtomicLong();
 
+    /**
+     * Creates the service.
+     *
+     * @param register what's in use, as last worked out
+     * @param revisions structural revisions
+     * @param schemaService reads the schema
+     * @param transaction works it out in a transaction of its own
+     * @param events publishes InUseChanged
+     * @param broadcaster tells admins
+     * @param clusterService tells other nodes
+     */
     public InUse(InUseRegister register, StructuralRevisionStore revisions, SchemaService schemaService, TransactionTemplate transaction,
                  ApplicationEventPublisher events, ClusterEventBroadcaster broadcaster, ClusterService clusterService) {
         this.register = register;
@@ -76,14 +87,23 @@ public class InUse {
         changedTopic.addMessageListener(_ -> forget());
     }
 
-    /** What's in use for an item type or link type, as last worked out. */
+    /**
+     * What's in use for an item type or link type, as last worked out.
+     *
+     * @param ownerId the item type or link type
+     * @return what's in use, or empty if it isn't worked out yet
+     */
     public Optional<InUseRegister.InUse> of(UUID ownerId) {
         return register.get(ownerId);
     }
 
     /**
-     * Whether some item or link may hold the property as a list (decision 35): its latest has it as a list or set, or a
-     * revision in use does. Queries over it then match a value held singly or in a list.
+     * Whether some item or link may hold the property as a list: its latest has it as a list or set, or a revision in
+     * use does. Queries over it then match a value held singly or in a list.
+     *
+     * @param propertyId the property
+     * @param latest its cardinality in the latest revision
+     * @return whether it may
      */
     public boolean mayHoldList(UUID propertyId, PropertyCardinality latest) {
         if (latest != PropertyCardinality.SINGLE) return true;
@@ -103,12 +123,20 @@ public class InUse {
         heldAsList.set(null);
     }
 
-    /** What's in use for every item type and link type worked out so far, by its id. */
+    /**
+     * What's in use for every item type and link type worked out so far, by its id.
+     *
+     * @return what's in use, by owner id
+     */
     public Map<UUID, InUseRegister.InUse> all() {
         return register.all();
     }
 
-    /** Something that can change what's in use for this item type or link type happened; worked out after it commits. */
+    /**
+     * Something that can change what's in use for this item type or link type happened; worked out after it commits.
+     *
+     * @param ownerId the item type or link type
+     */
     public void touched(UUID ownerId) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             refresh(List.of(ownerId));

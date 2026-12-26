@@ -28,6 +28,12 @@ public final class PipelineRefIds {
     private PipelineRefIds() {
     }
 
+    /**
+     * A pipeline's JSON with the editor's refIds replaced by ids.
+     *
+     * @param node the pipeline JSON
+     * @return the JSON
+     */
     public static JsonNode resolve(JsonNode node) {
         return new PipelineRefIds().resolved(node);
     }

@@ -18,9 +18,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Changesets' groups and memberships: each changeset's changes (tables changeset_group_change,
-// changeset_membership_change) and its ChangesetGroups view, built from live's groups as they are now. Written only by
-// ChangesetUserService; other changeset code reads through ChangesetGroupStoreReader.
+/**
+ * Changesets' groups and memberships: each changeset's changes (tables changeset_group_change,
+ * changeset_membership_change) and its ChangesetGroups view, built from live's groups as they are now. Written only by
+ * ChangesetUserService; other changeset code reads through ChangesetGroupStoreReader.
+ */
 @Component
 public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
@@ -41,6 +43,14 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
     private final ChangesetTopics.ChangesetTopic<String> groupsChangedTopic;
     private final Map<UUID, CachedView> views = new ConcurrentHashMap<>();
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param liveGroups live's groups
+     * @param liveUsers live's users, for building views
+     * @param topics changeset topics, for telling other nodes
+     */
     public ChangesetGroupStore(JdbcClient jdbcClient, UserGroupStore liveGroups, UserAccessCache liveUsers, ChangesetTopics topics) {
         this.jdbcClient = jdbcClient;
         this.liveGroups = liveGroups;
@@ -50,17 +60,20 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
     @Override
     public ChangesetGroups view(UUID changesetId) {
-        /**
-         * Read before building: a live change committed during the build leaves the view a generation behind, so the
-         * next read builds it again.
-         */
+        // Read before building: a live change committed during the build leaves the view a generation behind, so the
+        // next read builds it again.
         long generation = liveUsers.generation();
         return views.compute(changesetId, (id, cached) -> cached != null && cached.liveGeneration() == generation
                 ? cached
                 : new CachedView(generation, build(id))).changeset();
     }
 
-    /** As view, built afresh and not kept: for apply, whose live writes a view mustn't be cached with. */
+    /**
+     * As view, built afresh and not kept: for apply, whose live writes a view mustn't be cached with.
+     *
+     * @param changesetId the changeset
+     * @return the view
+     */
     public ChangesetGroups build(UUID changesetId) {
         return new ChangesetGroups(liveGroups.listUserGroups(), liveGroups.listMemberships(), groupChanges(changesetId), membershipChanges(changesetId));
     }
@@ -87,7 +100,14 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
                 .list();
     }
 
-    /** A group the changeset makes, with the id it keeps when the changeset is applied. */
+    /**
+     * A group the changeset makes, with the id it keeps when the changeset is applied.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param name its name
+     * @param parentId its parent
+     */
     public void create(UUID changesetId, UUID groupId, String name, UUID parentId) {
         jdbcClient.sql("""
                 INSERT INTO changeset_group_change (changeset_id, group_id, created, name, parent_id)
@@ -97,9 +117,14 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    // --- Bases: where each live group the changeset touches was against live (Phase 4: groups reconcile whole) ---
+    // --- Bases: where each live group the changeset touches was against live (groups reconcile whole) ---
 
-    /** The base position of each live group the changeset touches. */
+    /**
+     * The base position of each live group the changeset touches.
+     *
+     * @param changesetId the changeset
+     * @return the positions, by group
+     */
     public Map<UUID, Long> groupBases(UUID changesetId) {
         Map<UUID, Long> bases = new java.util.HashMap<>();
         jdbcClient.sql("SELECT group_id, base_position FROM changeset_group_base WHERE changeset_id = :changesetId")
@@ -108,7 +133,13 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         return bases;
     }
 
-    /** The group is touched from here on, against live at `position`; kept as it was if it already is. */
+    /**
+     * The group is touched from here on, against live at {@code position}; kept as it was if it already is.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param position the live changelog position
+     */
     public void touchGroup(UUID changesetId, UUID groupId, long position) {
         jdbcClient.sql("""
                 INSERT INTO changeset_group_base (changeset_id, group_id, base_position) VALUES (:changesetId, :groupId, :position)
@@ -116,7 +147,13 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
                 """).param(PARAM_CHANGESET_ID, changesetId).param(PARAM_GROUP_ID, groupId).param("position", position).update();
     }
 
-    /** The changeset's changes to the group now start from live at `position` (reconciled: keep). */
+    /**
+     * The changeset's changes to the group now start from live at {@code position} (reconciled: keep).
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param position the live changelog position
+     */
     public void rebaseGroup(UUID changesetId, UUID groupId, long position) {
         jdbcClient.sql("""
                 INSERT INTO changeset_group_base (changeset_id, group_id, base_position) VALUES (:changesetId, :groupId, :position)
@@ -125,7 +162,12 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    /** The changeset drops everything it changes about the group: the group's change, its memberships, its base. */
+    /**
+     * The changeset drops everything it changes about the group: the group's change, its memberships, its base.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     */
     public void discardGroup(UUID changesetId, UUID groupId) {
         for (String table : List.of("changeset_group_change", "changeset_membership_change", "changeset_group_base")) {
             jdbcClient.sql("DELETE FROM " + table + " WHERE changeset_id = :changesetId AND group_id = :groupId")
@@ -143,12 +185,26 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
                 """).param(PARAM_CHANGESET_ID, changesetId).param(PARAM_GROUP_ID, groupId).update();
     }
 
-    /** The group's name in the changeset; `liveName` is live's now, or null for a group the changeset makes. */
+    /**
+     * The group's name in the changeset; {@code liveName} is live's now, or null for a group the changeset makes.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param name its name
+     * @param liveName live's name now; null for a group the changeset makes
+     */
     public void setName(UUID changesetId, UUID groupId, String name, String liveName) {
         setField(changesetId, groupId, "name", "base_name", "text", name.equals(liveName) ? null : name, liveName);
     }
 
-    /** The group's parent in the changeset; `liveParentId` is live's now, or null for a group the changeset makes. */
+    /**
+     * The group's parent in the changeset; {@code liveParentId} is live's now, or null for a group the changeset makes.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param parentId its parent
+     * @param liveParentId live's parent now; null for a group the changeset makes
+     */
     public void setParent(UUID changesetId, UUID groupId, UUID parentId, UUID liveParentId) {
         setField(changesetId, groupId, "parent_id", "base_parent_id", "uuid", parentId.equals(liveParentId) ? null : parentId, liveParentId);
     }
@@ -171,8 +227,12 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
     }
 
     /**
-     * The changeset removes the group: a live one is marked deleted, with live's changes to it so far (`touches`);
+     * The changeset removes the group: a live one is marked deleted, with live's changes to it so far ({@code touches});
      * one the changeset makes goes, with its memberships.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @param touches live's changes to it so far
      */
     public void delete(UUID changesetId, UUID groupId, int touches) {
         int removed = jdbcClient.sql("DELETE FROM changeset_group_change WHERE changeset_id = :changesetId AND group_id = :groupId AND created")
@@ -189,7 +249,12 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    /** A live group the changeset deleted is back, with whatever else the changeset changed about it. */
+    /**
+     * A live group the changeset deleted is back, with whatever else the changeset changed about it.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     */
     public void restore(UUID changesetId, UUID groupId) {
         jdbcClient.sql("UPDATE changeset_group_change SET deleted = FALSE, deleted_touches = NULL WHERE changeset_id = :changesetId AND group_id = :groupId")
                 .param(PARAM_CHANGESET_ID, changesetId).param(PARAM_GROUP_ID, groupId).update();
@@ -197,14 +262,25 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    /** The changeset no longer changes the group at all (live deleted it). */
+    /**
+     * The changeset no longer changes the group at all (live deleted it).
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     */
     public void discard(UUID changesetId, UUID groupId) {
         jdbcClient.sql("DELETE FROM changeset_group_change WHERE changeset_id = :changesetId AND group_id = :groupId")
                 .param(PARAM_CHANGESET_ID, changesetId).param(PARAM_GROUP_ID, groupId).update();
         changed(changesetId);
     }
 
-    /** The changeset no longer changes this membership (live deleted the user or group). */
+    /**
+     * The changeset no longer changes this membership (live deleted the user or group).
+     *
+     * @param changesetId the changeset
+     * @param userId the user
+     * @param groupId the group
+     */
     public void discardMembership(UUID changesetId, UUID userId, UUID groupId) {
         jdbcClient.sql("DELETE FROM changeset_membership_change WHERE changeset_id = :changesetId AND user_id = :userId AND group_id = :groupId")
                 .param(PARAM_CHANGESET_ID, changesetId).param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
@@ -212,7 +288,15 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         changed(changesetId);
     }
 
-    /** Whether the user is in the group in the changeset; set to live's value, the changeset no longer changes it. */
+    /**
+     * Whether the user is in the group in the changeset; set to live's value, the changeset no longer changes it.
+     *
+     * @param changesetId the changeset
+     * @param userId the user
+     * @param groupId the group
+     * @param member whether the user is in the group
+     * @param liveMember whether the user is in it in live
+     */
     public void setMembership(UUID changesetId, UUID userId, UUID groupId, boolean member, boolean liveMember) {
         jdbcClient.sql("DELETE FROM changeset_membership_change WHERE changeset_id = :changesetId AND user_id = :userId AND group_id = :groupId")
                 .param(PARAM_CHANGESET_ID, changesetId).param(PARAM_USER_ID, userId).param(PARAM_GROUP_ID, groupId).update();
@@ -239,7 +323,11 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
         return views.containsKey(changesetId);
     }
 
-    /** The changeset has closed: its view goes, on every node, once the caller's transaction commits. */
+    /**
+     * The changeset has closed: its view goes, on every node, once the caller's transaction commits.
+     *
+     * @param changesetId the changeset
+     */
     public void forget(UUID changesetId) {
         changed(changesetId);
     }
@@ -268,7 +356,11 @@ public class ChangesetGroupStore implements ChangesetGroupStoreReader {
 
     /**
      * Copies a changeset's group changes, membership changes and group bases into another (a clone), with each id
-     * found in `ids` (a JSON object of old id to new) replaced.
+     * found in {@code ids} (a JSON object of old id to new) replaced.
+     *
+     * @param from the original
+     * @param to the clone
+     * @param ids new ids by old, as JSON
      */
     public void copy(UUID from, UUID to, String ids) {
         jdbcClient.sql("""

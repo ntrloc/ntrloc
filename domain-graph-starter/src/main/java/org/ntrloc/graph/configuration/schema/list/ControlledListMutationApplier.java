@@ -41,6 +41,14 @@ public class ControlledListMutationApplier {
         this.store = store;
     }
 
+    /**
+     * Applies a mutation, if it's a controlled list mutation.
+     *
+     * @param mutation the mutation
+     * @param refIdToListId the batch's refIds so far: a list created with one is recorded in it
+     * @param results each create processed, added to
+     * @return whether it was a controlled list mutation
+     */
     public boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToListId, List<ControlledListMutationResult> results) {
         switch (mutation) {
             case CreateControlledListMutation m -> {

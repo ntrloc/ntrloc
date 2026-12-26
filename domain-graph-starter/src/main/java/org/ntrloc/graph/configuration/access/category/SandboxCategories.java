@@ -59,10 +59,24 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
     private static final Logger LOG = LoggerFactory.getLogger(SandboxCategories.class);
     private static final int LEDGER_BATCH = 500;
 
-    /** A type the changeset changes, and how far the sandbox has got with it. */
+    /**
+     * A type the changeset changes, and how far the sandbox has got with it.
+     *
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param starting whether its copy of live's categories isn't made yet
+     * @param itemsLeft how many are left
+     * @param itemsDiffering how many items' categories differ from live's
+     */
     public record TypeStatus(UUID itemTypeId, String itemTypeName, boolean starting, long itemsLeft, long itemsDiffering) {}
 
-    /** What the sandbox is still working out, for the notice under the header. */
+    /**
+     * What the sandbox is still working out, for the notice under the header.
+     *
+     * @param evaluating whether there is work left
+     * @param itemsLeft how many items are left in all
+     * @param types the types
+     */
     public record Status(boolean evaluating, long itemsLeft, List<TypeStatus> types) {}
 
     private final SandboxCategoryStore store;
@@ -77,6 +91,20 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
     private final Duration ledgerSettle;
     private final Duration ledgerAbandon;
 
+    /**
+     * Creates the service.
+     *
+     * @param store the sandbox's categories
+     * @param sandboxes reads sandboxes
+     * @param changesetPipelines the changeset's pipelines
+     * @param changesetCategories the changeset's categories
+     * @param livePipelines live's pipelines
+     * @param decisions decides categories
+     * @param transactions runs each batch in its own transaction
+     * @param batchSize how many items a batch does
+     * @param ledgerSettle how long before a ledger entry is settled
+     * @param ledgerAbandon how long before an uncommitted ledger entry is given up on
+     */
     public SandboxCategories(SandboxCategoryStore store, SandboxStoreReader sandboxes, ChangesetPipelineService changesetPipelines,
                              ChangesetCategoryService changesetCategories, CategoryDecisionPipelineStoreReader livePipelines,
                              PipelineCategoryDecisionService decisions, PlatformTransactionManager transactions,
@@ -99,7 +127,12 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
 
     // --- Reading ---
 
-    /** Where the sandbox's reads take items' categories from. */
+    /**
+     * Where the sandbox's reads take items' categories from.
+     *
+     * @param scope the sandbox; null for live
+     * @return the source
+     */
     public CategorySource categorySource(SandboxScope scope) {
         UUID changesetId = scope.changesetId();
         if (changesetId == null) return CategorySource.Live.INSTANCE;
@@ -108,6 +141,12 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return new CategorySource.Sandbox(scope.sandboxId(), store.heldTypeIds(scope.sandboxId()), names);
     }
 
+    /**
+     * What the sandbox is still working out.
+     *
+     * @param scope the sandbox; null for live
+     * @return the status
+     */
     public Status status(SandboxScope scope) {
         UUID changesetId = scope.changesetId();
         if (changesetId == null) return new Status(false, 0, List.of());
@@ -127,7 +166,21 @@ public class SandboxCategories implements BackgroundTask, BackgroundWorkSource {
         return new Status(types.stream().anyMatch(t -> t.starting() || t.itemsLeft() > 0), left, types);
     }
 
-    /** A sandbox with work in flight: each type it's working out, and the live edits it has yet to take in. */
+    /**
+     * A sandbox with work in flight: each type it's working out, and the live edits it has yet to take in.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when it started
+     * @param progressedAt when it last moved
+     * @param done how many items are done
+     * @param total how many there are
+     * @param sandboxId the sandbox
+     * @param sandboxName its name
+     * @param types each type it is working out
+     * @param itemsQueued live edits it has yet to take in
+     * @param failures how many items it couldn't do
+     */
     @JsonTypeName("sandbox-categories")
     public record WorkStatus(String label, UUID scope, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt, Long done,
                              Long total, UUID sandboxId, String sandboxName, List<TypeWork> types, long itemsQueued, long failures)

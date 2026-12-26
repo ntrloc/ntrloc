@@ -41,7 +41,11 @@ public class InboundHandshake {
     private final boolean holdsCopies;
     private final TransactionTemplate transactions;
 
-    /** Whether this domain can hold copies of what's lent to it: said in its answers, so a source offers only what it can take. */
+    /**
+     * Whether this domain can hold copies of what's lent to it: said in its answers, so a source offers only what it can take.
+     *
+     * @return whether it can
+     */
     public boolean holdsCopies() {
         return holdsCopies;
     }
@@ -54,6 +58,14 @@ public class InboundHandshake {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * A relationship request from a source: checked, held as pending for an admin here, and answered.
+     *
+     * @param body the request
+     * @param timestamp when it was signed
+     * @param signature its signature
+     * @return the answer
+     */
     public Delivery.RelationshipResponse receiveRequest(String body, long timestamp, String signature) {
         PeeringSelfRecord us = self.current().orElseThrow(() -> new PeeringException(409, "This domain isn't set up for peering yet"));
         Delivery.RelationshipRequest request;
@@ -97,7 +109,15 @@ public class InboundHandshake {
         return new Delivery.RelationshipResponse(id, us.name(), InboundStatus.PENDING.name(), targetPublic, holdsCopies);
     }
 
-    /** As receiveRequest, telling PeeringResponseSigning which relationship's key to sign the answer with. */
+    /**
+     * As receiveRequest, telling PeeringResponseSigning which relationship's key to sign the answer with.
+     *
+     * @param body the request
+     * @param timestamp when it was signed
+     * @param signature its signature
+     * @param http the HTTP request, which carries the relationship to sign with
+     * @return the answer
+     */
     public Delivery.RelationshipResponse receiveRequest(String body, long timestamp, String signature, jakarta.servlet.http.HttpServletRequest http) {
         Delivery.RelationshipResponse answer = receiveRequest(body, timestamp, signature);
         http.setAttribute(PeeringResponseSigning.RESPONDING_FOR, answer.relationshipId());
@@ -115,7 +135,15 @@ public class InboundHandshake {
         throw new PeeringException(400, "A request offering lookups needs the http(s) URL they're answered at");
     }
 
-    /** The relationship a request is signed for, if it is: whatever its status (a pending one may ask how it stands). */
+    /**
+     * The relationship a request is signed for, if it is: whatever its status (a pending one may ask how it stands).
+     *
+     * @param relationshipId the relationship's id, as sent
+     * @param timestamp when the request was signed
+     * @param body the request's body
+     * @param signature its signature
+     * @return the relationship, or empty if the signature doesn't check out
+     */
     public Optional<InboundRelationshipRecord> authenticate(String relationshipId, long timestamp, String body, String signature) {
         UUID id;
         try {
@@ -131,6 +159,10 @@ public class InboundHandshake {
      * How the relationship stands, for its source's status check, with a change pending decided or not, and this domain
      * as it is now. What the check says of the source (Delivery.Identity, signed with its key) is taken first, if the
      * relationship is open; told: this domain as the source has now heard it.
+     *
+     * @param relationship the relationship
+     * @param body the status check's body
+     * @return the answer
      */
     public Map<String, String> answerStatus(InboundRelationshipRecord relationship, String body) {
         if (!relationship.status().finished() && !body.isBlank()) recordSource(relationship, body);
@@ -177,6 +209,9 @@ public class InboundHandshake {
     /**
      * A change to what the relationship lends, proposed by its source: held, replacing any pending before it,
      * until an admin here decides. Only over an accepted relationship.
+     *
+     * @param relationship the relationship
+     * @param body the change
      */
     public void receiveChange(InboundRelationshipRecord relationship, String body) {
         if (relationship.status() != InboundStatus.ACCEPTED) {

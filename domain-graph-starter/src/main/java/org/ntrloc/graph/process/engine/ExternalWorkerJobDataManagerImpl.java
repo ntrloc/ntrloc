@@ -19,9 +19,13 @@ import java.util.List;
 /**
  * External worker jobs, as EXTERNAL_WORKER rows in process_job. Unused so far; the worker-specific finders are stubbed.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class ExternalWorkerJobDataManagerImpl extends AbstractJobDataManager<ExternalWorkerJobEntity> implements ExternalWorkerJobDataManager {
+
+    /** Creates the data manager. */
+    public ExternalWorkerJobDataManagerImpl() {
+    }
 
     @Override
     protected String jobKind() {

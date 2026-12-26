@@ -20,10 +20,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Users and groups as a whole: every change to them goes through here, each in one transaction, so the change and its
-// changelog entry (UserStore writes it) commit or roll back together. Removing a user or group also removes their
-// grants, since grant tables refer to principals by a bare UUID and nothing cascades; the changelog gets one entry for
-// the deletion, listing what went with it. The start of Phase 2's service in front of the user and group stores.
+/**
+ * Users and groups as a whole: every change to them goes through here, each in one transaction, so the change and its
+ * changelog entry (UserStore writes it) commit or roll back together. Removing a user or group also removes their
+ * grants, since grant tables refer to principals by a bare UUID and nothing cascades; the changelog gets one entry for
+ * the deletion, listing what went with it.
+ */
 @Service
 public class UserService {
 
@@ -35,6 +37,15 @@ public class UserService {
     private final RoleService roleService;
     private final ChangeLog changeLog;
 
+    /**
+     * Creates the service.
+     *
+     * @param userStore the users
+     * @param userGroupStore the groups
+     * @param accessService removes a principal's grants
+     * @param roleService removes a principal's roles
+     * @param changeLog records deletions
+     */
     public UserService(UserStore userStore, UserGroupStore userGroupStore, AccessService accessService, RoleService roleService,
                        ChangeLog changeLog) {
         this.userStore = userStore;
@@ -44,37 +55,86 @@ public class UserService {
         this.changeLog = changeLog;
     }
 
+    /**
+     * Creates a user.
+     *
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     * @return the user
+     */
     @Transactional
     public UserRecord createUser(String displayName, String email, boolean isAdmin) {
         return userStore.createUser(displayName, email, isAdmin);
     }
 
+    /**
+     * Updates a user's details.
+     *
+     * @param userId the user
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     */
     @Transactional
     public void updateUser(UUID userId, String displayName, String email, boolean isAdmin) {
         userStore.updateUser(userId, displayName, email, isAdmin);
     }
 
+    /**
+     * Creates a group at the top of the tree.
+     *
+     * @param name its name
+     * @return the group
+     */
     @Transactional
     public UserGroupRecord createRootUserGroup(String name) {
         return userGroupStore.createRootUserGroup(name);
     }
 
+    /**
+     * Creates a group.
+     *
+     * @param name its name
+     * @param parentId its parent group
+     * @return the group
+     */
     @Transactional
     public UserGroupRecord createUserGroup(String name, UUID parentId) {
         return userGroupStore.createUserGroup(name, parentId);
     }
 
-    /** With a given id: a group a draft created keeps its id when the draft is applied. */
+    /**
+     * With a given id: a group a draft created keeps its id when the draft is applied.
+     *
+     * @param id its id
+     * @param name its name
+     * @param parentId its parent group
+     * @return the group
+     */
     @Transactional
     public UserGroupRecord createUserGroup(UUID id, String name, UUID parentId) {
         return userGroupStore.createUserGroup(id, name, parentId);
     }
 
+    /**
+     * Renames a group.
+     *
+     * @param groupId the group
+     * @param name its new name
+     * @return the group
+     */
     @Transactional
     public UserGroupRecord renameUserGroup(UUID groupId, String name) {
         return userGroupStore.updateUserGroup(groupId, name);
     }
 
+    /**
+     * Moves a group under another.
+     *
+     * @param groupId the group
+     * @param parentId its new parent
+     */
     @Transactional
     public void setParent(UUID groupId, UUID parentId) {
         userGroupStore.setParent(groupId, parentId);
@@ -92,21 +152,43 @@ public class UserService {
         userGroupStore.checkNames();
     }
 
+    /**
+     * Adds a user to a group.
+     *
+     * @param userId the user
+     * @param groupId the group
+     */
     @Transactional
     public void addMember(UUID userId, UUID groupId) {
         userGroupStore.addUserToUserGroup(userId, groupId);
     }
 
+    /**
+     * Removes a user from a group.
+     *
+     * @param userId the user
+     * @param groupId the group
+     */
     @Transactional
     public void removeMember(UUID userId, UUID groupId) {
         userGroupStore.removeUserFromUserGroup(userId, groupId);
     }
 
+    /**
+     * Adds every user to a group.
+     *
+     * @param groupId the group
+     */
     @Transactional
     public void addEveryUser(UUID groupId) {
         userGroupStore.addAllUsersToUserGroup(groupId);
     }
 
+    /**
+     * Deletes a user, with their grants and roles; one changelog entry lists what went with them.
+     *
+     * @param userId the user
+     */
     @Transactional
     public void deleteUser(UUID userId) {
         UserRecord user = userStore.findUserById(userId).orElseThrow();
@@ -129,6 +211,9 @@ public class UserService {
     /**
      * Deletes the group with its grants. A group with subgroups is refused (UserGroupStore.HasSubgroupsException)
      * unless forced, which deletes the subgroups and their grants too. One changelog entry per group deleted.
+     *
+     * @param groupId the group
+     * @param force whether to delete its subgroups too
      */
     @Transactional
     public void deleteUserGroup(UUID groupId, boolean force) {

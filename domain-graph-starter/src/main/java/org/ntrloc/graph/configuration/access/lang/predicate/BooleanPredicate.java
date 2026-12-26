@@ -4,5 +4,6 @@
  */
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+/** A test of a true-or-false value. */
 public sealed interface BooleanPredicate extends Predicate permits IsTruePredicate, IsFalsePredicate {
 }

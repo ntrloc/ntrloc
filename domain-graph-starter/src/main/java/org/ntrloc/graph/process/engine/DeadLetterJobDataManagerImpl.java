@@ -13,9 +13,15 @@ import org.flowable.job.service.impl.persistence.entity.data.DeadLetterJobDataMa
 import java.util.ArrayList;
 import java.util.List;
 
-// Backs dead-letter jobs (ACT_RU_DEADLETTER_JOB) with job_kind = 'DEADLETTER' rows in process_job
-// -- where a job lands once JobRetryCmd exhausts its retries.
+/**
+ * Backs dead-letter jobs (ACT_RU_DEADLETTER_JOB) with job_kind = 'DEADLETTER' rows in process_job -- where a job lands
+ * once JobRetryCmd exhausts its retries.
+ */
 public class DeadLetterJobDataManagerImpl extends AbstractJobDataManager<DeadLetterJobEntity> implements DeadLetterJobDataManager {
+
+    /** Creates the data manager. */
+    public DeadLetterJobDataManagerImpl() {
+    }
 
     @Override
     protected String jobKind() {

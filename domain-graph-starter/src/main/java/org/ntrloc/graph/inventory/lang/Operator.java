@@ -6,16 +6,34 @@ package org.ntrloc.graph.inventory.lang;
 
 import org.ntrloc.graph.sql.Comparison;
 
+/** How a property's value is compared, in a guard or a search. */
 public enum Operator {
+    /** Equal to the value. */
     EQUALS,
+
+    /** Not equal to the value. */
     NOT_EQUALS,
+
+    /** Less than the value. */
     LESS_THAN,
+
+    /** Less than or equal to the value. */
     LESS_THAN_OR_EQUAL,
+
+    /** Greater than the value. */
     GREATER_THAN,
+
+    /** Greater than or equal to the value. */
     GREATER_THAN_OR_EQUAL,
+
+    /** Matching the value as a pattern, ignoring case. */
     LIKE;
 
-    /** How a register compares with this operator. LIKE ignores case. */
+    /**
+     * How a register compares with this operator. LIKE ignores case.
+     *
+     * @return the register's comparison
+     */
     public Comparison comparison() {
         return switch (this) {
             case EQUALS -> Comparison.EQUALS;

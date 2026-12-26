@@ -23,9 +23,11 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 import java.util.List;
 
-// A fixed list of member addresses, for hosts where multicast is blocked and there's no
-// Kubernetes or AWS discovery to lean on. Each node listens on exactly cluster.port -- no
-// auto-increment -- so the member list everyone shares is the truth.
+/**
+ * A fixed list of member addresses, for hosts where multicast is blocked and there's no Kubernetes or AWS discovery to
+ * lean on. Each node listens on exactly cluster.port -- no auto-increment -- so the member list everyone shares is the
+ * truth.
+ */
 @Component
 @ConditionalOnProperty(value = "cluster.strategy", havingValue = "tcp-ip")
 public class TcpIpClusterConfigurationFactory extends AbstractClusterConfiguration implements ClusterConfigurationFactory {
@@ -43,6 +45,16 @@ public class TcpIpClusterConfigurationFactory extends AbstractClusterConfigurati
     @Value("${cluster.tcp-ip.interface:}")
     private String networkInterface;
 
+    /**
+     * Creates the factory.
+     *
+     * @param clusterName the cluster's name
+     * @param mapConfigs the cluster's maps
+     * @param listConfigs the cluster's lists
+     * @param topicConfigs the cluster's topics
+     * @param queueConfigs the cluster's queues
+     * @param scheduledExecutorConfigs the cluster's scheduled executors
+     */
     public TcpIpClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
                                             List<MapConfig> mapConfigs,
                                             List<ListConfig> listConfigs,

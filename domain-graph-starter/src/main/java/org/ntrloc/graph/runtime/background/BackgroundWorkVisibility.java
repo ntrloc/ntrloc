@@ -10,9 +10,13 @@ import org.ntrloc.graph.runtime.event.ClusterEventVisibility;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.stereotype.Component;
 
-// "backgroundWorkChanged" goes to admins only: only they see Operations.
+/** "backgroundWorkChanged" goes to admins only: only they see Operations. */
 @Component
 public class BackgroundWorkVisibility implements ClusterEventVisibility {
+
+    /** Creates the visibility rule. */
+    public BackgroundWorkVisibility() {
+    }
 
     @Override
     public boolean supports(String eventType) {

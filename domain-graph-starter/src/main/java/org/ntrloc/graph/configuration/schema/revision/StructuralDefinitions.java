@@ -23,35 +23,96 @@ import java.util.stream.Collectors;
 /**
  * An item type's or trait's property definitions as items are judged by them, inherited ones included: what a
  * structural revision holds, complete.
+ *
+ * @param properties the properties
  */
 public record StructuralDefinitions(List<Property> properties) {
 
-    /** One property as items are judged by it. allowedValues: its controlled list's values (PropertyValues.comparable), or null without one. */
+    /**
+     * One property as items are judged by it. allowedValues: its controlled list's values (PropertyValues.comparable), or null without one.
+     *
+     * @param id the property
+     * @param name its name
+     * @param type its type
+     * @param cardinality its cardinality
+     * @param usage its usage
+     * @param controlledListId its controlled list, if any
+     * @param allowedValues the list's values (PropertyValues.comparable); null without one
+     */
     public record Property(UUID id, String name, PropertyType type, PropertyCardinality cardinality, PropertyUsage usage,
                            @Nullable UUID controlledListId, @Nullable List<String> allowedValues) {}
 
-    /** Why an item's values don't meet these definitions, for one property; index: which element of a list value. */
+    /**
+     * Why an item's values don't meet these definitions, for one property; index: which element of a list value.
+     *
+     * @param propertyId the property
+     * @param kind what kind of problem
+     * @param message what's wrong, in words
+     * @param index for a list value, which element
+     */
     public record Problem(UUID propertyId, Kind kind, String message, @Nullable Integer index) {
+        /**
+         * A problem with the value as a whole.
+         *
+         * @param propertyId the property
+         * @param kind what kind of problem
+         * @param message what's wrong, in words
+         */
         public Problem(UUID propertyId, Kind kind, String message) {
             this(propertyId, kind, message, null);
         }
 
+        /**
+         * The same problem, in other words.
+         *
+         * @param newMessage the words
+         * @return the problem
+         */
         public Problem withMessage(String newMessage) {
             return new Problem(propertyId, kind, newMessage, index);
         }
     }
 
-    public enum Kind { MISSING, NOT_IN_REVISION, WRONG_SHAPE, DUPLICATE, WRONG_TYPE, NOT_IN_LIST, CLEARED, FROZEN }
+    /** What kind of problem. */
+    public enum Kind {
+        /** A required property has no value. */
+        MISSING,
 
+        /** A value for a property the revision doesn't have. */
+        NOT_IN_REVISION,
+
+        /** A single value where a list is taken, or the reverse. */
+        WRONG_SHAPE,
+
+        /** The same value twice in a set. */
+        DUPLICATE,
+
+        /** A value of the wrong type. */
+        WRONG_TYPE,
+
+        /** A value that isn't in the property's controlled list. */
+        NOT_IN_LIST,
+
+        /** A required-on-create property cleared once set. */
+        CLEARED,
+
+        /** A deprecated property set or changed. */
+        FROZEN
+    }
+
+    /** Copies the properties. */
     public StructuralDefinitions {
         properties = List.copyOf(properties);
     }
 
     /**
-     * Whether an item that met `earlier` might not meet these: the test for a new revision (decision 6). A new
+     * Whether an item that met {@code earlier} might not meet these: the test for a new revision. A new
      * required property; optional or required on create to required; any change of cardinality (stored values would have the wrong shape);
      * a controlled list where there was none, a different list, or one that lost values. Not: a new optional property,
      * a property removed (its values are ignored), a loosened rule, a rename, a description.
+     *
+     * @param earlier the earlier definitions
+     * @return whether these tighten them
      */
     public boolean tightens(StructuralDefinitions earlier) {
         Map<UUID, Property> before = byId(earlier);
@@ -72,9 +133,13 @@ public record StructuralDefinitions(List<Property> properties) {
 
     /**
      * Everything that keeps an item with these values (by property id; null or absent means unset) from meeting these
-     * definitions; empty when it does. `currentNames`: every property that exists now, by id, with its name now (names
+     * definitions; empty when it does. {@code currentNames}: every property that exists now, by id, with its name now (names
      * carry across revisions). A value for a property that exists now but isn't in these definitions is a problem; a
      * value for one that no longer exists is ignored.
+     *
+     * @param values the item's values, by property id
+     * @param currentNames every property that exists now, by id, with its name now
+     * @return the problems
      */
     public List<Problem> problems(Map<UUID, Object> values, Map<UUID, String> currentNames) {
         Map<UUID, Property> mine = byId(this);
@@ -97,8 +162,13 @@ public record StructuralDefinitions(List<Property> properties) {
     }
 
     /**
-     * What these definitions forbid of a write from `before` to `after`: clearing a value that can't be cleared once
+     * What these definitions forbid of a write from {@code before} to {@code after}: clearing a value that can't be cleared once
      * set (the ratchet), and any change to a deprecated property's value (the freeze).
+     *
+     * @param before the values before the write
+     * @param after the values after it
+     * @param currentNames every property that exists now, by id, with its name now
+     * @return the problems
      */
     public List<Problem> writeProblems(Map<UUID, Object> before, Map<UUID, Object> after, Map<UUID, String> currentNames) {
         List<Problem> problems = new ArrayList<>();

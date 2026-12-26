@@ -134,7 +134,7 @@ class CardinalityConformanceIntegrationTest extends AbstractIntegrationTest {
                         .anyMatch(err -> err.message().equals("Perspective 'products' requires a minimum of 1 link(s), but found 0")));
     }
 
-    // Decision 18, for link counts: the contributor is still at revision 1, where it needs no products.
+    // For link counts: the contributor is still at revision 1, where it needs no products.
     @Test
     void beforeItIsPromoted_anItemsOwnRevisionDecides() {
         UUID aContributor = create(contributor);

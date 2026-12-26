@@ -42,7 +42,16 @@ public class OidcProviderService implements ClientRegistrationRepository {
     private static final Set<String> REQUIRED_SCOPES = Set.of("openid", "email");
     private static final String ISSUER_URI_SCHEME = "The issuer URI must start with http:// or https://";
 
-    /** Everything but the client secret. scopes is space-separated. */
+    /**
+     * Everything but the client secret. scopes is space-separated.
+     *
+     * @param registrationId the provider's id in ntrloc
+     * @param displayName what the login page calls it
+     * @param issuerUri the provider's issuer
+     * @param clientId ntrloc's client id at the provider
+     * @param scopes the scopes asked for
+     * @param enabled whether it's offered at sign-in
+     */
     public record OidcProvider(String registrationId, String displayName, String issuerUri, String clientId,
                                String scopes, boolean enabled) {
 
@@ -56,8 +65,20 @@ public class OidcProviderService implements ClientRegistrationRepository {
         }
     }
 
+    /**
+     * A provider as stored.
+     *
+     * @param provider the provider
+     * @param updatedAt when it was last saved
+     */
     public record StoredOidcProvider(OidcProvider provider, OffsetDateTime updatedAt) {}
 
+    /**
+     * What a test of an issuer found.
+     *
+     * @param ok whether its discovery document could be read
+     * @param message what happened, for the admin
+     */
     public record TestResult(boolean ok, String message) {}
 
     private record CachedRegistration(long version, ClientRegistration registration) {}
@@ -72,19 +93,43 @@ public class OidcProviderService implements ClientRegistrationRepository {
         registrations.clear();
     }
 
+    /**
+     * Creates the service.
+     *
+     * @param store the stored providers
+     * @param secrets keeps the client secrets
+     */
     public OidcProviderService(OidcProviderStore store, SecretStore secrets) {
         this.store = store;
         this.secrets = secrets;
     }
 
+    /**
+     * Every provider, as stored.
+     *
+     * @return the providers
+     */
     public List<StoredOidcProvider> list() {
         return store.findAll().stream().map(OidcProviderService::stored).toList();
     }
 
+    /**
+     * The providers offered at sign-in.
+     *
+     * @return the enabled providers
+     */
     public List<OidcProvider> enabledProviders() {
         return store.findAll().stream().filter(OidcProviderRecord::enabled).map(OidcProviderService::providerOf).toList();
     }
 
+    /**
+     * Creates a provider.
+     *
+     * @param requested the provider
+     * @param clientSecret its client secret
+     * @param updatedBy the admin creating it
+     * @return the provider as stored
+     */
     @Transactional
     public StoredOidcProvider create(OidcProvider requested, String clientSecret, UUID updatedBy) {
         OidcProvider provider = requested.normalized();
@@ -103,7 +148,15 @@ public class OidcProviderService implements ClientRegistrationRepository {
         return stored(store.find(provider.registrationId()).orElseThrow());
     }
 
-    // A null or blank clientSecret keeps the stored one. The registration ID can't change.
+    /**
+     * A null or blank clientSecret keeps the stored one. The registration ID can't change.
+     *
+     * @param registrationId the provider's id
+     * @param requested the provider's new settings
+     * @param clientSecret a new client secret
+     * @param updatedBy the admin updating it
+     * @return the provider as stored
+     */
     @Transactional
     public StoredOidcProvider update(String registrationId, OidcProvider requested, String clientSecret, UUID updatedBy) {
         OidcProviderRecord existing = store.find(registrationId)
@@ -122,6 +175,12 @@ public class OidcProviderService implements ClientRegistrationRepository {
         return stored(store.find(registrationId).orElseThrow());
     }
 
+    /**
+     * Deletes a provider, with its client secret.
+     *
+     * @param registrationId the provider's id
+     * @param deletedBy the admin deleting it
+     */
     @Transactional
     public void delete(String registrationId, UUID deletedBy) {
         OidcProviderRecord existing = store.find(registrationId).orElseThrow(() -> new NoSuchProviderException(registrationId));
@@ -134,6 +193,9 @@ public class OidcProviderService implements ClientRegistrationRepository {
     /**
      * Fetches the issuer's discovery document, as a login would. Client ID and secret can only be checked by a real
      * sign-in. Nothing is saved.
+     *
+     * @param issuerUri the issuer
+     * @return what the test found
      */
     public TestResult test(String issuerUri) {
         String issuer = issuerUri == null ? "" : issuerUri.trim();
@@ -228,6 +290,7 @@ public class OidcProviderService implements ClientRegistrationRepository {
         return new StoredOidcProvider(providerOf(row), row.updatedAt());
     }
 
+    /** Thrown for a provider that doesn't exist. */
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public static class NoSuchProviderException extends RuntimeException {
         NoSuchProviderException(String registrationId) {

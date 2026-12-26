@@ -94,7 +94,7 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
         region = type().properties().stream().filter(p -> p.name().equals("region")).findFirst().orElseThrow().id();
     }
 
-    // Revision 1 required "region"; it judges no item in that copy or the latest, though the stored copy keeps it (decision 44).
+    // Revision 1 required "region"; it judges no item in that copy or the latest, though the stored copy keeps it.
     @Test
     void aRemovedProperty_leavesEveryRevisionOfItsType() {
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, typeId, "isbn", "d", PropertyType.STRING,
@@ -108,7 +108,7 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
                 .param("type", typeId).query(String.class).single()).contains(region.toString());
     }
 
-    // Decision 30: a removed property can't be read by a pipeline saved afterwards.
+    // A removed property can't be read by a pipeline saved afterwards.
     @Test
     void aRemovedProperty_cantBeReadByAPipeline() {
         UUID category = accessService.createCategory("Removal " + UUID.randomUUID(), null, "ITEM_TYPE", typeId).id();

@@ -7,8 +7,10 @@ package org.ntrloc.graph.security.identity;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-// graph.security.identity: who may sign in, and how. graph.security.identity.seed-local-accounts (LocalAccountSeeder)
-// is read by its condition alone.
+/**
+ * graph.security.identity: who may sign in, and how. graph.security.identity.seed-local-accounts (LocalAccountSeeder)
+ * is read by its condition alone.
+ */
 @Component
 @ConfigurationProperties(prefix = "graph.security.identity")
 public class IdentityProperties {
@@ -16,18 +18,42 @@ public class IdentityProperties {
     private Local local = new Local();
     private AutoProvision autoProvision = new AutoProvision();
 
+    /** Creates the properties, with their defaults. */
+    public IdentityProperties() {
+    }
+
+    /**
+     * Local sign-in's settings.
+     *
+     * @return the settings
+     */
     public Local getLocal() {
         return local;
     }
 
+    /**
+     * Sets local sign-in's settings.
+     *
+     * @param local the settings
+     */
     public void setLocal(Local local) {
         this.local = local;
     }
 
+    /**
+     * Auto-provisioning's settings.
+     *
+     * @return the settings
+     */
     public AutoProvision getAutoProvision() {
         return autoProvision;
     }
 
+    /**
+     * Sets auto-provisioning's settings.
+     *
+     * @param autoProvision the settings
+     */
     public void setAutoProvision(AutoProvision autoProvision) {
         this.autoProvision = autoProvision;
     }
@@ -36,10 +62,24 @@ public class IdentityProperties {
     public static class Local {
         private boolean enabled = true;
 
+        /** Creates the settings, with local sign-in on. */
+        public Local() {
+        }
+
+        /**
+         * Whether local sign-in is offered.
+         *
+         * @return whether it is
+         */
         public boolean isEnabled() {
             return enabled;
         }
 
+        /**
+         * Sets whether local sign-in is offered.
+         *
+         * @param enabled whether it is
+         */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
         }
@@ -52,10 +92,24 @@ public class IdentityProperties {
     public static class AutoProvision {
         private boolean enabled = false;
 
+        /** Creates the settings, with auto-provisioning off. */
+        public AutoProvision() {
+        }
+
+        /**
+         * Whether accounts are made at sign-in.
+         *
+         * @return whether they are
+         */
         public boolean isEnabled() {
             return enabled;
         }
 
+        /**
+         * Sets whether accounts are made at sign-in.
+         *
+         * @param enabled whether they are
+         */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
         }

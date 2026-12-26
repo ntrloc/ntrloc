@@ -17,9 +17,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-// Keeps the request's trace and span ids (its OpenTelemetry server span, started by the filter before this one) on
-// the request: an error is rendered in a later dispatch, after that span has ended, and its page and log line give
-// these ids.
+/**
+ * Keeps the request's trace and span ids (its OpenTelemetry server span, started by the filter before this one) on the
+ * request: an error is rendered in a later dispatch, after that span has ended, and its page and log line give these
+ * ids.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RequestTraceFilter extends OncePerRequestFilter {
@@ -28,6 +30,10 @@ public class RequestTraceFilter extends OncePerRequestFilter {
     static final String SPAN_ID = RequestTraceFilter.class.getName() + ".spanId";
     /** The error dispatch reports its own method, not the request's. */
     static final String METHOD = RequestTraceFilter.class.getName() + ".method";
+
+    /** Creates the filter. */
+    public RequestTraceFilter() {
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

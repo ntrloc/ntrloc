@@ -33,6 +33,8 @@
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
+        <!-- Javadoc is checked in full: HTML, tags, references, and a comment on everything public or protected. -->
+        <javadoc.doclint>all</javadoc.doclint>
         <!-- JaCoCo settings -->
         <jacoco.maven.plugin.version>0.8.15</jacoco.maven.plugin.version>
         <jacoco.exec.path>target/jacoco.exec</jacoco.exec.path>
@@ -197,8 +199,14 @@
                     <version>${maven-javadoc-plugin.version}</version>
                     <configuration>
                         <quiet>true</quiet>
-                        <!-- Not checked yet: comments are brought up to Javadoc's norms first. -->
-                        <doclint>none</doclint>
+                        <doclint>${javadoc.doclint}</doclint>
+                        <failOnWarnings>true</failOnWarnings>
+                        <additionalOptions>
+                            <additionalOption>-Xmaxwarns</additionalOption>
+                            <additionalOption>100000</additionalOption>
+                            <additionalOption>-Xmaxerrs</additionalOption>
+                            <additionalOption>100000</additionalOption>
+                        </additionalOptions>
                     </configuration>
                     <executions>
                         <execution>

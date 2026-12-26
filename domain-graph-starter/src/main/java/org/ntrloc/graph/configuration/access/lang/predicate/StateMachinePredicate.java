@@ -4,5 +4,6 @@
  */
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
+/** A test of an item's state in a state machine. */
 public sealed interface StateMachinePredicate extends Predicate permits StateEqualsPredicate {
 }

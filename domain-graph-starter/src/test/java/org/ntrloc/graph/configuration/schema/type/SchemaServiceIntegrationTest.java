@@ -158,7 +158,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
         var adminItem = findItem(itemName);
         assertThat(adminItem.traits()).extracting(t -> t.name()).contains(traitName);
-        /** A trait's contributions sit on the item under their own names, tagged with where they came from. */
+        // A trait's contributions sit on the item under their own names, tagged with where they came from.
         assertThat(adminItem.properties()).filteredOn(p -> p.name().equals("inheritedProp")).singleElement()
                 .satisfies(p -> assertThat(p.definedIn().entityName()).isEqualTo(traitName));
         assertThat(adminItem.groups()).extracting(g -> g.name()).doesNotContain(traitName);
@@ -1025,7 +1025,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         var afterDelete = schemaService.getAdminSchema().items().stream()
                 .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
                 .stateMachines().get(0).states();
-        /** The user-defined state is gone; the START/END pseudostates remain. */
+        // The user-defined state is gone; the START/END pseudostates remain.
         assertThat(afterDelete).extracting(s -> s.name()).containsExactlyInAnyOrder("__start__", "__end__");
     }
 
@@ -1094,13 +1094,13 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         UUID s1 = states.stream().filter(s -> s.name().equals("s1")).findFirst().orElseThrow().id();
         UUID s2 = states.stream().filter(s -> s.name().equals("s2")).findFirst().orElseThrow().id();
 
-        /** into START -> rejected */
+        // into START -> rejected
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(s1, startId, "x", null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("START");
-        /** out of END -> rejected */
+        // out of END -> rejected
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(endId, s1, "x", null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("END");
-        /** START -> s1 with a guard -> rejected */
+        // START -> s1 with a guard -> rejected
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateTransitionMutation(startId, s1, "start", null, null, guardJson()))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("guard");
         // START -> s1 (no guard) -> ok; a second outgoing from START -> rejected
@@ -1414,10 +1414,8 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(cName, "d", List.of(), bId, false, null)));
         UUID cId = findItem(cName).id();
 
-        /**
-         * Chain: C's supertype is B, B's supertype is A. Setting A's supertype to C would close the loop (A -> C -> B
-         * -> A).
-         */
+        // Chain: C's supertype is B, B's supertype is A. Setting A's supertype to C would close the loop (A -> C -> B
+        // -> A).
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(
                 new UpdateItemDefinitionMutation(aId, aName, "d", cId, false, null))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1739,10 +1737,8 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(GROUP, outerId, "inner", "d", List.of(), List.of())));
         UUID innerId = findGroup(itemId, "outer").groups().get(0).id();
 
-        /**
-         * inner is already nested inside outer -- moving outer to become a child of inner would create a cycle (outer
-         * -> inner -> outer).
-         */
+        // inner is already nested inside outer -- moving outer to become a child of inner would create a cycle (outer
+        // -> inner -> outer).
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(
                 new MovePropertyGroupDefinitionMutation(outerId, GROUP, innerId))))
                 .isInstanceOf(IllegalArgumentException.class)

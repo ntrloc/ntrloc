@@ -4,4 +4,9 @@
  */
 package org.ntrloc.graph.inventory.lang;
 
+/**
+ * The property has a value.
+ *
+ * @param propertyName the property, by name
+ */
 public record PropertyExistencePredicate(String propertyName) implements Predicate {}

@@ -10,12 +10,17 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 import java.util.UUID;
 
-// Answers the changeset package's question of where a changeset is attached, from the sandbox registry.
+/** Answers the changeset package's question of where a changeset is attached, from the sandbox registry. */
 @Component
 public class SandboxChangesetAttachments implements ChangesetAttachments {
 
     private final SandboxStoreReader store;
 
+    /**
+     * Creates the attachments.
+     *
+     * @param store the sandbox registry
+     */
     public SandboxChangesetAttachments(SandboxStoreReader store) {
         this.store = store;
     }

@@ -25,6 +25,13 @@ public final class Transfers {
     private final Map<UUID, Integer> byPeer = new HashMap<>();
     private final Map<UUID, Integer> largeByPeer = new HashMap<>();
 
+    /**
+     * Creates the limits.
+     *
+     * @param overall how many transfers may go at once; at least one
+     * @param perPeer how many may go to one peer; at least one
+     * @param smallBelow the size below which a binary counts as small
+     */
     public Transfers(int overall, int perPeer, long smallBelow) {
         this.overall = Math.max(1, overall);
         this.perPeer = Math.max(1, perPeer);

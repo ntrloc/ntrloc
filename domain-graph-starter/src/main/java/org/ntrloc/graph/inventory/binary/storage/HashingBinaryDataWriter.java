@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
+/** Writes content, hashing it on the way. */
 public class HashingBinaryDataWriter {
 
     private final String id;
@@ -24,6 +25,13 @@ public class HashingBinaryDataWriter {
     @SuppressWarnings("java:S9428")
     private final MessageDigest md5Digest;
 
+    /**
+     * Creates the writer.
+     *
+     * @param id the writer's id
+     * @param outputStream where the bytes go
+     * @throws NoSuchAlgorithmException when a hash isn't available
+     */
     @SuppressWarnings("java:S4790")
     public HashingBinaryDataWriter(String id, OutputStream outputStream) throws NoSuchAlgorithmException {
         this.id = id;
@@ -33,14 +41,31 @@ public class HashingBinaryDataWriter {
         this.hashingOutputStream = new DigestOutputStream(sha256Stream, md5Digest);
     }
 
+    /**
+     * Writes bytes.
+     *
+     * @param data the bytes
+     * @throws IOException when they can't be written
+     */
     public void write(byte[] data) throws IOException {
         hashingOutputStream.write(data);
     }
 
+    /**
+     * The writer's id.
+     *
+     * @return the id
+     */
     public String getId() {
         return id;
     }
 
+    /**
+     * Finishes writing.
+     *
+     * @return the content's hashes
+     * @throws IOException when it can't be finished
+     */
     public BinaryContentInfo close() throws IOException {
         hashingOutputStream.flush();
         hashingOutputStream.close();

@@ -88,6 +88,23 @@ public class MutationRequestProcessor {
     private final PeeringOrigins peeringOrigins;
     private final BinaryLinkMutations binaryLinkMutations;
 
+    /**
+     * Creates the processor.
+     *
+     * @param coordinator writes the ledger and register
+     * @param registerStore reads the register
+     * @param schemaService reads the schema
+     * @param propertyValidator checks values
+     * @param linkEndpointResolver resolves link ends
+     * @param accessService checks permissions
+     * @param stateTransitionAdvisor what a transition involves
+     * @param roleChecks what roles allow
+     * @param pipelineDecisions decides categories
+     * @param guide works out what a request still needs
+     * @param itemCardinality judges link counts
+     * @param peeringOrigins tells proxies from local items
+     * @param binaryLinkMutations resolves item–binary link mutations
+     */
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
                                      SchemaService schemaService,
@@ -120,6 +137,10 @@ public class MutationRequestProcessor {
      * Recalculates an existing item's categories on request: its type's pipelines decide again from the item as
      * it is now, and any change is ledgered like any other (categories only, attributed to the principal).
      * Returns the entry submitted, or empty when nothing changed. The caller decides who may (an admin, for now).
+     *
+     * @param itemId the item
+     * @param principal who it's attributed to
+     * @return the entry submitted, or empty
      */
     @Transactional
     @PreAuthorize("#principal != null")
@@ -129,6 +150,14 @@ public class MutationRequestProcessor {
         return recalculation;
     }
 
+    /**
+     * Runs a mutation request: checked, then prepared, and committed unless it says not to.
+     *
+     * @param request the request
+     * @param principal who is asking
+     * @return what it did
+     * @throws MutationValidationException when the request is refused
+     */
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationResponse process(MutationRequest request, NtrlocPrincipal principal) {
@@ -144,6 +173,10 @@ public class MutationRequestProcessor {
     /**
      * Everything process() would check, and nothing written: whether the request is ready, and if not, what's still
      * needed to make it so.
+     *
+     * @param request the request
+     * @param principal who is asking
+     * @return what it still needs
      */
     // Not read-only: categories are decided in a preview, staged and rolled back.
     @Transactional
@@ -254,7 +287,7 @@ public class MutationRequestProcessor {
     private UUID submit(List<LedgerEntry> entries, NtrlocPrincipal principal, boolean commit) {
         UUID transactionId = UUID.randomUUID();
         UUID commitId = UUID.randomUUID();
-        /** The actor, and one timestamp for the whole request: the ledger entries' and the register rows' alike. */
+        // The actor, and one timestamp for the whole request: the ledger entries' and the register rows' alike.
         UUID actorUserId = principal.id();
         OffsetDateTime createdDate = OffsetDateTime.now(ZoneOffset.UTC);
         // prepare() now durably commits on its own (see LedgerRegisterCoordinatorImpl's
@@ -269,9 +302,15 @@ public class MutationRequestProcessor {
         return transactionId;
     }
 
-    // A transition is a mutation like any other: resolve its targets, check permission first, then ask
-    // StateTransitionMutationAdvisor what it involves, and submit. The grant to start the machine or execute the
-    // transition covers whatever the transition does.
+    /**
+     * A transition is a mutation like any other: resolve its targets, check permission first, then ask
+     * StateTransitionMutationAdvisor what it involves, and submit. The grant to start the machine or execute the
+     * transition covers whatever the transition does.
+     *
+     * @param request the transition
+     * @param principal who is asking
+     * @return what it did
+     */
     @Transactional
     @PreAuthorize("#principal != null")
     public MutationResponse processTransition(StateTransitionRequest request, NtrlocPrincipal principal) {
@@ -290,7 +329,7 @@ public class MutationRequestProcessor {
                         .filter(t -> t.id().equals(request.transitionId())).findFirst()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown transition"));
 
-        /** A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation. */
+        // A denial is a mutation rejection like any other -- see ApiExceptionHandler.handleMutationValidation.
         var grants = accessService.getUserGrants(principal);
         Supplier<Set<UUID>> categoryIds = () -> registerStore.getCategoryIdsForItem(itemId);
         if (request.isStart() && !grants.mayStartStateMachine(categoryIds, machine.id())) {
@@ -328,17 +367,27 @@ public class MutationRequestProcessor {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "State machine '" + machine.name() + "' has no start transition"));
     }
 
-    // Confirms a transaction previously prepared with commit=false. Generates its own commitId --
-    // callers never need to track one themselves, same as the synchronous path in process().
+    /**
+     * Confirms a transaction previously prepared with commit=false. Generates its own commitId -- callers never need to
+     * track one themselves, same as the synchronous path in process().
+     *
+     * @param transactionId the transaction
+     * @return the commit
+     */
     @Transactional
     public CommitResponse confirmCommit(UUID transactionId) {
         coordinator.commit(transactionId, UUID.randomUUID());
         return new CommitResponse(transactionId);
     }
 
-    // Discards a transaction previously prepared with commit=false -- its UNCOMMITTED ledger entries
-    // and staged register rows are deleted outright, not just marked aborted (see
-    // LedgerRegisterCoordinator.abort's own doc comment).
+    /**
+     * Discards a transaction previously prepared with commit=false -- its UNCOMMITTED ledger entries and staged
+     * register rows are deleted outright, not just marked aborted (see LedgerRegisterCoordinator.abort's own doc
+     * comment).
+     *
+     * @param transactionId the transaction
+     * @return the abort
+     */
     @Transactional
     public AbortResponse confirmAbort(UUID transactionId) {
         coordinator.abort(transactionId);
@@ -519,7 +568,7 @@ public class MutationRequestProcessor {
     }
 
     /**
-     * An update never changes endpoints (Section 8 -- see stageLinkUpdate's own comment), so unlike create/delete there
+     * An update never changes endpoints (see stageLinkUpdate's own comment), so unlike create/delete there
      * is no perspective-cardinality delta to record here.
      */
     private void processLinkDelete(ItemLinkDeleteMutation m, String path, NtrlocPrincipal principal, RequestState state) {

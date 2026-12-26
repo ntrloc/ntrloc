@@ -106,10 +106,8 @@ final class ProjectionBenchmarkDataset {
         long started = System.nanoTime();
         createSchema();
         JsonNode schema = http.get(adminToken, "/api/admin/schema");
-        /**
-         * Categories belong to a type (roles check it): assets' region categories for products and parts, suppliers'
-         * own for suppliers.
-         */
+        // Categories belong to a type (roles check it): assets' region categories for products and parts, suppliers'
+        // own for suppliers.
         Map<String, UUID> assetCategories = createRegionCategories(itemTypeId(schema, ASSET), "Bench");
         Map<String, UUID> supplierCategories = createRegionCategories(itemTypeId(schema, SUPPLIER), "Bench supplier");
         UUID regionPropertyId = propertyId(schema, ASSET, "region");
@@ -156,7 +154,7 @@ final class ProjectionBenchmarkDataset {
     }
 
     private Map<String, UUID> createRegionCategories(UUID scopeItemTypeId, String prefix) {
-        /** Categories change through a changeset: made in one, applied at once. */
+        // Categories change through a changeset: made in one, applied at once.
         Map<String, UUID> categories = new LinkedHashMap<>();
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + prefix)).get("id").asString();
         for (String region : REGIONS) {
@@ -195,7 +193,7 @@ final class ProjectionBenchmarkDataset {
         routes.add(new Route(previous, List.of(end.id())));
         var pipeline = new Pipeline(UUID.randomUUID(), conditions, adds, start, end, routes);
 
-        /** Saved whole in a changeset, with the version it was read at, and applied. */
+        // Saved whole in a changeset, with the version it was read at, and applied.
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench pipeline")).get("id").asString();
         String uri = "/api/changesets/" + changesetId + "/pipelines/by-item-type/" + itemTypeId;
         Map<String, Object> update = new HashMap<>();
@@ -225,7 +223,7 @@ final class ProjectionBenchmarkDataset {
         String userId = http.post(adminToken, "/api/admin/users", Map.of(
                 "displayName", "Bench Reader", "email", "bench-reader@example.com",
                 "password", "bench-" + UUID.randomUUID(), "role", "USER")).get("id").asString();
-        /** Groups change through a changeset: made with its member, applied. */
+        // Groups change through a changeset: made with its member, applied.
         String changeset = "/api/changesets/" + http.post(adminToken, "/api/changesets", Map.of("name", "Bench readers")).get("id").asString();
         JsonNode group = http.post(adminToken, changeset + "/admin/user-groups",
                 Map.of("name", "bench-readers", "parentUserGroupId", everyone.get("id").asString()));
@@ -266,7 +264,7 @@ final class ProjectionBenchmarkDataset {
         role.put("properties", properties);
         role.put("links", perspectiveId == null ? List.of() : List.of(Map.of("perspectiveId", perspectiveId)));
         role.put("binaryLinks", binaryLinks);
-        /** Roles change through a changeset: one per role, applied at once. */
+        // Roles change through a changeset: one per role, applied at once.
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench " + type)).get("id").asString();
         // Made whole, with who holds it.
         role.put("assignments", List.of(Map.of("principalType", "USER_GROUP", "principalId", groupId)));

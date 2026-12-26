@@ -10,11 +10,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
 
+/** Registers SandboxScopeResolver for controllers. */
 @Configuration
 public class SandboxWebConfig implements WebMvcConfigurer {
 
     private final SandboxScopeResolver sandboxScopeResolver;
 
+    /**
+     * Creates the configuration.
+     *
+     * @param sandboxScopeResolver resolves SandboxScope parameters
+     */
     public SandboxWebConfig(SandboxScopeResolver sandboxScopeResolver) {
         this.sandboxScopeResolver = sandboxScopeResolver;
     }

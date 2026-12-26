@@ -34,21 +34,46 @@ public class ProcessSession implements Session {
     // saw it," which flush() compares against to decide whether a write-back is actually needed.
     private final Map<String, Object> flushSnapshots = new LinkedHashMap<>();
 
+    /**
+     * Creates a session for one command.
+     *
+     * @param jdbcClient runs the data managers' SQL
+     */
     public ProcessSession(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * The SQL client the data managers use.
+     *
+     * @return the client
+     */
     public JdbcClient jdbcClient() {
         return jdbcClient;
     }
 
+    /**
+     * The entity of this type and id the session holds, if any.
+     *
+     * @param <T> the entity type
+     * @param type the entity type
+     * @param id the entity's id
+     * @return the entity, or null
+     */
     @SuppressWarnings("unchecked")
     public <T> T getCached(Class<T> type, String id) {
         Map<String, Object> byId = entityCache.get(type);
         return byId == null ? null : (T) byId.get(id);
     }
 
-    /** Caches an entity just written, and resets its flush snapshot, so flush() doesn't write the same change again. */
+    /**
+     * Caches an entity just written, and resets its flush snapshot, so flush() doesn't write the same change again.
+     *
+     * @param <T> the entity type
+     * @param type the entity type
+     * @param id the entity's id
+     * @param entity the entity
+     */
     public <T> void cache(Class<T> type, String id, T entity) {
         entityCache.computeIfAbsent(type, t -> new HashMap<>()).put(id, entity);
         String key = type.getName() + ":" + id;
@@ -57,6 +82,12 @@ public class ProcessSession implements Session {
         }
     }
 
+    /**
+     * Forgets an entity, so a later lookup reads it again.
+     *
+     * @param type the entity type
+     * @param id the entity's id
+     */
     public void evict(Class<?> type, String id) {
         Map<String, Object> byId = entityCache.get(type);
         if (byId != null) {
@@ -68,12 +99,24 @@ public class ProcessSession implements Session {
         flushSnapshots.remove(key);
     }
 
-    /** Forgets these entities before a bulk delete removes their rows, so flush() doesn't update a row that's gone. */
+    /**
+     * Forgets these entities before a bulk delete removes their rows, so flush() doesn't update a row that's gone.
+     *
+     * @param type the entity type
+     * @param ids the entities' ids
+     */
     public void evictAll(Class<?> type, java.util.Collection<String> ids) {
         ids.forEach(id -> evict(type, id));
     }
 
-    /** Runs writeBack at flush() if the entity has changed since it was registered or last written. */
+    /**
+     * Runs writeBack at flush() if the entity has changed since it was registered or last written.
+     *
+     * @param type the entity type
+     * @param id the entity's id
+     * @param entity the entity
+     * @param writeBack writes the entity's changes
+     */
     public void registerFlush(Class<?> type, String id, Entity entity, Runnable writeBack) {
         String key = type.getName() + ":" + id;
         flushCallbacks.put(key, writeBack);

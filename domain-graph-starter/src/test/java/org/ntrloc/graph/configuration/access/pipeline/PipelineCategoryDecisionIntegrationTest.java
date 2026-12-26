@@ -64,7 +64,7 @@ class PipelineCategoryDecisionIntegrationTest extends AbstractIntegrationTest {
     private UserStore userStore;
 
     /**
-     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- every
+     * ledger_entry.created_by/register_item.created_by are NOT NULL FKs to security_user.id -- every
      * coordinator.prepare call below needs a real, backed actor.
      */
     private UserStore.UserRecord actor;

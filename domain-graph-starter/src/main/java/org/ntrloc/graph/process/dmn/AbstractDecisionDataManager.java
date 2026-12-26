@@ -17,14 +17,29 @@ import java.util.UUID;
  */
 abstract class AbstractDecisionDataManager {
 
+    /**
+     * The current command's session.
+     *
+     * @return the session
+     */
     protected ProcessSession session() {
         return Context.getCommandContext().getSession(ProcessSession.class);
     }
 
+    /**
+     * The session's SQL client.
+     *
+     * @return the client
+     */
     protected JdbcClient jdbcClient() {
         return session().jdbcClient();
     }
 
+    /**
+     * Gives an entity a new id if it has none: Flowable's own insert would, but it's bypassed here.
+     *
+     * @param entity the entity about to be inserted
+     */
     protected void assignIdIfMissing(Entity entity) {
         if (entity.getId() == null) {
             entity.setId(UUID.randomUUID().toString());

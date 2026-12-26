@@ -20,6 +20,12 @@ import org.ntrloc.graph.inventory.item.ledger.LedgerEntry;
  */
 public interface PeeringCommitObserver {
 
-    /** entries: the transaction's ledger entries, as committed, in ledger order. */
+    /**
+     * entries: the transaction's ledger entries, as committed, in ledger order.
+     *
+     * @param transactionId the transaction
+     * @param commitId the commit
+     * @param entries the transaction's ledger entries, as committed, in ledger order
+     */
     void committed(UUID transactionId, UUID commitId, List<LedgerEntry> entries);
 }

@@ -36,10 +36,21 @@ public class ConformanceRegister {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the register.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ConformanceRegister(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * An item's conformance.
+     *
+     * @param itemId the item
+     * @return its conformance, or empty if it has none
+     */
     public Optional<Conformance> current(UUID itemId) {
         return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId")
                 .param(ITEM_ID, itemId)
@@ -47,7 +58,12 @@ public class ConformanceRegister {
                 .optional();
     }
 
-    /** As current, holding the row until the transaction ends: a posting and a promotion never interleave on one item. */
+    /**
+     * As current, holding the row until the transaction ends: a posting and a promotion never interleave on one item.
+     *
+     * @param itemId the item
+     * @return its conformance, or empty if it has none
+     */
     public Optional<Conformance> lock(UUID itemId) {
         return jdbcClient.sql("SELECT structural_revision, judged_at FROM register_item_conformance WHERE item_id = :itemId FOR UPDATE")
                 .param(ITEM_ID, itemId)
@@ -55,6 +71,13 @@ public class ConformanceRegister {
                 .optional();
     }
 
+    /**
+     * Sets an item's conformance.
+     *
+     * @param itemId the item
+     * @param itemTypeId its type
+     * @param conformance its conformance
+     */
     public void put(UUID itemId, UUID itemTypeId, Conformance conformance) {
         jdbcClient.sql("""
                 INSERT INTO register_item_conformance (item_id, item_type_id, structural_revision, judged_at)
@@ -66,13 +89,24 @@ public class ConformanceRegister {
                 .update();
     }
 
-    /** An item behind its type's latest revision. */
+    /**
+     * An item behind its type's latest revision.
+     *
+     * @param itemId the item
+     * @param revision its revision
+     */
     public record Behind(UUID itemId, int revision) {}
 
     /**
-     * Up to `limit` of the type's items below `revision`, after `afterItemId` (from the first when null) in item id
+     * Up to {@code limit} of the type's items below {@code revision}, after {@code afterItemId} (from the first when null) in item id
      * order, held until the transaction ends. Values read after this, in a new statement, are those the item's latest
      * write committed: a write posts its data and its conformance in one transaction, holding this row.
+     *
+     * @param itemTypeId the item type
+     * @param revision the revision
+     * @param afterItemId the last item seen; null from the first
+     * @param limit at most this many
+     * @return the items
      */
     public List<Behind> lockBehind(UUID itemTypeId, int revision, @Nullable UUID afterItemId, int limit) {
         return jdbcClient.sql("""
@@ -84,7 +118,13 @@ public class ConformanceRegister {
                 .list();
     }
 
-    /** Moves these items to `revision`, judged against schema revision `judgedAt`. */
+    /**
+     * Moves these items to {@code revision}, judged against schema revision {@code judgedAt}.
+     *
+     * @param itemIds the items
+     * @param revision the revision
+     * @param judgedAt the schema revision
+     */
     public void promote(Collection<UUID> itemIds, int revision, long judgedAt) {
         if (itemIds.isEmpty()) return;
         jdbcClient.sql("UPDATE register_item_conformance SET structural_revision = :revision, judged_at = :judgedAt WHERE item_id = ANY(:ids)")
@@ -92,7 +132,14 @@ public class ConformanceRegister {
                 .update();
     }
 
-    /** How many of the type's items are below `revision`, after `afterItemId` when given. */
+    /**
+     * How many of the type's items are below {@code revision}, after {@code afterItemId} when given.
+     *
+     * @param itemTypeId the item type
+     * @param revision the revision
+     * @param afterItemId the last item seen; null from the first
+     * @return how many
+     */
     public long countBehind(UUID itemTypeId, int revision, @Nullable UUID afterItemId) {
         return jdbcClient.sql("""
                 SELECT COUNT(*) FROM register_item_conformance
@@ -101,16 +148,33 @@ public class ConformanceRegister {
                 .query(Long.class).single();
     }
 
-    /** Where an item stands on one perspective's link counts: its cardinality revision and the latest. */
+    /**
+     * Where an item stands on one perspective's link counts: its cardinality revision and the latest.
+     *
+     * @param revision its cardinality revision
+     * @param latest the latest
+     */
     public record CardinalityStanding(int revision, int latest) {}
 
     /**
      * An item's revision and its type's latest, read together, with the perspectives on which it's behind the latest
      * cardinality revision (one not yet judged isn't counted), and its cardinality revision on each judged perspective.
+     *
+     * @param itemTypeId its type
+     * @param revision its structural revision
+     * @param latest its type's latest
+     * @param cardinalityBehind the perspectives it's behind on, by perspective id
+     * @param cardinality its cardinality revision on each judged perspective, by perspective id
      */
     public record Standing(UUID itemTypeId, int revision, int latest, Map<UUID, CardinalityStanding> cardinalityBehind,
                            Map<UUID, Integer> cardinality) {}
 
+    /**
+     * Where an item stands.
+     *
+     * @param itemId the item
+     * @return its standing, or empty if it has no conformance
+     */
     public Optional<Standing> standing(UUID itemId) {
         return jdbcClient.sql("""
                 SELECT c.item_type_id, c.structural_revision,
@@ -150,7 +214,13 @@ public class ConformanceRegister {
         return behind;
     }
 
-    /** How many of the type's items are at each cardinality revision of the perspective; 0: not judged yet. */
+    /**
+     * How many of the type's items are at each cardinality revision of the perspective; 0: not judged yet.
+     *
+     * @param itemTypeId the item type
+     * @param perspectiveId the perspective
+     * @return the counts, by cardinality revision
+     */
     public Map<Integer, Long> countsByCardinalityRevision(UUID itemTypeId, UUID perspectiveId) {
         Map<Integer, Long> counts = new java.util.TreeMap<>();
         jdbcClient.sql("""
@@ -161,7 +231,12 @@ public class ConformanceRegister {
         return counts;
     }
 
-    /** Each of the type's revisions that has items, with how many. */
+    /**
+     * Each of the type's revisions that has items, with how many.
+     *
+     * @param itemTypeId the item type
+     * @return the counts, by revision
+     */
     public java.util.Map<Integer, Long> countsByRevision(UUID itemTypeId) {
         java.util.Map<Integer, Long> counts = new java.util.TreeMap<>();
         jdbcClient.sql("""
@@ -172,12 +247,22 @@ public class ConformanceRegister {
         return counts;
     }
 
-    /** The item's cardinality revisions, by perspective id. */
+    /**
+     * The item's cardinality revisions, by perspective id.
+     *
+     * @param itemId the item
+     * @return the revisions
+     */
     public Map<UUID, Integer> cardinality(UUID itemId) {
         return cardinalitySql("SELECT key, value FROM register_item_conformance, jsonb_each_text(cardinality) WHERE item_id = :itemId", itemId);
     }
 
-    /** As cardinality, holding the row until the transaction ends. */
+    /**
+     * As cardinality, holding the row until the transaction ends.
+     *
+     * @param itemId the item
+     * @return the revisions
+     */
     public Map<UUID, Integer> lockCardinality(UUID itemId) {
         jdbcClient.sql("SELECT 1 FROM register_item_conformance WHERE item_id = :itemId FOR UPDATE").param(ITEM_ID, itemId).query(Integer.class).optional();
         return cardinality(itemId);
@@ -190,7 +275,13 @@ public class ConformanceRegister {
         return revisions;
     }
 
-    /** Sets these perspectives' cardinality revisions, leaving the others; judged against `judgedAt` (never moved back). */
+    /**
+     * Sets these perspectives' cardinality revisions, leaving the others; judged against {@code judgedAt} (never moved back).
+     *
+     * @param itemId the item
+     * @param revisions the revisions, by perspective id
+     * @param judgedAt the schema revision
+     */
     public void putCardinality(UUID itemId, Map<UUID, Integer> revisions, long judgedAt) {
         if (revisions.isEmpty()) return;
         List<UUID> perspectives = List.copyOf(revisions.keySet());
@@ -207,8 +298,15 @@ public class ConformanceRegister {
     }
 
     /**
-     * Up to `limit` items of these types whose cardinality revision on the perspective is below `revision` (or not yet
-     * judged), after `afterItemId` in item id order, held until the transaction ends. revision 0: not yet judged.
+     * Up to {@code limit} items of these types whose cardinality revision on the perspective is below {@code revision} (or not yet
+     * judged), after {@code afterItemId} in item id order, held until the transaction ends. revision 0: not yet judged.
+     *
+     * @param perspectiveId the perspective
+     * @param itemTypeIds the item types
+     * @param revision the revision
+     * @param afterItemId the last item seen; null from the first
+     * @param limit at most this many
+     * @return the items
      */
     public List<Behind> lockBehindOn(UUID perspectiveId, Collection<UUID> itemTypeIds, int revision, @Nullable UUID afterItemId, int limit) {
         return jdbcClient.sql("""
@@ -222,7 +320,14 @@ public class ConformanceRegister {
                 .list();
     }
 
-    /** Moves these items to `revision` on the perspective, judged against schema revision `judgedAt`. */
+    /**
+     * Moves these items to {@code revision} on the perspective, judged against schema revision {@code judgedAt}.
+     *
+     * @param perspectiveId the perspective
+     * @param itemIds the items
+     * @param revision the revision
+     * @param judgedAt the schema revision
+     */
     public void promoteOn(UUID perspectiveId, Collection<UUID> itemIds, int revision, long judgedAt) {
         if (itemIds.isEmpty()) return;
         jdbcClient.sql("""
@@ -233,7 +338,14 @@ public class ConformanceRegister {
                 .param("ids", itemIds.toArray(UUID[]::new)).update();
     }
 
-    /** How many items of these types are below `revision` on the perspective (or not yet judged). */
+    /**
+     * How many items of these types are below {@code revision} on the perspective (or not yet judged).
+     *
+     * @param perspectiveId the perspective
+     * @param itemTypeIds the item types
+     * @param revision the revision
+     * @return how many
+     */
     public long countBehindOn(UUID perspectiveId, Collection<UUID> itemTypeIds, int revision) {
         return jdbcClient.sql("""
                 SELECT COUNT(*) FROM register_item_conformance
@@ -242,7 +354,12 @@ public class ConformanceRegister {
                 .param(REVISION, revision).query(Long.class).single();
     }
 
-    /** Returns the item's type, if it had a row. */
+    /**
+     * Returns the item's type, if it had a row.
+     *
+     * @param itemId the item
+     * @return its type, or empty
+     */
     public Optional<UUID> delete(UUID itemId) {
         return jdbcClient.sql("DELETE FROM register_item_conformance WHERE item_id = :itemId RETURNING item_type_id").param(ITEM_ID, itemId)
                 .query(UUID.class).optional();

@@ -72,7 +72,7 @@ class InUseIntegrationTest extends AbstractIntegrationTest {
         context.removeApplicationListener(listener);
     }
 
-    // Decision 35: genre went from a list (revision 1) to a single value (revision 2); while an item is still at 1, it's
+    // Genre went from a list (revision 1) to a single value (revision 2); while an item is still at 1, it's
     // in use as both. That item moving up retires revision 1, and the list with it.
     @Test
     void theLastItemMovingUp_retiresItsRevision_andSignals() {

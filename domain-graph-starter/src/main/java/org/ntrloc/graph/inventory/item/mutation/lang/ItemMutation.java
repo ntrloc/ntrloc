@@ -7,6 +7,7 @@ package org.ntrloc.graph.inventory.item.mutation.lang;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+/** A change to an item: create, update or delete. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = ItemCreateMutation.class, name = "CREATE"),

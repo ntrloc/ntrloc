@@ -23,19 +23,34 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// Recalculating an item's categories on request (admins, under /api/admin): for an item last changed before
-// its type's pipelines existed or changed. Answers with the categories added and removed, by name -- both
-// empty when the pipelines already agree with what the item carries.
+/**
+ * Recalculating an item's categories on request (admins, under /api/admin): for an item last changed before its type's
+ * pipelines existed or changed. Answers with the categories added and removed, by name -- both empty when the pipelines
+ * already agree with what the item carries.
+ */
 @RestController
 @RequestMapping("/api/admin/items")
 public class CategoryRecalculationController {
 
+    /**
+     * What recalculating changed.
+     *
+     * @param added the categories added, by name
+     * @param removed the categories removed, by name
+     */
     public record Recalculation(List<String> added, List<String> removed) {}
 
     private final MutationRequestProcessor processor;
     private final ExternalPrincipalResolver principals;
     private final CategoryStoreReader categories;
 
+    /**
+     * Creates the controller.
+     *
+     * @param processor decides and ledgers the change
+     * @param principals who is asking
+     * @param categories names categories
+     */
     public CategoryRecalculationController(MutationRequestProcessor processor, ExternalPrincipalResolver principals,
                                            CategoryStoreReader categories) {
         this.processor = processor;
@@ -43,6 +58,13 @@ public class CategoryRecalculationController {
         this.categories = categories;
     }
 
+    /**
+     * Recalculates an item's categories.
+     *
+     * @param itemId the item
+     * @param authentication the request's authentication
+     * @return what changed
+     */
     @PostMapping("/{itemId}/categories/recalculate")
     public Recalculation recalculate(@PathVariable UUID itemId, Authentication authentication) {
         NtrlocPrincipal principal = principals.resolve(authentication);

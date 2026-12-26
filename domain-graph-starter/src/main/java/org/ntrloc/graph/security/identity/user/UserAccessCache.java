@@ -27,6 +27,14 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class UserAccessCache {
 
+    /**
+     * A user as they are now.
+     *
+     * @param displayName their display name
+     * @param email their email
+     * @param groupIds the groups they're in
+     * @param isAdmin whether they're an admin
+     */
     public record UserAccess(String displayName, String email, Set<UUID> groupIds, boolean isAdmin) {}
 
     private static final String TOPIC_NAME = "usersChanged";
@@ -39,6 +47,12 @@ public class UserAccessCache {
     /** Bumped on every clear: a load that began before a clear isn't kept, since it may hold what the clear was for. */
     private final AtomicLong generation = new AtomicLong();
 
+    /**
+     * Creates the cache, cleared whenever any node says users changed.
+     *
+     * @param jdbcClient reads users
+     * @param clusterService carries the change messages
+     */
     public UserAccessCache(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
         this.clusterService = clusterService;
@@ -48,7 +62,12 @@ public class UserAccessCache {
         });
     }
 
-    /** The user as they are now; empty if they no longer exist. */
+    /**
+     * The user as they are now; empty if they no longer exist.
+     *
+     * @param userId the user
+     * @return the user, or empty
+     */
     public Optional<UserAccess> of(UUID userId) {
         Lookup cached = users.get(userId);
         if (cached != null) return Optional.ofNullable(cached.access());
@@ -61,6 +80,8 @@ public class UserAccessCache {
     /**
      * Moves on whenever this node learns that users, groups or memberships changed. Something built from them when it
      * stood lower is out of date.
+     *
+     * @return the generation
      */
     public long generation() {
         return generation.get();

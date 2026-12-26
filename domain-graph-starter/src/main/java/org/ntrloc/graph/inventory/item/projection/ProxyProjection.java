@@ -49,6 +49,13 @@ public class ProxyProjection {
     private final SchemaService schemaService;
     private final ObjectProvider<ProxyResolver> resolver;
 
+    /**
+     * Creates the projection.
+     *
+     * @param origins tells proxies from local items
+     * @param schemaService reads lent types
+     * @param resolver asks the sources, where peering provides one
+     */
     public ProxyProjection(PeeringOrigins origins, SchemaService schemaService, ObjectProvider<ProxyResolver> resolver) {
         this.origins = origins;
         this.schemaService = schemaService;
@@ -56,8 +63,13 @@ public class ProxyProjection {
     }
 
     /**
-     * links: what the projection asked to follow from the item, as its spec has it (null: nothing). displayBinary: whether
-     * the projection asked for display binaries (ProjectionSpec.includeDisplayBinary), here the ones sources send.
+     * The item, its proxies resolved at their sources.
+     *
+     * @param item the item, if found
+     * @param grants the caller's grants
+     * @param links what the projection asked to follow from the item; null for nothing
+     * @param displayBinary whether the projection asked for display binaries
+     * @return the item
      */
     public Optional<ProjectedItem> resolve(Optional<ProjectedItem> item, UserGrantsView grants, @Nullable Map<String, LinkProjectionSpec> links,
                                            boolean displayBinary) {
@@ -68,6 +80,14 @@ public class ProxyProjection {
      * An item of a reached-only type, read on its own: never held here, so asked of its source. Empty if the type isn't
      * reached-only, or the source says it can't be reached; marked UNAVAILABLE (values empty) if the source can't be
      * asked, or NOT_RESOLVED if nothing here may ask. No links: what links to it is the source's.
+     *
+     * @param itemTypeId the type
+     * @param itemTypeName its name
+     * @param itemId the item, by its id at the source
+     * @param grants the caller's grants
+     * @param displayBinary whether to ask for its display binary
+     * @param links what to follow from it at the source
+     * @return the item, or empty
      */
     public Optional<ProjectedItem> reach(UUID itemTypeId, String itemTypeName, UUID itemId, UserGrantsView grants, boolean displayBinary,
                                          @Nullable Map<String, LinkProjectionSpec> links) {
@@ -94,6 +114,12 @@ public class ProxyProjection {
      * come back in local terms (a proxy held here, or REACHED), one page of them, with no links. Properties the spec
      * didn't ask for (a display binary's, which comes along when one is asked for) are left out. A source that can't be
      * asked, or a caller who may not look proxies up, finds nothing; a search the source refuses as asked is a 400.
+     *
+     * @param itemTypeId the lent type
+     * @param spec the projection
+     * @param grants the caller's grants
+     * @param displayBinary whether to ask for display binaries
+     * @return the page of items
      */
     public ProjectionResult search(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView grants, boolean displayBinary) {
         ForeignOrigin typeOrigin = origins.typeOrigin(itemTypeId).orElseThrow(() -> new IllegalArgumentException(itemTypeId + " isn't lent"));
@@ -148,6 +174,15 @@ public class ProxyProjection {
         return types;
     }
 
+    /**
+     * The result's items, their proxies resolved at their sources.
+     *
+     * @param result the result
+     * @param grants the caller's grants
+     * @param links what the projection asked to follow; null for nothing
+     * @param displayBinary whether the projection asked for display binaries
+     * @return the result
+     */
     public ProjectionResult resolve(ProjectionResult result, UserGrantsView grants, @Nullable Map<String, LinkProjectionSpec> links,
                                     boolean displayBinary) {
         Lookup lookup = lookUp(result.items(), grants, links, displayBinary);
@@ -163,7 +198,7 @@ public class ProxyProjection {
         if (proxies.isEmpty()) return new Lookup(Map.of(), Set.of(), Map.of(), Set.of(), Map.of(), displayBinary, this, Map.of());
         Map<UUID, String> typeOf = new HashMap<>();
         items.forEach(item -> typesOf(item, typeOf));
-        /** Copies are read as they're held: not looked up. */
+        // Copies are read as they're held: not looked up.
         Map<String, UUID> types = typesByName();
         Set<UUID> held = new HashSet<>();
         proxies.keySet().forEach(id -> {
@@ -172,10 +207,8 @@ public class ProxyProjection {
         });
         proxies.keySet().removeAll(held);
 
-        /**
-         * Of the links asked for on each proxy, those leading to a lent type: of a lent link type, followed at the
-         * source.
-         */
+        // Of the links asked for on each proxy, those leading to a lent type: of a lent link type, followed at the
+        // source.
         Map<String, Boolean> lent = new HashMap<>();
         Map<UUID, Set<String>> forwarded = new HashMap<>();
         proxies.keySet().forEach(id -> forwarded.put(id, new TreeSet<>(asked.get(id).stream()

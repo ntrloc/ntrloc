@@ -37,14 +37,27 @@ public final class PipelineEvaluator {
     }
 
     /**
-     * Legacy overload -- every existing caller (and its tests) keeps exactly the behavior it always had: a pipeline
-     * that actually needs multi-instance traversal still throws UnsupportedOperationException, since there's no
-     * resolver here to ask.
+     * The categories a pipeline decides, with no resolver: one needing a read beyond the item throws
+     * UnsupportedOperationException.
+     *
+     * @param pipeline the pipeline
+     * @param selfProperties the item's properties
+     * @param selfId the item
+     * @return the categories
      */
     public static Set<UUID> evaluate(Pipeline pipeline, Map<UUID, Object> selfProperties, UUID selfId) {
         return evaluate(pipeline, selfProperties, selfId, FactResolver.unsupported());
     }
 
+    /**
+     * The categories a pipeline decides for an item.
+     *
+     * @param pipeline the pipeline
+     * @param selfProperties the item's properties
+     * @param selfId the item
+     * @param facts the facts
+     * @return the categories
+     */
     public static Set<UUID> evaluate(Pipeline pipeline, Map<UUID, Object> selfProperties, UUID selfId, FactResolver facts) {
         return new Evaluation(pipeline, selfProperties, selfId, facts).carrierOut(pipeline.end().id());
     }

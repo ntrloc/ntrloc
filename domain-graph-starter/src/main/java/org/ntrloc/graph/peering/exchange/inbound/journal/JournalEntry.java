@@ -26,5 +26,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 })
 public sealed interface JournalEntry permits ProxyReceived, ProxyUpdated, ProxyReclaimed, ProxyReleased, LinkReceived, LinkRemoved,
         BinaryLinkReceived, BinaryLinkRemoved {
+    /**
+     * The foreign thing the entry is about.
+     *
+     * @return its origin
+     */
     ForeignOrigin origin();
 }

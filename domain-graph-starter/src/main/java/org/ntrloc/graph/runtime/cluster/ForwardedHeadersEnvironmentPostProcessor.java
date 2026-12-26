@@ -17,6 +17,10 @@ import java.util.Map;
  */
 public class ForwardedHeadersEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
+    /** Creates the post-processor. */
+    public ForwardedHeadersEnvironmentPostProcessor() {
+    }
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         environment.getPropertySources().addLast(

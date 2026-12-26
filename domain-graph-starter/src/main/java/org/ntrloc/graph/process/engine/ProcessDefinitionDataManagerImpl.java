@@ -14,15 +14,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Backs org.flowable.engine.repository.ProcessDefinition with our own process_definition table.
-// Tenant/derived-process/native-query variants are stubbed (return null/empty) -- this proof
-// deploys exactly one, single-tenant, non-derived process definition. Optimistic locking (the
-// revision column) is enforced in update() -- see the workflow persistence layer.
+/**
+ * Process definitions, in process_definition, with the revision column checked on update. Tenant, derived-process and
+ * native-query variants are stubbed.
+ */
 public class ProcessDefinitionDataManagerImpl extends AbstractProcessDataManager implements ProcessDefinitionDataManager {
 
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";
     private static final String PARAM_VERSION = "version";
     private static final String COL_REVISION = "revision";
+
+    /** Creates the data manager. */
+    public ProcessDefinitionDataManagerImpl() {
+    }
 
     @Override
     public ProcessDefinitionEntity create() {

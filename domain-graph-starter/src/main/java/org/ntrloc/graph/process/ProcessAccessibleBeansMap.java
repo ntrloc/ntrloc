@@ -19,6 +19,11 @@ public class ProcessAccessibleBeansMap implements Map<Object, Object> {
 
     private final Map<Object, Object> beans;
 
+    /**
+     * Collects the beans marked ProcessAccessible.
+     *
+     * @param applicationContext where the beans are found
+     */
     public ProcessAccessibleBeansMap(ApplicationContext applicationContext) {
         this.beans = Map.copyOf(applicationContext.getBeansWithAnnotation(ProcessAccessible.class));
     }

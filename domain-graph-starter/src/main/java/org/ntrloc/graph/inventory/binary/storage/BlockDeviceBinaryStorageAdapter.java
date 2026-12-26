@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Keeps content as files in a directory: written to a temporary folder, then moved to a permanent one. */
 @Component
 @ConditionalOnProperty(value = "binary.storage.strategy", havingValue = "block")
 public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
@@ -34,6 +35,12 @@ public class BlockDeviceBinaryStorageAdapter implements BinaryStorageAdapter {
     private final File permanentStorageFolder;
     private final Map<String, File> tempFileMap = new HashMap<>();
 
+    /**
+     * Creates the adapter.
+     *
+     * @param configuration where to keep content
+     * @throws IOException when the directory can't be used
+     */
     public BlockDeviceBinaryStorageAdapter(BinaryStorageAdapterConfiguration configuration) throws IOException {
         File root = new File(configuration.getLocation());
         if (!root.exists()) {

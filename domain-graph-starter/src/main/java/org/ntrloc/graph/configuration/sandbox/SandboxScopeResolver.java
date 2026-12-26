@@ -19,14 +19,22 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.Map;
 import java.util.UUID;
 
-// Resolves a SandboxScope parameter from the request's {sandboxId}: the sandbox must be open and the user an
-// admin or one of its participants. Anyone else gets a 404, the same as for a sandbox that doesn't exist.
+/**
+ * Resolves a SandboxScope parameter from the request's {sandboxId}: the sandbox must be open and the user an admin or
+ * one of its participants. Anyone else gets a 404, the same as for a sandbox that doesn't exist.
+ */
 @Component
 public class SandboxScopeResolver implements HandlerMethodArgumentResolver {
 
     private final SandboxService sandboxService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the resolver.
+     *
+     * @param sandboxService finds open sandboxes
+     * @param principalResolver who is asking
+     */
     public SandboxScopeResolver(SandboxService sandboxService, ExternalPrincipalResolver principalResolver) {
         this.sandboxService = sandboxService;
         this.principalResolver = principalResolver;

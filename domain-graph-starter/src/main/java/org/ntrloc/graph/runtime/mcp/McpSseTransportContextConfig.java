@@ -32,6 +32,17 @@ import tools.jackson.databind.json.JsonMapper;
 @Conditional({ McpServerStdioDisabledCondition.class, McpServerAutoConfiguration.EnabledSseServerCondition.class })
 public class McpSseTransportContextConfig {
 
+    /** Creates the configuration. */
+    public McpSseTransportContextConfig() {
+    }
+
+    /**
+     * The SSE transport, capturing each request's headers.
+     *
+     * @param jsonMapper the MCP server's JSON mapper
+     * @param serverProperties the SSE endpoint's settings
+     * @return the transport
+     */
     @Bean
     @ConditionalOnMissingBean
     public WebMvcSseServerTransportProvider webMvcTransport(
@@ -47,6 +58,12 @@ public class McpSseTransportContextConfig {
                 .build();
     }
 
+    /**
+     * The router for the SSE transport's endpoints.
+     *
+     * @param webMvcProvider the transport
+     * @return the router
+     */
     @Bean
     @ConditionalOnMissingBean(name = "webMvcSseServerRouterFunction")
     public RouterFunction<?> webMvcSseServerRouterFunction(WebMvcSseServerTransportProvider webMvcProvider) {

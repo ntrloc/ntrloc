@@ -149,7 +149,7 @@ class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
                 .satisfies(t -> assertThat(t.id()).isNotEqualTo(trait));
     }
 
-    // Decision 30: nothing may use a removed element, though its row is still there.
+    // Nothing may use a removed element, though its row is still there.
     @Test
     void aRoleCantNameARemovedProperty() {
         AdminItemDefinitionView type = createType("Removal " + UUID.randomUUID(), "region");
@@ -176,7 +176,7 @@ class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
                 .isOne();
     }
 
-    // Decision 30: a link type goes at once, links or not; its links and their values stay in the register, out of sight.
+    // A link type goes at once, links or not; its links and their values stay in the register, out of sight.
     @Test
     void removingALinkTypeWithLinks_keepsTheLinksAndTheirValues() {
         String product = "Product" + UUID.randomUUID().toString().replace("-", "");

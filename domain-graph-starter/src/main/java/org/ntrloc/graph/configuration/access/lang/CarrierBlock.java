@@ -23,6 +23,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 })
 public sealed interface CarrierBlock permits AddCategories, RemoveCategories, SetCategories, Filter, Select, Start, End {
 
-    /** The block's carrier address, in and out alike. A Select's rows have outputs of their own besides. */
+    /**
+     * The block's carrier address, in and out alike. A Select's rows have outputs of their own besides.
+     *
+     * @return the id
+     */
     java.util.UUID id();
 }

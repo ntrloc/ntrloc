@@ -13,6 +13,10 @@ import org.flowable.variable.service.VariableServiceConfiguration;
  */
 public class VariableServiceConfigurator implements ServiceConfigurator<VariableServiceConfiguration> {
 
+    /** Creates the configurator. */
+    public VariableServiceConfigurator() {
+    }
+
     @Override
     public void beforeInit(VariableServiceConfiguration variableServiceConfiguration) {
         variableServiceConfiguration.setVariableInstanceDataManager(new VariableInstanceDataManagerImpl());

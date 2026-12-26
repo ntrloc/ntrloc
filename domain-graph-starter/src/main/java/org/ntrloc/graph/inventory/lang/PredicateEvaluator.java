@@ -20,14 +20,23 @@ public final class PredicateEvaluator {
     private PredicateEvaluator() {
     }
 
-    /** Deserialize a stored guard JSON node into a Predicate (the sealed interface carries its own @JsonSubTypes). */
+    /**
+     * Deserialize a stored guard JSON node into a Predicate (the sealed interface carries its own @JsonSubTypes).
+     *
+     * @param guard the stored guard
+     * @return the predicate
+     */
     public static Predicate fromJson(JsonNode guard) {
         return MAPPER.treeToValue(guard, Predicate.class);
     }
 
     /**
+     * Whether an item satisfies the predicate.
+     *
      * @param propsByName             the item's projected property values, keyed by property name
      * @param currentStateByMachineName state-machine name -> the item's current state name in it
+     * @param predicate the predicate
+     * @return whether the item satisfies it
      */
     public static boolean evaluate(Predicate predicate, Map<String, Object> propsByName,
                                     Map<String, String> currentStateByMachineName) {
@@ -44,7 +53,7 @@ public final class PredicateEvaluator {
         };
     }
 
-    /** A value held as a list matches when any element does; not equals, when none equals (decision 35). */
+    /** A value held as a list matches when any element does; not equals, when none equals. */
     private static boolean compare(Object actual, Operator op, String expected) {
         if (actual instanceof java.util.List<?> list) {
             if (op == Operator.NOT_EQUALS) return list.stream().noneMatch(v -> v != null && compareOne(v, Operator.EQUALS, expected));

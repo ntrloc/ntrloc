@@ -9,7 +9,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-// graph.security.enforcement: what SecurityConfig enforces.
+/** graph.security.enforcement: what SecurityConfig enforces. */
 @Component
 @ConfigurationProperties(prefix = "graph.security.enforcement")
 public class EnforcementProperties {
@@ -20,10 +20,24 @@ public class EnforcementProperties {
      */
     private List<String> openPaths;
 
+    /** Creates the properties, with their defaults. */
+    public EnforcementProperties() {
+    }
+
+    /**
+     * The paths anyone may reach without signing in.
+     *
+     * @return the paths
+     */
     public List<String> getOpenPaths() {
         return openPaths;
     }
 
+    /**
+     * Sets the paths anyone may reach without signing in.
+     *
+     * @param openPaths the paths
+     */
     public void setOpenPaths(List<String> openPaths) {
         this.openPaths = openPaths;
     }

@@ -11,13 +11,35 @@ import java.util.UUID;
 /** Reading the changeset registry (table changeset). */
 public interface ChangesetStoreReader {
 
+    /**
+     * A changeset.
+     *
+     * @param id the changeset
+     * @return the changeset, or empty
+     */
     Optional<ChangesetRecord> find(UUID id);
 
+    /**
+     * Every open changeset.
+     *
+     * @return the changesets
+     */
     List<ChangesetRecord> listOpen();
 
-    /** An element's version in the changeset; empty when the changeset hasn't changed it. */
+    /**
+     * An element's version in the changeset; empty when the changeset hasn't changed it.
+     *
+     * @param changesetId the changeset
+     * @param elementKey the element
+     * @return the version, or empty
+     */
     java.util.OptionalLong elementVersion(UUID changesetId, String elementKey);
 
-    /** Every element the changeset has changed, with its version. */
+    /**
+     * Every element the changeset has changed, with its version.
+     *
+     * @param changesetId the changeset
+     * @return the versions, by element
+     */
     java.util.Map<String, Long> elementVersions(UUID changesetId);
 }

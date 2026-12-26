@@ -10,13 +10,24 @@ package org.ntrloc.graph.peering.exchange.inbound;
  */
 public class LentNameTakenException extends RuntimeException {
 
+    /** The name taken. */
     private final String name;
 
+    /**
+     * Creates the exception.
+     *
+     * @param name the name taken
+     */
     public LentNameTakenException(String name) {
         super("This domain already has its own type named " + name);
         this.name = name;
     }
 
+    /**
+     * The name taken.
+     *
+     * @return the name
+     */
     public String name() {
         return name;
     }

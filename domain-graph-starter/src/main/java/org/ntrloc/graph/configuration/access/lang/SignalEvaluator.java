@@ -19,24 +19,44 @@ public final class SignalEvaluator {
     }
 
     /**
-     * Legacy overloads -- every existing caller (and its tests) keeps exactly the behavior it always had: a context
-     * needing a real register read (anything FactResolver would otherwise answer) still throws
-     * UnsupportedOperationException, since there's no resolver here to ask.
+     * Whether a gate holds, with no resolver: a subject needing a read beyond the item throws
+     * UnsupportedOperationException.
+     *
+     * @param gate when it fires
+     * @param topLevelSignals the conditions gates can reach
+     * @param selfProperties the pipeline's own item's properties
+     * @param selfId the pipeline's own item
+     * @return whether it holds
      */
     public static boolean evaluateGate(Gate gate, List<SignalBlock> topLevelSignals,
                                         Map<UUID, Object> selfProperties, UUID selfId) {
         return evaluateGate(gate, topLevelSignals, selfProperties, selfId, FactResolver.unsupported());
     }
 
+    /**
+     * Whether a pin holds, with no resolver.
+     *
+     * @param pinId the pin
+     * @param topLevelSignals the conditions gates can reach
+     * @param selfProperties the pipeline's own item's properties
+     * @param selfId the pipeline's own item
+     * @return whether it holds
+     */
     public static boolean evaluatePin(UUID pinId, List<SignalBlock> topLevelSignals,
                                        Map<UUID, Object> selfProperties, UUID selfId) {
         return evaluatePin(pinId, topLevelSignals, selfProperties, selfId, FactResolver.unsupported());
     }
 
-    // A carrier block's own Gate: a list of condition pins plus how many of them need to hold,
-    // combined with the same short-circuited quantity logic a TotalityPredicate uses for its own
-    // sub-predicates -- see evaluateQuantity. gate.isUnconditional() always fires, regardless of
-    // quantity, without ever consulting topLevelSignals at all.
+    /**
+     * Whether a carrier block's gate holds: its pins combined by its quantity. An unconditional gate always holds.
+     *
+     * @param gate when it fires
+     * @param topLevelSignals the conditions gates can reach
+     * @param selfProperties the pipeline's own item's properties
+     * @param selfId the pipeline's own item
+     * @param facts answers reads beyond the item
+     * @return whether it holds
+     */
     public static boolean evaluateGate(Gate gate, List<SignalBlock> topLevelSignals,
                                         Map<UUID, Object> selfProperties, UUID selfId, FactResolver facts) {
         if (gate.isUnconditional()) return true;
@@ -44,6 +64,16 @@ public final class SignalEvaluator {
                 pinId -> evaluatePin(pinId, topLevelSignals, selfProperties, selfId, facts));
     }
 
+    /**
+     * Whether a pin holds.
+     *
+     * @param pinId the pin
+     * @param topLevelSignals the conditions gates can reach
+     * @param selfProperties the pipeline's own item's properties
+     * @param selfId the pipeline's own item
+     * @param facts answers reads beyond the item
+     * @return whether it holds
+     */
     public static boolean evaluatePin(UUID pinId, List<SignalBlock> topLevelSignals,
                                        Map<UUID, Object> selfProperties, UUID selfId, FactResolver facts) {
         ContextResolver.Scope self = ContextResolver.atItem(selfId, selfProperties, facts);

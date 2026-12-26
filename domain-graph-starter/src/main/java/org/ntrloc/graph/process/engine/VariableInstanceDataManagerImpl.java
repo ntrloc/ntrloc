@@ -27,6 +27,10 @@ public class VariableInstanceDataManagerImpl extends AbstractProcessDataManager 
     private static final String PARAM_EXECUTION_ID = "executionId";
     private static final String PARAM_PROCESS_INSTANCE_ID = "processInstanceId";
 
+    /** Creates the data manager. */
+    public VariableInstanceDataManagerImpl() {
+    }
+
     @Override
     public VariableInstanceEntity create() {
         return new VariableInstanceEntityImpl();

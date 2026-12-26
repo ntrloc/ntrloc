@@ -19,7 +19,7 @@ import java.util.List;
  * Due jobs waiting to be claimed, as JOB rows in process_job. A claim is safe through the revision-checked update at
  * flush.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class JobDataManagerImpl extends AbstractJobDataManager<JobEntity> implements JobDataManager {
 
@@ -32,6 +32,10 @@ public class JobDataManagerImpl extends AbstractJobDataManager<JobEntity> implem
             WHERE job_kind = :kind AND lock_expiration_time IS NOT NULL AND lock_expiration_time < :now
             ORDER BY id LIMIT :limit OFFSET :offset
             """;
+
+    /** Creates the data manager. */
+    public JobDataManagerImpl() {
+    }
 
     @Override
     protected String jobKind() {

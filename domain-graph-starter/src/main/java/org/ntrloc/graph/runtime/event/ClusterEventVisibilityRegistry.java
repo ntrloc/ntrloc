@@ -17,10 +17,22 @@ public class ClusterEventVisibilityRegistry {
 
     private final List<ClusterEventVisibility> predicates;
 
+    /**
+     * Creates the registry.
+     *
+     * @param predicates the visibility rules
+     */
     public ClusterEventVisibilityRegistry(List<ClusterEventVisibility> predicates) {
         this.predicates = predicates;
     }
 
+    /**
+     * Whether a user may see an event: every rule about its type must agree.
+     *
+     * @param event the event
+     * @param principal the user
+     * @return whether they may
+     */
     public boolean isVisible(ClusterEvent event, NtrlocPrincipal principal) {
         return predicates.stream()
                 .filter(predicate -> predicate.supports(event.type()))

@@ -27,7 +27,12 @@ public final class LentDefinitions {
     private LentDefinitions() {
     }
 
-    /** A type as lent flat (placeholders, referenced): every property it lends is its own here. */
+    /**
+     * A type as lent flat (placeholders, referenced): every property it lends is its own here.
+     *
+     * @param type the type, as lent
+     * @return its definition here
+     */
     public static CreateItemDefinitionMutation itemDefinition(Delivery.LentType type) {
         return new CreateItemDefinitionMutation(type.name(), type.description(), properties(type.properties()), null, false, null);
     }
@@ -36,6 +41,12 @@ public final class LentDefinitions {
      * A type as lent with its structure: its own properties and display-label pattern, on the local supertype and
      * traits it's built on. abstractType: sent as another type's supertype, not in its own right, so it's structure
      * only here.
+     *
+     * @param type the type, as lent
+     * @param supertypeId its local supertype
+     * @param traitIds its local traits
+     * @param abstractType whether it's structure only here
+     * @return its definition here
      */
     public static CreateItemDefinitionMutation itemDefinition(Delivery.LentType type, @Nullable UUID supertypeId, List<UUID> traitIds,
                                                               boolean abstractType) {
@@ -43,6 +54,12 @@ public final class LentDefinitions {
                 type.displayLabelPattern(), traitIds);
     }
 
+    /**
+     * A trait as lent, as a definition here.
+     *
+     * @param trait the trait, as lent
+     * @return its definition here
+     */
     public static CreateTraitDefinitionMutation traitDefinition(Delivery.LentTrait trait) {
         return new CreateTraitDefinitionMutation(trait.name(), trait.description(), properties(trait.properties()));
     }
@@ -50,6 +67,9 @@ public final class LentDefinitions {
     /**
      * Each property's id at the source, by name: what lets a type already here be brought up to date. Null if any
      * property came without one (a peer too old to send them), so the type is only added to, as before.
+     *
+     * @param properties the properties, as lent
+     * @return their ids at the source, by name, or null
      */
     public static @Nullable Map<String, UUID> propertyOrigins(List<Delivery.LentProperty> properties) {
         if (properties.stream().anyMatch(p -> p.originId() == null)) return null;

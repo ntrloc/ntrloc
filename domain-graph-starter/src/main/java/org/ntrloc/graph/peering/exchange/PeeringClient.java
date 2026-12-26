@@ -26,27 +26,66 @@ public class PeeringClient {
 
     private static final String CONTENT_TYPE = "Content-Type";
 
+    /** Creates the client. */
+    public PeeringClient() {
+    }
+
     /** An answer whose signature doesn't check out: with its status and body, which say something but can't be trusted far. */
     public static final class UnverifiedResponse extends IOException {
         private final transient Response response;
 
+        /**
+         * Creates the exception.
+         *
+         * @param message what went wrong
+         * @param status the answer's status
+         * @param body the answer's body
+         */
         public UnverifiedResponse(String message, int status, byte[] body) {
             super(message);
             this.response = new Response(status, new String(body, StandardCharsets.UTF_8));
         }
 
+        /**
+         * The answer, unverified.
+         *
+         * @return the answer
+         */
         public Response response() {
             return response;
         }
     }
 
+    /**
+     * A text answer.
+     *
+     * @param status its HTTP status
+     * @param body its body
+     */
     public record Response(int status, String body) {
+        /**
+         * Whether the status is 2xx.
+         *
+         * @return whether it is
+         */
         public boolean ok() {
             return status / 100 == 2;
         }
     }
 
+    /**
+     * A binary answer.
+     *
+     * @param status its HTTP status
+     * @param contentType its content type
+     * @param body its body
+     */
     public record Bytes(int status, @Nullable String contentType, byte[] body) {
+        /**
+         * Whether the status is 2xx.
+         *
+         * @return whether it is
+         */
         public boolean ok() {
             return status / 100 == 2;
         }
@@ -77,11 +116,38 @@ public class PeeringClient {
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
+    /**
+     * Posts a signed request, with a 30-second timeout, and checks the answer's signature.
+     *
+     * @param baseUrl the peer's URL
+     * @param path the endpoint's path
+     * @param subject what the signature is for
+     * @param key this domain's private key
+     * @param peerKey the peer's public key
+     * @param body the request's body
+     * @return the answer
+     * @throws IOException when the peer can't be reached, or its answer doesn't verify
+     * @throws InterruptedException when interrupted
+     */
     public Response post(String baseUrl, String path, String subject, PrivateKey key, PublicKey peerKey, String body)
             throws IOException, InterruptedException {
         return post(baseUrl, path, subject, key, peerKey, body, Duration.ofSeconds(30));
     }
 
+    /**
+     * Posts a signed request and checks the answer's signature.
+     *
+     * @param baseUrl the peer's URL
+     * @param path the endpoint's path
+     * @param subject what the signature is for
+     * @param key this domain's private key
+     * @param peerKey the peer's public key
+     * @param body the request's body
+     * @param timeout how long to wait
+     * @return the answer
+     * @throws IOException when the peer can't be reached, or its answer doesn't verify
+     * @throws InterruptedException when interrupted
+     */
     public Response post(String baseUrl, String path, String subject, PrivateKey key, PublicKey peerKey, String body, Duration timeout)
             throws IOException, InterruptedException {
         return postForKey(baseUrl, path, subject, key, body, timeout).verifiedWith(peerKey);
@@ -128,6 +194,17 @@ public class PeeringClient {
     /**
      * Pushes a binary's bytes. The signature covers its description, which names the
      * bytes' hash; the target checks the bytes against it before keeping them. Streamed, never held whole.
+     *
+     * @param baseUrl the peer's URL
+     * @param path the endpoint's path
+     * @param subject what the signature is for
+     * @param key this domain's private key
+     * @param peerKey the peer's public key
+     * @param description the binary's description, which names its hash
+     * @param content the bytes
+     * @return the answer
+     * @throws IOException when the peer can't be reached, or its answer doesn't verify
+     * @throws InterruptedException when interrupted
      */
     public Response postContent(String baseUrl, String path, String subject, PrivateKey key, PublicKey peerKey, String description,
                          java.io.InputStream content) throws IOException, InterruptedException {
@@ -147,7 +224,20 @@ public class PeeringClient {
                 response.headers().firstValue(RequestSigning.SIGNATURE_HEADER).orElse(null)).verifiedWith(peerKey);
     }
 
-    /** As post, for an answer that isn't text (a binary). Checked whole, before any of it is used. */
+    /**
+     * As post, for an answer that isn't text (a binary). Checked whole, before any of it is used.
+     *
+     * @param baseUrl the peer's URL
+     * @param path the endpoint's path
+     * @param subject what the signature is for
+     * @param key this domain's private key
+     * @param peerKey the peer's public key
+     * @param body the request's body
+     * @param timeout how long to wait
+     * @return the answer
+     * @throws IOException when the peer can't be reached, or its answer doesn't verify
+     * @throws InterruptedException when interrupted
+     */
     public Bytes postForBytes(String baseUrl, String path, String subject, PrivateKey key, PublicKey peerKey, String body, Duration timeout)
             throws IOException, InterruptedException {
         Instant now = Instant.now();
@@ -182,6 +272,12 @@ public class PeeringClient {
         }
     }
 
+    /**
+     * An exception, described for a log or an admin: its class and message.
+     *
+     * @param e the exception
+     * @return the description
+     */
     public static String describe(Exception e) {
         return e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
     }

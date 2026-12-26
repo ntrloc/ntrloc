@@ -9,6 +9,11 @@ import java.time.Instant;
 /**
  * Operations' own kind: an area couldn't say what its problems are (it threw while working them out). Shown in its
  * place, so a broken area is a problem too, not a missing one, and the other areas' problems still show.
+ *
+ * @param area the area's id
+ * @param areaLabel the area as an admin knows it
+ * @param error what went wrong
+ * @param since when it was first seen
  */
 public record AreaFailed(String area, String areaLabel, String error, Instant since) implements OperationalProblem {
 

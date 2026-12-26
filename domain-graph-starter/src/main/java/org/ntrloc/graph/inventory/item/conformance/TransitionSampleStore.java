@@ -20,10 +20,28 @@ public class TransitionSampleStore {
 
     private static final String REMAINING = "remaining";
 
+    /**
+     * A transition and a scope it reaches.
+     *
+     * @param transitionId the transition
+     * @param scopeId the item type or link type
+     */
     public record Key(UUID transitionId, UUID scopeId) {}
 
+    /**
+     * One day's count.
+     *
+     * @param day the day
+     * @param remaining how many stood in the way
+     */
     public record Sample(LocalDate day, long remaining) {}
 
+    /**
+     * A transition and scope's newest count.
+     *
+     * @param key the transition and scope
+     * @param remaining how many stood in the way
+     */
     public record Latest(Key key, long remaining) {}
 
     private static final String TODAY = "(now() AT TIME ZONE 'UTC')::date";
@@ -32,20 +50,40 @@ public class TransitionSampleStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public TransitionSampleStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * Today, by the database's clock in UTC.
+     *
+     * @return the date
+     */
     public LocalDate today() {
         return jdbcClient.sql("SELECT " + TODAY).query(LocalDate.class).single();
     }
 
+    /**
+     * The transitions and scopes counted today.
+     *
+     * @return the keys
+     */
     public Set<Key> sampledToday() {
         return new HashSet<>(jdbcClient.sql("SELECT transition_id, scope_id FROM transition_sample WHERE sampled_on = " + TODAY)
                 .query((rs, _) -> key(rs)).list());
     }
 
-    /** Today's count; a node that got there first keeps its own. */
+    /**
+     * Today's count; a node that got there first keeps its own.
+     *
+     * @param key the transition and scope
+     * @param remaining how many stand in the way
+     */
     public void sample(Key key, long remaining) {
         jdbcClient.sql("""
                         INSERT INTO transition_sample (transition_id, scope_id, sampled_on, remaining) VALUES (:transition, :scope, %s, :remaining)
@@ -54,7 +92,13 @@ public class TransitionSampleStore {
                 .param(TRANSITION, key.transitionId()).param(SCOPE, key.scopeId()).param(REMAINING, remaining).update();
     }
 
-    /** The samples from `since` on, oldest first. */
+    /**
+     * The samples from {@code since} on, oldest first.
+     *
+     * @param key the transition and scope
+     * @param since the first day
+     * @return the samples
+     */
     public List<Sample> since(Key key, LocalDate since) {
         return jdbcClient.sql("""
                         SELECT sampled_on, remaining FROM transition_sample
@@ -64,7 +108,13 @@ public class TransitionSampleStore {
                 .query((rs, _) -> sample(rs)).list();
     }
 
-    /** The newest sample on or before `day`. */
+    /**
+     * The newest sample on or before {@code day}.
+     *
+     * @param key the transition and scope
+     * @param day the day
+     * @return the sample, or empty
+     */
     public Optional<Sample> onOrBefore(Key key, LocalDate day) {
         return jdbcClient.sql("""
                         SELECT sampled_on, remaining FROM transition_sample
@@ -74,7 +124,11 @@ public class TransitionSampleStore {
                 .query((rs, _) -> sample(rs)).optional();
     }
 
-    /** Each transition and scope's newest count. */
+    /**
+     * Each transition and scope's newest count.
+     *
+     * @return the counts
+     */
     public List<Latest> latest() {
         return jdbcClient.sql("""
                         SELECT DISTINCT ON (transition_id, scope_id) transition_id, scope_id, remaining FROM transition_sample

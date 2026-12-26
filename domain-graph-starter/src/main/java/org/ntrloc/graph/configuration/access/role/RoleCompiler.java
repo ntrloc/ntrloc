@@ -27,15 +27,24 @@ import java.util.UUID;
  * Turns a role and its holders into grants: one per (category, holder), groups staying groups. A viewer reads what it
  * includes; an editor reads and writes it, adds and removes links as it says, writes the link properties it edits,
  * deletes if it may, and executes its transitions. A creator compiles to nothing here: a new item has no categories, so
- * creates are checked against the role itself (B.2). Property groups are expanded to the properties in them now, so a
+ * creates are checked against the role itself. Property groups are expanded to the properties in them now, so a
  * role including a group must be compiled again when the group changes.
  */
 @Component
 public class RoleCompiler {
 
+    /** Creates the compiler. */
+    public RoleCompiler() {
+    }
+
     /**
      * The grants a set of roles and assignments make, in memory, as GrantStore keeps live's: a changeset's roles, read
      * without writing anything. Holding any role on a type makes it visible; a creator role allows create.
+     *
+     * @param roles the roles
+     * @param assignments the assignments
+     * @param schema the schema
+     * @return the grants
      */
     public GrantsView grantsView(List<Role> roles, List<Role.Assignment> assignments, AdminSchemaView schema) {
         Map<UUID, List<Role.Assignment>> holders = new HashMap<>();
@@ -75,6 +84,14 @@ public class RoleCompiler {
                 binaryLinks, binaryLinkProperties, transitions, starts));
     }
 
+    /**
+     * Compiles one role into grants: one per category and holder.
+     *
+     * @param role the role
+     * @param holders who holds it
+     * @param schema the schema
+     * @return the grants
+     */
     public List<CompiledGrant> compile(Role role, List<Role.Assignment> holders, AdminSchemaView schema) {
         if (role.kind() == Kind.CREATOR || holders.isEmpty() || role.categoryIds().isEmpty()) return List.of();
         boolean editor = role.kind() == Kind.EDITOR;

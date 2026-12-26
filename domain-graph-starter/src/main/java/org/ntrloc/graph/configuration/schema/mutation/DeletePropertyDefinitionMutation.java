@@ -6,5 +6,10 @@ package org.ntrloc.graph.configuration.schema.mutation;
 
 import java.util.UUID;
 
+/**
+ * Removes a property.
+ *
+ * @param id the property
+ */
 public record DeletePropertyDefinitionMutation(UUID id) implements DefinitionMutation {
 }

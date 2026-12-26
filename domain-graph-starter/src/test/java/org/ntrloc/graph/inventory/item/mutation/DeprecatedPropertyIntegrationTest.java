@@ -46,7 +46,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Deprecated: a create can't set it; an update can't set, change or clear it (by the item's own revision, decision 18);
+// Deprecated: a create can't set it; an update can't set, change or clear it (by the item's own revision);
 // its values stay readable. Deprecating makes no revision.
 class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
 

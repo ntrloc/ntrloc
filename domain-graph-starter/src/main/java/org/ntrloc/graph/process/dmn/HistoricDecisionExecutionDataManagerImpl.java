@@ -20,7 +20,7 @@ import java.util.Map;
  * The record every decision evaluation writes, in decision_historic_execution. Query finders return nothing: nothing
  * reads this history yet.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class HistoricDecisionExecutionDataManagerImpl extends AbstractDecisionDataManager implements HistoricDecisionExecutionDataManager {
 
@@ -32,6 +32,10 @@ public class HistoricDecisionExecutionDataManagerImpl extends AbstractDecisionDa
 
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";
     private static final String PARAM_FAILED = "failed";
+
+    /** Creates the data manager. */
+    public HistoricDecisionExecutionDataManagerImpl() {
+    }
 
     @Override
     public HistoricDecisionExecutionEntity create() {

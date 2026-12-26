@@ -17,6 +17,13 @@ public final class PropertyValues {
 
     private PropertyValues() {}
 
+    /**
+     * Whether a value, as it arrived from JSON, is of this type.
+     *
+     * @param type the type
+     * @param value the value
+     * @return whether it is
+     */
     public static boolean matches(PropertyType type, Object value) {
         return switch (type) {
             case STRING -> value instanceof String;
@@ -28,7 +35,13 @@ public final class PropertyValues {
         };
     }
 
-    /** A value of this type as a controlled list's allowed values are compared: by value (1, 1.0 and 1L alike; one instant however written). */
+    /**
+     * A value of this type as a controlled list's allowed values are compared: by value (1, 1.0 and 1L alike; one instant however written).
+     *
+     * @param type the type
+     * @param value the value
+     * @return the value's comparable text
+     */
     public static String comparable(PropertyType type, Object value) {
         try {
             return switch (type) {

@@ -14,8 +14,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-// The ledger: the append-only record of every change, written UNCOMMITTED at prepare and committed or
-// deleted with its transaction. The register is materialized from it (see LedgerRegisterCoordinatorImpl).
+/**
+ * The ledger: the append-only record of every change, written UNCOMMITTED at prepare and committed or deleted with its
+ * transaction. The register is materialized from it (see LedgerRegisterCoordinatorImpl).
+ */
 @Component
 @DependsOnDatabaseInitialization
 public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
@@ -29,6 +31,12 @@ public class LedgerStore implements LedgerStoreReader, LedgerStoreWriter {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads the entries
+     */
     public LedgerStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;

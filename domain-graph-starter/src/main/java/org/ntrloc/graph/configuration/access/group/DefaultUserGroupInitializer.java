@@ -19,10 +19,17 @@ import java.util.UUID;
 @DependsOnDatabaseInitialization
 public class DefaultUserGroupInitializer {
 
+    /** The default group's name. */
     public static final String DEFAULT_GROUP_NAME = "everyone";
     private final UserGroupStore userGroupStore;
     private final UserService userService;
 
+    /**
+     * Creates the initializer.
+     *
+     * @param userGroupStore the groups
+     * @param userService makes the group
+     */
     public DefaultUserGroupInitializer(UserGroupStore userGroupStore, UserService userService) {
         this.userGroupStore = userGroupStore;
         this.userService = userService;
@@ -43,6 +50,11 @@ public class DefaultUserGroupInitializer {
         });
     }
 
+    /**
+     * The default group's id.
+     *
+     * @return the id
+     */
     public UUID getDefaultUserGroupId() {
         return userGroupStore.findUserGroupByName(DEFAULT_GROUP_NAME).orElseThrow().id();
     }
@@ -50,6 +62,8 @@ public class DefaultUserGroupInitializer {
     /**
      * Every way of creating a user calls this, so nobody is left without the default group; calling it twice is
      * harmless.
+     *
+     * @param userId the user
      */
     public void addUserToDefaultUserGroup(UUID userId) {
         userService.addMember(userId, getDefaultUserGroupId());

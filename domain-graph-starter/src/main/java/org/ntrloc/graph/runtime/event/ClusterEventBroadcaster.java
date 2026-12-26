@@ -20,9 +20,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
-// The one mechanism for app-wide change signals to connected UIs: on a Hazelcast ITopic, so every
-// publish reaches clients on every node, never just this one. A live tap, not a buffered queue
-// (see SseEmitterRegistry).
+/**
+ * The one mechanism for app-wide change signals to connected UIs: on a Hazelcast ITopic, so every publish reaches
+ * clients on every node, never just this one. A live tap, not a buffered queue (see SseEmitterRegistry).
+ */
 @Component
 public class ClusterEventBroadcaster {
 
@@ -42,6 +43,11 @@ public class ClusterEventBroadcaster {
                 return t;
             });
 
+    /**
+     * Subscribes to the cluster's events topic, relaying each event to this node's connected clients.
+     *
+     * @param clusterService provides the topic
+     */
     public ClusterEventBroadcaster(ClusterService clusterService) {
         this.topic = clusterService.getTopic(EVENTS_TOPIC);
         topic.addMessageListener(message -> {
@@ -53,10 +59,22 @@ public class ClusterEventBroadcaster {
                 HEARTBEAT_INTERVAL.toSeconds(), HEARTBEAT_INTERVAL.toSeconds(), TimeUnit.SECONDS);
     }
 
+    /**
+     * Sends an event to every node's connected clients.
+     *
+     * @param type what changed
+     * @param payload what goes with it
+     */
     public void publish(String type, String payload) {
         topic.publish(new ClusterEvent(type, payload));
     }
 
+    /**
+     * Connects a client to this node's events.
+     *
+     * @param filter which events the client gets
+     * @return the client's stream
+     */
     public SseEmitter register(Predicate<ClusterEvent> filter) {
         return registry.register(filter);
     }

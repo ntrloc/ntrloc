@@ -12,6 +12,10 @@ import java.util.UUID;
  */
 public interface BinaryTypeTables {
 
-    /** Creates the type's table if it doesn't exist yet. */
+    /**
+     * Creates the type's table if it doesn't exist yet.
+     *
+     * @param binaryTypeId the binary type
+     */
     void ensureTableFor(UUID binaryTypeId);
 }

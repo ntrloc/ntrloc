@@ -17,18 +17,34 @@ import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
  */
 public interface OperationalProblems<P extends OperationalProblem> {
 
-    /** The area's id, prefixing its kinds on the wire: "peering". */
+    /**
+     * The area's id, prefixing its kinds on the wire: "peering".
+     *
+     * @return the id
+     */
     String area();
 
-    /** The area as an admin knows it: "Peering". */
+    /**
+     * The area as an admin knows it: "Peering".
+     *
+     * @return the label
+     */
     String label();
 
-    /** Its problems now. One that follows from another of its own (a peer paused, so also unreachable) is left out. */
+    /**
+     * Its problems now. One that follows from another of its own (a peer paused, so also unreachable) is left out.
+     *
+     * @return the problems
+     */
     List<P> current();
 
     /**
      * Does an action an admin chose. Called only with a problem that's still current and an action it has now: Operations
      * checks both first, so this does the action, nothing more.
+     *
+     * @param problem the problem
+     * @param actionId the action
+     * @param by the admin who chose it
      */
     void act(P problem, String actionId, NtrlocPrincipal by);
 }

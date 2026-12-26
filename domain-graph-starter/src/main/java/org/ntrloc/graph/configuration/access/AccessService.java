@@ -27,10 +27,11 @@ import java.util.Set;
 import org.ntrloc.graph.configuration.access.role.Role;
 import java.util.UUID;
 
-// Grants and categories: their only writer, and where a user's grants are read for permission checks. Categories exist
-// to scope grants, so one service owns both
-// stores: a category's grants go before the category, in one transaction. Each write is one transaction;
-// the Grant Store rebuilds its view once that commits.
+/**
+ * Grants and categories: their only writer, and where a user's grants are read for permission checks. Categories exist
+ * to scope grants, so one service owns both stores: a category's grants go before the category, in one transaction.
+ * Each write is one transaction; the Grant Store rebuilds its view once that commits.
+ */
 @Service
 public class AccessService {
 
@@ -44,6 +45,17 @@ public class AccessService {
     private final ChangeLog changeLog;
     private final org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader pipelines;
 
+    /**
+     * Creates the service.
+     *
+     * @param grantReader reads grants
+     * @param grantWriter writes grants
+     * @param categoryReader reads categories
+     * @param categoryWriter writes categories
+     * @param roleReader reads roles
+     * @param changeLog the live changelog
+     * @param pipelines the pipelines
+     */
     public AccessService(GrantStoreReader grantReader, GrantStoreWriter grantWriter, CategoryStoreReader categoryReader,
                          CategoryStoreWriter categoryWriter, RoleStoreReader roleReader, ChangeLog changeLog,
                          org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader pipelines) {
@@ -59,6 +71,9 @@ public class AccessService {
     /**
      * This user's live grants, for every permission question in a request. Admins get a view that allows everything.
      * Demands a real principal, as every read and write service does.
+     *
+     * @param user the user
+     * @return the grants
      */
     @PreAuthorize("#user != null")
     public UserGrantsView getUserGrants(NtrlocPrincipal user) {
@@ -70,12 +85,30 @@ public class AccessService {
     // Categories change in live only by applying a changeset, and set-up. Each change is one changelog entry
     // (category:<id>), which open changesets reconcile against.
 
+    /**
+     * A new category.
+     *
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes: an item type or a trait
+     * @param scopeId the item type or trait
+     * @return the category
+     */
     @Transactional
     public CategoryRecord createCategory(String name, String description, String scopeKind, UUID scopeId) {
         return createCategory(null, name, description, scopeKind, scopeId);
     }
 
-    /** A new category, keeping the id given (a changeset's) or with a new one when null. */
+    /**
+     * A new category, keeping the id given (a changeset's) or with a new one when null.
+     *
+     * @param id its id; null for a new one
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes: an item type or a trait
+     * @param scopeId the item type or trait
+     * @return the category
+     */
     @Transactional
     public CategoryRecord createCategory(@org.springframework.lang.Nullable UUID id, String name, String description, String scopeKind, UUID scopeId) {
         CategoryRecord created = categoryWriter.createCategory(id, name, description, scopeKind, scopeId);
@@ -83,6 +116,14 @@ public class AccessService {
         return created;
     }
 
+    /**
+     * Renames a category, or changes its description.
+     *
+     * @param id the category
+     * @param name its name
+     * @param description its description
+     * @return the category, or empty if it is gone
+     */
     @Transactional
     public Optional<CategoryRecord> updateCategory(UUID id, String name, String description) {
         String before = categoryReader.getCategoryNames(Set.of(id)).get(id);
@@ -100,25 +141,45 @@ public class AccessService {
         grantWriter.reloadAfterCascade();
     }
 
-    /** The principal's own permissions in live (not those it gets through groups). */
+    /**
+     * The principal's own permissions in live (not those it gets through groups).
+     *
+     * @param principalType USER or GROUP
+     * @param principalId the principal
+     * @return the permissions
+     */
     public Set<Permission> getPermissions(String principalType, UUID principalId) {
         return grantReader.getPermissions(principalType, principalId);
     }
 
-    /** Replaces every grant compiled from this role (RoleService, in its transaction). */
+    /**
+     * Replaces every grant compiled from this role (RoleService, in its transaction).
+     *
+     * @param roleId the role
+     * @param grants the grants compiled from it
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void replaceRoleGrants(UUID roleId, List<org.ntrloc.graph.configuration.access.grant.CompiledGrant> grants) {
         grantWriter.replaceRoleGrants(roleId, grants);
     }
 
-        /** Removes every grant to these users or groups, as they're deleted (UserService), in the caller's transaction. */
+    /**
+     * Removes every grant to these users or groups, as they're deleted (UserService), in the caller's transaction.
+     *
+     * @param principalType USER or GROUP
+     * @param principalIds the principals
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void deleteGrantsForPrincipals(String principalType, Collection<UUID> principalIds) {
         grantWriter.deleteGrantsForPrincipals(principalType, principalIds);
     }
 
-    // Refused while a role names the category (as its own, or a link list's far category) or a pipeline does: only
-    // roles give grants, so a category no role names has none to take with it. One changelog entry.
+    /**
+     * Refused while a role names the category (as its own, or a link list's far category) or a pipeline does: only
+     * roles give grants, so a category no role names has none to take with it. One changelog entry.
+     *
+     * @param id the category
+     */
     @Transactional
     public void deleteCategory(UUID id) {
         String name = categoryReader.getCategoryNames(Set.of(id)).get(id);
@@ -132,6 +193,11 @@ public class AccessService {
     /**
      * Refuses (IllegalArgumentException) while any of these roles or pipelines names the category: a role as its own
      * or a link list's far category, a pipeline in a block. Shared with changesets, which pass theirs.
+     *
+     * @param name the category's name, for the message
+     * @param categoryId the category
+     * @param roles the roles
+     * @param pipelines the pipelines
      */
     public static void requireUnused(String name, UUID categoryId, Collection<Role> roles, Collection<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelines) {
         List<String> users = roles.stream()

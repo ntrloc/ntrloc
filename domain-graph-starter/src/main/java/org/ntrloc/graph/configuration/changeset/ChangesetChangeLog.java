@@ -21,6 +21,11 @@ import java.util.UUID;
 @Component
 public class ChangesetChangeLog extends ChangeEntries {
 
+    /**
+     * Creates the log.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ChangesetChangeLog(JdbcClient jdbcClient) {
         super(jdbcClient, "changeset_change_log", "changeset_id");
     }
@@ -30,7 +35,12 @@ public class ChangesetChangeLog extends ChangeEntries {
         super.append(changesetId, kind, elementKey, refs, before, after);
     }
 
-    /** The changeset's entries, oldest first. */
+    /**
+     * The changeset's entries, oldest first.
+     *
+     * @param changesetId the changeset
+     * @return the entries
+     */
     public List<Entry> entries(UUID changesetId) {
         return entriesIn(changesetId);
     }

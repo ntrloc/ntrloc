@@ -14,6 +14,10 @@ import org.flowable.eventsubscription.service.EventSubscriptionServiceConfigurat
  */
 public class EventSubscriptionServiceConfigurator implements ServiceConfigurator<EventSubscriptionServiceConfiguration> {
 
+    /** Creates the configurator. */
+    public EventSubscriptionServiceConfigurator() {
+    }
+
     @Override
     public void beforeInit(EventSubscriptionServiceConfiguration eventSubscriptionServiceConfiguration) {
         eventSubscriptionServiceConfiguration.setEventSubscriptionDataManager(new EventSubscriptionDataManagerImpl());

@@ -6,5 +6,10 @@ package org.ntrloc.graph.inventory.item.mutation.lang;
 
 import java.util.UUID;
 
+/**
+ * A prepared transaction discarded.
+ *
+ * @param transactionId the transaction
+ */
 public record AbortResponse(UUID transactionId) {
 }

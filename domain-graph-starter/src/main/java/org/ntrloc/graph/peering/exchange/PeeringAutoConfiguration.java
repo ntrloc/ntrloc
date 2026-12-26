@@ -70,6 +70,10 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties(PeeringProperties.class)
 public class PeeringAutoConfiguration {
 
+    /** Creates the configuration. */
+    public PeeringAutoConfiguration() {
+    }
+
     @Bean
     PeeringSelfStore peeringSelfStore(JdbcClient jdbc) {
         return new PeeringSelfStore(jdbc);

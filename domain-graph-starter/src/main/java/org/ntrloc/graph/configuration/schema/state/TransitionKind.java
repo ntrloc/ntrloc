@@ -4,13 +4,17 @@
  */
 package org.ntrloc.graph.configuration.schema.state;
 
-/**
- * What opened a transition, and so what it heads for: a property required on create (for required) or deprecated (for
- * removal); a perspective's minimum on create or maximum going forward (for every item).
- */
+/** What opened a transition, and so what it heads for. */
 public enum TransitionKind {
+    /** A property required on create, heading for required. */
     REQUIRED_ON_CREATE,
+
+    /** A deprecated property, heading for removal. */
     DEPRECATED,
+
+    /** A perspective's minimum on create, heading for every item. */
     MINIMUM_ON_CREATE,
+
+    /** A perspective's maximum going forward, heading for every item. */
     MAXIMUM_GOING_FORWARD
 }

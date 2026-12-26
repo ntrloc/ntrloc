@@ -7,6 +7,7 @@ package org.ntrloc.graph.inventory.lang;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+/** A test of an item's property values and states: a transition's guard, or a search's filter. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = AndPredicate.class,                name = "AND"),

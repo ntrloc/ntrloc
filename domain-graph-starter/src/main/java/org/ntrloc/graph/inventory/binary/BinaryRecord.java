@@ -8,6 +8,19 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * A stored binary.
+ *
+ * @param id its id
+ * @param sha256 its content's SHA-256
+ * @param md5 its content's MD5
+ * @param mimeType its mime type
+ * @param binaryTypeId its binary type
+ * @param length its content's length
+ * @param metadata its fields document: extracted and derived metadata
+ * @param provenance where it came from
+ * @param createdAt when it was stored
+ */
 public record BinaryRecord(
         UUID id,
         String sha256,

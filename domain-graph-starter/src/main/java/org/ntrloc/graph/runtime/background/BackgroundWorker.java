@@ -14,10 +14,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-// Every node works background tasks, a batch at a time, until none has anything to do: always the first task in
-// order with work (live's own before sandboxes'). After each batch it tells admins, whose Background work card reads
-// again. On shutdown (SIGTERM) it takes no further batch; the one in flight commits or rolls back, and another node
-// goes on from the saved cursor.
+/**
+ * Every node works background tasks, a batch at a time, until none has anything to do: always the first task in order
+ * with work (live's own before sandboxes'). After each batch it tells admins, whose Background work card reads again.
+ * On shutdown (SIGTERM) it takes no further batch; the one in flight commits or rolls back, and another node goes on
+ * from the saved cursor.
+ */
 @Component
 public class BackgroundWorker implements SmartLifecycle {
 
@@ -27,6 +29,12 @@ public class BackgroundWorker implements SmartLifecycle {
     private final ClusterEventBroadcaster events;
     private volatile boolean running;
 
+    /**
+     * Creates the worker.
+     *
+     * @param tasks the background tasks, in their order
+     * @param events tells admins when work moves
+     */
     public BackgroundWorker(List<BackgroundTask> tasks, ClusterEventBroadcaster events) {
         this.tasks = List.copyOf(tasks);
         this.events = events;

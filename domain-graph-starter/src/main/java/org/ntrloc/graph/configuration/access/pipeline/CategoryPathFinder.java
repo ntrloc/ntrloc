@@ -50,26 +50,55 @@ import java.util.function.Function;
 @Component
 public class CategoryPathFinder {
 
-    /** One condition on a path: the property, the predicate it must meet, and a value that does. */
+    /**
+     * One condition on a path: the property, the predicate it must meet, and a value that does.
+     *
+     * @param propertyId the property
+     * @param predicate the predicate it must meet
+     * @param value a value that meets it
+     */
     public record Step(UUID propertyId, Predicate predicate, Object value) {}
 
-    /** A way to the category: every step, from the properties as they are now (steps already met are left out). */
+    /**
+     * A way to the category: every step, from the properties as they are now (steps already met are left out).
+     *
+     * @param categoryId the category
+     * @param steps every step
+     */
     public record Path(UUID categoryId, List<Step> steps) {}
 
     private final PipelineSource pipelineSource;
     private final RegisterStoreReader registerStore;
 
+    /**
+     * Creates the finder.
+     *
+     * @param pipelineSource finds pipelines
+     * @param registerStore reads items
+     */
     public CategoryPathFinder(PipelineSource pipelineSource, RegisterStoreReader registerStore) {
         this.pipelineSource = pipelineSource;
         this.registerStore = registerStore;
     }
 
-    /** The categories the type's pipelines give an item with these properties. */
+    /**
+     * The categories the type's pipelines give an item with these properties.
+     *
+     * @param itemTypeId the item type
+     * @param properties the item's properties
+     * @return the categories
+     */
     public Set<UUID> categories(UUID itemTypeId, Map<UUID, Object> properties) {
         return categories(pipelineSource.pipelinesFor(itemTypeId), properties);
     }
 
-    /** The categories these pipelines (a type's, as live or a changeset has them) give an item with these properties. */
+    /**
+     * The categories these pipelines (a type's, as live or a changeset has them) give an item with these properties.
+     *
+     * @param pipelines the pipelines
+     * @param properties the item's properties
+     * @return the categories
+     */
     public Set<UUID> categories(List<Pipeline> pipelines, Map<UUID, Object> properties) {
         Set<UUID> categories = new LinkedHashSet<>();
         for (Pipeline pipeline : pipelines) {
@@ -82,13 +111,29 @@ public class CategoryPathFinder {
      * The ways an item of this type, with these properties, gets one of the wanted categories: empty when it
      * already has one, or when no supported path exists. {@code candidates} offers values to try for a property
      * (its list's values, say); {@code settable} says whether the caller may set it to one.
+     *
+     * @param itemTypeId the item type
+     * @param wanted the categories wanted
+     * @param properties the item's properties
+     * @param candidates values to try for a property
+     * @param settable whether the caller may set a property to a value
+     * @return the paths
      */
     public List<Path> pathsTo(UUID itemTypeId, Set<UUID> wanted, Map<UUID, Object> properties,
                               Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
         return pathsTo(pipelineSource.pipelinesFor(itemTypeId), wanted, properties, candidates, settable);
     }
 
-    /** As above, through these pipelines (a type's, as live or a changeset has them). */
+    /**
+     * As above, through these pipelines (a type's, as live or a changeset has them).
+     *
+     * @param pipelines the pipelines
+     * @param wanted the categories wanted
+     * @param properties the item's properties
+     * @param candidates values to try for a property
+     * @param settable whether the caller may set a property to a value
+     * @return the paths
+     */
     public List<Path> pathsTo(List<Pipeline> pipelines, Set<UUID> wanted, Map<UUID, Object> properties,
                               Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
         if (categories(pipelines, properties).stream().anyMatch(wanted::contains)) return List.of();
@@ -114,12 +159,22 @@ public class CategoryPathFinder {
         }
     }
 
-    /** Every category some block of the type's pipelines can give an item, whatever it takes. */
+    /**
+     * Every category some block of the type's pipelines can give an item, whatever it takes.
+     *
+     * @param itemTypeId the item type
+     * @return the categories
+     */
     public Set<UUID> categoriesGiven(UUID itemTypeId) {
         return categoriesGiven(pipelineSource.pipelinesFor(itemTypeId));
     }
 
-    /** As above, for these pipelines (a type's, as live or a changeset has them). */
+    /**
+     * As above, for these pipelines (a type's, as live or a changeset has them).
+     *
+     * @param pipelines the pipelines
+     * @return the categories
+     */
     public static Set<UUID> categoriesGiven(List<Pipeline> pipelines) {
         Set<UUID> given = new LinkedHashSet<>();
         for (Pipeline pipeline : pipelines) {

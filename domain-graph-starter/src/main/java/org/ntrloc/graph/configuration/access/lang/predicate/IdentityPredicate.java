@@ -4,9 +4,9 @@
  */
 package org.ntrloc.graph.configuration.access.lang.predicate;
 
-// Comparisons against an already-reached entity rather than a literal -- EqualsSelfPredicate is the
-// only member so far ("creator == self"), the piece that closed the reverse-traversal/"coincidence"
-// gap (the Featured Portfolio case). Left sealed-but-extensible in case a future comparison needs to
-// reference some other already-reached entity, not just the root.
+/**
+ * A comparison with an item already reached rather than a literal: so far, only the pipeline's own item
+ * (EqualsSelfPredicate).
+ */
 public sealed interface IdentityPredicate extends Predicate permits EqualsSelfPredicate {
 }

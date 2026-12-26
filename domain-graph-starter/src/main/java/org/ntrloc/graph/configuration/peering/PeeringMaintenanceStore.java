@@ -19,6 +19,14 @@ import org.springframework.lang.Nullable;
  */
 public class PeeringMaintenanceStore {
 
+    /**
+     * This domain's maintenance notice, told to peers in place of an answer.
+     *
+     * @param until until when it is down, if known
+     * @param note why, for peers
+     * @param since when it was set
+     * @param setBy who set it
+     */
     public record Notice(@Nullable Instant until, @Nullable String note, Instant since, @Nullable String setBy) {
     }
 
@@ -26,10 +34,20 @@ public class PeeringMaintenanceStore {
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public PeeringMaintenanceStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    /**
+     * The notice in force, if any.
+     *
+     * @return the notice, or empty
+     */
     public Optional<Notice> current() {
         return jdbc.sql("""
                 SELECT m.until, m.note, m.since, u.display_name FROM peering_maintenance m LEFT JOIN security_user u ON u.id = m.set_by

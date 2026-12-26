@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// A changeset's category overrides (table changeset_category). Written only by ChangesetCategoryService.
+/** A changeset's category overrides (table changeset_category). Written only by ChangesetCategoryService. */
 @Component
 public class ChangesetCategoryStore implements ChangesetCategoryStoreWriter {
 
@@ -19,6 +19,11 @@ public class ChangesetCategoryStore implements ChangesetCategoryStoreWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ChangesetCategoryStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

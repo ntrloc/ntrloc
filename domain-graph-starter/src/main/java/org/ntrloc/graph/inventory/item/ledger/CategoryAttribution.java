@@ -19,5 +19,10 @@ import java.util.UUID;
         @JsonSubTypes.Type(value = PipelineAppliedCategory.class, name = "PIPELINE")
 })
 public sealed interface CategoryAttribution permits ManuallyAppliedCategory, PipelineAppliedCategory {
+    /**
+     * The category applied or removed.
+     *
+     * @return the category's id
+     */
     UUID categoryId();
 }

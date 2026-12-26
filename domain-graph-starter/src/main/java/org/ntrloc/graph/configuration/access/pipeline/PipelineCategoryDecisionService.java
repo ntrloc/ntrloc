@@ -45,6 +45,14 @@ public class PipelineCategoryDecisionService {
     private final LedgerStoreReader ledgerStore;
     private final PipelineReach reach;
 
+    /**
+     * Creates the service.
+     *
+     * @param pipelineSource finds pipelines
+     * @param registerStore reads items
+     * @param ledgerStore reads the ledger
+     * @param reach finds items reached through changed links
+     */
     public PipelineCategoryDecisionService(PipelineSource pipelineSource, RegisterStoreReader registerStore,
                                           LedgerStoreReader ledgerStore, PipelineReach reach) {
         this.pipelineSource = pipelineSource;
@@ -58,6 +66,10 @@ public class PipelineCategoryDecisionService {
      * all its type's), and each other item whose pipelines read a change on another item or a link
      * (PipelineReach) decided again by all of its type's: folded into its entry, or a new entry of its own. Writes
      * nothing. linkEnds: see {@link #linkEnds}; null decides only the entries' own items, reaching no others.
+     *
+     * @param entries the entries
+     * @param linkEnds the ends of links the entries make or remove; null for only their own items
+     * @return the entries, with categories decided
      */
     public List<LedgerEntry> enrichWithPipelineDecisions(List<LedgerEntry> entries, @Nullable List<RegisterLinkEndpoint> linkEnds) {
         List<LedgerEntry> enriched = new ArrayList<>(entries.stream().map(this::enrichEntry).toList());
@@ -75,7 +87,12 @@ public class PipelineCategoryDecisionService {
         return enriched;
     }
 
-    /** Each end of every link the entries make or remove; read before a removed link is gone. */
+    /**
+     * Each end of every link the entries make or remove; read before a removed link is gone.
+     *
+     * @param entries the entries
+     * @return the ends
+     */
     public List<RegisterLinkEndpoint> linkEnds(List<LedgerEntry> entries) {
         List<RegisterLinkEndpoint> ends = new ArrayList<>();
         for (LedgerEntry entry : entries) {
@@ -173,6 +190,9 @@ public class PipelineCategoryDecisionService {
      * from the item as it is now, and whatever differs from what the pipelines applied before is the entry
      * returned (categories only), or empty when nothing would change. For an item last changed before a
      * pipeline existed or changed, which a pipeline otherwise only revisits when something it watches changes.
+     *
+     * @param itemId the item
+     * @return the entry, or empty
      */
     public Optional<ItemUpdateEntry> recalculation(UUID itemId) {
         return recalculations(List.of(itemId)).stream().findFirst();
@@ -211,8 +231,12 @@ public class PipelineCategoryDecisionService {
     }
 
     /**
-     * The item's categories were `pipeline` its type's, applied and recalculated: live's, less what a pipeline gave it,
-     * plus what `pipeline` decides from the item as it is now. Empty when the item is gone. Writes nothing.
+     * The item's categories were {@code pipeline} its type's, applied and recalculated: live's, less what a pipeline gave it,
+     * plus what {@code pipeline} decides from the item as it is now. Empty when the item is gone. Writes nothing.
+     *
+     * @param itemId the item
+     * @param pipeline the pipeline
+     * @return the categories, or empty
      */
     public Optional<Set<UUID>> categoriesUnder(UUID itemId, Pipeline pipeline) {
         UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);

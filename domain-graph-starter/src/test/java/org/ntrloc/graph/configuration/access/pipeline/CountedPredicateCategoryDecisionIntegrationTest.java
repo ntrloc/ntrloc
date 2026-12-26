@@ -77,7 +77,7 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
     private UserStore userStore;
 
     /**
-     * ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to security_user.id -- setState's
+     * ledger_entry.created_by/register_item.created_by are NOT NULL FKs to security_user.id -- setState's
      * direct coordinator.prepare call needs a real, backed actor.
      */
     private UserStore.UserRecord actor;

@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Restore: a removed element comes back as it was, with its id and everything its removal took along, as if added: its
- * revisions follow decision 6.
+ * revisions follow the rules for new revisions.
  */
 class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
 
@@ -103,7 +103,7 @@ class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(removals.all()).noneMatch(r -> r.element().id().equals(region));
     }
 
-    // Decision 43: an optional property joins the latest revision; a required one makes a new revision. Items created
+    // An optional property joins the latest revision; a required one makes a new revision. Items created
     // while it was removed still meet the revisions they're at.
     @Test
     void aRestoredProperty_isAddedAsAnyNewPropertyIs() {
@@ -144,7 +144,7 @@ class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(type(name).properties()).extracting(AdminPropertyDefinitionView::name).contains("region", "old region");
     }
 
-    // Decision 46: a child waits for its parent.
+    // A child waits for its parent.
     @Test
     void aPropertyOfARemovedType_comesBackOnlyAfterItsType() {
         String name = uniqueName("Restore");
@@ -184,7 +184,7 @@ class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(type(contributor).links()).containsKey("products");
     }
 
-    // Decisions 46, 48: the type's links, state machines and roles come back with it.
+    // The type's links, state machines and roles come back with it.
     @Test
     void anItemType_comesBackWithEverythingItsRemovalTook() {
         String product = uniqueName("Product");
@@ -226,7 +226,7 @@ class SchemaRestoreIntegrationTest extends AbstractIntegrationTest {
         assertThat(type(product).links()).containsKey("contributors");
     }
 
-    // Decision 25: admins see each removal, what it took along, and the element's history.
+    // Admins see each removal, what it took along, and the element's history.
     @Test
     void removals_listWhatEachTookAlong() {
         String name = uniqueName("Restore");

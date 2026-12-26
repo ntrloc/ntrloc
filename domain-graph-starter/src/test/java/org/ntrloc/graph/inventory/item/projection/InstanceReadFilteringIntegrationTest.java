@@ -79,7 +79,7 @@ class InstanceReadFilteringIntegrationTest extends AbstractIntegrationTest {
     private DefaultUserGroupInitializer defaultUserGroupInitializer;
 
     /**
-     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by has a NOT NULL
      * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
      * initializer can't reach.
      */

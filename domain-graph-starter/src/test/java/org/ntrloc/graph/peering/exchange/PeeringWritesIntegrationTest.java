@@ -283,7 +283,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(typeId(name)).isEqualTo(lent);
         assertThat(origins.typeOrigin(lent)).contains(typeOrigin);
         assertThat(receiver.receiveLentType(typeOrigin, definition)).isEqualTo(lent);
-        /** Proxies of it can now be received; local creates of it can't. */
+        // Proxies of it can now be received; local creates of it can't.
         UUID proxy = receiver.receive(new ForeignOrigin("supplier", UUID.randomUUID()), lent, Map.of(), admin);
         assertThat(origins.isProxy(proxy)).isTrue();
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, name, Map.of())), List.of()), admin))
@@ -328,7 +328,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
             default -> "new";
         }));
         UUID copy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), widget, values, admin);
-        /** Labelled by the pattern its supertype brought, from the values held here. */
+        // Labelled by the pattern its supertype brought, from the values held here.
         assertThat(projectionEngine.projectOne(widget, copy).orElseThrow().displayLabel()).isEqualTo("Gizmo");
 
         // Sent again, as another type's supertype, with a property this one doesn't have: it gains it (the union), and
@@ -345,7 +345,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         receiver.withdraw(widgetOrigin, null, admin);
         assertThat(typeExists(widget)).isFalse();
         assertThat(typeExists(offering)).isTrue();
-        /** Service withdrawn too: nothing needs Offering or Tagged any more, so they go with it. */
+        // Service withdrawn too: nothing needs Offering or Tagged any more, so they go with it.
         var removed = receiver.withdraw(serviceOrigin, null, admin);
         assertThat(removed.types()).containsExactly("Service-" + suffix, "Offering-" + suffix, "Tagged-" + suffix);
         assertThat(typeExists(offering)).isFalse();
@@ -372,7 +372,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(typeExists(offering)).isTrue();
         assertThat(abstractType(offering)).isTrue();
 
-        /** Ending the relationship removes the subtype before its supertype. */
+        // Ending the relationship removes the subtype before its supertype.
         var released = receiver.release(source, admin);
         assertThat(released.types()).containsExactlyInAnyOrder("Offering-" + suffix, "Widget-" + suffix);
         assertThat(typeExists(offering)).isFalse();
@@ -403,7 +403,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         var read = projectionEngine.projectOne(type, copy).orElseThrow();
         assertThat(read.properties()).containsEntry("code", "G-1");
         assertThat(read.displayLabel()).isEqualTo("G-1");
-        /** Sent again unchanged: nothing to say. */
+        // Sent again unchanged: nothing to say.
         assertThat(receiver.lendType(origin, new CreateItemDefinitionMutation(name, "d", List.of(property("code"), property("weight")), null,
                 false, "code", List.of()), LentKind.MATERIALIZED, Map.of("code", skuOrigin, "weight", weightOrigin)).changes()).isEmpty();
     }
@@ -452,12 +452,12 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(projectionEngine.projectOne(widget, kit, Map.of("parts", new org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec(null)))
                 .orElseThrow().links().get("parts")).extracting(l -> l.item().itemId()).containsExactly(bolt);
         assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.exchange.inbound.journal.LinkReceived.class);
-        /** Nobody here changes it. */
+        // Nobody here changes it.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(
                 new org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation(link))), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
                         .extracting(ValidationError::message).singleElement().asString().contains("can't be changed here"));
-        /** Between two placeholders, it stays the source's. */
+        // Between two placeholders, it stays the source's.
         assertThatThrownBy(() -> receiver.receiveLink(new ForeignOrigin(source, UUID.randomUUID()), bolt, usedInPerspective, nut,
                 usedInPerspective, admin)).hasMessageContaining("Neither end");
         // Its end reclaimed: it goes with it, through the journal.
@@ -503,7 +503,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(receiver.receiveBinaryLink(linkOrigin, copyOrigin, "cover", binary, admin)).as("received once").isEqualTo(link);
         assertThat(binaryLinks.ofItem(copy)).extracting(l -> l.binaryId()).containsExactly(binary);
 
-        /** Nobody here changes a copy's binaries. */
+        // Nobody here changes a copy's binaries.
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(), List.of(), List.of(
                 new org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkDeleteMutation(link)), null), admin))
                 .isInstanceOfSatisfying(MutationValidationException.class, e -> assertThat(e.errors())
@@ -519,7 +519,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(journal.readOriginStream(linkOrigin)).singleElement().isInstanceOf(org.ntrloc.graph.peering.exchange.inbound.journal.BinaryLinkRemoved.class);
         assertThat(binaryRead.binary(binary)).isPresent();
 
-        /** A binary link no longer sent goes. */
+        // A binary link no longer sent goes.
         assertThat(receiver.lendBinaryLinks(book, links.subList(0, 1), null, admin)).contains("Book-" + suffix + ": binary link scan removed",
                 "Book-" + suffix + ": no display binary");
     }
@@ -608,7 +608,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(projectionEngine.projectOne(lent.id(), unlinked)).isEmpty();
         assertThat(journal.readOriginStream(first)).containsExactly(new ProxyReleased(first));
         assertThat(journal.readOriginStream(second)).containsExactly(new ProxyReleased(second));
-        /** The link was this domain's own fact: removed through the ledger, so its history stays. */
+        // The link was this domain's own fact: removed through the ledger, so its history stays.
         assertThat(observer.committed()).anySatisfy(c -> assertThat(c.entries()).singleElement().isInstanceOf(ItemLinkDeleteEntry.class));
         assertThat(schemaService.getAdminSchema().items()).noneMatch(i -> i.id().equals(lent.id()));
         assertThat(origins.lentTypesFrom(source)).isEmpty();

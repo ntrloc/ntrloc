@@ -21,11 +21,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-// Applying a changeset to live, or discarding it: all or nothing. Applying writes what it holds to live through the
-// services that own it (groups, memberships); the changeset keeps its changes as the record.
+/**
+ * Applying a changeset to live, or discarding it: all or nothing. Applying writes what it holds to live through the
+ * services that own it (groups, memberships); the changeset keeps its changes as the record.
+ */
 @Service
 public class ChangesetApplyService {
 
+    /**
+     * What applying a changeset did, by family.
+     *
+     * @param changeset the changeset, now applied
+     * @param groups the group changes
+     * @param memberships the membership changes
+     * @param roles the role changes
+     * @param categories the category changes
+     * @param pipelines the pipeline changes
+     */
     public record AppliedChangeset(ChangesetRecord changeset, List<ChangesetUserService.AppliedGroupChange> groups,
                                    List<ChangesetUserService.AppliedMembership> memberships, List<ChangesetRoleService.Applied> roles,
                                    List<ChangesetCategoryService.Applied> categories, List<ChangesetPipelineService.Applied> pipelines) {}
@@ -36,6 +48,15 @@ public class ChangesetApplyService {
     private final ChangesetCategoryService changesetCategoryService;
     private final ChangesetPipelineService changesetPipelineService;
 
+    /**
+     * Creates the service.
+     *
+     * @param changesets the registry
+     * @param changesetUserService applies group and membership changes
+     * @param changesetRoleService applies role changes
+     * @param changesetCategoryService applies category changes
+     * @param changesetPipelineService applies pipeline changes
+     */
     public ChangesetApplyService(ChangesetService changesets, ChangesetUserService changesetUserService, ChangesetRoleService changesetRoleService,
                                  ChangesetCategoryService changesetCategoryService, ChangesetPipelineService changesetPipelineService) {
         this.changesetCategoryService = changesetCategoryService;
@@ -48,6 +69,9 @@ public class ChangesetApplyService {
     /**
      * Discards the changeset, from where it may be worked on: its sandbox while attached (which then shows live as it
      * is), live while detached.
+     *
+     * @param scope the changeset, from where it's addressed
+     * @return the changeset, now discarded
      */
     @Transactional
     public ChangesetRecord discard(ChangesetScope scope) {
@@ -61,7 +85,12 @@ public class ChangesetApplyService {
         return closed;
     }
 
-    /**  Applies the changeset to live: from live, once it's detached. */
+    /**
+     * Applies the changeset to live: from live, once it's detached.
+     *
+     * @param scope the changeset, from live
+     * @return what applying it did
+     */
     @Transactional
     public AppliedChangeset apply(ChangesetScope scope) {
         NtrlocPrincipal admin = scope.user();
@@ -72,7 +101,7 @@ public class ChangesetApplyService {
             throw new ChangesetService.ChangesetAttachedException("\"" + changeset.name() + "\" is attached to sandbox \"" + a.sandboxName()
                     + "\": close the sandbox, then apply it from live");
         });
-        /** Checked here, inside apply's transaction, where it's current. */
+        // Checked here, inside apply's transaction, where it's current.
         int items = changesetUserService.unreconciled(changesetId, changeset.changelogPosition()) + changesetRoleService.unreconciled(changesetId)
                 + changesetCategoryService.unreconciled(changesetId) + changesetPipelineService.unreconciled(changesetId);
         if (items > 0) throw new ChangesetConflictException(unreconciledMessage(items));

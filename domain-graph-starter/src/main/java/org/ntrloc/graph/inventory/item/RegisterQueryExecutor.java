@@ -70,11 +70,23 @@ public class RegisterQueryExecutor {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the executor.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper reads property values
+     */
     public RegisterQueryExecutor(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Runs a projection.
+     *
+     * @param projection the projection, resolved against the schema
+     * @return the items found
+     */
     public CollectionProjectionResult project(ExplicitProjection projection) {
         List<UUID> itemTypeIds = List.copyOf(projection.itemTypeIds());
         SqlFragment withheld = projection.withhold() ? new SqlFragment(WithheldItems.notWithheld("ri"), Map.of()) : SqlFragment.empty();
@@ -88,10 +100,8 @@ public class RegisterQueryExecutor {
             counts = new Counts(total, faceted);
         }
 
-        /**
-         * Disjunctive: a facet is narrowed by every terms filter except its own property's, so a client can see the
-         * other values it could switch to.
-         */
+        // Disjunctive: a facet is narrowed by every terms filter except its own property's, so a client can see the
+        // other values it could switch to.
         Map<String, List<ValueCount>> termsFacetCounts = new LinkedHashMap<>();
         for (TermsFacet facet : projection.termsFacets()) {
             List<TermsFilter> others = projection.termsFilters().stream().filter(f -> !f.propertyId().equals(facet.propertyId())).toList();
@@ -167,16 +177,14 @@ public class RegisterQueryExecutor {
             perspectiveFilter = "AND rilp_mine.perspective_id IN (:perspectiveIds)";
             params.put("perspectiveIds", selection.perspectiveIds());
         }
-        /** Each link's standing, when asked, from the link conformance register and its link type's latest revision. */
+        // Each link's standing, when asked, from the link conformance register and its link type's latest revision.
         String standingColumns = selection.standings() ? """
                        , rlc.revision AS link_revision,
                        (SELECT MAX(sr.revision) FROM schema_structural_revision sr WHERE sr.link_type_id = rl.link_definition_id) AS link_latest
                 """ : "";
         String standingJoin = selection.standings() ? "LEFT JOIN register_item_item_link_conformance rlc ON rlc.link_id = rl.link_id" : "";
-        /**
-         * Every row involved is COMMITTED -- the source, the link and the target -- stated for each rather than left to
-         * hold through how commits repoint perspective rows.
-         */
+        // Every row involved is COMMITTED -- the source, the link and the target -- stated for each rather than left to
+        // hold through how commits repoint perspective rows.
         List<LinkHeader> headers = jdbcClient.sql("""
                 SELECT rilp_mine.register_item_id AS source_register_item_id, rilp_mine.perspective_id,
                        rl.id AS register_link_id, rl.link_id, rl.link_definition_id,

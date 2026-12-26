@@ -15,12 +15,25 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// security_oidc_provider. The client secret is a secret, held by its id (SecretStore).
+/** security_oidc_provider. The client secret is a secret, held by its id (SecretStore). */
 @Component
 public class OidcProviderStore {
 
     private static final String PARAM_REGISTRATION_ID = "registrationId";
 
+    /**
+     * A stored OIDC provider.
+     *
+     * @param registrationId the provider's id in ntrloc
+     * @param displayName what the login page calls it
+     * @param issuerUri the provider's issuer
+     * @param clientId ntrloc's client id at the provider
+     * @param clientSecretId the client secret's secret
+     * @param scopes the scopes asked for
+     * @param enabled whether it's offered at sign-in
+     * @param version moves on with every save
+     * @param updatedAt when it was last saved
+     */
     public record OidcProviderRecord(String registrationId, String displayName, String issuerUri, String clientId,
                                   UUID clientSecretId, String scopes, boolean enabled,
                                   long version, OffsetDateTime updatedAt) {}
@@ -38,14 +51,30 @@ public class OidcProviderStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public OidcProviderStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * Every provider.
+     *
+     * @return the providers, by display name
+     */
     public List<OidcProviderRecord> findAll() {
         return jdbcClient.sql("SELECT * FROM security_oidc_provider ORDER BY display_name").query(ROW).list();
     }
 
+    /**
+     * A provider.
+     *
+     * @param registrationId the provider's id
+     * @return the provider, or empty
+     */
     public Optional<OidcProviderRecord> find(String registrationId) {
         return jdbcClient.sql("SELECT * FROM security_oidc_provider WHERE registration_id = :registrationId")
                 .param(PARAM_REGISTRATION_ID, registrationId)
@@ -53,6 +82,12 @@ public class OidcProviderStore {
                 .optional();
     }
 
+    /**
+     * Stores a new provider.
+     *
+     * @param row the provider
+     * @param updatedBy who created it
+     */
     public void insert(OidcProviderRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_oidc_provider (registration_id, display_name, issuer_uri, client_id,
@@ -64,7 +99,13 @@ public class OidcProviderStore {
                 .update();
     }
 
-    /** version and updated_at come from the database, not the row passed in. */
+    /**
+     * version and updated_at come from the database, not the row passed in.
+     *
+     * @param row the provider
+     * @param updatedBy who updated it
+     * @return whether there was such a provider
+     */
     public boolean update(OidcProviderRecord row, UUID updatedBy) {
         return jdbcClient.sql("""
                         UPDATE security_oidc_provider SET display_name = :displayName, issuer_uri = :issuerUri,
@@ -76,6 +117,12 @@ public class OidcProviderStore {
                 .update() == 1;
     }
 
+    /**
+     * Deletes a provider.
+     *
+     * @param registrationId the provider's id
+     * @return whether there was such a provider
+     */
     public boolean delete(String registrationId) {
         return jdbcClient.sql("DELETE FROM security_oidc_provider WHERE registration_id = :registrationId")
                 .param(PARAM_REGISTRATION_ID, registrationId)

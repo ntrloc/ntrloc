@@ -20,15 +20,18 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-// Which of a changeset's group and membership changes live has put in question: conflicts, where both sides changed the
-// same thing from the same start; and changes no longer valid against live as it is now. Changeset work: it reads live
-// and the changeset, and writes nothing.
+/**
+ * Which of a changeset's group and membership changes live has put in question: conflicts, where both sides changed the
+ * same thing from the same start; and changes no longer valid against live as it is now. Changeset work: it reads live
+ * and the changeset, and writes nothing.
+ */
 @Component
 public class ChangesetGroupReconciler {
 
     private static final String GROUP_KEY_PREFIX = "group:";
     private static final String FIELD_PARENT = "parent";
 
+    /** Why a change needs reconciling. */
     public enum Kind {
         /**
          * Live changed the group (renamed, moved, a member added or removed) since the changeset's change to it was
@@ -49,6 +52,7 @@ public class ChangesetGroupReconciler {
         NEW_SUBGROUPS
     }
 
+    /** How a reason is settled. */
     public enum Resolution {
         /** Keep changeset change: it now starts from live as it is. */
         KEEP,
@@ -60,14 +64,28 @@ public class ChangesetGroupReconciler {
         DELETE_SUBGROUPS
     }
 
-    /** A group, or (for a name) just the name. */
+    /**
+     * A group, or (for a name) just the name.
+     *
+     * @param id its id
+     * @param name its name
+     */
     public record Side(UUID id, String name) {}
 
     /**
-     * Why a change needs reconciling. `field`: name, parent, created or deleted, or null for the change as a
-     * whole. `changeset`, `live`, `base`: the changeset's value, live's now, and live's when the changeset set it, where
-     * they apply. `groups`: the new subgroups (NEW_SUBGROUPS). `liveChanges`: the live changes behind it,
+     * Why a change needs reconciling. {@code field}: name, parent, created or deleted, or null for the change as a
+     * whole. {@code changeset}, {@code live}, {@code base}: the changeset's value, live's now, and live's when the changeset set it, where
+     * they apply. {@code groups}: the new subgroups (NEW_SUBGROUPS). {@code liveChanges}: the live changes behind it,
      * shown here instead of as notices.
+     *
+     * @param kind what kind of reason
+     * @param field name, parent, created or deleted; null for the change as a whole
+     * @param changeset the changeset's value
+     * @param live live's now
+     * @param base live's when the changeset set it
+     * @param groups the new subgroups, for NEW_SUBGROUPS
+     * @param choices the ways to settle it
+     * @param liveChanges the live changes behind it
      */
     public record Reason(Kind kind, String field, Side changeset, Side live, Side base, List<Side> groups,
                          List<Resolution> choices, List<LiveChange> liveChanges) {}
@@ -83,6 +101,13 @@ public class ChangesetGroupReconciler {
     private final UserStore liveUsers;
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the reconciler.
+     *
+     * @param liveGroups live's groups
+     * @param liveUsers live's users
+     * @param jdbcClient runs the SQL
+     */
     public ChangesetGroupReconciler(UserGroupStore liveGroups, UserStore liveUsers, JdbcClient jdbcClient) {
         this.liveGroups = liveGroups;
         this.liveUsers = liveUsers;
@@ -90,8 +115,8 @@ public class ChangesetGroupReconciler {
     }
 
     /**
-     * Everything in the changeset's group and membership changes that needs reconciling. `bases`: for each live group it
-     * touches, the live changelog's position its changes were made against; `since`: the changeset's start, for a group
+     * Everything in the changeset's group and membership changes that needs reconciling. {@code bases}: for each live group it
+     * touches, the live changelog's position its changes were made against; {@code since}: the changeset's start, for a group
      * touched before bases were kept.
      */
     List<Found> check(ChangesetGroups changeset, List<ChangesetGroupChange> changes, List<ChangesetMembershipChange> memberships,
@@ -99,10 +124,8 @@ public class ChangesetGroupReconciler {
         Map<UUID, UserGroupRecord> live = liveGroups.listUserGroups().stream().collect(Collectors.toMap(UserGroupRecord::id, Function.identity()));
         Names names = new Names(live, changeset);
         List<Found> found = new ArrayList<>();
-        /**
-         * The live groups the changeset still changes something about: one live has since caught up with entirely
-         * (renamed or moved it the same way, made the same member changes) is no longer in question.
-         */
+        // The live groups the changeset still changes something about: one live has since caught up with entirely
+        // (renamed or moved it the same way, made the same member changes) is no longer in question.
         java.util.Set<UUID> touched = checkChanges(changes, changeset, live, names, found);
         java.util.Set<List<UUID>> liveMembers = liveGroups.listMemberships().stream().map(m -> List.of(m.userId(), m.groupId()))
                 .collect(Collectors.toSet());
@@ -196,7 +219,7 @@ public class ChangesetGroupReconciler {
         }
     }
 
-    /** How many of live's changes to the group (renamed, moved, its members) there have been since `since`. */
+    /** How many of live's changes to the group (renamed, moved, its members) there have been since {@code since}. */
     int touches(UUID groupId, long since) {
         return jdbcClient.sql("""
                 SELECT COUNT(*) FROM config_change_log

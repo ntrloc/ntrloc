@@ -19,6 +19,12 @@ public final class ShortIdGenerator {
     private ShortIdGenerator() {
     }
 
+    /**
+     * A new short id.
+     *
+     * @param prefix what the id starts with
+     * @return the prefix followed by seven random hex digits
+     */
     public static String generate(String prefix) {
         StringBuilder sb = new StringBuilder(prefix.length() + LENGTH);
         sb.append(prefix);

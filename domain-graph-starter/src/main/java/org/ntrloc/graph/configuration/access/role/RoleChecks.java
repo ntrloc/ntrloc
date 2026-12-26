@@ -30,7 +30,7 @@ import java.util.function.Predicate;
 
 /**
  * Whether one of a principal's roles allows a change, whole: a create is authorized by one creator role, an edit by one
- * editor role over one of the item's categories (B.3) -- each satisfying all its conditions, never by combining roles.
+ * editor role over one of the item's categories -- each satisfying all its conditions, never by combining roles.
  * For a create:
  *
  * <ul>
@@ -49,19 +49,49 @@ public class RoleChecks {
     private static final String NOT_SETTABLE = "' can't be set when creating";
     private static final String MUST_BE_ONE_OF = "' must be one of ";
 
-    /** A link the new item is created with: on its own side's perspective, to another item (on its side's perspective). */
+    /**
+     * A link the new item is created with: on its own side's perspective, to another item (on its side's perspective).
+     *
+     * @param perspectiveId its own side's perspective
+     * @param linkTypeId the link type
+     * @param farItemId the far item
+     * @param farItemIsNew whether the far item is new in the same request
+     * @param farPerspectiveId the far item's perspective
+     * @param properties its properties, by id
+     */
     public record ProposedLink(UUID perspectiveId, UUID linkTypeId, UUID farItemId, boolean farItemIsNew, UUID farPerspectiveId,
                                Map<UUID, Object> properties) {}
 
-    /** A binary the new item is created holding, through its binary link's perspective, with the link's properties. */
+    /**
+     * A binary the new item is created holding, through its binary link's perspective, with the link's properties.
+     *
+     * @param perspectiveId the perspective
+     * @param linkTypeId the link type
+     * @param properties the link's properties, by id
+     */
     public record ProposedBinaryLink(UUID perspectiveId, UUID linkTypeId, Map<UUID, Object> properties) {}
 
-    /** The item proposed: its type, properties (by id), links and binary links. */
+    /**
+     * The item proposed: its type, properties (by id), links and binary links.
+     *
+     * @param itemTypeId the item type
+     * @param properties its properties, by id
+     * @param links its links
+     * @param binaryLinks its binary links
+     */
     public record Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links, List<ProposedBinaryLink> binaryLinks) {
+        /** Treats unset binary links as none. */
         public Proposal {
             binaryLinks = binaryLinks == null ? List.of() : List.copyOf(binaryLinks);
         }
 
+        /**
+         * A proposal with no binary links.
+         *
+         * @param itemTypeId the item type
+         * @param properties its properties, by id
+         * @param links its links
+         */
         public Proposal(UUID itemTypeId, Map<UUID, Object> properties, List<ProposedLink> links) {
             this(itemTypeId, properties, links, List.of());
         }
@@ -72,21 +102,42 @@ public class RoleChecks {
      * one new in the same request, those decided for it there), and whether the principal may read an existing one.
      */
     public interface FarItems {
+        /**
+         * A far item's categories: for one new in the same request, those decided for it there.
+         *
+         * @param itemId the item
+         * @return the categories' ids
+         */
         Set<UUID> categoryIds(UUID itemId);
 
+        /**
+         * Whether the principal may read an existing item.
+         *
+         * @param itemId the item
+         * @return whether they may
+         */
         boolean readable(UUID itemId);
 
         /**
-         * For a far item new in the same request: whether its own creator roles create the link from its side. A
-         * link between two new items is allowed by either end (as links between existing ones are, B.4), so the
-         * other end isn't asked about it.
+         * For a far item new in the same request: whether its own creator roles create the link from its side. A link
+         * between two new items is allowed by either end, as links between existing ones are, so the other end isn't
+         * asked about it.
+         *
+         * @param farItemId the far item
+         * @param farPerspectiveId the far item's perspective
+         * @return whether they do
          */
         default boolean createdFromFarSide(UUID farItemId, UUID farPerspectiveId) {
             return false;
         }
     }
 
-    /** Empty when some role allows the proposal; otherwise why not (the reasons of the closest role). */
+    /**
+     * Empty when some role allows the proposal; otherwise why not (the reasons of the closest role).
+     *
+     * @param allowed whether some role allows it
+     * @param reasons otherwise, why not
+     */
     public record Outcome(boolean allowed, List<String> reasons) {
         static Outcome allow() {
             return new Outcome(true, List.of());
@@ -96,6 +147,12 @@ public class RoleChecks {
     private final RoleStoreReader roleReader;
     private final SchemaService schemaService;
 
+    /**
+     * Creates the checks.
+     *
+     * @param roleReader reads roles
+     * @param schemaService reads the schema
+     */
     public RoleChecks(RoleStoreReader roleReader, SchemaService schemaService) {
         this.roleReader = roleReader;
         this.schemaService = schemaService;
@@ -105,6 +162,13 @@ public class RoleChecks {
      * An edit of an existing item's properties (leaf property id -> new value; null clears it): one editor role
      * whose categories include one of the item's must include every property changed, each value within its
      * allowed values. Unlike a create, nothing is implied: required properties too must be included to be edited.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param itemTypeId the item type
+     * @param itemCategoryIds the item's categories
+     * @param changes the new values, by leaf property id; null clears one
+     * @return the outcome
      */
     public Outcome checkItemEdit(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Set<UUID> itemCategoryIds, Map<UUID, Object> changes) {
         if (changes.isEmpty()) return Outcome.allow();
@@ -126,16 +190,49 @@ public class RoleChecks {
         return closest(roles, closest, "edit");
     }
 
-    /** What a link change does to the link: adds it, removes it, or sets its properties. */
-    public enum LinkChange { ADD, REMOVE, UPDATE }
+    /** What a link change does to the link. */
+    public enum LinkChange {
+        /** Adds the link. */
+        ADD,
 
-    /** One end of an existing link, or of one about to be added between existing items. */
+        /** Removes it. */
+        REMOVE,
+
+        /** Sets its properties. */
+        UPDATE
+    }
+
+    /**
+     * One end of an existing link, or of one about to be added between existing items.
+     *
+     * @param itemId the item
+     * @param itemTypeId the item type
+     * @param perspectiveId the perspective
+     * @param categoryIds the item's categories
+     */
     public record LinkEnd(UUID itemId, UUID itemTypeId, UUID perspectiveId, Set<UUID> categoryIds) {}
 
-    /** A change to a link between ends a and b, of this link type: for an add or edit, the link properties set. */
+    /**
+     * A change to a link between ends a and b, of this link type: for an add or edit, the link properties set.
+     *
+     * @param change CREATED, UPDATED or DELETED
+     * @param a one end
+     * @param b the other end
+     * @param linkTypeId the link type
+     * @param properties for an add or edit, the link properties set
+     */
     public record ProposedLinkChange(LinkChange change, LinkEnd a, LinkEnd b, UUID linkTypeId, Map<UUID, Object> properties) {}
 
-    /** A change to an existing item's binary link, of this link type: for an add or edit, the link properties set. */
+    /**
+     * A change to an existing item's binary link, of this link type: for an add or edit, the link properties set.
+     *
+     * @param change CREATED, UPDATED or DELETED
+     * @param itemId the item
+     * @param itemTypeId the item type
+     * @param perspectiveId the binary link perspective
+     * @param linkTypeId the link type
+     * @param properties for an add or edit, the link properties set
+     */
     public record ProposedBinaryLinkChange(LinkChange change, UUID itemId, UUID itemTypeId, UUID perspectiveId, UUID linkTypeId,
                                            Map<UUID, Object> properties) {}
 
@@ -145,6 +242,12 @@ public class RoleChecks {
      * far categories where it names any and readable by the principal, and every link property set included and within
      * its allowed values: by the properties it sets when adding (required ones implied) for an add, by those it edits
      * for an edit.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param proposed the change
+     * @param readable whether the principal may read an item
+     * @return the outcome
      */
     public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, ProposedLinkChange proposed, Predicate<UUID> readable) {
         AdminLinkView linkType = schemaService.getAdminSchema().links().stream()
@@ -193,6 +296,15 @@ public class RoleChecks {
         return reasons;
     }
 
+    /**
+     * A create: whether some creator role the principal holds allows the proposal.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param proposal the proposal
+     * @param farItems facts about other items
+     * @return the outcome
+     */
     public Outcome check(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
         List<RoleAssessment> assessments = assessCreate(userId, groupIds, proposal, farItems);
         if (assessments.isEmpty()) return new Outcome(false, List.of("you hold no role that creates this type"));
@@ -211,33 +323,83 @@ public class RoleChecks {
 
     /** Something one creator role finds wrong with a proposed item: what the guidance for a create works from. */
     public sealed interface CreateProblem {
-        /** A property (or, with a perspective, a link property) the role doesn't let the creator set. */
+        /**
+         * A property (or, with a perspective, a link property) the role doesn't let the creator set.
+         *
+         * @param propertyId the property
+         * @param perspectiveId the perspective, for a link property
+         */
         record NotSettable(UUID propertyId, @Nullable UUID perspectiveId) implements CreateProblem {}
 
-        /** A value outside the role's allowed values for that property. */
+        /**
+         * A value outside the role's allowed values for that property.
+         *
+         * @param propertyId the property
+         * @param perspectiveId the perspective, for a link property
+         * @param allowedValues the values allowed
+         */
         record NotAllowed(UUID propertyId, @Nullable UUID perspectiveId, Set<String> allowedValues) implements CreateProblem {}
 
-        /** A link through a list the role doesn't permit when creating. */
+        /**
+         * A link through a list the role doesn't permit when creating.
+         *
+         * @param perspectiveId the perspective
+         */
         record LinkNotPermitted(UUID perspectiveId) implements CreateProblem {}
 
-        /** A link to an item the creator can't see. */
+        /**
+         * A link to an item the creator can't see.
+         *
+         * @param perspectiveId the perspective
+         * @param farItemId the far item
+         */
         record FarItemUnreadable(UUID perspectiveId, UUID farItemId) implements CreateProblem {}
 
-        /** A link to an item in none of the role's far categories; for a new far item, as decided for it in this request. */
+        /**
+         * A link to an item in none of the role's far categories; for a new far item, as decided for it in this request.
+         *
+         * @param perspectiveId the perspective
+         * @param farItemId the far item
+         * @param farItemIsNew whether the far item is new in the same request
+         * @param farCategoryIds the role's far categories
+         */
         record FarItemNotInCategories(UUID perspectiveId, UUID farItemId, boolean farItemIsNew, Set<UUID> farCategoryIds)
                 implements CreateProblem {}
 
-        /** A binary held through a binary link the role doesn't attach through when creating. */
+        /**
+         * A binary held through a binary link the role doesn't attach through when creating.
+         *
+         * @param perspectiveId the perspective
+         */
         record BinaryLinkNotPermitted(UUID perspectiveId) implements CreateProblem {}
 
-        /** A binary link property the role doesn't let the creator set, or a value outside its allowed values (allowedValues). */
+        /**
+         * A binary link property the role doesn't let the creator set, or a value outside its allowed values (allowedValues).
+         *
+         * @param propertyId the property
+         * @param perspectiveId the perspective
+         * @param allowedValues the values allowed
+         */
         record BinaryLinkPropertyNotSettable(UUID propertyId, UUID perspectiveId, Set<String> allowedValues) implements CreateProblem {}
     }
 
-    /** One held creator role, and what it finds wrong with the proposal (nothing: it allows it). */
+    /**
+     * One held creator role, and what it finds wrong with the proposal (nothing: it allows it).
+     *
+     * @param role the role
+     * @param problems the problems
+     */
     public record RoleAssessment(Role role, List<CreateProblem> problems) {}
 
-    /** Each creator role the principal holds for the proposal's type, with its problems; empty when they hold none. */
+    /**
+     * Each creator role the principal holds for the proposal's type, with its problems; empty when they hold none.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param proposal the proposal
+     * @param farItems facts about other items
+     * @return the assessments
+     */
     public List<RoleAssessment> assessCreate(UUID userId, Set<UUID> groupIds, Proposal proposal, FarItems farItems) {
         List<Role> roles = heldRoles(userId, groupIds, proposal.itemTypeId(), Kind.CREATOR);
         AdminItemDefinitionView type = typeOf(proposal.itemTypeId());
@@ -249,6 +411,13 @@ public class RoleChecks {
     /**
      * Each editor role the principal holds over one of the item's categories, with what it finds wrong with an edit of
      * its properties (as {@link #checkItemEdit} judges it); empty when they hold none.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param itemTypeId the item type
+     * @param itemCategoryIds the item's categories
+     * @param changes the new values, by leaf property id; null clears one
+     * @return the assessments
      */
     public List<RoleAssessment> assessEdit(UUID userId, Set<UUID> groupIds, UUID itemTypeId, Set<UUID> itemCategoryIds, Map<UUID, Object> changes) {
         List<Role> roles = heldRoles(userId, groupIds, itemTypeId, Kind.EDITOR).stream()
@@ -264,7 +433,15 @@ public class RoleChecks {
         }).toList();
     }
 
-    /** Whether some creator role the principal holds for the type creates links through this list (or the schema requires them). */
+    /**
+     * Whether some creator role the principal holds for the type creates links through this list (or the schema requires them).
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param itemTypeId the item type
+     * @param perspectiveId the perspective
+     * @return whether one does
+     */
     public boolean createsLink(UUID userId, Set<UUID> groupIds, UUID itemTypeId, UUID perspectiveId) {
         AdminItemDefinitionView type = typeOf(itemTypeId);
         if (type == null) return false;
@@ -353,6 +530,12 @@ public class RoleChecks {
      * A change to an existing item's binary link, as for an item link from the item's side: one editor role over one of
      * the item's categories, including the binary link, adding, editing or removing as asked, with every link property
      * set included and within its allowed values (required ones implied for an add).
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param proposed the change
+     * @param itemCategoryIds the item's categories
+     * @return the outcome
      */
     public Outcome checkBinaryLinkChange(UUID userId, Set<UUID> groupIds, ProposedBinaryLinkChange proposed, Set<UUID> itemCategoryIds) {
         AdminBinaryLinkView linkType = schemaService.getAdminSchema().binaryLinks().stream()
@@ -500,7 +683,15 @@ public class RoleChecks {
         return allowed;
     }
 
-    /** Whether a creator role lets this value be set on the property (included or required, and among its allowed values). */
+    /**
+     * Whether a creator role lets this value be set on the property (included or required, and among its allowed values).
+     *
+     * @param role the role
+     * @param type the item type
+     * @param propertyId the property
+     * @param value the value
+     * @return whether it does
+     */
     public static boolean allows(Role role, AdminItemDefinitionView type, UUID propertyId, Object value) {
         Map<UUID, AdminPropertyDefinitionView> properties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
         List<CreateProblem> problems = new ArrayList<>();

@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// The grants API inside a changeset: the same shapes as GrantsAdminController, at
-// /api/changesets/{changesetId}/admin/grants, read-only. Grants are compiled from roles and aren't changeseted, so a
-// changeset shows live's.
+/**
+ * The grants API inside a changeset: the same shapes as GrantsAdminController, at
+ * /api/changesets/{changesetId}/admin/grants, read-only. Grants are compiled from roles and aren't changeseted, so a
+ * changeset shows live's.
+ */
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/admin/grants", "/api/sandbox/{sandboxId}/changeset/admin/grants"})
 public class ChangesetGrantsAdminController {
@@ -25,6 +27,12 @@ public class ChangesetGrantsAdminController {
     private final GrantsApi grantsApi;
     private final ChangesetAccessService changesetAccessService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param grantsApi what the grants API says
+     * @param changesetAccessService access as a changeset has it
+     */
     public ChangesetGrantsAdminController(GrantsApi grantsApi, ChangesetAccessService changesetAccessService) {
         this.grantsApi = grantsApi;
         this.changesetAccessService = changesetAccessService;

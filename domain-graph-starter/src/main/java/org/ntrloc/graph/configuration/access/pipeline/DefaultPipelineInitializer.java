@@ -14,10 +14,20 @@ public class DefaultPipelineInitializer {
 
     private final PipelineService pipelineService;
 
+    /**
+     * Creates the initializer.
+     *
+     * @param pipelineService writes pipelines to live
+     */
     public DefaultPipelineInitializer(PipelineService pipelineService) {
         this.pipelineService = pipelineService;
     }
 
+    /**
+     * Gives a new item type its default pipeline.
+     *
+     * @param event the event
+     */
     @EventListener
     public void onItemTypeCreated(SchemaChangeEvent.ItemTypeCreated event) {
         pipelineService.createDefault(event.itemTypeId());

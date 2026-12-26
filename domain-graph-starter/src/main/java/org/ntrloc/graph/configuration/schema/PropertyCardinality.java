@@ -4,6 +4,14 @@
  */
 package org.ntrloc.graph.configuration.schema;
 
+/** How many values a property holds. */
 public enum PropertyCardinality {
-    SINGLE, LIST, SET
+    /** One value. */
+    SINGLE,
+
+    /** Values in order, repeats allowed. */
+    LIST,
+
+    /** Values with no repeats. */
+    SET
 }

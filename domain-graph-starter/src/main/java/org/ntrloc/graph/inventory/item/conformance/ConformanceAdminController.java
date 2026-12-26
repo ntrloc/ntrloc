@@ -29,26 +29,74 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-// An item type's revisions and how many items are at each, for the Schema screen; admins only: its structure's; for
-// each of its perspectives, the link-count revisions and how many of its items are at each (not judged yet: a
-// perspective it gained after they were made); and for each link type it has a perspective onto, the link type's
-// revisions and how many links are at each. Counts come from the conformance registers, as of now.
+/**
+ * An item type's revisions and how many items are at each, for the Schema screen; admins only: its structure's; for
+ * each of its perspectives, the link-count revisions and how many of its items are at each (not judged yet: a
+ * perspective it gained after they were made); and for each link type it has a perspective onto, the link type's
+ * revisions and how many links are at each. Counts come from the conformance registers, as of now.
+ */
 @RestController
 public class ConformanceAdminController {
 
+    /**
+     * A revision, and how many items or links are at it.
+     *
+     * @param revision the revision
+     * @param items how many
+     */
     public record RevisionCount(int revision, long items) {}
 
+    /**
+     * A cardinality revision, and how many items are at it.
+     *
+     * @param revision the revision
+     * @param min its minimum
+     * @param max its maximum; null for any number
+     * @param minOnCreate whether the minimum holds only on create
+     * @param maxGoingForward whether the maximum holds only going forward
+     * @param items how many items are at it
+     */
     public record CardinalityRevisionCount(int revision, int min, @Nullable Integer max, boolean minOnCreate, boolean maxGoingForward,
                                            long items) {}
 
+    /**
+     * A perspective's cardinality revisions.
+     *
+     * @param perspectiveId the perspective
+     * @param perspective its name
+     * @param latest the latest revision
+     * @param itemsBehind how many items are behind it
+     * @param itemsNotJudged how many items aren't judged on it yet
+     * @param revisions the revisions
+     */
     public record PerspectiveRevisions(UUID perspectiveId, String perspective, int latest, long itemsBehind, long itemsNotJudged,
                                        List<CardinalityRevisionCount> revisions) {}
 
-    /** perspective: this item type's name for the link type. */
+    /**
+     * perspective: this item type's name for the link type.
+     *
+     * @param linkTypeId the link type
+     * @param perspective this item type's name for it
+     * @param latest the latest revision
+     * @param linksBehind how many links are behind it
+     * @param revisions the revisions
+     * @param inUse revisions some link is at, and the latest
+     * @param deprecatedHeld deprecated properties still held, by name
+     */
     public record LinkTypeRevisions(UUID linkTypeId, String perspective, int latest, long linksBehind, List<RevisionCount> revisions,
                                     List<Integer> inUse, List<String> deprecatedHeld) {}
 
-    /** inUse: revisions some item or link is at, and the latest; deprecatedHeld: deprecated properties still held, by name. */
+    /**
+     * An item type's revisions.
+     *
+     * @param latest the latest revision
+     * @param itemsBehind how many items are behind it
+     * @param revisions the revisions
+     * @param perspectives its perspectives' cardinality revisions
+     * @param linkTypes the link types it has a perspective onto
+     * @param inUse revisions some item is at, and the latest
+     * @param deprecatedHeld deprecated properties still held, by name
+     */
     public record TypeRevisions(int latest, long itemsBehind, List<RevisionCount> revisions, List<PerspectiveRevisions> perspectives,
                                 List<LinkTypeRevisions> linkTypes, List<Integer> inUse, List<String> deprecatedHeld) {}
 
@@ -60,6 +108,17 @@ public class ConformanceAdminController {
     private final ExternalPrincipalResolver principalResolver;
     private final InUse inUse;
 
+    /**
+     * Creates the controller.
+     *
+     * @param revisions structural revisions
+     * @param cardinalityRevisions cardinality revisions
+     * @param conformance the items' conformance
+     * @param linkConformance the links' conformance
+     * @param schemaService reads the schema
+     * @param principalResolver who is asking
+     * @param inUse what's in use
+     */
     public ConformanceAdminController(StructuralRevisions revisions, CardinalityRevisions cardinalityRevisions, ConformanceRegister conformance,
                                       LinkConformanceRegister linkConformance, SchemaService schemaService,
                                       ExternalPrincipalResolver principalResolver, InUse inUse) {

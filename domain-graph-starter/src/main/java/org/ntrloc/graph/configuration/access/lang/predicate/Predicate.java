@@ -13,10 +13,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
  * can read different things. Predicates have no pins: only a Condition does.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-/**
- * EXISTS/NOT_EXISTS also read the names they replaced (STRING_EXISTS/STRING_NOT_EXISTS, NO_STATE), so a pipeline saved
- * before still loads.
- */
+// EXISTS/NOT_EXISTS also read the names they replaced (STRING_EXISTS/STRING_NOT_EXISTS, NO_STATE), so a pipeline saved
+// before still loads.
 @JsonSubTypes({
         @JsonSubTypes.Type(value = ExistsPredicate.class, name = "EXISTS", names = "STRING_EXISTS"),
         @JsonSubTypes.Type(value = NotExistsPredicate.class, name = "NOT_EXISTS", names = {"STRING_NOT_EXISTS", "NO_STATE"}),
@@ -58,5 +56,10 @@ public sealed interface Predicate
         LinkPredicate, StateMachinePredicate, IdentityPredicate, PresencePredicate,
         TotalityPredicate, CountedPredicate {
 
+    /**
+     * What the predicate reads; inherited from what contains it when absent.
+     *
+     * @return the subject
+     */
     Context subject();
 }

@@ -13,12 +13,18 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
+/** A property's past values, from the ledger. */
 @RestController
 @RequestMapping("/api/admin/items")
 public class LedgerPropertyHistoryController {
 
     private final LedgerPropertyHistoryService historyService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param historyService reads the history
+     */
     public LedgerPropertyHistoryController(LedgerPropertyHistoryService historyService) {
         this.historyService = historyService;
     }

@@ -75,6 +75,16 @@ public class MutationGuide {
     private final CategoryStoreReader categoryReader;
     private final ControlledListService controlledLists;
 
+    /**
+     * Creates the guide.
+     *
+     * @param schemaService reads the schema
+     * @param roleChecks what roles allow
+     * @param roleReader reads roles
+     * @param pathFinder finds what a category decision needs
+     * @param categoryReader reads categories
+     * @param controlledLists reads controlled lists
+     */
     public MutationGuide(SchemaService schemaService, RoleChecks roleChecks, RoleStoreReader roleReader, CategoryPathFinder pathFinder,
                          CategoryStoreReader categoryReader, ControlledListService controlledLists) {
         this.schemaService = schemaService;
@@ -361,7 +371,7 @@ public class MutationGuide {
             cover(info.path(), "Not permitted to create this item");
         }
 
-        /** What a role needs of the item's values (`values`, as the request sets them) for a create, or an edit. */
+        /** What a role needs of the item's values ({@code values}, as the request sets them) for a create, or an edit. */
         private List<Requirement> meet(CreateProblem problem, Map<UUID, Object> values, AdminItemDefinitionView type, String ref, Role role,
                                        boolean creating) {
             String because = "role '" + role.name() + "'";

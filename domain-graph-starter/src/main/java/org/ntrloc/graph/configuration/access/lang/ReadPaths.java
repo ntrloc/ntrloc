@@ -24,14 +24,24 @@ import java.util.UUID;
 public final class ReadPaths {
 
     /**
-     * perspectives: stepped through from the categorized item, in order; fact: what's read at the end, or null;
-     * onLink: the fact is a property of the link the last perspective steps onto, not of an item.
+     * One thing a pipeline reads, as a path from the categorized item.
+     *
+     * @param perspectives stepped through from the categorized item, in order
+     * @param fact what's read at the end, or null
+     * @param onLink whether the fact is a property of the link the last perspective steps onto
      */
     public record ReadPath(List<UUID> perspectives, @Nullable UUID fact, boolean onLink) {
+        /** Copies the perspectives. */
         public ReadPath {
             perspectives = List.copyOf(perspectives);
         }
 
+        /**
+         * A path whose fact is on an item.
+         *
+         * @param perspectives stepped through from the categorized item, in order
+         * @param fact what's read at the end, or null
+         */
         public ReadPath(List<UUID> perspectives, @Nullable UUID fact) {
             this(perspectives, fact, false);
         }
@@ -40,6 +50,12 @@ public final class ReadPaths {
     private ReadPaths() {
     }
 
+    /**
+     * Every path the pipeline reads.
+     *
+     * @param pipeline the pipeline
+     * @return the paths
+     */
     public static Set<ReadPath> derive(Pipeline pipeline) {
         Set<ReadPath> paths = new LinkedHashSet<>();
         for (SignalBlock block : pipeline.topLevelSignals()) {

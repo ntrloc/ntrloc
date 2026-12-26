@@ -9,5 +9,18 @@ package org.ntrloc.graph.configuration.schema;
  * another property group. Exactly one at a time (see the parent columns on schema_property/schema_property_group).
  */
 public enum PropertyContainerKind {
-    ITEM, TRAIT, ITEM_LINK, BINARY_LINK, GROUP
+    /** An item type. */
+    ITEM,
+
+    /** A trait. */
+    TRAIT,
+
+    /** An item link type. */
+    ITEM_LINK,
+
+    /** A binary link type. */
+    BINARY_LINK,
+
+    /** A property group. */
+    GROUP
 }

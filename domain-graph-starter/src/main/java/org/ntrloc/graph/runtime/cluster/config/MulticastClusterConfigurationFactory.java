@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 import java.util.List;
 
+/** Finds cluster members by multicast. */
 @Component
 @ConditionalOnProperty(value = "cluster.strategy", havingValue = "multicast")
 public class MulticastClusterConfigurationFactory extends AbstractClusterConfiguration implements ClusterConfigurationFactory {
@@ -34,6 +35,16 @@ public class MulticastClusterConfigurationFactory extends AbstractClusterConfigu
     @Value("${cluster.multicast.init-timeout:5}")
     private int multicastJoinTimeout;
 
+    /**
+     * Creates the factory.
+     *
+     * @param clusterName the cluster's name
+     * @param mapConfigs the cluster's maps
+     * @param listConfigs the cluster's lists
+     * @param topicConfigs the cluster's topics
+     * @param queueConfigs the cluster's queues
+     * @param scheduledExecutorConfigs the cluster's scheduled executors
+     */
     public MulticastClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
                                                 List<MapConfig> mapConfigs,
                                                 List<ListConfig> listConfigs,

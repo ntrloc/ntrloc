@@ -28,16 +28,29 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
 
+/** Uploads binaries and serves their content. */
 @RestController
 @RequestMapping("/api/binary")
 public class BinaryController {
 
+    /**
+     * What an upload answers with.
+     *
+     * @param id the binary's id
+     */
     public record UploadResponse(UUID id) {}
 
     private final BinaryReadService binaryRead;
     private final BinaryWriteService binaryWrite;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param binaryRead reads binaries
+     * @param binaryWrite stores them
+     * @param principalResolver who is asking
+     */
     public BinaryController(BinaryReadService binaryRead, BinaryWriteService binaryWrite, ExternalPrincipalResolver principalResolver) {
         this.binaryRead = binaryRead;
         this.binaryWrite = binaryWrite;

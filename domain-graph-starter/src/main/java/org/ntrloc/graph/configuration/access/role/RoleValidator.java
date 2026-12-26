@@ -55,18 +55,33 @@ public class RoleValidator {
     private static final String PATH_PROPERTIES = ".properties";
     private static final String PATH_CATEGORIES = "categories";
 
-    /** One thing wrong with a role: where (e.g. {@code properties[1].allowedValues}) and why. */
+    /**
+     * One thing wrong with a role: where (e.g. {@code properties[1].allowedValues}) and why.
+     *
+     * @param path where, e.g. {@code properties[1].allowedValues}
+     * @param message why
+     */
     public record Problem(String path, String message) {}
 
     /** A role that can't be saved as it is, with everything wrong with it. */
     public static class InvalidRoleException extends RuntimeException {
         private final transient List<Problem> problems;
 
+        /**
+         * Creates the exception.
+         *
+         * @param problems the problems
+         */
         public InvalidRoleException(List<Problem> problems) {
             super("invalid role: " + problems.stream().map(p -> p.path() + ": " + p.message()).collect(Collectors.joining("; ")));
             this.problems = List.copyOf(problems);
         }
 
+        /**
+         * What's wrong.
+         *
+         * @return the problems
+         */
         public List<Problem> problems() {
             return problems;
         }
@@ -78,28 +93,57 @@ public class RoleValidator {
     private final CategoryStoreReader categoryReader;
     private final ControlledListService controlledListService;
 
+    /**
+     * Creates the validator.
+     *
+     * @param schemaService reads the schema
+     * @param categoryReader reads categories
+     * @param controlledListService checks controlled-list values
+     */
     public RoleValidator(SchemaService schemaService, CategoryStoreReader categoryReader, ControlledListService controlledListService) {
         this.schemaService = schemaService;
         this.categoryReader = categoryReader;
         this.controlledListService = controlledListService;
     }
 
-    /** Throws {@link InvalidRoleException} listing every problem; returns quietly when there are none. */
+    /**
+     * Throws {@link InvalidRoleException} listing every problem; returns quietly when there are none.
+     *
+     * @param role the role
+     */
     public void validate(Role role) {
         List<Problem> problems = check(role);
         if (!problems.isEmpty()) throw new InvalidRoleException(problems);
     }
 
+    /**
+     * Everything wrong with a role, against live's schema and categories.
+     *
+     * @param role the role
+     * @return the problems
+     */
     public List<Problem> check(Role role) {
         return check(role, schemaService.getAdminSchema());
     }
 
-    /** Against these categories: a changeset's, rather than live's. */
+    /**
+     * Against these categories: a changeset's, rather than live's.
+     *
+     * @param role the role
+     * @param categories the categories
+     * @return the problems
+     */
     public List<Problem> check(Role role, List<CategoryRecord> categories) {
         return check(role, schemaService.getAdminSchema(), categories);
     }
 
-    /** Against this schema: the one a schema change is about to leave (RoleService), rather than the live one. */
+    /**
+     * Against this schema: the one a schema change is about to leave (RoleService), rather than the live one.
+     *
+     * @param role the role
+     * @param schema the schema
+     * @return the problems
+     */
     public List<Problem> check(Role role, AdminSchemaView schema) {
         return check(role, schema, categoryReader.getAllCategories());
     }
@@ -256,7 +300,7 @@ public class RoleValidator {
             problems.add(new Problem(at, "not valid JSON"));
             return;
         }
-        /** One value for a single-value property; a list of them for a set or list. */
+        // One value for a single-value property; a list of them for a set or list.
         boolean many = property.cardinality() != PropertyCardinality.SINGLE;
         if (many != prefill.isArray()) {
             problems.add(new Problem(at, many ? "a pre-fill for several values is a list" : "a pre-fill for one value isn't a list"));

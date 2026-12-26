@@ -36,6 +36,15 @@ public class ExternalUserProvisioner {
     private final TransactionTemplate transactionTemplate;
     private final IdentityProperties identityProperties;
 
+    /**
+     * Creates the provisioner.
+     *
+     * @param userService makes the account
+     * @param defaultUserGroupInitializer puts the account in the default group
+     * @param principals resolves the new account's principal
+     * @param transactionTemplate makes the account in one transaction
+     * @param identityProperties whether auto-provisioning is on
+     */
     public ExternalUserProvisioner(UserService userService, DefaultUserGroupInitializer defaultUserGroupInitializer,
                                    ExternalPrincipalResolver principals, TransactionTemplate transactionTemplate,
                                    IdentityProperties identityProperties) {
@@ -46,7 +55,13 @@ public class ExternalUserProvisioner {
         this.identityProperties = identityProperties;
     }
 
-    /** The new account's principal, or empty if auto-provisioning is off. */
+    /**
+     * The new account's principal, or empty if auto-provisioning is off.
+     *
+     * @param email the email the provider vouched for
+     * @param displayName the name the provider gave
+     * @return the principal, or empty
+     */
     public Optional<NtrlocPrincipal> provisionIfEnabled(String email, String displayName) {
         if (!identityProperties.getAutoProvision().isEnabled()) {
             return Optional.empty();

@@ -32,34 +32,111 @@ import java.util.UUID;
 @RequestMapping("/api/admin/roles")
 public class RoleAdminController {
 
-    /** Flags are Boolean, not boolean: absent means false (Jackson refuses a missing primitive). */
+    /**
+     * Flags are Boolean, not boolean: absent means false (Jackson refuses a missing primitive).
+     *
+     * @param propertyId the property
+     * @param propertyGroupId the property group
+     * @param allowedValues for a controlled-list property, the values allowed; empty for any
+     * @param prefill a creator's pre-fill
+     */
     public record PropertyBody(UUID propertyId, UUID propertyGroupId, Set<String> allowedValues, JsonNode prefill) {}
 
+    /**
+     * A link list the role includes.
+     *
+     * @param perspectiveId the perspective
+     * @param canAdd whether an editor may add links; absent means false
+     * @param canEdit whether an editor may edit link properties; absent means false
+     * @param canRemove whether an editor may remove links; absent means false
+     * @param farCategoryIds the categories the far item must carry; empty for any
+     * @param properties the link properties included
+     * @param addProperties the link properties an editor sets when adding
+     */
     public record LinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove, Set<UUID> farCategoryIds,
                            List<PropertyBody> properties, List<PropertyBody> addProperties) {}
 
-    /** A binary link (its item end's perspective) the role includes; as a LinkBody, without far categories. */
+    /**
+     * A binary link (its item end's perspective) the role includes; as a LinkBody, without far categories.
+     *
+     * @param perspectiveId the perspective
+     * @param canAdd whether an editor may add links; absent means false
+     * @param canEdit whether an editor may edit link properties; absent means false
+     * @param canRemove whether an editor may remove links; absent means false
+     * @param properties the link properties included
+     * @param addProperties the link properties an editor sets when adding
+     */
     public record BinaryLinkBody(UUID perspectiveId, Boolean canAdd, Boolean canEdit, Boolean canRemove,
                                  List<PropertyBody> properties, List<PropertyBody> addProperties) {}
 
     /**
      * A role as saved, whole: in a changeset, with who holds it ({@code assignments}) and the version it was read at
      * ({@code version}, from RoleView; none for a new role).
+     *
+     * @param itemTypeId the item type
+     * @param name its name
+     * @param description its description
+     * @param kind its kind
+     * @param canDelete whether an editor may delete items; absent means false
+     * @param categoryIds the categories it covers
+     * @param properties the properties it includes
+     * @param links the link lists it includes
+     * @param binaryLinks the binary links it includes
+     * @param transitionIds the transitions an editor may take
+     * @param stateMachineStartIds the state machines an editor may start
+     * @param assignments who holds it, in a changeset
+     * @param version the version it was read at; none for a new role
      */
     public record RoleBody(UUID itemTypeId, String name, String description, Kind kind, Boolean canDelete, Set<UUID> categoryIds,
                            List<PropertyBody> properties, List<LinkBody> links, List<BinaryLinkBody> binaryLinks,
                            Set<UUID> transitionIds, Set<UUID> stateMachineStartIds, List<AssignmentView> assignments, String version) {}
 
+    /**
+     * A holder of a role.
+     *
+     * @param principalType USER or USER_GROUP
+     * @param principalId the principal
+     */
     public record AssignmentView(String principalType, UUID principalId) {}
 
-    /** A role and who holds it; in a changeset, with its version there (an opaque token, sent back when saving it). */
+    /**
+     * A role and who holds it; in a changeset, with its version there (an opaque token, sent back when saving it).
+     *
+     * @param id the role
+     * @param itemTypeId the item type
+     * @param name its name
+     * @param description its description
+     * @param kind its kind
+     * @param canDelete whether an editor may delete items
+     * @param categoryIds the categories it covers
+     * @param properties the properties it includes
+     * @param links the link lists it includes
+     * @param binaryLinks the binary links it includes
+     * @param transitionIds the transitions an editor may take
+     * @param stateMachineStartIds the state machines an editor may start
+     * @param assignments who holds it
+     * @param version its version, in a changeset
+     */
     public record RoleView(UUID id, UUID itemTypeId, String name, String description, Kind kind, boolean canDelete,
                            Set<UUID> categoryIds, List<PropertyBody> properties, List<LinkBody> links, List<BinaryLinkBody> binaryLinks,
                            Set<UUID> transitionIds, Set<UUID> stateMachineStartIds, List<AssignmentView> assignments, String version) {}
 
-    /** A role a principal holds: directly ({@code via} is the principal itself) or through a group. */
+    /**
+     * A role a principal holds: directly ({@code via} is the principal itself) or through a group.
+     *
+     * @param roleId the role
+     * @param name the role's name
+     * @param itemTypeId the item type
+     * @param kind its kind
+     * @param via whom it is held through: the principal itself, or a group
+     */
     public record HeldRoleView(UUID roleId, String name, UUID itemTypeId, Kind kind, AssignmentView via) {}
 
+    /**
+     * What's wrong with a role.
+     *
+     * @param problems the problems
+     */
     public record ProblemsView(List<Problem> problems) {}
 
     private static final Set<String> PRINCIPAL_TYPES = Set.of("USER", "USER_GROUP");
@@ -70,6 +147,15 @@ public class RoleAdminController {
     private final ExternalPrincipalResolver principalResolver;
     private final RoleWarnings roleWarnings;
 
+    /**
+     * Creates the controller.
+     *
+     * @param roleService applies roles to live
+     * @param userStore names users
+     * @param userGroupStore names groups
+     * @param principalResolver who is asking
+     * @param roleWarnings warns of what no one sees
+     */
     public RoleAdminController(RoleService roleService, UserStore userStore, UserGroupStore userGroupStore,
                                ExternalPrincipalResolver principalResolver, RoleWarnings roleWarnings) {
         this.roleWarnings = roleWarnings;

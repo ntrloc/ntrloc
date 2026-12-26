@@ -35,6 +35,12 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads the pipelines as JSON
+     */
     public CategoryDecisionPipelineStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;

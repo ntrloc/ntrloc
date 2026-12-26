@@ -9,7 +9,12 @@ package org.ntrloc.graph.configuration.access.lang;
  * over conditions.
  */
 public enum Quantity {
+    /** At least one holds. */
     ANY,
+
+    /** Every one holds. */
     ALL,
+
+    /** None holds. */
     NONE
 }

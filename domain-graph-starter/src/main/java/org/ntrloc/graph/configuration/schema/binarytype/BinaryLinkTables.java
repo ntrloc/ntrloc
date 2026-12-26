@@ -12,6 +12,10 @@ import java.util.UUID;
  */
 public interface BinaryLinkTables {
 
-    /** Creates the link type's table if it doesn't exist yet. */
+    /**
+     * Creates the link type's table if it doesn't exist yet.
+     *
+     * @param linkTypeId the link type
+     */
     void ensureTableFor(UUID linkTypeId);
 }

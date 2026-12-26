@@ -13,30 +13,69 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// The cursors of live's category recalculations, and the items they couldn't do (category_recalculation*).
+/** The cursors of live's category recalculations, and the items they couldn't do (category_recalculation*). */
 @Repository
 public class CategoryRecalculationStore {
 
     private static final String COL_ITEM_TYPE_ID = "item_type_id";
     private static final String REASON = "reason";
 
-    /** A pass as a worker sees it. */
+    /**
+     * A pass as a worker sees it.
+     *
+     * @param itemTypeId the item type
+     * @param afterItemId the last item done; null from the first
+     * @param requestedBy who asked
+     */
     public record Cursor(UUID itemTypeId, @Nullable UUID afterItemId, @Nullable UUID requestedBy) {}
 
-    /** A pass as admins see it. itemsLeft is counted now. */
+    /**
+     * A pass as admins see it. itemsLeft is counted now.
+     *
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param itemsTotal how many items it has
+     * @param itemsDone how many are done
+     * @param itemsLeft how many are left, counted now
+     * @param itemsChanged how many changed
+     * @param requestedBy who asked
+     * @param startedAt when it started
+     * @param progressedAt when it last moved
+     * @param stoppedReason why it stopped, if it did
+     * @param failures how many items it couldn't do
+     */
     public record Pass(UUID itemTypeId, String itemTypeName, long itemsTotal, long itemsDone, long itemsLeft, long itemsChanged,
                        @Nullable String requestedBy, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt,
                        @Nullable String stoppedReason, long failures) {}
 
+    /**
+     * An item a recalculation couldn't do.
+     *
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param itemId the item
+     * @param reason why
+     * @param failedAt when
+     */
     public record Failure(UUID itemTypeId, String itemTypeName, UUID itemId, String reason, OffsetDateTime failedAt) {}
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public CategoryRecalculationStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Starts the type's pass from its first item, replacing any pass under way, and clears its failures. */
+    /**
+     * Starts the type's pass from its first item, replacing any pass under way, and clears its failures.
+     *
+     * @param itemTypeId the item type
+     * @param requestedBy who asked
+     */
     public void start(UUID itemTypeId, UUID requestedBy) {
         jdbcClient.sql("DELETE FROM category_recalculation_failure WHERE item_type_id = :type").param("type", itemTypeId).update();
         jdbcClient.sql("""
@@ -47,7 +86,11 @@ public class CategoryRecalculationStore {
                 """).param("type", itemTypeId).param("by", requestedBy).update();
     }
 
-    /** Locks the oldest pass no other worker holds, for the caller's transaction. */
+    /**
+     * Locks the oldest pass no other worker holds, for the caller's transaction.
+     *
+     * @return its cursor, or empty when there is none
+     */
     public Optional<Cursor> claimNext() {
         return jdbcClient.sql("""
                 SELECT item_type_id, after_item_id, requested_by FROM category_recalculation
@@ -58,7 +101,14 @@ public class CategoryRecalculationStore {
                 .optional();
     }
 
-    /** Up to `limit` of the type's items after `afterItemId` (from the first when null), in item id order. */
+    /**
+     * Up to {@code limit} of the type's items after {@code afterItemId} (from the first when null), in item id order.
+     *
+     * @param itemTypeId the item type
+     * @param afterItemId the last item done; null from the first
+     * @param limit at most this many
+     * @return the items' ids
+     */
     public List<UUID> itemsAfter(UUID itemTypeId, @Nullable UUID afterItemId, int limit) {
         return jdbcClient.sql("""
                 SELECT item_id FROM register_item
@@ -67,6 +117,14 @@ public class CategoryRecalculationStore {
                 """).param("type", itemTypeId).param("after", afterItemId).param("limit", limit).query(UUID.class).list();
     }
 
+    /**
+     * Records a batch done.
+     *
+     * @param itemTypeId the item type
+     * @param afterItemId the last item done
+     * @param done how many were done
+     * @param changed how many changed
+     */
     public void advance(UUID itemTypeId, UUID afterItemId, int done, int changed) {
         jdbcClient.sql("""
                 UPDATE category_recalculation SET after_item_id = :after, items_done = items_done + :done,
@@ -75,15 +133,33 @@ public class CategoryRecalculationStore {
                 """).param("type", itemTypeId).param("after", afterItemId).param("done", done).param("changed", changed).update();
     }
 
+    /**
+     * Ends the type's pass.
+     *
+     * @param itemTypeId the item type
+     */
     public void finish(UUID itemTypeId) {
         jdbcClient.sql("DELETE FROM category_recalculation WHERE item_type_id = :type").param("type", itemTypeId).update();
     }
 
+    /**
+     * Stops the type's pass.
+     *
+     * @param itemTypeId the item type
+     * @param reason why
+     */
     public void stop(UUID itemTypeId, String reason) {
         jdbcClient.sql("UPDATE category_recalculation SET stopped_reason = :reason WHERE item_type_id = :type")
                 .param("type", itemTypeId).param(REASON, reason).update();
     }
 
+    /**
+     * Records an item a pass couldn't do.
+     *
+     * @param itemTypeId the item type
+     * @param itemId the item
+     * @param reason why
+     */
     public void recordFailure(UUID itemTypeId, UUID itemId, String reason) {
         jdbcClient.sql("""
                 INSERT INTO category_recalculation_failure (item_type_id, item_id, reason) VALUES (:type, :item, :reason)
@@ -91,6 +167,11 @@ public class CategoryRecalculationStore {
                 """).param("type", itemTypeId).param("item", itemId).param(REASON, reason).update();
     }
 
+    /**
+     * Every pass, under way or stopped.
+     *
+     * @return the passes
+     */
     public List<Pass> passes() {
         return jdbcClient.sql("""
                 SELECT r.item_type_id, t.name AS item_type_name, r.items_total, r.items_done, r.items_changed, u.display_name,
@@ -110,6 +191,11 @@ public class CategoryRecalculationStore {
                 .list();
     }
 
+    /**
+     * Every item a pass couldn't do.
+     *
+     * @return the failures
+     */
     public List<Failure> failures() {
         return jdbcClient.sql("""
                 SELECT f.item_type_id, t.name AS item_type_name, f.item_id, f.reason, f.failed_at

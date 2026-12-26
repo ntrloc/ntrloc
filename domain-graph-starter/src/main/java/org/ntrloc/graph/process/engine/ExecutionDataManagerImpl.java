@@ -27,6 +27,10 @@ public class ExecutionDataManagerImpl extends AbstractProcessDataManager impleme
     private static final String COL_REVISION = "revision";
     private static final String PARAM_PARENT_ID = "parentId";
 
+    /** Creates the data manager. */
+    public ExecutionDataManagerImpl() {
+    }
+
     @Override
     public ExecutionEntity create() {
         return new ExecutionEntityImpl();

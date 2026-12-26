@@ -25,6 +25,11 @@ public class BinarySchemaService {
         this.store = store;
     }
 
+    /**
+     * The binary schema as registered.
+     *
+     * @return the schema
+     */
     public BinarySchema schema() {
         BinarySchema schema = current.get();
         if (schema == null) {

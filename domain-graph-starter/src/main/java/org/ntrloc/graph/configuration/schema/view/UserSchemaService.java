@@ -84,6 +84,16 @@ public class UserSchemaService {
     private final ObjectMapper objectMapper;
     private final InUse inUse;
 
+    /**
+     * Creates the service.
+     *
+     * @param schemaService reads the schema
+     * @param accessService reads users' grants
+     * @param roleReader reads held roles
+     * @param controlledLists reads controlled lists
+     * @param objectMapper copies prefills
+     * @param inUse what's in use
+     */
     public UserSchemaService(SchemaService schemaService, AccessService accessService, RoleStoreReader roleReader,
                              ControlledListService controlledLists, ObjectMapper objectMapper, InUse inUse) {
         this.schemaService = schemaService;
@@ -94,13 +104,23 @@ public class UserSchemaService {
         this.inUse = inUse;
     }
 
-    /** What may appear on what this user can read. */
+    /**
+     * What may appear on what this user can read.
+     *
+     * @param user the user
+     * @return the view
+     */
     @PreAuthorize("#user != null")
     public ProjectionSchemaView getProjectionSchema(NtrlocPrincipal user) {
         return getProjectionSchema(accessService.getUserGrants(user));
     }
 
-    /** What may appear on what the user these grants are for can read. */
+    /**
+     * What may appear on what the user these grants are for can read.
+     *
+     * @param grants the user's grants
+     * @return the view
+     */
     @PreAuthorize("#grants != null")
     public ProjectionSchemaView getProjectionSchema(UserGrantsView grants) {
         AdminSchemaView admin = schemaService.getAdminSchema();
@@ -113,13 +133,26 @@ public class UserSchemaService {
         return new ProjectionSchemaView(items, admin.schemaRevision());
     }
 
-    /** What this user may create. */
+    /**
+     * What this user may create.
+     *
+     * @param user the user
+     * @return the view
+     */
     @PreAuthorize("#user != null")
     public CreateSchemaView getCreateSchema(NtrlocPrincipal user) {
         return getCreateSchema(accessService.getUserGrants(user), user.id(), user.groupIds(), roleReader::getHeldRoles);
     }
 
-    /** What the user these grants are for may create, with the creator roles held as `heldRoles` has them (a changeset's, in a sandbox). */
+    /**
+     * What the user these grants are for may create, with the creator roles held as {@code heldRoles} has them (a changeset's, in a sandbox).
+     *
+     * @param grants the user's grants
+     * @param userId the user
+     * @param groupIds the groups they're in
+     * @param heldRoles the roles they hold
+     * @return the view
+     */
     @PreAuthorize("#grants != null")
     public CreateSchemaView getCreateSchema(UserGrantsView grants, UUID userId, Set<UUID> groupIds, HeldRoles heldRoles) {
         AdminSchemaView admin = schemaService.getAdminSchema();
@@ -355,8 +388,8 @@ public class UserSchemaService {
         }
 
         /**
-         * The properties and groups readable (null: all), each as it may appear (decision 35): a deprecated one only
-         * while some item or link still holds it; a group only when something in it is shown. `used`: what's in use for
+         * The properties and groups readable (null: all), each as it may appear: a deprecated one only
+         * while some item or link still holds it; a group only when something in it is shown. {@code used}: what's in use for
          * their owner; null while not worked out yet (then as the latest has them).
          */
         private Shown<ProjectionPropertyView, ProjectionPropertyGroupView> projectionContents(List<AdminPropertyDefinitionView> properties,
@@ -416,7 +449,7 @@ public class UserSchemaService {
 
         /**
          * The type's sortable fields over what's shown: the system ones, and those of a property shown that no item may
-         * hold as a list (decision 35).
+         * hold as a list.
          */
         private List<SortableFieldView> sortable(AdminItemDefinitionView type, Shown<ProjectionPropertyView, ProjectionPropertyGroupView> shown) {
             List<String> shownPaths = new ArrayList<>();

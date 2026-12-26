@@ -11,5 +11,7 @@ import java.util.UUID;
 /**
  * Published in the schema transaction when perspectives get a new cardinality revision: items behind it may now be
  * promoted. Each perspective, with the item types that have it.
+ *
+ * @param itemTypesByPerspective the item types that have each perspective, by perspective id
  */
 public record CardinalityRevisionsMade(Map<UUID, List<UUID>> itemTypesByPerspective) {}

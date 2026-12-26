@@ -41,6 +41,16 @@ public class InboundDeliveryService {
     private final InboundStateStore states;
     private final InboundMessageApplier applier;
 
+    /**
+     * Creates the service.
+     *
+     * @param relationships the relationships
+     * @param peerPrincipals the principal each peer's changes are made as
+     * @param transactions applies each message in its own transaction
+     * @param refusals records what's refused
+     * @param states records what's been applied
+     * @param applier applies each message
+     */
     public InboundDeliveryService(PeeringRelationshipService relationships, PeerPrincipals peerPrincipals, TransactionTemplate transactions,
                                   InboundRefusalService refusals, InboundStateStore states, InboundMessageApplier applier) {
         this.relationships = relationships;
@@ -51,7 +61,13 @@ public class InboundDeliveryService {
         this.applier = applier;
     }
 
-    /** Applies a batch of messages, answering for each. */
+    /**
+     * Applies a batch of messages, answering for each.
+     *
+     * @param relationship the relationship
+     * @param batch the messages
+     * @return the answer for each
+     */
     public Delivery.Outcome receive(InboundRelationshipRecord relationship, Delivery.Batch batch) {
         if (relationship.status() != InboundStatus.ACCEPTED) {
             throw new PeeringException(403, "This relationship is " + relationship.status().name().toLowerCase());

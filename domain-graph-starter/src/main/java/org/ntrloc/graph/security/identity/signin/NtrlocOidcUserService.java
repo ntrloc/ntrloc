@@ -24,6 +24,12 @@ public class NtrlocOidcUserService implements OAuth2UserService<OidcUserRequest,
     private final ExternalPrincipalResolver principals;
     private final ExternalUserProvisioner provisioner;
 
+    /**
+     * Creates the service.
+     *
+     * @param principals resolves who signed in
+     * @param provisioner makes accounts for people the provider knows but ntrloc doesn't
+     */
     public NtrlocOidcUserService(ExternalPrincipalResolver principals, ExternalUserProvisioner provisioner) {
         this.principals = principals;
         this.provisioner = provisioner;

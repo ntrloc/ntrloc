@@ -42,6 +42,16 @@ public class PeeringReceiverController {
     private final ObjectMapper objectMapper;
     private final PeeringSelfService self;
 
+    /**
+     * Creates the controller.
+     *
+     * @param relationships answers relationship requests, status checks and changes
+     * @param deliveries applies deliveries
+     * @param contents takes pushed content
+     * @param lookups answers lookups and searches
+     * @param objectMapper reads and writes the bodies
+     * @param self this domain's peering identity
+     */
     public PeeringReceiverController(InboundHandshake relationships, InboundDeliveryService deliveries, InboundContentService contents,
                                      PeeringLookups lookups, ObjectMapper objectMapper, PeeringSelfService self) {
         this.relationships = relationships;

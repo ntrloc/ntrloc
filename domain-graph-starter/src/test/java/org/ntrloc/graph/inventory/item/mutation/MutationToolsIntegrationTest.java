@@ -51,7 +51,7 @@ class MutationToolsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // The property that matters here: a real, authenticated MCP call makes it all the way through
-    // ItemWriteService.mutate's own @PreAuthorize guard (added in Part C) without being incorrectly
+    // ItemWriteService.mutate's own @PreAuthorize guard without being incorrectly
     // rejected -- proving the new guard doesn't break the one legitimate path into this tool.
     @Test
     void executeMutation_withAValidBearerToken_succeeds() {

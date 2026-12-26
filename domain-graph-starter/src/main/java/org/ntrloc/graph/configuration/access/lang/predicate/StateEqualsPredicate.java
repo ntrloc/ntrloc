@@ -10,6 +10,9 @@ import java.util.UUID;
 /**
  * Compares the current state, by id, within whatever state machine the enclosing StepToStateMachine context named --
  * the context names the machine, this names the state, deliberately kept separate (see StepToStateMachine).
+ *
+ * @param subject what it reads; inherited when absent
+ * @param stateId the state
  */
 public record StateEqualsPredicate(Context subject, UUID stateId) implements StateMachinePredicate {
 }

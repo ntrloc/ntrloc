@@ -17,10 +17,20 @@ import java.util.UUID;
  */
 abstract class AbstractProcessDataManager {
 
+    /**
+     * The current command's session.
+     *
+     * @return the session
+     */
     protected ProcessSession session() {
         return Context.getCommandContext().getSession(ProcessSession.class);
     }
 
+    /**
+     * The session's SQL client.
+     *
+     * @return the client
+     */
     protected JdbcClient jdbcClient() {
         return session().jdbcClient();
     }
@@ -28,6 +38,8 @@ abstract class AbstractProcessDataManager {
     /**
      * Flowable's own DbSqlSession.insert(entity, idGenerator) is what normally assigns an entity's id -- since that's
      * bypassed entirely here, each insert() must do it instead.
+     *
+     * @param entity the entity about to be inserted
      */
     protected void assignIdIfMissing(Entity entity) {
         if (entity.getId() == null) {

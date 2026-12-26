@@ -21,27 +21,71 @@ import org.springframework.lang.Nullable;
  */
 public class OutboundStateStore {
 
-    public enum State { UNREACHABLE, MAINTENANCE, NOT_RECOGNISED }
+    /** Why nothing can be sent to a peer now. */
+    public enum State {
+        /** The peer can't be reached. */
+        UNREACHABLE,
 
+        /** The peer is down for maintenance. */
+        MAINTENANCE,
+
+        /** The peer doesn't recognise this domain. */
+        NOT_RECOGNISED
+    }
+
+    /**
+     * A peer that can't be sent to now.
+     *
+     * @param relationshipId the relationship
+     * @param state why
+     * @param since since when
+     * @param observed what was seen, for an unreachable peer
+     * @param detail what went wrong
+     * @param maintenanceUntil until when it's down, for maintenance
+     * @param maintenanceNote why it's down, for maintenance
+     * @param failures how many attempts have failed
+     * @param nextProbeAt when it's next probed
+     */
     public record PeerState(UUID relationshipId, State state, Instant since, @Nullable PeerFailure.Observed observed, @Nullable String detail,
                      @Nullable Instant maintenanceUntil, @Nullable String maintenanceNote, int failures, Instant nextProbeAt) {
     }
 
-    /** The last status check of a relationship: when, and what went wrong with it (null if nothing did). */
+    /**
+     * The last status check of a relationship: when, and what went wrong with it (null if nothing did).
+     *
+     * @param at when; null if never
+     * @param error what went wrong; null if nothing did
+     */
     public record LastCheck(@Nullable Instant at, @Nullable String error) {
     }
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public OutboundStateStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Why nothing can be sent over a relationship now.
+     *
+     * @param relationshipId the relationship
+     * @return its state, or empty if it can be sent to
+     */
     public Optional<PeerState> of(UUID relationshipId) {
         return jdbc.sql("SELECT * FROM peering_outbound_state WHERE relationship_id = :id AND state IS NOT NULL").param("id", relationshipId)
                 .query(OutboundStateStore::read).optional();
     }
 
+    /**
+     * Every peer that can't be sent to now.
+     *
+     * @return their states
+     */
     public List<PeerState> all() {
         return jdbc.sql("SELECT * FROM peering_outbound_state WHERE state IS NOT NULL").query(OutboundStateStore::read).list();
     }
@@ -69,7 +113,11 @@ public class OutboundStateStore {
                 """).param("id", relationshipId).update() > 0;
     }
 
-    /** Probe at once, rather than at the next probe's time (an admin's "Try now"). */
+    /**
+     * Probe at once, rather than at the next probe's time (an admin's "Try now").
+     *
+     * @param relationshipId the relationship
+     */
     public void probeNow(UUID relationshipId) {
         jdbc.sql("UPDATE peering_outbound_state SET next_probe_at = now() WHERE relationship_id = :id AND state IS NOT NULL")
                 .param("id", relationshipId).update();
@@ -84,7 +132,12 @@ public class OutboundStateStore {
                 """).param("id", relationshipId).param("count", count).query(Long.class).single();
     }
 
-    /** Records that the relationship's status was just checked with its peer, and what went wrong, if anything. */
+    /**
+     * Records that the relationship's status was just checked with its peer, and what went wrong, if anything.
+     *
+     * @param relationshipId the relationship
+     * @param error what went wrong; null if nothing did
+     */
     public void recordCheck(UUID relationshipId, @Nullable String error) {
         jdbc.sql("""
                 INSERT INTO peering_outbound_state (relationship_id, last_checked_at, last_check_error) VALUES (:id, now(), :error)
@@ -92,6 +145,12 @@ public class OutboundStateStore {
                 """).param("id", relationshipId).param("error", error).update();
     }
 
+    /**
+     * The last status check of a relationship.
+     *
+     * @param relationshipId the relationship
+     * @return the check
+     */
     public LastCheck lastCheck(UUID relationshipId) {
         return jdbc.sql("SELECT last_checked_at, last_check_error FROM peering_outbound_state WHERE relationship_id = :id")
                 .param("id", relationshipId).query((rs, _) -> new LastCheck(instant(rs, "last_checked_at"), rs.getString("last_check_error")))

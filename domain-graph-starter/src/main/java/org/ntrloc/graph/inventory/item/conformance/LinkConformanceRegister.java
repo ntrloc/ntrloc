@@ -31,10 +31,21 @@ public class LinkConformanceRegister {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the register.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public LinkConformanceRegister(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * A link's conformance.
+     *
+     * @param linkId the link
+     * @return its conformance, or empty if it has none
+     */
     public Optional<Conformance> current(UUID linkId) {
         return jdbcClient.sql("SELECT revision, judged_at FROM register_item_item_link_conformance WHERE link_id = :linkId")
                 .param(LINK_ID, linkId)
@@ -42,7 +53,12 @@ public class LinkConformanceRegister {
                 .optional();
     }
 
-    /** As current, holding the row until the transaction ends: a posting and a promotion never interleave on one link. */
+    /**
+     * As current, holding the row until the transaction ends: a posting and a promotion never interleave on one link.
+     *
+     * @param linkId the link
+     * @return its conformance, or empty if it has none
+     */
     public Optional<Conformance> lock(UUID linkId) {
         return jdbcClient.sql("SELECT revision, judged_at FROM register_item_item_link_conformance WHERE link_id = :linkId FOR UPDATE")
                 .param(LINK_ID, linkId)
@@ -50,6 +66,13 @@ public class LinkConformanceRegister {
                 .optional();
     }
 
+    /**
+     * Sets a link's conformance.
+     *
+     * @param linkId the link
+     * @param linkTypeId its type
+     * @param conformance its conformance
+     */
     public void put(UUID linkId, UUID linkTypeId, Conformance conformance) {
         jdbcClient.sql("""
                 INSERT INTO register_item_item_link_conformance (link_id, link_type_id, revision, judged_at)
@@ -61,10 +84,23 @@ public class LinkConformanceRegister {
                 .update();
     }
 
-    /** A link behind its type's latest revision. */
+    /**
+     * A link behind its type's latest revision.
+     *
+     * @param linkId the link
+     * @param revision its revision
+     */
     public record Behind(UUID linkId, int revision) {}
 
-    /** As ConformanceRegister.lockBehind, for the type's links. */
+    /**
+     * As ConformanceRegister.lockBehind, for the type's links.
+     *
+     * @param linkTypeId the link type
+     * @param revision the revision
+     * @param afterLinkId the last link seen; null from the first
+     * @param limit at most this many
+     * @return the links
+     */
     public List<Behind> lockBehind(UUID linkTypeId, int revision, @Nullable UUID afterLinkId, int limit) {
         return jdbcClient.sql("""
                 SELECT link_id, revision FROM register_item_item_link_conformance
@@ -75,7 +111,13 @@ public class LinkConformanceRegister {
                 .list();
     }
 
-    /** Moves these links to `revision`, judged against schema revision `judgedAt`. */
+    /**
+     * Moves these links to {@code revision}, judged against schema revision {@code judgedAt}.
+     *
+     * @param linkIds the links
+     * @param revision the revision
+     * @param judgedAt the schema revision
+     */
     public void promote(Collection<UUID> linkIds, int revision, long judgedAt) {
         if (linkIds.isEmpty()) return;
         jdbcClient.sql("UPDATE register_item_item_link_conformance SET revision = :revision, judged_at = :judgedAt WHERE link_id = ANY(:ids)")
@@ -83,7 +125,12 @@ public class LinkConformanceRegister {
                 .update();
     }
 
-    /** Each of the link type's revisions that has links, with how many. */
+    /**
+     * Each of the link type's revisions that has links, with how many.
+     *
+     * @param linkTypeId the link type
+     * @return the counts, by revision
+     */
     public Map<Integer, Long> countsByRevision(UUID linkTypeId) {
         Map<Integer, Long> counts = new TreeMap<>();
         jdbcClient.sql("SELECT revision, COUNT(*) AS links FROM register_item_item_link_conformance WHERE link_type_id = :type GROUP BY revision")
@@ -92,7 +139,12 @@ public class LinkConformanceRegister {
         return counts;
     }
 
-    /** Returns the link's type, if it had a row. */
+    /**
+     * Returns the link's type, if it had a row.
+     *
+     * @param linkId the link
+     * @return its type, or empty
+     */
     public Optional<UUID> delete(UUID linkId) {
         return jdbcClient.sql("DELETE FROM register_item_item_link_conformance WHERE link_id = :linkId RETURNING link_type_id").param(LINK_ID, linkId)
                 .query(UUID.class).optional();

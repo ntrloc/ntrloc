@@ -35,7 +35,12 @@ public class ProcessRunAsUserListener extends AbstractFlowableEventListener {
     private final RepositoryService repositoryService;
     private final InternalPrincipalResolver principalResolver;
 
-    /** RepositoryService is @Lazy: this listener is wired into the engine configuration that builds it. */
+    /**
+     * RepositoryService is @Lazy: this listener is wired into the engine configuration that builds it.
+     *
+     * @param repositoryService reads the process definitions
+     * @param principalResolver resolves the user a process runs as
+     */
     public ProcessRunAsUserListener(@Lazy RepositoryService repositoryService, InternalPrincipalResolver principalResolver) {
         this.repositoryService = repositoryService;
         this.principalResolver = principalResolver;

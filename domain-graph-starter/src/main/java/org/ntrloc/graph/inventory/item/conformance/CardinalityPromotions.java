@@ -59,6 +59,19 @@ public class CardinalityPromotions implements BackgroundTask, BackgroundWorkSour
     private final TransactionTemplate batchTransaction;
     private final int batchSize;
 
+    /**
+     * Creates the promotions.
+     *
+     * @param store the passes' cursors
+     * @param conformance the items' conformance
+     * @param register reads links
+     * @param revisions cardinality revisions
+     * @param structuralRevisions structural revisions
+     * @param schemaService reads the schema
+     * @param events tells admins when work moves
+     * @param transactions runs each batch in its own transaction
+     * @param batchSize how many items a batch checks
+     */
     public CardinalityPromotions(CardinalityPromotionStore store, ConformanceRegister conformance, RegisterStoreReader register,
                                  CardinalityRevisions revisions, StructuralRevisions structuralRevisions, SchemaService schemaService,
                                  ClusterEventBroadcaster events, PlatformTransactionManager transactions,
@@ -82,11 +95,31 @@ public class CardinalityPromotions implements BackgroundTask, BackgroundWorkSour
         announceAfterCommit();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<CardinalityPromotionStore.Pass> passes() {
         return store.passes();
     }
 
-    /** A pass moving items up to a revision. */
+    /**
+     * A pass moving items up to a revision.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     * @param done how many items have been checked
+     * @param total how many items there are to check
+     * @param perspectiveId the perspective
+     * @param perspectiveName its name
+     * @param toRevision the cardinality revision items are moved to
+     * @param itemsChecked how many have been checked
+     * @param itemsLeft how many are left
+     * @param itemsPromoted how many have been moved
+     */
     @JsonTypeName("cardinality-promotion")
     public record WorkStatus(String label, @Nullable UUID scope, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt,
                              Long done, Long total, UUID perspectiveId, String perspectiveName, int toRevision, long itemsChecked,

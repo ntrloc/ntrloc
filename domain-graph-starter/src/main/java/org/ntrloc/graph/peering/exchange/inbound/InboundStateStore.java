@@ -21,7 +21,12 @@ import org.springframework.lang.Nullable;
  */
 public class InboundStateStore {
 
-    /** Every message at or below lastAppliedSequence has been applied; lastReceivedAt: when anything last arrived. */
+    /**
+     * How far a relationship's deliveries have been applied.
+     *
+     * @param lastAppliedSequence every message at or below this has been applied
+     * @param lastReceivedAt when anything last arrived
+     */
     public record InboundState(long lastAppliedSequence, @Nullable Instant lastReceivedAt) {
     }
 
@@ -29,10 +34,21 @@ public class InboundStateStore {
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public InboundStateStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    /**
+     * How far a relationship's deliveries have been applied.
+     *
+     * @param id the relationship
+     * @return its state; nothing applied if there's none
+     */
     public InboundState of(UUID id) {
         return jdbc.sql("SELECT last_applied_sequence, last_received_at FROM peering_inbound_state WHERE inbound_id = :id").param(ID, id)
                 .query((rs, _) -> {

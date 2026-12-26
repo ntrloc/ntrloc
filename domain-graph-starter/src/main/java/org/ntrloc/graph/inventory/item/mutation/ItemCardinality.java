@@ -26,12 +26,12 @@ import java.util.UUID;
  * from its own on. Used by validation (to refuse a link count change) and by the coordinator (to record where link
  * writes leave each end).
  *
- * <p>A link count change is judged by the item's own revision, as property writes are (decision 18): a change that
+ * <p>A link count change is judged by the item's own revision, as property writes are: a change that
  * leaves the count meeting its own revision or a later one is allowed, and moves it to the newest it meets. A lowered
  * maximum always ratchets: adding a link never takes the count past the latest maximum, whatever the item's revision.
  * An item that doesn't meet its own revision yet (a perspective it gained from a trait, with a minimum) may move
  * toward it: only a removal can leave it short of a minimum, and only an addition can take it past a maximum.
- * A minimum on create (decision 20) is a ratchet too, taken from the item's own revision as required on create is:
+ * A minimum on create is a ratchet too, taken from the item's own revision as required on create is:
  * existing items meet it without the links, but no removal leaves an item below it.
  */
 @Component
@@ -42,6 +42,14 @@ public class ItemCardinality {
     private final CardinalityRevisions revisions;
     private final StructuralRevisions structuralRevisions;
 
+    /**
+     * Creates the judge.
+     *
+     * @param conformance the items' conformance
+     * @param register reads links
+     * @param revisions cardinality revisions
+     * @param structuralRevisions structural revisions
+     */
     public ItemCardinality(ConformanceRegister conformance, RegisterStoreReader register, CardinalityRevisions revisions,
                            StructuralRevisions structuralRevisions) {
         this.conformance = conformance;
@@ -50,10 +58,23 @@ public class ItemCardinality {
         this.structuralRevisions = structuralRevisions;
     }
 
-    /** Why a change leaving `count` links refuses: short of `min`, or past `max`. */
+    /**
+     * Why a change leaving {@code count} links refuses: short of {@code min}, or past {@code max}.
+     *
+     * @param belowMinimum whether it's short of the minimum, rather than past the maximum
+     * @param limit the limit
+     */
     public record Refusal(boolean belowMinimum, int limit) {}
 
-    /** Whether an existing item's link count on the perspective may go from `before` to `after`. */
+    /**
+     * Whether an existing item's link count on the perspective may go from {@code before} to {@code after}.
+     *
+     * @param itemId the item
+     * @param perspectiveId the perspective
+     * @param before its link count before
+     * @param after its link count after
+     * @return why it may not, or empty
+     */
     public Optional<Refusal> judgeChange(UUID itemId, UUID perspectiveId, int before, int after) {
         int own = conformance.cardinality(itemId).getOrDefault(perspectiveId, 0);
         List<Revision> from = revisions.from(perspectiveId, Math.max(own, 1));
@@ -69,7 +90,12 @@ public class ItemCardinality {
         return Optional.empty();
     }
 
-    /** Link counts a transaction changed, per item: perspectives to count, and a new item's perspectives with no links. */
+    /**
+     * Link counts a transaction changed, per item: perspectives to count, and a new item's perspectives with no links.
+     *
+     * @param counted perspectives to count, by item
+     * @param unlinked a new item's perspectives with no links, by item
+     */
     public record Changed(Map<UUID, Set<UUID>> counted, Map<UUID, Set<UUID>> unlinked) {}
 
     /**
@@ -77,6 +103,8 @@ public class ItemCardinality {
      * conformance row: a count depends on every write committed to the item, so it's judged against the committed
      * links, never concluded ahead. A count meeting none of the item's revisions (two requests racing for the last
      * link) leaves it where it was: conformance never goes back.
+     *
+     * @param changed what the transaction changed
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void post(Changed changed) {

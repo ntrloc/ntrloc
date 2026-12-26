@@ -21,15 +21,20 @@ public class StructuralRevisionStore {
     private static final String COL_PROPERTIES = "properties";
     private static final String SCHEMA_REVISION = "schemaRevision";
 
-    /** One of an item type's or trait's revisions (the latest, where a method says so). */
+    /**
+     * One of an item type's or trait's revisions (the latest, where a method says so).
+     *
+     * @param revision the revision
+     * @param definitions its definitions
+     */
     public record Latest(int revision, StructuralDefinitions definitions) {}
 
     private static final String OWNER = "owner";
 
     /**
-     * A revision's copy as it judges items: without the properties removed after it was written (decision 44: the
+     * A revision's copy as it judges items: without the properties removed after it was written (the
      * stored copy keeps them, as history), unless the removal took its owner too. A property restored on its own comes
-     * back as added (decision 43): to the latest revision, or a new one, never to copies written before its removal.
+     * back as added: to the latest revision, or a new one, never to copies written before its removal.
      */
     private static final String PROPERTIES = """
             jsonb_set(r.properties, '{properties}', COALESCE((
@@ -44,12 +49,22 @@ public class StructuralRevisionStore {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads the definitions
+     */
     public StructuralRevisionStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
     }
 
-    /** Each item type's and trait's latest revision, by its id. */
+    /**
+     * Each item type's and trait's latest revision, by its id.
+     *
+     * @return the revisions, by owner id
+     */
     public Map<UUID, Latest> latest() {
         Map<UUID, Latest> latest = new HashMap<>();
         jdbcClient.sql("""
@@ -61,6 +76,12 @@ public class StructuralRevisionStore {
         return latest;
     }
 
+    /**
+     * An item type's or trait's latest revision.
+     *
+     * @param ownerId the item type or trait
+     * @return the revision, or empty if it has none
+     */
     public Optional<Latest> latest(UUID ownerId) {
         return jdbcClient.sql("""
                 SELECT revision, %s FROM schema_structural_revision r
@@ -70,7 +91,13 @@ public class StructuralRevisionStore {
                 .optional();
     }
 
-    /** An item type's or trait's revisions from `revision` on, oldest first. */
+    /**
+     * An item type's or trait's revisions from {@code revision} on, oldest first.
+     *
+     * @param ownerId the item type or trait
+     * @param revision the first revision
+     * @return the revisions
+     */
     public java.util.List<Latest> from(UUID ownerId, int revision) {
         return jdbcClient.sql("""
                 SELECT revision, %s FROM schema_structural_revision r
@@ -82,7 +109,14 @@ public class StructuralRevisionStore {
 
     /** What a revision belongs to, and the column naming it. */
     public enum Owner {
-        ITEM_TYPE("item_type_id"), TRAIT("trait_id"), LINK_TYPE("link_type_id");
+        /** An item type. */
+        ITEM_TYPE("item_type_id"),
+
+        /** A trait. */
+        TRAIT("trait_id"),
+
+        /** A link type. */
+        LINK_TYPE("link_type_id");
 
         private final String column;
 
@@ -91,6 +125,15 @@ public class StructuralRevisionStore {
         }
     }
 
+    /**
+     * Adds a revision.
+     *
+     * @param owner what it belongs to
+     * @param ownerId its id
+     * @param revision the revision
+     * @param schemaRevision the schema revision it's part of
+     * @param definitions its definitions
+     */
     public void insert(Owner owner, UUID ownerId, int revision, long schemaRevision, StructuralDefinitions definitions) {
         jdbcClient.sql("INSERT INTO schema_structural_revision (" + owner.column
                         + ", revision, schema_revision, properties) VALUES (:owner, :revision, :schemaRevision, CAST(:properties AS jsonb))")
@@ -98,7 +141,14 @@ public class StructuralRevisionStore {
                 .param(COL_PROPERTIES, objectMapper.writeValueAsString(definitions)).update();
     }
 
-    /** Updates a revision's copy in place: for changes that need no new revision. */
+    /**
+     * Updates a revision's copy in place: for changes that need no new revision.
+     *
+     * @param ownerId what it belongs to
+     * @param revision the revision
+     * @param schemaRevision the schema revision it's part of
+     * @param definitions its definitions
+     */
     public void update(UUID ownerId, int revision, long schemaRevision, StructuralDefinitions definitions) {
         jdbcClient.sql("""
                 UPDATE schema_structural_revision SET properties = CAST(:properties AS jsonb), schema_revision = :schemaRevision

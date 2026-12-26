@@ -25,31 +25,96 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// What the grants API says, whichever address it's served at: live (GrantsAdminController) or in a draft
-// (DraftGrantsAdminController). The shapes, the principal syntax ("user:{id}", "group:{id}"), and the reads, given the
-// grants to read. Read-only: grants are compiled from roles.
+/**
+ * What the grants API says, wherever it is served: live (GrantsAdminController) or in a changeset
+ * (ChangesetGrantsAdminController). The shapes, the principal syntax ("user:{id}", "group:{id}"), and the reads, given
+ * the grants to read. Read-only: grants are compiled from roles.
+ */
 @Component
 public class GrantsApi {
 
+    /**
+     * A principal: a user or a group.
+     *
+     * @param kind principal kind: user or group
+     * @param id its id
+     */
     public record PrincipalRef(String kind, UUID id) {}
 
+    /**
+     * A principal's own permissions.
+     *
+     * @param principal the principal
+     * @param permissions its permissions
+     */
     public record PrincipalPermissions(PrincipalRef principal, List<Permission> permissions) {}
 
 
-    /** What there is to grant against. */
+    /**
+     * What there is to grant against.
+     *
+     * @param id its id
+     * @param name its name
+     */
     public record Named(UUID id, String name) {}
 
+    /**
+     * A perspective, with its link properties.
+     *
+     * @param id its id
+     * @param name its name
+     * @param properties property access, by property id
+     */
     public record PerspectiveTarget(UUID id, String name, List<Named> properties) {}
 
+    /**
+     * A transition, between its states.
+     *
+     * @param id its id
+     * @param name its name
+     * @param fromStateName the state it leaves
+     * @param toStateName the state it enters
+     */
     public record TransitionTarget(UUID id, String name, String fromStateName, String toStateName) {}
 
+    /**
+     * A state machine, with its transitions.
+     *
+     * @param id its id
+     * @param name its name
+     * @param transitions its transitions
+     */
     public record StateMachineTarget(UUID id, String name, List<TransitionTarget> transitions) {}
 
+    /**
+     * An item type, with what in it can be granted.
+     *
+     * @param id its id
+     * @param name its name
+     * @param properties property access, by property id
+     * @param perspectives its perspectives
+     * @param stateMachines its state machines
+     */
     public record ItemTypeTarget(UUID id, String name, List<Named> properties, List<PerspectiveTarget> perspectives,
                                  List<StateMachineTarget> stateMachines) {}
 
+    /**
+     * A category.
+     *
+     * @param id its id
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes
+     * @param scopeId the item type or trait it scopes
+     */
     public record CategoryTarget(UUID id, String name, String description, String scopeKind, UUID scopeId) {}
 
+    /**
+     * What there is to grant against.
+     *
+     * @param itemTypes the item types
+     * @param categories the categories
+     */
     public record GrantTargets(List<ItemTypeTarget> itemTypes, List<CategoryTarget> categories) {}
 
     private final CategoryStoreReader categoryReader;
@@ -57,6 +122,14 @@ public class GrantsApi {
     private final UserStore userStore;
     private final UserGroupStore userGroupStore;
 
+    /**
+     * Creates the API.
+     *
+     * @param categoryReader reads categories
+     * @param schemaService reads the schema
+     * @param userStore checks users
+     * @param userGroupStore checks groups
+     */
     public GrantsApi(CategoryStoreReader categoryReader, SchemaService schemaService, UserStore userStore, UserGroupStore userGroupStore) {
         this.categoryReader = categoryReader;
         this.schemaService = schemaService;
@@ -64,12 +137,25 @@ public class GrantsApi {
         this.userGroupStore = userGroupStore;
     }
 
-    /** Each named principal's own permissions, in the order asked for. */
+    /**
+     * Each named principal's own permissions, in the order asked for.
+     *
+     * @param grants the grants
+     * @param principals the principals, as "user:{id}" or "group:{id}"
+     * @return the permissions
+     */
     public List<PrincipalPermissions> permissions(GrantsView grants, List<String> principals) {
         return permissions(grants, principals, this::exists);
     }
 
-    /** As above, with `exists` saying which principals there are (a draft has groups live doesn't). */
+    /**
+     * As above, with {@code exists} saying which principals there are (a draft has groups live doesn't).
+     *
+     * @param grants the grants
+     * @param principals the principals, as "user:{id}" or "group:{id}"
+     * @param exists which principals there are
+     * @return the permissions
+     */
     public List<PrincipalPermissions> permissions(GrantsView grants, List<String> principals, java.util.function.Predicate<PrincipalRef> exists) {
         return principals.stream().map(GrantsApi::parsePrincipal).map(principal -> {
             requireExists(principal, exists);
@@ -78,7 +164,11 @@ public class GrantsApi {
         }).toList();
     }
 
-    /** What there is to grant against. */
+    /**
+     * What there is to grant against.
+     *
+     * @return the targets
+     */
     public GrantTargets targets() {
         var schema = schemaService.getAdminSchema();
         Map<UUID, AdminLinkView> linksById = schema.links().stream().collect(Collectors.toMap(AdminLinkView::id, Function.identity()));
@@ -94,6 +184,11 @@ public class GrantsApi {
         return new GrantTargets(itemTypes, categories);
     }
 
+    /**
+     * Refuses anyone but an admin.
+     *
+     * @param user the user
+     */
     public static void requireAdmin(NtrlocPrincipal user) {
         if (!user.isAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can manage grants");
     }
@@ -129,6 +224,12 @@ public class GrantsApi {
         if (groups != null) groups.forEach(g -> collectProperties(prefix + g.name() + ".", g.properties(), g.groups(), out));
     }
 
+    /**
+     * A principal from its text form.
+     *
+     * @param value the principal, as "user:{id}" or "group:{id}"
+     * @return the principal
+     */
     public static PrincipalRef parsePrincipal(String value) {
         int colon = value.indexOf(':');
         try {
@@ -143,6 +244,12 @@ public class GrantsApi {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "principal is user:{id} or group:{id}, not " + value);
     }
 
+    /**
+     * A principal's type, as grant rows name it.
+     *
+     * @param principal the principal
+     * @return USER or USER_GROUP
+     */
     public static String principalType(PrincipalRef principal) {
         return switch (principal.kind() == null ? "" : principal.kind()) {
             case "user" -> "USER";
@@ -151,6 +258,11 @@ public class GrantsApi {
         };
     }
 
+    /**
+     * Refuses a principal that does not exist.
+     *
+     * @param principal the principal
+     */
     public void requireExists(PrincipalRef principal) {
         requireExists(principal, this::exists);
     }
@@ -159,6 +271,12 @@ public class GrantsApi {
         if (!exists.test(principal)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such " + principal.kind());
     }
 
+    /**
+     * Whether a user exists.
+     *
+     * @param userId the user
+     * @return whether one does
+     */
     public boolean isUser(UUID userId) {
         return userStore.findUserById(userId).isPresent();
     }

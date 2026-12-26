@@ -17,8 +17,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The schema API inside a sandbox: live's schema as the user sees it with their sandbox grants, groups and roles. An
-// admin may read it as another user (On-Behalf-Of, as on /api/schema).
+/**
+ * The schema API inside a sandbox: live's schema as the user sees it with their sandbox grants, groups and roles. An
+ * admin may read it as another user (On-Behalf-Of, as on /api/schema).
+ */
 @RestController
 @RequestMapping("/api/sandbox/{sandboxId}/schema")
 public class SandboxSchemaController {
@@ -27,6 +29,13 @@ public class SandboxSchemaController {
     private final SandboxAccessService sandboxAccessService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param userSchemaService builds the user's schema
+     * @param sandboxAccessService reads users' grants in the sandbox
+     * @param principalResolver who is asking
+     */
     public SandboxSchemaController(UserSchemaService userSchemaService, SandboxAccessService sandboxAccessService,
                                    ExternalPrincipalResolver principalResolver) {
         this.principalResolver = principalResolver;

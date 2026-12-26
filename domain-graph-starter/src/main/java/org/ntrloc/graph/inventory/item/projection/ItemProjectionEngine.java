@@ -86,9 +86,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-// Entity Read's projection engine: resolves a client's ProjectionSpec against the schema into an ExplicitProjection,
-// has RegisterQueryExecutor project it, and assembles the records it returns into ProjectedItems -- names, read grants,
-// controlled-list labels, states, edit permissions and display labels.
+/**
+ * Entity Read's projection engine: resolves a client's ProjectionSpec against the schema into an ExplicitProjection,
+ * has RegisterQueryExecutor project it, and assembles the records it returns into ProjectedItems -- names, read grants,
+ * controlled-list labels, states, edit permissions and display labels.
+ */
 @Component
 public class ItemProjectionEngine {
 
@@ -139,6 +141,15 @@ public class ItemProjectionEngine {
     private final AtomicReference<DisplayLabelPatternsCache> displayLabelPatternsCache =
             new AtomicReference<>(new DisplayLabelPatternsCache(null, Map.of()));
 
+    /**
+     * Creates the engine.
+     *
+     * @param categoryStore reads categories
+     * @param schemaService reads the schema
+     * @param controlledListService labels controlled-list values
+     * @param registerQueryExecutor runs projections
+     * @param inUse whether a property may be held as a list
+     */
     public ItemProjectionEngine(CategoryStoreReader categoryStore, SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
                             InUse inUse) {
         this.categoryStore = categoryStore;
@@ -233,7 +244,7 @@ public class ItemProjectionEngine {
 
         AdminPropertyDefinitionView property = resolveProperty(resolveAgainst, field);
         requirePropertyReadableByAnyCategory(permissions, property.id(), field);
-        // Decision 35: a property some item may hold as a list has no one value to order by.
+        // A property some item may hold as a list has no one value to order by.
         if (inUse.mayHoldList(property.id(), property.cardinality())) {
             throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
@@ -265,15 +276,38 @@ public class ItemProjectionEngine {
                 .orElse(null);
     }
 
+    /**
+     * A collection projection over an item type, as an admin.
+     *
+     * @param itemTypeId the item type
+     * @param spec the projection
+     * @return the page of items
+     */
     public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec) {
         return project(itemTypeId, spec, UserGrantsView.forAdmin());
     }
 
+    /**
+     * A collection projection over an item type, as the user these grants are for.
+     *
+     * @param itemTypeId the item type
+     * @param spec the projection
+     * @param permissions the user's grants
+     * @return the page of items
+     */
     public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions) {
         return project(itemTypeId, spec, permissions, CategorySource.Live.INSTANCE);
     }
 
-    /** As project(itemTypeId, spec, permissions), with items' categories read from `categories`. */
+    /**
+     * As project(itemTypeId, spec, permissions), with items' categories read from {@code categories}.
+     *
+     * @param itemTypeId the item type
+     * @param spec the projection
+     * @param permissions the user's grants
+     * @param categories where items' categories come from
+     * @return the page of items
+     */
     public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions,
                                     CategorySource categories) {
         Condition filter = toCondition(spec.filter(), itemTypeId, permissions);
@@ -281,7 +315,7 @@ public class ItemProjectionEngine {
         Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
         resolveRequestedFacets(spec, itemTypeId, permissions)
                 .forEach(field -> facetProperties.put(field, resolveProperty(itemTypeId, sanitizeFieldName(field))));
-        /** Never auto-populated: only machines the client named (see CollectionProjectionSpec.stateMachineFacets). */
+        // Never auto-populated: only machines the client named (see CollectionProjectionSpec.stateMachineFacets).
         Map<String, UUID> stateMachineIds = new LinkedHashMap<>();
         (spec.stateMachineFacets() != null ? spec.stateMachineFacets() : List.<String>of())
                 .forEach(name -> stateMachineIds.put(name, schemaService.resolveStateMachineId(itemTypeId, name)));
@@ -319,23 +353,43 @@ public class ItemProjectionEngine {
 
     // --- Cross-type (trait/supertype-scoped) queries ---
 
-    /** project() across several types: kept apart from project(), whose single-table path is performance-critical. */
+    /**
+     * project() across several types: kept apart from project(), whose single-table path is performance-critical.
+     *
+     * @param itemTypeIds the item types
+     * @param spec the projection
+     * @return the page of items
+     */
     public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec) {
         return projectAcrossTypes(itemTypeIds, spec, UserGrantsView.forAdmin());
     }
 
+    /**
+     * A collection projection across several types, as the user these grants are for.
+     *
+     * @param itemTypeIds the item types
+     * @param spec the projection
+     * @param permissions the user's grants
+     * @return the page of items
+     */
     public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions) {
         return projectAcrossTypes(itemTypeIds, spec, permissions, CategorySource.Live.INSTANCE);
     }
 
-    /** As projectAcrossTypes(itemTypeIds, spec, permissions), with items' categories read from `categories`. */
+    /**
+     * As projectAcrossTypes(itemTypeIds, spec, permissions), with items' categories read from {@code categories}.
+     *
+     * @param itemTypeIds the item types
+     * @param spec the projection
+     * @param permissions the user's grants
+     * @param categories where items' categories come from
+     * @return the page of items
+     */
     public ProjectionResult projectAcrossTypes(Set<UUID> itemTypeIds, CollectionProjectionSpec spec, UserGrantsView permissions,
                                                CategorySource categories) {
         List<UUID> branches = List.copyOf(itemTypeIds);
-        /**
-         * Field names resolve against one branch: every branch has the properties the set shares. Automatic facets may
-         * pick up that branch's own facetable properties too.
-         */
+        // Field names resolve against one branch: every branch has the properties the set shares. Automatic facets may
+        // pick up that branch's own facetable properties too.
         UUID representativeItemTypeId = branches.getFirst();
 
         Condition filter = toCondition(spec.filter(), representativeItemTypeId, permissions);
@@ -344,10 +398,8 @@ public class ItemProjectionEngine {
         resolveRequestedFacets(spec, representativeItemTypeId, permissions)
                 .forEach(field -> facetProperties.put(field, resolveProperty(representativeItemTypeId, sanitizeFieldName(field))));
 
-        /**
-         * No state-machine facets across types: a machine belongs to one item type, so naming one isn't meaningful
-         * across an arbitrary branch set.
-         */
+        // No state-machine facets across types: a machine belongs to one item type, so naming one isn't meaningful
+        // across an arbitrary branch set.
         CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
                 toSort(spec, representativeItemTypeId, branches, permissions),
@@ -492,23 +544,53 @@ public class ItemProjectionEngine {
         return List.copyOf(byProperty.values());
     }
 
+    /**
+     * One item with everything included, as an admin.
+     *
+     * @param itemTypeId its type
+     * @param itemId the item
+     * @return the item, or empty
+     */
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId) {
         return projectOne(itemTypeId, itemId, null, UserGrantsView.forAdmin());
     }
 
+    /**
+     * One item with everything included and these links, as an admin.
+     *
+     * @param itemTypeId its type
+     * @param itemId the item
+     * @param requestedLinks the links to follow; null for none
+     * @return the item, or empty
+     */
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
                                                @Nullable Map<String, LinkProjectionSpec> requestedLinks) {
         return projectOne(itemTypeId, itemId, requestedLinks, UserGrantsView.forAdmin());
     }
 
-    /** One item with everything included, for callers with no spec. */
+    /**
+     * One item with everything included, for callers with no spec.
+     *
+     * @param itemTypeId its type
+     * @param itemId the item
+     * @param requestedLinks the links to follow; null for none
+     * @param permissions the user's grants
+     * @return the item, or empty
+     */
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId,
                                                @Nullable Map<String, LinkProjectionSpec> requestedLinks,
                                                UserGrantsView permissions) {
         return projectOne(itemTypeId, itemId, new RenderOptions(requestedLinks, permissions, true, true, null));
     }
 
-    /** One item; permissions filter its links only. Whether the item may be read at all, the caller checks first. */
+    /**
+     * One item; permissions filter its links only. Whether the item may be read at all, the caller checks first.
+     *
+     * @param itemTypeId its type
+     * @param itemId the item
+     * @param options what to include
+     * @return the item, or empty
+     */
     public Optional<ProjectedItem> projectOne(UUID itemTypeId, UUID itemId, RenderOptions options) {
         ExplicitProjection.LinkSelection links = toLinkSelection(options.requestedLinks());
         List<ItemProjectionResult> itemResults = registerQueryExecutor.project(ExplicitProjection.singleItem(itemTypeId, itemId,
@@ -1111,16 +1193,43 @@ public class ItemProjectionEngine {
      * What the caller asked to see, shared by project(), projectAcrossTypes() and projectOne(). categories: where
      * items' categories are read from, and named. linkStandings: where a single item's links stand against their link
      * types' revisions.
+     *
+     * @param requestedLinks the links to follow; null for none
+     * @param permissions the user's grants
+     * @param includePermissions whether to work out what the user may do with each item
+     * @param includeStates whether to include each item's states
+     * @param requestedProperties the properties to include; null for all
+     * @param categories where items' categories are read from, and named
+     * @param linkStandings whether to read where a single item's links stand
      */
     public record RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
                                   boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
                                   CategorySource categories, boolean linkStandings) {
 
+        /**
+         * Options reading live's categories, without link standings.
+         *
+         * @param requestedLinks the links to follow; null for none
+         * @param permissions the user's grants
+         * @param includePermissions whether to work out what the user may do with each item
+         * @param includeStates whether to include each item's states
+         * @param requestedProperties the properties to include; null for all
+         */
         public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
                              boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties) {
             this(requestedLinks, permissions, includePermissions, includeStates, requestedProperties, CategorySource.Live.INSTANCE, false);
         }
 
+        /**
+         * Options without link standings.
+         *
+         * @param requestedLinks the links to follow; null for none
+         * @param permissions the user's grants
+         * @param includePermissions whether to work out what the user may do with each item
+         * @param includeStates whether to include each item's states
+         * @param requestedProperties the properties to include; null for all
+         * @param categories where items' categories are read from, and named
+         */
         public RenderOptions(@Nullable Map<String, LinkProjectionSpec> requestedLinks, UserGrantsView permissions,
                              boolean includePermissions, boolean includeStates, @Nullable List<String> requestedProperties,
                              CategorySource categories) {
@@ -1155,11 +1264,9 @@ public class ItemProjectionEngine {
                 : permissions.grantedItemReadCategoryIds();
         Map<UUID, String> categoryNamesById = categoryNames(categoryIdsToName, options.categories());
 
-        /**
-         * Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against that
-         * item's categories below. Editing implies reading, and compiled editor grants already carry read, so read
-         * grants alone are the answer.
-         */
+        // Null for an admin (no filtering); otherwise the property-read grant map, resolved per item against that
+        // item's categories below. Editing implies reading, and compiled editor grants already carry read, so read
+        // grants alone are the answer.
         Map<UUID, Set<UUID>> effectiveReadGrants = permissions.isAdmin() ? null : permissions.propertyReadGrantsByCategory();
 
         LinkAssembly linkAssembly = new LinkAssembly(permissions, includePermissions, displayLabelPatterns,
@@ -1217,10 +1324,8 @@ public class ItemProjectionEngine {
                         rootPropertiesForItemType(itemResult.itemTypeId()),
                         linkPerspectivesForItemType(itemResult.itemTypeId()))
                 : null;
-        /**
-         * Admin sees every category on the item; anyone else sees only the ones they hold an item:read grant on --
-         * never the mere existence of categories they can't read.
-         */
+        // Admin sees every category on the item; anyone else sees only the ones they hold an item:read grant on --
+        // never the mere existence of categories they can't read.
         Set<UUID> disclosableCategoryIds = ctx.permissions().isAdmin()
                 ? categoryIds
                 : categoryIds.stream().filter(ctx.permissions().grantedItemReadCategoryIds()::contains).collect(Collectors.toSet());

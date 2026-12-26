@@ -29,7 +29,7 @@ import java.util.List;
  * Message and signal subscriptions, in process_event_subscription: starting by message and dispatching signals depend
  * on them. Compensation, CMMN and locking finders are stubbed; tenants aren't modelled.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager implements EventSubscriptionDataManager {
 
@@ -40,6 +40,10 @@ public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager
     private static final String PARAM_ACTIVITY_ID = "activityId";
     private static final String PARAM_CONFIGURATION = "configuration";
     private static final String PARAM_PROCESS_DEFINITION_ID = "processDefinitionId";
+
+    /** Creates the data manager. */
+    public EventSubscriptionDataManagerImpl() {
+    }
 
     @Override
     public EventSubscriptionEntity create() {
@@ -175,7 +179,7 @@ public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager
     }
 
     // Message dispatch: RuntimeService.startProcessInstanceByMessage looks up the single owning
-    // start-event subscription by name -- engine-enforced unique per Section 4's findings.
+    // start-event subscription by name -- engine-enforced unique.
     @Override
     public MessageEventSubscriptionEntity findMessageStartEventSubscriptionByName(String messageName, String tenantId) {
         return jdbcClient().sql(SELECT + " WHERE event_type = 'message' AND event_name = :name AND process_instance_id IS NULL AND execution_id IS NULL")
@@ -187,7 +191,7 @@ public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager
     }
 
     // Signal dispatch/fan-out: every process definition's start-event subscription to this signal
-    // name -- unlike message, deliberately unbounded (Section 4's N:1 rationale).
+    // name -- unlike message, deliberately unbounded.
     @Override
     public List<SignalEventSubscriptionEntity> findSignalEventSubscriptionsByEventName(String eventName, String tenantId) {
         return jdbcClient().sql(SELECT + " WHERE event_type = 'signal' AND event_name = :name")

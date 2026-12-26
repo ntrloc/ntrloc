@@ -43,6 +43,14 @@ public class TransitionSampler implements BackgroundTask, BackgroundWorkSource {
     private final TransitionSampleStore samples;
     private final int batchSize;
 
+    /**
+     * Creates the sampler.
+     *
+     * @param progress what needs counting
+     * @param samples where the counts go
+     * @param openTelemetry traces each batch, if available
+     * @param batchSize how many counts a batch takes
+     */
     public TransitionSampler(TransitionProgress progress, TransitionSampleStore samples, ObjectProvider<OpenTelemetry> openTelemetry,
                              @Value("${ntrloc.background.transition-sample-batch-size:50}") int batchSize) {
         this.progress = progress;
@@ -65,12 +73,26 @@ public class TransitionSampler implements BackgroundTask, BackgroundWorkSource {
                 }));
     }
 
-    /** How many counts today still needs: shown in Operations while there are any. */
+    /**
+     * How many counts today still needs: shown in Operations while there are any.
+     *
+     * @return how many
+     */
     public int due() {
         return progress.due().size();
     }
 
-    /** Today's counts of open transitions, while any are left. */
+    /**
+     * Today's counts of open transitions, while any are left.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when the counting started
+     * @param progressedAt when it last moved
+     * @param done how many have been counted
+     * @param total how many there are to count
+     * @param countsLeft how many are left
+     */
     @JsonTypeName("transition-counts")
     public record WorkStatus(String label, @Nullable UUID scope, @Nullable OffsetDateTime startedAt,
                              @Nullable OffsetDateTime progressedAt, @Nullable Long done, @Nullable Long total, int countsLeft)

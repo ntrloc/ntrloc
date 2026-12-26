@@ -13,11 +13,17 @@ import org.flowable.job.service.impl.persistence.entity.data.SuspendedJobDataMan
 import java.util.ArrayList;
 import java.util.List;
 
-// Backs suspended jobs (ACT_RU_SUSPENDED_JOB) with job_kind = 'SUSPENDED' rows in process_job.
-// SuspendedJobEntity has no lock fields at the interface level (a job is delocked before being
-// suspended) -- AbstractJobDataManager's default no-op lock hooks cover that; nothing else to
-// override beyond the entity-factory hooks and the stubbed query-object surface.
+/**
+ * Backs suspended jobs (ACT_RU_SUSPENDED_JOB) with job_kind = 'SUSPENDED' rows in process_job. SuspendedJobEntity has
+ * no lock fields at the interface level (a job is delocked before being suspended) -- AbstractJobDataManager's default
+ * no-op lock hooks cover that; nothing else to override beyond the entity-factory hooks and the stubbed query-object
+ * surface.
+ */
 public class SuspendedJobDataManagerImpl extends AbstractJobDataManager<SuspendedJobEntity> implements SuspendedJobDataManager {
+
+    /** Creates the data manager. */
+    public SuspendedJobDataManagerImpl() {
+    }
 
     @Override
     protected String jobKind() {

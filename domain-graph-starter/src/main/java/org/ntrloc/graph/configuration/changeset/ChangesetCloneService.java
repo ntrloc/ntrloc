@@ -31,6 +31,15 @@ public class ChangesetCloneService {
     private final ChangesetCategoryService categories;
     private final ChangesetPipelineService pipelines;
 
+    /**
+     * Creates the service.
+     *
+     * @param changesets the registry
+     * @param users copies group and membership changes
+     * @param roles copies role changes
+     * @param categories copies category changes
+     * @param pipelines copies pipeline changes
+     */
     public ChangesetCloneService(ChangesetService changesets, ChangesetUserService users, ChangesetRoleService roles,
                                  ChangesetCategoryService categories, ChangesetPipelineService pipelines) {
         this.changesets = changesets;
@@ -40,7 +49,13 @@ public class ChangesetCloneService {
         this.pipelines = pipelines;
     }
 
-    /** The clone, named `name`. The original is locked meanwhile, so it's copied as one moment of it. */
+    /**
+     * The clone, named {@code name}. The original is locked meanwhile, so it's copied as one moment of it.
+     *
+     * @param scope the original
+     * @param name the clone's name
+     * @return the clone
+     */
     @Transactional
     public ChangesetRecord cloneChangeset(ChangesetScope scope, String name) {
         ChangesetService.requireAdmin(scope.user());

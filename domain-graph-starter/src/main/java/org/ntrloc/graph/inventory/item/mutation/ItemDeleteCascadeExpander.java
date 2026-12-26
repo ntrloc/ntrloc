@@ -30,11 +30,23 @@ public class ItemDeleteCascadeExpander {
     private final RegisterStoreReader registerStore;
     private final BinaryLinkRegisterReader binaryLinks;
 
+    /**
+     * Creates the expander.
+     *
+     * @param registerStore finds a deleted item's links
+     * @param binaryLinks finds its binary links
+     */
     public ItemDeleteCascadeExpander(RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks) {
         this.registerStore = registerStore;
         this.binaryLinks = binaryLinks;
     }
 
+    /**
+     * The entries, with a delete for each link of each item they delete.
+     *
+     * @param entries the entries
+     * @return the entries, expanded
+     */
     public List<LedgerEntry> expand(List<LedgerEntry> entries) {
         Set<UUID> deletedItemIds = new HashSet<>();
         for (LedgerEntry entry : entries) {

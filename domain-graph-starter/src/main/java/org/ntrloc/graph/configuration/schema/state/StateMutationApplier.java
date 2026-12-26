@@ -25,8 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.Map;
 import java.util.UUID;
 
-// Applies state-machine/state/transition mutations -- split out of SchemaService (see its own
-// history).
+/** Applies state machine, state and transition mutations, for SchemaService. */
 @Component
 public class StateMutationApplier {
 
@@ -37,8 +36,12 @@ public class StateMutationApplier {
     }
 
     /**
-     * refIdToEntityId: the batch's refIds so far -- a state created with one is recorded in it, and a layout's keys are
-     * resolved against it.
+     * Applies a mutation, if it's one of these.
+     *
+     * @param mutation the mutation
+     * @param refIdToEntityId the batch's refIds so far: a state created with one is recorded in it, and a layout's keys
+     *     are resolved against it
+     * @return whether it was one of these
      */
     public boolean apply(DefinitionMutation mutation, Map<String, UUID> refIdToEntityId) {
         switch (mutation) {

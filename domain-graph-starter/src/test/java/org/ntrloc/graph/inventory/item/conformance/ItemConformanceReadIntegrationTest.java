@@ -145,7 +145,7 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly("title", "title");
     }
 
-    // Decisions 37, 39: a gap is the requirement, with no prose; a UI phrases it.
+    // A gap is the requirement, with no prose; a UI phrases it.
     @Test
     @SuppressWarnings("unchecked")
     void aGap_isTheRequirement_notAMessage() {
@@ -168,7 +168,7 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
                 "requires", Map.of("type", "STRING", "cardinality", "SINGLE", "usage", "OPTIONAL"))));
     }
 
-    // Decisions 18, 36: an item is edited by its own revision's rules; a property its revision doesn't have comes with
+    // An item is edited by its own revision's rules; a property its revision doesn't have comes with
     // the first newer revision that does.
     @Test
     void edit_describesThePropertiesAsTheItemsOwnRevisionDefinesThem() {

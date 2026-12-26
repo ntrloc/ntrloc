@@ -31,7 +31,20 @@ import java.util.stream.Collectors;
  */
 public abstract class ChangeEntries {
 
-    /** One change: `before`/`after` describe it (names included), `refs` every id it touches. */
+    /**
+     * One change: {@code before}/{@code after} describe it (names included), {@code refs} every id it touches.
+     *
+     * @param seq its position
+     * @param at when it was made
+     * @param actorId who made it; null for the system
+     * @param actorName their name then
+     * @param source where it came from, e.g. "startup" or a draft
+     * @param kind what kind of change
+     * @param elementKey the element it's about
+     * @param refs every id it touches
+     * @param before the element before
+     * @param after the element after
+     */
     public record Entry(long seq, OffsetDateTime at, UUID actorId, String actorName, String source, String kind,
                         String elementKey, List<UUID> refs, Map<String, Object> before, Map<String, Object> after) {}
 
@@ -44,6 +57,13 @@ public abstract class ChangeEntries {
     /** The column an entry's scope goes in (draft_id), or null for an unscoped log (live's). */
     private final String scopeColumn;
 
+    /**
+     * Creates a log over one table.
+     *
+     * @param jdbcClient runs the SQL
+     * @param table the table
+     * @param scopeColumn the column scoping entries (a draft's), or null for none
+     */
     protected ChangeEntries(JdbcClient jdbcClient, String table, String scopeColumn) {
         this.jdbcClient = jdbcClient;
         this.table = table;
@@ -51,8 +71,11 @@ public abstract class ChangeEntries {
     }
 
     /**
-     * Runs `work` with its changes recorded as coming from `source`: e.g. "startup" (no principal, so the
+     * Runs {@code work} with its changes recorded as coming from {@code source}: e.g. "startup" (no principal, so the
      * system's), or "draft 'Q4 access'" (an admin applying a draft).
+     *
+     * @param source where the changes come from
+     * @param work what to run
      */
     public static void withSource(String source, Runnable work) {
         String previous = SOURCE.get();
@@ -65,6 +88,14 @@ public abstract class ChangeEntries {
         }
     }
 
+    /**
+     * As withSource, for work with a result.
+     *
+     * @param <T> the result's type
+     * @param source where the changes come from
+     * @param work what to run
+     * @return its result
+     */
     public static <T> T withSource(String source, Supplier<T> work) {
         String previous = SOURCE.get();
         SOURCE.set(source);
@@ -76,11 +107,31 @@ public abstract class ChangeEntries {
         }
     }
 
+    /**
+     * Appends an entry, by the current actor.
+     *
+     * @param scope the scope, or null
+     * @param kind what kind of change
+     * @param elementKey the element it's about
+     * @param refs every id it touches
+     * @param before the element before
+     * @param after the element after
+     */
     protected void append(UUID scope, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before, Map<String, ?> after) {
         append(scope, null, kind, elementKey, refs, before, after);
     }
 
-    /** schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else). */
+    /**
+     * schemaRevision: the schema revision a schema change belongs to (live's log only; null for anything else).
+     *
+     * @param scope the scope, or null
+     * @param schemaRevision the schema revision, or null
+     * @param kind what kind of change
+     * @param elementKey the element it's about
+     * @param refs every id it touches
+     * @param before the element before
+     * @param after the element after
+     */
     protected void append(UUID scope, Long schemaRevision, String kind, String elementKey, Collection<UUID> refs, Map<String, ?> before,
                           Map<String, ?> after) {
         NtrlocPrincipal actor = currentActor();
@@ -104,28 +155,53 @@ public abstract class ChangeEntries {
                 .update();
     }
 
-    /** Every entry in the scope (a draft's), oldest first. */
+    /**
+     * Every entry in the scope (a draft's), oldest first.
+     *
+     * @param scope the scope
+     * @return the entries
+     */
     protected List<Entry> entriesIn(UUID scope) {
         return entries(" WHERE " + scopeColumn + " = :value", scope);
     }
 
-    /** The latest entry's position; 0 when there are none. */
+    /**
+     * The latest entry's position; 0 when there are none.
+     *
+     * @return the position
+     */
     public long latestPosition() {
         return jdbcClient.sql("SELECT COALESCE(MAX(seq), 0) FROM " + table).query(Long.class).single();
     }
 
-    /** Every entry after `position`, oldest first. */
+    /**
+     * Every entry after {@code position}, oldest first.
+     *
+     * @param position the position
+     * @return the entries
+     */
     public List<Entry> entriesAfter(long position) {
         return entries(" WHERE seq > :value", position);
     }
 
-    /** The position of the latest entry for one element; 0 when there are none. */
+    /**
+     * The position of the latest entry for one element; 0 when there are none.
+     *
+     * @param elementKey the element
+     * @return the position
+     */
     public long latestPositionFor(String elementKey) {
         return jdbcClient.sql("SELECT COALESCE(MAX(seq), 0) FROM " + table + " WHERE element_key = :key").param("key", elementKey)
                 .query(Long.class).single();
     }
 
-    /** One element's entries after `position`, oldest first. */
+    /**
+     * One element's entries after {@code position}, oldest first.
+     *
+     * @param elementKey the element
+     * @param position the position
+     * @return the entries
+     */
     public List<Entry> entriesFor(String elementKey, long position) {
         return jdbcClient.sql("SELECT " + ENTRY_COLUMNS + " FROM " + table + " l WHERE l.element_key = :key AND l.seq > :position ORDER BY l.seq")
                 .param("key", elementKey).param("position", position)
@@ -133,7 +209,7 @@ public abstract class ChangeEntries {
                 .list();
     }
 
-    /** The columns an Entry is read from, for queries over a log's table (aliased `l`). */
+    /** The columns an Entry is read from, for queries over a log's table (aliased {@code l}). */
     public static final String ENTRY_COLUMNS = "l.seq, l.at, l.actor_id, l.actor_name, l.source, l.kind, l.element_key,"
             + " l.refs::text AS refs, l.before::text AS before, l.after::text AS after";
 
@@ -144,7 +220,13 @@ public abstract class ChangeEntries {
                 .list();
     }
 
-    /** One Entry, from a row with ENTRY_COLUMNS. */
+    /**
+     * One Entry, from a row with ENTRY_COLUMNS.
+     *
+     * @param rs the result set, at the row
+     * @return the entry
+     * @throws java.sql.SQLException when the row can't be read
+     */
     public static Entry entry(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Entry(rs.getLong("seq"), rs.getObject("at", OffsetDateTime.class),
                 rs.getObject("actor_id", UUID.class), rs.getString("actor_name"), rs.getString("source"),
@@ -152,7 +234,11 @@ public abstract class ChangeEntries {
                 map(rs.getString("before")), map(rs.getString("after")));
     }
 
-    /** Who is making the current change, or null for the system. */
+    /**
+     * Who is making the current change, or null for the system.
+     *
+     * @return the actor, or null
+     */
     public static NtrlocPrincipal currentActor() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) return null;

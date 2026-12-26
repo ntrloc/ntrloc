@@ -18,14 +18,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
 
-// App-wide refusals, answered through ErrorResponses like every other error. IllegalArgumentException is this app's
-// vocabulary for "the request is invalid, here's why" (400, its message the reason), when the app threw it. A mutation's rejection and a
-// role's problems carry their list too, which the admin UI shows field by field; their message is the list's, joined.
+/**
+ * App-wide refusals, answered through ErrorResponses like every other error. IllegalArgumentException is this app's
+ * vocabulary for "the request is invalid, here's why" (400, its message the reason), when the app threw it. A
+ * mutation's rejection and a role's problems carry their list too, which the admin UI shows field by field; their
+ * message is the list's, joined.
+ */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
     private final ErrorResponses responses;
 
+    /**
+     * Creates the handler.
+     *
+     * @param responses renders the responses
+     */
     public ApiExceptionHandler(ErrorResponses responses) {
         this.responses = responses;
     }

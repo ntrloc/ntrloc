@@ -19,20 +19,50 @@ import java.util.UUID;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "kind")
 public interface BackgroundWorkStatus {
 
+    /**
+     * What to show when the card doesn't know the kind.
+     *
+     * @return the label
+     */
     String label();
 
+    /**
+     * The sandbox the work is for, if any.
+     *
+     * @return the sandbox's id, or null for live
+     */
     @Nullable
     UUID scope();
 
+    /**
+     * When the work started.
+     *
+     * @return the time, or null when not known
+     */
     @Nullable
     OffsetDateTime startedAt();
 
+    /**
+     * When the work last moved.
+     *
+     * @return the time, or null when not known
+     */
     @Nullable
     OffsetDateTime progressedAt();
 
+    /**
+     * How much is done, where the work can be counted.
+     *
+     * @return the count, or null
+     */
     @Nullable
     Long done();
 
+    /**
+     * How much there is in all, where the work can be counted.
+     *
+     * @return the count, or null
+     */
     @Nullable
     Long total();
 }

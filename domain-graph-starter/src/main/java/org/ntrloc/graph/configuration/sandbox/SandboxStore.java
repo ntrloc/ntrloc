@@ -14,8 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// The sandbox registry's storage: sandboxes and their participants (tables sandbox, sandbox_participant).
-// Written only by SandboxService.
+/**
+ * The sandbox registry's storage: sandboxes and their participants (tables sandbox, sandbox_participant). Written only
+ * by SandboxService.
+ */
 @Component
 public class SandboxStore implements SandboxStoreWriter {
 
@@ -28,6 +30,11 @@ public class SandboxStore implements SandboxStoreWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public SandboxStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

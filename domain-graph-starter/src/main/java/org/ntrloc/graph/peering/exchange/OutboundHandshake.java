@@ -48,10 +48,8 @@ public class OutboundHandshake {
     private final TransactionTemplate transactions;
     private final OutboundStateStore peers;
 
-    /**
-     * Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the
-     * relationship, the lending, the client, delivery and state.
-     */
+    // Many collaborators by nature (java:S107): asking a peer for a relationship and keeping it in step spans the
+    // relationship, the lending, the client, delivery and state.
     @SuppressWarnings("java:S107")
     OutboundHandshake(PeeringSelfService self, PeeringRelationshipService store, PeeringClient client, PeeringTypeLending lending,
                           PeeringDispatcher dispatcher, ObjectMapper objectMapper, TransactionTemplate transactions, OutboundStateStore peers, PeeringLendingService lendingService) {
@@ -66,7 +64,15 @@ public class OutboundHandshake {
         this.transactions = transactions;
     }
 
-    /** Asks the target at targetUrl for a relationship lending these types; lookups are offered whenever a type is lent with access. */
+    /**
+     * Asks the target at targetUrl for a relationship lending these types; lookups are offered whenever a type is lent with access.
+     *
+     * @param targetUrl the target
+     * @param lookupsAsked whether lookups were asked for
+     * @param lends what to lend
+     * @param requestedBy the admin asking
+     * @return the relationship, pending
+     */
     public OutboundRelationshipRecord request(String targetUrl, boolean lookupsAsked, List<Delivery.Lend> lends, UUID requestedBy) {
         String url = normalize(targetUrl);
         lendingService.validate(lends);
@@ -104,10 +110,8 @@ public class OutboundHandshake {
         if (answer.relationshipId() == null || answer.name() == null) {
             throw new PeeringException(502, url + " answered without a relationship id");
         }
-        /**
-         * The answer carries the key it should be signed with: checked against it, it proves the answer is whole and
-         * comes from whoever holds that key. Who that is, the admins settle by comparing its fingerprint.
-         */
+        // The answer carries the key it should be signed with: checked against it, it proves the answer is whole and
+        // comes from whoever holds that key. Who that is, the admins settle by comparing its fingerprint.
         java.security.PublicKey targetKey;
         try {
             targetKey = RequestSigning.decodePublicKey(answer.targetPublicKey() == null ? "" : answer.targetPublicKey());
@@ -133,6 +137,9 @@ public class OutboundHandshake {
     /**
      * What a domain says of itself before any relationship (Delivery.About): unsigned, so only a hint for this domain's
      * screen. Empty if it can't be reached or doesn't say (not a peer, or one too old to).
+     *
+     * @param targetUrl the domain
+     * @return what it says, or empty
      */
     public Optional<Delivery.About> about(String targetUrl) {
         String url = normalize(targetUrl);
@@ -149,7 +156,14 @@ public class OutboundHandshake {
         }
     }
 
-    /** Proposes new grants for an accepted relationship; nothing changes until the target accepts them. */
+    /**
+     * Proposes new grants for an accepted relationship; nothing changes until the target accepts them.
+     *
+     * @param relationshipId the relationship
+     * @param lends the new grants, whole
+     * @param proposedBy the admin proposing them
+     * @return the relationship
+     */
     public OutboundRelationshipRecord propose(UUID relationshipId, List<Delivery.Lend> lends, UUID proposedBy) {
         OutboundRelationshipRecord relationship = store.outbound(relationshipId)
                 .orElseThrow(() -> new PeeringException(404, "No relationship " + relationshipId));
@@ -193,7 +207,12 @@ public class OutboundHandshake {
         return key.apply(a).equals(key.apply(b));
     }
 
-    /** Asks the target for the relationship's status and records it; acceptance starts lending. */
+    /**
+     * Asks the target for the relationship's status and records it; acceptance starts lending.
+     *
+     * @param relationshipId the relationship
+     * @return the relationship, as it now stands
+     */
     public OutboundRelationshipRecord check(UUID relationshipId) {
         OutboundRelationshipRecord relationship = store.outbound(relationshipId)
                 .orElseThrow(() -> new PeeringException(404, "No relationship " + relationshipId));
@@ -331,7 +350,12 @@ public class OutboundHandshake {
         store.outbound(OutboundStatus.ACCEPTED).forEach(r -> check(r.relationshipId()));
     }
 
-    /** An http(s) URL, without trailing slashes; a 400 PeeringException if it isn't one. */
+    /**
+     * An http(s) URL, without trailing slashes; a 400 PeeringException if it isn't one.
+     *
+     * @param url the URL
+     * @return the URL, normalized
+     */
     public static String normalize(String url) {
         String trimmed = url == null ? "" : withoutTrailingSlashes(url.strip());
         try {
@@ -343,7 +367,12 @@ public class OutboundHandshake {
         }
     }
 
-    /** The key the target signs with: every answer it gives over this relationship is checked against it. */
+    /**
+     * The key the target signs with: every answer it gives over this relationship is checked against it.
+     *
+     * @param relationship the relationship
+     * @return its target's key
+     */
     public static java.security.PublicKey targetKey(OutboundRelationshipRecord relationship) {
         if (relationship.targetPublicKey() == null) {
             throw new IllegalStateException("Relationship " + relationship.relationshipId() + " has no target key to check answers with");
@@ -351,6 +380,12 @@ public class OutboundHandshake {
         return RequestSigning.decodePublicKey(relationship.targetPublicKey());
     }
 
+    /**
+     * Shortens text for a message: at most 300 characters.
+     *
+     * @param s the text; may be null
+     * @return the text, shortened
+     */
     public static String abbreviate(String s) {
         if (s == null) return "";
         return s.length() > 300 ? s.substring(0, 300) + "..." : s;

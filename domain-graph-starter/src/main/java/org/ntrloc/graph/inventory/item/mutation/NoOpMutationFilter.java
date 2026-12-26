@@ -40,12 +40,25 @@ public class NoOpMutationFilter {
     private final SchemaStore schemaStore;
     private final BinaryLinkRegisterReader binaryLinks;
 
+    /**
+     * Creates the filter.
+     *
+     * @param registerStore reads items and links as they are
+     * @param schemaStore reads the schema
+     * @param binaryLinks reads item–binary links
+     */
     public NoOpMutationFilter(RegisterStoreReader registerStore, SchemaStore schemaStore, BinaryLinkRegisterReader binaryLinks) {
         this.registerStore = registerStore;
         this.schemaStore = schemaStore;
         this.binaryLinks = binaryLinks;
     }
 
+    /**
+     * The entries that would change something.
+     *
+     * @param entries the entries
+     * @return those left
+     */
     public List<LedgerEntry> filter(List<LedgerEntry> entries) {
         return entries.stream()
                 .map(this::filterEntry)

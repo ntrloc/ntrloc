@@ -24,18 +24,32 @@ public class ChangeLogRetention {
     private final JdbcClient jdbcClient;
     private final ClusterService clusterService;
 
+    /**
+     * Creates the retention.
+     *
+     * @param jdbcClient runs the SQL
+     * @param clusterService prunes on the leader only
+     */
     public ChangeLogRetention(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
         this.clusterService = clusterService;
     }
 
-    /** Days to keep entries; empty: keep everything. */
+    /**
+     * Days to keep entries; empty: keep everything.
+     *
+     * @return the days, or empty
+     */
     public Optional<Integer> retentionDays() {
         return jdbcClient.sql("SELECT value FROM operations_setting WHERE name = :name").param("name", RETENTION_DAYS)
                 .query(String.class).optional().map(Integer::valueOf);
     }
 
-    /** `days` null keeps everything. */
+    /**
+     * {@code days} null keeps everything.
+     *
+     * @param days the days to keep entries
+     */
     public void setRetentionDays(Integer days) {
         if (days == null) {
             jdbcClient.sql("DELETE FROM operations_setting WHERE name = :name").param("name", RETENTION_DAYS).update();
@@ -53,16 +67,30 @@ public class ChangeLogRetention {
         if (clusterService.isLeaderNode()) prune();
     }
 
-    /** How many entries the log holds, and when the oldest was made (null when it's empty). */
+    /**
+     * How many entries the log holds, and when the oldest was made (null when it's empty).
+     *
+     * @param entries how many
+     * @param oldest when the oldest was made
+     */
     public record Size(long entries, java.time.OffsetDateTime oldest) {}
 
+    /**
+     * How many entries the log holds, and when the oldest was made.
+     *
+     * @return the size
+     */
     public Size size() {
         return jdbcClient.sql("SELECT COUNT(*) AS entries, MIN(at) AS oldest FROM config_change_log")
                 .query((rs, _) -> new Size(rs.getLong("entries"), rs.getObject("oldest", java.time.OffsetDateTime.class)))
                 .single();
     }
 
-    /** Removes entries older than the retention period that no open changeset needs; returns how many. */
+    /**
+     * Removes entries older than the retention period that no open changeset needs; returns how many.
+     *
+     * @return how many were removed
+     */
     public int prune() {
         return retentionDays().map(days -> jdbcClient.sql("""
                 DELETE FROM config_change_log

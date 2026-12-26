@@ -21,11 +21,16 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * What every way of finding cluster members shares: the cluster's name and its maps, lists, topics, queues and
+ * scheduled executors.
+ */
 @Component
 public abstract class AbstractClusterConfiguration {
 
     private static final Logger LOG = LogManager.getLogger(AbstractClusterConfiguration.class);
 
+    /** The cluster's name, which members must share. */
     protected String clusterName;
 
     private List<MapConfig> mapConfigs;
@@ -52,6 +57,11 @@ public abstract class AbstractClusterConfiguration {
         this.scheduledExecutorConfigs = scheduledExecutorConfigs;
     }
 
+    /**
+     * The configuration every way of finding members starts from.
+     *
+     * @return the configuration, without a join strategy
+     */
     protected Config getBaseConfiguration() {
         LOG.info("Initializing cluster configuration");
 

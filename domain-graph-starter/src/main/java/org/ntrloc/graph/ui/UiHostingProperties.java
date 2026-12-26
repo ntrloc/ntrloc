@@ -14,6 +14,8 @@ import java.util.Map;
  * UI mounts: each serves a directory of built UI files at a path, falling back to index.html for client-side routes.
  * The admin UI (at ADMIN_UI_PATH) and the default UI (at UI_PATH, where / redirects) are bundled; a runtime's mount at
  * either path replaces it.
+ *
+ * @param mounts the mounts declared in configuration; the bundled UIs are added for the paths none of them takes
  */
 @ConfigurationProperties(prefix = "graph.ui")
 public record UiHostingProperties(List<Mount> mounts) {
@@ -25,6 +27,7 @@ public record UiHostingProperties(List<Mount> mounts) {
             ADMIN_UI_PATH, "classpath:/static/admin/",
             UI_PATH, "classpath:/static/ui/");
 
+    /** Adds the bundled UIs at the paths no declared mount takes. */
     public UiHostingProperties {
         List<Mount> declared = mounts == null ? List.of() : mounts;
         List<Mount> withBundled = new ArrayList<>(declared);
@@ -39,8 +42,10 @@ public record UiHostingProperties(List<Mount> mounts) {
     }
 
     /**
-     * path is the URL prefix this mount is served at (e.g. "/admin"). location is a Spring resource location
-     * (classpath:... or file:...) pointing at the directory of assets.
+     * A directory of built UI files served at a path.
+     *
+     * @param path the URL prefix this mount is served at (e.g. "/admin")
+     * @param location a Spring resource location (classpath:... or file:...) of the directory of files
      */
     public record Mount(String path, String location) {
     }

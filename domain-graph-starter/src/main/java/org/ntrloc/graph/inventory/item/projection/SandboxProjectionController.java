@@ -24,9 +24,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The projection API inside a sandbox: live's items, read with the user's sandbox grants, and with the sandbox's own
-// categories for the types its changeset's pipelines change (SandboxCategories). An admin may read as another user
-// (On-Behalf-Of, as on /api/projection): their grants in the sandbox.
+/**
+ * The projection API inside a sandbox: live's items, read with the user's sandbox grants, and with the sandbox's own
+ * categories for the types its changeset's pipelines change (SandboxCategories). An admin may read as another user
+ * (On-Behalf-Of, as on /api/projection): their grants in the sandbox.
+ */
 @RestController
 @RequestMapping("/api/sandbox/{sandboxId}/projection")
 public class SandboxProjectionController {
@@ -36,6 +38,14 @@ public class SandboxProjectionController {
     private final SandboxCategories sandboxCategories;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param itemReadService reads items
+     * @param sandboxAccessService reads users' grants in the sandbox
+     * @param sandboxCategories the sandbox's categories
+     * @param principalResolver who is asking
+     */
     public SandboxProjectionController(ItemReadService itemReadService, SandboxAccessService sandboxAccessService,
                                        SandboxCategories sandboxCategories, ExternalPrincipalResolver principalResolver) {
         this.sandboxCategories = sandboxCategories;

@@ -20,23 +20,60 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Categories as a changeset has them: the shapes of /api/admin/categories, at /api/changesets/{changesetId}/categories,
-// admins only (ChangesetScope). Each category is one element: read with its version, and saved or deleted sending that
-// version back in the data; if it has changed in the changeset since, the change is refused (409).
+/**
+ * Categories as a changeset has them: the shapes of /api/admin/categories, at /api/changesets/{changesetId}/categories,
+ * admins only (ChangesetScope). Each category is one element: read with its version, and saved or deleted sending that
+ * version back in the data; if it has changed in the changeset since, the change is refused (409).
+ */
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/categories", "/api/sandbox/{sandboxId}/changeset/categories"})
 public class ChangesetCategoryAdminController {
 
+    /**
+     * A category, with its version.
+     *
+     * @param id the category
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes: an item type or a trait
+     * @param scopeId the item type or trait
+     * @param version its version
+     */
     public record CategoryView(UUID id, String name, String description, String scopeKind, UUID scopeId, String version) {}
 
+    /**
+     * A category to make.
+     *
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes: an item type or a trait
+     * @param scopeId the item type or trait
+     */
     public record CreateBody(String name, String description, String scopeKind, UUID scopeId) {}
 
+    /**
+     * A category to save.
+     *
+     * @param name its name
+     * @param description its description
+     * @param version the version it was read at
+     */
     public record SaveBody(String name, String description, String version) {}
 
+    /**
+     * A category to delete.
+     *
+     * @param version the version it was read at
+     */
     public record DeleteBody(String version) {}
 
     private final ChangesetCategoryService categories;
 
+    /**
+     * Creates the controller.
+     *
+     * @param categories names categories
+     */
     public ChangesetCategoryAdminController(ChangesetCategoryService categories) {
         this.categories = categories;
     }

@@ -39,6 +39,12 @@ public class PeeringRelationshipService {
     /** Found when first needed: the receiver reaches the write path, whose commit observer reads relationships here. */
     private final ObjectProvider<ProxyReceiver> receiver;
 
+    /**
+     * Creates the service.
+     *
+     * @param store the relationships' storage
+     * @param receiver gives back what was received
+     */
     public PeeringRelationshipService(PeeringRelationshipStore store, ObjectProvider<ProxyReceiver> receiver) {
         this.store = store;
         this.receiver = receiver;
@@ -46,15 +52,36 @@ public class PeeringRelationshipService {
 
     // ---- Decisions on a relationship asked of this domain
 
+    /**
+     * Accepts a relationship asked of this domain.
+     *
+     * @param id the relationship
+     * @param by who did it
+     * @return the relationship
+     */
     public InboundRelationshipRecord accept(UUID id, UUID by) {
         return decide(id, InboundStatus.PENDING, InboundStatus.ACCEPTED, by);
     }
 
+    /**
+     * Rejects a relationship asked of this domain.
+     *
+     * @param id the relationship
+     * @param by who did it
+     * @return the relationship
+     */
     public InboundRelationshipRecord reject(UUID id, UUID by) {
         return decide(id, InboundStatus.PENDING, InboundStatus.REJECTED, by);
     }
 
-    /**  Accepts or declines the source's pending change to what the relationship lends. */
+    /**
+     * Accepts or declines the source's pending change to what the relationship lends.
+     *
+     * @param id the relationship
+     * @param accept whether to accept it
+     * @param by who did it
+     * @return the relationship
+     */
     public InboundRelationshipRecord decideChange(UUID id, boolean accept, UUID by) {
         InboundRelationshipRecord current = requireInbound(id);
         if (current.status() != InboundStatus.ACCEPTED || !store.decideProposal(id, accept, by)) {
@@ -64,7 +91,12 @@ public class PeeringRelationshipService {
         return store.inbound(id).orElseThrow();
     }
 
-    /**  What revoking would remove: everything received over the relationship. */
+    /**
+     * What revoking would remove: everything received over the relationship.
+     *
+     * @param id the relationship
+     * @return what it would remove
+     */
     public ProxyReceiver.Release revocationPreview(UUID id) {
         requireInbound(id);
         return receiver.getObject().preview(id.toString());
@@ -74,6 +106,10 @@ public class PeeringRelationshipService {
      * Ends the relationship, and gives back everything received over it: revoking is final, so nothing received over it
      * can ever be used again. It's marked revoked first, so deliveries are refused from that moment; then proxies, the
      * links to them and the lent types go, as by.
+     *
+     * @param id the relationship
+     * @param by who did it
+     * @return the relationship, and what went
      */
     public Revoked revoke(UUID id, NtrlocPrincipal by) {
         InboundRelationshipRecord revoked = decide(id, InboundStatus.ACCEPTED, InboundStatus.REVOKED, by.id());
@@ -81,7 +117,13 @@ public class PeeringRelationshipService {
         return new Revoked(store.inbound(id).orElseThrow(), released);
     }
 
-    /** Gives back what was received over a revoked relationship; safe to repeat, so it also finishes an interrupted one. */
+    /**
+     * Gives back what was received over a revoked relationship; safe to repeat, so it also finishes an interrupted one.
+     *
+     * @param relationship the relationship
+     * @param by who did it
+     * @return what was given back
+     */
     public ProxyReceiver.Release release(InboundRelationshipRecord relationship, NtrlocPrincipal by) {
         ProxyReceiver.Release released = receiver.getObject().release(relationship.id().toString(), by);
         if (!released.isEmpty()) {
@@ -107,54 +149,136 @@ public class PeeringRelationshipService {
 
     // ---- Everything else, as the store has it
 
+    /**
+     * Whether relationships' private keys can be kept: not without graph.security.secret.key.
+     *
+     * @return whether they can
+     */
     public boolean canKeepKeys() {
         return store.canKeepKeys();
     }
 
+    /**
+     * This domain's private key for a relationship it sends over.
+     *
+     * @param relationship the relationship
+     * @return the key, or null once finished
+     */
     public @Nullable String privateKey(OutboundRelationshipRecord relationship) {
         return store.privateKey(relationship);
     }
 
+    /**
+     * The key this domain signs with as target of a relationship it receives over.
+     *
+     * @param relationship the relationship
+     * @return the key, or null
+     */
     public @Nullable String targetPrivateKey(InboundRelationshipRecord relationship) {
         return store.targetPrivateKey(relationship);
     }
 
+    /**
+     * Records a relationship this domain asked for, keeping its private key as a secret.
+     *
+     * @param o the relationship
+     */
     public void insertOutbound(NewOutbound o) {
         store.insertOutbound(o);
     }
 
+    /**
+     * Every relationship this domain sends over.
+     *
+     * @return the relationships
+     */
     public List<OutboundRelationshipRecord> outbound() {
         return store.outbound();
     }
 
+    /**
+     * The relationships this domain sends over in one status.
+     *
+     * @param status its status
+     * @return the relationships
+     */
     public List<OutboundRelationshipRecord> outbound(OutboundStatus status) {
         return store.outbound(status);
     }
 
+    /**
+     * A relationship this domain sends over.
+     *
+     * @param relationshipId the relationship
+     * @return the relationship, or empty
+     */
     public Optional<OutboundRelationshipRecord> outbound(UUID relationshipId) {
         return store.outbound(relationshipId);
     }
 
+    /**
+     * Records the status the target says the relationship has; null changes nothing.
+     *
+     * @param relationshipId the relationship
+     * @param status its status
+     * @return whether it changed
+     */
     public boolean recordStatus(UUID relationshipId, @Nullable OutboundStatus status) {
         return store.recordStatus(relationshipId, status);
     }
 
+    /**
+     * Records whether the target can hold copies; null changes nothing.
+     *
+     * @param relationshipId the relationship
+     * @param holdsCopies whether the target can hold copies; null if it did not say
+     */
     public void recordHoldsCopies(UUID relationshipId, @Nullable Boolean holdsCopies) {
         store.recordHoldsCopies(relationshipId, holdsCopies);
     }
 
+    /**
+     * Records what the target calls itself and where it is reached.
+     *
+     * @param relationshipId the relationship
+     * @param name its name
+     * @param url where it is reached
+     * @return whether either changed
+     */
     public boolean recordTarget(UUID relationshipId, String name, String url) {
         return store.recordTarget(relationshipId, name, url);
     }
 
+    /**
+     * Records this domain as the target last heard it.
+     *
+     * @param relationshipId the relationship
+     * @param name its name
+     * @param url where it is reached
+     */
     public void recordToldTarget(UUID relationshipId, String name, @Nullable String url) {
         store.recordToldTarget(relationshipId, name, url);
     }
 
+    /**
+     * Records what the source calls itself and where it answers lookups.
+     *
+     * @param id the relationship
+     * @param name its name
+     * @param url where it is reached
+     * @return whether either changed
+     */
     public boolean recordSource(UUID id, String name, @Nullable String url) {
         return store.recordSource(id, name, url);
     }
 
+    /**
+     * Records this domain as the source last heard it.
+     *
+     * @param id the relationship
+     * @param name its name
+     * @param url where it is reached
+     */
     public void recordToldSource(UUID id, String name, @Nullable String url) {
         store.recordToldSource(id, name, url);
     }
@@ -162,6 +286,10 @@ public class PeeringRelationshipService {
     /**
      * Where the target is reached, set by an admin here: for a target that moved before this domain heard it say so.
      * Only while the relationship is open; it says its own URL again in its next answer.
+     *
+     * @param relationshipId the relationship
+     * @param url where it is reached
+     * @return the relationship
      */
     public OutboundRelationshipRecord moveTarget(UUID relationshipId, String url) {
         OutboundRelationshipRecord relationship = store.outbound(relationshipId)
@@ -175,50 +303,124 @@ public class PeeringRelationshipService {
         return store.outbound(relationshipId).orElseThrow();
     }
 
+    /**
+     * Ends this domain's side of a finished relationship: its private key goes, with what was queued or sent.
+     *
+     * @param relationshipId the relationship
+     */
     public void finishOutbound(UUID relationshipId) {
         store.finishOutbound(relationshipId);
     }
 
+    /**
+     * Finished relationships this domain still holds a key or queue for.
+     *
+     * @return the relationships' ids
+     */
     public List<UUID> unfinishedCleanups() {
         return store.unfinishedCleanups();
     }
 
+    /**
+     * Records a change this domain proposed, replacing any before it.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     * @param lends the grants, whole
+     * @param by who did it
+     */
     public void propose(UUID relationshipId, UUID changeId, List<Delivery.Lend> lends, UUID by) {
         store.propose(relationshipId, changeId, lends, by);
     }
 
+    /**
+     * The target accepted the change.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     * @return whether it was the change pending
+     */
     public boolean changeAccepted(UUID relationshipId, UUID changeId) {
         return store.changeAccepted(relationshipId, changeId);
     }
 
+    /**
+     * The target declined the change.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     */
     public void changeDeclined(UUID relationshipId, UUID changeId) {
         store.changeDeclined(relationshipId, changeId);
     }
 
+    /**
+     * Records a relationship asked of this domain, keeping its private key as a secret.
+     *
+     * @param i the relationship
+     * @return the relationship's id
+     */
     public UUID insertInbound(NewInbound i) {
         return store.insertInbound(i);
     }
 
+    /**
+     * Every relationship this domain receives over.
+     *
+     * @return the relationships
+     */
     public List<InboundRelationshipRecord> inbound() {
         return store.inbound();
     }
 
+    /**
+     * The relationships this domain receives over in one status.
+     *
+     * @param status its status
+     * @return the relationships
+     */
     public List<InboundRelationshipRecord> inbound(InboundStatus status) {
         return store.inbound(status);
     }
 
+    /**
+     * A relationship this domain receives over.
+     *
+     * @param id the relationship
+     * @return the relationship, or empty
+     */
     public Optional<InboundRelationshipRecord> inbound(UUID id) {
         return store.inbound(id);
     }
 
+    /**
+     * Records a change proposed to this domain, replacing any pending before it.
+     *
+     * @param id the relationship
+     * @param changeId the change
+     * @param lends the grants, whole
+     */
     public void receiveProposal(UUID id, UUID changeId, List<Delivery.Lend> lends) {
         store.receiveProposal(id, changeId, lends);
     }
 
+    /**
+     * Records the changes made here because of what arrived.
+     *
+     * @param relationshipId the relationship
+     * @param descriptions the changes, in plain words
+     */
     public void recordChanges(UUID relationshipId, List<String> descriptions) {
         store.recordChanges(relationshipId, descriptions);
     }
 
+    /**
+     * The latest changes made here because of what arrived, newest first.
+     *
+     * @param relationshipId the relationship
+     * @param limit at most this many
+     * @return the changes
+     */
     public List<ChangeHere> changesHere(UUID relationshipId, int limit) {
         return store.changesHere(relationshipId, limit);
     }

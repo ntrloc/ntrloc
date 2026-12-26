@@ -6,9 +6,12 @@ package org.ntrloc.graph.inventory.item.ledger;
 
 import java.util.UUID;
 
-// A category conferred (or revoked) by a category decision pipeline's evaluation. pipelineId scopes
-// the provenance so that a later re-evaluation of the SAME pipeline can tell "is this category
-// currently applied because of me" and safely revoke it when its own carrier blocks no longer
-// want it -- a category held manually, or by a different pipeline, is left alone.
+/**
+ * A category conferred or revoked by a category decision pipeline. pipelineId lets a later evaluation of the same
+ * pipeline revoke only what it applied: a category held manually, or by another pipeline, is left alone.
+ *
+ * @param categoryId the category
+ * @param pipelineId the pipeline
+ */
 public record PipelineAppliedCategory(UUID categoryId, UUID pipelineId) implements CategoryAttribution {
 }

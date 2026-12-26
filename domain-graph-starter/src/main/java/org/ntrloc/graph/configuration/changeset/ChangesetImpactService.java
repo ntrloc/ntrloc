@@ -46,16 +46,44 @@ public class ChangesetImpactService {
     /** Items examined per item type, at most: a type with more is judged by its first ones, and says so. */
     static final int ITEM_SAMPLE = 2000;
 
-    /** One person's gains and losses, in words. */
+    /**
+     * One person's gains and losses, in words.
+     *
+     * @param userId the person
+     * @param name their name
+     * @param gains what they'd gain
+     * @param losses what they'd lose
+     */
     public record PersonImpact(UUID userId, String name, List<String> gains, List<String> losses) {}
 
-    /** How many of the examined items the changeset's pipeline would give a category (gains) or take it from (losses). */
+    /**
+     * How many of the examined items the changeset's pipeline would give a category (gains) or take it from (losses).
+     *
+     * @param category the category
+     * @param gains how many items would gain it
+     * @param losses how many would lose it
+     */
     public record CategoryMove(String category, int gains, int losses) {}
 
-    /** One item type whose pipeline the changeset changes: its items examined (of how many), and the moves. */
+    /**
+     * One item type whose pipeline the changeset changes: its items examined (of how many), and the moves.
+     *
+     * @param itemTypeId the item type
+     * @param itemType its name
+     * @param examined how many of its items were examined
+     * @param total how many it has
+     * @param moves the moves
+     */
     public record ItemImpact(UUID itemTypeId, String itemType, int examined, long total, List<CategoryMove> moves) {}
 
-    /** Everyone whose access would change, the warnings that would appear or go, and the items that would move. */
+    /**
+     * Everyone whose access would change, the warnings that would appear or go, and the items that would move.
+     *
+     * @param people everyone whose access would change
+     * @param warningsAdded warnings that would appear
+     * @param warningsCleared warnings that would go
+     * @param items the items that would move
+     */
     public record Impact(List<PersonImpact> people, List<String> warningsAdded, List<String> warningsCleared, List<ItemImpact> items) {}
 
     private final ChangesetRoleService changesetRoles;
@@ -69,6 +97,20 @@ public class ChangesetImpactService {
     private final RegisterStoreReader register;
     private final SchemaService schemaService;
 
+    /**
+     * Creates the service.
+     *
+     * @param changesetRoles the changeset's roles
+     * @param changesetCategories the changeset's categories
+     * @param changesetPipelines the changeset's pipelines
+     * @param changesetGroups the changeset's groups
+     * @param users names people
+     * @param liveGroups live's groups
+     * @param accessFacts works out who sees what
+     * @param roleWarnings role warnings, before and after
+     * @param register reads items
+     * @param schemaService reads the schema
+     */
     public ChangesetImpactService(ChangesetRoleService changesetRoles, ChangesetCategoryService changesetCategories,
                                   ChangesetPipelineService changesetPipelines, ChangesetGroupStoreReader changesetGroups, UserStore users,
                                   UserGroupStore liveGroups, AccessFacts accessFacts, RoleWarnings roleWarnings, RegisterStoreReader register,
@@ -85,6 +127,12 @@ public class ChangesetImpactService {
         this.schemaService = schemaService;
     }
 
+    /**
+     * What applying a changeset would do.
+     *
+     * @param changesetId the changeset
+     * @return the impact
+     */
     public Impact impact(UUID changesetId) {
         RoleSet before = roleWarnings.live();
         RoleSet after = changesetCategories.roleSet(changesetId);
@@ -106,9 +154,7 @@ public class ChangesetImpactService {
             }
         }
 
-        /**
-         * Warnings for the item types the changeset touches -- their roles, categories or pipeline -- before and after.
-         */
+        // Warnings for the item types the changeset touches -- their roles, categories or pipeline -- before and after.
         Set<UUID> touchedTypes = touchedTypes(changesetId, before, after);
         Set<String> warningsBefore = warnings(before, touchedTypes);
         Set<String> warningsAfter = warnings(after, touchedTypes);

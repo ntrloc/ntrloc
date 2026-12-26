@@ -114,7 +114,7 @@ public final class SchemaMutationValidation {
     }
 
     /**
-     * `added` joining item type itemId's namespace: checked against its own level and every level of its supertype
+     * {@code added} joining item type itemId's namespace: checked against its own level and every level of its supertype
      * chain in both directions.
      */
     private static void requireAvailableAcrossChain(SchemaStore store, Namespace namespace, UUID itemId, List<OwnedName> added) {
@@ -196,7 +196,7 @@ public final class SchemaMutationValidation {
     }
 
     /**
-     * A new property or group named `name` under `parent` (also used for a rename, and a move's target). At an item
+     * A new property or group named {@code name} under {@code parent} (also used for a rename, and a move's target). At an item
      * type's or a trait's top level, it joins every implementing item type's namespace as well.
      */
     static void requireNameAvailable(SchemaStore store, SchemaStore.PropertyOwnerRef parent, String name, String context) {
@@ -294,7 +294,10 @@ public final class SchemaMutationValidation {
     }
 
     /**
-     * The whole live schema's names, after a restore brought back names that may have been taken since (decision 46).
+     * The whole live schema's names, after a restore brought back names that may have been taken since.
+     *
+     * @param store the schema store
+     * @param restores the removed elements
      */
     public static void requireNoNameCollisions(SchemaStore store, SchemaRestoreStore restores) {
         restores.duplicateSiblingNames().stream().findFirst().ifPresent(d -> {
@@ -417,11 +420,9 @@ public final class SchemaMutationValidation {
      * an item can't be its own supertype).
      */
     static void requireNoSupertypeCycle(SchemaStore store, UUID itemId, UUID proposedSupertypeId) {
-        /**
-         * Collectors.toMap uses Map.merge internally and throws on a null value, so items with no supertype (the common
-         * case) are filtered out rather than mapped to null -- an absent key and a key mapped to null behave
-         * identically for this walk (get() returns null either way).
-         */
+        // Collectors.toMap uses Map.merge internally and throws on a null value, so items with no supertype (the common
+        // case) are filtered out rather than mapped to null -- an absent key and a key mapped to null behave
+        // identically for this walk (get() returns null either way).
         Map<UUID, UUID> supertypeById = store.getAllItems().stream()
                 .filter(item -> item.supertypeId() != null)
                 .collect(Collectors.toMap(SchemaStore.ItemRecord::id, SchemaStore.ItemRecord::supertypeId));
@@ -478,12 +479,23 @@ public final class SchemaMutationValidation {
     // not creatable or renameable through the normal state mutations. The sentinel names below are
     // reserved so a NORMAL state can never collide with a pseudostate row.
 
+    /**
+     * Refuses the START and END pseudostates' names for a state.
+     *
+     * @param name the name
+     */
     public static void requireNotReservedStateName(String name) {
         if (SchemaStore.START_STATE_NAME.equals(name) || SchemaStore.END_STATE_NAME.equals(name)) {
             throw new IllegalArgumentException("State name '" + name + "' is reserved for the START/END pseudostates");
         }
     }
 
+    /**
+     * Refuses to remove a START or END pseudostate.
+     *
+     * @param store the schema store
+     * @param stateId the state
+     */
     public static void requireDeletableState(SchemaStore store, UUID stateId) {
         SchemaStore.StateRecord state = store.findState(stateId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state: " + stateId));
@@ -494,8 +506,14 @@ public final class SchemaMutationValidation {
 
     /**
      * Structural rules for a transition between fromStateId and toStateId, with the given (already-serialized) guard:
-     * one being created, or `moving` (an existing one's id) being moved there. Enforced here rather than the DB so the
+     * one being created, or {@code moving} (an existing one's id) being moved there. Enforced here rather than the DB so the
      * message is useful.
+     *
+     * @param store the schema store
+     * @param fromStateId the state it leaves
+     * @param toStateId the state it enters
+     * @param serializedGuard its guard, as JSON; may be null
+     * @param moving the transition being moved; null for a new one
      */
     public static void requireValidTransitionEndpoints(SchemaStore store, UUID fromStateId, UUID toStateId, String serializedGuard,
                                                 UUID moving) {
@@ -531,7 +549,13 @@ public final class SchemaMutationValidation {
         }
     }
 
-    /** A guard may not be added to the START -> first-state transition on update either. */
+    /**
+     * A guard may not be added to the START -> first-state transition on update either.
+     *
+     * @param store the schema store
+     * @param transitionId the transition
+     * @param serializedGuard its guard, as JSON; may be null
+     */
     public static void requireGuardAllowedOnTransition(SchemaStore store, UUID transitionId, String serializedGuard) {
         if (serializedGuard == null) return;
         SchemaStore.TransitionRecord transition = store.findTransition(transitionId)

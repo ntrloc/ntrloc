@@ -16,19 +16,36 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 
-// How long the live changelog keeps entries, set on the Operations screen; admins only.
+/** How long the live changelog keeps entries, set on the Operations screen; admins only. */
 @RestController
 @RequestMapping("/api/admin/operations")
 public class ChangeLogRetentionController {
 
-    /** retentionDays: null keeps everything. entries/oldest: what the log holds now. */
+    /**
+     * retentionDays: null keeps everything. entries/oldest: what the log holds now.
+     *
+     * @param retentionDays the days to keep entries; null keeps everything
+     * @param entries how many entries the log holds
+     * @param oldest when the oldest was made
+     */
     public record ChangeLogView(Integer retentionDays, long entries, OffsetDateTime oldest) {}
 
+    /**
+     * New retention settings.
+     *
+     * @param retentionDays the days to keep entries; null keeps everything
+     */
     public record ChangeLogSettings(Integer retentionDays) {}
 
     private final ChangeLogRetention retention;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param retention the retention
+     * @param principalResolver who is asking
+     */
     public ChangeLogRetentionController(ChangeLogRetention retention, ExternalPrincipalResolver principalResolver) {
         this.retention = retention;
         this.principalResolver = principalResolver;

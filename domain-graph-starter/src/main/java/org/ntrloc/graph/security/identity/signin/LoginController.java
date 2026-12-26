@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** The login page, offering local sign-in and each enabled provider. */
 @RestController
 public class LoginController {
 
@@ -32,6 +33,15 @@ public class LoginController {
     private final SamlProviderService samlProviders;
     private final LdapConfigurationService ldapConfiguration;
 
+    /**
+     * Creates the controller.
+     *
+     * @param identityProperties whether local sign-in is offered
+     * @param brandingProperties the domain's name, for the page
+     * @param oidcProviders the OIDC providers to offer
+     * @param samlProviders the SAML providers to offer
+     * @param ldapConfiguration whether LDAP sign-in is on
+     */
     public LoginController(IdentityProperties identityProperties, BrandingProperties brandingProperties,
                            OidcProviderService oidcProviders, SamlProviderService samlProviders,
                            LdapConfigurationService ldapConfiguration) {
@@ -42,6 +52,13 @@ public class LoginController {
         this.ldapConfiguration = ldapConfiguration;
     }
 
+    /**
+     * The login page.
+     *
+     * @param error present after a failed sign-in
+     * @param csrf the request's CSRF token, for the form
+     * @return the page's HTML
+     */
     @GetMapping(value = "/login", produces = MediaType.TEXT_HTML_VALUE)
     public String loginPage(
             @RequestParam(required = false) String error, CsrfToken csrf) {
@@ -93,7 +110,7 @@ public class LoginController {
 
         boolean first = true;
 
-        /** Single sign-on first: one button per enabled OpenID Connect and SAML provider. */
+        // Single sign-on first: one button per enabled OpenID Connect and SAML provider.
         List<SignInButton> buttons = new ArrayList<>();
         for (OidcProvider provider : oidcProviders.enabledProviders()) {
             buttons.add(new SignInButton("/oauth2/authorization/", provider.registrationId(), provider.displayName()));

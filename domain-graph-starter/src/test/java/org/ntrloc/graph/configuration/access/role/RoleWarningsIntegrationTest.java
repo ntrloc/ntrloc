@@ -105,7 +105,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
         ownerDecides(Map.of("Trade", tradeProduct, "Education", educationProduct));
     }
 
-    // --- D.3: links to items the holder can't see ---
+    // --- Links to items the holder can't see ---
 
     @Test
     void aCoverCreator_whoCantSeeEducationProducts_isWarnedAboutLinkingToThem() {
@@ -158,7 +158,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
         assertThat(warning.holders()).isEqualTo(2);
     }
 
-    // --- D.2: what a creator makes and won't see ---
+    // --- What a creator makes and won't see ---
 
     @Test
     void aProductCreator_whoSeesOnlyTradeProducts_isWarnedWhichOwnerTakesItOutOfSight() {
@@ -189,7 +189,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
         assertThat(roleWarnings.forRole(productCreator)).isEmpty();
     }
 
-    // --- D.1: what of a type no one sees ---
+    // --- What of a type no one sees ---
 
     @Test
     void withNoRoleThatSeesProducts_everyPartOfAProductIsUnseen() {

@@ -25,6 +25,10 @@ public class IdentityLinkDataManagerImpl extends AbstractProcessDataManager impl
     private static final String PARAM_USER_ID = "userId";
     private static final String PARAM_GROUP_ID = "groupId";
 
+    /** Creates the data manager. */
+    public IdentityLinkDataManagerImpl() {
+    }
+
     @Override
     public IdentityLinkEntity create() {
         return new IdentityLinkEntityImpl();

@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// The grants API, live and read-only: a principal's permissions, as compiled from the roles it holds, and what can be
-// granted. Roles are managed at /api/admin/roles.
+/**
+ * The grants API, live and read-only: a principal's permissions, as compiled from the roles it holds, and what can be
+ * granted. Roles are managed at /api/admin/roles.
+ */
 @RestController
 @RequestMapping("/api/admin/grants")
 public class GrantsAdminController {
@@ -25,6 +27,13 @@ public class GrantsAdminController {
     private final GrantStoreReader grantReader;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param grantsApi what the grants API says
+     * @param grantReader reads grants
+     * @param principalResolver who is asking
+     */
     public GrantsAdminController(GrantsApi grantsApi, GrantStoreReader grantReader, ExternalPrincipalResolver principalResolver) {
         this.grantsApi = grantsApi;
         this.grantReader = grantReader;

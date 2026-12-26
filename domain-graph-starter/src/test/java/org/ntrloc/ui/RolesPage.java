@@ -482,7 +482,7 @@ class RolesPage {
     }
 
     WebDriverWait await() {
-        /** A re-render can replace an element while a wait is reading it; try again rather than fail. */
+        // A re-render can replace an element while a wait is reading it; try again rather than fail.
         var wait = new WebDriverWait(driver, Duration.ofSeconds(15));
         wait.ignoring(org.openqa.selenium.StaleElementReferenceException.class);
         return wait;

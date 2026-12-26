@@ -29,6 +29,13 @@ import java.util.function.Function;
  *                   name, beside the groups {@value BinaryRecord#EXTRACTED} (what extraction read off the content, as it found it)
  *                   and {@value BinaryRecord#CALCULATED} (what extraction worked out from that); left out when there are none
  * @param links      the binary links followed, by perspective name; left out when none were
+ * @param binaryId its id
+ * @param binaryType its type's name
+ * @param mimeType its mime type
+ * @param length its content's length
+ * @param hash its content's hashes
+ * @param provenance where it came from
+ * @param createdAt when it was stored
  */
 public record ProjectedBinary(UUID binaryId, String binaryType, @Nullable String mimeType, long length, Hash hash,
                               @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String url,
@@ -36,10 +43,20 @@ public record ProjectedBinary(UUID binaryId, String binaryType, @Nullable String
                               @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, Object> properties,
                               @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, List<ProjectedBinaryBinaryLink>> links) {
 
-    /** The content's hashes, which together with its length identify it. */
+    /**
+     * The content's hashes, which together with its length identify it.
+     *
+     * @param sha256 the SHA-256
+     * @param md5 the MD5
+     */
     public record Hash(String sha256, String md5) {}
 
-    /** This binary and every binary reached from it through its links, each with the url `urlOf` gives its id. */
+    /**
+     * This binary and every binary reached from it through its links, each with the url {@code urlOf} gives its id.
+     *
+     * @param urlOf the url for a binary's id
+     * @return the binary, with urls
+     */
     public ProjectedBinary withUrls(Function<UUID, String> urlOf) {
         Map<String, List<ProjectedBinaryBinaryLink>> linked = new LinkedHashMap<>();
         links.forEach((name, list) -> linked.put(name, list.stream()
@@ -49,7 +66,11 @@ public record ProjectedBinary(UUID binaryId, String binaryType, @Nullable String
                 linked);
     }
 
-    /** Who uploaded this binary and those reached from it, for withUploaders to resolve. */
+    /**
+     * Who uploaded this binary and those reached from it, for withUploaders to resolve.
+     *
+     * @return the uploaders' ids
+     */
     public Set<UUID> uploaderIds() {
         Set<UUID> ids = new HashSet<>();
         if (provenance.uploaderId() != null) ids.add(provenance.uploaderId());
@@ -57,7 +78,12 @@ public record ProjectedBinary(UUID binaryId, String binaryType, @Nullable String
         return ids;
     }
 
-    /** This binary and those reached from it, each person's upload naming who uploaded it (users by id). */
+    /**
+     * This binary and those reached from it, each person's upload naming who uploaded it (users by id).
+     *
+     * @param users the uploaders, by id
+     * @return the binary, with its uploaders
+     */
     public ProjectedBinary withUploaders(Map<UUID, UserInfo> users) {
         Map<String, List<ProjectedBinaryBinaryLink>> linked = new LinkedHashMap<>();
         links.forEach((name, list) -> linked.put(name, list.stream()

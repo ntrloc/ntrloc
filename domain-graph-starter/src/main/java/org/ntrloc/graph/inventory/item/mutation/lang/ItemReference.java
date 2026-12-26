@@ -8,7 +8,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 /**
- * A link endpoint's per-side choice (Section 7): new points at an item created earlier in this same request (by refId,
+ * A link endpoint's per-side choice: new points at an item created earlier in this same request (by refId,
  * not yet persisted); existing points at an already-persisted item.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")

@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** The projection API: items and collections as the caller may see them, and the binaries items hold. */
 @RestController
 @RequestMapping("/api/projection")
 public class ProjectionController {
@@ -32,6 +33,12 @@ public class ProjectionController {
     private final ItemReadService itemReadService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param itemReadService reads items
+     * @param principalResolver who is asking
+     */
     public ProjectionController(ItemReadService itemReadService, ExternalPrincipalResolver principalResolver) {
         this.itemReadService = itemReadService;
         this.principalResolver = principalResolver;
@@ -71,7 +78,12 @@ public class ProjectionController {
                 principalResolver.resolveOnBehalf(authentication, onBehalfOf)));
     }
 
-    /** Binary URLs in a projection are absolute, built from this. */
+    /**
+     * Binary URLs in a projection are absolute, built from this.
+     *
+     * @param request the request
+     * @return the base URL, as the client reached this server
+     */
     public static String baseUrl(HttpServletRequest request) {
         String scheme = request.getScheme();
         String host = request.getServerName();

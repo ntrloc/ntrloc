@@ -32,10 +32,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Categories in a changeset: each one an element, made, changed (name and description; its scope is fixed) or deleted
-// as an override with its live base, against its version; what the changeset changes and what needs reconciling with
-// live; and applying it, through AccessService. Checked against the changeset's own roles and pipelines: a category
-// they name can't be deleted. The only writer of ChangesetCategoryStore.
+/**
+ * Categories in a changeset: each one an element, made, changed (name and description; its scope is fixed) or deleted
+ * as an override with its live base, against its version; what the changeset changes and what needs reconciling with
+ * live; and applying it, through AccessService. Checked against the changeset's own roles and pipelines: a category
+ * they name can't be deleted. The only writer of ChangesetCategoryStore.
+ */
 @Service
 public class ChangesetCategoryService {
 
@@ -59,13 +61,33 @@ public class ChangesetCategoryService {
         IN_USE
     }
 
-    /** A category as the changeset has it, with its version (an opaque token). */
+    /**
+     * A category as the changeset has it, with its version (an opaque token).
+     *
+     * @param category the category
+     * @param version its version
+     */
     public record VersionedCategory(CategoryRecord category, String version) {}
 
-    /** A category the changeset touches: CREATED, UPDATED or DELETED, with anything to settle. */
+    /**
+     * A category the changeset touches: CREATED, UPDATED or DELETED, with anything to settle.
+     *
+     * @param categoryId the category
+     * @param name its name
+     * @param change CREATED, UPDATED or DELETED
+     * @param reconcile what to settle
+     * @param version its version
+     */
     public record CategoryChange(UUID categoryId, String name, String change, List<OverrideReason> reconcile, String version) {}
 
-    /** One applied change: APPLIED, ALREADY_LIVE, or DROPPED (it was gone). */
+    /**
+     * One applied change: APPLIED, ALREADY_LIVE, or DROPPED (it was gone).
+     *
+     * @param categoryId the category
+     * @param name its name
+     * @param change CREATED, UPDATED or DELETED
+     * @param outcome APPLIED, ALREADY_LIVE, or DROPPED when it was gone
+     */
     public record Applied(UUID categoryId, String name, String change, String outcome) {}
 
     private final ChangesetCategoryStoreWriter store;
@@ -77,6 +99,18 @@ public class ChangesetCategoryService {
     private final ChangesetChangeLog changesetLog;
     private final ChangesetService changesets;
 
+    /**
+     * Creates the service.
+     *
+     * @param store stores the changeset's overrides
+     * @param liveCategories live's categories
+     * @param accessService applies categories to live
+     * @param roles the changeset's roles
+     * @param pipelines the changeset's pipelines
+     * @param changeLog the live changelog
+     * @param changesetLog the changeset's log
+     * @param changesets the changeset registry
+     */
     public ChangesetCategoryService(ChangesetCategoryStoreWriter store, CategoryStoreReader liveCategories, AccessService accessService,
                                     ChangesetRoleService roles, ChangesetPipelineService pipelines, ChangeLog changeLog,
                                     ChangesetChangeLog changesetLog, ChangesetService changesets) {
@@ -90,21 +124,45 @@ public class ChangesetCategoryService {
         this.changesets = changesets;
     }
 
+    /**
+     * The changeset element key of a category.
+     *
+     * @param categoryId the category
+     * @return the key
+     */
     public static String key(UUID categoryId) {
         return "category:" + categoryId;
     }
 
     // --- Reading ---
 
+    /**
+     * The categories as the changeset has them.
+     *
+     * @param changesetId the changeset
+     * @return the categories
+     */
     public ChangesetCategories categories(UUID changesetId) {
         return ChangesetCategories.of(liveCategories.getAllCategories(), store.categoryOverrides(changesetId));
     }
 
+    /**
+     * A category as the changeset has it, with its version.
+     *
+     * @param changesetId the changeset
+     * @param categoryId the category
+     * @return the category, or empty
+     */
     public Optional<VersionedCategory> category(UUID changesetId, UUID categoryId) {
         return categories(changesetId).find(categoryId).map(c -> new VersionedCategory(c, changesets.versionOf(changesetId, key(categoryId))));
     }
 
-    /** What role warnings and impact judge by, as the changeset has it: its roles, assignments, categories and pipelines. */
+    /**
+     * What role warnings and impact judge by, as the changeset has it: its roles, assignments, categories and pipelines.
+     *
+     * @param changesetId the changeset
+     * @return the role set
+     */
     public org.ntrloc.graph.configuration.access.role.RoleWarnings.RoleSet roleSet(UUID changesetId) {
         ChangesetRoles view = roles.roles(changesetId);
         Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> byType = new HashMap<>();
@@ -115,7 +173,16 @@ public class ChangesetCategoryService {
 
     // --- Changing ---
 
-    /** A new category in the changeset, with an id it keeps when applied. Refused (IllegalArgumentException) if it doesn't fit. */
+    /**
+     * A new category in the changeset, with an id it keeps when applied. Refused (IllegalArgumentException) if it doesn't fit.
+     *
+     * @param scope the changeset
+     * @param name its name
+     * @param description its description
+     * @param scopeKind what it scopes: an item type or a trait
+     * @param scopeId the item type or trait
+     * @return the category
+     */
     @Transactional
     public VersionedCategory create(ChangesetScope scope, String name, @Nullable String description, String scopeKind, UUID scopeId) {
         if (scopeKind == null || !SCOPE_KINDS.contains(scopeKind)) throw new IllegalArgumentException("scopeKind must be one of: " + SCOPE_KINDS);
@@ -128,7 +195,16 @@ public class ChangesetCategoryService {
         return new VersionedCategory(created, version);
     }
 
-    /** Renames or redescribes a category against the version it was read at. Empty when the changeset has no such category. */
+    /**
+     * Renames or redescribes a category against the version it was read at. Empty when the changeset has no such category.
+     *
+     * @param scope the changeset
+     * @param categoryId the category
+     * @param name its name
+     * @param description its description
+     * @param version the version it was read at
+     * @return the category, or empty
+     */
     @Transactional
     public Optional<VersionedCategory> save(ChangesetScope scope, UUID categoryId, String name, @Nullable String description, String version) {
         Optional<CategoryRecord> before = categories(scope.changesetId()).find(categoryId);
@@ -150,6 +226,11 @@ public class ChangesetCategoryService {
     /**
      * Deletes a category in the changeset against the version it was read at; one it made is simply gone. Refused
      * (IllegalArgumentException) while a role or pipeline, as the changeset has them, names it. Empty when it has none.
+     *
+     * @param scope the changeset
+     * @param categoryId the category
+     * @param version the version it was read at
+     * @return the new version, or empty
      */
     @Transactional
     public Optional<String> delete(ChangesetScope scope, UUID categoryId, String version) {
@@ -171,6 +252,12 @@ public class ChangesetCategoryService {
 
     // --- Against live ---
 
+    /**
+     * The categories the changeset touches, with anything to settle.
+     *
+     * @param changesetId the changeset
+     * @return the changes
+     */
     public List<CategoryChange> changes(UUID changesetId) {
         ChangesetCategories view = categories(changesetId);
         List<CategoryChange> changes = new ArrayList<>();
@@ -183,11 +270,25 @@ public class ChangesetCategoryService {
         return changes;
     }
 
+    /**
+     * How many of its category changes have something to settle.
+     *
+     * @param changesetId the changeset
+     * @return how many
+     */
     public int unreconciled(UUID changesetId) {
         return changes(changesetId).stream().mapToInt(c -> c.reconcile().size()).sum();
     }
 
-    /** KEEP: the changeset's change stands, based on live as it is now. USE_LIVE or ABANDON: the change goes. */
+    /**
+     * KEEP: the changeset's change stands, based on live as it is now. USE_LIVE or ABANDON: the change goes.
+     *
+     * @param scope the changeset
+     * @param categoryId the category
+     * @param resolution how to settle it
+     * @param version the version it was read at
+     * @return the new version
+     */
     @Transactional
     public String reconcile(ChangesetScope scope, UUID categoryId, OverrideResolution resolution, String version) {
         String newVersion = changesets.holdForChange(scope, key(categoryId), version);
@@ -205,7 +306,12 @@ public class ChangesetCategoryService {
 
     // --- Applying (parts of ChangesetApplyService.apply's transaction) ---
 
-    /** Changed categories, then new ones (so a new one may take a name a changed one gave up); before roles and pipelines. */
+    /**
+     * Changed categories, then new ones (so a new one may take a name a changed one gave up); before roles and pipelines.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<Applied> apply(UUID changesetId) {
         List<Applied> applied = new ArrayList<>();
@@ -226,7 +332,12 @@ public class ChangesetCategoryService {
         return applied;
     }
 
-    /** Deleted categories, last: after roles and pipelines have let go of them. */
+    /**
+     * Deleted categories, last: after roles and pipelines have let go of them.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<Applied> applyDeletes(UUID changesetId) {
         List<Applied> applied = new ArrayList<>();
@@ -298,14 +409,25 @@ public class ChangesetCategoryService {
 
     // --- Cloning ---
 
-    /** The categories the changeset creates. */
+    /**
+     * The categories the changeset creates.
+     *
+     * @param changesetId the changeset
+     * @return the categories' ids
+     */
     public java.util.Set<UUID> createdCategoryIds(UUID changesetId) {
         java.util.Set<UUID> ids = new java.util.HashSet<>();
         store.categoryOverrides(changesetId).stream().filter(CategoryOverride::created).forEach(o -> ids.add(o.categoryId()));
         return ids;
     }
 
-    /** Copies the changeset's category overrides into its clone, created categories under their new ids. */
+    /**
+     * Copies the changeset's category overrides into its clone, created categories under their new ids.
+     *
+     * @param original the original
+     * @param clone the clone
+     * @param ids the clone's new ids
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
         for (CategoryOverride o : store.categoryOverrides(original)) {

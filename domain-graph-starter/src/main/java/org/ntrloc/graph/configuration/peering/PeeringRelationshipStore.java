@@ -27,29 +27,77 @@ public class PeeringRelationshipStore {
     private static final String PARAM_STATUS = "status";
     private static final String PARAM_CHANGE_ID = "changeId";
 
+    /** How a relationship stands, as its source. */
     public enum OutboundStatus {
-        REQUESTED, ACCEPTED, REJECTED, REVOKED;
+        /** Asked for, waiting for the target's admin. */
+        REQUESTED,
 
-        /** Rejected and revoked are final: a relationship never comes back from them (asking again makes a new one). */
+        /** Accepted: lending goes on. */
+        ACCEPTED,
+
+        /** Turned down by the target. */
+        REJECTED,
+
+        /** Ended. */
+        REVOKED;
+
+        /**
+         * Rejected and revoked are final: a relationship never comes back from them (asking again makes a new one).
+         *
+         * @return whether it is final
+         */
         public boolean finished() {
             return this == REJECTED || this == REVOKED;
         }
     }
 
+    /** How a relationship stands, as its target. */
     public enum InboundStatus {
-        PENDING, ACCEPTED, REJECTED, REVOKED;
+        /** Asked for, waiting for an admin here. */
+        PENDING,
 
+        /** Accepted: lending goes on. */
+        ACCEPTED,
+
+        /** Turned down. */
+        REJECTED,
+
+        /** Ended. */
+        REVOKED;
+
+        /**
+         * Whether it is final: rejected and revoked relationships never come back.
+         *
+         * @return whether it is
+         */
         public boolean finished() {
             return this == REJECTED || this == REVOKED;
         }
     }
 
-    public enum ProposalStatus { PENDING, ACCEPTED, DECLINED }
+    /** How a proposed change to what a relationship lends stands. */
+    public enum ProposalStatus {
+        /** Waiting for a decision. */
+        PENDING,
+
+        /** Accepted. */
+        ACCEPTED,
+
+        /** Declined. */
+        DECLINED
+    }
 
     /**
      * A change to what a relationship lends: the grants proposed, whole, and how the proposal stands. by: who proposed
      * it (outbound) or decided it (inbound), by name. decidedAt: when it was accepted or declined, if it was (outbound:
      * when this domain learned so).
+     *
+     * @param id the change
+     * @param lends the grants proposed, whole
+     * @param status how it stands
+     * @param proposedAt when it was proposed
+     * @param by who proposed it (outbound) or decided it (inbound), by name
+     * @param decidedAt when it was accepted or declined, if it was
      */
     public record Proposal(UUID id, List<Delivery.Lend> lends, ProposalStatus status, Instant proposedAt, @Nullable String by,
                     @Nullable Instant decidedAt) {
@@ -62,22 +110,42 @@ public class PeeringRelationshipStore {
     private final JdbcClient jdbc;
     private final SecretStore secrets;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     * @param secrets keeps the private keys
+     */
     public PeeringRelationshipStore(JdbcClient jdbc, SecretStore secrets) {
         this.jdbc = jdbc;
         this.secrets = secrets;
     }
 
-    /** Whether relationships' private keys can be kept: not without graph.security.secret.key. */
+    /**
+     * Whether relationships' private keys can be kept: not without graph.security.secret.key.
+     *
+     * @return whether they can
+     */
     public boolean canKeepKeys() {
         return secrets.canKeep();
     }
 
-    /** This domain's private key for a relationship it sends over; null once finished. */
+    /**
+     * This domain's private key for a relationship it sends over; null once finished.
+     *
+     * @param relationship the relationship
+     * @return the key, or null
+     */
     public @Nullable String privateKey(OutboundRelationshipRecord relationship) {
         return relationship.privateKeySecretId() == null ? null : secrets.read(relationship.privateKeySecretId());
     }
 
-    /** The key this domain signs with as target of a relationship it receives over. */
+    /**
+     * The key this domain signs with as target of a relationship it receives over.
+     *
+     * @param relationship the relationship
+     * @return the key, or null
+     */
     public @Nullable String targetPrivateKey(InboundRelationshipRecord relationship) {
         return relationship.targetPrivateKeySecretId() == null ? null : secrets.read(relationship.targetPrivateKeySecretId());
     }
@@ -92,13 +160,32 @@ public class PeeringRelationshipStore {
 
     // ---- outbound
 
-    /** A relationship this domain asked for, as the target answered: this domain's keys for it, and the target's. */
+    /**
+     * A relationship this domain asked for, as the target answered: this domain's keys for it, and the target's.
+     *
+     * @param relationshipId the relationship
+     * @param targetUrl where the target is reached
+     * @param targetName what it calls itself
+     * @param privateKey this domain's private key
+     * @param publicKey this domain's public key
+     * @param fingerprint its fingerprint
+     * @param status the status the target answered
+     * @param requestedBy who asked
+     * @param lookupsOffered whether lookups are offered
+     * @param targetPublicKey the target's public key
+     * @param targetFingerprint its fingerprint
+     * @param lends what it lends
+     */
     public record NewOutbound(UUID relationshipId, String targetUrl, String targetName, String privateKey, String publicKey, String fingerprint,
                        OutboundStatus status, UUID requestedBy, boolean lookupsOffered, @Nullable String targetPublicKey,
                        @Nullable String targetFingerprint, List<Delivery.Lend> lends) {
     }
 
-    /** Records it, keeping its private key as a secret. Needs the caller's transaction. */
+    /**
+     * Records it, keeping its private key as a secret. Needs the caller's transaction.
+     *
+     * @param o the relationship
+     */
     public void insertOutbound(NewOutbound o) {
         UUID privateKey = secrets.keep(o.privateKey());
         jdbc.sql("""
@@ -119,21 +206,44 @@ public class PeeringRelationshipStore {
             LEFT JOIN security_user u ON u.id = o.requested_by LEFT JOIN security_user p ON p.id = o.proposed_by
             """;
 
+    /**
+     * Every relationship this domain sends over.
+     *
+     * @return the relationships
+     */
     public List<OutboundRelationshipRecord> outbound() {
         return jdbc.sql(OUTBOUND_SELECT + " ORDER BY o.requested_at").query(PeeringRelationshipStore::mapOutbound).list();
     }
 
+    /**
+     * The relationships this domain sends over in one status.
+     *
+     * @param status its status
+     * @return the relationships
+     */
     public List<OutboundRelationshipRecord> outbound(OutboundStatus status) {
         return jdbc.sql(OUTBOUND_SELECT + " WHERE o.status = :status ORDER BY o.requested_at")
                 .param(PARAM_STATUS, status.name()).query(PeeringRelationshipStore::mapOutbound).list();
     }
 
+    /**
+     * A relationship this domain sends over.
+     *
+     * @param relationshipId the relationship
+     * @return the relationship, or empty
+     */
     public Optional<OutboundRelationshipRecord> outbound(UUID relationshipId) {
         return jdbc.sql(OUTBOUND_SELECT + " WHERE o.relationship_id = :id")
                 .param("id", relationshipId).query(PeeringRelationshipStore::mapOutbound).optional();
     }
 
-    /** Records the status the target says the relationship has; true if it changed. Null (it didn't say) changes nothing. */
+    /**
+     * Records the status the target says the relationship has; true if it changed. Null (it didn't say) changes nothing.
+     *
+     * @param relationshipId the relationship
+     * @param status its status
+     * @return whether it changed
+     */
     public boolean recordStatus(UUID relationshipId, @Nullable OutboundStatus status) {
         return status != null && jdbc.sql("""
                 UPDATE peering_outbound SET status = :status, status_changed_at = now()
@@ -141,14 +251,26 @@ public class PeeringRelationshipStore {
                 """).param("id", relationshipId).param(PARAM_STATUS, status.name()).update() > 0;
     }
 
-    /** What the target said, in a signed answer, of whether it can hold copies; null (it didn't say) changes nothing. */
+    /**
+     * What the target said, in a signed answer, of whether it can hold copies; null (it didn't say) changes nothing.
+     *
+     * @param relationshipId the relationship
+     * @param holdsCopies whether the target can hold copies; null if it did not say
+     */
     public void recordHoldsCopies(UUID relationshipId, @Nullable Boolean holdsCopies) {
         if (holdsCopies == null) return;
         jdbc.sql("UPDATE peering_outbound SET target_holds_copies = :holds WHERE relationship_id = :id")
                 .param("id", relationshipId).param("holds", holdsCopies).update();
     }
 
-    /** What the target calls itself and where it's reached, as it last said; true if either changed. */
+    /**
+     * What the target calls itself and where it's reached, as it last said; true if either changed.
+     *
+     * @param relationshipId the relationship
+     * @param name its name
+     * @param url where it is reached
+     * @return whether either changed
+     */
     public boolean recordTarget(UUID relationshipId, String name, String url) {
         return jdbc.sql("""
                 UPDATE peering_outbound SET target_name = :name, target_url = :url
@@ -156,7 +278,13 @@ public class PeeringRelationshipStore {
                 """).param("id", relationshipId).param("name", name).param("url", url).update() > 0;
     }
 
-    /** This domain as the target last heard it. */
+    /**
+     * This domain as the target last heard it.
+     *
+     * @param relationshipId the relationship
+     * @param name its name
+     * @param url where it is reached
+     */
     public void recordToldTarget(UUID relationshipId, String name, @Nullable String url) {
         jdbc.sql("UPDATE peering_outbound SET told_name = :name, told_url = :url WHERE relationship_id = :id")
                 .param("id", relationshipId).param("name", name).param("url", url).update();
@@ -165,6 +293,8 @@ public class PeeringRelationshipStore {
     /**
      * Ends this domain's side of a finished relationship: the private key goes (nothing can be signed with it again),
      * and with it everything queued or sent over it. Needs the caller's transaction.
+     *
+     * @param relationshipId the relationship
      */
     public void finishOutbound(UUID relationshipId) {
         jdbc.sql("DELETE FROM peering_outbox WHERE relationship_id = :id").param("id", relationshipId).update();
@@ -174,7 +304,11 @@ public class PeeringRelationshipStore {
         privateKey.ifPresent(secrets::remove);
     }
 
-    /** Finished relationships this domain still holds a key or queue for: cleanup that didn't complete. */
+    /**
+     * Finished relationships this domain still holds a key or queue for: cleanup that didn't complete.
+     *
+     * @return the relationships' ids
+     */
     public List<UUID> unfinishedCleanups() {
         return jdbc.sql("""
                 SELECT relationship_id FROM peering_outbound o WHERE status IN ('REJECTED', 'REVOKED')
@@ -182,6 +316,12 @@ public class PeeringRelationshipStore {
                 """).query(UUID.class).list();
     }
 
+    /**
+     * The relationships this domain receives over in one status.
+     *
+     * @param status its status
+     * @return the relationships
+     */
     public List<InboundRelationshipRecord> inbound(InboundStatus status) {
         return jdbc.sql(INBOUND_SELECT + " WHERE i.status = :status ORDER BY i.requested_at")
                 .param(PARAM_STATUS, status.name()).query(PeeringRelationshipStore::mapInbound).list();
@@ -205,16 +345,33 @@ public class PeeringRelationshipStore {
 
     // ---- what changed here because of what arrived
 
-    /** A change made here because of what arrived over an inbound relationship, in plain words, as it was made. */
+    /**
+     * A change made here because of what arrived over an inbound relationship, in plain words, as it was made.
+     *
+     * @param changedAt when
+     * @param description what, in plain words
+     */
     public record ChangeHere(Instant changedAt, String description) {
     }
 
+    /**
+     * Records the changes made here because of what arrived.
+     *
+     * @param relationshipId the relationship
+     * @param descriptions the changes, in plain words
+     */
     public void recordChanges(UUID relationshipId, List<String> descriptions) {
         descriptions.forEach(d -> jdbc.sql("INSERT INTO peering_inbound_change (relationship_id, description) VALUES (:id, :d)")
                 .param("id", relationshipId).param("d", d).update());
     }
 
-    /** The latest changes made here because of what arrived over a relationship, newest first. */
+    /**
+     * The latest changes made here because of what arrived over a relationship, newest first.
+     *
+     * @param relationshipId the relationship
+     * @param limit at most this many
+     * @return the changes
+     */
     public List<ChangeHere> changesHere(UUID relationshipId, int limit) {
         return jdbc.sql("""
                 SELECT changed_at, description FROM peering_inbound_change WHERE relationship_id = :id ORDER BY changed_at DESC, id DESC LIMIT :limit
@@ -224,7 +381,14 @@ public class PeeringRelationshipStore {
 
     // ---- changes
 
-    /** Records a change this domain proposed, replacing any before it. */
+    /**
+     * Records a change this domain proposed, replacing any before it.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     * @param lends the grants, whole
+     * @param by who did it
+     */
     public void propose(UUID relationshipId, UUID changeId, List<Delivery.Lend> lends, UUID by) {
         jdbc.sql("""
                 UPDATE peering_outbound SET proposal_id = :changeId, proposed_lends = :lends::jsonb, proposal_status = 'PENDING',
@@ -236,6 +400,10 @@ public class PeeringRelationshipStore {
     /**
      * The target accepted the change: its grants are the relationship's now. False if it wasn't the change pending (one
      * proposed since, or already applied). Joins the caller's transaction.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     * @return whether it was the change pending
      */
     public boolean changeAccepted(UUID relationshipId, UUID changeId) {
         return jdbc.sql("""
@@ -244,6 +412,12 @@ public class PeeringRelationshipStore {
                 """).param("id", relationshipId).param(PARAM_CHANGE_ID, changeId).update() > 0;
     }
 
+    /**
+     * The target declined the change.
+     *
+     * @param relationshipId the relationship
+     * @param changeId the change
+     */
     public void changeDeclined(UUID relationshipId, UUID changeId) {
         jdbc.sql("""
                 UPDATE peering_outbound SET proposal_status = 'DECLINED', proposal_decided_at = now()
@@ -251,7 +425,13 @@ public class PeeringRelationshipStore {
                 """).param("id", relationshipId).param(PARAM_CHANGE_ID, changeId).update();
     }
 
-    /** A change proposed to this domain, replacing any pending before it. */
+    /**
+     * A change proposed to this domain, replacing any pending before it.
+     *
+     * @param id the relationship
+     * @param changeId the change
+     * @param lends the grants, whole
+     */
     public void receiveProposal(UUID id, UUID changeId, List<Delivery.Lend> lends) {
         jdbc.sql("""
                 UPDATE peering_inbound SET proposal_id = :changeId, proposed_lends = :lends::jsonb, proposal_status = 'PENDING',
@@ -260,7 +440,14 @@ public class PeeringRelationshipStore {
                 """).param("id", id).param(PARAM_CHANGE_ID, changeId).param(PARAM_LENDS, lendsJson(lends)).update();
     }
 
-    /** Decides the pending change; accepted, its grants become the relationship's. False if none was pending. */
+    /**
+     * Decides the pending change; accepted, its grants become the relationship's. False if none was pending.
+     *
+     * @param id the relationship
+     * @param accept whether to accept it
+     * @param by who did it
+     * @return whether one was pending
+     */
     public boolean decideProposal(UUID id, boolean accept, UUID by) {
         return jdbc.sql("""
                 UPDATE peering_inbound SET proposal_status = :status, proposal_decided_at = now(), proposal_decided_by = :by,
@@ -274,12 +461,27 @@ public class PeeringRelationshipStore {
     /**
      * A relationship asked of this domain: the requester's key, and the target key pair this domain signs with over it.
      * sourceUrl: where lookups are answered, if offered.
+     *
+     * @param requesterName what the source calls itself
+     * @param publicKey its public key
+     * @param fingerprint its fingerprint
+     * @param sourceUrl where it answers lookups, if offered
+     * @param lookupsOffered whether it offers lookups
+     * @param targetPrivateKey this domain's private key for it
+     * @param targetPublicKey this domain's public key for it
+     * @param targetFingerprint its fingerprint
+     * @param lends what it lends
      */
     public record NewInbound(String requesterName, String publicKey, String fingerprint, @Nullable String sourceUrl, boolean lookupsOffered,
                       String targetPrivateKey, String targetPublicKey, String targetFingerprint, @Nullable List<Delivery.Lend> lends) {
     }
 
-    /** Records it, keeping the target private key as a secret. Needs the caller's transaction. */
+    /**
+     * Records it, keeping the target private key as a secret. Needs the caller's transaction.
+     *
+     * @param i the relationship
+     * @return the relationship's id
+     */
     public UUID insertInbound(NewInbound i) {
         UUID targetPrivateKey = secrets.keep(i.targetPrivateKey());
         return jdbc.sql("""
@@ -299,15 +501,33 @@ public class PeeringRelationshipStore {
             LEFT JOIN security_user u ON u.id = i.decided_by LEFT JOIN security_user p ON p.id = i.proposal_decided_by
             """;
 
+    /**
+     * Every relationship this domain receives over.
+     *
+     * @return the relationships
+     */
     public List<InboundRelationshipRecord> inbound() {
         return jdbc.sql(INBOUND_SELECT + " ORDER BY i.requested_at").query(PeeringRelationshipStore::mapInbound).list();
     }
 
+    /**
+     * A relationship this domain receives over.
+     *
+     * @param id the relationship
+     * @return the relationship, or empty
+     */
     public Optional<InboundRelationshipRecord> inbound(UUID id) {
         return jdbc.sql(INBOUND_SELECT + " WHERE i.id = :id").param("id", id).query(PeeringRelationshipStore::mapInbound).optional();
     }
 
-    /** What the source calls itself and where it answers lookups, as it last said; true if either changed. */
+    /**
+     * What the source calls itself and where it answers lookups, as it last said; true if either changed.
+     *
+     * @param id the relationship
+     * @param name its name
+     * @param url where it is reached
+     * @return whether either changed
+     */
     public boolean recordSource(UUID id, String name, @Nullable String url) {
         return jdbc.sql("""
                 UPDATE peering_inbound SET requester_name = :name, source_url = :url
@@ -315,13 +535,27 @@ public class PeeringRelationshipStore {
                 """).param("id", id).param("name", name).param("url", url).update() > 0;
     }
 
-    /** This domain as the source last heard it. */
+    /**
+     * This domain as the source last heard it.
+     *
+     * @param id the relationship
+     * @param name its name
+     * @param url where it is reached
+     */
     public void recordToldSource(UUID id, String name, @Nullable String url) {
         jdbc.sql("UPDATE peering_inbound SET told_name = :name, told_url = :url WHERE id = :id")
                 .param("id", id).param("name", name).param("url", url).update();
     }
 
-    /** Moves a relationship from one status to another; false if it wasn't in the expected one. */
+    /**
+     * Moves a relationship from one status to another; false if it wasn't in the expected one.
+     *
+     * @param id the relationship
+     * @param from the status it must be in
+     * @param to its new status
+     * @param by who did it
+     * @return whether it moved
+     */
     public boolean decide(UUID id, InboundStatus from, InboundStatus to, UUID by) {
         return jdbc.sql("""
                 UPDATE peering_inbound SET status = :to, decided_at = now(), decided_by = :by WHERE id = :id AND status = :from

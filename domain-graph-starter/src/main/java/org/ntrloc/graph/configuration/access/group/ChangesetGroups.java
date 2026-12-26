@@ -64,52 +64,112 @@ public final class ChangesetGroups {
         return memberships;
     }
 
-    /** Every group in the changeset, by name. */
+    /**
+     * Every group in the changeset, by name.
+     *
+     * @return the groups
+     */
     public List<UserGroupRecord> groups() {
         return groups.values().stream().sorted(Comparator.comparing(UserGroupRecord::name)).toList();
     }
 
+    /**
+     * A group.
+     *
+     * @param groupId the group
+     * @return the group, or empty
+     */
     public Optional<UserGroupRecord> find(UUID groupId) {
         return Optional.ofNullable(groups.get(groupId));
     }
 
+    /**
+     * A group, by name.
+     *
+     * @param name its name
+     * @return the group, or empty
+     */
     public Optional<UserGroupRecord> findByName(String name) {
         return groups.values().stream().filter(g -> g.name().equals(name)).findFirst();
     }
 
+    /**
+     * Whether the group is the root.
+     *
+     * @param groupId the group
+     * @return whether it is
+     */
     public boolean isRoot(UUID groupId) {
         return find(groupId).map(g -> g.parentId() == null).orElse(false);
     }
 
-    /** The changeset makes this group. */
+    /**
+     * The changeset makes this group.
+     *
+     * @param groupId the group
+     * @return whether it does
+     */
     public boolean creates(UUID groupId) {
         return created.contains(groupId);
     }
 
-    /** The changeset removes this live group. */
+    /**
+     * The changeset removes this live group.
+     *
+     * @param groupId the group
+     * @return whether it does
+     */
     public boolean deletes(UUID groupId) {
         return deleted.contains(groupId);
     }
 
+    /**
+     * The groups the changeset makes.
+     *
+     * @return their ids
+     */
     public Set<UUID> created() {
         return Set.copyOf(created);
     }
 
+    /**
+     * A group's direct members.
+     *
+     * @param groupId the group
+     * @return their ids
+     */
     public Set<UUID> members(UUID groupId) {
         return Set.copyOf(membersByGroup.getOrDefault(groupId, Set.of()));
     }
 
+    /**
+     * Whether a user is directly in a group.
+     *
+     * @param userId the user
+     * @param groupId the group
+     * @return whether they are
+     */
     public boolean isMember(UUID userId, UUID groupId) {
         return groupsByUser.getOrDefault(userId, Set.of()).contains(groupId);
     }
 
-    /** The user's own groups, by name. */
+    /**
+     * The user's own groups, by name.
+     *
+     * @param userId the user
+     * @return the groups
+     */
     public List<UserGroupRecord> groupsOf(UUID userId) {
         return groupsByUser.getOrDefault(userId, Set.of()).stream().map(groups::get)
                 .sorted(Comparator.comparing(UserGroupRecord::name)).toList();
     }
 
-    /** The user's groups and every group above them, as the principal's groups are in live. */
+    /**
+     * The user's groups and every group above them, as the principal's groups are in live.
+     *
+     * @param userId the user
+     * @return the groups' ids
+     */
     public Set<UUID> effectiveGroupIds(UUID userId) {
         Set<UUID> effective = new LinkedHashSet<>();
         for (UUID group : groupsByUser.getOrDefault(userId, Set.of())) {
@@ -119,7 +179,12 @@ public final class ChangesetGroups {
         return Set.copyOf(effective);
     }
 
-    /** Every group above this one, nearest first; it stops at a parent the changeset doesn't have. */
+    /**
+     * Every group above this one, nearest first; it stops at a parent the changeset doesn't have.
+     *
+     * @param groupId the group
+     * @return the groups' ids
+     */
     public List<UUID> ancestorsOf(UUID groupId) {
         List<UUID> ancestors = new ArrayList<>();
         UserGroupRecord group = groups.get(groupId);
@@ -130,7 +195,12 @@ public final class ChangesetGroups {
         return ancestors;
     }
 
-    /** The group and every group below it, by depth, the group first. Each once, even in a cycle live's moves made. */
+    /**
+     * The group and every group below it, by depth, the group first. Each once, even in a cycle live's moves made.
+     *
+     * @param groupId the group
+     * @return the groups' ids
+     */
     public List<UUID> subtreeOf(UUID groupId) {
         if (!groups.containsKey(groupId)) return List.of();
         Map<UUID, List<UUID>> children = new HashMap<>();

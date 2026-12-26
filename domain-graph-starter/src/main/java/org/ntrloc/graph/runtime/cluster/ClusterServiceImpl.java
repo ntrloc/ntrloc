@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+/** The cluster service, over a Hazelcast member this node runs. */
 @Service
 public class ClusterServiceImpl implements ClusterService, MembershipListener {
 
@@ -35,6 +36,11 @@ public class ClusterServiceImpl implements ClusterService, MembershipListener {
 
     private final List<ClusterJoinReaction> joinReactions = new ArrayList<>();
 
+    /**
+     * Joins the cluster.
+     *
+     * @param config the Hazelcast configuration
+     */
     public ClusterServiceImpl(Config config) {
         LOG.info("Joining cluster");
         hazelcast = Hazelcast.getOrCreateHazelcastInstance(config);

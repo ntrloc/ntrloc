@@ -20,11 +20,17 @@ public final class NtrlocPrincipal implements Principal, Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** The user's id. */
     private final UUID id;
+    /** The user's display name. */
     private final String displayName;
+    /** The user's email. */
     private final String email;
+    /** The groups the user is in. */
     private final Set<UUID> groupIds;
+    /** Whether the user is an admin. */
     private final boolean isAdmin;
+    /** The admin acting on the user's behalf, or null. */
     @Nullable
     private final UUID impersonatedBy;
 
@@ -43,25 +49,45 @@ public final class NtrlocPrincipal implements Principal, Serializable {
     }
 
     /**
-     * This user, impersonated by the admin `admin` (an On-Behalf-Of request, see
+     * This user, impersonated by the admin {@code admin} (an On-Behalf-Of request, see
      * ExternalPrincipalResolver.resolveOnBehalf). Everything still runs as this user.
      */
     NtrlocPrincipal impersonated(UUID admin) {
         return new NtrlocPrincipal(id, displayName, email, groupIds, isAdmin, admin);
     }
 
+    /**
+     * The user's id.
+     *
+     * @return the id
+     */
     public UUID id() {
         return id;
     }
 
+    /**
+     * The user's display name.
+     *
+     * @return the name
+     */
     public String displayName() {
         return displayName;
     }
 
+    /**
+     * The user's email.
+     *
+     * @return the email
+     */
     public String email() {
         return email;
     }
 
+    /**
+     * The groups the user is in, directly or through a subgroup.
+     *
+     * @return the groups' ids
+     */
     public Set<UUID> groupIds() {
         return groupIds;
     }
@@ -69,13 +95,19 @@ public final class NtrlocPrincipal implements Principal, Serializable {
     /**
      * The admin actually making this request on this user's behalf, or null when it's this user's own.
      * Recorded as a ledger entry's impersonated_by; created_by is always this user.
+     *
+     * @return the admin's id, or null
      */
     @Nullable
     public UUID impersonatedBy() {
         return impersonatedBy;
     }
 
-    /** Admins bypass category authorization entirely -- not constrained by any policy. */
+    /**
+     * Admins bypass category authorization entirely -- not constrained by any policy.
+     *
+     * @return whether the user is an admin
+     */
     public boolean isAdmin() {
         return isAdmin;
     }

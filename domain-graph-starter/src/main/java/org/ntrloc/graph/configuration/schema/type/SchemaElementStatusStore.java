@@ -23,17 +23,51 @@ import java.util.UUID;
 @Component
 public class SchemaElementStatusStore {
 
-    public enum Status { REMOVED, RESTORED }
+    /** A schema element's status. */
+    public enum Status {
+        /** Removed from the schema. */
+        REMOVED,
 
+        /** Brought back. */
+        RESTORED
+    }
+
+    /**
+     * A removal or restore of a schema element.
+     *
+     * @param seq its place in order
+     * @param kind what kind of element
+     * @param elementId the element
+     * @param status removed or restored
+     * @param removalId the removal
+     * @param at when
+     * @param actorId who did it
+     * @param actorName their name then
+     * @param schemaRevision the schema revision it made
+     */
     public record Entry(long seq, String kind, UUID elementId, Status status, UUID removalId, OffsetDateTime at, UUID actorId,
                         String actorName, long schemaRevision) {}
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public SchemaElementStatusStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * Records a removal or restore, by the current actor.
+     *
+     * @param kind what kind of element
+     * @param elementId the element
+     * @param status removed or restored
+     * @param removalId the removal
+     * @param schemaRevision the schema revision it made
+     */
     public void append(String kind, UUID elementId, Status status, UUID removalId, long schemaRevision) {
         NtrlocPrincipal actor = ChangeEntries.currentActor();
         jdbcClient.sql("""
@@ -46,7 +80,11 @@ public class SchemaElementStatusStore {
                 .update();
     }
 
-    /** Each removal's entry (one of its elements'), by removal id. */
+    /**
+     * Each removal's entry (one of its elements'), by removal id.
+     *
+     * @return the entries, by removal id
+     */
     public Map<UUID, Entry> removals() {
         Map<UUID, Entry> removals = new HashMap<>();
         jdbcClient.sql("""
@@ -56,7 +94,12 @@ public class SchemaElementStatusStore {
         return removals;
     }
 
-    /** The element's entries, oldest first. */
+    /**
+     * The element's entries, oldest first.
+     *
+     * @param elementId the element
+     * @return the entries
+     */
     public List<Entry> history(UUID elementId) {
         return jdbcClient.sql("""
                 SELECT seq, kind, element_id, status, removal_id, at, actor_id, actor_name, schema_revision

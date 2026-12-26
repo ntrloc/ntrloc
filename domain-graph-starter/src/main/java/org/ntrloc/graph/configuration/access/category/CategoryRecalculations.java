@@ -62,6 +62,16 @@ public class CategoryRecalculations implements BackgroundTask, BackgroundWorkSou
     private final TransactionTemplate itemTransaction;
     private final int batchSize;
 
+    /**
+     * Creates the recalculations.
+     *
+     * @param store the passes' cursors
+     * @param processor decides and ledgers the change
+     * @param principals resolves who asked
+     * @param events tells admins when work moves
+     * @param transactions runs each batch in its own transaction
+     * @param batchSize how many items a batch does
+     */
     public CategoryRecalculations(CategoryRecalculationStore store, MutationRequestProcessor processor, InternalPrincipalResolver principals,
                                   ClusterEventBroadcaster events, PlatformTransactionManager transactions,
                                   @Value("${ntrloc.background.batch-size:50}") int batchSize) {
@@ -75,22 +85,55 @@ public class CategoryRecalculations implements BackgroundTask, BackgroundWorkSou
         this.itemTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Starts (or restarts) the type's pass, in the caller's transaction: it begins once the pipeline change commits. */
+    /**
+     * Starts (or restarts) the type's pass, in the caller's transaction: it begins once the pipeline change commits.
+     *
+     * @param itemTypeId the item type
+     * @param requestedBy who asked
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void start(UUID itemTypeId, UUID requestedBy) {
         store.start(itemTypeId, requestedBy);
         announceAfterCommit();
     }
 
+    /**
+     * Every pass, under way or stopped.
+     *
+     * @return the passes
+     */
     public List<CategoryRecalculationStore.Pass> passes() {
         return store.passes();
     }
 
+    /**
+     * Every item a pass couldn't do.
+     *
+     * @return the failures
+     */
     public List<CategoryRecalculationStore.Failure> failures() {
         return store.failures();
     }
 
-    /** A recalculation pass, under way or stopped. */
+    /**
+     * A recalculation pass, under way or stopped.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when it started
+     * @param progressedAt when it last moved
+     * @param done how many items are done
+     * @param total how many there are
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param itemsTotal how many items it has
+     * @param itemsDone how many are done
+     * @param itemsLeft how many are left
+     * @param itemsChanged how many changed
+     * @param requestedBy who asked
+     * @param stoppedReason why it stopped, if it did
+     * @param failures how many items it couldn't do
+     */
     @JsonTypeName("category-recalculation")
     public record WorkStatus(String label, @Nullable UUID scope, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt,
                              Long done, Long total, UUID itemTypeId, String itemTypeName, long itemsTotal, long itemsDone,
@@ -103,7 +146,21 @@ public class CategoryRecalculations implements BackgroundTask, BackgroundWorkSou
         }
     }
 
-    /** An item a recalculation couldn't do. */
+    /**
+     * An item a recalculation couldn't do.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt always null
+     * @param progressedAt always null
+     * @param done always null
+     * @param total always null
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param itemId the item
+     * @param reason why
+     * @param failedAt when
+     */
     @JsonTypeName("category-recalculation-failure")
     public record FailureStatus(String label, @Nullable UUID scope, @Nullable OffsetDateTime startedAt,
                                 @Nullable OffsetDateTime progressedAt, @Nullable Long done, @Nullable Long total, UUID itemTypeId,

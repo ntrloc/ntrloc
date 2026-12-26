@@ -11,6 +11,19 @@ import org.ntrloc.graph.configuration.schema.view.DefinedInView;
 
 import java.util.UUID;
 
+/**
+ * A property, as the schema editor shows it.
+ *
+ * @param id the property
+ * @param name its name
+ * @param description its description
+ * @param type its type
+ * @param cardinality its cardinality
+ * @param usage its usage
+ * @param definedIn where it's inherited from
+ * @param controlledListId its controlled list, if it has one
+ * @param facetable whether an admin made it facetable
+ */
 public record AdminScalarPropertyDefinitionView(
         UUID id, String name, String description, PropertyType type, PropertyCardinality cardinality,
         PropertyUsage usage, DefinedInView definedIn, UUID controlledListId, boolean facetable

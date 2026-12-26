@@ -57,6 +57,12 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     /** Bumped on every clear: a load that began before a clear isn't kept, since it may hold what the clear was for. */
     private final AtomicLong generation = new AtomicLong();
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param clusterService tells other nodes to reload roles
+     */
     public RoleStore(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
         this.clusterService = clusterService;
@@ -138,7 +144,7 @@ public class RoleStore implements RoleStoreReader, RoleStoreWriter {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Role createRole(Role role) {
-        /** A role a changeset made keeps the id it had there. */
+        // A role a changeset made keeps the id it had there.
         UUID id = jdbcClient.sql("""
                 INSERT INTO authorization_role (id, item_type_id, name, description, kind, can_delete)
                 VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), :itemTypeId, :name, :description, :kind, :canDelete) RETURNING id

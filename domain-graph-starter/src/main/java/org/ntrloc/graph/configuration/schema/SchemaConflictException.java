@@ -10,6 +10,11 @@ package org.ntrloc.graph.configuration.schema;
  */
 public class SchemaConflictException extends RuntimeException {
 
+    /**
+     * Creates the exception.
+     *
+     * @param message what conflicts
+     */
     public SchemaConflictException(String message) {
         super(message);
     }

@@ -48,6 +48,12 @@ public class RestoreMutationApplier {
         return RESTORABLE.contains(kind) && !("item-type".equals(kind) && peeringOrigins.isForeignType(id));
     }
 
+    /**
+     * Applies a mutation, if it's a restore.
+     *
+     * @param mutation the mutation
+     * @return whether it was a restore
+     */
     public boolean apply(DefinitionMutation mutation) {
         if (!(mutation instanceof RestoreDefinitionMutation m)) return false;
         List<Removed> removed = restores.removed();

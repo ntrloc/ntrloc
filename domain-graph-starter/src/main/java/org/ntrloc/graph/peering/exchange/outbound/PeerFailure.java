@@ -28,13 +28,50 @@ import tools.jackson.databind.ObjectMapper;
  * the observation points at it; it's down for maintenance, with until when and why; or it doesn't recognise this
  * domain. A relationship that has ended is none of
  * these: the relationship's check records that.
+ *
+ * @param kind what kind of failure
+ * @param observed what was seen, for an unreachable peer
+ * @param detail what went wrong
+ * @param until until when it's down, for maintenance
+ * @param note why it's down, for maintenance
  */
 public record PeerFailure(Kind kind, @Nullable Observed observed, String detail, @Nullable Instant until, @Nullable String note) {
 
-    public enum Kind { UNREACHABLE, MAINTENANCE, NOT_RECOGNISED, ENDED }
+    /** Why a peer couldn't be sent to. */
+    public enum Kind {
+        /** The peer couldn't be reached. */
+        UNREACHABLE,
+
+        /** The peer is down for maintenance. */
+        MAINTENANCE,
+
+        /** The peer doesn't recognise this domain. */
+        NOT_RECOGNISED,
+
+        /** The peer says the relationship has ended. */
+        ENDED
+    }
 
     /** What was seen of a peer that couldn't be reached. */
-    public enum Observed { NAME_NOT_FOUND, CONNECTION_REFUSED, TIMED_OUT, GATEWAY_ERROR, CERTIFICATE, OTHER }
+    public enum Observed {
+        /** Its host name didn't resolve. */
+        NAME_NOT_FOUND,
+
+        /** It refused the connection. */
+        CONNECTION_REFUSED,
+
+        /** It didn't answer in time. */
+        TIMED_OUT,
+
+        /** A gateway in front of it answered 502, 503 or 504. */
+        GATEWAY_ERROR,
+
+        /** The TLS connection failed, as for a certificate it doesn't trust. */
+        CERTIFICATE,
+
+        /** Anything else. */
+        OTHER
+    }
 
     static final Duration MAX_PROBE_WAIT = Duration.ofMinutes(5);
 

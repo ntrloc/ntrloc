@@ -26,24 +26,81 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+/** Users, their group memberships and their tokens, for admins. */
 @RestController
 @RequestMapping("/api/admin/users")
 public class UserAdminController {
 
+    /**
+     * A user, as an admin sees them.
+     *
+     * @param id the user's id
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     */
     public record UserView(UUID id, String displayName, String email, boolean isAdmin) {}
 
+    /**
+     * A user to create.
+     *
+     * @param displayName their display name
+     * @param email their email
+     * @param password their local password; blank for none
+     * @param role "ADMIN" for an admin
+     */
     public record CreateUserRequest(String displayName, String email, String password, String role) {}
 
+    /**
+     * A user's new details.
+     *
+     * @param displayName their display name
+     * @param email their email
+     * @param role "ADMIN" for an admin
+     */
     public record UpdateUserRequest(String displayName, String email, String role) {}
 
+    /**
+     * A new local password.
+     *
+     * @param newPassword the password
+     */
     public record ResetPasswordRequest(String newPassword) {}
 
+    /**
+     * A token to issue to a user.
+     *
+     * @param name what the token is called
+     * @param expiresInDays how long it lasts; null for no expiry
+     */
     public record CreateTokenRequest(String name, Integer expiresInDays) {}
 
+    /**
+     * A token just issued: the only time its raw value is shown.
+     *
+     * @param id the token's id
+     * @param name what it's called
+     * @param token its raw value
+     * @param expiresAt when it expires; null for never
+     */
     public record CreatedTokenResponse(UUID id, String name, String token, OffsetDateTime expiresAt) {}
 
+    /**
+     * A group the user is in.
+     *
+     * @param id the group's id
+     * @param name its name
+     */
     public record UserGroupMembershipView(UUID id, String name) {}
 
+    /**
+     * A token, without its value.
+     *
+     * @param id the token's id
+     * @param name what it's called
+     * @param createdAt when it was issued
+     * @param expiresAt when it expires; null for never
+     */
     public record TokenSummaryResponse(UUID id, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
 
     private final UserStore store;
@@ -54,6 +111,16 @@ public class UserAdminController {
     private final DefaultUserGroupInitializer defaultUserGroupInitializer;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
+    /**
+     * Creates the controller.
+     *
+     * @param store the users
+     * @param userGroupStore the groups
+     * @param userService changes users
+     * @param patService issues and revokes tokens
+     * @param principalResolver who is asking
+     * @param defaultUserGroupInitializer the default group new users join
+     */
     public UserAdminController(UserStore store, UserGroupStore userGroupStore, UserService userService, PersonalAccessTokenService patService,
                                ExternalPrincipalResolver principalResolver, DefaultUserGroupInitializer defaultUserGroupInitializer) {
         this.store = store;

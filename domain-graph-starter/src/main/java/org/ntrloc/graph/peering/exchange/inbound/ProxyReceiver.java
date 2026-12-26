@@ -76,6 +76,17 @@ public class ProxyReceiver {
     private final MutationRequestProcessor mutations;
     private final SchemaService schemaService;
 
+    /**
+     * Creates the receiver.
+     *
+     * @param journal writes the journal and register together
+     * @param origins maps foreign things to local ones
+     * @param registerStore reads the register
+     * @param mutations removes a proxy's links through the ledger
+     * @param schemaService reads and changes the schema
+     * @param binaryLinks reads item–binary links
+     * @param binaryRead reads binaries
+     */
     public ProxyReceiver(JournalRegisterCoordinator journal, PeeringOrigins origins, RegisterStoreReader registerStore,
                          MutationRequestProcessor mutations, SchemaService schemaService,
                          org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks,
@@ -93,6 +104,10 @@ public class ProxyReceiver {
      * The local item type a peer lends: made if it isn't here yet, from the peer's definition of it, and marked as lent
      * so it's read-only here. Returns the local type id. A local type already using the name fails it: the two domains'
      * names collide, and that's for an admin to resolve, not to be guessed at.
+     *
+     * @param typeOrigin the type's origin
+     * @param definition the type
+     * @return the local type's id
      */
     public UUID receiveLentType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition) {
         return receiveLentType(typeOrigin, definition, LentKind.PLACEHOLDER);
@@ -101,12 +116,22 @@ public class ProxyReceiver {
     /**
      * As receiveLentType(typeOrigin, definition), held here as kind says: REFERENCED for a type whose items are never
      * held here, lent for its definition alone, so projections can read and search its items at their source.
+     *
+     * @param typeOrigin the type's origin
+     * @param definition the type
+     * @param kind how it's held here
+     * @return the local type's id
      */
     public UUID receiveLentType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind) {
         return lendType(typeOrigin, definition, kind, null).id();
     }
 
-    /** What lending a type or trait did here: its local id, and each change to one already here, in plain words. */
+    /**
+     * What lending a type or trait did here: its local id, and each change to one already here, in plain words.
+     *
+     * @param id the local id
+     * @param changes each change to one already here
+     */
     public record Lent(UUID id, List<String> changes) {
     }
 
@@ -116,6 +141,12 @@ public class ProxyReceiver {
      * whatever uses them carry on), moved from or to its supertype, changed and removed; its name, description,
      * pattern, supertype and traits as sent. A copy's type stays abstract only while it's sent as structure. Null (a
      * peer that doesn't send them), a type held as copies only gains what it lacks, and nothing else changes.
+     *
+     * @param typeOrigin the type's origin
+     * @param definition the type
+     * @param kind how it's held here
+     * @param propertyOrigins each property's id at the source, by name; may be null
+     * @return what lending it did
      */
     public Lent lendType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind,
                          @Nullable Map<String, UUID> propertyOrigins) {
@@ -144,12 +175,23 @@ public class ProxyReceiver {
      * origin. Already here, it gains any property it doesn't have yet: a trait shared by several lent types holds every
      * property any of them lends. Returns the local trait id. A local trait already using the name fails it, as a lent
      * type's does.
+     *
+     * @param traitOrigin the trait's origin
+     * @param definition the trait
+     * @return the local trait's id
      */
     public UUID receiveLentTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition) {
         return lendTrait(traitOrigin, definition, null).id();
     }
 
-    /**  A lent trait, made here or brought up to date, as lendType does a type. */
+    /**
+     * A lent trait, made here or brought up to date, as lendType does a type.
+     *
+     * @param traitOrigin the trait's origin
+     * @param definition the trait
+     * @param propertyOrigins each property's id at the source, by name; may be null
+     * @return what lending it did
+     */
     public Lent lendTrait(ForeignOrigin traitOrigin, CreateTraitDefinitionMutation definition, @Nullable Map<String, UUID> propertyOrigins) {
         return LentSchemaGuard.receiving(() -> {
             var existing = origins.localTraitId(traitOrigin);
@@ -396,6 +438,11 @@ public class ProxyReceiver {
      * through the ledger first). keptAs REFERENCED: the type stays, its items read and searched at their source; null:
      * it isn't lent at all any more, and goes from the schema, with the link types on it (still known as lent; lending
      * it again makes it anew). Safe to repeat. Returns what it removed.
+     *
+     * @param typeOrigin the type's origin
+     * @param keptAs REFERENCED to keep it; null to remove it
+     * @param releaser the user the receiver writes as
+     * @return what was removed
      */
     public Release withdraw(ForeignOrigin typeOrigin, @Nullable LentKind keptAs, NtrlocPrincipal releaser) {
         return LentSchemaGuard.receiving(() -> withdrawReceived(typeOrigin, keptAs, releaser));
@@ -473,6 +520,8 @@ public class ProxyReceiver {
      * A link type between two lent types from the same source, as lent with them: its perspectives name local (lent)
      * type ids. Made once; one whose first perspective already exists on its type is taken to be here already. It goes
      * with its types when they're released. No links of it are ever held here: they're reached at the source.
+     *
+     * @param definition the link type, in local terms
      */
     public void receiveLentLinkType(CreateLinkDefinitionMutation definition) {
         LentSchemaGuard.receiving(() -> receiveLinkType(definition));
@@ -490,6 +539,12 @@ public class ProxyReceiver {
      * The local proxy for a foreign item, made if it isn't here yet. itemTypeId must be a type lent by the item's
      * own domain. properties: by the lent type's local property ids; empty for an empty proxy, and only for one unless
      * the type is held as copies (MATERIALIZED).
+     *
+     * @param origin the foreign item
+     * @param itemTypeId its local type
+     * @param properties its values, by local property id
+     * @param receiver the user the receiver writes as
+     * @return the proxy's id
      */
     public UUID receive(ForeignOrigin origin, UUID itemTypeId, Map<UUID, Object> properties, NtrlocPrincipal receiver) {
         ForeignOrigin typeOrigin = origins.typeOrigin(itemTypeId)
@@ -508,7 +563,13 @@ public class ProxyReceiver {
                 .orElseGet(() -> journal.receive(new ProxyReceived(origin, itemTypeId, properties), receiver.id()));
     }
 
-    /** New values for some of a proxy's properties, by local property id. Only for a copy (its type MATERIALIZED). */
+    /**
+     * New values for some of a proxy's properties, by local property id. Only for a copy (its type MATERIALIZED).
+     *
+     * @param origin the foreign item
+     * @param properties the new values, by local property id
+     * @param receiver the user the receiver writes as
+     */
     public void update(ForeignOrigin origin, Map<UUID, Object> properties, NtrlocPrincipal receiver) {
         UUID proxy = origins.localItemId(origin).orElseThrow(() -> new IllegalArgumentException("No proxy for " + origin));
         UUID itemTypeId = registerStore.findItemTypeId(proxy).orElseThrow();
@@ -522,6 +583,9 @@ public class ProxyReceiver {
      * The origin takes its item back. In two steps, each its own transaction: first the proxy's links go, through the
      * ledger, since they're this domain's facts; then the proxy itself, through the journal. Interrupted between the
      * two, the links are gone and the proxy isn't; calling this again finishes it.
+     *
+     * @param origin the foreign item
+     * @param receiver the user the receiver writes as
      */
     public void reclaim(ForeignOrigin origin, NtrlocPrincipal receiver) {
         var proxy = origins.localItemId(origin);
@@ -538,6 +602,12 @@ public class ProxyReceiver {
      * changed ones updated, ones no longer sent removed (with whatever was received through them), and the display
      * binary set. What a link accepts is kept only if this domain has a binary type or trait by that name, else it
      * accepts any. Returns what changed here, in plain words.
+     *
+     * @param itemTypeId the local type
+     * @param sent its binary links, as sent
+     * @param displayBinary its display binary link's name
+     * @param receiver the user the receiver writes as
+     * @return what changed here
      */
     public List<String> lendBinaryLinks(UUID itemTypeId, List<LentBinaryLink> sent, @Nullable String displayBinary, NtrlocPrincipal receiver) {
         return LentSchemaGuard.receiving(() -> {
@@ -655,6 +725,14 @@ public class ProxyReceiver {
      * the lent link type the two perspectives belong to. Both items must be proxies from the link's own source, at
      * least one a copy (a link between placeholders stays the source's, reached there), and each perspective must be on
      * its item's type. Returns the local link id. Safe to repeat.
+     *
+     * @param linkOrigin the link's origin
+     * @param itemA one end's local item
+     * @param perspectiveA its perspective
+     * @param itemB the other end's local item
+     * @param perspectiveB its perspective
+     * @param receiver the user the receiver writes as
+     * @return the link's local id
      */
     public UUID receiveLink(ForeignOrigin linkOrigin, UUID itemA, UUID perspectiveA, UUID itemB, UUID perspectiveB, NtrlocPrincipal receiver) {
         var existing = origins.localLinkId(linkOrigin);
@@ -682,6 +760,14 @@ public class ProxyReceiver {
     /**
      * receiveLink in the source's terms: each end by its item's origin and its perspective's name, as sent. Both items
      * must already be held here from that source.
+     *
+     * @param linkOrigin the link's origin
+     * @param itemA one end's item, by its origin
+     * @param perspectiveA its perspective's name
+     * @param itemB the other end's item, by its origin
+     * @param perspectiveB its perspective's name
+     * @param receiver the user the receiver writes as
+     * @return the link's local id
      */
     public UUID receiveLink(ForeignOrigin linkOrigin, ForeignOrigin itemA, String perspectiveA, ForeignOrigin itemB, String perspectiveB,
                             NtrlocPrincipal receiver) {
@@ -709,6 +795,13 @@ public class ProxyReceiver {
      * A copy holding a binary at its source, held here too: the copy's proxy linked to binaryId (received already, with
      * its content) through the binary link perspective of that name on its type. Made if it isn't yet; returns the
      * local link id. Safe to repeat.
+     *
+     * @param linkOrigin the binary link's origin
+     * @param item the copy, by its origin
+     * @param perspective the binary link's name
+     * @param binaryId the binary, as received
+     * @param receiver the user the receiver writes as
+     * @return the link's local id
      */
     public UUID receiveBinaryLink(ForeignOrigin linkOrigin, ForeignOrigin item, String perspective, UUID binaryId, NtrlocPrincipal receiver) {
         var existing = origins.localLinkId(linkOrigin);
@@ -728,13 +821,23 @@ public class ProxyReceiver {
                 proxy, binaryId), receiver.id());
     }
 
-    /**  A received binary link goes, its source having detached the binary. One that isn't here is already gone. */
+    /**
+     * A received binary link goes, its source having detached the binary. One that isn't here is already gone.
+     *
+     * @param linkOrigin the binary link's origin
+     * @param receiver the user the receiver writes as
+     */
     public void removeBinaryLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
         if (origins.localLinkId(linkOrigin).isEmpty()) return;
         journal.removeBinaryLink(new org.ntrloc.graph.peering.exchange.inbound.journal.BinaryLinkRemoved(linkOrigin), receiver.id());
     }
 
-    /**  A received link goes, its source having removed it. One that isn't here is already gone. */
+    /**
+     * A received link goes, its source having removed it. One that isn't here is already gone.
+     *
+     * @param linkOrigin the link's origin
+     * @param receiver the user the receiver writes as
+     */
     public void removeLink(ForeignOrigin linkOrigin, NtrlocPrincipal receiver) {
         if (origins.localLinkId(linkOrigin).isEmpty()) return;
         journal.removeLink(new LinkRemoved(linkOrigin), receiver.id());
@@ -752,6 +855,9 @@ public class ProxyReceiver {
     /**
      * What releasing a source would remove: its proxies, the links to them (this domain's own, in the ledger), its
      * lent types, and the link types defined on those (which go with them, ending any local type's links to them).
+     *
+     * @param source the source
+     * @return what would be removed
      */
     public Release preview(String source) {
         List<UUID> proxies = origins.proxiesFrom(source);
@@ -762,9 +868,7 @@ public class ProxyReceiver {
         List<UUID> traits = origins.lentTraitsFrom(source);
         List<String> removedNames = java.util.stream.Stream.concat(typeNames.stream(),
                 schema.traits().stream().filter(t -> traits.contains(t.id())).map(t -> t.name())).sorted().toList();
-        /**
-         * Each link type touching a lent type, described from the other end where there is one ("Shelf holds Product").
-         */
+        // Each link type touching a lent type, described from the other end where there is one ("Shelf holds Product").
         Map<UUID, String> linkTypes = new TreeMap<>();
         for (var item : schema.items()) {
             boolean lent = types.contains(item.id());
@@ -789,6 +893,10 @@ public class ProxyReceiver {
      *
      * <p>Safe to repeat, and resumable: each proxy and each type is its own transaction, and whatever an interrupted
      * release left is what the next one does. Returns what it removed.
+     *
+     * @param source the source
+     * @param releaser the user the receiver writes as
+     * @return what was removed
      */
     public Release release(String source, NtrlocPrincipal releaser) {
         return LentSchemaGuard.receiving(() -> releaseReceived(source, releaser));
@@ -800,7 +908,7 @@ public class ProxyReceiver {
             removeLinks(proxy, releaser);
             origins.itemOrigin(proxy).ifPresent(origin -> journal.release(new ProxyReleased(origin), releaser.id()));
         }
-        /** Subtypes before their supertypes (a type with subtypes can't go), then the traits they were built on. */
+        // Subtypes before their supertypes (a type with subtypes can't go), then the traits they were built on.
         var items = schemaService.getAdminSchema().items();
         Map<UUID, UUID> supertypes = new java.util.HashMap<>();
         items.forEach(t -> { if (t.supertypeId() != null) supertypes.put(t.id(), t.supertypeId()); });
@@ -821,8 +929,20 @@ public class ProxyReceiver {
         return depth;
     }
 
-    /** What a release removes: counts of proxies and of links to them, and the names of lent types and of link types. */
+    /**
+     * What a release removes: counts of proxies and of links to them, and the names of lent types and of link types.
+     *
+     * @param proxies how many proxies
+     * @param links how many links to them
+     * @param types the lent types' names
+     * @param linkTypes the link types' names
+     */
     public record Release(int proxies, int links, List<String> types, List<String> linkTypes) {
+        /**
+         * Whether nothing would be removed.
+         *
+         * @return whether it's empty
+         */
         public boolean isEmpty() {
             return proxies == 0 && links == 0 && types.isEmpty();
         }

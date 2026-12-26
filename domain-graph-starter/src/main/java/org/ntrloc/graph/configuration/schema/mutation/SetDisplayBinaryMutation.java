@@ -13,6 +13,9 @@ import org.springframework.lang.Nullable;
  * binary represents its items visually, as the display label pattern does in words. It must hold at most one binary
  * (DisplayBinaryCheck). Not part of UpdateItemDefinitionMutation, which replaces everything it names: an editor that
  * doesn't know of this setting would otherwise clear it.
+ *
+ * @param itemTypeId the item type
+ * @param perspectiveId the binary link perspective; null to clear it
  */
 public record SetDisplayBinaryMutation(UUID itemTypeId, @Nullable UUID perspectiveId) implements DefinitionMutation {
 }

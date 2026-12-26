@@ -27,6 +27,14 @@ public class InboundRefusalService {
     private final SchemaService schemaService;
     private final ObjectProvider<ProblemsChanged> problemsChanged;
 
+    /**
+     * Creates the service.
+     *
+     * @param store the refusals
+     * @param origins maps foreign types to local ones
+     * @param schemaService names types
+     * @param problemsChanged tells admins problems changed
+     */
     public InboundRefusalService(InboundRefusalStore store, PeeringOrigins origins, SchemaService schemaService, ObjectProvider<ProblemsChanged> problemsChanged) {
         this.store = store;
         this.origins = origins;
@@ -34,6 +42,12 @@ public class InboundRefusalService {
         this.problemsChanged = problemsChanged;
     }
 
+    /**
+     * Whether a message is about a type or link type, rather than an item.
+     *
+     * @param kind the message's kind
+     * @return whether it is
+     */
     public static boolean typeLevel(Delivery.Kind kind) {
         return switch (kind) {
             case TYPE_LENT, TYPE_MATERIALIZED, TYPE_REACHABLE, TYPE_REDEFINED, TYPE_WITHDRAWN, LINK_TYPE_LENT -> true;
@@ -61,6 +75,11 @@ public class InboundRefusalService {
         if (about != null && store.remove(relationshipId, about)) publish();
     }
 
+    /**
+     * Every refusal standing.
+     *
+     * @return the refusals
+     */
     public List<InboundRefusalStore.Refusal> all() {
         return store.all();
     }

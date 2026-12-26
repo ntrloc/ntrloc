@@ -7,7 +7,7 @@ import { toPropertyTree, toSource } from './propertyTreeShaping'
 
 /**
  * A perspective's limits; going forward, the minimum binds new items only and the maximum only stops additions
- * (decision 20).
+ *.
  */
 const cardinalityOf = (p) => ({
   min: p.minCardinality,

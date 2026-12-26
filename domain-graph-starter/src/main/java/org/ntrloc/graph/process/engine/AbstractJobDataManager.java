@@ -19,7 +19,7 @@ import java.util.List;
  * The five runtime job kinds, all in process_job, told apart by job_kind. Suspended and dead-letter jobs are never
  * locked, so their lock fields are no-ops.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extends AbstractProcessDataManager {
 
@@ -42,39 +42,84 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
 
     private static final String SELECT = SELECT_COLUMNS + " WHERE job_kind = :kind";
 
+    /**
+     * This manager's job kind, as stored in job_kind.
+     *
+     * @return the kind
+     */
     protected abstract String jobKind();
 
+    /**
+     * A new, empty entity of this manager's kind.
+     *
+     * @return the entity
+     */
     protected abstract T newEntity();
 
+    /**
+     * The entity type this manager's rows map to.
+     *
+     * @return the type
+     */
     protected abstract Class<T> entityType();
 
     /**
-     * entity is unused in these base no-op hooks -- kept to match the override signature that
-     * Job/TimerJob/ExternalWorkerJob use for their real implementations (Suspended/DeadLetter fall through to these
-     * defaults instead).
+     * The entity's lock owner: none here, for the kinds that are never locked; the kinds that are override it.
+     *
+     * @param entity the job
+     * @return its lock owner, or null
      */
     @SuppressWarnings("java:S1172")
     protected String lockOwner(T entity) {
         return null;
     }
 
+    /**
+     * Sets the entity's lock owner: a no-op here, for the kinds that are never locked.
+     *
+     * @param entity the job
+     * @param lockOwner the lock owner
+     */
     protected void setLockOwner(T entity, String lockOwner) {
         // no-op: not modeled on this job kind's entity interface.
     }
 
+    /**
+     * The entity's lock expiration: none here, for the kinds that are never locked.
+     *
+     * @param entity the job
+     * @return its lock expiration, or null
+     */
     @SuppressWarnings("java:S1172")
     protected Date lockExpirationTime(T entity) {
         return null;
     }
 
+    /**
+     * Sets the entity's lock expiration: a no-op here, for the kinds that are never locked.
+     *
+     * @param entity the job
+     * @param time the lock expiration
+     */
     protected void setLockExpirationTime(T entity, Date time) {
         // no-op: not modeled on this job kind's entity interface.
     }
 
+    /**
+     * A new job of this kind, not yet stored.
+     *
+     * @return the job
+     */
     public T create() {
         return newEntity();
     }
 
+    /**
+     * The job of this kind with this id.
+     *
+     * @param id the job's id
+     * @return the job, or null
+     */
     public T findById(String id) {
         return jdbcClient().sql(SELECT + " AND id = :id")
                 .param("kind", jobKind())
@@ -88,6 +133,8 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
      * An upsert: Flowable moves a job between kinds by inserting the new kind with the same id, then deleting the old
      * one. With one row per job, that insert updates the row's kind, and delete() only removes rows of this manager's
      * kind.
+     *
+     * @param entity the job to store
      */
     public void insert(T entity) {
         assignIdIfMissing(entity);
@@ -155,6 +202,12 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
         session().registerFlush(entityType(), entity.getId(), entity, () -> update(entity));
     }
 
+    /**
+     * Writes a changed job back, checking its revision.
+     *
+     * @param entity the job
+     * @return the job, at its new revision
+     */
     public T update(T entity) {
         int rowsAffected = jdbcClient().sql("""
                 UPDATE process_job SET
@@ -209,6 +262,11 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
         return entity;
     }
 
+    /**
+     * Deletes the job with this id, if it's still of this kind.
+     *
+     * @param id the job's id
+     */
     public void delete(String id) {
         // Scoped to this manager's own kind (see insert()'s comment): if the row was already
         // upserted to a different job_kind by a move that ran first in the same transaction, this
@@ -220,10 +278,21 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
         session().evict(entityType(), id);
     }
 
+    /**
+     * Deletes a job, if it's still of this kind.
+     *
+     * @param entity the job
+     */
     public void delete(T entity) {
         delete(entity.getId());
     }
 
+    /**
+     * The jobs of this kind in an execution.
+     *
+     * @param executionId the execution
+     * @return the jobs
+     */
     public List<T> findJobsByExecutionId(String executionId) {
         return jdbcClient().sql(SELECT + " AND execution_id = :executionId")
                 .param("kind", jobKind())
@@ -232,6 +301,12 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
                 .list();
     }
 
+    /**
+     * The jobs of this kind in a process instance.
+     *
+     * @param processInstanceId the process instance
+     * @return the jobs
+     */
     public List<T> findJobsByProcessInstanceId(String processInstanceId) {
         return jdbcClient().sql(SELECT + " AND process_instance_id = :processInstanceId")
                 .param("kind", jobKind())
@@ -240,6 +315,12 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
                 .list();
     }
 
+    /**
+     * The job of this kind with this correlation id.
+     *
+     * @param correlationId the correlation id
+     * @return the job, or null
+     */
     public T findJobByCorrelationId(String correlationId) {
         return jdbcClient().sql(SELECT + " AND correlation_id = :correlationId")
                 .param("kind", jobKind())
@@ -249,6 +330,12 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
                 .orElse(null);
     }
 
+    /**
+     * Moves a deployment's jobs to a tenant: a no-op, as tenants aren't modeled.
+     *
+     * @param deploymentId the deployment
+     * @param newTenantId the tenant
+     */
     public void updateJobTenantIdForDeployment(String deploymentId, String newTenantId) {
         // no-op: tenants aren't modeled in this app.
     }
@@ -256,6 +343,11 @@ abstract class AbstractJobDataManager<T extends AbstractRuntimeJobEntity> extend
     /**
      * protected, not private: subclasses issuing their own queries beyond this base class's finders (e.g.
      * JobDataManagerImpl.findJobsToExecute) reuse this as their row mapper too.
+     *
+     * @param rs the result set, at a job's row
+     * @param rowNum the row's number
+     * @return the session's cached job with that id, or one mapped from the row
+     * @throws SQLException when the row can't be read
      */
     protected T cacheOrMap(ResultSet rs, int rowNum) throws SQLException {
         String id = rs.getString("id");

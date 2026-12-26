@@ -24,6 +24,12 @@ public class PeeringJournalStore implements JournalStoreReader, JournalStoreWrit
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads the entries
+     */
     public PeeringJournalStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;

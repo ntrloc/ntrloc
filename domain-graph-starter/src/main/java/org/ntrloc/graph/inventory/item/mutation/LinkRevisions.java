@@ -27,17 +27,31 @@ public class LinkRevisions {
     private final LinkConformanceRegister conformance;
     private final StructuralRevisions revisions;
 
+    /**
+     * Creates the judge.
+     *
+     * @param register reads links' values
+     * @param conformance the links' conformance
+     * @param revisions structural revisions
+     */
     public LinkRevisions(RegisterStoreReader register, LinkConformanceRegister conformance, StructuralRevisions revisions) {
         this.register = register;
         this.conformance = conformance;
         this.revisions = revisions;
     }
 
+    /**
+     * Judges a write to an existing link, from its current revision.
+     *
+     * @param linkId the link
+     * @param diff the write's values, by property id
+     * @return the judgement
+     */
     public Judgement judgeWrite(UUID linkId, Map<UUID, Object> diff) {
         return judge(linkId, conformance.current(linkId).orElseThrow().revision(), diff);
     }
 
-    /** The link's committed values, with the diff applied, judged from revision `from` on. */
+    /** The link's committed values, with the diff applied, judged from revision {@code from} on. */
     Judgement judge(UUID linkId, int from, Map<UUID, Object> diff) {
         UUID linkTypeId = register.findLinkTypeId(linkId).orElseThrow();
         Map<UUID, Object> before = new HashMap<>(register.currentLinkPropertiesById(linkId, linkTypeId));

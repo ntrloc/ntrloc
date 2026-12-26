@@ -133,7 +133,7 @@ class PipelineReach {
         return facts;
     }
 
-    /** The items `steps` lead to `itemId` from: back through each step's far end, last step first. */
+    /** The items {@code steps} lead to {@code itemId} from: back through each step's far end, last step first. */
     private Set<UUID> back(UUID itemId, List<UUID> steps, Map<UUID, UUID> farEnd) {
         Set<UUID> current = Set.of(itemId);
         for (int i = steps.size() - 1; i >= 0 && !current.isEmpty(); i--) {

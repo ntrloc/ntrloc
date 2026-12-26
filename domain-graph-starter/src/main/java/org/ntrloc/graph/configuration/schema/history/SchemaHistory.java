@@ -22,9 +22,9 @@ import java.util.UUID;
 
 /**
  * The schema's history in the live changelog: for a batch of schema changes, one new schema revision, and one entry per
- * element it created, changed, removed or restored (`<kind>.created`, `.updated`, `.removed`, `.restored`; `.deleted`
+ * element it created, changed, removed or restored ({@code <kind>.created}, {@code .updated}, {@code .removed}, {@code .restored}; {@code .deleted}
  * only for a trait implementation), with the element before and after. A removal or restore also appends the element's
- * status entry (decision 47). Worked out by comparing the schema's stored elements before and after the batch, so a
+ * status entry. Worked out by comparing the schema's stored elements before and after the batch, so a
  * cascade (an item type's properties going with it) is recorded as what it really removed.
  */
 @Component
@@ -38,6 +38,14 @@ public class SchemaHistory {
     private final ChangeLog changeLog;
     private final SchemaElementStatusStore statuses;
 
+    /**
+     * Creates the history.
+     *
+     * @param elements the schema as stored
+     * @param revisions the schema revisions
+     * @param changeLog the live changelog
+     * @param statuses removals and restores
+     */
     public SchemaHistory(SchemaElements elements, SchemaRevisionStore revisions, ChangeLog changeLog, SchemaElementStatusStore statuses) {
         this.elements = elements;
         this.revisions = revisions;
@@ -48,6 +56,8 @@ public class SchemaHistory {
     /**
      * Holds the schema for the batch (batches go one at a time, so each compares against the one before it) and
      * returns it as it is now, to compare with after the batch.
+     *
+     * @return the schema as stored, by element key
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Map<String, Element> before() {
@@ -56,8 +66,11 @@ public class SchemaHistory {
     }
 
     /**
-     * Records what the batch changed since `before`, in the batch's transaction, as one new schema revision. A
+     * Records what the batch changed since {@code before}, in the batch's transaction, as one new schema revision. A
      * batch that changed nothing makes none. Returns the schema revision the schema is now at.
+     *
+     * @param before the schema before the batch
+     * @return the schema revision
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long recordSince(Map<String, Element> before) {

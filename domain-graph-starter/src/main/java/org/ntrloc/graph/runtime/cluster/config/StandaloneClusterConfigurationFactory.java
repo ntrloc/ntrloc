@@ -19,12 +19,23 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+/** A cluster of one: joins no other members. */
 @Component
 @ConditionalOnProperty(value = "cluster.strategy", havingValue = "standalone", matchIfMissing = true)
 public class StandaloneClusterConfigurationFactory extends AbstractClusterConfiguration implements ClusterConfigurationFactory {
 
     private static final Logger LOG = LogManager.getLogger(StandaloneClusterConfigurationFactory.class);
 
+    /**
+     * Creates the factory.
+     *
+     * @param clusterName the cluster's name
+     * @param mapConfigs the cluster's maps
+     * @param listConfigs the cluster's lists
+     * @param topicConfigs the cluster's topics
+     * @param queueConfigs the cluster's queues
+     * @param scheduledExecutorConfigs the cluster's scheduled executors
+     */
     public StandaloneClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
                                                  List<MapConfig> mapConfigs,
                                                  List<ListConfig> listConfigs,

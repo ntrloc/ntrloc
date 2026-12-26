@@ -45,10 +45,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-// Builds the admin schema projection (full detail for the schema editor) from SchemaStore's
-// raw rows, via SchemaContentResolver for the content-resolution logic shared with
-// SchemaCalculatedViewBuilder. Split out of the single SchemaViewBuilder that used to build both
-// projections -- see SchemaContentResolver's own comment for why.
+/**
+ * Builds the admin schema view (full detail, for the schema editor) from SchemaStore's rows, with
+ * SchemaContentResolver.
+ */
 @Component
 public class SchemaAdminViewBuilder {
 
@@ -67,16 +67,21 @@ public class SchemaAdminViewBuilder {
         this.binarySchema = binarySchema;
     }
 
+    /**
+     * Builds the admin schema view.
+     *
+     * @return the view
+     */
     public AdminSchemaView buildAdminSchema() {
         var items  = store.getAllItems();
         var traits = store.getAllTraits();
 
-        /** id → name (for resolving perspective targets, which are keyed by item-or-trait id) */
+        // id → name (for resolving perspective targets, which are keyed by item-or-trait id)
         Map<UUID, String> entityNameMap = new HashMap<>();
         items.forEach(i -> entityNameMap.put(i.id(), i.name()));
         traits.forEach(t -> entityNameMap.put(t.id(), t.name()));
 
-        /** item ids — used to determine targetKind on link perspectives */
+        // item ids — used to determine targetKind on link perspectives
         Set<UUID> itemEntityIds = items.stream()
                 .map(ItemRecord::id)
                 .collect(Collectors.toSet());

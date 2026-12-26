@@ -32,6 +32,13 @@ public class NtrlocLdapAuthenticationProvider implements AuthenticationProvider 
     private final ExternalPrincipalResolver principals;
     private final ExternalUserProvisioner provisioner;
 
+    /**
+     * Creates the provider.
+     *
+     * @param ldap the directory to authenticate against
+     * @param principals resolves who signed in
+     * @param provisioner makes accounts for people the directory knows but ntrloc doesn't
+     */
     public NtrlocLdapAuthenticationProvider(LdapConfigurationService ldap, ExternalPrincipalResolver principals,
                                             ExternalUserProvisioner provisioner) {
         this.ldap = ldap;

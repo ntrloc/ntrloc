@@ -27,7 +27,7 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
     private UserStore userStore;
 
     /**
-     * ledger_entry.created_by (Part E) is a NOT NULL FK to security_user.id -- every append call below needs a real,
+     * ledger_entry.created_by is a NOT NULL FK to security_user.id -- every append call below needs a real,
      * backed actor.
      */
     private UUID actor;

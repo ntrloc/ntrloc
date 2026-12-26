@@ -33,6 +33,14 @@ public class PeeringLendingService {
     private final SchemaService schemaService;
     private final PeeringOrigins origins;
 
+    /**
+     * Creates the service.
+     *
+     * @param properties the configured lend types
+     * @param relationships the relationships
+     * @param schemaService reads the schema
+     * @param origins tells lent types from local ones
+     */
     public PeeringLendingService(PeeringProperties properties, PeeringRelationshipService relationships, SchemaService schemaService,
                           PeeringOrigins origins) {
         this.properties = properties;
@@ -45,6 +53,9 @@ public class PeeringLendingService {
      * What a relationship lends, one Lend per type: as chosen when it was asked for, an older choice (types with links
      * to follow) read as placeholders and referenced types, or (asked for before any choice) the
      * configured types as placeholders. Every one with access.
+     *
+     * @param relationshipId the relationship
+     * @return the lends
      */
     public List<Delivery.Lend> lendsOf(UUID relationshipId) {
         List<Delivery.Lend> chosen = relationships.outbound(relationshipId).map(OutboundRelationshipRecord::lends).orElse(null);
@@ -75,7 +86,12 @@ public class PeeringLendingService {
         return List.copyOf(byType.values());
     }
 
-    /** The types (by id here) whose items the target may see over a relationship: every one lent with access. */
+    /**
+     * The types (by id here) whose items the target may see over a relationship: every one lent with access.
+     *
+     * @param relationshipId the relationship
+     * @return the types' ids
+     */
     public Set<UUID> visibleTypes(UUID relationshipId) {
         Set<String> names = new HashSet<>();
         lendsOf(relationshipId).stream().filter(Delivery.Lend::accessible).forEach(l -> names.add(l.type()));
@@ -87,6 +103,9 @@ public class PeeringLendingService {
     /**
      * The perspectives the target may follow from each visible type (by id): those of lent link types, every type they
      * lead to visible too. Followed either way, since a link type's perspectives are on both its ends.
+     *
+     * @param relationshipId the relationship
+     * @return the perspectives, by type id
      */
     public Map<UUID, Set<String>> followable(UUID relationshipId) {
         Set<UUID> visible = visibleTypes(relationshipId);
@@ -106,7 +125,11 @@ public class PeeringLendingService {
         return followable;
     }
 
-    /** What may be lent: this domain's own types (never one lent to it), for the Peering screen's choices. */
+    /**
+     * What may be lent: this domain's own types (never one lent to it), for the Peering screen's choices.
+     *
+     * @return the type names
+     */
     public List<String> lendable() {
         return schemaService.getAdminSchema().items().stream()
                 .filter(t -> !origins.isForeignType(t.id()) && !t.abstractType())
@@ -118,6 +141,8 @@ public class PeeringLendingService {
      * something sent or accessible; placeholders and referenced types (sent as nothing) accessible, since otherwise the
      * target could never see them. Copies (MATERIALIZED) may be sent with or without access; whether the target can hold
      * them is the target's to say, and it refuses a request or change lending copies it can't hold.
+     *
+     * @param lends the lends
      */
     public void validate(List<Delivery.Lend> lends) {
         Set<String> lendable = new HashSet<>(lendable());
@@ -164,7 +189,11 @@ public class PeeringLendingService {
     record Brought(List<String> supertypes, List<String> traits) {
     }
 
-    /** What each lendable type would bring as copies, by name; only types that bring something are present. For the Peering screen. */
+    /**
+     * What each lendable type would bring as copies, by name; only types that bring something are present. For the Peering screen.
+     *
+     * @return what each would bring, by name
+     */
     public Map<String, Brought> broughtByCopies() {
         var schema = schemaService.getAdminSchema();
         Map<String, Brought> brought = new java.util.TreeMap<>();
@@ -182,6 +211,13 @@ public class PeeringLendingService {
         return brought;
     }
 
+    /**
+     * A type's supertype in the schema.
+     *
+     * @param schema the schema
+     * @param type the type
+     * @return the supertype, or null
+     */
     public static AdminItemDefinitionView supertypeOf(AdminSchemaView schema, AdminItemDefinitionView type) {
         if (type.supertypeId() == null) return null;
         return schema.items().stream().filter(t -> t.id().equals(type.supertypeId())).findFirst().orElse(null);
@@ -192,6 +228,9 @@ public class PeeringLendingService {
      * What the relationship lends, as per-type lends. One asked for before those (types with links to follow, or no choice
      * at all) says nothing of the types its links reach, which only the source knows: it's read from what's held here,
      * each lent type as what it's held as.
+     *
+     * @param relationship the relationship
+     * @return the lends
      */
     public java.util.List<Delivery.Lend> lendsInForce(InboundRelationshipRecord relationship) {
         var lends = relationship.lends();

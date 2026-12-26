@@ -24,14 +24,23 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-// The Operations screen's Problems card, admins only.
+/** The Operations screen's Problems card, admins only. */
 @RestController
 @RequestMapping("/api/admin/operations/problems")
 public class OperationalProblemsController {
 
     /**
-     * A problem as sent: kind is area and kind ("peering.messageRefused"); fields, the kind's own record components,
-     * for a screen that has a layout of its own for it; view, what any screen can show.
+     * A problem as sent.
+     *
+     * @param key the problem's key
+     * @param area the area's id
+     * @param areaLabel the area as an admin knows it
+     * @param kind area and kind ("peering.messageRefused")
+     * @param severity an alert or a notice
+     * @param since when it started
+     * @param actions what an admin can do about it now
+     * @param view what any screen can show
+     * @param fields the kind's own record components, for a screen with a layout of its own for it
      */
     public record SentProblem(String key, String area, String areaLabel, String kind, OperationalProblem.Severity severity, Instant since,
                               List<ProblemAction> actions, ProblemView view, JsonNode fields) {
@@ -41,6 +50,13 @@ public class OperationalProblemsController {
     private final ExternalPrincipalResolver principalResolver;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the controller.
+     *
+     * @param problems every area's problems
+     * @param principalResolver who is asking
+     * @param objectMapper turns a problem's own fields into JSON
+     */
     public OperationalProblemsController(OperationalProblemsService problems, ExternalPrincipalResolver principalResolver, ObjectMapper objectMapper) {
         this.problems = problems;
         this.principalResolver = principalResolver;

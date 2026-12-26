@@ -33,6 +33,13 @@ public class NtrlocSamlResponseConverter implements Converter<ResponseToken, Sam
     private final ExternalPrincipalResolver principals;
     private final ExternalUserProvisioner provisioner;
 
+    /**
+     * Creates the converter.
+     *
+     * @param providers how each provider gives a person's email and name
+     * @param principals resolves who signed in
+     * @param provisioner makes accounts for people the provider knows but ntrloc doesn't
+     */
     public NtrlocSamlResponseConverter(SamlProviderService providers, ExternalPrincipalResolver principals,
                                 ExternalUserProvisioner provisioner) {
         this.providers = providers;

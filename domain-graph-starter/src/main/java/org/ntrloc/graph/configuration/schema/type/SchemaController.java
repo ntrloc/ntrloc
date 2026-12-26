@@ -16,8 +16,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The schema as the caller sees it (UserSchemaService), in its two parts: what may appear on what they can read, and
-// what they may create -- or, for an admin's On-Behalf-Of request, as that user does.
+/**
+ * The schema as the caller sees it (UserSchemaService), in its two parts: what may appear on what they can read, and
+ * what they may create -- or, for an admin's On-Behalf-Of request, as that user does.
+ */
 @RestController
 @RequestMapping("/api/schema")
 public class SchemaController {
@@ -25,6 +27,12 @@ public class SchemaController {
     private final UserSchemaService userSchemaService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param userSchemaService builds the user's schema
+     * @param principalResolver who is asking
+     */
     public SchemaController(UserSchemaService userSchemaService, ExternalPrincipalResolver principalResolver) {
         this.userSchemaService = userSchemaService;
         this.principalResolver = principalResolver;

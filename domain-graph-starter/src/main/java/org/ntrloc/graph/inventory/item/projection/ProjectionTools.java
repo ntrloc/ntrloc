@@ -16,6 +16,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+/** The MCP tool for collection projections. */
 @Component
 public class ProjectionTools {
 
@@ -24,11 +25,24 @@ public class ProjectionTools {
     private final ItemReadService itemReadService;
     private final McpPrincipalResolverAdapter principalResolver;
 
+    /**
+     * Creates the tools.
+     *
+     * @param itemReadService reads items
+     * @param principalResolver who is calling
+     */
     public ProjectionTools(ItemReadService itemReadService, McpPrincipalResolverAdapter principalResolver) {
         this.itemReadService = itemReadService;
         this.principalResolver = principalResolver;
     }
 
+    /**
+     * Runs a collection projection.
+     *
+     * @param spec the projection
+     * @param requestContext the MCP request
+     * @return the page of items
+     */
     @McpTool(description = """
             Retrieves items of a given type using a projection, with optional sorting/filtering.
 

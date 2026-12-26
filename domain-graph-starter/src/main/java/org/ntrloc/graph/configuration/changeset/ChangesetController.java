@@ -23,24 +23,63 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-// The changeset registry's API, for admins: start, list, clone, apply and discard changesets; seeing and settling what
-// one changes is ChangesetReconcileController's. A detached changeset is addressed from live, an attached one through
-// its sandbox (LIVE and IN_SANDBOX below); ChangesetScopeResolver refuses changes from the wrong one (Phase 5).
+/**
+ * The changeset registry's API, for admins: start, list, clone, apply and discard changesets; seeing and settling what
+ * one changes is ChangesetReconcileController's. A detached changeset is addressed from live, an attached one through
+ * its sandbox; ChangesetScopeResolver refuses changes from the wrong one.
+ */
 @RestController
 public class ChangesetController {
 
     private static final String LIVE = "/api/changesets/{changesetId}";
     private static final String IN_SANDBOX = "/api/sandbox/{sandboxId}/changeset";
 
-    /** The sandbox a changeset is attached to (Phase 5). */
+    /**
+     * The sandbox a changeset is attached to.
+     *
+     * @param id the sandbox
+     * @param name its name
+     */
     public record SandboxRef(UUID id, String name) {}
 
+    /**
+     * A user, by name.
+     *
+     * @param id the user
+     * @param displayName their name
+     */
     public record UserRef(UUID id, String displayName) {}
 
+    /**
+     * A changeset, as admins see it.
+     *
+     * @param id the changeset
+     * @param name its name
+     * @param status open, applied or discarded
+     * @param createdBy who started it
+     * @param createdAt when
+     * @param revision its revision
+     * @param sandbox the sandbox it's attached to; null while detached
+     */
     public record ChangesetView(UUID id, String name, String status, UserRef createdBy, OffsetDateTime createdAt, long revision, SandboxRef sandbox) {}
 
+    /**
+     * A changeset to start.
+     *
+     * @param name its name
+     */
     public record CreateChangesetRequest(String name) {}
 
+    /**
+     * What applying a changeset did.
+     *
+     * @param changeset the changeset
+     * @param roles the role changes
+     * @param groups the group changes
+     * @param memberships the membership changes
+     * @param categories the category changes
+     * @param pipelines the pipeline changes
+     */
     public record AppliedChangesetView(ChangesetView changeset, List<ChangesetRoleService.Applied> roles, List<ChangesetUserService.AppliedGroupChange> groups,
                                    List<ChangesetUserService.AppliedMembership> memberships, List<ChangesetCategoryService.Applied> categories,
                                    List<ChangesetPipelineService.Applied> pipelines) {}
@@ -51,6 +90,15 @@ public class ChangesetController {
     private final ChangesetApplyService applyService;
     private final ChangesetCloneService cloneService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param changesetService the registry
+     * @param userStore names users
+     * @param principalResolver who is asking
+     * @param applyService applies and discards changesets
+     * @param cloneService clones them
+     */
     public ChangesetController(ChangesetService changesetService, UserStore userStore, ExternalPrincipalResolver principalResolver,
                                ChangesetApplyService applyService, ChangesetCloneService cloneService) {
         this.changesetService = changesetService;

@@ -49,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+/** The schema: changing it, a batch of mutations at a time, and reading it from a cache rebuilt after every change. */
 @Service
 @DependsOnDatabaseInitialization
 public class SchemaService {
@@ -85,6 +86,29 @@ public class SchemaService {
     /** Rebuilt on the thread making a change or on a cluster message's, and read from any. */
     private final AtomicReference<AdminSchemaView> cachedAdminSchema = new AtomicReference<>();
 
+    /**
+     * Creates the service.
+     *
+     * @param controlledListService checks controlled lists
+     * @param adminViewBuilder builds the admin view
+     * @param itemMutationApplier applies item type mutations
+     * @param traitMutationApplier applies trait mutations
+     * @param propertyMutationApplier applies property and group mutations
+     * @param linkMutationApplier applies link mutations
+     * @param binaryLinkMutationApplier applies binary link mutations
+     * @param stateMutationApplier applies state machine mutations
+     * @param controlledListMutationApplier applies controlled list mutations
+     * @param restoreMutationApplier applies restores
+     * @param accessService removes what goes with a removed element
+     * @param clusterService tells other nodes to rebuild their caches
+     * @param clusterEventBroadcaster tells the UIs
+     * @param transactionTemplate runs each batch in one transaction
+     * @param events publishes the batch's events
+     * @param history records the batch's history
+     * @param structuralRevisions keeps structural revisions up
+     * @param transitions keeps open transitions up
+     * @param cardinalityRevisions keeps cardinality revisions up
+     */
     public SchemaService(ControlledListService controlledListService, SchemaAdminViewBuilder adminViewBuilder,
                           ItemMutationApplier itemMutationApplier, TraitMutationApplier traitMutationApplier,
                           PropertyMutationApplier propertyMutationApplier, LinkMutationApplier linkMutationApplier,
@@ -140,6 +164,9 @@ public class SchemaService {
      * way, the changelog, structural revisions and open transitions, and a SchemaApplyingEvent listener may still
      * refuse it. Later mutations name what earlier ones created by refId. The cache is rebuilt, and other nodes told,
      * after commit. Returns each controlled list created, the only way to learn its id.
+     *
+     * @param mutations the mutations
+     * @return the controlled lists created
      */
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
@@ -199,6 +226,11 @@ public class SchemaService {
         throw new IllegalArgumentException("Unsupported mutation: " + mutation.getClass().getSimpleName());
     }
 
+    /**
+     * The schema, from the cache.
+     *
+     * @return the schema
+     */
     public AdminSchemaView getAdminSchema() {
         return cachedAdminSchema.get();
     }
@@ -206,6 +238,10 @@ public class SchemaService {
     /**
      * A state machine name is mutable, so callers translate it to the machine's stable id here and never store the
      * name.
+     *
+     * @param itemTypeId the item type
+     * @param stateMachineName the state machine's name
+     * @return its id
      */
     public UUID resolveStateMachineId(UUID itemTypeId, String stateMachineName) {
         return getAdminSchema().items().stream()
@@ -221,6 +257,10 @@ public class SchemaService {
     /**
      * A state's name is only unique within its own machine (schema_state's UNIQUE constraint is (state_machine_id,
      * name)), so resolution is scoped to a specific machine id, not global.
+     *
+     * @param stateMachineId the state machine
+     * @param stateName the state's name
+     * @return its id
      */
     public UUID resolveStateId(UUID stateMachineId, String stateName) {
         return getAdminSchema().items().stream()
@@ -234,7 +274,12 @@ public class SchemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown state: " + stateName));
     }
 
-    /** An item type and all its descendants: what a query by a supertype covers. */
+    /**
+     * An item type and all its descendants: what a query by a supertype covers.
+     *
+     * @param rootItemTypeId the item type
+     * @return the ids
+     */
     public Set<UUID> resolveSupertypeInclusiveItemTypeIds(UUID rootItemTypeId) {
         var items = getAdminSchema().items();
         Map<UUID, List<UUID>> childrenByParent = items.stream()
@@ -252,7 +297,12 @@ public class SchemaService {
         return result;
     }
 
-    /** Every item type implementing the trait, itself or through a supertype. */
+    /**
+     * Every item type implementing the trait, itself or through a supertype.
+     *
+     * @param traitId the trait
+     * @return the item types' ids
+     */
     public Set<UUID> resolveTraitImplementerItemTypeIds(UUID traitId) {
         var items = getAdminSchema().items();
         Map<UUID, AdminItemDefinitionView> itemById = items.stream()

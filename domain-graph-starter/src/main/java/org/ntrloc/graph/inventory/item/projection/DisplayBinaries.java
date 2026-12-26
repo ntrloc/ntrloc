@@ -45,6 +45,14 @@ public class DisplayBinaries {
     private final BinaryLinkRegisterReader binaryLinks;
     private final BinaryReadService binaryRead;
 
+    /**
+     * Creates the service.
+     *
+     * @param schemaService reads display binary links
+     * @param registerStore reads items
+     * @param binaryLinks reads item–binary links
+     * @param binaryRead reads binaries
+     */
     public DisplayBinaries(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
                            BinaryReadService binaryRead) {
         this.schemaService = schemaService;
@@ -53,10 +61,28 @@ public class DisplayBinaries {
         this.binaryRead = binaryRead;
     }
 
+    /**
+     * The item, with its display binary, if the caller may read it.
+     *
+     * @param item the item, if found
+     * @param grants the caller's grants
+     * @param categories where items' categories come from
+     * @param binaryBaseUrl the base of binary addresses
+     * @return the item
+     */
     public Optional<ProjectedItem> add(Optional<ProjectedItem> item, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
         return item.map(found -> add(List.of(found), grants, categories, binaryBaseUrl).getFirst());
     }
 
+    /**
+     * The result's items, each with its display binary, if the caller may read it.
+     *
+     * @param result the result
+     * @param grants the caller's grants
+     * @param categories where items' categories come from
+     * @param binaryBaseUrl the base of binary addresses
+     * @return the result
+     */
     public ProjectionResult add(ProjectionResult result, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {
         return new ProjectionResult(add(result.items(), grants, categories, binaryBaseUrl), result.totalCount(), result.facetedCount(),
                 result.facets(), result.stateMachineFacets());

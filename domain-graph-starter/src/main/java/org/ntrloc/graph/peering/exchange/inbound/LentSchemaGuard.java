@@ -31,6 +31,11 @@ public class LentSchemaGuard {
 
     private final PeeringOrigins origins;
 
+    /**
+     * Creates the guard.
+     *
+     * @param origins which types and traits are lent
+     */
     public LentSchemaGuard(PeeringOrigins origins) {
         this.origins = origins;
     }
@@ -57,6 +62,11 @@ public class LentSchemaGuard {
         });
     }
 
+    /**
+     * Refuses a schema change to a lent type or trait, unless it's the receiver's.
+     *
+     * @param event the change about to be applied
+     */
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {
         if (receiving()) return;

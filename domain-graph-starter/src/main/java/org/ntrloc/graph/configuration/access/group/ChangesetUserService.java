@@ -25,10 +25,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-// UserService's counterpart inside a changeset: groups and memberships changed in the changeset, under live's rules
-// applied to the changeset's groups (a unique name, a parent that's there, no cycles, "everyone" stays), each change in
-// the changeset's changelog. The only writer of ChangesetGroupStore. Live is read, never written, until apply, which
-// goes through UserService.
+/**
+ * UserService's counterpart inside a changeset: groups and memberships changed in the changeset, under live's rules
+ * applied to the changeset's groups (a unique name, a parent that's there, no cycles, "everyone" stays), each change in
+ * the changeset's changelog. The only writer of ChangesetGroupStore. Live is read, never written, until apply, which
+ * goes through UserService.
+ */
 @Service
 public class ChangesetUserService {
 
@@ -40,23 +42,75 @@ public class ChangesetUserService {
 
     /**
      * A group change as it stands against live now: fields live has caught up with are left out (null).
-     * `reconcile`: why live has put it in question; empty if it hasn't.
+     * {@code reconcile}: why live has put it in question; empty if it hasn't.
+     *
+     * @param groupId the group
+     * @param created whether the changeset makes it
+     * @param deleted whether the changeset removes it
+     * @param name what the changeset names it, if live hasn't caught up
+     * @param baseName live's name when the changeset set it
+     * @param parentId where it puts it, if live hasn't caught up
+     * @param baseParentId live's parent when the changeset set it
+     * @param reconcile why live has put it in question
+     * @param version its version
      */
     public record GroupChange(UUID groupId, boolean created, boolean deleted, String name, String baseName, UUID parentId, UUID baseParentId,
                               List<ChangesetGroupReconciler.Reason> reconcile, String version) {}
 
+    /**
+     * A membership change as it stands against live now.
+     *
+     * @param userId the user
+     * @param groupId the group
+     * @param member whether the user is in the group
+     * @param reconcile why live has put it in question
+     * @param version its version
+     */
     public record MembershipChange(UUID userId, UUID groupId, boolean member, List<ChangesetGroupReconciler.Reason> reconcile, String version) {}
 
-    /** A group as the changeset has it after a change, with its new version. */
+    /**
+     * A group as the changeset has it after a change, with its new version.
+     *
+     * @param group the group
+     * @param version its new version
+     */
     public record SavedGroup(UserGroupRecord group, String version) {}
 
-    /** The changeset's group and membership changes, and the notices of live changes they don't stand in for. */
+    /**
+     * The changeset's group and membership changes, and the notices of live changes they don't stand in for.
+     *
+     * @param groups the group changes
+     * @param memberships the membership changes
+     * @param notices live changes they don't stand in for
+     */
     public record GroupChanges(List<GroupChange> groups, List<MembershipChange> memberships, List<LiveChange> notices) {}
 
-    public enum Outcome { APPLIED, ALREADY_LIVE }
+    /** What applying one change did. */
+    public enum Outcome {
+        /** The change was made. */
+        APPLIED,
 
+        /** Live already had it, so there was nothing to do. */
+        ALREADY_LIVE
+    }
+
+    /**
+     * What applying one group change did.
+     *
+     * @param groupId the group
+     * @param change renamed, created, moved or deleted
+     * @param outcome what applying it did
+     */
     public record AppliedGroupChange(UUID groupId, String change, Outcome outcome) {}
 
+    /**
+     * What applying one membership change did.
+     *
+     * @param userId the user
+     * @param groupId the group
+     * @param member whether the user is in the group
+     * @param outcome what applying it did
+     */
     public record AppliedMembership(UUID userId, UUID groupId, boolean member, Outcome outcome) {}
 
     private final ChangesetGroupStore store;
@@ -68,6 +122,18 @@ public class ChangesetUserService {
     private final ChangesetService changesets;
     private final org.ntrloc.graph.configuration.changelog.ChangeLog liveLog;
 
+    /**
+     * Creates the service.
+     *
+     * @param store the changesets' groups
+     * @param liveGroups live's groups
+     * @param liveUsers live's users
+     * @param userService applies changes to live
+     * @param changesetLog the changeset's log
+     * @param reconciler finds what live has put in question
+     * @param changesets the changeset registry
+     * @param liveLog the live changelog
+     */
     public ChangesetUserService(ChangesetGroupStore store, UserGroupStore liveGroups, UserStore liveUsers, UserService userService,
                                 ChangesetChangeLog changesetLog, ChangesetGroupReconciler reconciler,
                                 ChangesetService changesets, org.ntrloc.graph.configuration.changelog.ChangeLog liveLog) {
@@ -81,11 +147,23 @@ public class ChangesetUserService {
         this.changesetLog = changesetLog;
     }
 
+    /**
+     * The changeset's groups and memberships.
+     *
+     * @param changesetId the changeset
+     * @return the groups
+     */
     public ChangesetGroups groups(UUID changesetId) {
         return store.view(changesetId);
     }
 
-    /**  A group's version in the changeset (an opaque token): what a change to it sends back. */
+    /**
+     * A group's version in the changeset (an opaque token): what a change to it sends back.
+     *
+     * @param changesetId the changeset
+     * @param groupId the group
+     * @return the version
+     */
     public String versionOf(UUID changesetId, UUID groupId) {
         return changesets.versionOf(changesetId, key(groupId));
     }
@@ -98,6 +176,14 @@ public class ChangesetUserService {
     // the group was read at, and is refused (409) if it has moved on since. Each reads the changeset's groups before
     // writing, never after. ---
 
+    /**
+     * A new group in the changeset, with an id it keeps when applied.
+     *
+     * @param scope the changeset
+     * @param name its name
+     * @param parentId its parent
+     * @return the group
+     */
     @Transactional
     public SavedGroup createGroup(ChangesetScope scope, String name, UUID parentId) {
         UUID id = UUID.randomUUID();
@@ -113,7 +199,16 @@ public class ChangesetUserService {
         return new SavedGroup(new UserGroupRecord(id, trimmed, parentId), version);
     }
 
-    /** Saves the group's name and parent, against the version it was read at. */
+    /**
+     * Saves the group's name and parent, against the version it was read at.
+     *
+     * @param scope the changeset
+     * @param groupId the group
+     * @param name its name
+     * @param parentId its parent
+     * @param version the version it was read at
+     * @return the group
+     */
     @Transactional
     public SavedGroup saveGroup(ChangesetScope scope, UUID groupId, String name, UUID parentId, String version) {
         String newVersion = settling(scope, groupId, version, () -> {
@@ -159,6 +254,12 @@ public class ChangesetUserService {
      * Removes the group in the changeset. As in live: not "everyone", and one with subgroups only with force,
      * which removes them too. A group the changeset made goes entirely, with the changeset's memberships and grants
      * for it; a live one is marked deleted, everything else the changeset changed about it kept for a restore.
+     *
+     * @param scope the changeset
+     * @param groupId the group
+     * @param force whether to remove its subgroups too
+     * @param version the version it was read at
+     * @return the new version
      */
     @Transactional
     public String deleteGroup(ChangesetScope scope, UUID groupId, boolean force, String version) {
@@ -189,7 +290,14 @@ public class ChangesetUserService {
         }
     }
 
-    /** Brings back a live group the changeset deleted. Its parent must be there in the changeset, and its name free. */
+    /**
+     * Brings back a live group the changeset deleted. Its parent must be there in the changeset, and its name free.
+     *
+     * @param scope the changeset
+     * @param groupId the group
+     * @param version the version it was read at
+     * @return the group
+     */
     @Transactional
     public SavedGroup restoreGroup(ChangesetScope scope, UUID groupId, String version) {
         UserGroupRecord[] restored = new UserGroupRecord[1];
@@ -213,12 +321,29 @@ public class ChangesetUserService {
         return restored;
     }
 
-    /** Adds the user to the group, against the group's version. Returns its new version. */
+    /**
+     * Adds the user to the group, against the group's version. Returns its new version.
+     *
+     * @param scope the changeset
+     * @param userId the user
+     * @param groupId the group
+     * @param version the group's version it was read at
+     * @return the new version
+     */
     @Transactional
     public String addMember(ChangesetScope scope, UUID userId, UUID groupId, String version) {
         return settling(scope, groupId, version, () -> writeMembership(scope, userId, groupId, true));
     }
 
+    /**
+     * Removes the user from the group, against the group's version.
+     *
+     * @param scope the changeset
+     * @param userId the user
+     * @param groupId the group
+     * @param version the group's version it was read at
+     * @return the new version
+     */
     @Transactional
     public String removeMember(ChangesetScope scope, UUID userId, UUID groupId, String version) {
         return settling(scope, groupId, version, () -> writeMembership(scope, userId, groupId, false));
@@ -270,6 +395,9 @@ public class ChangesetUserService {
     /**
      * The changeset's group and membership changes that still differ from live, each with why it needs reconciling; and
      * the notices the reasons don't stand in for.
+     *
+     * @param scope the changeset
+     * @return the changes
      */
     public GroupChanges changes(ChangesetScope scope) {
         UUID changesetId = scope.changesetId();
@@ -329,7 +457,13 @@ public class ChangesetUserService {
                 .toList();
     }
 
-    /** How many group and membership changes need reconciling: checked afresh, for apply's transaction. */
+    /**
+     * How many group and membership changes need reconciling: checked afresh, for apply's transaction.
+     *
+     * @param changesetId the changeset
+     * @param since where the changeset started in the live changelog
+     * @return how many
+     */
     public int unreconciled(UUID changesetId, long since) {
         return check(store.build(changesetId), changesetId, since).size();
     }
@@ -341,8 +475,15 @@ public class ChangesetUserService {
     // --- Reconciling. Editing the change is the third way. ---
 
     /**
-     * Settles what's in question about a group change (`field` null: the group as a whole), against the group's version.
+     * Settles what's in question about a group change ({@code field} null: the group as a whole), against the group's version.
      * Returns its new version.
+     *
+     * @param scope the changeset
+     * @param groupId the group
+     * @param field name, parent, created or deleted; null for the change as a whole
+     * @param resolution how to settle it
+     * @param version the version it was read at
+     * @return the new version
      */
     @Transactional
     public String reconcileGroup(ChangesetScope scope, UUID groupId, String field, ChangesetGroupReconciler.Resolution resolution, String version) {
@@ -390,7 +531,16 @@ public class ChangesetUserService {
         else restoreWithAncestors(scope, groups, groupId);
     }
 
-    /** Drops a membership change live has orphaned (deleting its user or group): the only way to settle it. */
+    /**
+     * Drops a membership change live has orphaned (deleting its user or group): the only way to settle it.
+     *
+     * @param scope the changeset
+     * @param userId the user
+     * @param groupId the group
+     * @param resolution how to settle it
+     * @param version the group's version it was read at
+     * @return the new version
+     */
     @Transactional
     public String reconcileMembership(ChangesetScope scope, UUID userId, UUID groupId, ChangesetGroupReconciler.Resolution resolution, String version) {
         return settling(scope, groupId, version, () -> {
@@ -461,6 +611,9 @@ public class ChangesetUserService {
      * Writes the changeset's renames, new groups and moves to live, in an order that keeps live valid at every
      * step: renames, new groups parents first, then moves by their depth in the changeset (each parent already
      * in its final place). Memberships come next, deletions after the grants.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
      */
     public List<AppliedGroupChange> applyGroupChanges(UUID changesetId) {
         // Names are checked once everything is written (applyDeletes), so renames can swap names or take a
@@ -488,7 +641,12 @@ public class ChangesetUserService {
         return applied;
     }
 
-    /** Writes the changeset's memberships to live, after its groups (applyGroupChanges); none for a group it deletes. */
+    /**
+     * Writes the changeset's memberships to live, after its groups (applyGroupChanges); none for a group it deletes.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
+     */
     public List<AppliedMembership> applyMemberships(UUID changesetId) {
         ChangesetGroups groups = store.build(changesetId);
         List<AppliedMembership> applied = new ArrayList<>();
@@ -502,7 +660,12 @@ public class ChangesetUserService {
         return applied;
     }
 
-    /** The groups the changeset deletes, deepest first, after everything else has been applied. */
+    /**
+     * The groups the changeset deletes, deepest first, after everything else has been applied.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
+     */
     public List<AppliedGroupChange> applyDeletes(UUID changesetId) {
         List<AppliedGroupChange> applied = new ArrayList<>();
         store.groupChanges(changesetId).stream().filter(ChangesetGroupChange::deleted)
@@ -522,34 +685,59 @@ public class ChangesetUserService {
         return applied;
     }
 
-    /** The live groups the changeset deletes, as live has them, with their live member counts. */
+    /**
+     * The live groups the changeset deletes, as live has them, with their live member counts.
+     *
+     * @param changesetId the changeset
+     * @return the groups, with their member counts
+     */
     public List<Map.Entry<UserGroupRecord, Integer>> deletedLiveGroups(UUID changesetId) {
         ChangesetGroups groups = store.view(changesetId);
         return liveGroups.listUserGroups().stream().filter(g -> groups.deletes(g.id()))
                 .map(g -> Map.entry(g, liveGroups.listUserGroupMembers(g.id()).size())).toList();
     }
 
-    /** The groups the changeset deletes (apply leaves their grant changes out). */
+    /**
+     * The groups the changeset deletes (apply leaves their grant changes out).
+     *
+     * @param changesetId the changeset
+     * @return the groups' ids
+     */
     public java.util.Set<UUID> deletedGroups(UUID changesetId) {
         return store.groupChanges(changesetId).stream().filter(ChangesetGroupChange::deleted).map(ChangesetGroupChange::groupId)
                 .collect(java.util.stream.Collectors.toSet());
     }
 
-    /** Called as the changeset closes, in the same transaction. */
+    /**
+     * Called as the changeset closes, in the same transaction.
+     *
+     * @param changesetId the changeset
+     */
     public void changesetClosed(UUID changesetId) {
         store.forget(changesetId);
     }
 
     // --- Cloning ---
 
-    /** The groups the changeset creates. */
+    /**
+     * The groups the changeset creates.
+     *
+     * @param changesetId the changeset
+     * @return the groups' ids
+     */
     public java.util.Set<UUID> createdGroupIds(UUID changesetId) {
         java.util.Set<UUID> ids = new java.util.HashSet<>();
         store.groupChanges(changesetId).stream().filter(ChangesetGroupChange::created).forEach(g -> ids.add(g.groupId()));
         return ids;
     }
 
-    /** Copies the changeset's group and membership changes, and its group bases, into its clone. */
+    /**
+     * Copies the changeset's group and membership changes, and its group bases, into its clone.
+     *
+     * @param original the original
+     * @param clone the clone
+     * @param ids new ids by old, as JSON
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
         store.copy(original, clone, ids.json());

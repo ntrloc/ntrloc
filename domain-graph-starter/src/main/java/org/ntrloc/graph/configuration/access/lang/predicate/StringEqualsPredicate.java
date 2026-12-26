@@ -6,5 +6,11 @@ package org.ntrloc.graph.configuration.access.lang.predicate;
 
 import org.ntrloc.graph.configuration.access.lang.Context;
 
+/**
+ * The text equals a value.
+ *
+ * @param subject what it reads; inherited when absent
+ * @param value the value compared with
+ */
 public record StringEqualsPredicate(Context subject, String value) implements StringPredicate {
 }

@@ -28,22 +28,45 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-// Admin-only, for the same reason as LdapConfigurationController: an IdP decides which email -- and
-// so which ntrloc account -- a sign-in resolves to. ntrloc's private keys never leave the server
-// (uploaded ones only go in); their certificates are in ntrloc's metadata.
+/**
+ * Admin-only, for the same reason as LdapConfigurationController: an IdP decides which email -- and so which ntrloc
+ * account -- a sign-in resolves to. ntrloc's private keys never leave the server (uploaded ones only go in); their
+ * certificates are in ntrloc's metadata.
+ */
 @RestController
 @RequestMapping("/api/admin/security/saml")
 public class SamlProviderController {
 
     /**
-     * entityId, acsUrl and sloUrl are what to register at the IdP, as this server is being reached right now. ntrloc's
-     * entity ID is its metadata URL, which carries the other two and its certificate (for signing and encryption) for
-     * an IdP that imports metadata.
+     * A SAML provider, as an admin sees it. ntrloc's entity ID is its metadata URL, which carries the other two URLs
+     * and its certificate for an IdP that imports metadata.
+     *
+     * @param registrationId the provider's id in ntrloc
+     * @param displayName what the login page calls it
+     * @param metadataUri where the IdP's metadata is
+     * @param emailAttribute the attribute holding a person's email; blank for the NameID
+     * @param displayNameAttribute the attribute holding a person's name; blank for none
+     * @param enabled whether it's offered at sign-in
+     * @param entityId ntrloc's entity ID, to register at the IdP
+     * @param acsUrl ntrloc's assertion consumer service URL, to register at the IdP
+     * @param sloUrl ntrloc's single logout URL, to register at the IdP
+     * @param keys ntrloc's key pairs for the provider
+     * @param updatedAt when it was last saved
      */
     public record SamlProviderView(String registrationId, String displayName, String metadataUri, String emailAttribute,
                                    String displayNameAttribute, boolean enabled, String entityId, String acsUrl,
                                    String sloUrl, List<StoredKey> keys, OffsetDateTime updatedAt) {}
 
+    /**
+     * A SAML provider to create or update.
+     *
+     * @param registrationId the provider's id in ntrloc
+     * @param displayName what the login page calls it
+     * @param metadataUri where the IdP's metadata is
+     * @param emailAttribute the attribute holding a person's email; blank for the NameID
+     * @param displayNameAttribute the attribute holding a person's name; blank for none
+     * @param enabled whether it's offered at sign-in
+     */
     public record SamlProviderRequest(String registrationId, String displayName, String metadataUri,
                                       String emailAttribute, String displayNameAttribute, boolean enabled) {
 
@@ -52,14 +75,30 @@ public class SamlProviderController {
         }
     }
 
+    /**
+     * Metadata to test.
+     *
+     * @param metadataUri where the IdP's metadata is
+     */
     public record TestRequest(String metadataUri) {}
 
-    /** Both blank: generate a key pair. Otherwise the admin's own, as PEM. */
+    /**
+     * Both blank: generate a key pair. Otherwise the admin's own, as PEM.
+     *
+     * @param privateKey the private key, as PEM
+     * @param certificate the certificate, as PEM
+     */
     public record KeyRequest(String privateKey, String certificate) {}
 
     private final SamlProviderService providers;
     private final ExternalPrincipalResolver principals;
 
+    /**
+     * Creates the controller.
+     *
+     * @param providers the SAML providers
+     * @param principals who is asking
+     */
     public SamlProviderController(SamlProviderService providers, ExternalPrincipalResolver principals) {
         this.providers = providers;
         this.principals = principals;

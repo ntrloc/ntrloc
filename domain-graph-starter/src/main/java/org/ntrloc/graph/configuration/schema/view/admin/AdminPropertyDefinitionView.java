@@ -11,33 +11,83 @@ import org.ntrloc.graph.configuration.schema.view.DefinedInView;
 
 import java.util.UUID;
 
-// A property is always a leaf that carries a value, and the only thing a grant can target.
-// Structure is AdminPropertyGroupView's job -- a separate kind of schema node, deliberately not a
-// variant of this one, so nothing that takes a property can ever be handed a group by accident.
-// withDefinedIn lets the trait/supertype inheritance-tagging walk in SchemaContentResolver copy one.
+/**
+ * A property is always a leaf that carries a value, and the only thing a grant can target. Structure is
+ * AdminPropertyGroupView's job -- a separate kind of schema node, deliberately not a variant of this one, so nothing
+ * that takes a property can ever be handed a group by accident. withDefinedIn lets the trait/supertype
+ * inheritance-tagging walk in SchemaContentResolver copy one.
+ */
 public sealed interface AdminPropertyDefinitionView permits AdminScalarPropertyDefinitionView {
 
+    /**
+     * The property's id.
+     *
+     * @return the id
+     */
     UUID id();
 
+    /**
+     * Its name.
+     *
+     * @return the name
+     */
     String name();
 
+    /**
+     * Its description.
+     *
+     * @return the description
+     */
     String description();
 
+    /**
+     * Its type.
+     *
+     * @return the type
+     */
     PropertyType type();
 
+    /**
+     * Its cardinality.
+     *
+     * @return the cardinality
+     */
     PropertyCardinality cardinality();
 
+    /**
+     * Its usage.
+     *
+     * @return the usage
+     */
     PropertyUsage usage();
 
+    /**
+     * Where it's inherited from; null for its owner's own.
+     *
+     * @return where
+     */
     DefinedInView definedIn();
 
+    /**
+     * Its controlled list, if it has one.
+     *
+     * @return the list's id, or null
+     */
     UUID controlledListId();
 
     /**
      * Admin-declared opt-in, separate from (and gated by) structural eligibility -- see
      * ItemProjectionEngine.isTermsFacetable.
+     *
+     * @return whether it's facetable
      */
     boolean facetable();
 
+    /**
+     * The same property, inherited from elsewhere.
+     *
+     * @param definedIn where from
+     * @return the property
+     */
     AdminPropertyDefinitionView withDefinedIn(DefinedInView definedIn);
 }

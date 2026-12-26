@@ -10,5 +10,10 @@ package org.ntrloc.graph.configuration.schema;
  */
 public interface SchemaChangeListener {
 
+    /**
+     * Called for each schema change that commits.
+     *
+     * @param event the change
+     */
     void onSchemaChange(SchemaChangeEvent event);
 }

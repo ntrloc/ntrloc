@@ -38,11 +38,25 @@ public class ErrorResponses {
 
     private final BrandingProperties branding;
 
+    /**
+     * Creates the renderer.
+     *
+     * @param branding the domain's name, for error pages
+     */
     public ErrorResponses(BrandingProperties branding) {
         this.branding = branding;
     }
 
-    /** The response for this error. `extra`: more JSON fields (e.g. a validation's errors). `cause`: logged for a 5xx. */
+    /**
+     * The response for this error. {@code extra}: more JSON fields (e.g. a validation's errors). {@code cause}: logged for a 5xx.
+     *
+     * @param request the request that failed
+     * @param status the response's status
+     * @param reason why, in the app's words; null for the status's own
+     * @param extra more JSON fields
+     * @param cause what was thrown, if anything
+     * @return an error page for a browser, JSON otherwise
+     */
     public ResponseEntity<Object> render(HttpServletRequest request, HttpStatus status, @Nullable String reason, Map<String, Object> extra,
                                          @Nullable Throwable cause) {
         String path = (String) request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
@@ -71,7 +85,12 @@ public class ErrorResponses {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
-    /** Whether this app's own code threw it: then its message is in the app's words, not a library's. */
+    /**
+     * Whether this app's own code threw it: then its message is in the app's words, not a library's.
+     *
+     * @param e what was thrown
+     * @return whether this app threw it
+     */
     public static boolean thrownByThisApp(Throwable e) {
         StackTraceElement[] frames = e.getStackTrace();
         return frames.length > 0 && frames[0].getClassName().startsWith("org.ntrloc.");

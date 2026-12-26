@@ -69,6 +69,22 @@ public class ItemReadService {
     private final BinaryLinkRegisterReader binaryLinks;
     private final BinaryReadService binaryRead;
 
+    /**
+     * Creates the service.
+     *
+     * @param registerStore reads items
+     * @param projectionEngine runs projections
+     * @param schemaService reads the schema
+     * @param accessService reads users' grants
+     * @param userInfoEnricher names who made and changed items
+     * @param edit works out what may be edited
+     * @param proxies resolves proxies at their sources
+     * @param displayBinaries adds display binaries
+     * @param origins tells proxies from local items
+     * @param itemBinaries adds the binaries items hold
+     * @param binaryLinks reads item–binary links
+     * @param binaryRead reads binaries
+     */
     public ItemReadService(RegisterStoreReader registerStore, ItemProjectionEngine projectionEngine, SchemaService schemaService,
                              AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit,
                              ProxyProjection proxies, DisplayBinaries displayBinaries, PeeringOrigins origins, ItemBinaries itemBinaries,
@@ -87,19 +103,41 @@ public class ItemReadService {
         this.edit = edit;
     }
 
-    /** One item, found by its type or any supertype; access is checked against its actual type. */
+    /**
+     * One item, found by its type or any supertype; access is checked against its actual type.
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param principal the user
+     * @return the item, or empty if it isn't there or they may not read it
+     */
     @PreAuthorize("#principal != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, NtrlocPrincipal principal) {
         return project(spec, binaryBaseUrl, accessService.getUserGrants(principal));
     }
 
-    /** As project(spec, binaryBaseUrl, principal), as the user these grants are for. */
+    /**
+     * As project(spec, binaryBaseUrl, principal), as the user these grants are for.
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param grants the user's grants
+     * @return the item, or empty
+     */
     @PreAuthorize("#grants != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants) {
         return project(spec, binaryBaseUrl, grants, CategorySource.Live.INSTANCE);
     }
 
-    /** As project(spec, binaryBaseUrl, grants), with items' categories read from `categories` (a sandbox's). */
+    /**
+     * As project(spec, binaryBaseUrl, grants), with items' categories read from {@code categories} (a sandbox's).
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param grants the user's grants
+     * @param categories where items' categories come from
+     * @return the item, or empty
+     */
     @PreAuthorize("#grants != null")
     public Optional<ProjectedItem> project(ItemProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
         boolean displayBinary = Boolean.TRUE.equals(spec.includeDisplayBinary());
@@ -133,7 +171,7 @@ public class ItemReadService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown item type: " + spec.itemTypeName());
         }
         // Where the item and its links stand against their revisions, and what may be edited on them: single-item
-        // projections only (decisions 11, 40), always; their permissions are rendered for that and replaced by it.
+        // projections only, always; their permissions are rendered for that and replaced by it.
         // Proxies are filled in after user info (whose pass rebuilds items) and before edit annotation (which keeps them).
         Optional<ProjectedItem> projected = proxies.resolve(userInfoEnricher.enrich(projectionEngine.projectOne(actualItemTypeId.get(), spec.itemId(),
                 new RenderOptions(spec.links(), grants, true, Boolean.TRUE.equals(spec.includeStates()),
@@ -155,18 +193,41 @@ public class ItemReadService {
         };
     }
 
+    /**
+     * A collection projection, as this user.
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param principal the user
+     * @return the page of items
+     */
     @PreAuthorize("#principal != null")
     public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, NtrlocPrincipal principal) {
         return project(spec, binaryBaseUrl, accessService.getUserGrants(principal));
     }
 
-    /** As project(spec, binaryBaseUrl, principal), as the user these grants are for. */
+    /**
+     * As project(spec, binaryBaseUrl, principal), as the user these grants are for.
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param grants the user's grants
+     * @return the page of items
+     */
     @PreAuthorize("#grants != null")
     public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants) {
         return project(spec, binaryBaseUrl, grants, CategorySource.Live.INSTANCE);
     }
 
-    /** As project(spec, binaryBaseUrl, grants), with items' categories read from `categories` (a sandbox's). */
+    /**
+     * As project(spec, binaryBaseUrl, grants), with items' categories read from {@code categories} (a sandbox's).
+     *
+     * @param spec the projection
+     * @param binaryBaseUrl the base of binary addresses
+     * @param grants the user's grants
+     * @param categories where items' categories come from
+     * @return the page of items
+     */
     @PreAuthorize("#grants != null")
     public ProjectionResult project(CollectionProjectionSpec spec, String binaryBaseUrl, UserGrantsView grants, CategorySource categories) {
         Set<UUID> itemTypeIds = resolveItemTypeIds(spec);
@@ -208,6 +269,10 @@ public class ItemReadService {
      * The items holding a binary that the caller may see holding it: items of types they may read, through a binary
      * link they may read on one of the item's categories. Both are applied in the query, so the page and the count are
      * the caller's own.
+     *
+     * @param spec which binary, and which page
+     * @param principal the caller
+     * @return the page of items
      */
     @PreAuthorize("#principal != null")
     public LinkedItemsResult linkedItems(LinkedItemsSpec spec, NtrlocPrincipal principal) {
@@ -243,6 +308,11 @@ public class ItemReadService {
      * by items of types they may read, through binary links they may read on one of the item's categories, and those
      * they uploaded themselves -- of the type or trait the binary link accepts. Rights are applied in the query, so the
      * page and the count are the caller's own.
+     *
+     * @param spec which binary link, and which page
+     * @param binaryBaseUrl the base of binary addresses
+     * @param principal the caller
+     * @return the page of binaries
      */
     @PreAuthorize("#principal != null")
     public AttachableBinariesResult attachableBinaries(AttachableBinariesSpec spec, String binaryBaseUrl, NtrlocPrincipal principal) {
@@ -276,6 +346,13 @@ public class ItemReadService {
      * The content of the binary the item holds through this binary link, or (binaryId given) of one reached from it
      * through binary–binary links: if the caller may read the item, and that binary link on one of its categories.
      * Empty otherwise, alike for what isn't there and what they may not see.
+     *
+     * @param itemId the item
+     * @param linkId the binary link
+     * @param binaryId a binary reached from the one held; null for the one held
+     * @param principal the caller
+     * @return the content, or empty
+     * @throws IOException when the content can't be read
      */
     @PreAuthorize("#principal != null")
     public Optional<BinaryContentStream> binaryContent(UUID itemId, UUID linkId, @Nullable UUID binaryId, NtrlocPrincipal principal)

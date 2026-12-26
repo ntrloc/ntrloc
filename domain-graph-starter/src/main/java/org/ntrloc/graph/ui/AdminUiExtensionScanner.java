@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds admin UI extensions on the classpath: any jar's /static/admin-ui-extensions/<key>/manifest.json, beside its
+ * Finds admin UI extensions on the classpath: any jar's {@code /static/admin-ui-extensions/<key>/manifest.json}, beside its
  * bundle.js. A bundle takes React, ReactDOM and React Router from the admin UI's globals.
  */
 @Component
@@ -30,6 +30,12 @@ public class AdminUiExtensionScanner {
 
     private final List<AdminUiExtensionDescriptor> extensions;
 
+    /**
+     * Scans the classpath for extension manifests, once.
+     *
+     * @param objectMapper reads the manifests
+     * @throws IOException when the classpath can't be scanned
+     */
     public AdminUiExtensionScanner(ObjectMapper objectMapper) throws IOException {
         var resolver = new PathMatchingResourcePatternResolver();
         List<AdminUiExtensionDescriptor> found = new ArrayList<>();
@@ -54,6 +60,11 @@ public class AdminUiExtensionScanner {
         }
     }
 
+    /**
+     * The extensions found at startup.
+     *
+     * @return the extensions, in the order found
+     */
     public List<AdminUiExtensionDescriptor> extensions() {
         return extensions;
     }

@@ -23,8 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Seeing and settling what a changeset changes against live, for admins: its changes by family, reconciling them,
-// acknowledging live changes, its impact and its log. Addressed as in ChangesetController.
+/**
+ * Seeing and settling what a changeset changes against live, for admins: its changes by family, reconciling them,
+ * acknowledging live changes, its impact and its log. Addressed as in ChangesetController.
+ */
 @RestController
 public class ChangesetReconcileController {
 
@@ -35,24 +37,60 @@ public class ChangesetReconcileController {
     /**
      * One item to settle, and how. A group change: groupId and field (name, parent, created, deleted; none for
      * the change as a whole). A membership: groupId and userId. Each reason lists its choices.
+     *
+     * @param groupId the group
+     * @param field for a group change: name, parent, created or deleted; none for the change as a whole
+     * @param userId for a membership: the user
+     * @param resolution how to settle it
+     * @param version the version it was read at
      */
     public record ReconcileRequest(UUID groupId, String field, UUID userId, ChangesetGroupReconciler.Resolution resolution, String version) {}
 
     /**
      * What the changeset changes against live, by family; and the live changes it has yet to acknowledge, less
      * those a group or membership change's reasons show instead. revision: the changeset's, as these were read.
+     *
+     * @param groups group changes
+     * @param memberships membership changes
+     * @param roles role changes
+     * @param roleAssignments role assignment changes
+     * @param categories category changes
+     * @param pipelines pipeline changes
+     * @param notices live changes it has yet to acknowledge
+     * @param revision the changeset's revision, as these were read
      */
     public record ChangesetChangesView(List<ChangesetUserService.GroupChange> groups, List<ChangesetUserService.MembershipChange> memberships,
                                        List<ChangesetRoleService.RoleChange> roles, List<ChangesetRoleService.AssignmentChange> roleAssignments,
                                        List<ChangesetCategoryService.CategoryChange> categories, List<ChangesetPipelineService.PipelineChange> pipelines,
                                        List<LiveChange> notices, long revision) {}
 
-    /** Settling a role change (no principal) or an assignment change. */
+    /**
+     * Settling a role change (no principal) or an assignment change.
+     *
+     * @param roleId the role
+     * @param principalType for an assignment: USER or GROUP
+     * @param principalId for an assignment: the principal
+     * @param resolution how to settle it
+     * @param version the version it was read at
+     */
     public record RoleReconcileRequest(UUID roleId, String principalType, UUID principalId, OverrideResolution resolution, String version) {}
 
-    /** Settling a category change (categoryId) or a pipeline change (itemTypeId). */
+    /**
+     * Settling a category change (categoryId) or a pipeline change (itemTypeId).
+     *
+     * @param categoryId for a category change: the category
+     * @param itemTypeId for a pipeline change: the item type
+     * @param resolution how to settle it
+     * @param version the version it was read at
+     */
     public record OverrideReconcileRequest(UUID categoryId, UUID itemTypeId, OverrideResolution resolution, String version) {}
 
+    /**
+     * Acknowledging one element's live changes.
+     *
+     * @param elementKey the element
+     * @param seq the latest entry seen
+     */
     public record AcknowledgeRequest(String elementKey, Long seq) {}
 
     private final ChangesetService changesets;
@@ -63,6 +101,17 @@ public class ChangesetReconcileController {
     private final ChangesetCategoryService changesetCategoryService;
     private final ChangesetPipelineService changesetPipelineService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param changesets the registry
+     * @param changesetLog the changeset's log
+     * @param changesetUserService group and membership changes
+     * @param changesetRoleService role changes
+     * @param impactService what applying would do
+     * @param changesetCategoryService category changes
+     * @param changesetPipelineService pipeline changes
+     */
     public ChangesetReconcileController(ChangesetService changesets, ChangesetChangeLog changesetLog,
                                         ChangesetUserService changesetUserService, ChangesetRoleService changesetRoleService,
                                         ChangesetImpactService impactService, ChangesetCategoryService changesetCategoryService,

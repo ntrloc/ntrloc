@@ -16,11 +16,21 @@ public class MutationValidationException extends RuntimeException {
 
     private final transient List<ValidationError> errors;
 
+    /**
+     * Creates the exception.
+     *
+     * @param errors what's wrong
+     */
     public MutationValidationException(List<ValidationError> errors) {
         super("Mutation request failed validation: " + errors.size() + " error(s)");
         this.errors = errors;
     }
 
+    /**
+     * What's wrong.
+     *
+     * @return the errors
+     */
     public List<ValidationError> errors() {
         return errors;
     }

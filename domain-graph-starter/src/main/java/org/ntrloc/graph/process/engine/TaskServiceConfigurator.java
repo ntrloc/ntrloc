@@ -14,6 +14,10 @@ import org.flowable.task.service.TaskServiceConfiguration;
  */
 public class TaskServiceConfigurator implements ServiceConfigurator<TaskServiceConfiguration> {
 
+    /** Creates the configurator. */
+    public TaskServiceConfigurator() {
+    }
+
     @Override
     public void beforeInit(TaskServiceConfiguration taskServiceConfiguration) {
         taskServiceConfiguration.setTaskDataManager(new TaskDataManagerImpl());

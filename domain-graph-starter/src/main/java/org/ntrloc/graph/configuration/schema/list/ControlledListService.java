@@ -20,17 +20,31 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Controlled lists' rules -- supported value types, the invariants a list's values hold, typing
-// values as they arrive -- over ControlledListStore.
+/**
+ * Controlled lists' rules -- supported value types, the invariants a list's values hold, typing values as they arrive
+ * -- over ControlledListStore.
+ */
 @Service
 public class ControlledListService {
 
     private final ControlledListStore store;
 
+    /**
+     * Creates the service.
+     *
+     * @param store stores the lists
+     */
     public ControlledListService(ControlledListStore store) {
         this.store = store;
     }
 
+    /**
+     * Creates a list.
+     *
+     * @param name its name
+     * @param valueType its values' type, which must be one lists support
+     * @return the list
+     */
     public ControlledList createList(String name, PropertyType valueType) {
         if (!ControlledListValues.SUPPORTED_TYPES.contains(valueType)) {
             throw new IllegalArgumentException("Controlled lists are not supported for property type: " + valueType);
@@ -41,6 +55,9 @@ public class ControlledListService {
     /**
      * Every real write replaces a list's whole value set (replaceValues, and creating a list seeds through it), so
      * validating the submitted entries here covers them all.
+     *
+     * @param listId the list
+     * @param entries the values, with their labels
      */
     public void addValues(UUID listId, List<ValueEntry> entries) {
         if (entries.isEmpty()) {
@@ -50,6 +67,13 @@ public class ControlledListService {
         store.addValues(listId, entries);
     }
 
+    /**
+     * Replaces a list's values, after checking them.
+     *
+     * @param listId the list
+     * @param valueType its values' type
+     * @param entries the new values, in order
+     */
     public void replaceValues(UUID listId, PropertyType valueType, List<ReplaceControlledListMutation.Entry> entries) {
         store.deleteValues(listId);
         List<ValueEntry> typed = new ArrayList<>(entries.size());
@@ -93,6 +117,9 @@ public class ControlledListService {
 
     /**
      * Attaches a list to a property, after checking the property's type can have one and matches the list's value type.
+     *
+     * @param property the property
+     * @param listId the list
      */
     public void attachToProperty(AdminPropertyDefinitionView property, UUID listId) {
         if (!ControlledListValues.SUPPORTED_TYPES.contains(property.type())) {
@@ -109,18 +136,27 @@ public class ControlledListService {
     }
 
     /**
-     * An item's value as it arrived from JSON (e.g. an Integer for an INTEGER list, or a DATETIME at any offset), put
-     * in the column's own type before it's looked for.
+     * Whether a list has a value: an item's value as it arrived from JSON (an Integer for an INTEGER list, or a
+     * DATETIME at any offset, say), put in the column's own type before it's looked for.
+     *
+     * @param listId the list
+     * @param valueType its values' type
+     * @param value the value
+     * @return whether it has it
      */
     public boolean containsValue(UUID listId, PropertyType valueType, Object value) {
         Object normalized = ControlledListValues.fromItemValue(valueType, value);
         return normalized != null && store.containsValue(listId, normalized);
     }
 
-    // Projection rule (4): a controlled-list-backed property projects as a bare scalar when its list
-    // has no labels, or as {value,label} when it does. A list is fully labeled or not at all
-    // (validateEntries), so an empty map means "don't wrap". Looked up by a value in any of its
-    // forms: callers have JSONB ->>'...' text, or whatever number Jackson produced.
+    /**
+     * A list's labels, looked up by a value in any of its forms. A list is fully labeled or not at all, so empty labels
+     * mean a property using it projects its bare values.
+     *
+     * @param listId the list
+     * @param valueType its values' type
+     * @return the labels
+     */
     public ControlledListLabels getLabels(UUID listId, PropertyType valueType) {
         List<AllowedControlledListValue> values = store.getValues(listId, valueType);
         Map<String, String> byKey = new HashMap<>();
@@ -130,14 +166,33 @@ public class ControlledListService {
         return new ControlledListLabels(valueType, byKey);
     }
 
+    /**
+     * A list's values, in order.
+     *
+     * @param listId the list
+     * @param valueType its values' type
+     * @return the values
+     */
     public List<AllowedControlledListValue> getValues(UUID listId, PropertyType valueType) {
         return store.getValues(listId, valueType);
     }
 
+    /**
+     * A list.
+     *
+     * @param listId the list
+     * @return the list, or empty if it isn't there or is removed
+     */
     public Optional<ControlledList> getListById(UUID listId) {
         return store.getListById(listId);
     }
 
+    /**
+     * The list a property uses.
+     *
+     * @param propertyId the property
+     * @return the list, or empty if it uses none
+     */
     public Optional<ControlledList> getListForProperty(UUID propertyId) {
         return store.getListForProperty(propertyId);
     }

@@ -13,16 +13,29 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-// The Operations screen's Background work card, admins only: what the system is working on, and what it couldn't do,
-// as every area's BackgroundWorkSource reports it.
+/**
+ * The Operations screen's Background work card, admins only: what the system is working on, and what it couldn't do, as
+ * every area's BackgroundWorkSource reports it.
+ */
 @RestController
 public class BackgroundWorkController {
 
+    /**
+     * Every area's background work.
+     *
+     * @param work the work, as each area reports it
+     */
     public record BackgroundWork(List<BackgroundWorkStatus> work) {}
 
     private final List<BackgroundWorkSource> sources;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param sources every area's background work
+     * @param principalResolver who is asking
+     */
     public BackgroundWorkController(List<BackgroundWorkSource> sources, ExternalPrincipalResolver principalResolver) {
         this.sources = List.copyOf(sources);
         this.principalResolver = principalResolver;

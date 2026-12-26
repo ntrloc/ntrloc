@@ -20,13 +20,33 @@ public class SchemaRestoreStore {
     private static final String UPDATE = "UPDATE ";
     private static final String REMOVAL = "removal";
 
-    /** A removed element: its name (a link's is its perspectives'), and where it was (its parent's name), if anywhere. */
+    /**
+     * A removed element: its name (a link's is its perspectives'), and where it was (its parent's name), if anywhere.
+     *
+     * @param kind what kind of element
+     * @param id its id
+     * @param name its name
+     * @param parent its parent's name, if it had one
+     * @param removalId the removal that took it
+     */
     public record Removed(String kind, UUID id, String name, @Nullable String parent, UUID removalId) {}
 
-    /** A live element whose parent is removed. */
+    /**
+     * A live element whose parent is removed.
+     *
+     * @param kind what kind of element
+     * @param name its name
+     * @param parentKind its parent's kind
+     * @param parentName its parent's name
+     */
     public record Orphan(String kind, String name, String parentKind, String parentName) {}
 
-    /** A name used twice where it must be used once. */
+    /**
+     * A name used twice where it must be used once.
+     *
+     * @param name the name
+     * @param where where it's used twice
+     */
     public record Duplicate(String name, String where) {}
 
     private static final Map<String, String> TABLES = Map.ofEntries(
@@ -66,11 +86,20 @@ public class SchemaRestoreStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public SchemaRestoreStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Every removed element. */
+    /**
+     * Every removed element.
+     *
+     * @return the elements
+     */
     public List<Removed> removed() {
         return jdbcClient.sql("""
                 SELECT 'item-type' AS kind, id, name, NULL AS parent, removal_id FROM schema_item WHERE removal_id IS NOT NULL
@@ -97,18 +126,36 @@ public class SchemaRestoreStore {
                 .list();
     }
 
+    /**
+     * Whether elements of this kind have a name of their own to change.
+     *
+     * @param kind the kind
+     * @return whether they do
+     */
     public static boolean renameable(String kind) {
         return NAMED.contains(kind);
     }
 
-    /** Renames a removed element of a kind that has a name of its own. */
+    /**
+     * Renames a removed element of a kind that has a name of its own.
+     *
+     * @param kind its kind
+     * @param id its id
+     * @param name its new name
+     */
     public void rename(String kind, UUID id, String name) {
         if (!renameable(kind)) throw new IllegalArgumentException("A " + kind + " has no name of its own");
         jdbcClient.sql(UPDATE + TABLES.get(kind) + " SET name = :name WHERE id = :id AND removal_id IS NOT NULL")
                 .param("id", id).param("name", name).update();
     }
 
-    /** Brings back the element alone (a link type with its perspectives). */
+    /**
+     * Brings back the element alone (a link type with its perspectives).
+     *
+     * @param kind its kind
+     * @param id its id
+     * @param removal the removal that took it
+     */
     public void restoreElement(String kind, UUID id, UUID removal) {
         jdbcClient.sql(UPDATE + TABLES.get(kind) + " SET removal_id = NULL WHERE id = :id AND removal_id = :removal")
                 .param("id", id).param(REMOVAL, removal).update();
@@ -123,13 +170,22 @@ public class SchemaRestoreStore {
         }
     }
 
-    /** Brings back everything the removal took. */
+    /**
+     * Brings back everything the removal took.
+     *
+     * @param removal the removal
+     */
     public void restoreRemoval(UUID removal) {
         TABLES.values().forEach(table -> jdbcClient.sql(UPDATE + table + " SET removal_id = NULL WHERE removal_id = :removal")
                 .param(REMOVAL, removal).update());
     }
 
-    /** Item types and traits in the removal whose names live ones now have, as "item type 'X'". */
+    /**
+     * Item types and traits in the removal whose names live ones now have, as "item type 'X'".
+     *
+     * @param removal the removal
+     * @return the taken names
+     */
     public List<String> takenNames(UUID removal) {
         return jdbcClient.sql("""
                 SELECT 'item type ''' || c.name || '''' FROM schema_item c
@@ -139,7 +195,11 @@ public class SchemaRestoreStore {
                 """).param(REMOVAL, removal).query(String.class).list();
     }
 
-    /** Live elements whose parent is removed. */
+    /**
+     * Live elements whose parent is removed.
+     *
+     * @return the elements
+     */
     public List<Orphan> orphans() {
         return jdbcClient.sql("""
                 SELECT %1$s
@@ -192,7 +252,11 @@ public class SchemaRestoreStore {
                 .formatted(kind, LINK_NAME.formatted("l.id"), BINARY_LINK_NAME.formatted("bl.id"), table);
     }
 
-    /** Names live siblings share: properties and groups under one parent, perspectives of each kind on one item type or trait. */
+    /**
+     * Names live siblings share: properties and groups under one parent, perspectives of each kind on one item type or trait.
+     *
+     * @return the names, with where
+     */
     public List<Duplicate> duplicateSiblingNames() {
         return jdbcClient.sql("""
                 SELECT c.name, MIN(%s) AS parent FROM (

@@ -7,11 +7,16 @@ package org.ntrloc.graph.process.engine;
 import org.flowable.common.engine.impl.ServiceConfigurator;
 import org.flowable.job.service.JobServiceConfiguration;
 
-// Same beforeInit()-hook reasoning as VariableServiceConfigurator/TaskServiceConfigurator:
-// JobServiceConfiguration is shared cross-engine infrastructure rebuilt from scratch during
-// buildEngine(), so pre-setting a custom DataManager on the engine config beforehand would get
-// silently overwritten.
+/**
+ * Same beforeInit()-hook reasoning as VariableServiceConfigurator/TaskServiceConfigurator: JobServiceConfiguration is
+ * shared cross-engine infrastructure rebuilt from scratch during buildEngine(), so pre-setting a custom DataManager on
+ * the engine config beforehand would get silently overwritten.
+ */
 public class JobServiceConfigurator implements ServiceConfigurator<JobServiceConfiguration> {
+
+    /** Creates the configurator. */
+    public JobServiceConfigurator() {
+    }
 
     @Override
     public void beforeInit(JobServiceConfiguration jobServiceConfiguration) {

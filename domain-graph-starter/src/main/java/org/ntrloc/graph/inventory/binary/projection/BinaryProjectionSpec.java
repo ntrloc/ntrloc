@@ -21,6 +21,10 @@ import java.util.Map;
  * @param sortField     a known property of the type or trait, or {@code createdAt}; null: by id
  * @param sortDirection {@code ASC} (the default) or {@code DESC}
  * @param links         the links to follow, by perspective name. Null: every link, one level, as item projections do.
+ * @param binaryTypeName the binary type, by name
+ * @param traitName the binary trait, by name
+ * @param offset how many binaries to skip
+ * @param limit how many to return
  */
 public record BinaryProjectionSpec(@Nullable String binaryTypeName, @Nullable String traitName,
                                    @Nullable List<String> properties, @Nullable Predicate filter,
@@ -28,7 +32,12 @@ public record BinaryProjectionSpec(@Nullable String binaryTypeName, @Nullable St
                                    @Nullable Integer offset, @Nullable Integer limit,
                                    @Nullable Map<String, BinaryBinaryLinkProjectionSpec> links) {
 
-    /** Every binary of this type in scope, with all its properties and every link, one level. */
+    /**
+     * Every binary of this type in scope, with all its properties and every link, one level.
+     *
+     * @param binaryTypeName the binary type
+     * @return the spec
+     */
     public static BinaryProjectionSpec ofType(String binaryTypeName) {
         return new BinaryProjectionSpec(binaryTypeName, null, null, null, null, null, null, null, null);
     }

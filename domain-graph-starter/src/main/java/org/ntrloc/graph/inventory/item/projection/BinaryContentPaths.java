@@ -19,22 +19,51 @@ public final class BinaryContentPaths {
     private BinaryContentPaths() {
     }
 
-    /** The binary the item holds through this binary link. */
+    /**
+     * The binary the item holds through this binary link.
+     *
+     * @param base the server's base URL
+     * @param itemId the item
+     * @param linkId the binary link
+     * @return the address
+     */
     public static String held(String base, UUID itemId, UUID linkId) {
         return link(base, itemId, linkId) + CONTENT;
     }
 
-    /** A binary reached from the one the item holds through this binary link, through binary–binary links. */
+    /**
+     * A binary reached from the one the item holds through this binary link, through binary–binary links.
+     *
+     * @param base the server's base URL
+     * @param itemId the item
+     * @param linkId the binary link
+     * @param binaryId the binary reached
+     * @return the address
+     */
     public static String reached(String base, UUID itemId, UUID linkId, UUID binaryId) {
         return link(base, itemId, linkId) + "/binaries/" + binaryId + CONTENT;
     }
 
-    /** Addresses for the binary held through this link (`rootId`) and everything reached from it. */
+    /**
+     * Addresses for the binary held through this link ({@code rootId}) and everything reached from it.
+     *
+     * @param base the server's base URL
+     * @param itemId the item
+     * @param linkId the binary link
+     * @param rootId the binary held through it
+     * @return the address for each binary's id
+     */
     public static Function<UUID, String> through(String base, UUID itemId, UUID linkId, UUID rootId) {
         return binaryId -> binaryId.equals(rootId) ? held(base, itemId, linkId) : reached(base, itemId, linkId, binaryId);
     }
 
-    /** An upload, as its uploader fetches it. */
+    /**
+     * An upload, as its uploader fetches it.
+     *
+     * @param base the server's base URL
+     * @param binaryId the upload
+     * @return the address
+     */
     public static String upload(String base, UUID binaryId) {
         return base + "/api/binary/uploads/" + binaryId + CONTENT;
     }

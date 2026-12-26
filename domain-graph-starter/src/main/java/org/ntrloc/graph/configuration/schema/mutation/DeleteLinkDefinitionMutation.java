@@ -6,5 +6,10 @@ package org.ntrloc.graph.configuration.schema.mutation;
 
 import java.util.UUID;
 
+/**
+ * Removes an item link type.
+ *
+ * @param id the link type
+ */
 public record DeleteLinkDefinitionMutation(UUID id) implements DefinitionMutation {
 }

@@ -22,10 +22,22 @@ public class McpPrincipalResolverAdapter {
 
     private final ExternalPrincipalResolver principals;
 
+    /**
+     * Creates the adapter.
+     *
+     * @param principals resolves principals from requests
+     */
     public McpPrincipalResolverAdapter(ExternalPrincipalResolver principals) {
         this.principals = principals;
     }
 
+    /**
+     * The principal behind an MCP call.
+     *
+     * @param requestContext the MCP request
+     * @return the principal
+     * @throws ResponseStatusException 401 when no principal can be resolved
+     */
     public NtrlocPrincipal requirePrincipal(McpSyncRequestContext requestContext) {
         NtrlocPrincipal principal = resolvePrincipal(requestContext);
         if (principal == null) {

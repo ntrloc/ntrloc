@@ -50,15 +50,27 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
     static final String AREA = "peering";
     private static final ProblemView.ProblemLink PEERING = new ProblemView.ProblemLink("Peering", "/peering");
 
-    /** The peer a problem is about: the relationship over which nothing can be sent, and whom it's with. */
+    /**
+     * The peer a problem is about: the relationship over which nothing can be sent, and whom it's with.
+     *
+     * @param relationshipId the relationship
+     * @param name the peer's name
+     * @param url the peer's URL
+     */
     public record Peer(UUID relationshipId, String name, String url) {
     }
 
+    /** How many failed attempts make a lasting failure a problem. */
     public static final int PERSISTS_AFTER_ATTEMPTS = 5;
 
+    /** A peering problem, about a peer. */
     public sealed interface PeeringProblem extends OperationalProblem
             permits PeerUnreachable, PeerInMaintenance, PeerNotRecognised, TypeHeld, ItemsFailing, TypesRefusedFrom, ItemsRefusedFrom {
-        /** The other domain: the peer sent to, or, for what's refused here, the source. */
+        /**
+         * The other domain: the peer sent to, or, for what's refused here, the source.
+         *
+         * @return the peer
+         */
         Peer peer();
     }
 
@@ -275,10 +287,8 @@ public class PeeringProblems implements OperationalProblems<PeeringProblems.Peer
     private final Naming naming;
     private final Clock clock = Clock.systemUTC();
 
-    /**
-     * Many collaborators by nature (java:S107): problems are read from every source of trouble: peers, both outboxes,
-     * refusals and relationships.
-     */
+    // Many collaborators by nature (java:S107): problems are read from every source of trouble: peers, both outboxes,
+    // refusals and relationships.
     @SuppressWarnings("java:S107")
     PeeringProblems(OutboundStateStore peers, PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringProperties properties,
                     PeeringDispatcher dispatcher, InboundRefusalService inboundRefusals, Naming naming) {

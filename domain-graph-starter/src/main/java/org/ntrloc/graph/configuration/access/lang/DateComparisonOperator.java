@@ -4,14 +4,22 @@
  */
 package org.ntrloc.graph.configuration.access.lang;
 
-// Deliberately separate from ComparisonOperator: dates get BEFORE/AFTER instead of reusing
-// GREATER_THAN/LESS_THAN, the same way startsWith exists alongside like -- narrower, more legible
-// terms for the domain, even though the comparison underneath is identical. BETWEEN still needs the
-// second bound (valueTo) on DatePredicate, same as the numeric case.
+/**
+ * How a date is compared: before and after rather than greater and less, the narrower terms an admin reads naturally.
+ */
 public enum DateComparisonOperator {
+    /** On the date. */
     EQUALS,
+
+    /** Not on the date. */
     NOT_EQUALS,
+
+    /** Before the date. */
     BEFORE,
+
+    /** After the date. */
     AFTER,
+
+    /** Between the date and valueTo, both included. */
     BETWEEN
 }

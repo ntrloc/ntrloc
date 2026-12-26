@@ -16,6 +16,13 @@ import java.util.UUID;
  *   <li>{@code category}, area {@code perspective}: {@code targetId} a link perspective, op {@code read | create | delete}</li>
  *   <li>{@code category}, area {@code transition | start}: {@code targetId} a transition or state machine, no op</li>
  * </ul>
+ *
+ * @param kind itemType or category
+ * @param itemTypeId the item type
+ * @param categoryId the category
+ * @param area what in the category it is about
+ * @param targetId the transition or state machine
+ * @param op the operation
  */
 public record Permission(String kind, UUID itemTypeId, UUID categoryId, String area, UUID targetId, String op) {
 
@@ -30,6 +37,7 @@ public record Permission(String kind, UUID itemTypeId, UUID categoryId, String a
     public static final String AREA_TRANSITION = "transition";
     public static final String AREA_START = "start";
 
+    /** Checks that only the fields its kind uses are set. */
     public Permission {
         if (ITEM_TYPE.equals(kind)) {
             require(itemTypeId != null && categoryId == null && area == null && targetId == null, "an item-type permission names only its item type");
@@ -43,10 +51,26 @@ public record Permission(String kind, UUID itemTypeId, UUID categoryId, String a
         }
     }
 
+    /**
+     * A type-level permission.
+     *
+     * @param itemTypeId the item type
+     * @param op read or create
+     * @return the permission
+     */
     public static Permission itemType(UUID itemTypeId, String op) {
         return new Permission(ITEM_TYPE, itemTypeId, null, null, null, op);
     }
 
+    /**
+     * A category permission.
+     *
+     * @param categoryId the category
+     * @param area what in the category it is about
+     * @param targetId the transition or state machine
+     * @param op the operation
+     * @return the permission
+     */
     public static Permission forCategory(UUID categoryId, String area, UUID targetId, String op) {
         return new Permission(CATEGORY, null, categoryId, area, targetId, op);
     }

@@ -16,13 +16,20 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
-// /error, in place of Spring Boot's: every error not answered on the spot (an exception no handler took, a status sent
-// with sendError, from a controller, Spring or the security filters) is rendered here, by ErrorResponses.
+/**
+ * /error, in place of Spring Boot's: every error not answered on the spot (an exception no handler took, a status sent
+ * with sendError, from a controller, Spring or the security filters) is rendered here, by ErrorResponses.
+ */
 @Controller
 public class ErrorPageController implements ErrorController {
 
     private final ErrorResponses responses;
 
+    /**
+     * Creates the controller.
+     *
+     * @param responses renders the responses
+     */
     public ErrorPageController(ErrorResponses responses) {
         this.responses = responses;
     }

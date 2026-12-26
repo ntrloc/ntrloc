@@ -34,9 +34,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Roles and assignments in a changeset: live's rules applied to the changeset's roles, each change held as an override
-// with its live base, logged in the changeset's log; what the changeset changes, and what needs reconciling with live;
-// and applying it, through RoleService. The only writer of ChangesetRoleStore.
+/**
+ * Roles and assignments in a changeset: live's rules applied to the changeset's roles, each change held as an override
+ * with its live base, logged in the changeset's log; what the changeset changes, and what needs reconciling with live;
+ * and applying it, through RoleService. The only writer of ChangesetRoleStore.
+ */
 @Service
 public class ChangesetRoleService {
 
@@ -64,16 +66,48 @@ public class ChangesetRoleService {
         PRINCIPAL_GONE
     }
 
-    /** A role the changeset touches: CREATED, UPDATED or DELETED, with anything to settle. */
+    /**
+     * A role the changeset touches: CREATED, UPDATED or DELETED, with anything to settle.
+     *
+     * @param roleId the role
+     * @param itemTypeId the item type
+     * @param name its name
+     * @param change CREATED, UPDATED or DELETED
+     * @param reconcile what to settle
+     * @param version its version
+     */
     public record RoleChange(UUID roleId, UUID itemTypeId, String name, String change, List<OverrideReason> reconcile, String version) {}
 
-    /** An assignment the changeset makes (assigned) or takes away, with anything to settle. */
+    /**
+     * An assignment the changeset makes (assigned) or takes away, with anything to settle.
+     *
+     * @param roleId the role
+     * @param roleName the role's name
+     * @param principalType USER or USER_GROUP
+     * @param principalId the principal
+     * @param assigned whether the changeset assigns it
+     * @param reconcile what to settle
+     * @param version the role's version
+     */
     public record AssignmentChange(UUID roleId, String roleName, String principalType, UUID principalId, boolean assigned, List<OverrideReason> reconcile,
                                    String version) {}
 
+    /**
+     * What the changeset changes in roles and assignments.
+     *
+     * @param roles the role changes
+     * @param assignments the assignment changes
+     */
     public record RoleChanges(List<RoleChange> roles, List<AssignmentChange> assignments) {}
 
-    /** One applied change: APPLIED, ALREADY_LIVE, or DROPPED (what it named was gone). */
+    /**
+     * One applied change: APPLIED, ALREADY_LIVE, or DROPPED (what it named was gone).
+     *
+     * @param roleId the role
+     * @param name its name
+     * @param change CREATED, UPDATED or DELETED
+     * @param outcome APPLIED, ALREADY_LIVE, or DROPPED when what it named was gone
+     */
     public record Applied(UUID roleId, String name, String change, String outcome) {}
 
     private final ChangesetRoleStoreWriter store;
@@ -88,6 +122,21 @@ public class ChangesetRoleService {
     private final org.ntrloc.graph.configuration.access.category.CategoryStoreReader liveCategories;
     private final ChangesetCategoryStoreReader categoryOverrides;
 
+    /**
+     * Creates the service.
+     *
+     * @param store stores the changeset's overrides
+     * @param liveRoles live's roles
+     * @param roleService applies roles to live
+     * @param validator checks roles against the schema
+     * @param changeLog the live changelog
+     * @param changesetLog the changeset's log
+     * @param changesets the changeset registry
+     * @param groups the changeset's groups
+     * @param users checks users
+     * @param liveCategories live's categories
+     * @param categoryOverrides the changeset's category overrides
+     */
     public ChangesetRoleService(ChangesetRoleStoreWriter store, RoleStoreReader liveRoles, RoleService roleService, RoleValidator validator,
                                 ChangeLog changeLog, ChangesetChangeLog changesetLog, ChangesetService changesets,
                                 ChangesetGroupStoreReader groups, UserStore users,
@@ -108,7 +157,12 @@ public class ChangesetRoleService {
 
     // --- Reading ---
 
-    /** The changeset's roles and assignments: live's now, with its overrides applied. */
+    /**
+     * The changeset's roles and assignments: live's now, with its overrides applied.
+     *
+     * @param changesetId the changeset
+     * @return the roles
+     */
     public ChangesetRoles roles(UUID changesetId) {
         List<RoleOverride> overrides = store.roleOverrides(changesetId);
         Map<UUID, Role> roles = new LinkedHashMap<>();
@@ -139,16 +193,35 @@ public class ChangesetRoleService {
     // A role is one element, its assignments included: who holds it and what it grants are saved together, against the
     // role's version, so an edit to one can't pass unnoticed beside an edit to the other.
 
-    /** A role as the changeset has it, with who holds it and its version (an opaque token). */
+    /**
+     * A role as the changeset has it, with who holds it and its version (an opaque token).
+     *
+     * @param role the role
+     * @param assignments who holds it
+     * @param version its version
+     */
     public record VersionedRole(Role role, List<Role.Assignment> assignments, String version) {}
 
-    /** A role and who holds it, as the changeset has them, with its version. Empty when it has no such role. */
+    /**
+     * A role and who holds it, as the changeset has them, with its version. Empty when it has no such role.
+     *
+     * @param changesetId the changeset
+     * @param roleId the role
+     * @return the role, or empty
+     */
     public Optional<VersionedRole> role(UUID changesetId, UUID roleId) {
         ChangesetRoles roles = roles(changesetId);
         return roles.find(roleId).map(r -> new VersionedRole(r, roles.assignmentsOf(roleId), changesets.versionOf(changesetId, key(roleId))));
     }
 
-    /** A new role in the changeset, with who holds it, and an id it keeps when applied. Throws InvalidRoleException. */
+    /**
+     * A new role in the changeset, with who holds it, and an id it keeps when applied. Throws InvalidRoleException.
+     *
+     * @param scope the changeset
+     * @param role the role
+     * @param assignments who holds it
+     * @return the role
+     */
     @Transactional
     public VersionedRole create(ChangesetScope scope, Role role, List<Role.Assignment> assignments) {
         Role created = role.withId(UUID.randomUUID());
@@ -167,6 +240,12 @@ public class ChangesetRoleService {
      * Saves a role whole -- its definition and who holds it -- against the version it was read at. Its item type and
      * kind can't change. Empty when the changeset has no such role; refused (ElementChangedException) when the role has
      * changed in the changeset since that version.
+     *
+     * @param scope the changeset
+     * @param role the role
+     * @param assignments who holds it
+     * @param version the version it was read at
+     * @return the role, or empty
      */
     @Transactional
     public Optional<VersionedRole> save(ChangesetScope scope, Role role, List<Role.Assignment> assignments, String version) {
@@ -184,7 +263,7 @@ public class ChangesetRoleService {
             wanted.add(assignment);
         }
         String newVersion = changesets.holdForChange(scope, key(role.id()), version);
-        /** Read again under the lock: what the role is now, which the version check has just vouched for. */
+        // Read again under the lock: what the role is now, which the version check has just vouched for.
         roles = roles(scope.changesetId());
         if (!role.equals(roles.find(role.id()).orElseThrow())) {
             Optional<RoleOverride> existing = override(scope.changesetId(), role.id());
@@ -203,6 +282,11 @@ public class ChangesetRoleService {
     /**
      * Deletes a role in the changeset, against the version it was read at; one it made is simply gone, with its
      * assignments. Empty when it has no such role.
+     *
+     * @param scope the changeset
+     * @param roleId the role
+     * @param version the version it was read at
+     * @return the new version, or empty
      */
     @Transactional
     public Optional<String> delete(ChangesetScope scope, UUID roleId, String version) {
@@ -240,7 +324,12 @@ public class ChangesetRoleService {
 
     // --- Against live ---
 
-    /** What the changeset changes in roles and assignments, each with what needs settling against live now. */
+    /**
+     * What the changeset changes in roles and assignments, each with what needs settling against live now.
+     *
+     * @param changesetId the changeset
+     * @return the changes
+     */
     public RoleChanges changes(UUID changesetId) {
         ChangesetRoles roles = roles(changesetId);
         List<RoleChange> roleChanges = new ArrayList<>();
@@ -273,7 +362,12 @@ public class ChangesetRoleService {
                 changesets.versionOf(changesetId, key(a.roleId())));
     }
 
-    /** How many reasons there are to settle before the changeset can be applied. */
+    /**
+     * How many reasons there are to settle before the changeset can be applied.
+     *
+     * @param changesetId the changeset
+     * @return how many
+     */
     public int unreconciled(UUID changesetId) {
         RoleChanges changes = changes(changesetId);
         return changes.roles().stream().mapToInt(r -> r.reconcile().size()).sum()
@@ -283,6 +377,14 @@ public class ChangesetRoleService {
     /**
      * Settles a role change (principal null) or an assignment change. KEEP: the changeset's role stands, based on live
      * as it is now. USE_LIVE or ABANDON: the changeset's change goes.
+     *
+     * @param scope the changeset
+     * @param roleId the role
+     * @param principalType USER or USER_GROUP; null for a role change
+     * @param principalId the principal; null for a role change
+     * @param resolution how to settle it
+     * @param version the version it was read at
+     * @return the new version
      */
     @Transactional
     public String reconcile(ChangesetScope scope, UUID roleId, @Nullable String principalType, @Nullable UUID principalId, OverrideResolution resolution,
@@ -312,6 +414,9 @@ public class ChangesetRoleService {
     /**
      * Writes the changeset's roles and assignments to live, through RoleService (part of ChangesetApplyService.apply's
      * transaction): new roles first, then changed ones, then assignments, then deletions.
+     *
+     * @param changesetId the changeset
+     * @return what was applied
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<Applied> apply(UUID changesetId) {
@@ -405,14 +510,25 @@ public class ChangesetRoleService {
 
     // --- Cloning ---
 
-    /** The roles the changeset creates. */
+    /**
+     * The roles the changeset creates.
+     *
+     * @param changesetId the changeset
+     * @return the roles' ids
+     */
     public Set<UUID> createdRoleIds(UUID changesetId) {
         Set<UUID> ids = new HashSet<>();
         store.roleOverrides(changesetId).stream().filter(RoleOverride::created).forEach(o -> ids.add(o.roleId()));
         return ids;
     }
 
-    /** Copies the changeset's role overrides and assignments into its clone, created roles under their new ids. */
+    /**
+     * Copies the changeset's role overrides and assignments into its clone, created roles under their new ids.
+     *
+     * @param original the original
+     * @param clone the clone
+     * @param ids the clone's new ids
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void copyInto(UUID original, UUID clone, ChangesetIdMap ids) {
         for (RoleOverride o : store.roleOverrides(original)) {

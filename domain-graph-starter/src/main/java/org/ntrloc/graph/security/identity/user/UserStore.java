@@ -18,9 +18,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// Users, their local credentials and their personal access tokens. Groups and memberships are
-// UserGroupStore's. Writes go through UserService (ArchUnit), which gives them a transaction for the
-// changelog entries they append.
+/**
+ * Users, their local credentials and their personal access tokens. Groups and memberships are UserGroupStore's. Writes
+ * go through UserService (ArchUnit), which gives them a transaction for the changelog entries they append.
+ */
 @Component
 public class UserStore {
 
@@ -29,12 +30,37 @@ public class UserStore {
     private static final String DISPLAY_NAME = "displayName";
     private static final String IS_ADMIN = "isAdmin";
 
+    /**
+     * A user.
+     *
+     * @param id their id
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     */
     public record UserRecord(UUID id, String displayName, String email, boolean isAdmin) {}
 
+    /**
+     * A user's local credentials.
+     *
+     * @param userId the user
+     * @param passwordHash the password's hash
+     * @param active whether they may sign in with it
+     */
     public record LocalCredentialsRecord(UUID userId, String passwordHash, boolean active) {}
 
+    /**
+     * A personal access token, without its value.
+     *
+     * @param id the token's id
+     * @param userId its owner
+     * @param name what it's called
+     * @param createdAt when it was issued
+     * @param expiresAt when it expires; null for never
+     */
     public record PersonalAccessTokenRecord(UUID id, UUID userId, String name, OffsetDateTime createdAt, OffsetDateTime expiresAt) {}
 
+    /** Maps a security_user row. */
     public static final RowMapper<UserRecord> USER_ROW = (rs, _) -> new UserRecord(
             rs.getObject("id", UUID.class),
             rs.getString("display_name"),
@@ -45,6 +71,13 @@ public class UserStore {
     private final ChangeLog changeLog;
     private final UserAccessCache accessCache;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param changeLog records changes to users
+     * @param accessCache cleared when users change
+     */
     public UserStore(JdbcClient jdbcClient, ChangeLog changeLog, UserAccessCache accessCache) {
         this.jdbcClient = jdbcClient;
         this.changeLog = changeLog;
@@ -53,7 +86,12 @@ public class UserStore {
 
     // --- Principal resolution reads ---
 
-    /** Case-insensitive, matching the unique index on lower(email). */
+    /**
+     * Case-insensitive, matching the unique index on lower(email).
+     *
+     * @param email the email
+     * @return the user, or empty
+     */
     public Optional<UserRecord> findUserByEmail(String email) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE lower(email) = lower(:email)")
                 .param(COL_EMAIL, email)
@@ -64,6 +102,9 @@ public class UserStore {
     /**
      * What every stored user reference (ledger attribution, task assignee, process variable) resolves against -- never
      * the email, which can change over a user's lifetime.
+     *
+     * @param id the user's id
+     * @return the user, or empty
      */
     public Optional<UserRecord> findUserById(UUID id) {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE id = :userId")
@@ -72,10 +113,14 @@ public class UserStore {
                 .optional();
     }
 
-    // Batched id lookup -- what RegisterStore resolves a page's worth of
-    // createdBy/updatedBy UUIDs against in one round trip (UserInfo), rather than one
-    // findUserById call per row. Empty input short-circuits rather than issuing "IN ()", which
-    // Postgres rejects as a syntax error.
+    /**
+     * Batched id lookup -- what RegisterStore resolves a page's worth of createdBy/updatedBy UUIDs against in one round
+     * trip (UserInfo), rather than one findUserById call per row. Empty input short-circuits rather than issuing "IN
+     * ()", which Postgres rejects as a syntax error.
+     *
+     * @param ids the users' ids
+     * @return the users found
+     */
     public List<UserRecord> findUsersByIds(Set<UUID> ids) {
         if (ids.isEmpty()) return List.of();
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user WHERE id IN (:ids)")
@@ -87,6 +132,8 @@ public class UserStore {
     /**
      * Used by UserAdminController to populate assignee pickers (e.g. a User Task's assignee select in the process
      * editor) -- not part of principal resolution, just a plain listing.
+     *
+     * @return every user, by display name
      */
     public List<UserRecord> listUsers() {
         return jdbcClient.sql("SELECT id, display_name, email, is_admin FROM security_user ORDER BY display_name")
@@ -96,6 +143,14 @@ public class UserStore {
 
     // --- Writes. Each appends its changelog entry, in the caller's transaction (UserService). ---
 
+    /**
+     * Creates a user.
+     *
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     * @return the user
+     */
     public UserRecord createUser(String displayName, String email, boolean isAdmin) {
         UUID id = jdbcClient.sql("""
                 INSERT INTO security_user (display_name, email, is_admin)
@@ -111,6 +166,12 @@ public class UserStore {
 
     // --- Local credentials ---
 
+    /**
+     * Gives a user a local password.
+     *
+     * @param userId the user
+     * @param passwordHash the password's hash
+     */
     public void createLocalCredentials(UUID userId, String passwordHash) {
         jdbcClient.sql("""
                 INSERT INTO security_local_credentials (user_id, password_hash)
@@ -121,6 +182,12 @@ public class UserStore {
                 .update();
     }
 
+    /**
+     * Changes a user's local password.
+     *
+     * @param userId the user
+     * @param newPasswordHash the new password's hash
+     */
     public void updatePasswordHash(UUID userId, String newPasswordHash) {
         jdbcClient.sql("UPDATE security_local_credentials SET password_hash = :hash WHERE user_id = :userId")
                 .param("hash", newPasswordHash)
@@ -128,6 +195,14 @@ public class UserStore {
                 .update();
     }
 
+    /**
+     * Updates a user's details.
+     *
+     * @param userId the user
+     * @param displayName their display name
+     * @param email their email
+     * @param isAdmin whether they're an admin
+     */
     public void updateUser(UUID userId, String displayName, String email, boolean isAdmin) {
         accessCache.changed();
         UserRecord old = findUserById(userId).orElseThrow();
@@ -151,6 +226,8 @@ public class UserStore {
     /**
      * Cascades to memberships, credentials, tokens and process_group_member. Grant tables refer to principals by a bare
      * UUID, so the user's grants, and the changelog entry, are the caller's (UserService).
+     *
+     * @param userId the user
      */
     public void deleteUser(UUID userId) {
         accessCache.changed();
@@ -159,6 +236,12 @@ public class UserStore {
                 .update();
     }
 
+    /**
+     * A user's local credentials.
+     *
+     * @param userId the user
+     * @return the credentials, or empty if they have none
+     */
     public Optional<LocalCredentialsRecord> findCredentialsByUserId(UUID userId) {
         return jdbcClient.sql("""
                 SELECT user_id, password_hash, active
@@ -174,6 +257,15 @@ public class UserStore {
 
     // --- Personal access tokens ---
 
+    /**
+     * Stores a new personal access token.
+     *
+     * @param userId its owner
+     * @param tokenHash the token's hash
+     * @param name what it's called
+     * @param expiresAt when it expires; null for never
+     * @return the token's id
+     */
     public UUID createPersonalAccessToken(UUID userId, String tokenHash, String name, OffsetDateTime expiresAt) {
         return jdbcClient.sql("""
                 INSERT INTO security_personal_access_token (user_id, token_hash, name, expires_at)
@@ -184,6 +276,12 @@ public class UserStore {
                 .query(UUID.class).single();
     }
 
+    /**
+     * The owner of an unexpired token.
+     *
+     * @param tokenHash the token's hash
+     * @return the owner, or empty
+     */
     public Optional<UserRecord> findUserByValidTokenHash(String tokenHash) {
         return jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.is_admin
@@ -197,6 +295,12 @@ public class UserStore {
                 .optional();
     }
 
+    /**
+     * A user's tokens.
+     *
+     * @param userId the user
+     * @return the tokens
+     */
     public List<PersonalAccessTokenRecord> listTokensForUser(UUID userId) {
         return jdbcClient.sql("""
                 SELECT id, user_id, name, created_at, expires_at
@@ -213,6 +317,12 @@ public class UserStore {
                 .list();
     }
 
+    /**
+     * Revokes a user's token.
+     *
+     * @param tokenId the token
+     * @param userId its owner
+     */
     public void revokeToken(UUID tokenId, UUID userId) {
         jdbcClient.sql("DELETE FROM security_personal_access_token WHERE id = :tokenId AND user_id = :userId")
                 .param("tokenId", tokenId).param(PARAM_USER_ID, userId)

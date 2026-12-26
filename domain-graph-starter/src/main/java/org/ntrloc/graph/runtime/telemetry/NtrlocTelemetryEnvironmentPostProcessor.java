@@ -12,11 +12,17 @@ import org.springframework.core.env.MapPropertySource;
 import java.util.HashMap;
 import java.util.Map;
 
-// Every request is traced, so its trace and span ids reach the logs and the error pages; whether anything is
-// *transmitted* is the one opt-in flag, graph.telemetry.enabled (default off). Off, the OTel SDK still runs but every
-// exporter is "none". Runs as an EnvironmentPostProcessor because it has to win before the OTel SDK autoconfiguration
-// reads these properties; addFirst gives it the highest precedence.
+/**
+ * Every request is traced, so its trace and span ids reach the logs and the error pages; whether anything is
+ * *transmitted* is the one opt-in flag, graph.telemetry.enabled (default off). Off, the OTel SDK still runs but every
+ * exporter is "none". Runs as an EnvironmentPostProcessor because it has to win before the OTel SDK autoconfiguration
+ * reads these properties; addFirst gives it the highest precedence.
+ */
 public class NtrlocTelemetryEnvironmentPostProcessor implements EnvironmentPostProcessor {
+
+    /** Creates the post-processor. */
+    public NtrlocTelemetryEnvironmentPostProcessor() {
+    }
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {

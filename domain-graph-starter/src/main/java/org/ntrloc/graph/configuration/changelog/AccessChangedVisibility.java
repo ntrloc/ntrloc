@@ -9,10 +9,16 @@ import org.ntrloc.graph.runtime.event.ClusterEventVisibility;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.stereotype.Component;
 
-// "accessChanged" (ChangeLog) goes to admins only: only they see Access, and only they work with a draft's
-// live changes.
+/**
+ * "accessChanged" (ChangeLog) goes to admins only: only they see Access, and only they work with a draft's live
+ * changes.
+ */
 @Component
 public class AccessChangedVisibility implements ClusterEventVisibility {
+
+    /** Creates the visibility rule. */
+    public AccessChangedVisibility() {
+    }
 
     @Override
     public boolean supports(String eventType) {

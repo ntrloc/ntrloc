@@ -13,26 +13,53 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// The cursors of promotion passes.
+/** The cursors of promotion passes. */
 @Repository
 public class ConformancePromotionStore {
 
     private static final String TYPE = "type";
 
-    /** A pass as a worker sees it. */
+    /**
+     * A pass as a worker sees it.
+     *
+     * @param itemTypeId the item type
+     * @param toRevision the revision items are moved to
+     * @param afterItemId the last item checked; null from the first
+     */
     public record Cursor(UUID itemTypeId, int toRevision, @Nullable UUID afterItemId) {}
 
-    /** A pass as admins see it. itemsLeft is counted now. */
+    /**
+     * A pass as admins see it. itemsLeft is counted now.
+     *
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param toRevision the revision items are moved to
+     * @param itemsChecked how many have been checked
+     * @param itemsLeft how many are left
+     * @param itemsPromoted how many have been moved
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     */
     public record Pass(UUID itemTypeId, String itemTypeName, int toRevision, long itemsChecked, long itemsLeft, long itemsPromoted,
                        OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt) {}
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ConformancePromotionStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Starts the type's pass toward `toRevision` from its first item, replacing any pass under way. */
+    /**
+     * Starts the type's pass toward {@code toRevision} from its first item, replacing any pass under way.
+     *
+     * @param itemTypeId the item type
+     * @param toRevision the revision
+     */
     public void start(UUID itemTypeId, int toRevision) {
         jdbcClient.sql("""
                 INSERT INTO conformance_promotion (item_type_id, to_revision, items_behind)
@@ -42,7 +69,11 @@ public class ConformancePromotionStore {
                 """).param(TYPE, itemTypeId).param("to", toRevision).update();
     }
 
-    /** Locks the oldest pass no other worker holds, for the caller's transaction. */
+    /**
+     * Locks the oldest pass no other worker holds, for the caller's transaction.
+     *
+     * @return its cursor, or empty when there's none
+     */
     public Optional<Cursor> claimNext() {
         return jdbcClient.sql("""
                 SELECT item_type_id, to_revision, after_item_id FROM conformance_promotion
@@ -53,6 +84,14 @@ public class ConformancePromotionStore {
                 .optional();
     }
 
+    /**
+     * Records a batch checked.
+     *
+     * @param itemTypeId the item type
+     * @param afterItemId the last item checked
+     * @param checked how many were checked
+     * @param promoted how many were moved
+     */
     public void advance(UUID itemTypeId, UUID afterItemId, int checked, int promoted) {
         jdbcClient.sql("""
                 UPDATE conformance_promotion SET after_item_id = :after, items_checked = items_checked + :checked,
@@ -61,10 +100,20 @@ public class ConformancePromotionStore {
                 """).param(TYPE, itemTypeId).param("after", afterItemId).param("checked", checked).param("promoted", promoted).update();
     }
 
+    /**
+     * Ends the type's pass.
+     *
+     * @param itemTypeId the item type
+     */
     public void finish(UUID itemTypeId) {
         jdbcClient.sql("DELETE FROM conformance_promotion WHERE item_type_id = :type").param(TYPE, itemTypeId).update();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<Pass> passes() {
         return jdbcClient.sql("""
                 SELECT p.item_type_id, t.name AS item_type_name, p.to_revision, p.items_checked, p.items_promoted, p.started_at, p.progressed_at,

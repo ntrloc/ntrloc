@@ -57,6 +57,20 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
     private final org.ntrloc.graph.inventory.binary.BinaryReadService binaries;
     private final org.ntrloc.graph.inventory.item.BinaryLinkRegisterReader binaryLinks;
 
+    /**
+     * Creates the lending.
+     *
+     * @param relationships the relationships
+     * @param schemaService reads the lent types
+     * @param outbox queues messages
+     * @param content queues files
+     * @param register reads items
+     * @param objectMapper writes the payloads
+     * @param transactions queues in a transaction
+     * @param binaries reads binaries
+     * @param binaryLinks reads item–binary links
+     * @param lendingService decides what's lent
+     */
     public PeeringTypeLending(PeeringRelationshipService relationships, SchemaService schemaService, PeeringOutboxStore outbox,
                        PeeringContentOutboxStore content, RegisterStoreReader register, ObjectMapper objectMapper, TransactionTemplate transactions,
                        org.ntrloc.graph.inventory.binary.BinaryReadService binaries,
@@ -78,7 +92,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r -> lendOver(r.relationshipId())));
     }
 
-    /** Queues each type not yet lent over this relationship, then the link types between them, then what hasn't been sent. Joins the caller's transaction. */
+    /**
+     * Queues each type not yet lent over this relationship, then the link types between them, then what hasn't been sent. Joins the caller's transaction.
+     *
+     * @param relationshipId the relationship
+     */
     public void lendOver(UUID relationshipId) {
         lendTypes(relationshipId);
         backfill(relationshipId);
@@ -210,7 +228,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         LOG.info("Type {} changed since it was lent over relationship {}; sending it again", type.name(), relationshipId);
     }
 
-    /**  A schema change here may change what's lent: each accepted relationship's lent types are checked again. */
+    /**
+     * A schema change here may change what's lent: each accepted relationship's lent types are checked again.
+     *
+     * @param event the schema change
+     */
     @org.springframework.context.event.EventListener
     public void onSchemaApplied(org.ntrloc.graph.configuration.schema.SchemaAppliedEvent event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r -> lendTypes(r.relationshipId())));
@@ -352,7 +374,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return new Delivery.SentDerivation(a, link.perspective(), b, link.otherPerspective(), link.properties());
     }
 
-    /**  The system linked two binaries: sent wherever either is held, with whatever's linked to the other. */
+    /**
+     * The system linked two binaries: sent wherever either is held, with whatever's linked to the other.
+     *
+     * @param event the link
+     */
     @org.springframework.context.event.EventListener
     public void onBinaryLinked(org.ntrloc.graph.inventory.binary.BinaryLinked event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r -> {
@@ -362,6 +388,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         }));
     }
 
+    /**
+     * The system unlinked two binaries: the link goes wherever it was sent.
+     *
+     * @param event the link removed
+     */
     @org.springframework.context.event.EventListener
     public void onBinaryUnlinked(org.ntrloc.graph.inventory.binary.BinaryUnlinked event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r ->
@@ -379,7 +410,11 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         return binaries.content(binaryId).map(org.ntrloc.graph.inventory.binary.BinaryContentStream::stream);
     }
 
-    /**  A binary's description changed (extraction finished, say): sent again wherever a copy holds it. */
+    /**
+     * A binary's description changed (extraction finished, say): sent again wherever a copy holds it.
+     *
+     * @param event the binary described
+     */
     @org.springframework.context.event.EventListener
     public void onBinaryDescribed(org.ntrloc.graph.inventory.binary.BinaryDescribed event) {
         transactions.executeWithoutResult(_ -> relationships.outbound(OutboundStatus.ACCEPTED).forEach(r ->
@@ -471,7 +506,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
                 .map(t -> new Delivery.LentTrait(t.id(), t.name(), t.description(),
                         t.properties().stream().filter(p -> p.controlledListId() == null).map(PeeringTypeLending::lentProperty).toList()))
                 .toList();
-        /** Its own binary links, and its display binary by name (its own or inherited). */
+        // Its own binary links, and its display binary by name (its own or inherited).
         List<org.ntrloc.graph.peering.exchange.inbound.LentBinaryLink> binaryLinks = new java.util.ArrayList<>();
         String displayBinary = null;
         if (type.binaryLinks() != null) {

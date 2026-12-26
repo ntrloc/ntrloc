@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+/** Mutation requests: running, validating, committing and aborting them. */
 @RestController
 @RequestMapping("/api/mutation")
 public class MutationController {
@@ -32,6 +33,12 @@ public class MutationController {
     private final ItemWriteService itemWriteService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param itemWriteService writes items
+     * @param principalResolver who is asking
+     */
     public MutationController(ItemWriteService itemWriteService, ExternalPrincipalResolver principalResolver) {
         this.itemWriteService = itemWriteService;
         this.principalResolver = principalResolver;

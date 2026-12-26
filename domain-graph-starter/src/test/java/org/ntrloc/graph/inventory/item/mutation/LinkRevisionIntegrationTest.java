@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Link revisions: a link type's property definitions have revisions as an item type's do, and each link records the
-// newest one its values meet. A link's writes are judged by its own revision, as an item's are (decision 12): edits in
+// newest one its values meet. A link's writes are judged by its own revision, as an item's are: edits in
 // place are lenient, setting what its revision lacks is a move, and a write that completes it moves it up. Product and
 // Contributor, linked; a role becomes required.
 class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
@@ -156,7 +156,7 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     // A note made required on create can't be cleared from a link at the latest; a link still at revision 1, where it
-    // was plain optional, may clear it (decision 18, for links).
+    // was plain optional, may clear it (for links).
     @Test
     void writeRules_comeFromTheLinksOwnRevision() {
         UUID current = link(Map.of("note", "kept"));

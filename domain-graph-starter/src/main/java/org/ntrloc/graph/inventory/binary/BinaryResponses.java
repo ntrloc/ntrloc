@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * A binary's content as an HTTP response. Content never changes, so its sha256 is its ETag; but who may read it can, so
- * the browser keeps it privately and asks again every time (`no-cache`), getting 304 while it's unchanged and allowed.
+ * the browser keeps it privately and asks again every time ({@code no-cache}), getting 304 while it's unchanged and allowed.
  * <p>
  * One byte range is served as 206 (seeking in a video, resuming a download). Several ranges, a range that can't be read,
  * or an If-Range other than the ETag get the whole content; a range starting past the end gets 416.
@@ -30,6 +30,14 @@ public final class BinaryResponses {
     private BinaryResponses() {
     }
 
+    /**
+     * A binary's content as an HTTP response, honouring the request's conditional and range headers.
+     *
+     * @param content the content
+     * @param request the request's headers
+     * @return the response
+     * @throws IOException when the content can't be read
+     */
     public static ResponseEntity<?> content(BinaryContentStream content, HttpHeaders request) throws IOException {
         var info = content.info();
         String etag = "\"" + info.sha256() + "\"";
@@ -76,7 +84,7 @@ public final class BinaryResponses {
         }
     }
 
-    /** At most `remaining` bytes of the stream. */
+    /** At most {@code remaining} bytes of the stream. */
     private static final class Limited extends FilterInputStream {
 
         private long remaining;

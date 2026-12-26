@@ -11,9 +11,11 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
-// What a changeset has to hear about from live: live's changelog entries since the changeset started, the latest per
-// element, less what it has acknowledged. Reads live's log (changesets read live, never the reverse); acknowledgements
-// are the changeset's own (changeset_notice_ack). Written only by ChangesetService.
+/**
+ * What a changeset has to hear about from live: live's changelog entries since the changeset started, the latest per
+ * element, less what it has acknowledged. Reads live's log (changesets read live, never the reverse); acknowledgements
+ * are the changeset's own (changeset_notice_ack). Written only by ChangesetService.
+ */
 @Component
 public class LiveChangeAcknowledgementStore {
 
@@ -21,10 +23,22 @@ public class LiveChangeAcknowledgementStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public LiveChangeAcknowledgementStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * The live changes a changeset has yet to acknowledge, the latest per element.
+     *
+     * @param changesetId the changeset
+     * @param since the live changelog position it started at
+     * @return the changes
+     */
     public List<LiveChange> open(UUID changesetId, long since) {
         return jdbcClient.sql("SELECT DISTINCT ON (l.element_key) " + ChangeEntries.ENTRY_COLUMNS + ","
                         + " COUNT(*) OVER (PARTITION BY l.element_key) AS changes"
@@ -39,7 +53,14 @@ public class LiveChangeAcknowledgementStore {
                 .toList();
     }
 
-    /** Acknowledges the element's changes up to `seq`; a later change opens it again. */
+    /**
+     * Acknowledges the element's changes up to {@code seq}; a later change opens it again.
+     *
+     * @param changesetId the changeset
+     * @param elementKey the element
+     * @param seq the latest entry acknowledged
+     * @param by who acknowledged it
+     */
     public void acknowledge(UUID changesetId, String elementKey, long seq, UUID by) {
         jdbcClient.sql("""
                 INSERT INTO changeset_notice_ack (changeset_id, element_key, seq, acked_by) VALUES (:changesetId, :elementKey, :seq, :by)
@@ -48,7 +69,12 @@ public class LiveChangeAcknowledgementStore {
                 """).param(PARAM_CHANGESET_ID, changesetId).param("elementKey", elementKey).param("seq", seq).param("by", by).update();
     }
 
-    /** Copies a changeset's acknowledgements into another (a clone). */
+    /**
+     * Copies a changeset's acknowledgements into another (a clone).
+     *
+     * @param from the original
+     * @param to the clone
+     */
     public void copy(UUID from, UUID to) {
         jdbcClient.sql("""
                 INSERT INTO changeset_notice_ack (changeset_id, element_key, seq, acked_by, acked_at)

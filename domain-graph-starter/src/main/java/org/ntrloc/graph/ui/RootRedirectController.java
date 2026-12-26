@@ -10,9 +10,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The root is no page of its own: it's the UI at /ui, the bundled default UI or a runtime's own (UiHostingProperties).
+/**
+ * The root is no page of its own: it's the UI at /ui, the bundled default UI or a runtime's own (UiHostingProperties).
+ */
 @RestController
 public class RootRedirectController {
+
+    /** Creates the controller. */
+    public RootRedirectController() {
+    }
 
     @GetMapping("/")
     ResponseEntity<Void> root() {

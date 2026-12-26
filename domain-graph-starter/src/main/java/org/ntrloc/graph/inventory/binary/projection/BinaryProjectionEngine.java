@@ -54,6 +54,13 @@ public class BinaryProjectionEngine {
         this.store = store;
     }
 
+    /**
+     * Projects the binaries in scope.
+     *
+     * @param scope the binaries that may be returned at the top level
+     * @param spec the projection
+     * @return the page of binaries
+     */
     public BinaryProjectionResult project(Set<UUID> scope, BinaryProjectionSpec spec) {
         BinarySchema schema = schemaService.schema();
         Root root = root(schema, spec);
@@ -67,6 +74,11 @@ public class BinaryProjectionEngine {
     /**
      * Every binary in scope, of any binary type, by id, with the properties and binary links asked for: what an item's
      * binary links lead to, read for a page of items at once.
+     *
+     * @param scope the binaries
+     * @param properties the properties to return; null for all
+     * @param links the binary links to follow; null for none
+     * @return the binaries, by id
      */
     public Map<UUID, ProjectedBinary> each(Set<UUID> scope, @Nullable List<String> properties, @Nullable Map<String, BinaryBinaryLinkProjectionSpec> links) {
         if (scope.isEmpty()) return Map.of();
@@ -80,7 +92,7 @@ public class BinaryProjectionEngine {
 
     private BinaryProjectionResult project(BinarySchema schema, Root root, Set<UUID> scope, BinaryProjectionSpec spec, Page page) {
         Map<String, BinaryPropertyDefinition> properties = byName(root.properties());
-        /** Binary links are followed only where asked for. */
+        // Binary links are followed only where asked for.
         List<LinkLevel> links = spec.links() == null ? List.of() : levels(schema, root.types(), spec.links());
         ExplicitBinaryProjection explicit = new ExplicitBinaryProjection(
                 root.types().stream().map(BinaryType::id).collect(Collectors.toSet()), scope,

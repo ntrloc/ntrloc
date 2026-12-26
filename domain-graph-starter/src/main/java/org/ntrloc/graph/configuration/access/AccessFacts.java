@@ -65,18 +65,39 @@ public class AccessFacts {
         DETACHES_BINARIES
     }
 
-    /** One thing a holder may do. Only the ids its kind is about are set. */
+    /**
+     * One thing a holder may do. Only the ids its kind is about are set.
+     *
+     * @param kind what kind of fact
+     * @param itemTypeId the item type
+     * @param categoryId the category, if it is about one
+     * @param propertyId the property, if it is about one
+     * @param perspectiveId the perspective, if it is about one
+     */
     public record Fact(What kind, UUID itemTypeId, @Nullable UUID categoryId, @Nullable UUID propertyId, @Nullable UUID perspectiveId) {}
 
     private final SchemaService schemaService;
     private final CategoryStoreReader categories;
 
+    /**
+     * Creates the facts.
+     *
+     * @param schemaService reads the schema
+     * @param categories reads categories
+     */
     public AccessFacts(SchemaService schemaService, CategoryStoreReader categories) {
         this.schemaService = schemaService;
         this.categories = categories;
     }
 
-    /** The roles of the set a user holds: directly, or through one of their groups (and the groups above them). */
+    /**
+     * The roles of the set a user holds: directly, or through one of their groups (and the groups above them).
+     *
+     * @param roleSet the roles
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the roles held
+     */
     public static List<Role> held(RoleWarnings.RoleSet roleSet, UUID userId, Set<UUID> groupIds) {
         Set<UUID> heldIds = roleSet.assignments().stream()
                 .filter(a -> "USER".equals(a.principalType()) ? a.principalId().equals(userId) : groupIds.contains(a.principalId()))
@@ -84,7 +105,12 @@ public class AccessFacts {
         return roleSet.roles().stream().filter(r -> heldIds.contains(r.id())).toList();
     }
 
-    /** What the roles let their holder do. */
+    /**
+     * What the roles let their holder do.
+     *
+     * @param roles the roles
+     * @return the facts
+     */
     public Set<Fact> of(List<Role> roles) {
         Map<UUID, AdminItemDefinitionView> types = schemaService.getAdminSchema().items().stream()
                 .collect(Collectors.toMap(AdminItemDefinitionView::id, t -> t));
@@ -134,13 +160,24 @@ public class AccessFacts {
         }
     }
 
-    /** Facts in words, in a stable order: "sees Product items in 'Trade Product'". */
+    /**
+     * Facts in words, in a stable order: "sees Product items in 'Trade Product'".
+     *
+     * @param facts the facts
+     * @return the words
+     */
     public List<String> describe(Set<Fact> facts) {
         Set<UUID> categoryIds = facts.stream().map(Fact::categoryId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         return describe(facts, categoryIds.isEmpty() ? Map.of() : categories.getCategoryNames(categoryIds));
     }
 
-    /** As above, naming categories from these names (live's and a changeset's, say). */
+    /**
+     * As above, naming categories from these names (live's and a changeset's, say).
+     *
+     * @param facts the facts
+     * @param categoryNames category names, by id
+     * @return the words
+     */
     public List<String> describe(Set<Fact> facts, Map<UUID, String> categoryNames) {
         AdminSchemaView schema = schemaService.getAdminSchema();
         Map<UUID, AdminItemDefinitionView> types = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, t -> t));

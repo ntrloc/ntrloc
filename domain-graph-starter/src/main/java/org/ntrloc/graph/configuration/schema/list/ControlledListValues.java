@@ -21,11 +21,18 @@ import java.util.Set;
  */
 public final class ControlledListValues {
 
+    /** The property types a controlled list can hold. */
     public static final Set<PropertyType> SUPPORTED_TYPES = Set.of(
             PropertyType.STRING, PropertyType.INTEGER, PropertyType.DECIMAL, PropertyType.DATE, PropertyType.DATETIME);
 
     private ControlledListValues() {}
 
+    /**
+     * The SQL column type a list of this type keeps its values in.
+     *
+     * @param type the type
+     * @return the column type
+     */
     public static String columnType(PropertyType type) {
         return switch (type) {
             case STRING -> "VARCHAR(4000)";
@@ -72,7 +79,15 @@ public final class ControlledListValues {
         }
     }
 
-    /** A stored value read back, as the API shows it. */
+    /**
+     * A stored value read back, as the API shows it.
+     *
+     * @param rs the result set, at the row
+     * @param column the column
+     * @param type the list's value type
+     * @return the value
+     * @throws SQLException when it can't be read
+     */
     public static Object read(ResultSet rs, String column, PropertyType type) throws SQLException {
         return switch (type) {
             case STRING -> rs.getString(column);
@@ -87,6 +102,10 @@ public final class ControlledListValues {
     /**
      * Canonical text for a value in any of its forms. Something that isn't a value of this type at all keeps its own
      * text, so it simply matches nothing.
+     *
+     * @param type the list's value type
+     * @param value the value
+     * @return the text, or null for null
      */
     public static String key(PropertyType type, Object value) {
         if (value == null) return null;

@@ -343,7 +343,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         assertThat(typeIn(createOf("root@example.com"), hidden).name()).isEqualTo(hidden);
     }
 
-    // Decision 35: a property some item still holds as a set is read as a set, until no item does; creating, it's
+    // A property some item still holds as a set is read as a set, until no item does; creating, it's
     // single, as the latest has it.
     @Test
     void aPropertySomeItemStillHoldsAsASet_isReadAsASet_untilNoneDoes() {
@@ -365,7 +365,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(PropertyCardinality.SINGLE);
     }
 
-    // Decision 29: a deprecated property may appear while some item holds it; once none does, it's gone.
+    // A deprecated property may appear while some item holds it; once none does, it's gone.
     @Test
     void aDeprecatedProperty_isReadWhileSomeItemHoldsIt() {
         UUID secret = propertyOf(product, "secret");

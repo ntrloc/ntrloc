@@ -781,9 +781,7 @@ class ClusterIntegrationTest {
         String changesetId = (String) a.post().uri("/api/changesets").header(HttpHeaders.AUTHORIZATION, rootToken)
                 .bodyValue(Map.of("name", "Cluster assignment")).exchange().expectStatus().isCreated()
                 .expectBody(Map.class).returnResult().getResponseBody().get("id");
-        /**
-         * Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
-         */
+        // Who holds a role is saved with the rest of it: the role as read in the changeset, its assignments changed.
         Map<String, Object> role = new java.util.HashMap<>(a.get().uri("/api/changesets/{changesetId}/roles/{roleId}", changesetId, roleId)
                 .header(HttpHeaders.AUTHORIZATION, rootToken).exchange().expectStatus().isOk()
                 .expectBody(Map.class).returnResult().getResponseBody());

@@ -313,7 +313,7 @@ class ChangesetGroupConflictsIntegrationTest extends AbstractIntegrationTest {
         var m = bothMoveA();
         String key = "group:" + m.a();
 
-        /** While the conflict stands, live's move is shown with it, not as a notice of its own. */
+        // While the conflict stands, live's move is shown with it, not as a notice of its own.
         assertThat(noticeKeys()).doesNotContain(key);
         @SuppressWarnings("unchecked")
         var behind = (List<Map<String, Object>>) onlyReason(m.a()).get("liveChanges");

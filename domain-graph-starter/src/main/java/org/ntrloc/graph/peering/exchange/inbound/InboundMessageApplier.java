@@ -52,6 +52,16 @@ public class InboundMessageApplier {
         }
     }
 
+    /**
+     * Creates the applier.
+     *
+     * @param relationships the relationships
+     * @param receiver makes proxies and lent types
+     * @param origins maps foreign things to local ones
+     * @param copies holds copies; null where this domain can't
+     * @param self this domain's peering identity
+     * @param withheld copies withheld until they settle
+     */
     public InboundMessageApplier(PeeringRelationshipService relationships, ProxyReceiver receiver, PeeringOrigins origins,
                                  @Nullable HeldCopies copies, PeeringSelfService self, WithheldItems withheld) {
         this.relationships = relationships;

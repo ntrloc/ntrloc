@@ -28,6 +28,9 @@ public class WorkflowReferenceScanner {
 
     /**
      * Human-readable descriptions of everything currently referencing this process id. Empty means "safe to delete".
+     *
+     * @param processId the process's id
+     * @return the descriptions; empty when nothing refers to it
      */
     public List<String> processReferences(String processId) {
         List<String> refs = new ArrayList<>();

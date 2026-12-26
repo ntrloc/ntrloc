@@ -60,7 +60,13 @@ public class BinaryWriteService {
     private static final String RECEIVED_SOURCE = "peering.source";
     private static final String RECEIVED_ID = "peering.originBinaryId";
 
-    /** Where an original received from a peer came from: the source (as peering names it) and its id there. */
+    /**
+     * Where an original received from a peer came from: the source (as peering names it) and its id there.
+     *
+     * @param source the source
+     * @param originBinaryId its id there
+     * @return the provenance
+     */
     public static BinaryProvenance receivedFrom(String source, UUID originBinaryId) {
         return new BinaryProvenance.MadeBySystem(PEERING_TOOL, null, null, Map.of(RECEIVED_SOURCE, source, RECEIVED_ID, originBinaryId.toString()), null);
     }
@@ -68,6 +74,15 @@ public class BinaryWriteService {
     /**
      * A binary received from a peer that the source made from another: the source's provenance, kept (tool, version,
      * profile, parameters), made from madeFrom here (null if that isn't held here), and marked received.
+     *
+     * @param source the source
+     * @param originBinaryId its id there
+     * @param tool the source's tool
+     * @param version the tool's version
+     * @param profile the profile
+     * @param parameters the parameters
+     * @param madeFrom what it was made from here; null if that isn't held here
+     * @return the provenance
      */
     public static BinaryProvenance receivedFrom(String source, UUID originBinaryId, String tool, @Nullable String version,
                                                 @Nullable String profile, Map<String, Object> parameters, @Nullable UUID madeFrom) {
@@ -77,14 +92,28 @@ public class BinaryWriteService {
         return new BinaryProvenance.MadeBySystem(tool, version, profile, marked, madeFrom);
     }
 
-    /** The binary received here from that source with that id there, if there is one. */
+    /**
+     * The binary received here from that source with that id there, if there is one.
+     *
+     * @param source the source
+     * @param originBinaryId its id there
+     * @return the binary, or empty
+     */
     public java.util.Optional<UUID> received(String source, UUID originBinaryId) {
         return store.received(source, originBinaryId.toString());
     }
 
-    /** A binary's description, as a peer sends it: its type by name, its known properties by name, the rest as found. */
+    /**
+     * A binary's description, as a peer sends it: its type by name, its known properties by name, the rest as found.
+     *
+     * @param binaryType its type, by name
+     * @param known its known properties, by name
+     * @param extracted what was read off the file
+     * @param derived what was computed from that
+     */
     public record Description(@Nullable String binaryType, Map<String, Object> known, Map<String, Object> extracted, Map<String, Object> derived) {
 
+        /** Treats unset maps as empty. */
         public Description {
             known = known == null ? Map.of() : known;
             extracted = extracted == null ? Map.of() : extracted;
@@ -97,6 +126,12 @@ public class BinaryWriteService {
      * isn't extracted here. Of the binary type named, if this domain has it, else of the type its mime type is
      * recognized as. Content already here is that binary, keeping its type; it takes this description only if it was
      * received too, or has none yet.
+     *
+     * @param provenance where it came from
+     * @param content its bytes
+     * @param description its description
+     * @return the binary's id
+     * @throws IOException when the content can't be stored
      */
     public UUID receive(BinaryProvenance provenance, InputStream content, Description description) throws IOException {
         BinarySchema current = schema.schema();
@@ -107,12 +142,24 @@ public class BinaryWriteService {
         return stored.id();
     }
 
-    /** A received binary's description, sent again after it changed at its source. Ignored for anything not received. */
+    /**
+     * A received binary's description, sent again after it changed at its source. Ignored for anything not received.
+     *
+     * @param binaryId the binary
+     * @param description its new description
+     */
     public void describeReceived(UUID binaryId, Description description) {
         if (received(binaryId)) describe(binaryId, description);
     }
 
-    /** The root binary with this content, if it's stored here. */
+    /**
+     * The root binary with this content, if it's stored here.
+     *
+     * @param sha256 the content's SHA-256
+     * @param md5 its MD5
+     * @param length its length
+     * @return the root binary, or empty
+     */
     public java.util.Optional<UUID> rootWithContent(String sha256, String md5, long length) {
         return store.rootWithContent(sha256, md5, length);
     }
@@ -134,9 +181,15 @@ public class BinaryWriteService {
         events.publishEvent(new org.ntrloc.graph.inventory.binary.BinaryDescribed(binaryId));
     }
 
-    /** A binary to link to, and the link's properties by name. */
+    /**
+     * A binary to link to, and the link's properties by name.
+     *
+     * @param binaryId the binary
+     * @param properties the link's properties, by name
+     */
     public record LinkTo(UUID binaryId, Map<String, Object> properties) {
 
+        /** Copies the properties. */
         public LinkTo {
             properties = Map.copyOf(properties);
         }
@@ -146,6 +199,11 @@ public class BinaryWriteService {
      * Stores content, returning its binary's id. A root (a person's upload, or anything made from nothing) whose bytes
      * were stored before is that binary, keeping its type and provenance. Anything else is a new binary with this
      * provenance, of the binary type its detected mime type is recognized as.
+     *
+     * @param provenance where it came from
+     * @param content its bytes
+     * @return the binary's id
+     * @throws IOException when the content can't be stored
      */
     public UUID store(BinaryProvenance provenance, InputStream content) throws IOException {
         return store.store(provenance, content, mimeType -> schema.schema().recognize(mimeType).id());
@@ -158,6 +216,10 @@ public class BinaryWriteService {
      *
      * @throws IllegalArgumentException if a known property isn't one the binary's type has, or its value isn't of the
      *                                  property's type: the extractor's mapping is wrong
+     * @param binaryId the binary
+     * @param known its known properties, by name
+     * @param extracted what was read off the file
+     * @param derived what was computed from that
      */
     public void writeProperties(UUID binaryId, Map<String, Object> known, Map<String, Object> extracted,
                                 Map<String, Object> derived) {
@@ -178,6 +240,11 @@ public class BinaryWriteService {
      *                                  such perspective, the other isn't of the type or trait at the link's other end,
      *                                  a property is unknown, of the wrong type or missing though required, or either
      *                                  end would have more such links than its perspective allows
+     * @param binaryId the binary
+     * @param perspective its perspective
+     * @param otherBinaryId the binary to link to
+     * @param properties the link's properties, by name
+     * @return the link's id
      */
     @Transactional
     public UUID link(UUID binaryId, String perspective, UUID otherBinaryId, Map<String, Object> properties) {
@@ -188,6 +255,11 @@ public class BinaryWriteService {
     /**
      * Replaces every link a binary sees through one of its perspectives with these, as when what they lead to is made
      * again. Returns the new links' ids, in order. Checked as {@link #link} is; nothing changes if any is refused.
+     *
+     * @param binaryId the binary
+     * @param perspective its perspective
+     * @param replacements the new links
+     * @return the new links' ids
      */
     @Transactional
     public List<UUID> replaceLinks(UUID binaryId, String perspective, List<LinkTo> replacements) {
@@ -203,7 +275,12 @@ public class BinaryWriteService {
         return replacements.stream().map(r -> insertLink(binaryId, perspective, r.binaryId(), r.properties())).toList();
     }
 
-    /** Removes a link; whether there was one. */
+    /**
+     * Removes a link; whether there was one.
+     *
+     * @param linkId the link
+     * @return whether there was one
+     */
     @Transactional
     public boolean unlink(UUID linkId) {
         boolean was = links.delete(linkId);

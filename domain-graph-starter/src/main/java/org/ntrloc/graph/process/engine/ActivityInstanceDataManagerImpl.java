@@ -22,7 +22,7 @@ import java.util.List;
  * Active activity tracking, in process_activity_instance: Flowable records every activity start and end, so this is
  * required. Query finders are stubbed.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class ActivityInstanceDataManagerImpl extends AbstractProcessDataManager implements ActivityInstanceDataManager {
 
@@ -31,6 +31,10 @@ public class ActivityInstanceDataManagerImpl extends AbstractProcessDataManager 
     private static final String PARAM_ACTIVITY_ID = "activityId";
     private static final String PARAM_TASK_ID = "taskId";
     private static final String PARAM_ASSIGNEE = "assignee";
+
+    /** Creates the data manager. */
+    public ActivityInstanceDataManagerImpl() {
+    }
 
     @Override
     public ActivityInstanceEntity create() {

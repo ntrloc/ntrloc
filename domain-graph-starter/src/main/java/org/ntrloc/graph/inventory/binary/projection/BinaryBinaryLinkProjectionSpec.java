@@ -19,6 +19,7 @@ import java.util.Map;
  * @param limit         at most this many links from each binary; null: all
  * @param properties    the properties of the binaries at the other end, as {@link BinaryProjectionSpec#properties}
  * @param links         the links to follow from those binaries; null: none
+ * @param sortDirection ASC or DESC; null for ascending
  */
 public record BinaryBinaryLinkProjectionSpec(@Nullable Predicate filter, @Nullable String sortField, @Nullable String sortDirection,
                                        @Nullable Integer limit, @Nullable List<String> properties,

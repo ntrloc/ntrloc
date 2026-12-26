@@ -15,17 +15,30 @@ import java.util.UUID;
  */
 public interface PipelineSource {
 
+    /**
+     * The item type's pipelines watching any of the facts that changed.
+     *
+     * @param itemTypeId the item type
+     * @param changedFactIds the facts that changed
+     * @return the pipelines
+     */
     List<Pipeline> pipelinesWatching(UUID itemTypeId, Set<UUID> changedFactIds);
 
     /**
      * Every pipeline bound to the item type, whatever it watches: for recalculating an existing item's categories on
      * request.
+     *
+     * @param itemTypeId the item type
+     * @return the pipelines
      */
     List<Pipeline> pipelinesFor(UUID itemTypeId);
 
     /**
      * Every pipeline, of any item type, watching any of these facts (properties, states, link perspectives): those that
      * may read a change made to some other item, or to a link.
+     *
+     * @param factIds the facts
+     * @return the pipelines
      */
     List<Pipeline> pipelinesWatchingAny(Set<UUID> factIds);
 }

@@ -18,6 +18,10 @@ import java.util.Map;
  */
 public class BinaryUploadMultipartEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
+    /** Creates the post-processor. */
+    public BinaryUploadMultipartEnvironmentPostProcessor() {
+    }
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         environment.getPropertySources().addFirst(

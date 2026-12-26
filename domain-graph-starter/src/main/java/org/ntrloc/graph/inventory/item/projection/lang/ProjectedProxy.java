@@ -8,9 +8,12 @@ package org.ntrloc.graph.inventory.item.projection.lang;
  * Marks a projected item as a proxy for an item held in another domain, and says whether its data was looked up
  * there for this projection -- or as an item reached there through a proxy's link, never held here. Absent on local
  * items.
+ *
+ * @param status whether it was looked up
  */
 public record ProjectedProxy(Status status) {
 
+    /** Whether a proxy was looked up. */
     public enum Status {
         /** Looked up at its source; its properties and display label are the source's. */
         RESOLVED,

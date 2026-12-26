@@ -13,8 +13,10 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
 
-// A changeset's pipeline overrides (table changeset_pipeline): each pipeline whole, its graph and layout as JSON, as
-// CategoryDecisionPipelineStore holds them. Written only by ChangesetPipelineService.
+/**
+ * A changeset's pipeline overrides (table changeset_pipeline): each pipeline whole, its graph and layout as JSON, as
+ * CategoryDecisionPipelineStore holds them. Written only by ChangesetPipelineService.
+ */
 @Component
 public class ChangesetPipelineStore implements ChangesetPipelineStoreWriter {
 
@@ -23,6 +25,12 @@ public class ChangesetPipelineStore implements ChangesetPipelineStoreWriter {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads the pipelines as JSON
+     */
     public ChangesetPipelineStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;

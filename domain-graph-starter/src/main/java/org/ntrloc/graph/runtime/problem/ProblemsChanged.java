@@ -18,14 +18,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProblemsChanged implements ClusterEventVisibility {
 
+    /** The event's type. */
     public static final String EVENT = "operationalProblemsChanged";
 
     private final ClusterEventBroadcaster events;
 
+    /**
+     * Creates the publisher.
+     *
+     * @param events sends the event
+     */
     public ProblemsChanged(ClusterEventBroadcaster events) {
         this.events = events;
     }
 
+    /** Tells open screens that problems may have changed. */
     public void publish() {
         events.publish(EVENT, "");
     }

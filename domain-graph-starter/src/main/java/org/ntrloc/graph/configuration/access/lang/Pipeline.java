@@ -14,6 +14,13 @@ import java.util.UUID;
  * One category decision pipeline: one start and one end, its carrier blocks, the conditions gates can reach, and its
  * routes. Checked at construction that every gate pin and route resolves; deeper structure is PipelineValidation's.
  * Watches are derived (WatchDerivation).
+ *
+ * @param id the pipeline
+ * @param topLevelSignals the conditions gates can reach
+ * @param carrierBlocks its carrier blocks
+ * @param start its start
+ * @param end its end
+ * @param routes its routes
  */
 public record Pipeline(
         UUID id,
@@ -24,6 +31,7 @@ public record Pipeline(
         List<Route> routes
 ) {
 
+    /** Requires an id, a start and an end, and checks that every gate pin and route resolves. */
     public Pipeline {
         if (id == null) throw new IllegalArgumentException("Pipeline requires an id");
         if (start == null) throw new IllegalArgumentException("Pipeline requires exactly one start");
@@ -83,6 +91,8 @@ public record Pipeline(
      * The outputs that lead nowhere -- Start, a block, or a Select's row with no route onward -- each as words
      * naming it. Whatever leaves such an output is never applied, so a pipeline with any can't be saved; it isn't
      * checked here, as pipelines saved before the rule must still load.
+     *
+     * @return the outputs, in words
      */
     public List<String> outputsLeadingNowhere() {
         Set<UUID> leading = new HashSet<>();
@@ -100,7 +110,11 @@ public record Pipeline(
         return loose;
     }
 
-    /** The categories the pipeline's blocks add, remove or set. */
+    /**
+     * The categories the pipeline's blocks add, remove or set.
+     *
+     * @return the categories
+     */
     public Set<UUID> categoryIds() {
         Set<UUID> ids = new HashSet<>();
         for (CarrierBlock block : carrierBlocks) {
@@ -150,10 +164,13 @@ public record Pipeline(
         };
     }
 
-    // Every addressable pin id reachable from this pipeline's top-level signals: a standalone
-    // Condition's own id, or each Condition's id inside a ConditionGroup, and any otherwise pin. A predicate (even a
-    // TotalityPredicate/CountedPredicate nesting others) never has a pin of its own -- see Predicate's
-    // own comment -- so no deeper recursion is needed here.
+    /**
+     * Every pin reachable from these signals: a condition's own id, each condition's id in a group, and any otherwise
+     * pin. Predicates have no pins.
+     *
+     * @param topLevelSignals the conditions gates can reach
+     * @return the pins
+     */
     public static Set<UUID> collectSignalPinIds(List<SignalBlock> topLevelSignals) {
         Set<UUID> ids = new HashSet<>();
         for (SignalBlock block : topLevelSignals) {

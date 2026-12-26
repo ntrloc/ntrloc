@@ -22,6 +22,10 @@ public class TaskDataManagerImpl extends AbstractProcessDataManager implements T
 
     private static final String PARAM_ASSIGNEE = "assignee";
 
+    /** Creates the data manager. */
+    public TaskDataManagerImpl() {
+    }
+
     @Override
     public TaskEntity create() {
         return new TaskEntityImpl();

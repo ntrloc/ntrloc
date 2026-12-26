@@ -28,6 +28,13 @@ public final class RoleApi {
     }
 
 
+    /**
+     * A role from a request body.
+     *
+     * @param id its id
+     * @param body the body
+     * @return the role
+     */
     public static Role role(UUID id, RoleBody body) {
         if (body.kind() == null) throw new IllegalArgumentException("kind is required");
         return new Role(id, body.itemTypeId(), body.name(), body.description(), body.kind(), Boolean.TRUE.equals(body.canDelete()),
@@ -51,16 +58,37 @@ public final class RoleApi {
         }).toList();
     }
 
+    /**
+     * A role as the API shows it.
+     *
+     * @param role the role
+     * @param assignments who holds it
+     * @return the view
+     */
     public static RoleView view(Role role, List<Role.Assignment> assignments) {
         return view(role, assignments, null);
     }
 
-    /** Who the body says holds the role, for the role (its id). */
+    /**
+     * Who the body says holds the role, for the role (its id).
+     *
+     * @param roleId the role
+     * @param body the body
+     * @return the assignments
+     */
     public static List<Role.Assignment> assignments(UUID roleId, RoleBody body) {
         return body.assignments() == null ? List.of() : body.assignments().stream()
                 .map(a -> new Role.Assignment(roleId, a.principalType(), a.principalId())).toList();
     }
 
+    /**
+     * A role as the API shows it in a changeset, with its version.
+     *
+     * @param role the role
+     * @param assignments who holds it
+     * @param version its version
+     * @return the view
+     */
     public static RoleView view(Role role, List<Role.Assignment> assignments, String version) {
         return new RoleView(role.id(), role.itemTypeId(), role.name(), role.description(), role.kind(), role.canDelete(),
                 role.categoryIds(), bodies(role.properties()),

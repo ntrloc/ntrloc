@@ -50,14 +50,25 @@ public class RoleWarnings {
     /**
      * One thing the role's holders under one assignment can't see: {@code message} says what, without naming who;
      * {@code affected} are the people it's true of (by display name), of {@code holders} people in all.
+     *
+     * @param principalType USER or USER_GROUP
+     * @param principalId the principal
+     * @param principalName the principal's name
+     * @param message why
+     * @param affected the people it is true of, by display name
+     * @param holders how many people it is true of, in all
      */
     public record Warning(String principalType, UUID principalId, String principalName, String message, List<String> affected,
                           int holders) {}
 
     /**
-     * Part of an item type no one sees (D.1): a CATEGORY (its items), PROPERTY, LINK_LIST or LINK_PROPERTY (of
-     * {@code linkList}), BINARY_LINK or BINARY_LINK_PROPERTY (of the binary link {@code linkList}). {@code unheld}: some
-     * viewer or editor role includes it, but none is assigned to anyone.
+     * Part of an item type no one sees: a CATEGORY (its items), PROPERTY, LINK_LIST or LINK_PROPERTY (of {@code
+     * linkList}), BINARY_LINK or BINARY_LINK_PROPERTY (of the binary link {@code linkList}).
+     *
+     * @param kind what kind of part
+     * @param name its name
+     * @param linkList the link list or binary link it is part of
+     * @param unheld whether some role includes it but none is assigned
      */
     public record Unseen(String kind, String name, @org.springframework.lang.Nullable String linkList, boolean unheld) {}
 
@@ -70,6 +81,18 @@ public class RoleWarnings {
     private final ControlledListService controlledLists;
     private final org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader pipelineReader;
 
+    /**
+     * Creates the warnings.
+     *
+     * @param roleReader reads roles
+     * @param userStore names users
+     * @param userGroupStore names groups
+     * @param schemaService reads the schema
+     * @param categoryReader reads categories
+     * @param pathFinder finds what pipelines need
+     * @param controlledLists reads controlled lists
+     * @param pipelineReader live's pipelines
+     */
     public RoleWarnings(RoleStoreReader roleReader, UserStore userStore, UserGroupStore userGroupStore, SchemaService schemaService,
                         CategoryStoreReader categoryReader, CategoryPathFinder pathFinder, ControlledListService controlledLists,
                         org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStoreReader pipelineReader) {
@@ -86,19 +109,43 @@ public class RoleWarnings {
     /**
      * What to judge by: live's, or a changeset's. The roles and who holds them; the categories there are; and, by item
      * type, the pipelines that decide an item's categories.
+     *
+     * @param roles the roles
+     * @param assignments the assignments
+     * @param categories the categories there are
+     * @param pipelines the pipelines that decide categories, by item type
      */
     public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRecord> categories,
                           Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines) {
 
+        /**
+         * The pipelines deciding an item type's categories.
+         *
+         * @param itemTypeId the item type
+         * @return the pipelines
+         */
         public List<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelinesFor(UUID itemTypeId) {
             return pipelines.getOrDefault(itemTypeId, List.of());
         }
     }
 
+    /**
+     * What a role's holders can't see, as live has it.
+     *
+     * @param role the role
+     * @return the warnings
+     */
     public List<Warning> forRole(Role role) {
         return forRole(role, live());
     }
 
+    /**
+     * What a role's holders can't see, judged by a role set.
+     *
+     * @param role the role
+     * @param roleSet what to judge by
+     * @return the warnings
+     */
     public List<Warning> forRole(Role role, RoleSet roleSet) {
         if (role.kind() == Kind.VIEWER) return List.of();
         Holdings holdings = new Holdings(roleSet.roles(), roleSet.assignments());
@@ -124,11 +171,23 @@ public class RoleWarnings {
         return warnings;
     }
 
-    /**  What of the type no viewer or editor role shows anyone. */
+    /**
+     * What of the type no viewer or editor role shows anyone.
+     *
+     * @param itemTypeId the item type
+     * @return the parts
+     */
     public List<Unseen> unseen(UUID itemTypeId) {
         return unseen(itemTypeId, live());
     }
 
+    /**
+     * What of the type no viewer or editor role shows anyone, judged by a role set.
+     *
+     * @param itemTypeId the item type
+     * @param roleSet what to judge by
+     * @return the parts
+     */
     public List<Unseen> unseen(UUID itemTypeId, RoleSet roleSet) {
         AdminSchemaView schema = schemaService.getAdminSchema();
         Map<UUID, AdminItemDefinitionView> items = schema.items().stream().collect(Collectors.toMap(AdminItemDefinitionView::id, i -> i));
@@ -236,7 +295,11 @@ public class RoleWarnings {
         return scopes;
     }
 
-    /** Live's roles, assignments, categories and pipelines. */
+    /**
+     * Live's roles, assignments, categories and pipelines.
+     *
+     * @return the role set
+     */
     public RoleSet live() {
         Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines = new HashMap<>();
         pipelineReader.getAllPipelines()
@@ -256,7 +319,7 @@ public class RoleWarnings {
         return gaps;
     }
 
-    /** D.2: the categories its items can land in, against those the person reads. */
+    /** The categories its items can land in, against those the person reads. */
     private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight, RoleSet roleSet) {
         Set<UUID> given = CategoryPathFinder.categoriesGiven(roleSet.pipelinesFor(type.id()));
         Set<UUID> unread = new LinkedHashSet<>(given);
@@ -275,7 +338,7 @@ public class RoleWarnings {
                 + ", which none of their roles see");
     }
 
-    /** D.3: the items a link list reaches, against what the person reads. */
+    /** The items a link list reaches, against what the person reads. */
     private java.util.Optional<String> linkGap(AdminItemDefinitionView type, AdminSchemaView schema, UUID perspectiveId,
                                                RoleLink link, Sight sight, RoleSet roleSet) {
         String list = listName(type, perspectiveId);

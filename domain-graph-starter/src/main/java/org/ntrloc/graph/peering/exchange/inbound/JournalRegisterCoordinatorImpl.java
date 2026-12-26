@@ -44,9 +44,11 @@ import org.ntrloc.graph.configuration.schema.revision.StructuralRevisionStore.La
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-// Stages and commits each register change in the one transaction (the register's own staging is how a row is
-// written; there's no prepared state to keep here). Conformance and link counts are posted as the ledger side posts
-// them for a local item, so a proxy reads like any other item.
+/**
+ * Stages and commits each register change in the one transaction (the register's own staging is how a row is written;
+ * there's no prepared state to keep here). Conformance and link counts are posted as the ledger side posts them for a
+ * local item, so a proxy reads like any other item.
+ */
 @Component
 public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinator {
 
@@ -63,6 +65,22 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     private final org.ntrloc.graph.inventory.item.BinaryLinkRegisterWriter binaryLinks;
     private final InUse inUse;
 
+    /**
+     * Creates the coordinator.
+     *
+     * @param journalWriter appends journal entries
+     * @param registerReader reads the register
+     * @param registerWriter writes the register
+     * @param origins maps foreign things to local ones
+     * @param originWriter records origin mappings
+     * @param schemaService makes and removes lent types and traits
+     * @param structuralRevisions revisions of types
+     * @param itemRevisions revisions of items
+     * @param conformanceRegister posts conformance
+     * @param itemCardinality posts link counts
+     * @param inUse what's in use, for removals
+     * @param binaryLinks writes item–binary links
+     */
     public JournalRegisterCoordinatorImpl(JournalStoreWriter journalWriter, RegisterStoreReader registerReader,
                                           RegisterStoreWriter registerWriter, PeeringOrigins origins, PeeringOriginWriter originWriter,
                                           SchemaService schemaService, StructuralRevisions structuralRevisions, ItemRevisions itemRevisions,

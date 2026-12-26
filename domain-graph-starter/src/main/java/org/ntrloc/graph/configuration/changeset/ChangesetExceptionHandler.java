@@ -16,12 +16,19 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
 
-// The changeset registry's refusals, for every controller that works with changesets, answered through ErrorResponses.
+/**
+ * The changeset registry's refusals, for every controller that works with changesets, answered through ErrorResponses.
+ */
 @RestControllerAdvice
 public class ChangesetExceptionHandler {
 
     private final ErrorResponses responses;
 
+    /**
+     * Creates the handler.
+     *
+     * @param responses renders the responses
+     */
     public ChangesetExceptionHandler(ErrorResponses responses) {
         this.responses = responses;
     }

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
 
+/** Finds cluster members through Kubernetes discovery. */
 @Component
 @ConditionalOnProperty(value = "cluster.strategy", havingValue = "kubernetes")
 public class KubernetesClusterConfigurationFactory extends AbstractClusterConfiguration implements ClusterConfigurationFactory {
@@ -42,6 +43,16 @@ public class KubernetesClusterConfigurationFactory extends AbstractClusterConfig
     @Value("${cluster.label.value:}")
     private Optional<String> serviceLabelValue;
 
+    /**
+     * Creates the factory.
+     *
+     * @param clusterName the cluster's name
+     * @param mapConfigs the cluster's maps
+     * @param listConfigs the cluster's lists
+     * @param topicConfigs the cluster's topics
+     * @param queueConfigs the cluster's queues
+     * @param scheduledExecutorConfigs the cluster's scheduled executors
+     */
     public KubernetesClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
                                                  List<MapConfig> mapConfigs,
                                                  List<ListConfig> listConfigs,

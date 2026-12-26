@@ -10,17 +10,30 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.context.McpSyncRequestContext;
 import org.springframework.stereotype.Component;
 
+/** The MCP tool for reading the schema. */
 @Component
 public class SchemaTools {
 
     private final SchemaService schemaService;
     private final McpPrincipalResolverAdapter principalResolver;
 
+    /**
+     * Creates the tools.
+     *
+     * @param schemaService reads the schema
+     * @param principalResolver who is calling
+     */
     public SchemaTools(SchemaService schemaService, McpPrincipalResolverAdapter principalResolver) {
         this.schemaService = schemaService;
         this.principalResolver = principalResolver;
     }
 
+    /**
+     * The full schema.
+     *
+     * @param requestContext the MCP request
+     * @return the schema
+     */
     @McpTool(description = """
             Retrieves the full graph schema: item types, traits, and link types, and every
             property each one defines (name, description, type, cardinality, usage).

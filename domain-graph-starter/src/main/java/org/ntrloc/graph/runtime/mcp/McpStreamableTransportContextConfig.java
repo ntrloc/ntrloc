@@ -31,6 +31,17 @@ import tools.jackson.databind.json.JsonMapper;
 @Conditional({ McpServerStdioDisabledCondition.class, McpServerAutoConfiguration.EnabledStreamableServerCondition.class })
 public class McpStreamableTransportContextConfig {
 
+    /** Creates the configuration. */
+    public McpStreamableTransportContextConfig() {
+    }
+
+    /**
+     * The streamable HTTP transport, capturing each request's headers.
+     *
+     * @param jsonMapper the MCP server's JSON mapper
+     * @param serverProperties the endpoint's settings
+     * @return the transport
+     */
     @Bean
     @ConditionalOnMissingBean
     public WebMvcStreamableServerTransportProvider webMvcStreamableServerTransportProvider(

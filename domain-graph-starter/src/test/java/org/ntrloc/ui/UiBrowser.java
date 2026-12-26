@@ -95,10 +95,8 @@ public final class UiBrowser {
     public UiBrowser(int port, List<String> originsTreatedAsSecure) {
         this.port = port;
         Testcontainers.exposeHostPorts(port);
-        /**
-         * A typical desktop window; Chrome's default in the container is narrow enough to squeeze table columns down to
-         * nothing.
-         */
+        // A typical desktop window; Chrome's default in the container is narrow enough to squeeze table columns down to
+        // nothing.
         ChromeOptions options = new ChromeOptions().addArguments("--window-size=1600,1000");
         if (!originsTreatedAsSecure.isEmpty()) {
             options.addArguments("--unsafely-treat-insecure-origin-as-secure=" + String.join(",", originsTreatedAsSecure));
@@ -160,7 +158,7 @@ public final class UiBrowser {
         await().until(ExpectedConditions.visibilityOfElementLocated(By.name("username"))).sendKeys(username);
         driver.findElement(By.name("password")).sendKeys(password);
         driver.findElement(By.name("password")).submit();
-        /** Spring Security returns to the saved request with "?continue" appended. */
+        // Spring Security returns to the saved request with "?continue" appended.
         await().until(ExpectedConditions.urlMatches("^" + Pattern.quote(url) + "(\\?.*)?$"));
     }
 
@@ -183,7 +181,7 @@ public final class UiBrowser {
         if (coverage == null) {
             return;
         }
-        /** The UI the page is from: its own coverage only. */
+        // The UI the page is from: its own coverage only.
         String path = java.net.URI.create(driver.getCurrentUrl()).getPath();
         Path output = (path.equals(DEFAULT_UI_PATH) || path.startsWith(DEFAULT_UI_PATH + "/") ? DEFAULT_UI_DIR : ADMIN_UI_DIR)
                 .resolve("target/coverage-data");

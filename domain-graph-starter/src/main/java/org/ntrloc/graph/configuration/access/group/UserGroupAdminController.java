@@ -17,21 +17,42 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Groups and memberships in live, read-only: they change only through a changeset.
+/** Groups and memberships in live, read-only: they change only through a changeset. */
 @RestController
 @RequestMapping("/api/admin/user-groups")
 public class UserGroupAdminController {
 
     private static final String GROUP_NOT_FOUND = "UserGroup not found";
 
-    /** parentIds holds the group's one parent, or nothing for the root ("everyone"). */
+    /**
+     * parentIds holds the group's one parent, or nothing for the root ("everyone").
+     *
+     * @param id its id
+     * @param name its name
+     * @param memberCount how many members it has
+     * @param parentIds its parent, or nothing for the root
+     */
     public record UserGroupView(UUID id, String name, int memberCount, List<UUID> parentIds) {}
 
+    /**
+     * A member of a group.
+     *
+     * @param id its id
+     * @param displayName their name
+     * @param email their email
+     * @param isAdmin whether they are an admin
+     */
     public record MemberView(UUID id, String displayName, String email, boolean isAdmin) {}
 
     private final UserGroupStore userGroupStore;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param userGroupStore the groups
+     * @param principalResolver who is asking
+     */
     public UserGroupAdminController(UserGroupStore userGroupStore, ExternalPrincipalResolver principalResolver) {
         this.userGroupStore = userGroupStore;
         this.principalResolver = principalResolver;

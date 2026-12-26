@@ -55,6 +55,12 @@ public class BinaryQueryExecutor {
     /** One link as followed from a binary. */
     private record LinkFound(UUID sourceId, UUID linkId, Instant createdAt, UUID targetId, Map<UUID, Object> properties) {}
 
+    /**
+     * Runs a binary projection.
+     *
+     * @param projection the projection, resolved against the schema
+     * @return the binaries found, and how many match in all
+     */
     public BinaryProjectionRecords project(ExplicitBinaryProjection projection) {
         if (projection.scope().isEmpty() || projection.binaryTypeIds().isEmpty()) return new BinaryProjectionRecords(List.of(), 0);
 

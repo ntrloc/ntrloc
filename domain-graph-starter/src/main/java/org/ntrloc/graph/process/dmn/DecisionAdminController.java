@@ -28,14 +28,28 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-// Mirrors ProcessAdminController exactly, DMN-side.
+/** Deploys, lists and deletes DMN decisions, for admins: ProcessAdminController's counterpart. */
 @RestController
 @RequestMapping("/api/admin/dmn")
 public class DecisionAdminController {
 
+    /**
+     * A deployed decision definition.
+     *
+     * @param id the definition's id, which encodes its key and version
+     * @param key the decision's key, shared by its versions
+     * @param name the decision's name
+     * @param version the definition's version
+     * @param deploymentId the deployment it came in
+     */
     public record DecisionDefinitionView(String id, String key, String name, int version, String deploymentId) {}
 
     private final DmnRepositoryService dmnRepositoryService;
+    /**
+     * Creates the controller.
+     *
+     * @param dmnRepositoryService the DMN engine's deployments and definitions
+     */
     public DecisionAdminController(DmnRepositoryService dmnRepositoryService) {
         this.dmnRepositoryService = dmnRepositoryService;
     }

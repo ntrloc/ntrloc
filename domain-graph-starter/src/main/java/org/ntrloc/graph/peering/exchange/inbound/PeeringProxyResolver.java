@@ -45,6 +45,15 @@ public class PeeringProxyResolver implements ProxyResolver {
     private final SchemaService schemaService;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the resolver.
+     *
+     * @param store the relationships
+     * @param client asks the sources
+     * @param origins maps foreign things to local ones
+     * @param schemaService names lent types and properties
+     * @param objectMapper reads the answers
+     */
     public PeeringProxyResolver(PeeringRelationshipService store, PeeringClient client, PeeringOrigins origins, SchemaService schemaService,
                          ObjectMapper objectMapper) {
         this.store = store;

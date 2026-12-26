@@ -42,6 +42,14 @@ public class PeeringBinaryController {
     private final ObjectMapper objectMapper;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param store the relationships
+     * @param client asks the source for the content
+     * @param objectMapper writes the request
+     * @param principalResolver who is asking
+     */
     public PeeringBinaryController(PeeringRelationshipService store, PeeringClient client, ObjectMapper objectMapper, ExternalPrincipalResolver principalResolver) {
         this.store = store;
         this.client = client;

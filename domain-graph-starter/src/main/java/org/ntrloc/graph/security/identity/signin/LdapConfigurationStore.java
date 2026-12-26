@@ -12,10 +12,26 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
-// security_ldap_config's single row. The bind password is a secret, held by its id (SecretStore).
+/** security_ldap_config's single row. The bind password is a secret, held by its id (SecretStore). */
 @Component
 public class LdapConfigurationStore {
 
+    /**
+     * The stored LDAP configuration.
+     *
+     * @param enabled whether LDAP sign-in is on
+     * @param url the directory's URL
+     * @param baseDn the base DN
+     * @param bindDn the DN to bind as
+     * @param bindPasswordSecretId the bind password's secret, if any
+     * @param userSearchBase where users are searched for
+     * @param userSearchFilter the filter that finds a user
+     * @param emailAttribute the attribute holding a user's email
+     * @param displayNameAttribute the attribute holding a user's display name
+     * @param version moves on with every save
+     * @param updatedAt when it was last saved
+     * @param updatedBy who last saved it
+     */
     public record LdapConfigurationRecord(boolean enabled, String url, String baseDn, String bindDn,
                                        UUID bindPasswordSecretId, String userSearchBase, String userSearchFilter,
                                        String emailAttribute, String displayNameAttribute,
@@ -37,19 +53,39 @@ public class LdapConfigurationStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public LdapConfigurationStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
+    /**
+     * The stored configuration.
+     *
+     * @return the configuration, or empty if none is stored
+     */
     public Optional<LdapConfigurationRecord> find() {
         return jdbcClient.sql("SELECT * FROM security_ldap_config").query(ROW).optional();
     }
 
+    /**
+     * The stored configuration's version.
+     *
+     * @return the version, or empty if none is stored
+     */
     public Optional<Long> findVersion() {
         return jdbcClient.sql("SELECT version FROM security_ldap_config").query(Long.class).optional();
     }
 
-    /** version and updated_at come from the database, not the row passed in. */
+    /**
+     * version and updated_at come from the database, not the row passed in.
+     *
+     * @param row the configuration
+     * @param updatedBy who saved it
+     */
     public void save(LdapConfigurationRecord row, UUID updatedBy) {
         jdbcClient.sql("""
                         INSERT INTO security_ldap_config (enabled, url, base_dn, bind_dn, bind_password_secret_id,

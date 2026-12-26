@@ -17,13 +17,20 @@ import java.util.UUID;
 
 /**
  * The schema as it's stored, one element per row of the schema's own tables: what SchemaHistory compares before and
- * after a batch of schema changes. Each element is keyed `<kind>:<id>` (a trait implementation `<kind>:<item
- * type>:<trait>`), with its columns as they are; a controlled list carries its values too, in their order.
+ * after a batch of schema changes. Each element is keyed {@code <kind>:<id>} (a trait implementation
+ * {@code <kind>:<item type>:<trait>}), with its columns as they are; a controlled list carries its values too, in their order.
  */
 @Component
 public class SchemaElements {
 
-    /** One element: its key and kind, every id it names, and its fields. */
+    /**
+     * One element: its key and kind, every id it names, and its fields.
+     *
+     * @param key its key
+     * @param kind its kind
+     * @param refs every id it names
+     * @param fields its columns
+     */
     public record Element(String key, String kind, List<UUID> refs, Map<String, Object> fields) {}
 
     private record Table(String name, String kind, List<String> keyColumns) {}
@@ -46,12 +53,22 @@ public class SchemaElements {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the snapshotter.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper reads JSON columns
+     */
     public SchemaElements(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
     }
 
-    /** Every element, by key. */
+    /**
+     * Every element, by key.
+     *
+     * @return the elements
+     */
     public Map<String, Element> snapshot() {
         Map<String, Element> elements = new LinkedHashMap<>();
         for (Table table : TABLES) {

@@ -10,5 +10,7 @@ import java.util.UUID;
 /**
  * Published in the schema transaction when item types get a new structural revision: their items behind it may now be
  * promoted.
+ *
+ * @param itemTypeIds the item types
  */
 public record StructuralRevisionsMade(List<UUID> itemTypeIds) {}

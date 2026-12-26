@@ -24,21 +24,44 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Category decision pipelines as a changeset has them: the shapes of /api/admin/category-decision-pipelines, at
-// /api/changesets/{changesetId}/pipelines, admins only (ChangesetScope). One per item type, read with its version and
-// saved whole sending that version back in the data.
+/**
+ * Category decision pipelines as a changeset has them: the shapes of /api/admin/category-decision-pipelines, at
+ * /api/changesets/{changesetId}/pipelines, admins only (ChangesetScope). One per item type, read with its version and
+ * saved whole sending that version back in the data.
+ */
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/pipelines", "/api/sandbox/{sandboxId}/changeset/pipelines"})
 public class ChangesetPipelineAdminController {
 
-    /** id: live's pipeline. */
+    /**
+     * id: live's pipeline.
+     *
+     * @param id live's pipeline
+     * @param itemTypeId the item type
+     * @param pipeline the pipeline
+     * @param layout how it is drawn
+     * @param version its version
+     */
     public record PipelineView(UUID id, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, String version) {}
 
+    /**
+     * A pipeline to save whole.
+     *
+     * @param pipeline the pipeline
+     * @param layout how it is drawn
+     * @param version the version it was read at
+     */
     public record SaveBody(Pipeline pipeline, PipelineLayout layout, String version) {}
 
     private final ChangesetPipelineService pipelines;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the controller.
+     *
+     * @param pipelines the changeset's pipelines
+     * @param objectMapper reads the pipelines
+     */
     public ChangesetPipelineAdminController(ChangesetPipelineService pipelines, ObjectMapper objectMapper) {
         this.pipelines = pipelines;
         this.objectMapper = objectMapper;

@@ -35,24 +35,42 @@ import java.util.UUID;
  * transition's end. Items or links lacking a property required on create (heading for required) or holding a deprecated
  * one (heading for removal); items below a perspective's minimum on create, or over its maximum going forward (heading
  * for every item). Counted from the register as of now; the daily samples give the trend. A transition is stalled when
- * it has been open `stalledAfterDays` and its count is no lower than it was then; it's ready to close when nothing
+ * it has been open {@code stalledAfterDays} and its count is no lower than it was then; it's ready to close when nothing
  * anywhere it reaches stands in the way.
  */
 @Component
 public class TransitionProgress {
 
     /** What a transition counts in a scope. */
-    public enum Unit { ITEMS, LINKS }
+    public enum Unit {
+        /** Items. */
+        ITEMS,
+
+        /** Links. */
+        LINKS
+    }
 
     /**
-     * An item type's view of a transition: `subject` is the property or perspective; `through`, for links, the item
-     * type's own perspective onto them. `remaining` of `of` items or links still stand in the way.
+     * An item type's view of a transition: {@code subject} is the property or perspective; {@code through}, for links, the item
+     * type's own perspective onto them. {@code remaining} of {@code of} items or links still stand in the way.
+     *
+     * @param transitionId the transition
+     * @param subject the property or perspective
+     * @param kind what opened it
+     * @param unit what's counted
+     * @param through for links, the item type's own perspective onto them
+     * @param remaining how many still stand in the way
+     * @param of how many there are in all
+     * @param openedAt when it opened
+     * @param stalled whether it hasn't moved for a while
+     * @param readyToClose whether nothing stands in the way
+     * @param trend the daily counts
      */
     public record Progress(UUID transitionId, String subject, TransitionKind kind, Unit unit, @Nullable String through, long remaining, long of,
                            OffsetDateTime openedAt, boolean stalled, boolean readyToClose, List<Sample> trend) {}
 
     /**
-     * A transition and an item type or link type it reaches (`scopeId`, counting `unit`), with what's needed to count
+     * A transition and an item type or link type it reaches ({@code scopeId}, counting {@code unit}), with what's needed to count
      * it: the property, or the perspective.
      */
     record Reach(Open transition, UUID scopeId, String scopeName, Unit unit, String subject,
@@ -70,6 +88,15 @@ public class TransitionProgress {
     private final TransitionSampleStore samples;
     private final int stalledAfterDays;
 
+    /**
+     * Creates the progress.
+     *
+     * @param transitions the open transitions
+     * @param schemaService reads the schema
+     * @param register counts items and links
+     * @param samples the daily counts
+     * @param stalledAfterDays how many days without movement make a transition stalled
+     */
     public TransitionProgress(Transitions transitions, SchemaService schemaService, RegisterStoreReader register, TransitionSampleStore samples,
                               @Value("${ntrloc.transitions.stalled-after-days:90}") int stalledAfterDays) {
         this.transitions = transitions;
@@ -149,6 +176,9 @@ public class TransitionProgress {
     /**
      * The item type's open transitions, oldest first: its own items', and the links of each link type it has a
      * perspective onto.
+     *
+     * @param itemTypeId the item type
+     * @return the transitions' progress
      */
     public List<Progress> forType(UUID itemTypeId) {
         List<Reach> all = reaches();

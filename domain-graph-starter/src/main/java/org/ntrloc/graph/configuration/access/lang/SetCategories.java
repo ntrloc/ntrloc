@@ -7,9 +7,16 @@ package org.ntrloc.graph.configuration.access.lang;
 import java.util.List;
 import java.util.UUID;
 
-/** Replaces whatever carrier it receives with its own categories: a fresh start mid-pipeline. */
+/**
+ * Replaces whatever carrier it receives with its own categories: a fresh start mid-pipeline.
+ *
+ * @param id its carrier address
+ * @param gate when it fires
+ * @param categoryIds the categories
+ */
 public record SetCategories(UUID id, Gate gate, List<UUID> categoryIds) implements CarrierBlock {
 
+    /** Requires an id and at least one category; no gate means always. */
     public SetCategories {
         if (id == null) throw new IllegalArgumentException("SetCategories requires an id");
         gate = gate == null ? Gate.UNCONDITIONAL : gate;

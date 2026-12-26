@@ -58,6 +58,18 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
     private final int batchSize;
     private final InUse inUse;
 
+    /**
+     * Creates the promotions.
+     *
+     * @param store the passes' cursors
+     * @param conformance the items' conformance
+     * @param register reads items' values
+     * @param revisions structural revisions
+     * @param events tells admins when work moves
+     * @param transactions runs each batch in its own transaction
+     * @param batchSize how many items a batch checks
+     * @param inUse told when items move
+     */
     public ConformancePromotions(ConformancePromotionStore store, ConformanceRegister conformance, RegisterStoreReader register,
                                  StructuralRevisions revisions, ClusterEventBroadcaster events, PlatformTransactionManager transactions,
                                  @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize,
@@ -79,11 +91,31 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
         announceAfterCommit();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<ConformancePromotionStore.Pass> passes() {
         return store.passes();
     }
 
-    /** A pass moving items up to a revision. */
+    /**
+     * A pass moving items up to a revision.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     * @param done how many items have been checked
+     * @param total how many items there are to check
+     * @param itemTypeId the item type
+     * @param itemTypeName its name
+     * @param toRevision the revision items are moved to
+     * @param itemsChecked how many have been checked
+     * @param itemsLeft how many are left
+     * @param itemsPromoted how many have been moved
+     */
     @JsonTypeName("conformance-promotion")
     public record WorkStatus(String label, @Nullable UUID scope, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt,
                              Long done, Long total, UUID itemTypeId, String itemTypeName, int toRevision, long itemsChecked,

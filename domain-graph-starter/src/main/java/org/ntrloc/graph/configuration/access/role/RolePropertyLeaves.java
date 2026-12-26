@@ -24,7 +24,14 @@ public final class RolePropertyLeaves {
     private RolePropertyLeaves() {
     }
 
-    /** The leaf properties included, among those of the container (an item type or a link type). */
+    /**
+     * The leaf properties included, among those of the container (an item type or a link type).
+     *
+     * @param roleProperties what the role includes
+     * @param properties the container's properties
+     * @param groups the container's groups
+     * @return the leaves' ids
+     */
     public static Set<UUID> leaves(List<RoleProperty> roleProperties, List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
         Set<UUID> known = new LinkedHashSet<>();
         properties.forEach(p -> known.add(p.id()));
@@ -42,7 +49,13 @@ public final class RolePropertyLeaves {
         return result;
     }
 
-    /** Every leaf property of the container, by id. */
+    /**
+     * Every leaf property of the container, by id.
+     *
+     * @param properties the container's properties
+     * @param groups the container's groups
+     * @return the leaves
+     */
     public static Map<UUID, AdminPropertyDefinitionView> allLeaves(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups) {
         Map<UUID, AdminPropertyDefinitionView> all = new HashMap<>();
         properties.forEach(p -> all.put(p.id(), p));

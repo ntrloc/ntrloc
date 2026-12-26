@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// An item type's open transitions and how far each has come, for the Schema screen; admins only.
+/** An item type's open transitions and how far each has come, for the Schema screen; admins only. */
 @RestController
 public class TransitionAdminController {
 
@@ -24,6 +24,13 @@ public class TransitionAdminController {
     private final SchemaService schemaService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param progress how far each transition has come
+     * @param schemaService reads the schema
+     * @param principalResolver who is asking
+     */
     public TransitionAdminController(TransitionProgress progress, SchemaService schemaService, ExternalPrincipalResolver principalResolver) {
         this.progress = progress;
         this.schemaService = schemaService;

@@ -29,26 +29,44 @@ public class SecretStore {
         this.cipher = cipher;
     }
 
-    /** Whether a secret can be kept: false without graph.security.secret.key. */
+    /**
+     * Whether a secret can be kept: false without graph.security.secret.key.
+     *
+     * @return whether it can
+     */
     public boolean canKeep() {
         return cipher.isConfigured();
     }
 
-    /** Keeps a secret, for its owner to hold the id of. */
+    /**
+     * Keeps a secret, for its owner to hold the id of.
+     *
+     * @param plaintext the secret
+     * @return its id
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID keep(String plaintext) {
         return jdbc.sql("INSERT INTO secret (value_encrypted) VALUES (:value) RETURNING id")
                 .param("value", cipher.encrypt(plaintext)).query(UUID.class).single();
     }
 
-    /** The secret, decrypted. */
+    /**
+     * The secret, decrypted.
+     *
+     * @param id the secret's id
+     * @return the secret
+     */
     public String read(UUID id) {
         String stored = jdbc.sql("SELECT value_encrypted FROM secret WHERE id = :id").param(ID, id).query(String.class)
                 .optional().orElseThrow(() -> new IllegalStateException("No secret " + id));
         return cipher.decrypt(stored);
     }
 
-    /** Removes a secret its owner no longer holds. */
+    /**
+     * Removes a secret its owner no longer holds.
+     *
+     * @param id the secret's id
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void remove(UUID id) {
         jdbc.sql("DELETE FROM secret WHERE id = :id").param(ID, id).update();

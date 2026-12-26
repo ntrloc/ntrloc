@@ -15,17 +15,60 @@ import java.util.UUID;
  */
 public sealed interface ItemBinaryLinkEvent {
 
+    /**
+     * The item.
+     *
+     * @return its id
+     */
     UUID itemId();
 
+    /**
+     * The item's type.
+     *
+     * @return its id
+     */
     UUID itemTypeId();
 
+    /**
+     * The binary link perspective.
+     *
+     * @return its id
+     */
     UUID perspectiveId();
 
+    /**
+     * The link.
+     *
+     * @return its id
+     */
     UUID linkId();
 
+    /**
+     * The binary.
+     *
+     * @return its id
+     */
     UUID binaryId();
 
+    /**
+     * An item attached a binary.
+     *
+     * @param itemId the item
+     * @param itemTypeId its type
+     * @param perspectiveId the binary link perspective
+     * @param linkId the link
+     * @param binaryId the binary
+     */
     record Created(UUID itemId, UUID itemTypeId, UUID perspectiveId, UUID linkId, UUID binaryId) implements ItemBinaryLinkEvent {}
 
+    /**
+     * An item detached a binary.
+     *
+     * @param itemId the item
+     * @param itemTypeId its type
+     * @param perspectiveId the binary link perspective
+     * @param linkId the link
+     * @param binaryId the binary
+     */
     record Deleted(UUID itemId, UUID itemTypeId, UUID perspectiveId, UUID linkId, UUID binaryId) implements ItemBinaryLinkEvent {}
 }

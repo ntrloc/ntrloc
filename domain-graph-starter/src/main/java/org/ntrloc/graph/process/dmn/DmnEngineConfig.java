@@ -24,6 +24,16 @@ import org.springframework.context.annotation.Configuration;
 @DependsOnDatabaseInitialization
 public class DmnEngineConfig {
 
+    /** Creates the configuration. */
+    public DmnEngineConfig() {
+    }
+
+    /**
+     * The DMN engine's configuration, persisting through this package's data managers.
+     *
+     * @param processSessionFactory the session factory shared with the process engine
+     * @return the configuration
+     */
     @Bean
     public SpringDmnEngineConfiguration dmnEngineConfiguration(ProcessSessionFactory processSessionFactory) {
         SpringDmnEngineConfiguration config = new SpringDmnEngineConfiguration();
@@ -45,6 +55,12 @@ public class DmnEngineConfig {
         return config;
     }
 
+    /**
+     * Configures the DMN engine on the process engine.
+     *
+     * @param dmnEngineConfiguration the DMN engine's configuration
+     * @return the configurator
+     */
     @Bean
     public SpringDmnEngineConfigurator dmnEngineConfigurator(SpringDmnEngineConfiguration dmnEngineConfiguration) {
         SpringDmnEngineConfigurator configurator = new SpringDmnEngineConfigurator();
@@ -52,15 +68,25 @@ public class DmnEngineConfig {
         return configurator;
     }
 
-    // Pulled off the *running* process engine's registered engine configurations rather than
-    // built independently -- guarantees this is the exact same DmnEngine instance
-    // DmnActivityBehavior actually calls at runtime (via CommandContextUtil.getDmnRuleService()),
-    // not a second, separately-built one.
+    /**
+     * Pulled off the *running* process engine's registered engine configurations rather than built independently --
+     * guarantees this is the exact same DmnEngine instance DmnActivityBehavior actually calls at runtime (via
+     * CommandContextUtil.getDmnRuleService()), not a second, separately-built one.
+     *
+     * @param processEngine the running process engine
+     * @return the DMN repository service
+     */
     @Bean
     public DmnRepositoryService dmnRepositoryService(ProcessEngine processEngine) {
         return dmnEngineConfigurationApi(processEngine).getDmnRepositoryService();
     }
 
+    /**
+     * The DMN engine's decision service, from the running process engine.
+     *
+     * @param processEngine the running process engine
+     * @return the decision service
+     */
     @Bean
     public DmnDecisionService dmnDecisionService(ProcessEngine processEngine) {
         return dmnEngineConfigurationApi(processEngine).getDmnDecisionService();

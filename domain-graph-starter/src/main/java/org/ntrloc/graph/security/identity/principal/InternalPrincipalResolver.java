@@ -25,6 +25,9 @@ public interface InternalPrincipalResolver {
      * The user's current principal -- never cached, so their groups and admin status are
      * whatever they are now. Empty if the user has since been deleted, rather than a stale,
      * possibly more-privileged snapshot.
+     *
+     * @param id the user's id
+     * @return the principal, or empty if the user is gone
      */
     Optional<NtrlocPrincipal> byId(UUID id);
 }

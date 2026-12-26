@@ -89,7 +89,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserStore userStore;
 
-    // ledger_entry.created_by/register_item.created_by (Part E) are NOT NULL FKs to
+    // ledger_entry.created_by/register_item.created_by are NOT NULL FKs to
     // security_user.id -- setState's/the raw ItemCreateEntry tests' direct coordinator.prepare
     // calls need a real, backed actor (the webTestClient-driven mutations above go through the
     // real authenticated "root" user instead, already backed, untouched here).
@@ -103,7 +103,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void authenticateAsRootAndGenerateUniqueCategory() {
-        /** Same "root" as MutationControllerIntegrationTest -- see that class's own comment. */
+        // Same "root" as MutationControllerIntegrationTest -- see that class's own comment.
         webTestClient = webTestClient.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com")).build();
         category = UUID.randomUUID().toString();
         actor = userStore.createUser("Projection Test Actor", "rpmp-actor-" + UUID.randomUUID() + "@example.com", true).id();
@@ -377,11 +377,9 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void propertyValuePredicate_dotPath_distinguishesSameLeafNameUnderDifferentObjectProperties() {
-        /**
-         * Both books set widthCm to 20 under "dimensions"; only "Dune" also sets it under "packaging" -- if the two
-         * same-named leaves ever collided (resolved to the same stored id), this would either match both books or
-         * throw, not select exactly one.
-         */
+        // Both books set widthCm to 20 under "dimensions"; only "Dune" also sets it under "packaging" -- if the two
+        // same-named leaves ever collided (resolved to the same stored id), this would either match both books or
+        // throw, not select exactly one.
         createBook("Dune", 400, true, "Fiction", 20, 5);
         createBook("Foundation", 300, true, "Fiction", 20, null);
 
@@ -425,7 +423,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void predicateOnPathThroughANonObjectProperty_throwsIllegalArgumentException() {
-        /** "title" is a plain STRING, not an OBJECT -- "title.anything" has nowhere to descend into. */
+        // "title" is a plain STRING, not an OBJECT -- "title.anything" has nowhere to descend into.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null,
                 new PropertyValuePredicate("title.anything", Operator.EQUALS, "x"));
 
@@ -436,9 +434,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void predicateOnAnObjectPropertyItself_throwsIllegalArgumentException() {
-        /**
-         * "dimensions" alone names a container, not a leaf value -- there's no single stored value to compare against.
-         */
+        // "dimensions" alone names a container, not a leaf value -- there's no single stored value to compare against.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null,
                 new PropertyValuePredicate("dimensions", Operator.EQUALS, "x"));
 
@@ -605,10 +601,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void stateMachineFacet_countsItemsByCurrentState() {
-        /**
-         * Creating an item never assigns it a state automatically -- so both items need an explicit setState call to
-         * have a recorded state at all, even the one meant to represent "Available".
-         */
+        // Creating an item never assigns it a state automatically -- so both items need an explicit setState call to
+        // have a recorded state at all, even the one meant to represent "Available".
         UUID available = createBook("Dune", 400, true, "Fiction");
         UUID outOfStock = createBook("Foundation", 300, true, "Fiction");
         setState(available, RegisterProjectionTestDomainInitializer.AVAILABILITY_MACHINE,
@@ -741,10 +735,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void sorting_byIntPropertyColumn_ordersNumericallyNotLexicographically() {
-        /**
-         * pageCount is INTEGER: the JSONB ->> extraction is text, so without a numeric cast "10" sorts before "2".
-         * Values chosen so lexicographic and numeric order genuinely differ.
-         */
+        // pageCount is INTEGER: the JSONB ->> extraction is text, so without a numeric cast "10" sorts before "2".
+        // Values chosen so lexicographic and numeric order genuinely differ.
         createBook("ten", 10, true, "Fiction");
         createBook("two", 2, true, "Fiction");
         createBook("one", 1, true, "Fiction");
@@ -761,10 +753,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createBook("Dune", 400, true, "Fiction");
         createBook("Foundation", 300, true, "Fiction");
 
-        /**
-         * "itemId" is one of SYSTEM_SORT_COLUMNS -- resolved straight to a real column (ri.item_id) rather than going
-         * through resolvePropertyId, unlike a property-name sort field.
-         */
+        // "itemId" is one of SYSTEM_SORT_COLUMNS -- resolved straight to a real column (ri.item_id) rather than going
+        // through resolvePropertyId, unlike a property-name sort field.
         var spec = new CollectionProjectionSpec(BOOK_TYPE, "itemId", "ASC");
         assertThat(project(spec).titles()).hasSize(2);
     }
@@ -785,10 +775,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         createBook("Foundation", 300, true, "Fiction");
         createBook("Neuromancer", 300, true, "Fiction");
 
-        /**
-         * offset == totalCount, and well past it: both must come back empty (the batch assembly fetches bind `IN
-         * (:ids)`, which Postgres rejects for an empty list) with totalCount intact.
-         */
+        // offset == totalCount, and well past it: both must come back empty (the batch assembly fetches bind `IN
+        // (:ids)`, which Postgres rejects for an empty list) with totalCount intact.
         var atEnd = new CollectionProjectionSpec(BOOK_TYPE, null, "title", "ASC", null, null, null, null, 3, 5);
         assertThat(project(atEnd).titles()).isEmpty();
         assertThat(project(atEnd).result().totalCount()).isEqualTo(3);
@@ -906,10 +894,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         var author = book.links().get("authors").get(0).item();
         assertThat(author.properties().get("name")).isEqualTo("Frank Herbert");
-        /**
-         * No nested spec named for "authors" -- the Publisher one hop further isn't fetched, even though it exists,
-         * matching today's plain single-hop default exactly.
-         */
+        // No nested spec named for "authors" -- the Publisher one hop further isn't fetched, even though it exists,
+        // matching today's plain single-hop default exactly.
         assertThat(author.links()).isEmpty();
     }
 
@@ -1020,18 +1006,14 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
                 List.of("dimensions"), null, null);
 
         var item = project(spec).result().items().get(0);
-        /**
-         * A bare group name (no leaf suffix) is unambiguous -- a group is never itself a leaf, so it can only mean
-         * "everything under here," unlike requestedProperties_dotPath_... above, which names one specific leaf and gets
-         * only that one back.
-         */
+        // A bare group name (no leaf suffix) is unambiguous -- a group is never itself a leaf, so it can only mean
+        // "everything under here," unlike requestedProperties_dotPath_... above, which names one specific leaf and gets
+        // only that one back.
         assertThat(item.properties()).containsOnlyKeys("dimensions");
         @SuppressWarnings("unchecked")
         var dimensions = (Map<String, Object>) item.properties().get("dimensions");
-        /**
-         * dimensions.material's controlled list sets label == value (see fixture's own comment) -- still a real label,
-         * so rule 4 wraps it as {value,label} regardless.
-         */
+        // dimensions.material's controlled list sets label == value (see fixture's own comment) -- still a real label,
+        // so rule 4 wraps it as {value,label} regardless.
         assertThat(dimensions).containsEntry("widthCm", 20)
                 .containsEntry("material", Map.of("value", "Hardcover", "label", "Hardcover"));
     }
@@ -1093,11 +1075,9 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(book.properties()).containsOnlyKeys("title");
         var author = book.links().get("authors").get(0).item();
-        /**
-         * The top-level restriction to "title" must not leak into the linked author's own properties --
-         * LinkProjectionSpec has no properties override of its own, so a linked item always returns everything, same as
-         * before this feature existed.
-         */
+        // The top-level restriction to "title" must not leak into the linked author's own properties --
+        // LinkProjectionSpec has no properties override of its own, so a linked item always returns everything, same as
+        // before this feature existed.
         assertThat(author.properties()).containsEntry("name", "Frank Herbert");
     }
 
@@ -1171,8 +1151,8 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     // --- Schema-change table management ---
 
-    @Test
     /** A removed type keeps its table, and with it whatever its items held. */
+    @Test
     void removingAnItemType_keepsItsRegisterTable() {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
                 "RegisterProjectionTestThrowaway", "created only to be removed in this test", List.of(), null, false, null)));

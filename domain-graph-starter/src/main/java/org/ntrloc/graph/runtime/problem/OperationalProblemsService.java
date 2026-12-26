@@ -24,10 +24,20 @@ public class OperationalProblemsService {
 
     private static final Logger LOG = LoggerFactory.getLogger(OperationalProblemsService.class);
 
-    /** A problem and the area that reported it (whose id and label go with it to the screen). */
+    /**
+     * A problem and the area that reported it (whose id and label go with it to the screen).
+     *
+     * @param area the area's id
+     * @param areaLabel the area as an admin knows it
+     * @param problem the problem
+     */
     public record Reported(String area, String areaLabel, OperationalProblem problem) {
 
-        /** Area and kind, as the screen knows a kind: "peering.messageRefused". */
+        /**
+         * Area and kind, as the screen knows a kind: "peering.messageRefused".
+         *
+         * @return the kind
+         */
         public String kind() {
             return area + "." + problem.kind();
         }
@@ -42,11 +52,20 @@ public class OperationalProblemsService {
 
     private final List<OperationalProblems<?>> areas;
 
+    /**
+     * Creates the service.
+     *
+     * @param areas every area that reports problems, in order
+     */
     public OperationalProblemsService(ObjectProvider<OperationalProblems<?>> areas) {
         this.areas = areas.orderedStream().toList();
     }
 
-    /** Every area's problems now, newest first. An area that fails to say is reported as {@link AreaFailed}. */
+    /**
+     * Every area's problems now, newest first. An area that fails to say is reported as {@link AreaFailed}.
+     *
+     * @return the problems
+     */
     public List<Reported> current() {
         List<Reported> all = new ArrayList<>();
         for (OperationalProblems<?> area : areas) {
@@ -62,7 +81,13 @@ public class OperationalProblemsService {
         return all;
     }
 
-    /** Does an action on a problem, if the problem is still current and still has it. */
+    /**
+     * Does an action on a problem, if the problem is still current and still has it.
+     *
+     * @param key the problem's key
+     * @param actionId the action
+     * @param by the admin who chose it
+     */
     public void act(String key, String actionId, NtrlocPrincipal by) {
         for (OperationalProblems<?> area : areas) {
             if (actOn(area, key, actionId, by)) return;

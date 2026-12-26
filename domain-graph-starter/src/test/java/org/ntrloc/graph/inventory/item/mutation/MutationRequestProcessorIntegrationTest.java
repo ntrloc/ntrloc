@@ -65,7 +65,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     private static final String CONTRIBUTOR_PERSPECTIVE = "contributors";
 
     /**
-     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by (Part E) has a NOT NULL
+     * Not static/final: needs a real, backed security_user row now that ledger_entry.created_by has a NOT NULL
      * FK to security_user.id -- created fresh per test in setUp() via the already-autowired userStore, which a static
      * initializer can't reach.
      */
@@ -823,11 +823,9 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void linkDeleteMutation_removingALinkThatWouldDropBelowThePerspectivesMinimumCardinality_reportsAValidationError() {
         var schema = createCardinalityLinkSchema(1, null);
         UUID bItemId = createItem(schema.bTypeName());
-        /**
-         * The new A item's own minCardinality=1 has to be satisfied at creation time -- same atomic-request shape as
-         * the create-above-maximum test above -- so there's a real link to remove afterward without the setup itself
-         * tripping the very check under test here.
-         */
+        // The new A item's own minCardinality=1 has to be satisfied at creation time -- same atomic-request shape as
+        // the create-above-maximum test above -- so there's a real link to remove afterward without the setup itself
+        // tripping the very check under test here.
         MutationResponse createResponse = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("newA", schema.aTypeName(), Map.of())),
                 List.of(new ItemLinkCreateMutation(
@@ -1247,10 +1245,10 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(typeId, typeName, "d", null, true, null)));
 
-        /** Existing instance is untouched -- still readable, not retroactively invalidated. */
+        // Existing instance is untouched -- still readable, not retroactively invalidated.
         assertThat(projectionEngine.projectOne(typeId, existingItemId)).isPresent();
 
-        /** New instances are rejected going forward. */
+        // New instances are rejected going forward.
         assertThatThrownBy(() -> processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL))
                 .isInstanceOf(MutationValidationException.class)

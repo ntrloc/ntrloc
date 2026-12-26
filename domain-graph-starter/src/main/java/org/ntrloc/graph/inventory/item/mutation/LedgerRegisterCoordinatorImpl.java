@@ -53,6 +53,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Writes the ledger and the register together: entries appended and register rows staged at prepare, both committed or
+ * discarded together.
+ */
 @Component
 public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator {
 
@@ -77,6 +81,30 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final BinaryLinkRegisterReader binaryLinkReader;
     private final ApplicationEventPublisher events;
 
+    /**
+     * Creates the coordinator.
+     *
+     * @param ledgerReader reads the ledger
+     * @param ledgerWriter writes it
+     * @param registerReader reads the register
+     * @param registerWriter writes it
+     * @param cascadeExpander adds the deletes an item's delete brings
+     * @param noOpMutationFilter drops entries that change nothing
+     * @param pipelineCategoryDecisionService decides categories
+     * @param schemaService reads the schema
+     * @param structuralRevisions structural revisions
+     * @param itemRevisions judges item writes
+     * @param conformanceRegister items' conformance
+     * @param linkRevisions judges link writes
+     * @param linkConformanceRegister links' conformance
+     * @param itemCardinality judges link counts
+     * @param inUse what's in use
+     * @param transactions runs the savepoint a preview rolls back
+     * @param peeringObservers told of each commit
+     * @param binaryLinks writes item–binary links
+     * @param binaryLinkReader reads them
+     * @param events publishes binary link events
+     */
     public LedgerRegisterCoordinatorImpl(LedgerStoreReader ledgerReader, LedgerStoreWriter ledgerWriter,
                                           RegisterStoreReader registerReader, RegisterStoreWriter registerWriter,
                                           ItemDeleteCascadeExpander cascadeExpander,

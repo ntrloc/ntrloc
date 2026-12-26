@@ -24,6 +24,13 @@ public class ClusterEventController {
     private final ClusterEventVisibilityRegistry visibilityRegistry;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param broadcaster the events
+     * @param visibilityRegistry which events a user may see
+     * @param principalResolver who is asking
+     */
     public ClusterEventController(ClusterEventBroadcaster broadcaster, ClusterEventVisibilityRegistry visibilityRegistry,
                                    ExternalPrincipalResolver principalResolver) {
         this.broadcaster = broadcaster;

@@ -17,9 +17,27 @@ import java.util.UUID;
 @Component
 public class CardinalityPromotionStore {
 
+    /**
+     * A pass as a worker sees it.
+     *
+     * @param perspectiveId the perspective
+     * @param toRevision the cardinality revision items are moved to
+     * @param afterItemId the last item checked; null from the first
+     */
     public record Cursor(UUID perspectiveId, int toRevision, @Nullable UUID afterItemId) {}
 
-    /** perspectiveName: as the type or trait that declares it names it ("Product.contributors"); itemsLeft: of those behind at the start. */
+    /**
+     * A pass as admins see it.
+     *
+     * @param perspectiveId the perspective
+     * @param perspectiveName as the type or trait that declares it names it ("Product.contributors")
+     * @param toRevision the cardinality revision items are moved to
+     * @param itemsChecked how many have been checked
+     * @param itemsLeft how many of those behind at the start are left
+     * @param itemsPromoted how many have been moved
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     */
     public record Pass(UUID perspectiveId, String perspectiveName, int toRevision, long itemsChecked, long itemsLeft, long itemsPromoted,
                        OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt) {}
 
@@ -27,11 +45,22 @@ public class CardinalityPromotionStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public CardinalityPromotionStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Starts a pass toward `toRevision` over `itemsBehind` items, or starts the perspective's pass again toward it. */
+    /**
+     * Starts a pass toward {@code toRevision} over {@code itemsBehind} items, or starts the perspective's pass again toward it.
+     *
+     * @param perspectiveId the perspective
+     * @param toRevision the cardinality revision
+     * @param itemsBehind how many items are behind it
+     */
     public void start(UUID perspectiveId, int toRevision, long itemsBehind) {
         jdbcClient.sql("""
                 INSERT INTO cardinality_promotion (perspective_id, to_revision, items_behind) VALUES (:perspective, :to, :behind)
@@ -40,6 +69,11 @@ public class CardinalityPromotionStore {
                 """).param(PERSPECTIVE, perspectiveId).param("to", toRevision).param("behind", itemsBehind).update();
     }
 
+    /**
+     * Locks the oldest pass no other worker holds, for the caller's transaction.
+     *
+     * @return its cursor, or empty when there's none
+     */
     public Optional<Cursor> claimNext() {
         return jdbcClient.sql("""
                 SELECT perspective_id, to_revision, after_item_id FROM cardinality_promotion
@@ -50,6 +84,14 @@ public class CardinalityPromotionStore {
                 .optional();
     }
 
+    /**
+     * Records a batch checked.
+     *
+     * @param perspectiveId the perspective
+     * @param afterItemId the last item checked
+     * @param checked how many were checked
+     * @param promoted how many were moved
+     */
     public void advance(UUID perspectiveId, UUID afterItemId, int checked, int promoted) {
         jdbcClient.sql("""
                 UPDATE cardinality_promotion SET after_item_id = :after, items_checked = items_checked + :checked,
@@ -58,10 +100,20 @@ public class CardinalityPromotionStore {
                 """).param(PERSPECTIVE, perspectiveId).param("after", afterItemId).param("checked", checked).param("promoted", promoted).update();
     }
 
+    /**
+     * Ends the perspective's pass.
+     *
+     * @param perspectiveId the perspective
+     */
     public void finish(UUID perspectiveId) {
         jdbcClient.sql("DELETE FROM cardinality_promotion WHERE perspective_id = :perspective").param(PERSPECTIVE, perspectiveId).update();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<Pass> passes() {
         return jdbcClient.sql("""
                 SELECT p.perspective_id, p.to_revision, p.items_behind, p.items_checked, p.items_promoted, p.started_at, p.progressed_at,

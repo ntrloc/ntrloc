@@ -19,8 +19,27 @@ import org.springframework.lang.Nullable;
  */
 public class InboundRefusalStore {
 
-    public enum Level { TYPE, ITEM }
+    /** What a refusal is about. */
+    public enum Level {
+        /** A refused message about a type or link type. */
+        TYPE,
 
+        /** A refused message about an item, a link or a binary. */
+        ITEM
+    }
+
+    /**
+     * A refusal standing.
+     *
+     * @param relationshipId the relationship
+     * @param about the type or item it's about, by its id at the source
+     * @param level whether that's a type or an item
+     * @param originTypeId the type's id at the source
+     * @param typeName the type's name, if known
+     * @param reason why, as a code
+     * @param text why, in words for an admin
+     * @param since when it was first refused
+     */
     public record Refusal(UUID relationshipId, UUID about, Level level, UUID originTypeId, @Nullable String typeName, Delivery.Reason reason, String text,
                    Instant since) {
     }
@@ -29,6 +48,11 @@ public class InboundRefusalStore {
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public InboundRefusalStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }

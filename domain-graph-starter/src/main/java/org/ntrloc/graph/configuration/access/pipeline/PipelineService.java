@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 
 /**
  * Category decision pipelines in live, one per item type: the only writer of CategoryDecisionPipelineStore. A pipeline
- * changes in live only by applying a changeset; each change is one changelog entry (pipeline:<item type>), which open
+ * changes in live only by applying a changeset; each change is one changelog entry ({@code pipeline:<item type>}), which open
  * changesets reconcile against. Its rules are shared with changesets. A change to what the pipeline decides starts
  * recalculating the type's existing items.
  */
@@ -47,6 +47,15 @@ public class PipelineService {
     private final ObjectMapper objectMapper;
     private final SchemaService schemaService;
 
+    /**
+     * Creates the service.
+     *
+     * @param store stores the pipelines
+     * @param changeLog the live changelog
+     * @param recalculations recalculates existing items
+     * @param objectMapper writes and reads the pipelines as JSON
+     * @param schemaService reads the schema
+     */
     public PipelineService(CategoryDecisionPipelineStoreWriter store, ChangeLog changeLog, CategoryRecalculations recalculations,
                            ObjectMapper objectMapper, SchemaService schemaService) {
         this.store = store;
@@ -58,6 +67,8 @@ public class PipelineService {
 
     /**
      * A schema change is refused while it removes a property a pipeline reads: the admin changes the pipelines first.
+     *
+     * @param event the event
      */
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {
@@ -78,11 +89,22 @@ public class PipelineService {
         }
     }
 
+    /**
+     * The changelog element key of an item type's pipeline.
+     *
+     * @param itemTypeId the item type
+     * @return the key
+     */
     public static String key(UUID itemTypeId) {
         return "pipeline:" + itemTypeId;
     }
 
-    /** The pipeline a new item type starts with: Start routed straight to End, deciding nothing. */
+    /**
+     * The pipeline a new item type starts with: Start routed straight to End, deciding nothing.
+     *
+     * @param itemTypeId the item type
+     * @return the pipeline
+     */
     @Transactional
     public PipelineRecord createDefault(UUID itemTypeId) {
         Start start = new Start(UUID.randomUUID());
@@ -94,8 +116,14 @@ public class PipelineService {
     }
 
     /**
-     * Saves the item type's pipeline whole, by `requestedBy`. Empty when the type has none (it's gone). When it then
+     * Saves the item type's pipeline whole, by {@code requestedBy}. Empty when the type has none (it's gone). When it then
      * decides differently, the type's existing items are recalculated.
+     *
+     * @param itemTypeId the item type
+     * @param pipeline the pipeline
+     * @param layout how it is drawn
+     * @param requestedBy who saved it
+     * @return the pipeline, or empty
      */
     @Transactional
     public Optional<PipelineRecord> save(UUID itemTypeId, Pipeline pipeline, PipelineLayout layout, UUID requestedBy) {
@@ -111,7 +139,11 @@ public class PipelineService {
         return saved;
     }
 
-    /** Refuses (IllegalArgumentException) a pipeline with an output leading nowhere: what leaves it would never apply. */
+    /**
+     * Refuses (IllegalArgumentException) a pipeline with an output leading nowhere: what leaves it would never apply.
+     *
+     * @param pipeline the pipeline
+     */
     public static void requireOutputsLead(Pipeline pipeline) {
         List<String> loose = pipeline.outputsLeadingNowhere();
         if (!loose.isEmpty()) {
@@ -122,6 +154,8 @@ public class PipelineService {
     /**
      * Refuses (IllegalArgumentException) a pipeline reading a property the schema doesn't have: one removed, or never
      * made.
+     *
+     * @param pipeline the pipeline
      */
     public void requireKnownProperties(Pipeline pipeline) {
         Set<UUID> known = schemaService.getAdminSchema().allProperties().keySet();
@@ -130,7 +164,12 @@ public class PipelineService {
         if (unknown) throw new IllegalArgumentException("The pipeline reads a property that doesn't exist");
     }
 
-    /** Refuses (IllegalArgumentException) a pipeline naming a category not among these (one deleted, or never made). */
+    /**
+     * Refuses (IllegalArgumentException) a pipeline naming a category not among these (one deleted, or never made).
+     *
+     * @param pipeline the pipeline
+     * @param categoryIds the categories there are
+     */
     public static void requireKnownCategories(Pipeline pipeline, Collection<UUID> categoryIds) {
         if (!categoryIds.containsAll(pipeline.categoryIds())) {
             throw new IllegalArgumentException("The pipeline names a category that doesn't exist");

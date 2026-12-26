@@ -10,6 +10,8 @@ import org.ntrloc.graph.peering.ForeignOrigin;
 /**
  * A received binary link goes: the source detached the binary, or the copy went. The binary stays while anything else
  * holds it.
+ *
+ * @param origin the binary link's origin
  */
 public record BinaryLinkRemoved(ForeignOrigin origin) implements JournalEntry {
 }

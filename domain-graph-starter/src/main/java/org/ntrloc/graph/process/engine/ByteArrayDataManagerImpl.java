@@ -24,6 +24,10 @@ public class ByteArrayDataManagerImpl extends AbstractProcessDataManager impleme
     private static final String COL_REVISION = "revision";
     private static final String COL_BYTES = "bytes";
 
+    /** Creates the data manager. */
+    public ByteArrayDataManagerImpl() {
+    }
+
     @Override
     public ByteArrayEntity create() {
         return new ByteArrayEntityImpl();

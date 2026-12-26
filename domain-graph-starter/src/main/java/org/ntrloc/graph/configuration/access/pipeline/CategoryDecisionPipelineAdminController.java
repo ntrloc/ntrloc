@@ -19,18 +19,34 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.UUID;
 
-// Category decision pipelines in live, one per item type, read-only: they change only through a changeset. The graph
-// travels as the org.ntrloc.graph.configuration.access.lang.Pipeline JSON its sealed-interface Jackson annotations
-// give.
+/**
+ * Category decision pipelines in live, one per item type, read-only: they change only through a changeset. The graph
+ * travels as the org.ntrloc.graph.configuration.access.lang.Pipeline JSON its sealed-interface Jackson annotations
+ * give.
+ */
 @RestController
 @RequestMapping("/api/admin/category-decision-pipelines")
 public class CategoryDecisionPipelineAdminController {
 
+    /**
+     * A pipeline.
+     *
+     * @param id the pipeline
+     * @param itemTypeId the item type
+     * @param pipeline the pipeline
+     * @param layout how it is drawn
+     */
     public record PipelineView(UUID id, UUID itemTypeId, Pipeline pipeline, PipelineLayout layout) {}
 
     private final CategoryDecisionPipelineStoreReader store;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param store reads the pipelines
+     * @param principalResolver who is asking
+     */
     public CategoryDecisionPipelineAdminController(CategoryDecisionPipelineStoreReader store, ExternalPrincipalResolver principalResolver) {
         this.store = store;
         this.principalResolver = principalResolver;

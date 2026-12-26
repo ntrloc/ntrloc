@@ -6,5 +6,10 @@ package org.ntrloc.graph.configuration.access.lang.predicate;
 
 import org.ntrloc.graph.configuration.access.lang.Context;
 
+/**
+ * The date list is empty.
+ *
+ * @param subject what it reads; inherited when absent
+ */
 public record DateListIsEmptyPredicate(Context subject) implements DateListPredicate {
 }

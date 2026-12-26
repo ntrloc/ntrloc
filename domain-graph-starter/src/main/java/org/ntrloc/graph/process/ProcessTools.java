@@ -40,6 +40,16 @@ public class ProcessTools {
     private final TaskViewAssembler taskViews;
     private final UserStore userStore;
 
+    /**
+     * Creates the tools.
+     *
+     * @param repositoryService lists process definitions
+     * @param runtimeService starts process instances
+     * @param taskService lists, claims and completes tasks
+     * @param principalResolver who is calling
+     * @param taskViews turns tasks into views
+     * @param userStore checks a claiming user exists
+     */
     public ProcessTools(RepositoryService repositoryService, RuntimeService runtimeService, TaskService taskService,
                            McpPrincipalResolverAdapter principalResolver, TaskViewAssembler taskViews,
                            UserStore userStore) {
@@ -51,6 +61,12 @@ public class ProcessTools {
         this.userStore = userStore;
     }
 
+    /**
+     * Lists the deployed process definitions.
+     *
+     * @param requestContext the MCP request
+     * @return the definitions
+     */
     @McpTool(description = """
             Lists deployed BPMN process definitions: id, key, name, version, and deployment id.
 
@@ -71,6 +87,13 @@ public class ProcessTools {
         }
     }
 
+    /**
+     * Starts an instance of a deployed process definition.
+     *
+     * @param definitionId the definition's id
+     * @param requestContext the MCP request
+     * @return the instance, and whether it already ended
+     */
     @McpTool(description = """
             Starts a new instance of a deployed process definition, returning its instance id and
             whether it already ran to completion synchronously (ended=true) or is now paused at a
@@ -90,6 +113,12 @@ public class ProcessTools {
         }
     }
 
+    /**
+     * Lists the tasks awaiting action.
+     *
+     * @param requestContext the MCP request
+     * @return the tasks
+     */
     @McpTool(description = """
             Lists every runtime User Task currently awaiting action, across all process instances:
             id, name, process instance id, current assignee (null if unclaimed), and created time.
@@ -105,6 +134,14 @@ public class ProcessTools {
         }
     }
 
+    /**
+     * Claims a task for a user.
+     *
+     * @param taskId the task
+     * @param assignee the claiming user's id
+     * @param requestContext the MCP request
+     * @return the task, now assigned
+     */
     @McpTool(description = """
             Claims a task for a specific user, making them its assignee so they (and only they)
             can complete it. Returns the task's updated state.
@@ -128,6 +165,14 @@ public class ProcessTools {
         }
     }
 
+    /**
+     * Completes a task.
+     *
+     * @param taskId the task
+     * @param variables variables to set on the process instance; may be null
+     * @param requestContext the MCP request
+     * @return a confirmation
+     */
     @McpTool(description = """
             Completes a task, advancing its process instance past it (which may immediately reach
             the end of the process, or pause again at a further User Task). Optional variables are

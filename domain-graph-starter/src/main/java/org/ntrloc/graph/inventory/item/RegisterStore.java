@@ -64,15 +64,33 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
 
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads property values
+     */
     public RegisterStore(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * An item type's register table.
+     *
+     * @param itemTypeId the item type
+     * @return the table's name
+     */
     public static String tableNameFor(UUID itemTypeId) {
         return "register_item_" + itemTypeId.toString().replace("-", "_");
     }
 
+    /**
+     * A link type's register table.
+     *
+     * @param linkTypeId the link type
+     * @return the table's name
+     */
     public static String linkTableNameFor(UUID linkTypeId) {
         return "register_item_item_link_" + linkTypeId.toString().replace("-", "_");
     }
@@ -582,11 +600,9 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         UUID registerLinkId = insertLinkRow(linkId, linkTypeId, merged, staging.transactionId(),
                 RecordAudit.updated(current.createdDate(), current.createdBy(), staging));
 
-        /**
-         * Endpoints don't change on an update (Section 8): re-resolve each one to whichever register_item row currently
-         * represents it in this transaction, since an endpoint's own item may itself be concurrently staged for update
-         * in the same transaction.
-         */
+        // Endpoints don't change on an update: re-resolve each one to whichever register_item row currently
+        // represents it in this transaction, since an endpoint's own item may itself be concurrently staged for update
+        // in the same transaction.
         List<RegisterLinkEndpoint> endpoints = jdbcClient.sql("""
                 SELECT rilp.perspective_id, ri.item_id
                 FROM register_item_item_link_perspective rilp
@@ -834,11 +850,12 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
                 .single();
     }
 
-    // Named to match LedgerStoreWriter.abort() -- this and that together are what
-    // LedgerRegisterCoordinator.abort() calls to discard a prepared-but-not-yet-committed
-    // transaction's staged rows on both sides.
+    /**
+     * Discards a prepared but uncommitted transaction's staged rows: with LedgerStoreWriter.abort(), what
+     * LedgerRegisterCoordinator.abort() calls. Links go first: a staged link's perspective rows (removed with it) refer
+     * to the staged items it joins.
+     */
     @Override
-    /** Links first: a staged link's perspective rows (removed with it) refer to the staged items it joins. */
     public void abort(UUID transactionId) {
         jdbcClient.sql("DELETE FROM register_item_item_link WHERE transaction_id = :transactionId AND state = 'UNCOMMITTED'")
                 .param(PARAM_TRANSACTION_ID, transactionId)
@@ -913,6 +930,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         }
     }
 
+    /**
+     * Creates an item type's register table.
+     *
+     * @param itemTypeId the item type
+     */
     public void createItemTypeTable(UUID itemTypeId) {
         String tableName = tableNameFor(itemTypeId);
         // States, by state machine id; each value an object, so fields can be added. Item types only.
@@ -927,6 +949,11 @@ public class RegisterStore implements RegisterStoreReader, RegisterStoreWriter, 
         jdbcClient.sql("CREATE INDEX ON %s USING GIN (states)".formatted(tableName)).update();
     }
 
+    /**
+     * Creates a link type's register table.
+     *
+     * @param linkTypeId the link type
+     */
     public void createLinkTypeTable(UUID linkTypeId) {
         String tableName = linkTableNameFor(linkTypeId);
         jdbcClient.sql("""

@@ -47,12 +47,23 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the register.
+     *
+     * @param jdbcClient runs the SQL
+     * @param objectMapper writes and reads properties
+     */
     public BinaryLinkRegister(JdbcClient jdbcClient, ObjectMapper objectMapper) {
         this.jdbcClient = jdbcClient;
         this.objectMapper = objectMapper;
     }
 
-    /** A link type's property table: the id without hyphens, to stay within Postgres's 63 characters. */
+    /**
+     * A link type's property table: the id without hyphens, to stay within Postgres's 63 characters.
+     *
+     * @param linkTypeId the link type
+     * @return the table's name
+     */
     public static String tableNameFor(UUID linkTypeId) {
         return "register_item_binary_link_" + linkTypeId.toString().replace("-", "");
     }
@@ -169,13 +180,13 @@ public class BinaryLinkRegister implements BinaryLinkRegisterReader, BinaryLinkR
     }
 
     /**
-     * One candidate: a binary held through a link the caller may see (link set), or uploaded by them; `at` when, and
-     * `key` its tiebreak, the link record's or the binary's id.
+     * One candidate: a binary held through a link the caller may see (link set), or uploaded by them; {@code at} when, and
+     * {@code key} its tiebreak, the link record's or the binary's id.
      */
     private record Candidate(UUID binaryId, @Nullable UUID itemId, @Nullable UUID linkId, OffsetDateTime at, UUID key) {}
 
     /**
-     * The next `chunk` candidates, newest first, after `last` (null: from the newest). Each source is read in its own
+     * The next {@code chunk} candidates, newest first, after {@code last} (null: from the newest). Each source is read in its own
      * index order and only as far as the chunk.
      */
     private List<Candidate> candidates(AttachableBinariesQuery query, int chunk, @Nullable Candidate last) {

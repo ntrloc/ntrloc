@@ -154,7 +154,7 @@ class PropertyValidator {
         report(itemRevisions.judgeWrite(itemId, propertiesDiff), propertiesDiff, paths, path, errors);
     }
 
-    /** The same for an existing link, by its own revision (decisions 22, 24): never by the revisions of its ends. */
+    /** The same for an existing link, by its own revision: never by the revisions of its ends. */
     void checkLinkWrite(UUID linkId, Map<UUID, Object> propertiesDiff, Map<UUID, String> paths, String path, List<ValidationError> errors) {
         report(linkRevisions.judgeWrite(linkId, propertiesDiff), propertiesDiff, paths, path, errors);
     }

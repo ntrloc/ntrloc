@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
  * What a single-item read says about where the item stands and what may be edited on it: the item's and its links'
  * revisions, their properties as their own revisions define them with what this reader may change, the link limits at
  * the item's own cardinality revisions, and per axis one group per newer revision with only what's lacking for it. Made
- * from the item as projected with its permissions, which it replaces. Everything named is what `grants` may see:
+ * from the item as projected with its permissions, which it replaces. Everything named is what {@code grants} may see:
  * properties it may read on an item with these categories, link properties it may read from it, perspectives onto item
  * types it may read.
  */
@@ -72,7 +72,7 @@ class ItemEditReader {
         this.controlledLists = controlledLists;
     }
 
-    /** The item as a single-item read returns it. `item` was projected with its permissions. */
+    /** The item as a single-item read returns it. {@code item} was projected with its permissions. */
     ProjectedItem annotate(ProjectedItem item, UserGrantsView grants, Supplier<Set<UUID>> categoryIds) {
         AdminSchemaView schema = schemaService.getAdminSchema();
         AdminItemDefinitionView type = schema.items().stream().filter(t -> t.name().equals(item.itemType())).findFirst().orElse(null);
@@ -115,7 +115,7 @@ class ItemEditReader {
                                                            Map<String, List<ProjectedLink>> links, @Nullable Set<UUID> readable,
                                                            Map<UUID, List<AllowedControlledListValue>> lists) {
         Map<String, List<ProjectedLink>> annotated = new LinkedHashMap<>();
-        /** Each link type's revisions, read once for all its links. */
+        // Each link type's revisions, read once for all its links.
         Map<UUID, List<Latest>> revisionsOf = new HashMap<>();
         links.forEach((name, list) -> {
             List<AdminItemLinkPerspectiveView> ends = type.links() == null ? List.of() : type.links().getOrDefault(name, List.of());
@@ -127,7 +127,7 @@ class ItemEditReader {
         return annotated;
     }
 
-    /** `all`: the link type's revisions, oldest first. */
+    /** {@code all}: the link type's revisions, oldest first. */
     private ProjectedLink annotate(ProjectedLink link, AdminLinkView linkType, List<Latest> all, @Nullable Set<UUID> readable,
                                    Map<UUID, List<AllowedControlledListValue>> lists) {
         if (all.isEmpty()) return link.forEditing(null, null);
@@ -156,7 +156,7 @@ class ItemEditReader {
                          Map<UUID, List<AllowedControlledListValue>> lists) {}
 
     /**
-     * One group per revision newer than the first of `structure` (its own): what `values` lack for it, and what it
+     * One group per revision newer than the first of {@code structure} (its own): what {@code values} lack for it, and what it
      * defines.
      */
     private List<ToMeet> newer(ItemEdit.Axis axis, List<Latest> structure, Map<UUID, Object> values, Scope scope) {
@@ -165,7 +165,7 @@ class ItemEditReader {
                 .map(r -> ToMeet.structure(axis, r.revision(), gaps(r, values, currentNames, scope.readable()), defines(r, scope))).toList();
     }
 
-    /** Each readable property whose definition at `r` differs from the edit's, as `r` defines it, by dot path. */
+    /** Each readable property whose definition at {@code r} differs from the edit's, as {@code r} defines it, by dot path. */
     private List<ItemEdit.Property> defines(Latest r, Scope scope) {
         return r.definitions().properties().stream()
                 .filter(p -> scope.pathOf().containsKey(p.id()) && scope.base().definitions().containsKey(p.id()))
@@ -180,7 +180,7 @@ class ItemEditReader {
                 .toList();
     }
 
-    /** A controlled list's values, read once per read (`lists`). */
+    /** A controlled list's values, read once per read ({@code lists}). */
     private List<AllowedControlledListValue> listValues(Map<UUID, List<AllowedControlledListValue>> lists, UUID listId, PropertyType type) {
         return lists.computeIfAbsent(listId, id -> controlledLists.getValues(id, type));
     }
@@ -225,7 +225,7 @@ class ItemEditReader {
 
     /**
      * The properties and groups the reader may read, as defined for editing; a deprecated property only while the item
-     * holds it; a group only when something in it is shown. `editTree` is the permissions' edit (null: nothing
+     * holds it; a group only when something in it is shown. {@code editTree} is the permissions' edit (null: nothing
      * writable).
      */
     private Contents contents(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups,
@@ -287,7 +287,7 @@ class ItemEditReader {
     }
 
     /**
-     * What keeps `values` from meeting revision `r`, each as the requirement `r` makes, naming only readable
+     * What keeps {@code values} from meeting revision {@code r}, each as the requirement {@code r} makes, naming only readable
      * properties.
      */
     private static List<ProjectedConformance.Gap> gaps(Latest r, Map<UUID, Object> values, Map<UUID, String> currentNames,

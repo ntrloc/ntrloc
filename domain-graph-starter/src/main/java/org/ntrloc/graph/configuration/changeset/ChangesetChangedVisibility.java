@@ -9,9 +9,13 @@ import org.ntrloc.graph.runtime.event.ClusterEventVisibility;
 import org.ntrloc.graph.security.identity.principal.NtrlocPrincipal;
 import org.springframework.stereotype.Component;
 
-// "changesetChanged" (ChangesetService) goes to admins only: changesets are theirs.
+/** "changesetChanged" (ChangesetService) goes to admins only: changesets are theirs. */
 @Component
 public class ChangesetChangedVisibility implements ClusterEventVisibility {
+
+    /** Creates the visibility rule. */
+    public ChangesetChangedVisibility() {
+    }
 
     @Override
     public boolean supports(String eventType) {

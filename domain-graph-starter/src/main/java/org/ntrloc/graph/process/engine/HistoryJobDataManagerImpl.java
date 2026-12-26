@@ -22,7 +22,7 @@ import java.util.List;
  * History jobs, as HISTORY rows in process_job; not a runtime job, so not an AbstractJobDataManager. Async history is
  * off, so nothing creates one.
  */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class HistoryJobDataManagerImpl extends AbstractProcessDataManager implements HistoryJobDataManager {
 
@@ -30,6 +30,10 @@ public class HistoryJobDataManagerImpl extends AbstractProcessDataManager implem
     private static final String PARAM_LOCK_OWNER = "lockOwner";
     private static final String PARAM_LOCK_EXPIRATION_TIME = "lockExpirationTime";
     private static final String COL_RETRIES = "retries";
+
+    /** Creates the data manager. */
+    public HistoryJobDataManagerImpl() {
+    }
 
     @Override
     public HistoryJobEntity create() {

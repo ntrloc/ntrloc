@@ -23,6 +23,12 @@ public final class PeeringMaintenanceFilter extends OncePerRequestFilter {
     private final PeeringMaintenanceStore maintenance;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates the filter.
+     *
+     * @param maintenance whether this domain is down for maintenance
+     * @param objectMapper writes the answer
+     */
     public PeeringMaintenanceFilter(PeeringMaintenanceStore maintenance, ObjectMapper objectMapper) {
         this.maintenance = maintenance;
         this.objectMapper = objectMapper;

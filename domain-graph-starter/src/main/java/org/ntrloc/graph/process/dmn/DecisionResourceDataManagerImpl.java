@@ -19,6 +19,10 @@ public class DecisionResourceDataManagerImpl extends AbstractDecisionDataManager
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";
     private static final String PARAM_BYTES = "bytes";
 
+    /** Creates the data manager. */
+    public DecisionResourceDataManagerImpl() {
+    }
+
     @Override
     public DmnResourceEntity create() {
         return new DmnResourceEntityImpl();

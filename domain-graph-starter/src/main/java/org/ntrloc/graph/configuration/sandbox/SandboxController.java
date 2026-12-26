@@ -23,28 +23,77 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-// The sandbox registry's API. Anyone signed in may list the sandboxes they can work in; starting one and managing who's
-// invited are for admins.
+/**
+ * The sandbox registry's API. Anyone signed in may list the sandboxes they can work in; starting one and managing who's
+ * invited are for admins.
+ */
 @RestController
 @RequestMapping("/api/sandbox")
 public class SandboxController {
 
+    /**
+     * A user, by name.
+     *
+     * @param id the user
+     * @param displayName their name
+     */
     public record UserRef(UUID id, String displayName) {}
 
+    /**
+     * A sandbox, as the UIs show it.
+     *
+     * @param id the sandbox
+     * @param name its name
+     * @param changesetId the changeset applied in it; null for none
+     * @param status open or closed
+     * @param createdBy who started it
+     * @param createdAt when
+     */
     public record SandboxView(UUID id, String name, UUID changesetId, String status, UserRef createdBy, OffsetDateTime createdAt) {}
 
+    /**
+     * A sandbox to start.
+     *
+     * @param name its name
+     * @param changesetId the changeset to apply in it; null for none
+     */
     public record CreateSandboxRequest(String name, UUID changesetId) {}
 
+    /**
+     * A participant, as admins see them.
+     *
+     * @param id the user
+     * @param displayName their name
+     * @param email their email
+     * @param addedAt when they were invited
+     */
     public record ParticipantView(UUID id, String displayName, String email, OffsetDateTime addedAt) {}
 
+    /**
+     * A user to invite.
+     *
+     * @param userId the user
+     */
     public record AddParticipantRequest(UUID userId) {}
 
+    /**
+     * A changeset to attach.
+     *
+     * @param changesetId the changeset
+     */
     public record AttachRequest(UUID changesetId) {}
 
     private final SandboxService sandboxService;
     private final UserStore userStore;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param sandboxService runs the registry
+     * @param userStore names users
+     * @param principalResolver who is asking
+     */
     public SandboxController(SandboxService sandboxService, UserStore userStore, ExternalPrincipalResolver principalResolver) {
         this.sandboxService = sandboxService;
         this.userStore = userStore;

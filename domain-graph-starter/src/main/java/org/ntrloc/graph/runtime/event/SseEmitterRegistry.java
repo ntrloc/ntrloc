@@ -17,6 +17,8 @@ import java.util.function.Predicate;
 /**
  * Delivers events to every connected SSE client, directly rather than through a queue, so a slow client never builds a
  * backlog; one that fails to receive is dropped.
+ *
+ * @param <T> the event type
  */
 public class SseEmitterRegistry<T> {
 
@@ -31,6 +33,8 @@ public class SseEmitterRegistry<T> {
     /**
      * No timeout (0L): these streams are meant to stay open until the client disconnects, same as the Flux-based
      * versions they replace, which only ever completed on cancellation.
+     *
+     * @param toEvent turns an event into what's sent
      */
     public SseEmitterRegistry(Function<T, SseEmitter.SseEventBuilder> toEvent) {
         this(toEvent, () -> new SseEmitter(0L));
@@ -41,10 +45,21 @@ public class SseEmitterRegistry<T> {
         this.emitters = emitters;
     }
 
+    /**
+     * Connects a client to every event.
+     *
+     * @return the client's stream
+     */
     public SseEmitter register() {
         return register(event -> true);
     }
 
+    /**
+     * Connects a client to the events it wants.
+     *
+     * @param filter which events the client gets
+     * @return the client's stream
+     */
     public SseEmitter register(Predicate<T> filter) {
         SseEmitter emitter = emitters.get();
         Registration<T> registration = new Registration<>(emitter, filter);
@@ -53,10 +68,8 @@ public class SseEmitterRegistry<T> {
         emitter.onCompletion(() -> unregister(registration, "completed"));
         emitter.onTimeout(() -> unregister(registration, "timed out"));
         emitter.onError(e -> unregister(registration, "failed"));
-        /**
-         * Sent at once, so the response starts now: otherwise nothing reaches the client, not even the headers that
-         * open its EventSource, until the first event or heartbeat (up to 30 seconds).
-         */
+        // Sent at once, so the response starts now: otherwise nothing reaches the client, not even the headers that
+        // open its EventSource, until the first event or heartbeat (up to 30 seconds).
         send(registration, SseEmitter.event().comment("connected"));
         return emitter;
     }
@@ -67,11 +80,21 @@ public class SseEmitterRegistry<T> {
         }
     }
 
+    /**
+     * How many clients are connected.
+     *
+     * @return the number
+     */
     public int size() {
         return registrations.size();
     }
 
-    /** Returns how many clients it was sent to. */
+    /**
+     * Returns how many clients it was sent to.
+     *
+     * @param event the event
+     * @return how many clients it was sent to
+     */
     public int publish(T event) {
         int delivered = 0;
         for (Registration<T> registration : registrations) {
@@ -102,6 +125,8 @@ public class SseEmitterRegistry<T> {
      * For a shared heartbeat: a comment line is ignored by EventSource's message/named-event handling, so it never
      * reaches application listeners, but it's enough to keep a reverse proxy/load balancer from treating an
      * otherwise-idle connection as dead.
+     *
+     * @param comment the comment's text
      */
     public void broadcastComment(String comment) {
         for (Registration<T> registration : registrations) {

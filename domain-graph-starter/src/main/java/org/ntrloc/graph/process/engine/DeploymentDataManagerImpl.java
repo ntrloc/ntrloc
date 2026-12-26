@@ -16,9 +16,13 @@ import java.util.List;
 import java.util.Map;
 
 /** Process deployments, in process_deployment. Query finders return nothing. */
-/** java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API. */
+// java.util.Date is unavoidable here: overrides Flowable's own Date-based entity API.
 @SuppressWarnings("java:S2143")
 public class DeploymentDataManagerImpl extends AbstractProcessDataManager implements DeploymentDataManager {
+
+    /** Creates the data manager. */
+    public DeploymentDataManagerImpl() {
+    }
 
     @Override
     public DeploymentEntity create() {

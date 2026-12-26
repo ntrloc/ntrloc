@@ -34,6 +34,11 @@ public class PeeringContentOutboxStore {
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public PeeringContentOutboxStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
@@ -89,7 +94,14 @@ public class PeeringContentOutboxStore {
         jdbc.sql("UPDATE peering_content_outbox SET claimed_until = NULL WHERE id = :id").param("id", id).update();
     }
 
-    /** Refused or failed: why, and when to try again; none, if it's held until an admin tries again. */
+    /**
+     * Refused or failed: why, and when to try again; none, if it's held until an admin tries again.
+     *
+     * @param id the file's queue entry
+     * @param reason why, as a code
+     * @param text why, in words for an admin
+     * @param nextAttemptAt when to try again; null to hold it
+     */
     public void refused(UUID id, Delivery.Reason reason, String text, @Nullable Instant nextAttemptAt) {
         jdbc.sql("""
                 UPDATE peering_content_outbox SET claimed_until = NULL, refusal = :reason, last_error = :text, next_attempt_at = :next,
@@ -99,7 +111,11 @@ public class PeeringContentOutboxStore {
                 .param("next", nextAttemptAt == null ? null : OffsetDateTime.ofInstant(nextAttemptAt, ZoneOffset.UTC)).update();
     }
 
-    /** Every file refused or failing and not sent since, as the problems see refused messages (a file link, about its item). */
+    /**
+     * Every file refused or failing and not sent since, as the problems see refused messages (a file link, about its item).
+     *
+     * @return the files
+     */
     public List<PeeringOutboxStore.Refused> refused() {
         return jdbc.sql("""
                 SELECT id, relationship_id, origin_type_id, origin_item_id, refusal, last_error, refusals, failing_since
@@ -113,7 +129,11 @@ public class PeeringContentOutboxStore {
         }).list();
     }
 
-    /** An admin's Try again. */
+    /**
+     * An admin's Try again.
+     *
+     * @param ids the files' queue entries
+     */
     public void retry(Collection<UUID> ids) {
         if (ids.isEmpty()) return;
         jdbc.sql("""

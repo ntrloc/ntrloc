@@ -49,8 +49,15 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class PeeringLookups {
 
+    /** The most items one lookup or search answers. */
     public static final int MAX_ITEMS = 500;
 
+    /**
+     * A display binary's content.
+     *
+     * @param mimeType its mime type
+     * @param content its bytes
+     */
     public record Binary(String mimeType, byte[] content) {
         @Override
         public boolean equals(Object o) {
@@ -78,9 +85,19 @@ public class PeeringLookups {
     private final DisplayBinaries displayBinaries;
 
     /**
-     * Many collaborators by nature (java:S107): answering a target reads the relationship, what it may see, the
-     * register and projections.
+     * Creates the lookups.
+     *
+     * @param store the relationships
+     * @param lending what each relationship lends
+     * @param register reads items
+     * @param projections runs searches
+     * @param schemaService reads lent types
+     * @param objectMapper reads and writes the bodies
+     * @param displayBinaries finds items' display binaries
+     * @param lendingService decides what's lent with access
      */
+    // Many collaborators by nature (java:S107): answering a target reads the relationship, what it may see, the
+    // register and projections.
     @SuppressWarnings("java:S107")
     public PeeringLookups(PeeringRelationshipService store, PeeringTypeLending lending, RegisterStoreReader register, ItemProjectionEngine projections,
                    SchemaService schemaService, ObjectMapper objectMapper, DisplayBinaries displayBinaries, PeeringLendingService lendingService) {
@@ -94,6 +111,15 @@ public class PeeringLookups {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Answers a lookup.
+     *
+     * @param relationshipId the relationship, as sent
+     * @param timestamp when the request was signed
+     * @param body the lookup
+     * @param signature its signature
+     * @return the items found
+     */
     public Delivery.LookupResult answer(String relationshipId, long timestamp, String body, String signature) {
         OutboundRelationshipRecord relationship = allowed(relationshipId, timestamp, body, signature);
         Delivery.Lookup lookup;
@@ -135,6 +161,15 @@ public class PeeringLookups {
         return new Delivery.LookupResult(found);
     }
 
+    /**
+     * Answers a search.
+     *
+     * @param relationshipId the relationship, as sent
+     * @param timestamp when the request was signed
+     * @param body the search
+     * @param signature its signature
+     * @return what the search found
+     */
     public Delivery.SearchResult search(String relationshipId, long timestamp, String body, String signature) {
         OutboundRelationshipRecord relationship = allowed(relationshipId, timestamp, body, signature);
         Delivery.Search search;
@@ -191,6 +226,15 @@ public class PeeringLookups {
         return displayBinaries.add(item, UserGrantsView.forAdmin(), CategorySource.Live.INSTANCE, "");
     }
 
+    /**
+     * Answers a request for an item's display binary.
+     *
+     * @param relationshipId the relationship, as sent
+     * @param timestamp when the request was signed
+     * @param body the request
+     * @param signature its signature
+     * @return the binary's content
+     */
     public Binary binary(String relationshipId, long timestamp, String body, String signature) {
         OutboundRelationshipRecord relationship = allowed(relationshipId, timestamp, body, signature);
         Delivery.BinaryRequest request;

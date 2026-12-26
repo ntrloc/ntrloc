@@ -20,16 +20,24 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.Map;
 import java.util.UUID;
 
-// Resolves a ChangesetScope parameter from the request's {changesetId}, or from {sandboxId} for the changeset attached
-// to that sandbox: the changeset must be open and the user an admin. Anyone else gets a 404, the same as for a
-// changeset that doesn't exist. A change to an attached changeset addressed from live is refused (409): it's made in
-// its sandbox.
+/**
+ * Resolves a ChangesetScope parameter from the request's {changesetId}, or from {sandboxId} for the changeset attached
+ * to that sandbox: the changeset must be open and the user an admin. Anyone else gets a 404, the same as for a
+ * changeset that doesn't exist. A change to an attached changeset addressed from live is refused (409): it's made in
+ * its sandbox.
+ */
 @Component
 public class ChangesetScopeResolver implements HandlerMethodArgumentResolver {
 
     private final ChangesetService changesetService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the resolver.
+     *
+     * @param changesetService the registry
+     * @param principalResolver who is asking
+     */
     public ChangesetScopeResolver(ChangesetService changesetService, ExternalPrincipalResolver principalResolver) {
         this.changesetService = changesetService;
         this.principalResolver = principalResolver;

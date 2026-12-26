@@ -7,6 +7,7 @@ package org.ntrloc.graph.inventory.item.ledger;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+/** One change in the ledger: to an item, an item link or an item–binary link. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = ItemCreateEntry.class, name = "ITEM_CREATE"),

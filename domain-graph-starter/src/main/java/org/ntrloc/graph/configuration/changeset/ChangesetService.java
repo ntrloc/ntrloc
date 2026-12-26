@@ -16,10 +16,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-// The changeset registry: admins start, list and close changesets. Changesets are admins' only; a non-admin reaches a
-// changeset's effect only through a sandbox. For now one may be open at a time. The only writer of ChangesetStore; what
-// a changeset holds is written by the services for each kind of change, each holding the changeset for its change first
-// (holdForChange), and applied or discarded by ChangesetApplyService.
+/**
+ * The changeset registry: admins start, list and close changesets. Changesets are admins' only; a non-admin reaches a
+ * changeset's effect only through a sandbox. For now one may be open at a time. The only writer of ChangesetStore; what
+ * a changeset holds is written by the services for each kind of change, each holding the changeset for its change first
+ * (holdForChange), and applied or discarded by ChangesetApplyService.
+ */
 @Service
 public class ChangesetService {
 
@@ -27,6 +29,11 @@ public class ChangesetService {
 
     /** The request can't be carried out as things stand (e.g. a changeset is already open). */
     public static class ChangesetConflictException extends RuntimeException {
+        /**
+         * Creates the exception.
+         *
+         * @param message what conflicts
+         */
         public ChangesetConflictException(String message) {
             super(message);
         }
@@ -34,6 +41,7 @@ public class ChangesetService {
 
     /** No such changeset, or none this user may see. */
     public static class ChangesetNotFoundException extends RuntimeException {
+        /** Creates the exception. */
         public ChangesetNotFoundException() {
             super("No such changeset");
         }
@@ -48,6 +56,11 @@ public class ChangesetService {
 
     /** A change to an attached changeset made from outside its sandbox, or anything only live may do. */
     public static class ChangesetAttachedException extends ChangesetConflictException {
+        /**
+         * Creates the exception.
+         *
+         * @param message why
+         */
         public ChangesetAttachedException(String message) {
             super(message);
         }
@@ -73,6 +86,16 @@ public class ChangesetService {
     private final ChangesetAttachments attachments;
     private final LiveChangeAcknowledgementStore acknowledgements;
 
+    /**
+     * Creates the service.
+     *
+     * @param store the registry's storage
+     * @param changeLog the live changelog
+     * @param changesetLog changesets' logs
+     * @param events tells admins when changesets change
+     * @param attachments where changesets are attached
+     * @param acknowledgements live changes acknowledged
+     */
     public ChangesetService(ChangesetStoreWriter store, ChangeLog changeLog, ChangesetChangeLog changesetLog,
                             org.ntrloc.graph.runtime.event.ClusterEventBroadcaster events, ChangesetAttachments attachments,
                             LiveChangeAcknowledgementStore acknowledgements) {
@@ -84,23 +107,44 @@ public class ChangesetService {
         this.events = events;
     }
 
-    /** The open changesets: all of them, for an admin; none for anyone else. */
+    /**
+     * The open changesets: all of them, for an admin; none for anyone else.
+     *
+     * @param user the user
+     * @return the changesets
+     */
     public List<ChangesetRecord> openChangesets(NtrlocPrincipal user) {
         return user.isAdmin() ? store.listOpen() : List.of();
     }
 
-    /** An open changeset, for an admin. */
+    /**
+     * An open changeset, for an admin.
+     *
+     * @param changesetId the changeset
+     * @param user the user
+     * @return the changeset
+     */
     public ChangesetRecord openChangeset(UUID changesetId, NtrlocPrincipal user) {
         if (!user.isAdmin()) throw new ChangesetNotFoundException();
         return store.find(changesetId).filter(c -> c.status() == Status.OPEN).orElseThrow(ChangesetNotFoundException::new);
     }
 
-    /**  The sandbox the changeset is attached to, if any. */
+    /**
+     * The sandbox the changeset is attached to, if any.
+     *
+     * @param changesetId the changeset
+     * @return the attachment, or empty
+     */
     public Optional<ChangesetAttachments.Attachment> attachmentOf(UUID changesetId) {
         return attachments.attachmentOf(changesetId);
     }
 
-    /** The changeset attached to an open sandbox, if any. */
+    /**
+     * The changeset attached to an open sandbox, if any.
+     *
+     * @param sandboxId the sandbox
+     * @return the changeset's id, or empty
+     */
     public Optional<UUID> changesetIn(UUID sandboxId) {
         return attachments.changesetIn(sandboxId);
     }
@@ -108,6 +152,9 @@ public class ChangesetService {
     /**
      * Refuses to work on the changeset from where it isn't: an attached changeset only through its sandbox
      * (sandboxId), a detached one only from live (null).
+     *
+     * @param changeset the changeset
+     * @param sandboxId where it's addressed from; null for live
      */
     public void requireWorkableFrom(ChangesetRecord changeset, @org.springframework.lang.Nullable UUID sandboxId) {
         var attachment = attachments.attachmentOf(changeset.id());
@@ -121,6 +168,10 @@ public class ChangesetService {
     /**
      * Locks an open, detached changeset for attaching to a sandbox, until the caller's transaction ends; changes to it
      * wait meanwhile, so none lands from live once it's attached. Refused when it's attached already.
+     *
+     * @param changesetId the changeset
+     * @param admin the admin attaching it
+     * @return the changeset
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ChangesetRecord lockForAttaching(UUID changesetId, NtrlocPrincipal admin) {
@@ -132,6 +183,13 @@ public class ChangesetService {
         return changeset;
     }
 
+    /**
+     * Starts a changeset.
+     *
+     * @param name its name
+     * @param admin the admin starting it
+     * @return the changeset
+     */
     @Transactional
     public ChangesetRecord start(String name, NtrlocPrincipal admin) {
         requireAdmin(admin);
@@ -161,6 +219,10 @@ public class ChangesetService {
     /**
      * An element's version as the changeset has it, an opaque token: the changeset's own once it has changed the
      * element ("c" and a count), otherwise live's (its latest changelog entry).
+     *
+     * @param changesetId the changeset
+     * @param elementKey the element
+     * @return the version
      */
     public String versionOf(UUID changesetId, String elementKey) {
         var own = store.elementVersion(changesetId, elementKey);
@@ -174,11 +236,16 @@ public class ChangesetService {
      * element) is compared with the element's: a change against one it has moved on from is refused. The element's
      * version and the changeset's revision move on; once the change commits, browsers working in the changeset are
      * told. Returns the element's new version. Not found when the changeset isn't open.
+     *
+     * @param scope the changeset
+     * @param elementKey the element
+     * @param expectedVersion the version the change was made against; null for none to check
+     * @return the element's new version
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public String holdForChange(ChangesetScope scope, String elementKey, @org.springframework.lang.Nullable String expectedVersion) {
         if (store.bumpRevision(scope.changesetId()).isEmpty()) throw new ChangesetNotFoundException();
-        /** Under the changeset's lock, which attaching takes too: so where it may be changed from is current. */
+        // Under the changeset's lock, which attaching takes too: so where it may be changed from is current.
         requireWorkableFrom(scope.changeset(), scope.sandboxId());
         if (expectedVersion != null && !expectedVersion.equals(versionOf(scope.changesetId(), elementKey))) {
             throw new ElementChangedException("It has changed in the changeset since you read it: read it again and retry");
@@ -188,7 +255,13 @@ public class ChangesetService {
         return version;
     }
 
-    /** As holdForChange, for a change that names no version to check. */
+    /**
+     * As holdForChange, for a change that names no version to check.
+     *
+     * @param scope the changeset
+     * @param elementKey the element
+     * @return the element's new version
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public String holdForChange(ChangesetScope scope, String elementKey) {
         return holdForChange(scope, elementKey, null);
@@ -227,12 +300,21 @@ public class ChangesetService {
     /**
      * Live changes, made since the changeset started, that it hasn't acknowledged: informational, so never in apply's
      * way. One per element: its latest change, and how many there were.
+     *
+     * @param scope the changeset
+     * @return the live changes
      */
     public List<LiveChange> unacknowledgedLiveChanges(ChangesetScope scope) {
         return acknowledgements.open(scope.changesetId(), scope.changeset().changelogPosition());
     }
 
-    /** Acknowledges one element's live changes, up to the entry seen; recorded in the changeset's log. */
+    /**
+     * Acknowledges one element's live changes, up to the entry seen; recorded in the changeset's log.
+     *
+     * @param scope the changeset
+     * @param elementKey the element
+     * @param seq the latest entry seen
+     */
     @Transactional
     public void acknowledgeLiveChanges(ChangesetScope scope, String elementKey, long seq) {
         holdForChange(scope, "notices");

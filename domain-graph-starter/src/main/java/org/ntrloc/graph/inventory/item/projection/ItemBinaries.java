@@ -61,6 +61,15 @@ public class ItemBinaries {
     private final BinaryReadService binaryRead;
     private final ProjectedUserInfoEnricher userInfo;
 
+    /**
+     * Creates the service.
+     *
+     * @param schemaService reads binary links
+     * @param registerStore reads items
+     * @param binaryLinks reads item–binary links
+     * @param binaryRead reads binaries
+     * @param userInfo names uploaders
+     */
     public ItemBinaries(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
                         BinaryReadService binaryRead, ProjectedUserInfoEnricher userInfo) {
         this.schemaService = schemaService;
@@ -78,6 +87,14 @@ public class ItemBinaries {
      * The items, each with the binaries it holds through the binary links asked for (null: every one, one hop), as far as
      * the caller may read them. queriedTypeIds: the item types the projection spans, which a named binary link must be on.
      * Proxies are left as they are.
+     *
+     * @param items the items
+     * @param requested the binary links asked for; null for every one, one hop
+     * @param queriedTypeIds the item types the projection spans
+     * @param grants the caller's grants
+     * @param categories where items' categories come from
+     * @param binaryBaseUrl the base of binary addresses
+     * @return the items, with their binaries
      */
     public List<ProjectedItem> add(List<ProjectedItem> items, @Nullable Map<String, ItemBinaryLinkProjectionSpec> requested,
                                    Set<UUID> queriedTypeIds, UserGrantsView grants, CategorySource categories, String binaryBaseUrl) {

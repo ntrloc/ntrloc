@@ -70,6 +70,11 @@ public final class PredicateEvaluator {
     /**
      * A missing value (an unset property, or nothing at the end of a link) passes no value test, "not" tests included:
      * only the presence tests ask whether there is one. A list is the exception: a missing list is an empty one.
+     *
+     * @param predicate the predicate
+     * @param value the value read
+     * @param selfId the pipeline's own item
+     * @return whether it holds
      */
     @SuppressWarnings("unchecked")
     public static boolean evaluate(Predicate predicate, Object value, UUID selfId) {

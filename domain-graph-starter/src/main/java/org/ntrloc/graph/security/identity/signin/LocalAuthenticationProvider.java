@@ -31,6 +31,12 @@ public class LocalAuthenticationProvider implements AuthenticationProvider {
     private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
     private final String unknownUserHash = passwordEncoder.encode("unknown-user");
 
+    /**
+     * Creates the provider.
+     *
+     * @param principals resolves who signed in
+     * @param store holds the local credentials
+     */
     public LocalAuthenticationProvider(ExternalPrincipalResolver principals, UserStore store) {
         this.principals = principals;
         this.store = store;

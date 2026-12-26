@@ -16,26 +16,48 @@ import java.util.UUID;
  */
 public sealed interface BinaryProvenance {
 
-    /** Uploaded by a person. The user is null only if they've since been removed. */
+    /**
+     * Uploaded by a person. The user is null only if they've since been removed.
+     *
+     * @param userId who uploaded it; null if they've been removed
+     */
     record UploadedBy(@Nullable UUID userId) implements BinaryProvenance {}
 
     /**
      * Made by the system: which tool (and version), the profile and parameters that asked for it, and the binary it
      * was made from, where there is one.
+     *
+     * @param tool the tool that made it
+     * @param version the tool's version
+     * @param profile the profile that asked for it
+     * @param parameters the parameters that asked for it
+     * @param madeFrom the binary it was made from, if any
      */
     record MadeBySystem(String tool, @Nullable String version, @Nullable String profile, Map<String, Object> parameters,
                         @Nullable UUID madeFrom) implements BinaryProvenance {
 
+        /** Copies the parameters. */
         public MadeBySystem {
             parameters = Map.copyOf(parameters);
         }
     }
 
+    /**
+     * Uploaded by this user.
+     *
+     * @param userId the user
+     * @return the provenance
+     */
     static BinaryProvenance uploadedBy(UUID userId) {
         return new UploadedBy(userId);
     }
 
-    /** Made by the system with this tool, from nothing else: seeded or imported content, say. */
+    /**
+     * Made by the system with this tool, from nothing else: seeded or imported content, say.
+     *
+     * @param tool the tool
+     * @return the provenance
+     */
     static BinaryProvenance madeBySystem(String tool) {
         return new MadeBySystem(tool, null, null, Map.of(), null);
     }

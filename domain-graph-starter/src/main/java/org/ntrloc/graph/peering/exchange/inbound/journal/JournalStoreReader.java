@@ -11,6 +11,11 @@ import java.util.List;
 /** Reading the journal. */
 public interface JournalStoreReader {
 
-    /** What's been received about one foreign item, oldest first. Empty once reclaimed, but for the ProxyReclaimed. */
+    /**
+     * What's been received about one foreign item, oldest first. Empty once reclaimed, but for the ProxyReclaimed.
+     *
+     * @param origin the foreign item
+     * @return the entries
+     */
     List<JournalEntry> readOriginStream(ForeignOrigin origin);
 }

@@ -37,6 +37,14 @@ public class PeeringOutboxObserver implements PeeringCommitObserver {
 
     private final org.springframework.beans.factory.ObjectProvider<PeeringTypeLending> lending;
 
+    /**
+     * Creates the observer.
+     *
+     * @param relationships the relationships
+     * @param outbox queues the messages
+     * @param dispatcher sends them
+     * @param lending what each relationship lends
+     */
     public PeeringOutboxObserver(PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringDispatcher dispatcher,
                           org.springframework.beans.factory.ObjectProvider<PeeringTypeLending> lending) {
         this.lending = lending;

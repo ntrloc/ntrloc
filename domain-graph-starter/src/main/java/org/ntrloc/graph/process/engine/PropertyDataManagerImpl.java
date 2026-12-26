@@ -22,6 +22,10 @@ public class PropertyDataManagerImpl extends AbstractProcessDataManager implemen
     private static final String COL_REVISION = "revision";
     private static final String COL_VALUE = "value";
 
+    /** Creates the data manager. */
+    public PropertyDataManagerImpl() {
+    }
+
     @Override
     public PropertyEntity create() {
         return new PropertyEntityImpl();

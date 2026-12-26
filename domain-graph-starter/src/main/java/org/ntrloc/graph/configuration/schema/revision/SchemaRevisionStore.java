@@ -19,6 +19,11 @@ public class SchemaRevisionStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public SchemaRevisionStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
@@ -28,11 +33,20 @@ public class SchemaRevisionStore {
         jdbcClient.sql("SELECT pg_advisory_xact_lock(:key)").param("key", LOCK_KEY).query((rs, _) -> 0).single();
     }
 
+    /**
+     * The schema revision now.
+     *
+     * @return the revision
+     */
     public long current() {
         return jdbcClient.sql("SELECT MAX(revision) FROM schema_revision").query(Long.class).single();
     }
 
-    /** Makes the next revision: now, or a millisecond past the last if now isn't later. Call holding the lock. */
+    /**
+     * Makes the next revision: now, or a millisecond past the last if now isn't later. Call holding the lock.
+     *
+     * @return the revision
+     */
     public long next() {
         return jdbcClient.sql("""
                 INSERT INTO schema_revision (revision)

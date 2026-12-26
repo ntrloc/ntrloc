@@ -20,34 +20,68 @@ public interface OperationalProblem {
     /**
      * Stable identity while the problem lasts: the same problem worked out again has the same key. Build it with
      * {@link #key(String, String, Object...)}.
+     *
+     * @return the key
      */
     String key();
 
-    /** The kind within its area, e.g. "messageRefused"; on the wire, area and kind: "peering.messageRefused". */
+    /**
+     * The kind within its area, e.g. "messageRefused"; on the wire, area and kind: "peering.messageRefused".
+     *
+     * @return the kind
+     */
     String kind();
 
-    /** When it started. */
+    /**
+     * When it started.
+     *
+     * @return the time
+     */
     Instant since();
 
-    /** What an admin can do about it now; often nothing. */
+    /**
+     * What an admin can do about it now; often nothing.
+     *
+     * @return the actions
+     */
     default List<ProblemAction> actions() {
         return List.of();
     }
 
-    /** What any screen can show without knowing the kind, produced from the kind's own fields. */
+    /**
+     * What any screen can show without knowing the kind, produced from the kind's own fields.
+     *
+     * @return the view
+     */
     ProblemView view();
 
     /**
      * How much it asks of an admin: an alert, something wrong; or a notice, something to know that's as it should be
      * (a peer down for maintenance, say). Alerts unless the kind says otherwise.
+     *
+     * @return the severity
      */
     default Severity severity() {
         return Severity.ALERT;
     }
 
-    enum Severity { ALERT, NOTICE }
+    /** How much a problem asks of an admin. */
+    enum Severity {
+        /** Something wrong. */
+        ALERT,
 
-    /** A key: area, kind, and what the problem is about, e.g. {@code peering.messageRefused:<relationship id>}. */
+        /** Something to know that's as it should be. */
+        NOTICE
+    }
+
+    /**
+     * A key: area, kind, and what the problem is about, e.g. {@code peering.messageRefused:<relationship id>}.
+     *
+     * @param area the area's id
+     * @param kind the kind
+     * @param about what the problem is about, joined with colons
+     * @return the key
+     */
     static String key(String area, String kind, Object... about) {
         String base = area + "." + kind;
         return about.length == 0 ? base : base + ":" + Arrays.stream(about).map(String::valueOf).collect(Collectors.joining(":"));

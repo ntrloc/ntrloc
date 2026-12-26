@@ -18,18 +18,37 @@ import java.util.UUID;
  * after the last of them, with the schema before the batch and as the batch leaves it. A listener refuses the
  * batch by saying why (refuse); when any has, nothing is applied and the refusal names every reason. Whatever a
  * listener reads in that transaction sees the batch's changes.
+ *
+ * @param before the schema before the batch
+ * @param schema the schema as the batch leaves it
+ * @param refusals the reasons listeners refused it
  */
 public record SchemaApplyingEvent(AdminSchemaView before, AdminSchemaView schema, List<String> refusals) {
 
+    /**
+     * An event no listener has refused yet.
+     *
+     * @param before the schema before the batch
+     * @param schema the schema as the batch leaves it
+     */
     public SchemaApplyingEvent(AdminSchemaView before, AdminSchemaView schema) {
         this(before, schema, new ArrayList<>());
     }
 
+    /**
+     * Refuses the batch.
+     *
+     * @param reason why
+     */
     public void refuse(String reason) {
         refusals.add(reason);
     }
 
-    /** Every property the batch removes, by id, as it was before. */
+    /**
+     * Every property the batch removes, by id, as it was before.
+     *
+     * @return the properties, by id
+     */
     public Map<UUID, AdminPropertyDefinitionView> removedProperties() {
         Map<UUID, AdminPropertyDefinitionView> removed = new HashMap<>(before.allProperties());
         removed.keySet().removeAll(schema.allProperties().keySet());

@@ -17,9 +17,28 @@ import java.util.UUID;
 @Component
 public class LinkConformancePromotionStore {
 
+    /**
+     * A pass as a worker sees it.
+     *
+     * @param linkTypeId the link type
+     * @param toRevision the revision links are moved to
+     * @param afterLinkId the last link checked; null from the first
+     */
     public record Cursor(UUID linkTypeId, int toRevision, @Nullable UUID afterLinkId) {}
 
-    /** linkTypeName: its perspectives, as each end's item type names it ("Product.contributors / Contributor.products"). */
+    /**
+     * A pass as admins see it.
+     *
+     * @param linkTypeId the link type
+     * @param linkTypeName its perspectives, as each end's item type names it ("Product.contributors /
+     *     Contributor.products")
+     * @param toRevision the revision links are moved to
+     * @param linksChecked how many have been checked
+     * @param linksLeft how many are left
+     * @param linksPromoted how many have been moved
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     */
     public record Pass(UUID linkTypeId, String linkTypeName, int toRevision, long linksChecked, long linksLeft, long linksPromoted,
                        OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt) {}
 
@@ -27,11 +46,21 @@ public class LinkConformancePromotionStore {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public LinkConformancePromotionStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Starts a pass toward `toRevision`, or starts the type's pass again toward it. */
+    /**
+     * Starts a pass toward {@code toRevision}, or starts the type's pass again toward it.
+     *
+     * @param linkTypeId the link type
+     * @param toRevision the revision
+     */
     public void start(UUID linkTypeId, int toRevision) {
         jdbcClient.sql("""
                 INSERT INTO item_item_link_conformance_promotion (link_type_id, to_revision, links_behind)
@@ -41,6 +70,11 @@ public class LinkConformancePromotionStore {
                 """).param(TYPE, linkTypeId).param("to", toRevision).update();
     }
 
+    /**
+     * Locks the oldest pass no other worker holds, for the caller's transaction.
+     *
+     * @return its cursor, or empty when there's none
+     */
     public Optional<Cursor> claimNext() {
         return jdbcClient.sql("""
                 SELECT link_type_id, to_revision, after_link_id FROM item_item_link_conformance_promotion
@@ -51,6 +85,14 @@ public class LinkConformancePromotionStore {
                 .optional();
     }
 
+    /**
+     * Records a batch checked.
+     *
+     * @param linkTypeId the link type
+     * @param afterLinkId the last link checked
+     * @param checked how many were checked
+     * @param promoted how many were moved
+     */
     public void advance(UUID linkTypeId, UUID afterLinkId, int checked, int promoted) {
         jdbcClient.sql("""
                 UPDATE item_item_link_conformance_promotion SET after_link_id = :after, links_checked = links_checked + :checked,
@@ -59,10 +101,20 @@ public class LinkConformancePromotionStore {
                 """).param(TYPE, linkTypeId).param("after", afterLinkId).param("checked", checked).param("promoted", promoted).update();
     }
 
+    /**
+     * Ends the type's pass.
+     *
+     * @param linkTypeId the link type
+     */
     public void finish(UUID linkTypeId) {
         jdbcClient.sql("DELETE FROM item_item_link_conformance_promotion WHERE link_type_id = :type").param(TYPE, linkTypeId).update();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<Pass> passes() {
         return jdbcClient.sql("""
                 SELECT p.link_type_id, p.to_revision, p.links_checked, p.links_promoted, p.started_at, p.progressed_at,

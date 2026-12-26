@@ -25,12 +25,25 @@ public class PeerPrincipals {
     private final InternalPrincipalResolver principals;
     private final Map<UUID, UUID> userIds = new ConcurrentHashMap<>();
 
+    /**
+     * Creates the principals.
+     *
+     * @param userStore finds peer users
+     * @param userService makes them
+     * @param principals resolves their principals
+     */
     public PeerPrincipals(UserStore userStore, UserService userService, InternalPrincipalResolver principals) {
         this.userStore = userStore;
         this.userService = userService;
         this.principals = principals;
     }
 
+    /**
+     * The principal a peer's changes are made as: a user of its own, made the first time.
+     *
+     * @param relationship the relationship
+     * @return the principal
+     */
     public NtrlocPrincipal forRelationship(InboundRelationshipRecord relationship) {
         UUID userId = userIds.computeIfAbsent(relationship.id(), id -> {
             String email = "peer-" + id + "@peering.invalid";

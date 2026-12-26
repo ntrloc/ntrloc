@@ -15,9 +15,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-// The Category Store: category definitions (authorization_category). Grants made against categories are the Grant
-// Store's; which items carry a category is the register's. Reads through CategoryStoreReader, writes through
-// CategoryStoreWriter.
+/**
+ * The Category Store: category definitions (authorization_category). Grants made against categories are the Grant
+ * Store's; which items carry a category is the register's. Reads through CategoryStoreReader, writes through
+ * CategoryStoreWriter.
+ */
 @Component
 public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
 
@@ -25,6 +27,11 @@ public class CategoryStore implements CategoryStoreReader, CategoryStoreWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public CategoryStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

@@ -11,5 +11,10 @@ package org.ntrloc.graph.inventory.binary;
  */
 public interface BinaryContentListener {
 
+    /**
+     * Called for each content event.
+     *
+     * @param event the event
+     */
     void onBinaryContentEvent(BinaryContentEvent event);
 }

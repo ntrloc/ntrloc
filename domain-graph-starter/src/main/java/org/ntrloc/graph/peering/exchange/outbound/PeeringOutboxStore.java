@@ -53,17 +53,44 @@ public class PeeringOutboxStore {
         }
     }
 
-    /**  A message the target refused and that hasn't gone since: for the problems it makes. */
+    /**
+     * A message the target refused and that hasn't gone since: for the problems it makes.
+     *
+     * @param id the message's queue entry
+     * @param relationshipId the relationship
+     * @param kind what it's about
+     * @param originTypeId the type's id
+     * @param originItemId the item's id, if it's about one
+     * @param payload what it carries
+     * @param reason why, as a code
+     * @param text why, in words for an admin
+     * @param refusals how many times it's been refused
+     * @param failingSince when it was first refused
+     */
     public record Refused(UUID id, UUID relationshipId, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable String payload,
                    Delivery.Reason reason, String text, int refusals, java.time.Instant failingSince) {
     }
 
     private final JdbcClient jdbc;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbc runs the SQL
+     */
     public PeeringOutboxStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Queues a message.
+     *
+     * @param relationshipId the relationship
+     * @param kind what it's about
+     * @param originTypeId the type's id
+     * @param originItemId the item's id, if it's about one
+     * @param payload what it carries, as JSON
+     */
     public void enqueue(UUID relationshipId, Delivery.Kind kind, UUID originTypeId, @Nullable UUID originItemId, @Nullable String payload) {
         jdbc.sql("""
                 INSERT INTO peering_outbox (relationship_id, kind, origin_type_id, origin_item_id, payload)
@@ -96,7 +123,12 @@ public class PeeringOutboxStore {
     /**  What's been sent of a type over a relationship, by the last message about it. */
     enum Sent { PLACEHOLDER, MATERIALIZED, REFERENCED, WITHDRAWN }
 
-    /** How many changes are waiting to go over a relationship. */
+    /**
+     * How many changes are waiting to go over a relationship.
+     *
+     * @param relationshipId the relationship
+     * @return how many
+     */
     public long waiting(UUID relationshipId) {
         return jdbc.sql("SELECT count(*) FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL").param("id", relationshipId)
                 .query(Long.class).single();
@@ -325,7 +357,11 @@ public class PeeringOutboxStore {
                 .param("next", nextAttemptAt == null ? null : java.time.OffsetDateTime.ofInstant(nextAttemptAt, java.time.ZoneOffset.UTC)).update();
     }
 
-    /** Every refused message not sent since, over every relationship, oldest first. */
+    /**
+     * Every refused message not sent since, over every relationship, oldest first.
+     *
+     * @return the messages
+     */
     public List<Refused> refused() {
         return jdbc.sql("""
                 SELECT id, relationship_id, kind, origin_type_id, origin_item_id, payload::text AS payload, refusal, last_error, refusals,
@@ -337,7 +373,11 @@ public class PeeringOutboxStore {
                 rs.getInt("refusals"), rs.getObject("failing_since", java.time.OffsetDateTime.class).toInstant())).list();
     }
 
-    /** An admin's Try again: the messages go at the next pass as if never refused, and are refused again if the cause stands. */
+    /**
+     * An admin's Try again: the messages go at the next pass as if never refused, and are refused again if the cause stands.
+     *
+     * @param ids the messages' queue entries
+     */
     public void retry(Collection<UUID> ids) {
         if (ids.isEmpty()) return;
         jdbc.sql("""
@@ -346,7 +386,12 @@ public class PeeringOutboxStore {
                 """).param("ids", List.copyOf(ids)).update();
     }
 
-    /** Changes waiting to go over a relationship, by the type they're about (an item's, a link's, a binary's item's). */
+    /**
+     * Changes waiting to go over a relationship, by the type they're about (an item's, a link's, a binary's item's).
+     *
+     * @param relationshipId the relationship
+     * @return how many, by type
+     */
     public java.util.Map<UUID, Long> waitingByType(UUID relationshipId) {
         java.util.Map<UUID, Long> waiting = new java.util.HashMap<>();
         jdbc.sql("SELECT origin_type_id, count(*) AS n FROM peering_outbox WHERE relationship_id = :id AND delivered_at IS NULL GROUP BY origin_type_id")

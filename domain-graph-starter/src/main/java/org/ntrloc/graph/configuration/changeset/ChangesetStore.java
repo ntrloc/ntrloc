@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// The changeset registry's storage (table changeset). Written only by ChangesetService.
+/** The changeset registry's storage (table changeset). Written only by ChangesetService. */
 @Component
 public class ChangesetStore implements ChangesetStoreWriter {
 
@@ -26,6 +26,11 @@ public class ChangesetStore implements ChangesetStoreWriter {
 
     private final JdbcClient jdbcClient;
 
+    /**
+     * Creates the store.
+     *
+     * @param jdbcClient runs the SQL
+     */
     public ChangesetStore(JdbcClient jdbcClient) {
         this.jdbcClient = jdbcClient;
     }

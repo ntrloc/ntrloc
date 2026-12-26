@@ -17,6 +17,10 @@ import java.util.Map;
 /** Models: always none. Nothing here creates one, but deleting a deployment asks for them. */
 public class ModelDataManagerImpl extends AbstractProcessDataManager implements ModelDataManager {
 
+    /** Creates the data manager. */
+    public ModelDataManagerImpl() {
+    }
+
     @Override
     public ModelEntity create() {
         return new ModelEntityImpl();

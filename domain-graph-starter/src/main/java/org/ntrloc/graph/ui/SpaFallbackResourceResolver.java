@@ -9,11 +9,17 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
 
 import java.io.IOException;
 
-// Falls back to index.html within the same mount when the requested path doesn't resolve to a
-// real file and doesn't look like one (no dot in the last path segment) -- lets a mounted SPA's
-// own client-side router handle paths like /admin/schema that have no literal file on disk,
-// without masking genuine 404s for missing assets (e.g. a real but absent .js file).
+/**
+ * Falls back to index.html within the same mount when the requested path doesn't resolve to a real file and doesn't
+ * look like one (no dot in the last path segment) -- lets a mounted SPA's own client-side router handle paths like
+ * /admin/schema that have no literal file on disk, without masking genuine 404s for missing assets (e.g. a real but
+ * absent .js file).
+ */
 public class SpaFallbackResourceResolver extends PathResourceResolver {
+
+    /** Creates the resolver. */
+    public SpaFallbackResourceResolver() {
+    }
 
     @Override
     protected Resource getResource(String resourcePath, Resource location) throws IOException {

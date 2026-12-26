@@ -14,7 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Puts a mount's path into its index.html's <base href>, in place of the build's placeholder, so one build serves at
+ * Puts a mount's path into its index.html's {@code <base href>}, in place of the build's placeholder, so one build serves at
  * any path. A no-op for anything without the placeholder.
  */
 public class MountBasePathResourceTransformer implements ResourceTransformer {
@@ -23,6 +23,11 @@ public class MountBasePathResourceTransformer implements ResourceTransformer {
 
     private final String basePath;
 
+    /**
+     * Creates a transformer for one mount.
+     *
+     * @param basePath the mount's path, put into its index.html
+     */
     public MountBasePathResourceTransformer(String basePath) {
         this.basePath = basePath;
     }

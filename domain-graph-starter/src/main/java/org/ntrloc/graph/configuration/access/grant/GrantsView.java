@@ -38,7 +38,19 @@ public final class GrantsView {
 
     private record PrincipalOpKey(String principalType, UUID principalId, String operation) {}
 
-    /** Every grant row, as read from the store's tables. */
+    /**
+     * Every grant row, as read from the store's tables.
+     *
+     * @param itemTypeGrants type grants
+     * @param categoryGrants category grants
+     * @param propertyGrants property grants
+     * @param linkPropertyGrants link property grants
+     * @param linkPerspectiveGrants link list grants
+     * @param binaryLinkGrants binary link grants
+     * @param binaryLinkPropertyGrants binary link property grants
+     * @param transitionGrants transition grants
+     * @param stateMachineStartGrants state machine start grants
+     */
     public record Rows(List<ItemTypeGrantRecord> itemTypeGrants, List<CategoryGrantRecord> categoryGrants,
                 List<PropertyGrantRecord> propertyGrants, List<PropertyGrantRecord> linkPropertyGrants,
                 List<LinkPerspectiveGrantRecord> linkPerspectiveGrants, List<BinaryLinkGrantRecord> binaryLinkGrants,
@@ -68,6 +80,11 @@ public final class GrantsView {
 
     private final Rows rows;
 
+    /**
+     * Builds the view from the grant rows.
+     *
+     * @param rows the grant rows
+     */
     public GrantsView(Rows rows) {
         this.rows = rows;
         for (var row : rows.itemTypeGrants()) {
@@ -156,7 +173,13 @@ public final class GrantsView {
         permissions.computeIfAbsent(new PrincipalKey(principalType, principalId), k -> new HashSet<>()).add(permission);
     }
 
-    /** One user's effective grants: their own and those of each of their groups. */
+    /**
+     * One user's effective grants: their own and those of each of their groups.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the user's grants
+     */
     public UserGrantsView forUser(UUID userId, Set<UUID> groupIds) {
         return new UserGrantsView(false,
                 grantedItemTypeIds(userId, groupIds, GrantStoreReader.ITEM_TYPE_READ),
@@ -180,11 +203,22 @@ public final class GrantsView {
                         effectiveNestedSet(binaryLinkPropertyWriteGrants, userId, groupIds)));
     }
 
-    /** The rows this view was built from. */
+    /**
+     * The rows this view was built from.
+     *
+     * @return the rows
+     */
     public Rows rows() {
         return rows;
     }
 
+    /**
+     * A principal's own permissions.
+     *
+     * @param principalType USER or USER_GROUP
+     * @param principalId the principal
+     * @return the permissions
+     */
     public Set<Permission> permissionsOf(String principalType, UUID principalId) {
         return Set.copyOf(permissions.getOrDefault(new PrincipalKey(principalType, principalId), Set.of()));
     }
@@ -208,6 +242,14 @@ public final class GrantsView {
         index.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(categoryId, k -> new HashSet<>()).add(objectId);
     }
 
+    /**
+     * The item types a user, or one of their groups, has a type-level permission on.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @param permission the permission
+     * @return the types' ids
+     */
     public Set<UUID> grantedItemTypeIds(UUID userId, Set<UUID> groupIds, String permission) {
         Set<UUID> result = new HashSet<>(itemTypeGrants.getOrDefault(new PrincipalOpKey(PRINCIPAL_USER, userId, permission), Set.of()));
         for (UUID groupId : groupIds) {
@@ -216,46 +258,123 @@ public final class GrantsView {
         return result;
     }
 
+    /**
+     * The categories a user may read items through.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the categories' ids
+     */
     public Set<UUID> itemReadCategoryIds(UUID userId, Set<UUID> groupIds) {
         return effectiveSet(itemReadCategories, userId, groupIds);
     }
 
+    /**
+     * The categories a user may delete items through.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the categories' ids
+     */
     public Set<UUID> itemDeleteCategoryIds(UUID userId, Set<UUID> groupIds) {
         return effectiveSet(itemDeleteCategories, userId, groupIds);
     }
 
+    /**
+     * The properties each category lets a user read.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the property ids, by category
+     */
     public Map<UUID, Set<UUID>> propertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(propertyReadGrants, userId, groupIds);
     }
 
+    /**
+     * The properties each category lets a user write.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the property ids, by category
+     */
     public Map<UUID, Set<UUID>> propertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(propertyWriteGrants, userId, groupIds);
     }
 
+    /**
+     * The link properties each category lets a user read.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the property ids, by category
+     */
     public Map<UUID, Set<UUID>> linkPropertyReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPropertyReadGrants, userId, groupIds);
     }
 
+    /**
+     * The link properties each category lets a user write.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the property ids, by category
+     */
     public Map<UUID, Set<UUID>> linkPropertyWriteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPropertyWriteGrants, userId, groupIds);
     }
 
+    /**
+     * The perspectives each category lets a user make links through.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the perspective ids, by category
+     */
     public Map<UUID, Set<UUID>> linkPerspectiveCreateGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveCreateGrants, userId, groupIds);
     }
 
+    /**
+     * The perspectives each category lets a user read links through.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the perspective ids, by category
+     */
     public Map<UUID, Set<UUID>> linkPerspectiveReadGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveReadGrants, userId, groupIds);
     }
 
+    /**
+     * The perspectives each category lets a user remove links through.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the perspective ids, by category
+     */
     public Map<UUID, Set<UUID>> linkPerspectiveDeleteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(linkPerspectiveDeleteGrants, userId, groupIds);
     }
 
+    /**
+     * The transitions each category lets a user take.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the transition ids, by category
+     */
     public Map<UUID, Set<UUID>> transitionExecuteGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(transitionExecuteGrants, userId, groupIds);
     }
 
+    /**
+     * The state machines each category lets a user start.
+     *
+     * @param userId the user
+     * @param groupIds the groups they are in
+     * @return the state machine ids, by category
+     */
     public Map<UUID, Set<UUID>> stateMachineStartGrantsByCategory(UUID userId, Set<UUID> groupIds) {
         return effectiveNestedSet(stateMachineStartGrants, userId, groupIds);
     }

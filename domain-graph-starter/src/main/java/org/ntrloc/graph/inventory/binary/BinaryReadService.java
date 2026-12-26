@@ -54,6 +54,8 @@ public class BinaryReadService {
      * The binary types whose binaries are of this binary type or trait, by name: it, its subtypes, or those with the trait.
      *
      * @throws IllegalArgumentException if there's no such binary type or trait
+     * @param typeOrTraitName the binary type or trait
+     * @return the binary types' ids
      */
     public Set<UUID> typesAccepted(String typeOrTraitName) {
         BinarySchema current = schema.schema();
@@ -67,6 +69,8 @@ public class BinaryReadService {
      * The discovered properties some binary of this binary type holds now, by path.
      *
      * @throws IllegalArgumentException if there's no such binary type
+     * @param binaryTypeName the binary type
+     * @return the properties
      */
     public List<DiscoveredBinaryProperty> discoveredProperties(String binaryTypeName) {
         BinaryType type = schema.schema().type(binaryTypeName)
@@ -81,44 +85,87 @@ public class BinaryReadService {
      *
      * @throws IllegalArgumentException if the spec names a type, trait, property or perspective there isn't, or a
      *                                  value its property can't have
+     * @param scope the binaries that may be returned at the top level
+     * @param spec the projection
+     * @return the page of binaries
      */
     public BinaryProjectionResult project(Set<UUID> scope, BinaryProjectionSpec spec) {
         return projections.project(scope, spec);
     }
 
-    /** Every binary in scope, of any binary type, by id, with the properties and binary links asked for (urls unset). */
+    /**
+     * Every binary in scope, of any binary type, by id, with the properties and binary links asked for (urls unset).
+     *
+     * @param scope the binaries
+     * @param properties the properties to return; null for all
+     * @param links the binary links to follow; null for none
+     * @return the binaries, by id
+     */
     public Map<UUID, ProjectedBinary> each(Set<UUID> scope, @Nullable List<String> properties,
                                            @Nullable Map<String, BinaryBinaryLinkProjectionSpec> links) {
         return projections.each(scope, properties, links);
     }
 
     /**
-     * Whether `binaryId` is `rootId`, or a binary reached from it through binary links, at any depth: what an item
+     * Whether {@code binaryId} is {@code rootId}, or a binary reached from it through binary links, at any depth: what an item
      * holding the root may fetch through it.
+     *
+     * @param rootId the root
+     * @param binaryId the binary
+     * @return whether the root reaches it
      */
     public boolean reaches(UUID rootId, UUID binaryId) {
         return rootId.equals(binaryId) || links.reachable(rootId).contains(binaryId);
     }
 
+    /**
+     * A binary.
+     *
+     * @param id the binary's id
+     * @return the binary, or empty
+     */
     public Optional<BinaryRecord> binary(UUID id) {
         return store.getBinary(id);
     }
 
-    /** The binaries with these ids; ids with no binary are left out. */
+    /**
+     * The binaries with these ids; ids with no binary are left out.
+     *
+     * @param ids the binaries' ids
+     * @return the binaries, by id
+     */
     public Map<UUID, BinaryRecord> binaries(Collection<UUID> ids) {
         return store.getBinaries(ids);
     }
 
-    /** A binary's type, by name. */
+    /**
+     * A binary's type, by name.
+     *
+     * @param binaryId the binary
+     * @return its type's name, or empty
+     */
     public Optional<String> typeName(UUID binaryId) {
         return store.getBinary(binaryId).flatMap(b -> schema.schema().type(b.binaryTypeId())).map(BinaryType::name);
     }
 
-    /** One of a binary's links to another, from its side: through which perspective, to which binary, through which of its perspectives. */
+    /**
+     * One of a binary's links to another, from its side: through which perspective, to which binary, through which of its perspectives.
+     *
+     * @param linkId the link
+     * @param perspective the perspective it's seen through, from this binary
+     * @param otherBinaryId the binary at the other end
+     * @param otherPerspective the perspective it's seen through from there
+     * @param properties the link's properties, by name
+     */
     public record LinkFrom(UUID linkId, String perspective, UUID otherBinaryId, String otherPerspective, Map<String, Object> properties) {
     }
 
-    /** Every link a binary has to other binaries, through each of its perspectives. Empty if there's no such binary. */
+    /**
+     * Every link a binary has to other binaries, through each of its perspectives. Empty if there's no such binary.
+     *
+     * @param binaryId the binary
+     * @return its links
+     */
     public List<LinkFrom> linksOf(UUID binaryId) {
         BinaryRecord binary = store.getBinary(binaryId).orElse(null);
         if (binary == null) return List.of();
@@ -132,11 +179,23 @@ public class BinaryReadService {
         return all;
     }
 
+    /**
+     * A binary's content.
+     *
+     * @param id the binary's id
+     * @return the content, or empty
+     * @throws IOException when it can't be read
+     */
     public Optional<BinaryContentStream> content(UUID id) throws IOException {
         return store.retrieve(id);
     }
 
-    /** The binary's known properties, by name: those its type has and extraction found. */
+    /**
+     * The binary's known properties, by name: those its type has and extraction found.
+     *
+     * @param binaryId the binary
+     * @return its known properties, by name
+     */
     public Map<String, Object> knownProperties(UUID binaryId) {
         Map<UUID, Object> byId = store.knownProperties(binaryId);
         Map<String, Object> byName = new LinkedHashMap<>();
@@ -151,6 +210,9 @@ public class BinaryReadService {
      * if there's no such binary.
      *
      * @throws IllegalArgumentException if the binary's type has no such perspective
+     * @param binaryId the binary
+     * @param perspectiveName the perspective
+     * @return the links
      */
     public List<BinaryBinaryLinkRecord> links(UUID binaryId, String perspectiveName) {
         BinaryRecord binary = store.getBinary(binaryId).orElse(null);

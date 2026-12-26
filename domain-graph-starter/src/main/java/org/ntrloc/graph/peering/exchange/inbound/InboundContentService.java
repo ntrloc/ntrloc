@@ -28,11 +28,22 @@ public class InboundContentService {
 
     private final @Nullable HeldCopies copies;
 
+    /**
+     * Creates the service.
+     *
+     * @param copies holds copies; null where this domain can't
+     */
     public InboundContentService(@Nullable HeldCopies copies) {
         this.copies = copies;
     }
 
-    /**  Which of these binaries' content this domain lacks, by their ids at the source. */
+    /**
+     * Which of these binaries' content this domain lacks, by their ids at the source.
+     *
+     * @param relationship the relationship
+     * @param binaries the binaries
+     * @return the missing ones' ids at the source
+     */
     public List<UUID> missingContent(InboundRelationshipRecord relationship, List<Delivery.SentBinary> binaries) {
         String source = accepted(relationship).id().toString();
         HeldCopies held = copies();
@@ -42,6 +53,11 @@ public class InboundContentService {
     /**
      * A copy's binary's bytes, pushed: checked against its description, which names their hash and length, as they're
      * read, and kept only if they match.
+     *
+     * @param relationship the relationship
+     * @param binary the binary
+     * @param content its bytes
+     * @throws IOException when they can't be read or kept
      */
     public void receiveContent(InboundRelationshipRecord relationship, Delivery.SentBinary binary, InputStream content) throws IOException {
         accepted(relationship);

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+/** An item's state machines: starting one, and taking a transition. */
 @RestController
 @RequestMapping("/api/item/{itemId}")
 public class ItemController {
@@ -21,6 +22,12 @@ public class ItemController {
     private final ItemWriteService itemWriteService;
     private final ExternalPrincipalResolver principalResolver;
 
+    /**
+     * Creates the controller.
+     *
+     * @param itemWriteService writes items
+     * @param principalResolver who is asking
+     */
     public ItemController(ItemWriteService itemWriteService, ExternalPrincipalResolver principalResolver) {
         this.itemWriteService = itemWriteService;
         this.principalResolver = principalResolver;

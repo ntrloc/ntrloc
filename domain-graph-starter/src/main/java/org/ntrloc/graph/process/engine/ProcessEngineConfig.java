@@ -37,14 +37,37 @@ import java.util.List;
 @EnableConfigurationProperties(ProcessScriptProperties.class)
 public class ProcessEngineConfig {
 
-    // Exposed as its own bean (rather than constructed inline) so DmnEngineConfig can register
-    // the exact same instance on the DMN engine -- see that class's comment for why one shared
-    // ProcessSessionFactory correctly serves both engines.
+    /** Creates the configuration. */
+    public ProcessEngineConfig() {
+    }
+
+    /**
+     * Exposed as its own bean (rather than constructed inline) so DmnEngineConfig can register the exact same instance
+     * on the DMN engine -- see that class's comment for why one shared ProcessSessionFactory correctly serves both
+     * engines.
+     *
+     * @param jdbcClient runs the data managers' SQL
+     * @return the session factory
+     */
     @Bean
     public ProcessSessionFactory processSessionFactory(JdbcClient jdbcClient) {
         return new ProcessSessionFactory(jdbcClient);
     }
 
+    /**
+     * The process engine's configuration: its data managers, listeners, script engine and DMN engine.
+     *
+     * @param dataSource the database
+     * @param transactionManager the engine's transactions
+     * @param applicationContext where process-accessible beans are found
+     * @param jdbcClient runs the data managers' SQL
+     * @param taskEventListener signals task changes to the cluster
+     * @param processRunAsUserListener runs processes as their user
+     * @param processSessionFactory the session factory shared with the DMN engine
+     * @param dmnEngineConfigurator configures the DMN engine on this one
+     * @param processScriptProperties the packages scripts may name classes from
+     * @return the configuration
+     */
     @Bean
     public SpringProcessEngineConfiguration processEngineConfiguration(
             DataSource dataSource, PlatformTransactionManager transactionManager,
@@ -119,7 +142,7 @@ public class ProcessEngineConfig {
         config.setModelDataManager(new ModelDataManagerImpl());
         config.setExecutionDataManager(new ExecutionDataManagerImpl());
         // Mandatory, not optional: ContinueProcessOperation writes an activity-instance row on
-        // every activity transition unconditionally, no history-level gate (Section 6).
+        // every activity transition unconditionally, no history-level gate.
         config.setActivityInstanceDataManager(new ActivityInstanceDataManagerImpl());
 
         // Shared service configurations are rebuilt during buildEngine(), so their data managers are installed through
@@ -129,7 +152,7 @@ public class ProcessEngineConfig {
         config.addIdentityLinkServiceConfigurator(new IdentityLinkServiceConfigurator());
         // JobServiceConfiguration is the same kind of shared, rebuilt-from-scratch config object --
         // see JobServiceConfigurator. The async executor is activated above (setAsyncExecutorActivate),
-        // so this is now in active use, not just built for zero-MyBatis completeness (Section 6).
+        // so this is now in active use, not just built for zero-MyBatis completeness.
         config.addJobServiceConfigurator(new JobServiceConfigurator());
         // Load-bearing, not cleanup -- message/signal start-event dispatch depends on this
         // -- message/signal start-event dispatch depends on this.
@@ -138,31 +161,67 @@ public class ProcessEngineConfig {
         return config;
     }
 
+    /**
+     * The process engine.
+     *
+     * @param processEngineConfiguration its configuration
+     * @return the engine
+     */
     @Bean
     public ProcessEngine processEngine(SpringProcessEngineConfiguration processEngineConfiguration) {
         return processEngineConfiguration.buildEngine();
     }
 
+    /**
+     * The engine's runtime service.
+     *
+     * @param processEngine the engine
+     * @return the service
+     */
     @Bean
     public RuntimeService runtimeService(ProcessEngine processEngine) {
         return processEngine.getRuntimeService();
     }
 
+    /**
+     * The engine's task service.
+     *
+     * @param processEngine the engine
+     * @return the service
+     */
     @Bean
     public TaskService taskService(ProcessEngine processEngine) {
         return processEngine.getTaskService();
     }
 
+    /**
+     * The engine's repository service.
+     *
+     * @param processEngine the engine
+     * @return the service
+     */
     @Bean
     public RepositoryService repositoryService(ProcessEngine processEngine) {
         return processEngine.getRepositoryService();
     }
 
+    /**
+     * The engine's history service.
+     *
+     * @param processEngine the engine
+     * @return the service
+     */
     @Bean
     public HistoryService historyService(ProcessEngine processEngine) {
         return processEngine.getHistoryService();
     }
 
+    /**
+     * The engine's management service.
+     *
+     * @param processEngine the engine
+     * @return the service
+     */
     @Bean
     public ManagementService managementService(ProcessEngine processEngine) {
         return processEngine.getManagementService();

@@ -15,12 +15,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
 
-// The sandbox registry's refusals, for every controller that works in sandboxes, answered through ErrorResponses.
+/** The sandbox registry's refusals, for every controller that works in sandboxes, answered through ErrorResponses. */
 @RestControllerAdvice
 public class SandboxExceptionHandler {
 
     private final ErrorResponses responses;
 
+    /**
+     * Creates the handler.
+     *
+     * @param responses renders the responses
+     */
     public SandboxExceptionHandler(ErrorResponses responses) {
         this.responses = responses;
     }

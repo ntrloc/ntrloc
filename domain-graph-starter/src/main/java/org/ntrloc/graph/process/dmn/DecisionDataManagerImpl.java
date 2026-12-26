@@ -29,6 +29,10 @@ public class DecisionDataManagerImpl extends AbstractDecisionDataManager impleme
     private static final String PARAM_DEPLOYMENT_ID = "deploymentId";
     private static final String PARAM_VERSION = "version";
 
+    /** Creates the data manager. */
+    public DecisionDataManagerImpl() {
+    }
+
     @Override
     public DecisionEntity create() {
         return new DecisionEntityImpl();

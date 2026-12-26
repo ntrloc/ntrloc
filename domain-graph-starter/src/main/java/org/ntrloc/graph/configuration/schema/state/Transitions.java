@@ -25,14 +25,29 @@ public class Transitions {
 
     private final TransitionStore store;
 
+    /**
+     * Creates the transitions.
+     *
+     * @param store the open transitions
+     */
     public Transitions(TransitionStore store) {
         this.store = store;
     }
 
+    /**
+     * The open transitions, oldest first.
+     *
+     * @return the transitions
+     */
     public List<TransitionStore.Open> open() {
         return store.open();
     }
 
+    /**
+     * Opens and ends transitions to match the schema's transitional settings.
+     *
+     * @param schema the schema
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void keepUp(AdminSchemaView schema) {
         Set<Subject> transitional = new HashSet<>();

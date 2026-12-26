@@ -99,9 +99,20 @@ public class PeeringAdminViews {
     private final PeeringSelfService self;
 
     /**
-     * Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting
-     * changes, arriving copies and problems.
+     * Creates the views.
+     *
+     * @param store the relationships
+     * @param peers peers that cannot be sent to
+     * @param outbox what is waiting to go
+     * @param origins what is held from where
+     * @param problems peering problems
+     * @param withheld copies withheld until they settle
+     * @param states how far deliveries have been applied
+     * @param lendingService what is lent
+     * @param self this domain's name and URL
      */
+    // Many collaborators by nature (java:S107): the admin screen shows each relationship with its state, waiting
+    // changes, arriving copies and problems.
     @SuppressWarnings("java:S107")
     public PeeringAdminViews(PeeringRelationshipService store, OutboundStateStore peers,
                       PeeringOutboxStore outbox, PeeringOrigins origins, PeeringProblems problems, WithheldItems withheld, InboundStateStore states, PeeringLendingService lendingService,

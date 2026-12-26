@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+/** Issues, lists and revokes personal access tokens, storing only their hashes. */
 @Service
 public class PersonalAccessTokenService {
 
@@ -28,13 +29,33 @@ public class PersonalAccessTokenService {
 
     private final UserStore store;
 
+    /**
+     * Creates the service.
+     *
+     * @param store holds the tokens
+     */
     public PersonalAccessTokenService(UserStore store) {
         this.store = store;
     }
 
-    /** The raw token is included here and nowhere else — it's never stored, only its hash is. */
+    /**
+     * The raw token is included here and nowhere else — it's never stored, only its hash is.
+     *
+     * @param id the token's id
+     * @param name what it's called
+     * @param rawToken its raw value
+     * @param expiresAt when it expires; null for never
+     */
     public record IssuedToken(UUID id, String name, String rawToken, OffsetDateTime expiresAt) {}
 
+    /**
+     * Issues a token to a user.
+     *
+     * @param principal the user
+     * @param name what the token is called
+     * @param expiresInDays how long it lasts; null for no expiry
+     * @return the token, with its raw value
+     */
     public IssuedToken issue(NtrlocPrincipal principal, String name, Integer expiresInDays) {
         String rawToken = generateToken();
         OffsetDateTime expiresAt = expiresInDays == null ? null : OffsetDateTime.now(ZoneOffset.UTC).plusDays(expiresInDays);
@@ -42,14 +63,34 @@ public class PersonalAccessTokenService {
         return new IssuedToken(id, name, rawToken, expiresAt);
     }
 
+    /**
+     * A user's tokens.
+     *
+     * @param principal the user
+     * @return the tokens
+     */
     public List<PersonalAccessTokenRecord> list(NtrlocPrincipal principal) {
         return store.listTokensForUser(principal.id());
     }
 
+    /**
+     * A user's tokens, for an admin.
+     *
+     * @param userId the user
+     * @return the tokens
+     */
     public List<PersonalAccessTokenRecord> listForUser(UUID userId) {
         return store.listTokensForUser(userId);
     }
 
+    /**
+     * Issues a token to a user, for an admin.
+     *
+     * @param userId the user
+     * @param name what the token is called
+     * @param expiresInDays how long it lasts; null for no expiry
+     * @return the token, with its raw value
+     */
     public IssuedToken issueForUser(UUID userId, String name, Integer expiresInDays) {
         String rawToken = generateToken();
         OffsetDateTime expiresAt = expiresInDays == null ? null : OffsetDateTime.now(ZoneOffset.UTC).plusDays(expiresInDays);
@@ -57,10 +98,22 @@ public class PersonalAccessTokenService {
         return new IssuedToken(id, name, rawToken, expiresAt);
     }
 
+    /**
+     * Revokes a user's token, for an admin.
+     *
+     * @param userId the user
+     * @param tokenId the token
+     */
     public void revokeForUser(UUID userId, UUID tokenId) {
         store.revokeToken(tokenId, userId);
     }
 
+    /**
+     * Revokes one of a user's own tokens.
+     *
+     * @param principal the user
+     * @param tokenId the token
+     */
     public void revoke(NtrlocPrincipal principal, UUID tokenId) {
         store.revokeToken(tokenId, principal.id());
     }
@@ -71,7 +124,12 @@ public class PersonalAccessTokenService {
         return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    /** Package-private: ExternalPrincipalResolver.byToken looks a presented token up by this hash. */
+    /**
+     * The hash a token is stored and looked up by.
+     *
+     * @param rawToken the token's raw value
+     * @return its SHA-256 hash, in hex
+     */
     public static String hash(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

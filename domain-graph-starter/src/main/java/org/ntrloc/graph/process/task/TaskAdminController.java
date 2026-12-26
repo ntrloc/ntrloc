@@ -26,25 +26,43 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-// Tasks are every user's own work -- each sees and works the tasks assigned to them, or that they or a
-// process group they're in may claim -- so they live outside /api/admin, which is for admins only
-// (SecurityConfig). The list of process groups is the process editor's, so it stays there.
-@RestController
 /**
- * java.util.Date is unavoidable here: TaskView.createTime mirrors Flowable's own Task.getCreateTime(), which predates
- * java.time.
+ * Tasks are every user's own work -- each sees and works the tasks assigned to them, or that they or a process group
+ * they're in may claim -- so they live outside /api/admin, which is for admins only (SecurityConfig). The list of
+ * process groups is the process editor's, so it stays there.
  */
+@RestController
+// java.util.Date is unavoidable here: TaskView.createTime mirrors Flowable's own Task.getCreateTime(), which predates
+// java.time.
 @SuppressWarnings("java:S2143")
 public class TaskAdminController {
 
+    /**
+     * A task, as the UIs show it.
+     *
+     * @param id the task's id
+     * @param name the task's name
+     * @param processInstanceId the process instance it belongs to
+     * @param assignee who it's assigned to, or null if unclaimed
+     * @param createTime when it was created
+     */
     public record TaskView(String id, String name, String processInstanceId, AssigneeView assignee, Date createTime) {}
 
     /**
      * id is Flowable's stored assignee (a security_user.id string); displayName/email are null if it no longer resolves
      * to a user.
+     *
+     * @param id the stored assignee
+     * @param displayName the user's display name
+     * @param email the user's email
      */
     public record AssigneeView(String id, String displayName, String email) {}
 
+    /**
+     * A process group, for the process editor.
+     *
+     * @param name the group's name
+     */
     public record ProcessGroupView(String name) {}
 
     private final TaskService taskService;
@@ -52,6 +70,14 @@ public class TaskAdminController {
     private final ExternalPrincipalResolver principalResolver;
     private final TaskViewAssembler taskViews;
 
+    /**
+     * Creates the controller.
+     *
+     * @param taskService lists, claims and completes tasks
+     * @param groupStore the process groups
+     * @param principalResolver who is asking
+     * @param taskViews turns tasks into views
+     */
     public TaskAdminController(TaskService taskService, ProcessGroupStore groupStore,
             ExternalPrincipalResolver principalResolver, TaskViewAssembler taskViews) {
         this.taskService = taskService;

@@ -68,6 +68,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * The HTTP security: how people sign in (local, LDAP, OIDC, SAML, personal access tokens), which paths are open, and
+ * which are for admins only.
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -85,6 +89,18 @@ public class SecurityConfig {
     private final OidcProviderService oidcProviders;
     private final SamlProviderService samlProviders;
 
+    /**
+     * Creates the configuration.
+     *
+     * @param identityProperties who may sign in, and how
+     * @param enforcementProperties the open paths
+     * @param userStore checks local credentials
+     * @param principals resolves who signed in
+     * @param provisioner makes accounts for people an identity provider signs in
+     * @param ldapConfiguration the LDAP directory
+     * @param oidcProviders the OIDC providers
+     * @param samlProviders the SAML providers
+     */
     public SecurityConfig(IdentityProperties identityProperties, EnforcementProperties enforcementProperties, UserStore userStore,
                            ExternalPrincipalResolver principals, ExternalUserProvisioner provisioner,
                            LdapConfigurationService ldapConfiguration, OidcProviderService oidcProviders,
@@ -99,8 +115,10 @@ public class SecurityConfig {
         this.samlProviders = samlProviders;
     }
 
-    // LDAP, OIDC and SAML are configured in the admin UI, and a bad save there can leave no one able to
-    // sign in. graph.security.identity.local.enabled is the way back: turn it on and restart.
+    /**
+     * LDAP, OIDC and SAML are configured in the admin UI, and a bad save there can leave no one able to sign in.
+     * graph.security.identity.local.enabled is the way back: turn it on and restart.
+     */
     @PostConstruct
     public void warnWithoutLocalLogin() {
         if (!identityProperties.getLocal().isEnabled()) {
@@ -109,6 +127,14 @@ public class SecurityConfig {
         }
     }
 
+    /**
+     * The filter chain every request goes through.
+     *
+     * @param http the HTTP security to configure
+     * @param entryPoint where an unauthenticated browser is sent
+     * @return the filter chain
+     * @throws Exception when the chain can't be built
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -244,6 +270,11 @@ public class SecurityConfig {
         return cache;
     }
 
+    /**
+     * Sends an unauthenticated browser to the login page.
+     *
+     * @return the entry point
+     */
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint() {
         return new LoginUrlAuthenticationEntryPoint(LOGIN_PATH);
@@ -252,6 +283,8 @@ public class SecurityConfig {
     /**
      * Signs someone out of the external provider they signed in through too (OIDC by RP-initiated logout, SAML by
      * single logout), so its session can't sign them straight back in; everyone else goes to the login page.
+     *
+     * @return the handler
      */
     @Bean
     public LogoutSuccessHandler logoutSuccessHandler() {

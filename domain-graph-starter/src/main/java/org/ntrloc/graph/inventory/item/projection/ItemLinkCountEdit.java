@@ -45,7 +45,7 @@ class ItemLinkCountEdit {
         this.register = register;
     }
 
-    /** `creatable`: the link names the reader may add from the item. */
+    /** {@code creatable}: the link names the reader may add from the item. */
     Result read(AdminSchemaView schema, AdminItemDefinitionView type, UUID itemId, @Nullable Standing standing, UserGrantsView grants,
                 List<String> creatable) {
         Map<String, ItemEdit.Link> links = new LinkedHashMap<>();

@@ -7,5 +7,13 @@ package org.ntrloc.graph.configuration.access.lang.predicate;
 import org.ntrloc.graph.configuration.access.lang.ComparisonOperator;
 import org.ntrloc.graph.configuration.access.lang.Context;
 
+/**
+ * The number list's average compared with a number.
+ *
+ * @param subject what it reads; inherited when absent
+ * @param operator how values are compared
+ * @param value the value compared with
+ * @param valueTo the second bound, for BETWEEN
+ */
 public record NumberListAvgPredicate(Context subject, ComparisonOperator operator, Number value, Number valueTo) implements NumberListPredicate {
 }

@@ -34,6 +34,12 @@ public final class WatchDerivation {
     private WatchDerivation() {
     }
 
+    /**
+     * The facts a pipeline watches: what it reads.
+     *
+     * @param pipeline the pipeline
+     * @return the facts
+     */
     public static Set<UUID> derive(Pipeline pipeline) {
         List<SignalBlock> blocks = pipeline.topLevelSignals();
         if (blocks.isEmpty()) {

@@ -4,4 +4,11 @@
  */
 package org.ntrloc.graph.inventory.lang;
 
+/**
+ * The property's value compared with a given one.
+ *
+ * @param propertyName the property, by name
+ * @param operator how they're compared
+ * @param value the value, as text
+ */
 public record PropertyValuePredicate(String propertyName, Operator operator, String value) implements Predicate {}

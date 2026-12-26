@@ -15,20 +15,30 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Lives at the top level (alongside ItemReadService/ItemWriteService), not inside the ledger package, for the same
-// reason they do: it crosses partition boundaries (ledger + security) that
-// LedgerRegisterCoordinator's own "the only component permitted to import both ledger and
-// register" rule was never meant to extend to.
+/** A property's past values, from the ledger, with who set each. */
 @Service
 public class LedgerPropertyHistoryService {
 
-    /** One past value of a property. displayName is the editor's name now, blank if they no longer exist. */
+    /**
+     * One past value of a property. displayName is the editor's name now, blank if they no longer exist.
+     *
+     * @param editedOn when it was set
+     * @param editedByUserId who set it
+     * @param editedByDisplayName their name now; blank if they no longer exist
+     * @param value the value
+     */
     public record PropertyHistoryEntry(OffsetDateTime editedOn, UUID editedByUserId, String editedByDisplayName, Object value) {
     }
 
     private final LedgerStoreReader ledgerStore;
     private final UserStore userStore;
 
+    /**
+     * Creates the service.
+     *
+     * @param ledgerStore reads the item's entries
+     * @param userStore names the editors
+     */
     public LedgerPropertyHistoryService(LedgerStoreReader ledgerStore, UserStore userStore) {
         this.ledgerStore = ledgerStore;
         this.userStore = userStore;
@@ -37,6 +47,10 @@ public class LedgerPropertyHistoryService {
     /**
      * Most-recent-first, matching how an edit-history view is normally read -- readItemStream* itself is oldest-first
      * (sequence_number ascending), the order the register's own materialization needs.
+     *
+     * @param itemId the item
+     * @param propertyId the property
+     * @return its past values
      */
     public List<PropertyHistoryEntry> history(UUID itemId, UUID propertyId) {
         Map<UUID, String> displayNameCache = new HashMap<>();

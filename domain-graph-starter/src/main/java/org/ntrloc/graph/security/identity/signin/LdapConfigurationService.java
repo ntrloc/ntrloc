@@ -27,9 +27,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-// The LDAP directory ntrloc signs people in against, stored in the database and edited by admins
-// (LdapConfigurationController), so a change applies without a restart. The bind password is
-// write-only: it's kept as a secret (SecretStore), and nothing here ever returns it.
+/**
+ * The LDAP directory ntrloc signs people in against, stored in the database and edited by admins
+ * (LdapConfigurationController), so a change applies without a restart. The bind password is write-only: it's kept as a
+ * secret (SecretStore), and nothing here ever returns it.
+ */
 @Service
 public class LdapConfigurationService {
 
@@ -43,7 +45,18 @@ public class LdapConfigurationService {
             "com.sun.jndi.ldap.connect.timeout", "5000",
             "com.sun.jndi.ldap.read.timeout", "10000");
 
-    /** Everything but the bind password. */
+    /**
+     * Everything but the bind password.
+     *
+     * @param enabled whether LDAP sign-in is on
+     * @param url the directory's URL
+     * @param baseDn the base DN
+     * @param bindDn the DN to bind as; blank for an anonymous bind
+     * @param userSearchBase where users are searched for, under the base DN
+     * @param userSearchFilter the filter that finds a user by the name they sign in with
+     * @param emailAttribute the attribute holding a user's email
+     * @param displayNameAttribute the attribute holding a user's display name
+     */
     public record LdapSettings(boolean enabled, String url, String baseDn, String bindDn, String userSearchBase,
                                String userSearchFilter, String emailAttribute, String displayNameAttribute) {
 
@@ -64,11 +77,29 @@ public class LdapConfigurationService {
         }
     }
 
+    /**
+     * The settings as stored.
+     *
+     * @param settings the settings
+     * @param bindPasswordSet whether a bind password is stored
+     * @param updatedAt when they were last saved; null if never
+     */
     public record StoredLdapSettings(LdapSettings settings, boolean bindPasswordSet, OffsetDateTime updatedAt) {}
 
+    /**
+     * What a test of the settings found.
+     *
+     * @param ok whether the directory could be reached and searched
+     * @param message what happened, for the admin
+     */
     public record TestResult(boolean ok, String message) {}
 
-    /** The directory logins currently go to, ready to authenticate against. */
+    /**
+     * The directory logins currently go to, ready to authenticate against.
+     *
+     * @param settings the settings in use
+     * @param authenticator authenticates against the directory
+     */
     public record Directory(LdapSettings settings, LdapAuthenticator authenticator) {}
 
     private record CachedDirectory(long version, Optional<Directory> directory) {}
@@ -83,20 +114,37 @@ public class LdapConfigurationService {
         cached.set(null);
     }
 
+    /**
+     * Creates the service.
+     *
+     * @param store the stored configuration
+     * @param secrets keeps the bind password
+     */
     public LdapConfigurationService(LdapConfigurationStore store, SecretStore secrets) {
         this.store = store;
         this.secrets = secrets;
     }
 
+    /**
+     * The settings as stored, or the defaults if none are.
+     *
+     * @return the settings
+     */
     public StoredLdapSettings stored() {
         return store.find()
                 .map(row -> new StoredLdapSettings(settingsOf(row), row.bindPasswordSecretId() != null, row.updatedAt()))
                 .orElse(new StoredLdapSettings(LdapSettings.DEFAULTS, false, null));
     }
 
-    // A null or blank newPassword keeps the stored one; an anonymous (blank) bind DN clears it.
-    // Disabled settings are saved without validation, so an admin can save a half-finished
-    // configuration and come back to it.
+    /**
+     * A null or blank newPassword keeps the stored one; an anonymous (blank) bind DN clears it. Disabled settings are
+     * saved without validation, so an admin can save a half-finished configuration and come back to it.
+     *
+     * @param requested the settings to save
+     * @param newPassword a new bind password
+     * @param updatedBy the admin saving them
+     * @return the settings as stored
+     */
     @Transactional
     public StoredLdapSettings save(LdapSettings requested, String newPassword, UUID updatedBy) {
         LdapSettings settings = requested.trimmed();
@@ -133,6 +181,10 @@ public class LdapConfigurationService {
     /**
      * Binds with the given settings (the stored password, unless a new one is given) and looks up the user search base
      * -- what every login needs to work. Nothing is saved.
+     *
+     * @param requested the settings to test
+     * @param newPassword a new bind password to test with
+     * @return what the test found
      */
     public TestResult test(LdapSettings requested, String newPassword) {
         LdapSettings settings = requested.trimmed();
@@ -171,6 +223,8 @@ public class LdapConfigurationService {
     /**
      * One cheap version read per login; the directory connection is rebuilt only after a save, on whichever node next
      * needs it -- which is how a save reaches every node in a cluster.
+     *
+     * @return the directory, or empty if LDAP sign-in is off
      */
     public Optional<Directory> directory() {
         Optional<Long> version = store.findVersion();
@@ -189,6 +243,11 @@ public class LdapConfigurationService {
         }
     }
 
+    /**
+     * Whether LDAP sign-in is on.
+     *
+     * @return whether it is
+     */
     public boolean isEnabled() {
         return store.find().map(LdapConfigurationRecord::enabled).orElse(false);
     }

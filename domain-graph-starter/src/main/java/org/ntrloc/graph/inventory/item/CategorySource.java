@@ -15,21 +15,42 @@ import java.util.UUID;
  */
 public sealed interface CategorySource {
 
-    enum Live implements CategorySource { INSTANCE }
+    /** Live's categories. */
+    enum Live implements CategorySource {
+        /** The one instance. */
+        INSTANCE
+    }
 
+    /**
+     * A sandbox's categories, for the item types its changeset's pipelines change.
+     *
+     * @param sandboxId the sandbox
+     * @param heldItemTypeIds the item types whose categories are the sandbox's
+     * @param categoryNames the sandbox's categories, by id
+     */
     record Sandbox(UUID sandboxId, Set<UUID> heldItemTypeIds, Map<UUID, String> categoryNames) implements CategorySource {
+        /** Copies the sets. */
         public Sandbox {
             heldItemTypeIds = Set.copyOf(heldItemTypeIds);
             categoryNames = Map.copyOf(categoryNames);
         }
     }
 
-    /** Whether the type's categories are the sandbox's own. */
+    /**
+     * Whether the type's categories are the sandbox's own.
+     *
+     * @param itemTypeId the item type
+     * @return whether they are
+     */
     default boolean holds(UUID itemTypeId) {
         return this instanceof Sandbox s && s.heldItemTypeIds().contains(itemTypeId);
     }
 
-    /** Whether any type's categories are the sandbox's own. */
+    /**
+     * Whether any type's categories are the sandbox's own.
+     *
+     * @return whether any are
+     */
     default boolean holdsAny() {
         return this instanceof Sandbox s && !s.heldItemTypeIds().isEmpty();
     }

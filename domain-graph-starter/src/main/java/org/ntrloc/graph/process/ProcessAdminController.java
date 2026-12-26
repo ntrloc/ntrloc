@@ -40,19 +40,37 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Deploys, lists, starts and deletes BPMN processes, for admins. */
 @RestController
 @RequestMapping("/api/admin/process")
 public class ProcessAdminController {
 
     private static final String NO_SUCH_PROCESS = "No such process.";
 
+    /**
+     * A deployed process definition.
+     *
+     * @param id the definition's id, which encodes its key and version
+     * @param key the process's key, shared by its versions
+     * @param name the process's name
+     * @param version the definition's version
+     * @param deploymentId the deployment it came in
+     */
     public record ProcessDefinitionView(String id, String key, String name, int version, String deploymentId) {}
 
+    /**
+     * A started process instance.
+     *
+     * @param id the instance's id
+     * @param ended whether it ran to its end at once
+     */
     public record ProcessInstanceView(String id, boolean ended) {}
 
     /**
      * variables is @Nullable, not just an empty-default map: a process with no ioSpecification at all should still
      * start with a body-less POST exactly as it always could, not force every caller to send "variables": {}.
+     *
+     * @param variables the variables to start the process with; may be absent
      */
     public record StartProcessRequest(@Nullable Map<String, Object> variables) {}
 
@@ -61,6 +79,14 @@ public class ProcessAdminController {
     private final ExternalPrincipalResolver principalResolver;
     private final WorkflowReferenceScanner referenceScanner;
 
+    /**
+     * Creates the controller.
+     *
+     * @param repositoryService the engine's deployments and definitions
+     * @param runtimeService starts process instances
+     * @param principalResolver who is asking
+     * @param referenceScanner what refers to a process, before it's deleted
+     */
     public ProcessAdminController(RepositoryService repositoryService, RuntimeService runtimeService,
                                   ExternalPrincipalResolver principalResolver, WorkflowReferenceScanner referenceScanner) {
         this.repositoryService = repositoryService;
@@ -209,10 +235,8 @@ public class ProcessAdminController {
         if (!missing.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing required variable(s): " + String.join(", ", missing));
         }
-        /**
-         * Always overwrites any "principal" the caller sent, so nobody can claim to be someone else; stored as the
-         * user's id, re-resolved whenever the process needs it.
-         */
+        // Always overwrites any "principal" the caller sent, so nobody can claim to be someone else; stored as the
+        // user's id, re-resolved whenever the process needs it.
         NtrlocPrincipal principal = principalResolver.resolve(authentication);
         variables.put(InternalPrincipalResolver.PRINCIPAL_VARIABLE, principal.id().toString());
         try {

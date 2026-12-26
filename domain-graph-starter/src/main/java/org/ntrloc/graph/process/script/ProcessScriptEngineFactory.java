@@ -13,15 +13,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// Builds the FlowableScriptEngine ProcessEngineConfig pre-sets via config.setScriptEngine(...) so
-// process scripts (Groovy or JavaScript) can reference org.ntrloc.* classes by simple name --
-// see ImportingGroovyScriptEngineFactory (Groovy) and ImportingFlowableScriptEngine
-// (JavaScript) for the two, deliberately different, per-language mechanisms this composes.
+/**
+ * Builds the FlowableScriptEngine ProcessEngineConfig pre-sets via config.setScriptEngine(...) so process scripts
+ * (Groovy or JavaScript) can reference org.ntrloc.* classes by simple name -- see ImportingGroovyScriptEngineFactory
+ * (Groovy) and ImportingFlowableScriptEngine (JavaScript) for the two, deliberately different, per-language mechanisms
+ * this composes.
+ */
 public final class ProcessScriptEngineFactory {
 
     private ProcessScriptEngineFactory() {
     }
 
+    /**
+     * Builds the script engine.
+     *
+     * @param properties the packages scripts may name classes from
+     * @return the engine
+     */
     public static FlowableScriptEngine build(ProcessScriptProperties properties) {
         List<String> importPackages = properties.importPackages();
         failFastOnCollisions(importPackages);

@@ -22,8 +22,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-// The Grant Store: category grants compiled from roles, with their child tables, and type visibility derived from role
-// assignments. Reads through GrantStoreReader, writes through GrantStoreWriter.
+/**
+ * The Grant Store: category grants compiled from roles, with their child tables, and type visibility derived from role
+ * assignments. Reads through GrantStoreReader, writes through GrantStoreWriter.
+ */
 @Component
 public class GrantStore implements GrantStoreReader, GrantStoreWriter {
 
@@ -59,6 +61,9 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
      * Grant lookups are answered from an in-memory GrantsView of every grant definition, rebuilt after each grant write
      * (so a write then read is always consistent) and on every other node through the cluster topic -- the same pattern
      * as SchemaService. Callers can't tell; that's the point.
+     *
+     * @param jdbcClient runs the SQL
+     * @param clusterService tells other nodes to rebuild their view
      */
     public GrantStore(JdbcClient jdbcClient, ClusterService clusterService) {
         this.jdbcClient = jdbcClient;
@@ -279,7 +284,7 @@ public class GrantStore implements GrantStoreReader, GrantStoreWriter {
         return categoryGrants(null);
     }
 
-    // Type visibility and create come from roles (A.4): holding any role on a type makes the type visible;
+    // Type visibility and create come from roles: holding any role on a type makes the type visible;
     // holding a creator role on it allows create.
     private List<ItemTypeGrantRecord> itemTypeGrants(Principal only) {
         return rows("""

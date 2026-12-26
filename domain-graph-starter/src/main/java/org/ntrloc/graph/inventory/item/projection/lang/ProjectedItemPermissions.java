@@ -14,5 +14,9 @@ import java.util.Map;
  * writable leaves (or "*" for all) and "groups" the groups with something writable; what's absent isn't writable. An
  * admin gets the same shape, fully filled. createLinks: perspectives a new link may start from on this item; advisory,
  * never on a link.
+ *
+ * @param edit the writable properties, shaped like the properties
+ * @param delete whether the caller may delete it
+ * @param createLinks perspectives a new link may start from; advisory, never on a link
  */
 public record ProjectedItemPermissions(@Nullable Map<String, Object> edit, boolean delete, @Nullable List<String> createLinks) {}

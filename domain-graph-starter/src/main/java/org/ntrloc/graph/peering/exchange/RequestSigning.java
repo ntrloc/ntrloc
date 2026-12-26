@@ -33,8 +33,11 @@ import java.util.Base64;
  */
 public final class RequestSigning {
 
+    /** The header naming the relationship a request is for. */
     public static final String RELATIONSHIP_HEADER = "X-Peering-Relationship";
+    /** The header carrying when a request or answer was signed. */
     public static final String TIMESTAMP_HEADER = "X-Peering-Timestamp";
+    /** The header carrying a request's or answer's signature. */
     public static final String SIGNATURE_HEADER = "X-Peering-Signature";
     /** The subject a request to establish a relationship is signed over, there being no relationship id yet. */
     public static final String REQUEST_SUBJECT = "relationship-request";
@@ -44,6 +47,15 @@ public final class RequestSigning {
     private RequestSigning() {
     }
 
+    /**
+     * Signs a subject, timestamp and body.
+     *
+     * @param key the private key
+     * @param subject what the signature is for
+     * @param timestamp when it's signed
+     * @param body the body
+     * @return the signature, base64
+     */
     public static String sign(PrivateKey key, String subject, Instant timestamp, String body) {
         try {
             Signature signature = Signature.getInstance("SHA256withRSA");
@@ -55,7 +67,17 @@ public final class RequestSigning {
         }
     }
 
-    /** True only for a signature over exactly this subject, timestamp and body, made within MAX_SKEW of now. */
+    /**
+     * True only for a signature over exactly this subject, timestamp and body, made within MAX_SKEW of now.
+     *
+     * @param key the public key
+     * @param subject what the signature is for
+     * @param timestamp when it was signed
+     * @param body the body
+     * @param signatureBase64 the signature
+     * @param now the time now
+     * @return whether it checks out
+     */
     public static boolean verify(PublicKey key, String subject, Instant timestamp, String body, String signatureBase64, Instant now) {
         if (Duration.between(timestamp, now).abs().compareTo(MAX_SKEW) > 0) return false;
         try {
@@ -77,12 +99,30 @@ public final class RequestSigning {
      * passed off as the answer to another request, or replayed as the answer to a later one), its timestamp, its HTTP
      * status and a SHA-256 of its body (so not a byte of it can be changed). Sent in TIMESTAMP_HEADER and
      * SIGNATURE_HEADER, as a request's are.
+     *
+     * @param key the answering peer's private key
+     * @param requestSignature the signature of the request answered
+     * @param timestamp when the answer is signed
+     * @param status its HTTP status
+     * @param body its body
+     * @return the signature, base64
      */
     public static String signResponse(PrivateKey key, String requestSignature, Instant timestamp, int status, byte[] body) {
         return sign(key, responseSubject(requestSignature), timestamp, responseBody(status, body));
     }
 
-    /** True only for a response signed with key's private half, as the answer to this request, made within MAX_SKEW. */
+    /**
+     * True only for a response signed with key's private half, as the answer to this request, made within MAX_SKEW.
+     *
+     * @param key the answering peer's public key
+     * @param requestSignature the signature of the request answered
+     * @param timestamp when the answer was signed
+     * @param status its HTTP status
+     * @param body its body
+     * @param signatureBase64 the signature
+     * @param now the time now
+     * @return whether it checks out
+     */
     public static boolean verifyResponse(PublicKey key, String requestSignature, Instant timestamp, int status, byte[] body,
                                          String signatureBase64, Instant now) {
         return verify(key, responseSubject(requestSignature), timestamp, responseBody(status, body), signatureBase64, now);
@@ -132,7 +172,12 @@ public final class RequestSigning {
         return Base64.getEncoder().encodeToString(key.getEncoded());
     }
 
-    /** A public key as a peer sent it: X.509 DER, base64, RSA of at least MIN_KEY_BITS. */
+    /**
+     * A public key as a peer sent it: X.509 DER, base64, RSA of at least MIN_KEY_BITS.
+     *
+     * @param base64 the key
+     * @return the key
+     */
     public static PublicKey decodePublicKey(String base64) {
         try {
             PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(base64)));
@@ -145,6 +190,12 @@ public final class RequestSigning {
         }
     }
 
+    /**
+     * This domain's private key, as stored: PKCS#8 DER, base64.
+     *
+     * @param base64 the key
+     * @return the key
+     */
     public static PrivateKey decodePrivateKey(String base64) {
         try {
             return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)));

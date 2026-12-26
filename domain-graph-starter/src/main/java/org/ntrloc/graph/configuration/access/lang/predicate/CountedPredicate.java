@@ -16,19 +16,44 @@ import org.springframework.lang.Nullable;
  * A sub-predicate evaluated for each instance its subject reaches, and a predicate on how many held: any, all and
  * thresholds alike. The subject is required. counts: count those that hold (PASSING, the default) or those that don't
  * (FAILING).
+ *
+ * @param subject what it reads; inherited when absent
+ * @param subPredicate what each instance is tested against
+ * @param countPredicate the test of how many held
+ * @param counts whether passing or failing instances are counted; PASSING unless set
  */
 public record CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate, @Nullable Counts counts) implements Predicate {
 
-    public enum Counts { PASSING, FAILING }
+    /** Which instances are counted. */
+    public enum Counts {
+        /** Count the instances the sub-predicate holds for. */
+        PASSING,
 
+        /** Count those it doesn't hold for. */
+        FAILING
+    }
+
+    /**
+     * A predicate counting passing instances.
+     *
+     * @param subject what it reads; inherited when absent
+     * @param subPredicate what each instance is tested against
+     * @param countPredicate the test of how many held
+     */
     public CountedPredicate(Context subject, Predicate subPredicate, Predicate countPredicate) {
         this(subject, subPredicate, countPredicate, null);
     }
 
+    /**
+     * Whether failing instances are counted.
+     *
+     * @return whether they are
+     */
     public boolean countsFailing() {
         return counts == Counts.FAILING;
     }
 
+    /** Requires a subject with an each step, a sub-predicate and a count predicate. */
     public CountedPredicate {
         if (subject == null) throw new IllegalArgumentException("CountedPredicate requires a subject");
         if (subPredicate == null) throw new IllegalArgumentException("CountedPredicate requires exactly one sub-predicate");

@@ -9,5 +9,7 @@ import java.util.UUID;
 
 /**
  * Published in the schema transaction when link types get a new revision: their links behind it may now be promoted.
+ *
+ * @param linkTypeIds the link types
  */
 public record LinkRevisionsMade(List<UUID> linkTypeIds) {}

@@ -28,9 +28,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// The Peering screen's API (admins only): this domain's name and URL for peers, its relationships in both directions,
-// asking for one, deciding on those asked of it, and revoking (which removes everything received over it; see what
-// first). Private keys never leave the store through here.
+/**
+ * The Peering screen's API (admins only): this domain's name and URL for peers, its relationships in both directions,
+ * asking for one, deciding on those asked of it, and revoking (which removes everything received over it; see what
+ * first). Private keys never leave the store through here.
+ */
 @RestController
 @RequestMapping("/api/admin/peering")
 public class PeeringAdminController {
@@ -38,11 +40,8 @@ public class PeeringAdminController {
     /**
      * domain, url: what this domain calls itself to peers and where they reach it; null until set. removable: whether
      * they may be removed (no relationship is open). lendable: this domain's own types, to choose what a new
-     * relationship lends.
-     */
-    /**
-     * broughtByCopies: what lending a type as copies brings with it (its supertypes, then traits), for types that bring
-     * something.
+     * relationship lends. broughtByCopies: what lending a type as copies brings with it (its supertypes, then traits),
+     * for types that bring something.
      */
     record Overview(@Nullable String domain, @Nullable String url, boolean removable, List<String> lendable, Map<String, PeeringLendingService.Brought> broughtByCopies,
                     List<PeeringAdminViews.OutboundView> outbound, List<PeeringAdminViews.InboundView> inbound, @Nullable PeeringMaintenanceStore.Notice maintenance) {
@@ -72,6 +71,19 @@ public class PeeringAdminController {
     private final PeeringAdminViews views;
     private final PeeringRelationshipService relationships;
 
+    /**
+     * Creates the controller.
+     *
+     * @param self this domain's name and URL
+     * @param outbound asks for and checks relationships
+     * @param principalResolver who is asking
+     * @param peers peers that cannot be sent to
+     * @param maintenance this domain's maintenance notice
+     * @param dispatcher sends to peers
+     * @param views builds the screen's views
+     * @param relationships the relationships
+     * @param lendingService what may be lent
+     */
     public PeeringAdminController(PeeringSelfService self, OutboundHandshake outbound,
                            ExternalPrincipalResolver principalResolver, OutboundStateStore peers,
                            PeeringMaintenanceStore maintenance, PeeringDispatcher dispatcher, PeeringAdminViews views, PeeringRelationshipService relationships, PeeringLendingService lendingService) {

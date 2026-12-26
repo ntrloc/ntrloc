@@ -28,16 +28,32 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
+/** The schema, for admins: reading it, changing it, its controlled lists, and its removals. */
 @RestController
 @RequestMapping("/api/admin/schema")
 public class SchemaAdminController {
 
+    /**
+     * A controlled list, with its values.
+     *
+     * @param listId the list
+     * @param name its name
+     * @param valueType its values' type
+     * @param values its values
+     */
     public record ControlledListResponse(UUID listId, String name, PropertyType valueType, List<AllowedControlledListValue> values) {}
 
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final SchemaRemovals removals;
 
+    /**
+     * Creates the controller.
+     *
+     * @param schemaService reads and changes the schema
+     * @param controlledListService reads controlled lists
+     * @param removals the removals, and restoring them
+     */
     public SchemaAdminController(SchemaService schemaService, ControlledListService controlledListService,
                                   SchemaRemovals removals) {
         this.schemaService = schemaService;
@@ -84,7 +100,20 @@ public class SchemaAdminController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * A new controlled list for a property.
+     *
+     * @param propertyId the property
+     * @param name the list's name
+     * @param values its values
+     */
     public record CreateControlledListRequest(UUID propertyId, String name, List<Entry> values) {
+        /**
+         * One value, with its label.
+         *
+         * @param value the value
+         * @param label its label
+         */
         public record Entry(String value, String label) {}
     }
 
@@ -101,11 +130,9 @@ public class SchemaAdminController {
                             .map(e -> new UpdateControlledListMutation.Entry(e.value(), e.label()))
                             .toList())));
         } else {
-            /**
-             * Create and attach in the one batch -- the second mutation references the first by its own refId
-             * (NewControlledListReference) rather than this endpoint needing to look the new list back up by name in
-             * between, the way two separate applyMutations calls would.
-             */
+            // Create and attach in the one batch -- the second mutation references the first by its own refId
+            // (NewControlledListReference) rather than this endpoint needing to look the new list back up by name in
+            // between, the way two separate applyMutations calls would.
             String refId = UUID.randomUUID().toString();
             schemaService.applyMutations(List.of(
                     new CreateControlledListMutation(refId, body.name(), PropertyType.STRING,

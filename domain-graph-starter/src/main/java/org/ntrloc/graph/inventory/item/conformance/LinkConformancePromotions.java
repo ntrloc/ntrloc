@@ -54,6 +54,18 @@ public class LinkConformancePromotions implements BackgroundTask, BackgroundWork
     private final int batchSize;
     private final InUse inUse;
 
+    /**
+     * Creates the promotions.
+     *
+     * @param store the passes' cursors
+     * @param conformance the links' conformance
+     * @param register reads links' values
+     * @param revisions structural revisions
+     * @param events tells admins when work moves
+     * @param transactions runs each batch in its own transaction
+     * @param batchSize how many links a batch checks
+     * @param inUse told when links move
+     */
     public LinkConformancePromotions(LinkConformancePromotionStore store, LinkConformanceRegister conformance, RegisterStoreReader register,
                                      StructuralRevisions revisions, ClusterEventBroadcaster events, PlatformTransactionManager transactions,
                                      @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize,
@@ -75,11 +87,31 @@ public class LinkConformancePromotions implements BackgroundTask, BackgroundWork
         announceAfterCommit();
     }
 
+    /**
+     * Every pass under way.
+     *
+     * @return the passes
+     */
     public List<LinkConformancePromotionStore.Pass> passes() {
         return store.passes();
     }
 
-    /** A pass moving links up to a revision. */
+    /**
+     * A pass moving links up to a revision.
+     *
+     * @param label what the card shows when it doesn't know the kind
+     * @param scope the sandbox; null for live
+     * @param startedAt when the pass started
+     * @param progressedAt when it last moved
+     * @param done how many links have been checked
+     * @param total how many links there are to check
+     * @param linkTypeId the link type
+     * @param linkTypeName its name
+     * @param toRevision the revision links are moved to
+     * @param linksChecked how many have been checked
+     * @param linksLeft how many are left
+     * @param linksPromoted how many have been moved
+     */
     @JsonTypeName("link-conformance-promotion")
     public record WorkStatus(String label, @Nullable UUID scope, OffsetDateTime startedAt, @Nullable OffsetDateTime progressedAt,
                              Long done, Long total, UUID linkTypeId, String linkTypeName, int toRevision, long linksChecked,

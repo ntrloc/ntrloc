@@ -25,15 +25,21 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-// Roles as a changeset has them: the same shapes as /api/admin/roles, at /api/changesets/{changesetId}/roles, admins
-// only (ChangesetScope). A role is one element, who holds it included: it's read with its version, and saved or deleted
-// whole, sending that version back in the data; if the role has changed in the changeset since, the change is refused
-// (409) and the caller reads it again. Changes to different roles never clash.
+/**
+ * Roles as a changeset has them: the same shapes as /api/admin/roles, at /api/changesets/{changesetId}/roles, admins
+ * only (ChangesetScope). A role is one element, who holds it included: it's read with its version, and saved or deleted
+ * whole, sending that version back in the data; if the role has changed in the changeset since, the change is refused
+ * (409) and the caller reads it again. Changes to different roles never clash.
+ */
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/roles", "/api/sandbox/{sandboxId}/changeset/roles"})
 public class ChangesetRoleAdminController {
 
-    /** Deleting a role names the version it was read at. */
+    /**
+     * Deleting a role names the version it was read at.
+     *
+     * @param version the version it was read at
+     */
     public record DeleteBody(String version) {}
 
     private static final Set<String> PRINCIPAL_TYPES = Set.of("USER", "USER_GROUP");
@@ -42,6 +48,13 @@ public class ChangesetRoleAdminController {
     private final RoleWarnings roleWarnings;
     private final ChangesetCategoryService categories;
 
+    /**
+     * Creates the controller.
+     *
+     * @param roles the changeset's roles
+     * @param roleWarnings warns of what no one sees
+     * @param categories the changeset's categories
+     */
     public ChangesetRoleAdminController(ChangesetRoleService roles, RoleWarnings roleWarnings, ChangesetCategoryService categories) {
         this.categories = categories;
         this.roles = roles;

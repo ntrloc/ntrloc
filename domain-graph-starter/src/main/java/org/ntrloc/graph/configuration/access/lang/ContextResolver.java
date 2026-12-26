@@ -21,6 +21,13 @@ public final class ContextResolver {
     private ContextResolver() {
     }
 
+    /**
+     * Resolves a subject against the pipeline's own item's properties.
+     *
+     * @param context what to read
+     * @param selfProperties the pipeline's own item's properties
+     * @return the value
+     */
     public static Object resolve(Context context, Map<UUID, Object> selfProperties) {
         if (context instanceof StepToProperty step && !step.each() && step.next() instanceof Self) {
             return selfProperties.get(step.propertyId());
@@ -31,24 +38,57 @@ public final class ContextResolver {
     /**
      * A value reached along a chain, with the item (or link) it was read on: what a counted predicate's own fresh
      * subject resolves from.
+     *
+     * @param itemId the item
+     * @param value the value
+     * @param link the link it was read on, if any
      */
     public record Instance(UUID itemId, Object value, @Nullable FactResolver.LinkRef link) {
+        /**
+         * An instance read on an item.
+         *
+         * @param itemId the item
+         * @param value the value
+         */
         public Instance(UUID itemId, Object value) {
             this(itemId, value, null);
         }
     }
 
-    // Where a subject is resolved from: an item (the pipeline's own, or one a count stepped to), or a link a count
-    // over links stands on.
+    /**
+     * Where a subject is resolved from: an item (the pipeline's own, or one a count stepped to), or a link a count over
+     * links stands on.
+     */
     @FunctionalInterface
     public interface Scope {
+        /**
+         * Every instance a subject reaches from here.
+         *
+         * @param subject what it reads; inherited when absent
+         * @return the instances
+         */
         List<Instance> resolve(Context subject);
     }
 
+    /**
+     * A scope standing on an item.
+     *
+     * @param itemId the item
+     * @param itemProperties the item's properties
+     * @param facts answers reads beyond the item
+     * @return the scope
+     */
     public static Scope atItem(UUID itemId, Map<UUID, Object> itemProperties, FactResolver facts) {
         return subject -> resolveInstances(subject, itemId, itemProperties, facts);
     }
 
+    /**
+     * A scope standing on a link.
+     *
+     * @param link the link it was read on, if any
+     * @param facts answers reads beyond the item
+     * @return the scope
+     */
     public static Scope atLink(FactResolver.LinkRef link, FactResolver facts) {
         return subject -> resolveFromLink(subject, link, facts);
     }
@@ -56,6 +96,12 @@ public final class ContextResolver {
     /**
      * Every instance a chain reaches, one per each-step branch, through deterministic steps otherwise; a dead branch
      * gives none. itemId and itemProperties are the item the chain stands on; facts answers the rest.
+     *
+     * @param context what to read
+     * @param itemId the item
+     * @param itemProperties the item's properties
+     * @param facts answers reads beyond the item
+     * @return the instances
      */
     public static List<Instance> resolveInstances(Context context, UUID itemId, Map<UUID, Object> itemProperties, FactResolver facts) {
         return switch (context) {
@@ -68,7 +114,7 @@ public final class ContextResolver {
     }
 
     /**
-     * Onto the item's links on the perspective: one branch per link, or for a step without `each`, the one (if any).
+     * Onto the item's links on the perspective: one branch per link, or for a step without {@code each}, the one (if any).
      */
     private static List<Instance> resolveLinkStep(StepToLink step, UUID itemId, FactResolver facts) {
         List<FactResolver.LinkRef> links = facts.linksOf(itemId, step.linkPerspectiveId());

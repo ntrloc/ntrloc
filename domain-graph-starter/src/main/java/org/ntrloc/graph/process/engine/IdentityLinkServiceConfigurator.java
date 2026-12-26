@@ -14,6 +14,10 @@ import org.flowable.identitylink.service.IdentityLinkServiceConfiguration;
  */
 public class IdentityLinkServiceConfigurator implements ServiceConfigurator<IdentityLinkServiceConfiguration> {
 
+    /** Creates the configurator. */
+    public IdentityLinkServiceConfigurator() {
+    }
+
     @Override
     public void beforeInit(IdentityLinkServiceConfiguration identityLinkServiceConfiguration) {
         identityLinkServiceConfiguration.setIdentityLinkDataManager(new IdentityLinkDataManagerImpl());

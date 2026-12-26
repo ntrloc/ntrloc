@@ -20,13 +20,24 @@ public final class FailureReasons {
     private FailureReasons() {
     }
 
-    /** A reference for the logs: the current trace id, or a new random one where no trace is under way. */
+    /**
+     * A reference for the logs: the current trace id, or a new random one where no trace is under way.
+     *
+     * @return the reference
+     */
     public static String reference() {
         SpanContext span = Span.current().getSpanContext();
         return span.isValid() ? span.getTraceId() : HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
     }
 
-    /** The reason to record for `e`, logged under `reference`. */
+    /**
+     * The reason to record for {@code e}, logged under {@code reference}.
+     *
+     * @param e what was thrown
+     * @param otherwise the reason when {@code e} isn't one of this app's refusals
+     * @param reference where the cause is logged
+     * @return the reason
+     */
     public static String reason(RuntimeException e, String otherwise, String reference) {
         if (e instanceof IllegalArgumentException && ErrorResponses.thrownByThisApp(e) && e.getMessage() != null) return e.getMessage();
         return otherwise + " (reference " + reference + ")";

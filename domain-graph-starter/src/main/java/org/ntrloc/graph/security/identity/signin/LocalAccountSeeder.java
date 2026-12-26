@@ -14,6 +14,7 @@ import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitializat
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
+/** Seeds local accounts for development, when graph.security.identity.seed-local-accounts is on. */
 @Component
 @ConditionalOnProperty(prefix = "graph.security.identity", name = "seed-local-accounts", havingValue = "true")
 @DependsOnDatabaseInitialization
@@ -27,6 +28,10 @@ public class LocalAccountSeeder {
      * Constructor-injecting DefaultUserGroupInitializer (rather than just calling a static constant) is what guarantees
      * ensureUserGroupExists()'s @PostConstruct has already run by the time init() below fires -- see
      * addUserToDefaultUserGroup's own comment.
+     *
+     * @param store finds the accounts already there
+     * @param userService makes the accounts
+     * @param defaultUserGroupInitializer the default group the accounts join
      */
     public LocalAccountSeeder(UserStore store, UserService userService, DefaultUserGroupInitializer defaultUserGroupInitializer) {
         this.store = store;

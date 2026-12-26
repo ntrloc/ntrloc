@@ -11,12 +11,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+/** Serves each UI mount: its files, its welcome page, and index.html for its client-side routes. */
 @Configuration
 @EnableConfigurationProperties(UiHostingProperties.class)
 public class UiHostingConfiguration implements WebMvcConfigurer {
 
     private final UiHostingProperties properties;
 
+    /**
+     * Creates the configuration.
+     *
+     * @param properties the mounts to serve
+     */
     public UiHostingConfiguration(UiHostingProperties properties) {
         this.properties = properties;
     }

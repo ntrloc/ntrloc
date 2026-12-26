@@ -26,27 +26,64 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-// Groups and memberships as a changeset has them, at /api/changesets/{changesetId}/admin, admins only: the only place
-// they change. A group is one element, its direct members included: read with its version, and every change to it --
-// its name and parent, deleting or restoring it, adding or removing a member -- sends that version back in the data; if
-// the group has changed in the changeset since, the change is refused (409). Changes to different groups never clash.
+/**
+ * Groups and memberships as a changeset has them, at /api/changesets/{changesetId}/admin, admins only: the only place
+ * they change. A group is one element, its direct members included: read with its version, and every change to it --
+ * its name and parent, deleting or restoring it, adding or removing a member -- sends that version back in the data; if
+ * the group has changed in the changeset since, the change is refused (409). Changes to different groups never clash.
+ */
 @RestController
 @RequestMapping({"/api/changesets/{changesetId}/admin", "/api/sandbox/{sandboxId}/changeset/admin"})
 public class ChangesetUserGroupsAdminController {
 
-    /** A group as the changeset has it, with its version. */
+    /**
+     * A group as the changeset has it, with its version.
+     *
+     * @param id its id
+     * @param name its name
+     * @param memberCount how many members it has
+     * @param parentIds its parent, or nothing for the root
+     * @param version its version
+     */
     public record GroupView(UUID id, String name, int memberCount, List<UUID> parentIds, String version) {}
 
+    /**
+     * A group to make.
+     *
+     * @param name its name
+     * @param parentUserGroupId its parent
+     */
     public record CreateBody(String name, UUID parentUserGroupId) {}
 
-    /** The group's name and parent, saved together. */
+    /**
+     * The group's name and parent, saved together.
+     *
+     * @param name its name
+     * @param parentUserGroupId its parent
+     * @param version the version it was read at
+     */
     public record SaveBody(String name, UUID parentUserGroupId, String version) {}
 
+    /**
+     * A change carrying only the group's version.
+     *
+     * @param version the version it was read at
+     */
     public record VersionBody(String version) {}
 
+    /**
+     * A member to add or remove.
+     *
+     * @param userId the user
+     * @param version the group's version it was read at
+     */
     public record MemberBody(UUID userId, String version) {}
 
-    /** What a change to a group answers with: its new version. */
+    /**
+     * What a change to a group answers with: its new version.
+     *
+     * @param version the new version
+     */
     public record VersionView(String version) {}
 
     private static final String GROUP_NOT_FOUND = "UserGroup not found";
@@ -54,6 +91,12 @@ public class ChangesetUserGroupsAdminController {
     private final ChangesetUserService changesetUserService;
     private final UserStore userStore;
 
+    /**
+     * Creates the controller.
+     *
+     * @param changesetUserService the changeset's groups
+     * @param userStore names members
+     */
     public ChangesetUserGroupsAdminController(ChangesetUserService changesetUserService, UserStore userStore) {
         this.changesetUserService = changesetUserService;
         this.userStore = userStore;

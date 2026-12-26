@@ -20,16 +20,39 @@ public interface LedgerStoreWriter {
      * Appends entries as UNCOMMITTED, unseen until commit(transactionId). One actor and one moment for the whole batch,
      * createdDate supplied so the register rows carry the same; impersonatedBy is the admin acting for createdBy, if
      * any.
+     *
+     * @param entries the entries
+     * @param transactionId the transaction
+     * @param createdBy who made them
+     * @param impersonatedBy the admin acting for createdBy, if any
+     * @param createdDate when
      */
     void append(List<LedgerEntry> entries, UUID transactionId, UUID createdBy, @Nullable UUID impersonatedBy, OffsetDateTime createdDate);
 
-    /** Made by createdBy themselves. */
+    /**
+     * Made by createdBy themselves.
+     *
+     * @param entries the entries
+     * @param transactionId the transaction
+     * @param createdBy who made them
+     * @param createdDate when
+     */
     default void append(List<LedgerEntry> entries, UUID transactionId, UUID createdBy, OffsetDateTime createdDate) {
         append(entries, transactionId, createdBy, null, createdDate);
     }
 
+    /**
+     * Commits a transaction's entries.
+     *
+     * @param transactionId the transaction
+     * @param commitId the commit
+     */
     void commit(UUID transactionId, UUID commitId);
 
-    /** Deletes transactionId's UNCOMMITTED entries outright, rather than marking them aborted. */
+    /**
+     * Deletes transactionId's UNCOMMITTED entries outright, rather than marking them aborted.
+     *
+     * @param transactionId the transaction
+     */
     void abort(UUID transactionId);
 }

@@ -78,6 +78,22 @@ public class PeeringDispatcher implements DisposableBean {
     /** When the last pass began: a peer unreachable for long enough since then has just become a problem. */
     private volatile Instant lastPass = Instant.EPOCH;
 
+    /**
+     * Creates the dispatcher.
+     *
+     * @param relationships the relationships
+     * @param outbox the messages waiting
+     * @param content the files waiting
+     * @param client sends them
+     * @param transactions marks what's sent
+     * @param objectMapper writes the messages
+     * @param outboundHandshake checks relationships with their targets
+     * @param lending what each relationship lends
+     * @param peers the peers that can't be sent to
+     * @param unreachableAfter how long a peer can't be reached before that's a problem
+     * @param problemsChanged tells admins problems changed
+     * @param transfers how many transfers may go at once
+     */
     public PeeringDispatcher(PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringClient client, TransactionTemplate transactions,
                       ObjectMapper objectMapper, ObjectProvider<OutboundHandshake> outboundHandshake,
                       ObjectProvider<PeeringTypeLending> lending, OutboundStateStore peers, Duration unreachableAfter,
@@ -86,7 +102,23 @@ public class PeeringDispatcher implements DisposableBean {
                 problemsChanged, transfers, Clock.systemUTC());
     }
 
-    /** clock: what "now" is, for when to send again; a test fixes it. */
+    /**
+     * clock: what "now" is, for when to send again; a test fixes it.
+     *
+     * @param relationships the relationships
+     * @param outbox the messages waiting
+     * @param content the files waiting
+     * @param client sends them
+     * @param transactions marks what's sent
+     * @param objectMapper writes the messages
+     * @param outboundHandshake checks relationships with their targets
+     * @param lending what each relationship lends
+     * @param peers the peers that can't be sent to
+     * @param unreachableAfter how long a peer can't be reached before that's a problem
+     * @param problemsChanged tells admins problems changed
+     * @param transfers how many transfers may go at once
+     * @param clock what "now" is
+     */
     public PeeringDispatcher(PeeringRelationshipService relationships, PeeringOutboxStore outbox, PeeringContentOutboxStore content, PeeringClient client, TransactionTemplate transactions,
                       ObjectMapper objectMapper, ObjectProvider<OutboundHandshake> outboundHandshake,
                       ObjectProvider<PeeringTypeLending> lending, OutboundStateStore peers, Duration unreachableAfter,
@@ -221,7 +253,7 @@ public class PeeringDispatcher implements DisposableBean {
 
     /** True if it sent something. */
     private boolean dispatchOver(OutboundRelationshipRecord relationship, Instant pass) {
-        /** A peer nothing can be sent to gets only a probe, when it's due; answered, delivery resumes. */
+        // A peer nothing can be sent to gets only a probe, when it's due; answered, delivery resumes.
         var blocked = peers.of(relationship.relationshipId());
         blocked.filter(b -> b.state() == OutboundStateStore.State.UNREACHABLE).map(b -> b.since().plus(unreachableAfter))
                 .filter(due -> due.isAfter(lastPass) && !due.isAfter(pass)).ifPresent(_ -> problemsChanged());
@@ -358,7 +390,7 @@ public class PeeringDispatcher implements DisposableBean {
         var applied = outcome.applied().stream().map(bySequence::get).filter(java.util.Objects::nonNull).toList();
         var delivered = applied.stream().map(PeeringOutboxStore.Pending::id).toList();
         if (!delivered.isEmpty()) outbox.markDelivered(delivered);
-        /** A refused message that went may clear a problem; one refused definitely, or FAILED often, may make one. */
+        // A refused message that went may clear a problem; one refused definitely, or FAILED often, may make one.
         boolean changesProblems = applied.stream().anyMatch(p -> p.refusal() != null);
         int refused = 0;
         for (Delivery.Refused r : outcome.refused()) {
@@ -556,7 +588,11 @@ public class PeeringDispatcher implements DisposableBean {
         return keys.computeIfAbsent(relationship.relationshipId(), _ -> RequestSigning.decodePrivateKey(relationships.privateKey(relationship)));
     }
 
-    /** Drops what's cached for a relationship that has finished. */
+    /**
+     * Drops what's cached for a relationship that has finished.
+     *
+     * @param relationshipId the relationship
+     */
     public void forget(UUID relationshipId) {
         keys.remove(relationshipId);
         if (peers.clear(relationshipId)) problemsChanged();

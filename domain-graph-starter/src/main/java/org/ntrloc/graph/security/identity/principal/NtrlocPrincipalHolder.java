@@ -11,5 +11,10 @@ package org.ntrloc.graph.security.identity.principal;
  */
 public interface NtrlocPrincipalHolder {
 
+    /**
+     * The principal held.
+     *
+     * @return the principal
+     */
     NtrlocPrincipal ntrlocPrincipal();
 }

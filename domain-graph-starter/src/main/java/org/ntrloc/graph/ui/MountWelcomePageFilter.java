@@ -20,6 +20,11 @@ public class MountWelcomePageFilter extends OncePerRequestFilter {
 
     private final UiHostingProperties properties;
 
+    /**
+     * Creates the filter.
+     *
+     * @param properties the mounts whose roots it serves
+     */
     public MountWelcomePageFilter(UiHostingProperties properties) {
         this.properties = properties;
     }

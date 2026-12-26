@@ -34,7 +34,7 @@ import java.util.UUID;
  * (inherited ones included, so a trait's or supertype's change reaches every type that has its properties) are compared
  * with its latest revision: a change that could leave items not conforming makes the next revision; any other change
  * updates the latest revision's copy in place. A new item type or trait starts at revision 1. Each new revision is
- * noted in the live changelog (`structure:<id>`).
+ * noted in the live changelog ({@code structure:<id>}).
  */
 @Component
 public class StructuralRevisions {
@@ -49,6 +49,15 @@ public class StructuralRevisions {
     private final Map<UUID, List<Latest>> cache = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong cacheGeneration = new java.util.concurrent.atomic.AtomicLong();
 
+    /**
+     * Creates the revisions.
+     *
+     * @param store stores them
+     * @param controlledLists reads controlled lists' values
+     * @param changeLog notes each new revision
+     * @param schemaRevisions the schema revisions
+     * @param events publishes the revisions made
+     */
     public StructuralRevisions(StructuralRevisionStore store, ControlledListService controlledLists, ChangeLog changeLog,
                                SchemaRevisionStore schemaRevisions, ApplicationEventPublisher events) {
         this.store = store;
@@ -58,30 +67,51 @@ public class StructuralRevisions {
         this.events = events;
     }
 
-    /** The schema revision now: what a conclusion about an item's conformance is judged against. */
+    /**
+     * The schema revision now: what a conclusion about an item's conformance is judged against.
+     *
+     * @return the revision
+     */
     public long currentSchemaRevision() {
         return schemaRevisions.current();
     }
 
-    /** The latest revision of an item type or trait; empty when it has none. */
+    /**
+     * The latest revision of an item type or trait; empty when it has none.
+     *
+     * @param ownerId the item type or trait
+     * @return the revision, or empty
+     */
     public Optional<Latest> latest(UUID ownerId) {
         return store.latest(ownerId);
     }
 
     /**
-     * Where a write leaves an item now at revision `from` whose values would be `values` (by property id, unset ones
-     * null or absent): the latest revision those values fully conform to, from `from` on (decision 12); refused, with
+     * Where a write leaves an item now at revision {@code from} whose values would be {@code values} (by property id, unset ones
+     * null or absent): the latest revision those values fully conform to, from {@code from} on; refused, with
      * every problem against its own revision, when they don't conform even to that. A problem for a property its own
      * revision doesn't have says what the item lacks for the first revision that has it.
+     *
+     * @param itemTypeId the item type
+     * @param from the item's revision now
+     * @param values its values after the write
+     * @return the judgement
      */
     public Judgement judge(UUID itemTypeId, int from, Map<UUID, Object> values) {
         return judgeFor(itemTypeId).judge(from, values);
     }
 
     /**
-     * As judge, for a write taking an item or link (`element`, of type `ownerId`) at `from` from `before` to `after`,
+     * As judge, for a write taking an item or link ({@code element}, of type {@code ownerId}) at {@code from} from {@code before} to {@code after},
      * also refused when its own revision forbids it: clearing a required-on-create value, changing a deprecated one
-     * (decision 18).
+     * .
+     *
+     * @param ownerId the item type or link type
+     * @param element whether it's an item or a link
+     * @param from its revision now
+     * @param before its values before the write
+     * @param after its values after it
+     * @return the judgement
      */
     public Judgement judgeWrite(UUID ownerId, Element element, int from, Map<UUID, Object> before, Map<UUID, Object> after) {
         List<Latest> revisions = store.from(ownerId, from);
@@ -94,14 +124,24 @@ public class StructuralRevisions {
         return new Judgement(from, from, problems);
     }
 
-    /** What keeps an item of this type with these values from meeting its latest revision; empty when it does. */
+    /**
+     * What keeps an item of this type with these values from meeting its latest revision; empty when it does.
+     *
+     * @param itemTypeId the item type
+     * @param values the item's values
+     * @return the problems
+     */
     public List<Problem> gapsToLatest(UUID itemTypeId, Map<UUID, Object> values) {
         return store.latest(itemTypeId).map(latest -> latest.definitions().problems(values, names(latest))).orElse(List.of());
     }
 
     /**
-     * An item type's, trait's or link type's revisions from `revision` on, oldest first, as reads see them: cached until
+     * An item type's, trait's or link type's revisions from {@code revision} on, oldest first, as reads see them: cached until
      * the schema cache is next rebuilt (revisions change only with the schema).
+     *
+     * @param ownerId the item type, trait or link type
+     * @param revision the first revision
+     * @return the revisions
      */
     public List<Latest> from(UUID ownerId, int revision) {
         return cached(ownerId).stream().filter(r -> r.revision() >= revision).toList();
@@ -123,7 +163,12 @@ public class StructuralRevisions {
         cache.clear();
     }
 
-    /** The type's properties as its latest revision defines them, by id. */
+    /**
+     * The type's properties as its latest revision defines them, by id.
+     *
+     * @param ownerId the item type
+     * @return the properties
+     */
     public Map<UUID, Property> latestProperties(UUID ownerId) {
         Map<UUID, Property> properties = new HashMap<>();
         store.latest(ownerId).ifPresent(latest -> latest.definitions().properties().forEach(p -> properties.put(p.id(), p)));
@@ -136,7 +181,12 @@ public class StructuralRevisions {
         return names;
     }
 
-    /** Judges many items of one type against its revisions, read once. */
+    /**
+     * Judges many items of one type against its revisions, read once.
+     *
+     * @param itemTypeId the item type
+     * @return the judge
+     */
     public Judge judgeFor(UUID itemTypeId) {
         List<Latest> all = store.from(itemTypeId, 1);
         return (from, values) -> judge(all.stream().filter(r -> r.revision() >= from).toList(), Element.ITEM, from, values);
@@ -144,7 +194,11 @@ public class StructuralRevisions {
 
     /** What is being judged, as messages name it. */
     public enum Element {
-        ITEM("item"), LINK("link");
+        /** An item. */
+        ITEM("item"),
+
+        /** A link. */
+        LINK("link");
 
         private final String noun;
 
@@ -153,8 +207,16 @@ public class StructuralRevisions {
         }
     }
 
+    /** Judges items of one type. */
     @FunctionalInterface
     public interface Judge {
+        /**
+         * Where a write leaves an item.
+         *
+         * @param from the item's revision now
+         * @param values its values after the write
+         * @return the judgement
+         */
         Judgement judge(int from, Map<UUID, Object> values);
     }
 
@@ -180,14 +242,30 @@ public class StructuralRevisions {
                 .orElse(problem.message());
     }
 
-    /** from: the item's revision before the write; revision: after it. Refused when there are problems. */
+    /**
+     * from: the item's revision before the write; revision: after it. Refused when there are problems.
+     *
+     * @param from the item's revision before the write
+     * @param revision its revision after it
+     * @param problems why it's refused; empty if it isn't
+     */
     public record Judgement(int from, int revision, List<Problem> problems) {
+        /**
+         * Whether the write is refused.
+         *
+         * @return whether it is
+         */
         public boolean refused() {
             return !problems.isEmpty();
         }
     }
 
-    /** Brings every item type's, trait's and link type's revisions up to the schema as it now is, as part of `schemaRevision`. */
+    /**
+     * Brings every item type's, trait's and link type's revisions up to the schema as it now is, as part of {@code schemaRevision}.
+     *
+     * @param schema the schema as it now is
+     * @param schemaRevision the schema revision
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void keepUp(AdminSchemaView schema, long schemaRevision) {
         Map<UUID, Latest> latest = store.latest();

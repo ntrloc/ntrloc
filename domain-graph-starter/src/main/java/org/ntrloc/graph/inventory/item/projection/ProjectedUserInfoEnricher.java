@@ -31,18 +31,41 @@ public class ProjectedUserInfoEnricher {
 
     private final UserStore userStore;
 
+    /**
+     * Creates the enricher.
+     *
+     * @param userStore names users
+     */
     public ProjectedUserInfoEnricher(UserStore userStore) {
         this.userStore = userStore;
     }
 
+    /**
+     * The item, naming who made and last changed it and its links.
+     *
+     * @param item the item, if found
+     * @return the item
+     */
     public Optional<ProjectedItem> enrich(Optional<ProjectedItem> item) {
         return item.map(this::enrich);
     }
 
+    /**
+     * The item, naming who made and last changed it and its links.
+     *
+     * @param item the item
+     * @return the item
+     */
     public ProjectedItem enrich(ProjectedItem item) {
         return rewrite(item, resolveAll(List.of(item)));
     }
 
+    /**
+     * The result's items, naming who made and last changed them and their links.
+     *
+     * @param result the result
+     * @return the result
+     */
     public ProjectionResult enrich(ProjectionResult result) {
         Map<UUID, UserInfo> userInfoById = resolveAll(result.items());
         return new ProjectionResult(
@@ -50,7 +73,12 @@ public class ProjectedUserInfoEnricher {
                 result.totalCount(), result.facetedCount(), result.facets(), result.stateMachineFacets());
     }
 
-    /** The binaries, each person's upload among them (and among those reached from them) naming who uploaded it. */
+    /**
+     * The binaries, each person's upload among them (and among those reached from them) naming who uploaded it.
+     *
+     * @param binaries the binaries, by id
+     * @return the binaries
+     */
     public Map<UUID, ProjectedBinary> enrichBinaries(Map<UUID, ProjectedBinary> binaries) {
         Set<UUID> userIds = new HashSet<>();
         binaries.values().forEach(b -> userIds.addAll(b.uploaderIds()));

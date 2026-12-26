@@ -15,11 +15,27 @@ import java.util.UUID;
  */
 public interface ChangesetAttachments {
 
+    /**
+     * The open sandbox a changeset is attached to.
+     *
+     * @param sandboxId the sandbox
+     * @param sandboxName its name
+     */
     record Attachment(UUID sandboxId, String sandboxName) {}
 
-    /** The open sandbox the changeset is attached to; empty while detached. */
+    /**
+     * The open sandbox the changeset is attached to; empty while detached.
+     *
+     * @param changesetId the changeset
+     * @return the attachment, or empty
+     */
     Optional<Attachment> attachmentOf(UUID changesetId);
 
-    /** The changeset attached to an open sandbox; empty when it has none, or isn't open. */
+    /**
+     * The changeset attached to an open sandbox; empty when it has none, or isn't open.
+     *
+     * @param sandboxId the sandbox
+     * @return the changeset's id, or empty
+     */
     Optional<UUID> changesetIn(UUID sandboxId);
 }
