@@ -7,11 +7,7 @@ tab-view {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-
-  /* Scoped rather than global -- shared by the active tab's background and the panel's border so
-     the two always match (the panel reads as a continuation of the active tab), without tying
-     this control to a global color token meant for other things. */
-  --tab-active-bg: color-mix(in srgb, var(--code-bg) 85%, white 15%);
+  --tab-border: color-mix(in srgb, var(--code-bg) 85%, white 15%);
 }
 
 tab-view-tabs {
@@ -20,29 +16,35 @@ tab-view-tabs {
   gap: 8px;
 }
 
+/* Outlined, unfilled tabs; the selected one covers the panel's top border so it opens into the panel. */
 .tab-view-tab {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-bottom: -1px;
   padding: 10px 20px;
-  border: none;
-  /* Top corners only -- the bottom edge butts directly against tab-view-panel's border below,
-     which would look broken with rounding there too. */
-  border-radius: 8px 8px 0 0;
-  background: var(--code-bg);
+  border: 1px solid var(--tab-border);
+  border-bottom-color: transparent;
+  background: none;
   color: var(--text);
   font: inherit;
   cursor: pointer;
 }
 
+.tab-view-tab:not([aria-selected='true']) {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
 .tab-view-tab:hover {
-  background: var(--primary-bg);
   color: var(--text-h);
 }
 
 .tab-view-tab[aria-selected='true'] {
-  background: var(--tab-active-bg);
+  z-index: 1;
+  background: var(--bg);
   color: var(--text-h);
   font-weight: 500;
 }
@@ -56,13 +58,11 @@ tab-view-panel {
      per-instance, possibly per-section value, not a fixed look every TabView shares. */
 }
 
-/* data-border (see TabView.jsx): 'full' is today's only look, a border around the whole content
-   area; 'top' is just the one rule between the tab row and the content, flush against the tabs'
-   own bottom edge, with no border on the content's other three sides. */
+/* data-border (see TabView.jsx): 'full' borders the whole content area; 'top' only its top edge. */
 tab-view-panel[data-border='full'] {
-  border: 1px solid var(--tab-active-bg);
+  border: 1px solid var(--tab-border);
 }
 
 tab-view-panel[data-border='top'] {
-  border-top: 1px solid var(--tab-active-bg);
+  border-top: 1px solid var(--tab-border);
 }
