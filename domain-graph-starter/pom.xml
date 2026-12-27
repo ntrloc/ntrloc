@@ -32,6 +32,7 @@
         <opentelemetry.instrumentation.version>2.29.0</opentelemetry.instrumentation.version>
         <spring-ai.version>2.0.0</spring-ai.version>
         <hazelcast.version>5.7.0</hazelcast.version>
+        <flowable.version>8.0.0</flowable.version>
         <!-- Set to true (e.g. -Dfrontend.skip=true) to skip the React admin UI build when
              iterating purely on Java; same flag name/purpose as ntrloc-admin-ui's own pom. -->
         <frontend.skip>false</frontend.skip>
@@ -264,13 +265,13 @@
         <dependency>
             <groupId>org.flowable</groupId>
             <artifactId>flowable-engine</artifactId>
-            <version>8.0.0</version>
+            <version>${flowable.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.flowable</groupId>
             <artifactId>flowable-spring</artifactId>
-            <version>8.0.0</version>
+            <version>${flowable.version}</version>
         </dependency>
 
         <!-- DMN engine, for decision-table evaluation from a <serviceTask flowable:type="dmn">
@@ -279,7 +280,7 @@
         <dependency>
             <groupId>org.flowable</groupId>
             <artifactId>flowable-dmn-spring-configurator</artifactId>
-            <version>8.0.0</version>
+            <version>${flowable.version}</version>
         </dependency>
 
         <!-- JSR-223 script engines pulled in to back Flowable Script Task execution
@@ -594,6 +595,99 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <!-- Links to these libraries' docs, read from the package lists in src/javadoc/element-lists so the
+                         build needs no network. After changing a version here, run
+                         java domain-graph-starter/src/javadoc/RefreshElementLists.java
+                         Not linked: Flowable's identitylink, eventsubscription and dmn-spring artifacts, whose 8.0.0
+                         javadoc jars have no element-list and so aren't hosted on javadoc.io. -->
+                    <offlineLinks>
+                        <offlineLink>
+                            <url>https://docs.spring.io/spring-framework/docs/7.0.8/javadoc-api/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/spring-framework</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://docs.spring.io/spring-boot/4.1/api/java/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/spring-boot</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://docs.spring.io/spring-security/reference/7.1/api/java/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/spring-security</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://docs.spring.io/spring-ai/docs/${spring-ai.version}/api/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/spring-ai</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://docs.hazelcast.org/docs/${hazelcast.version}/javadoc/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/hazelcast</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://jakarta.ee/specifications/servlet/6.1/apidocs/jakarta.servlet/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/jakarta-servlet</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/tools.jackson.core/jackson-databind/${jackson.tools.version}/tools.jackson.databind/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/jackson-databind</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/io.opentelemetry/opentelemetry-api/1.63.0/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/opentelemetry-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/io.modelcontextprotocol.sdk/mcp-core/2.0.0/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/mcp-core</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-engine/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-engine</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-engine-common/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-engine-common</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-engine-common-api/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-engine-common-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-dmn-api/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-dmn-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-dmn-engine/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-dmn-engine</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-job-service/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-job-service</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-job-service-api/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-job-service-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-task-service/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-task-service</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-task-service-api/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-task-service-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-variable-service/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-variable-service</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-variable-service-api/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-variable-service-api</location>
+                        </offlineLink>
+                        <offlineLink>
+                            <url>https://javadoc.io/doc/org.flowable/flowable-spring/${flowable.version}/</url>
+                            <location>${project.basedir}/src/javadoc/element-lists/flowable-spring</location>
+                        </offlineLink>
+                    </offlineLinks>
+                </configuration>
             </plugin>
         </plugins>
     </build>

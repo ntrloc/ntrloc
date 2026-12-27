@@ -17,7 +17,7 @@ import java.util.Map;
  * @param filter        on the link's properties
  * @param sortField     a link property, or {@code createdAt}; null: in the order the links were made
  * @param limit         at most this many links from each binary; null: all
- * @param properties    the properties of the binaries at the other end, as {@link BinaryProjectionSpec#properties}
+ * @param properties    the properties of the binaries at the other end, as {@link BinaryProjectionSpec}'s {@code properties}
  * @param links         the links to follow from those binaries; null: none
  * @param sortDirection ASC or DESC; null for ascending
  */

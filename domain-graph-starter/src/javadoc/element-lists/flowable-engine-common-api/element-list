@@ -1,0 +1,16 @@
+org.flowable.common.engine.api
+org.flowable.common.engine.api.async
+org.flowable.common.engine.api.constant
+org.flowable.common.engine.api.delegate
+org.flowable.common.engine.api.delegate.event
+org.flowable.common.engine.api.engine
+org.flowable.common.engine.api.history
+org.flowable.common.engine.api.identity
+org.flowable.common.engine.api.io
+org.flowable.common.engine.api.lock
+org.flowable.common.engine.api.management
+org.flowable.common.engine.api.query
+org.flowable.common.engine.api.repository
+org.flowable.common.engine.api.scope
+org.flowable.common.engine.api.tenant
+org.flowable.common.engine.api.variable

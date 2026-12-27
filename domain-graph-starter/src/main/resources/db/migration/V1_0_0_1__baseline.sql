@@ -19,8 +19,7 @@
 -- the same time: object properties are gone (PropertyType.OBJECT no longer exists), replaced by
 -- schema_property_group, and every property/group now has exactly one parent, expressed as parent
 -- columns with a CHECK, instead of the four ownership/nesting join tables (schema_item_property,
--- schema_trait_property, schema_link_property, schema_property_property). See
--- docs/ntrloc-dynamic-properties-design-notes.md sections 4 and 5. Flyway stays wired in for
+-- schema_trait_property, schema_link_property, schema_property_property). Flyway stays wired in for
 -- future migrations; the history lives in git.
 
 -- === schema_* (SchemaInitializer) ===
@@ -62,7 +61,7 @@ CREATE TABLE schema_item_item_link (
     removal_id UUID
 );
 
--- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3): a peer of properties and item links, sharing nothing with
+-- Item–binary links: a peer of properties and item links, sharing nothing with
 -- item links. A link type is only an id. Its one perspective is the item end, on an item type or trait (entity_id):
 -- the item's name for the binary, how many binaries the item may hold through it, and the binary type or trait it
 -- accepts (accepts_id, in schema_binary_type or schema_binary_trait; null for any binary). The binary end is generic.
@@ -218,14 +217,14 @@ CREATE TABLE schema_item_item_link_perspective (
     description         TEXT,
     minimum_cardinality INT NOT NULL CHECK (minimum_cardinality >= 0),
     maximum_cardinality INT CHECK (maximum_cardinality IS NULL OR maximum_cardinality >= minimum_cardinality),
-    -- Going-forward limits (docs/ntrloc-schema-evolution-plan.md decision 20): the minimum binds new items only, the
+    -- Going-forward limits: the minimum binds new items only, the
     -- maximum only stops links being added. Each opens a transition.
     minimum_on_create     BOOLEAN NOT NULL DEFAULT false,
     maximum_going_forward BOOLEAN NOT NULL DEFAULT false,
     removal_id            UUID
 );
 
--- The schema revision (docs/ntrloc-schema-evolution-plan.md step 1.2): one per applied batch of schema changes, UTC
+-- The schema revision: one per applied batch of schema changes, UTC
 -- milliseconds, strictly increasing (the later of now and the last one plus a millisecond, under a lock). Every
 -- request is interpreted in one. The schema starts at one.
 CREATE TABLE schema_revision (
@@ -234,7 +233,7 @@ CREATE TABLE schema_revision (
 );
 INSERT INTO schema_revision (revision) VALUES ((extract(epoch FROM clock_timestamp()) * 1000)::bigint);
 
--- Structural revisions (docs/ntrloc-schema-evolution-plan.md step 2.1): for each item type, trait and link type (step
+-- Structural revisions: for each item type, trait and link type (step
 -- 4.1), revisions 1, 2, 3, ..., each a complete copy of its property definitions (inherited ones included) as items
 -- and links are judged by them. A
 -- new revision is made only by a change that could leave existing items not conforming; any other change updates the
@@ -252,7 +251,7 @@ CREATE TABLE schema_structural_revision (
     UNIQUE (link_type_id, revision)
 );
 
--- Cardinality revisions (docs/ntrloc-schema-evolution-plan.md step 4.3, decision 23): for each perspective, revisions
+-- Cardinality revisions: for each perspective, revisions
 -- 1, 2, 3, ..., each its minimum and maximum (NULL: no limit) as an item's link count there is judged by them. A
 -- raised minimum or a lowered maximum makes the next; any other change updates the latest in place. A perspective a
 -- trait or supertype declares has one set, shared by every type that has it.
@@ -267,7 +266,7 @@ CREATE TABLE schema_cardinality_revision (
     PRIMARY KEY (perspective_id, revision)
 );
 
--- Open transitions (docs/ntrloc-schema-evolution-plan.md steps 3.4, 4.5): a property set required on create (heading
+-- Open transitions: a property set required on create (heading
 -- for required) or deprecated (heading for removal), or a perspective's minimum on create or maximum going forward
 -- (heading for all items), and since when. Kept with the schema; ends when the setting does.
 CREATE TABLE schema_transition (
@@ -280,7 +279,7 @@ CREATE TABLE schema_transition (
     UNIQUE NULLS NOT DISTINCT (property_id, perspective_id, kind)
 );
 
--- Removal and restore (docs/ntrloc-schema-evolution-plan.md decisions 44, 47, 48): nothing is deleted from the schema.
+-- Removal and restore: nothing is deleted from the schema.
 -- A removal sets removal_id on the element and on everything that goes with it (one removal), and appends one entry
 -- per element here; a restore appends again. An element's current status is its latest entry (removal_id on its row
 -- mirrors it). Never pruned. Ids are never reused, since the rows stay.
@@ -330,7 +329,7 @@ CREATE UNIQUE INDEX security_user_email_lower_idx ON security_user (lower(email)
 -- creates (DefaultUserGroupInitializer). The partial unique index allows only one group without a
 -- parent; cycles are refused by UserStore.setParent. A group's members get its grants and those of
 -- every group above it. Changes to groups and memberships are recorded in config_change_log, which is
--- also how a changeset tells that a group it depends on has changed (docs/ntrloc-system-model-notes.md §13.3).
+-- also how a changeset tells that a group it depends on has changed.
 -- The name check can be deferred to commit, so applying a changeset can swap names or reuse a deleted
 -- group's name (ChangesetUserService.applyGroupChanges).
 CREATE TABLE security_user_group (
@@ -500,8 +499,8 @@ CREATE INDEX idx_category_decision_pipeline_watch_fact ON category_decision_pipe
 -- multiplicity for a given grant: item-level verbs (view/delete the item that carries the category)
 -- are strictly 1:1, so they're flat columns here; properties, link perspectives, link properties,
 -- and transitions are all genuinely one-to-many per grant, so each gets a child table.
--- Compiled from roles (docs/ntrloc-roles-plan.md A.3): role_id is the role this grant came from; nothing is
--- granted directly (A.4). Its foreign key is added below, after the role tables.
+-- Compiled from roles: role_id is the role this grant came from; nothing is
+-- granted directly. Its foreign key is added below, after the role tables.
 CREATE TABLE category_grant (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
     role_id         UUID NOT NULL,
@@ -585,7 +584,7 @@ CREATE TABLE category_grant_state_machine_start (
     UNIQUE (category_grant_id, state_machine_id)
 );
 
--- === authorization_role* (docs/ntrloc-roles-plan.md A.1) ===
+-- === authorization_role* ===
 -- Roles are what admins author; grants are compiled from them. One item type per role. The kind decides
 -- what a row means (viewer: read; editor: write; creator: may set), so one shape serves all three; the
 -- per-kind rules are RoleService's, not the database's. Deleting the item type takes its roles with it; anything
@@ -628,8 +627,8 @@ CREATE TABLE authorization_role_item_item_link_category (
     PRIMARY KEY (role_link_id, category_id)
 );
 
--- A binary link (its item end's perspective) the role includes, apart from its item links (docs/ntrloc-binary-space-plan.md
--- §5.3). can_add/can_edit/can_remove are the editor's, as for item links; binaries have no categories, so there are none
+-- A binary link (its item end's perspective) the role includes, apart from its item links. can_add/can_edit/can_remove
+-- are the editor's, as for item links; binaries have no categories, so there are none
 -- to name for the far end.
 CREATE TABLE authorization_role_item_binary_link (
     id             UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -786,7 +785,7 @@ CREATE INDEX register_item_item_idx ON register_item (item_id);
 -- A pass walks its type's items in item id order.
 CREATE INDEX register_item_type_item_idx ON register_item (item_type_id, item_id) WHERE state = 'COMMITTED';
 
--- The conformance register (docs/ntrloc-schema-evolution-plan.md decisions 13, 23): each item's current structural
+-- The conformance register: each item's current structural
 -- revision, its cardinality revision per perspective (perspective id to revision; a perspective missing hasn't been
 -- judged yet), and the schema revision they were judged against. Written as writes post, and by promotion.
 CREATE TABLE register_item_conformance (
@@ -799,7 +798,7 @@ CREATE TABLE register_item_conformance (
 
 CREATE INDEX register_item_conformance_type_revision ON register_item_conformance (item_type_id, structural_revision);
 
--- The link conformance register (docs/ntrloc-schema-evolution-plan.md decision 24): each link's revision -- the newest
+-- The link conformance register: each link's revision -- the newest
 -- revision of its link type its property values meet -- and the schema revision that was judged against. Kept as
 -- items' is: written when a link create or property write posts, and by promotion.
 CREATE TABLE register_item_item_link_conformance (
@@ -811,9 +810,10 @@ CREATE TABLE register_item_item_link_conformance (
 
 CREATE INDEX register_link_conformance_type_revision ON register_item_item_link_conformance (link_type_id, revision);
 
--- What's in use across the whole inventory (docs/ntrloc-schema-evolution-plan.md step 5.3, decisions 29, 32), per item
+-- What's in use across the whole inventory, per item
 -- type or link type: the structural revisions some item or link is at, and the latest; each property's cardinalities
--- in those revisions (property id to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or link still holds.
+-- in those revisions (property id to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or
+-- link still holds.
 -- Kept by InUse after the writes, promotions and schema changes that can change it.
 CREATE TABLE register_in_use (
     owner_id        UUID   PRIMARY KEY,
@@ -822,7 +822,7 @@ CREATE TABLE register_in_use (
     deprecated_held UUID[] NOT NULL
 );
 
--- Items withheld from users: there, but not yet to be seen (docs/ntrloc-operational-problems-design.md §3.7). An item
+-- Items withheld from users: there, but not yet to be seen. An item
 -- arriving from a peer is withheld until all of it has arrived, so nobody sees a video without its renditions; searches
 -- and others' links leave it out, as if it hadn't arrived. Writes are unaffected: what's still arriving is applied to
 -- it. why: what it's waiting for ('arriving'). One row per item (its business id), deleted when it's shown.
@@ -834,8 +834,8 @@ CREATE TABLE register_item_withheld (
 
 -- === binary schema (BinaryTypeRegistrar) ===
 -- Binary types, traits and known properties: what a binary's bytes are, as item types say what an item is. Declared
--- in code by the core and modules and written here at startup, matched by name (docs/ntrloc-binary-space-plan.md
--- §3.1). Separate from the item schema tables by design.
+-- in code by the core and modules and written here at startup, matched by name. Separate from the item schema tables by
+-- design.
 
 CREATE TABLE schema_binary_trait (
     id          UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -883,7 +883,8 @@ CREATE TABLE schema_binary_binary_link_perspective (
 CREATE INDEX schema_binary_link_perspective_link_idx ON schema_binary_binary_link_perspective (link_definition_id);
 
 -- Properties known in advance for a binary type or trait, and a binary link's properties. Most of what extraction
--- finds stays dynamic (binary_dynamic_property below). usage is OPTIONAL or REQUIRED; only link properties are required.
+-- finds stays dynamic (binary_dynamic_property below). usage is OPTIONAL or REQUIRED; only link properties are
+-- required.
 CREATE TABLE schema_binary_property (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
     name            TEXT NOT NULL,
@@ -900,8 +901,8 @@ CREATE UNIQUE INDEX schema_binary_property_trait_name_idx ON schema_binary_prope
 CREATE UNIQUE INDEX schema_binary_property_link_name_idx  ON schema_binary_property (parent_link_id, name)  WHERE parent_link_id IS NOT NULL;
 
 -- === register_binary (BinaryStore) ===
--- The binary register: one record per binary, shared by every item that holds it (docs/ntrloc-binary-space-plan.md
--- §3.2). Records may share stored content (the storage layer keeps one file per content).
+-- The binary register: one record per binary, shared by every item that holds it. Records may share stored content (the
+-- storage layer keeps one file per content).
 
 -- A root's uniqueness is a compound (sha256, md5, length) key, not sha256 alone: the storage layer
 -- (BlockDeviceBinaryStorageAdapter.permanentRelativePath) already places a file on disk by sha256
@@ -918,8 +919,7 @@ CREATE UNIQUE INDEX schema_binary_property_link_name_idx  ON schema_binary_prope
 -- one embedded EXIF/IPTC data will use later -- while the real columns stay authoritative for the
 -- typed, functional reads that want them directly (openReader, the ETag header, Content-Length).
 -- This duplication is safe because these four values are write-once, computed synchronously during
--- upload and written in the same INSERT as the record itself, and never changed after that. See
--- docs/ntrloc-dynamic-properties-design-notes.md section 8.
+-- upload and written in the same INSERT as the record itself, and never changed after that.
 --
 -- binary_type_id is recognized from the mime type when the content is first stored; storing the same bytes again
 -- keeps it. Each binary also has one record in its type's own table, register_binary_<type id>, holding its known
@@ -952,7 +952,7 @@ CREATE UNIQUE INDEX register_binary_root_content_idx ON register_binary (sha256,
 CREATE INDEX register_binary_binary_type_idx ON register_binary (binary_type_id);
 CREATE INDEX register_binary_made_from_idx ON register_binary (made_from) WHERE made_from IS NOT NULL;
 
--- Item–binary links (docs/ntrloc-binary-space-plan.md §5.3), staged and committed as item links are: one record per link
+-- Item–binary links, staged and committed as item links are: one record per link
 -- and version (link_id is the link), on the item's register record (moved forward when the item's record is replaced,
 -- as item link ends are), through the item end's perspective, to a binary. Its properties are in its link type's own
 -- table, register_item_binary_link_<link type id without hyphens>. A binary's item links are found by binary_id.
@@ -977,9 +977,10 @@ CREATE INDEX register_item_binary_link_binary_idx ON register_item_binary_link (
 -- Newest first, for the binaries a caller could attach (BinaryLinkRegister.attachable).
 CREATE INDEX register_item_binary_link_recent_idx ON register_item_binary_link (created_date DESC, id DESC) WHERE state = 'COMMITTED';
 
--- Binary links (docs/ntrloc-binary-space-plan.md §3.3), as item links are: one record per link, one end record per
+-- Binary links, as item links are: one record per link, one end record per
 -- binary saying which perspective it sees the link through, and the link's properties in its link type's own table,
--- register_binary_binary_link_<link type id without hyphens> (created by BinaryTypeRegistrar). Only the system makes them, so there's no
+-- register_binary_binary_link_<link type id without hyphens> (created by BinaryTypeRegistrar). Only the system makes
+-- them, so there's no
 -- created_by; links aren't edited, only made and removed.
 CREATE TABLE register_binary_binary_link (
     id                 UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -997,7 +998,7 @@ CREATE INDEX register_binary_link_perspective_binary_idx ON register_binary_bina
 CREATE INDEX register_binary_link_perspective_link_idx ON register_binary_binary_link_perspective (register_binary_link_id);
 
 -- === binary_dynamic_property / binary_property_dynamic_property (registry) ===
--- See docs/ntrloc-dynamic-properties-design-notes.md section 10. binary_dynamic_property is a
+-- binary_dynamic_property is a
 -- global catalog of dot-paths observed inside register_binary.metadata (e.g.
 -- "extracted.exif.colorspace") -- not scoped per binary type, since the same path string means the
 -- same thing whichever binary carries it; type is
@@ -1009,7 +1010,8 @@ CREATE TABLE binary_dynamic_property (
     type TEXT NOT NULL
 );
 
--- Discovered binary properties, counted on the binaries (BinaryDynamicPropertyRegistrar): per binary type, how many of its
+-- Discovered binary properties, counted on the binaries (BinaryDynamicPropertyRegistrar): per binary type, how many of
+-- its
 -- binaries hold each path. A record goes once its count is back to zero. No CHECK (reference_count > 0): the decrement
 -- and the delete are two statements, and an immediate CHECK would refuse the first.
 CREATE TABLE binary_type_dynamic_property (
@@ -1270,9 +1272,9 @@ CREATE TABLE decision_historic_execution (
 CREATE INDEX decision_hist_exec_def_idx ON decision_historic_execution (decision_definition_id);
 CREATE INDEX decision_hist_exec_inst_idx ON decision_historic_execution (instance_id);
 
--- === changeset_* and sandbox* (docs/ntrloc-changesets-plan.md) ===
+-- === changeset_* and sandbox* ===
 
--- The changeset registry (docs/ntrloc-system-model-notes.md §11). A changeset holds changes to configuration --
+-- The changeset registry. A changeset holds changes to configuration --
 -- groups, memberships, roles -- out of live until it's applied; it's for admins, and shared. Changesets are live data
 -- and never held in a changeset themselves. How many may be open at once is the service's rule, not the schema's. A
 -- user who is deleted leaves their changesets behind, unattributed.
@@ -1285,7 +1287,7 @@ CREATE TABLE changeset (
     closed_by  UUID REFERENCES security_user(id) ON DELETE SET NULL,
     closed_at  TIMESTAMPTZ,
     -- The live changelog's latest entry when the changeset started: live changes after it are the changeset's to
-    -- hear about (docs/ntrloc-system-model-notes.md §13.6).
+    -- hear about.
     changelog_position BIGINT NOT NULL DEFAULT 0,
     -- Moved on by every change to what it holds; its row lock serializes those changes across nodes.
     revision   BIGINT NOT NULL DEFAULT 0,
@@ -1294,7 +1296,7 @@ CREATE TABLE changeset (
 
 CREATE INDEX changeset_status_idx ON changeset (status);
 
--- Versions per element within a changeset (docs/ntrloc-conformance-discussion-notes.md §51): one row per element the
+-- Versions per element within a changeset: one row per element the
 -- changeset has changed (element_key, e.g. role:<id>), its version moved on by every change to it. A change names the
 -- version it was made against, and is refused if the element has moved on since; changes to different elements never
 -- clash. Read and compared under the changeset's row lock, so "compare, then write" is one step on any node.
@@ -1439,10 +1441,10 @@ CREATE TABLE sandbox_participant (
 
 CREATE INDEX sandbox_participant_user_idx ON sandbox_participant (user_id);
 
--- A changeset is attached to at most one open sandbox, which owns it (docs/ntrloc-changesets-plan.md Phase 5).
+-- A changeset is attached to at most one open sandbox, which owns it.
 CREATE UNIQUE INDEX sandbox_attached_changeset_idx ON sandbox (changeset_id) WHERE status = 'OPEN';
 
--- Item categories in a sandbox (docs/ntrloc-changesets-plan.md step 5.7). Live's register is never written: for each
+-- Item categories in a sandbox. Live's register is never written: for each
 -- item type whose pipeline the sandbox's changeset changes, the sandbox holds every item's categories itself, and reads
 -- of that type use them in place of register_item_category. Other types read live's.
 
@@ -1505,7 +1507,7 @@ CREATE TABLE sandbox_category_failure (
     PRIMARY KEY (sandbox_id, item_id)
 );
 
--- === config_change_log: the live changelog (docs/ntrloc-system-model-notes.md §13.6) ===
+-- === config_change_log: the live changelog ===
 -- One entry per configuration change, appended in the same transaction as the change: users, groups,
 -- memberships and grants so far. element_key names what changed (group:<id>, membership:<group>:<user>,
 -- user:<id>, grant:<principal type>:<principal id>:<permission>, category:<id>), so the latest entry per
@@ -1536,7 +1538,7 @@ CREATE TABLE operations_setting (
     value TEXT NOT NULL
 );
 
--- The changeset changelog: who changed what in a changeset, and when (docs/ntrloc-system-model-notes.md §13.6).
+-- The changeset changelog: who changed what in a changeset, and when.
 -- The same shape as config_change_log, scoped to its changeset, in a table of its own so changeset activity never
 -- adds rows or contention to live's log.
 CREATE TABLE changeset_change_log (
@@ -1554,7 +1556,7 @@ CREATE TABLE changeset_change_log (
 );
 CREATE INDEX changeset_change_log_changeset_idx ON changeset_change_log (changeset_id, seq);
 
--- Live changes a changeset has acknowledged (docs/ntrloc-system-model-notes.md §13.6): per element, the latest
+-- Live changes a changeset has acknowledged: per element, the latest
 -- entry acknowledged. A later entry for the same element opens it again.
 CREATE TABLE changeset_notice_ack (
     changeset_id UUID NOT NULL REFERENCES changeset(id) ON DELETE CASCADE,
@@ -1567,7 +1569,7 @@ CREATE TABLE changeset_notice_ack (
 
 -- === category_recalculation* (background work) ===
 
--- Recalculating a type's existing items in live after its pipeline changes (docs/ntrloc-changesets-plan.md step 5.6):
+-- Recalculating a type's existing items in live after its pipeline changes:
 -- one durable cursor per type, worked in short batches by any node. after_item_id: the last item done (NULL: none
 -- yet). requested_by: the admin whose change started it, whom its ledger entries are attributed to. stopped_reason:
 -- set when the pass can't go on (the pass stays listed, untouched, until the pipeline changes again). A finished
@@ -1593,7 +1595,7 @@ CREATE TABLE category_recalculation_failure (
     PRIMARY KEY (item_type_id, item_id)
 );
 
--- Promotion passes (step 2.4): after an item type's new structural revision, its items behind it are judged again, a
+-- Promotion passes: after an item type's new structural revision, its items behind it are judged again, a
 -- batch at a time from a saved cursor, and moved up in the conformance register when their values now meet a later
 -- revision. Operational state only; a pass is deleted when it finishes.
 CREATE TABLE conformance_promotion (
@@ -1607,7 +1609,7 @@ CREATE TABLE conformance_promotion (
     progressed_at  TIMESTAMPTZ
 );
 
--- Link promotion passes (step 4.2): conformance_promotion's counterpart for links. After a link type's new revision,
+-- Link promotion passes: conformance_promotion's counterpart for links. After a link type's new revision,
 -- its links behind it are judged again a batch at a time from a saved cursor, and moved up when their values now meet
 -- a later revision. Deleted when it finishes.
 CREATE TABLE item_item_link_conformance_promotion (
@@ -1621,7 +1623,7 @@ CREATE TABLE item_item_link_conformance_promotion (
     progressed_at TIMESTAMPTZ
 );
 
--- Cardinality promotion passes (step 4.4): after a perspective's new cardinality revision, the items behind it are
+-- Cardinality promotion passes: after a perspective's new cardinality revision, the items behind it are
 -- judged again by their link counts a batch at a time from a saved cursor. Deleted when it finishes.
 CREATE TABLE cardinality_promotion (
     perspective_id UUID PRIMARY KEY REFERENCES schema_item_item_link_perspective (id) ON DELETE CASCADE,
@@ -1634,7 +1636,7 @@ CREATE TABLE cardinality_promotion (
     progressed_at  TIMESTAMPTZ
 );
 
--- A daily count per open transition and the item type or link type it reaches (steps 3.4, 4.5): items or links still
+-- A daily count per open transition and the item type or link type it reaches: items or links still
 -- standing in its way on that UTC day. The trend, and the stalled flag, read these.
 CREATE TABLE transition_sample (
     transition_id UUID   NOT NULL REFERENCES schema_transition (id) ON DELETE CASCADE,
@@ -1644,9 +1646,9 @@ CREATE TABLE transition_sample (
     PRIMARY KEY (transition_id, scope_id, sampled_on)
 );
 
--- ==== Peering (org.ntrloc.peering; docs/domain-peering-design-summary.md, materialized-proxies-design.md)
+-- ==== Peering (org.ntrloc.graph.peering)
 --
--- A relationship is one direction of one channel (§2, §11.7); its id is minted by the receiving domain when the request
+-- A relationship is one direction of one channel; its id is minted by the receiving domain when the request
 -- arrives, never a name either chose.
 
 -- What this domain calls itself to peers, and where they reach it: set on the Peering screen. Peers can be set up only
@@ -1676,14 +1678,14 @@ CREATE TABLE peering_outbound (
     requested_by           UUID NOT NULL REFERENCES security_user(id),
     status_changed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     lookups_offered        BOOLEAN NOT NULL DEFAULT false,
-    -- The target's key (§2), made by the target for every relationship: it signs everything the target says over it.
+    -- The target's key, made by the target for every relationship: it signs everything the target says over it.
     target_public_key      TEXT,
     target_fingerprint     TEXT,
-    -- Whether the target can hold copies (§9.3), as it last said in a signed answer; null until it's said.
+    -- Whether the target can hold copies, as it last said in a signed answer; null until it's said.
     target_holds_copies    BOOLEAN,
-    -- What it lends (§11.12), as a JSON list of {type, send, access}. Null: what ntrloc.peering.lend-types says.
+    -- What it lends, as a JSON list of {type, send, access}. Null: what ntrloc.peering.lend-types says.
     lends                  JSONB,
-    -- A change to what it lends (§11.13), proposed here, whole; the target's admin decides. Proposing again replaces it.
+    -- A change to what it lends, proposed here, whole; the target's admin decides. Proposing again replaces it.
     proposal_id            UUID,
     proposed_lends         JSONB,
     proposal_status        TEXT CHECK (proposal_status IN ('PENDING', 'ACCEPTED', 'DECLINED')),
@@ -1704,7 +1706,7 @@ CREATE TABLE peering_inbound (
     decided_at            TIMESTAMPTZ,
     decided_by            UUID REFERENCES security_user(id),
     -- The highest delivery sequence applied: anything at or below it is a replay or a resend, and is skipped.
-    source_url            TEXT,                   -- where the source answers lookups (§11.9), as it last said
+    source_url            TEXT,                   -- where the source answers lookups, as it last said
     -- This domain's name and URL as the source last heard them, in an answer to its status check.
     told_name             TEXT,
     told_url              TEXT,
@@ -1714,7 +1716,7 @@ CREATE TABLE peering_inbound (
     target_private_key_secret_id UUID REFERENCES secret(id),
     target_public_key     TEXT,
     target_fingerprint    TEXT,
-    lends                 JSONB,                  -- as the source asked (§11.12), or as changed (§11.13)
+    lends                 JSONB,                  -- as the source asked, or as changed
     proposal_id           UUID,
     proposed_lends        JSONB,
     proposal_status       TEXT CHECK (proposal_status IN ('PENDING', 'ACCEPTED', 'DECLINED')),
@@ -1723,7 +1725,7 @@ CREATE TABLE peering_inbound (
     proposal_decided_by   UUID REFERENCES security_user(id)
 );
 
--- What's changed here because of what arrived over a relationship, in plain words, for its admin (§9.8).
+-- What's changed here because of what arrived over a relationship, in plain words, for its admin.
 CREATE TABLE peering_inbound_change (
     id               UUID PRIMARY KEY DEFAULT uuidv7(),
     relationship_id  UUID NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
@@ -1740,9 +1742,10 @@ CREATE TABLE peering_inbound_state (
     last_received_at      TIMESTAMPTZ
 );
 
--- What a target has applied over a relationship, above peering_inbound_state.last_applied_sequence (below which everything
+-- What a target has applied over a relationship, above peering_inbound_state.last_applied_sequence (below which
+-- everything
 -- is): messages arrive out of sequence, those held at the source coming later. Folded into the mark as gaps fill
--- (docs/ntrloc-operational-problems-design.md §3.6).
+--.
 CREATE TABLE peering_inbound_applied (
     inbound_id UUID   NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
     sequence   BIGINT NOT NULL,
@@ -1750,7 +1753,7 @@ CREATE TABLE peering_inbound_applied (
 );
 
 -- On the target, what it has refused from a source, definitely: a type (about = the origin type) or an item (about =
--- the origin item), with the type's name here and why. Cleared when that type or item is next applied (§3.4, §3.5).
+-- the origin item), with the type's name here and why. Cleared when that type or item is next applied.
 CREATE TABLE peering_inbound_refusal (
     inbound_id     UUID NOT NULL REFERENCES peering_inbound(id) ON DELETE CASCADE,
     about          UUID NOT NULL,
@@ -1764,7 +1767,7 @@ CREATE TABLE peering_inbound_refusal (
 );
 
 -- On the target, peering taken down on purpose: while a row is here, every peering request is answered 503 with
--- until and note, so peers show a notice rather than an alarm and come back at until (§3.3).
+-- until and note, so peers show a notice rather than an alarm and come back at until.
 CREATE TABLE peering_maintenance (
     only_one BOOLEAN PRIMARY KEY DEFAULT true CHECK (only_one),
     until    TIMESTAMPTZ,
@@ -1777,7 +1780,7 @@ CREATE TABLE peering_maintenance (
 -- (PeeringOutboxObserver). delivered_at: once the target has applied it. A type's last type message is what's been
 -- sent of it. delivery_sequence is numbered when first sent, under the relationship's delivery lock, so it increases in
 -- the order the target sees messages; sequence_number can't serve, since transactions commit out of insert order.
--- A message the target didn't apply (docs/ntrloc-operational-problems-design.md §3.4–3.6): refusal says why
+-- A message the target didn't apply: refusal says why
 -- (Delivery.Reason; last_error has the target's words), failing_since since when, refusals how many times, and
 -- next_attempt_at when to send it again. Until then it, and what depends on it, waits; everything else goes on. A
 -- definite refusal is held (no next attempt) until an admin's Try again; FAILED is tried again after growing waits.
@@ -1809,7 +1812,7 @@ CREATE INDEX peering_outbox_type_idx ON peering_outbox (relationship_id, origin_
     WHERE kind IN ('TYPE_LENT', 'TYPE_MATERIALIZED', 'TYPE_REACHABLE', 'TYPE_WITHDRAWN');
 CREATE INDEX peering_outbox_refused_idx ON peering_outbox (relationship_id) WHERE delivered_at IS NULL AND refusal IS NOT NULL;
 
--- On the source, files' bytes to send, as units of their own (§3.7): one per binary per relationship, sent as soon as
+-- On the source, files' bytes to send, as units of their own: one per binary per relationship, sent as soon as
 -- it's queued, apart from the changes that need it (which wait for it). length: to choose its lane (small files have a
 -- slot kept for them). made_from: a rendition's original, whose bytes go first, as the target records one against the
 -- other. claimed_until: a node is sending it, until then (if the node goes, another takes it after). The rest as in
@@ -1837,7 +1840,7 @@ CREATE INDEX peering_content_outbox_unsent_idx ON peering_content_outbox (relati
 
 -- How sending over an outbound relationship is going, made on first use: the last delivery sequence handed out (see
 -- peering_outbox.delivery_sequence), the last status check and what went wrong with it, and whether the peer can't be
--- sent to now (§3.3): state set when it can't be reached, is down for maintenance, or doesn't recognise this domain.
+-- sent to now: state set when it can't be reached, is down for maintenance, or doesn't recognise this domain.
 -- Such a peer gets nothing but a probe, at next_probe_at; answered, state is cleared and delivery resumes. since: when
 -- it entered its state; observed and detail: what was seen, for the admin.
 CREATE TABLE peering_outbound_state (
@@ -1856,11 +1859,11 @@ CREATE TABLE peering_outbound_state (
     CHECK ((state IS NULL) = (since IS NULL) AND (state IS NULL) = (next_probe_at IS NULL))
 );
 
--- What's foreign here (§11.3), behind PeeringOrigins / PeeringOriginWriter. A proxy is an ordinary local item of an
+-- What's foreign here, behind PeeringOrigins / PeeringOriginWriter. A proxy is an ordinary local item of an
 -- ordinary local item type; these tables are all that marks either as foreign. source: the id of the relationship it
 -- arrived over. Ids are mapped, never reused, so a peer never chooses ids in the local id space.
 
--- A lent item type. kind (§11.12, §9): PLACEHOLDER (items held as empty proxies), REFERENCED (never held; read at
+-- A lent item type. kind: PLACEHOLDER (items held as empty proxies), REFERENCED (never held; read at
 -- their source) or MATERIALIZED (held as copies). A removed lent type or trait keeps its row, so it's still known as
 -- lent; lent again, its origin maps to the one made anew.
 CREATE TABLE peering_type_origin (
@@ -1895,7 +1898,7 @@ CREATE TABLE peering_item_origin (
     UNIQUE (source, origin_item_id)
 );
 
--- A received link: item-item, item-binary or binary-binary (§9.9-9.11). No FK: the link is deleted through the
+-- A received link: item-item, item-binary or binary-binary. No FK: the link is deleted through the
 -- journal, which forgets its row in the same transaction.
 CREATE TABLE peering_link_origin (
     link_id        UUID PRIMARY KEY,
@@ -1904,7 +1907,7 @@ CREATE TABLE peering_link_origin (
     UNIQUE (source, origin_link_id)
 );
 
--- The journal (§6), behind JournalStoreReader / JournalStoreWriter: what's been received from peers, apart from the
+-- The journal, behind JournalStoreReader / JournalStoreWriter: what's been received from peers, apart from the
 -- ledger. Lending, not giving: when the origin reclaims an item its entries are purged, leaving only a data-free record
 -- that it was reclaimed (or released). item_id: the local proxy; payload: by local property id, as ledger payloads are.
 CREATE TABLE journal_entry (

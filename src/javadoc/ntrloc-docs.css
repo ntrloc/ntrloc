@@ -1,0 +1,305 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* ntrloc javadoc theme: palette, light/dark modes, package navigation pane. */
+
+:root {
+    --body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --block-font-family: var(--body-font-family);
+    --code-font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    /* Relative to the browser's base size (16px by default), as in the admin UI. */
+    --body-font-size: 1rem;
+    --block-font-size: 1rem;
+    --code-font-size: 0.9rem;
+    --nav-font-size: 0.875rem;
+    --block-line-height: 1.6;
+
+    --body-text-color: #1f2328;
+    --block-text-color: #1f2328;
+    --body-background-color: #ffffff;
+    --detail-background-color: #ffffff;
+    --code-background-color: #f3f4f6;
+    --mark-background-color: #f6f8fa;
+    --detail-block-color: #f6f8fa;
+    --navbar-background-color: #1e2633;
+    --navbar-text-color: #f3f5f8;
+    --subnav-background-color: #eef1f5;
+    --subnav-link-color: #34506e;
+    --selected-background-color: #2f6fde;
+    --selected-text-color: #ffffff;
+    --selected-link-color: #ffffff;
+    --table-header-color: #eef1f5;
+    --even-row-color: #ffffff;
+    --odd-row-color: #f8f9fb;
+    --title-color: #111827;
+    --link-color: #1f5fbf;
+    --link-color-active: #c2410c;
+    --toc-background-color: #fafbfc;
+    --toc-highlight-color: #e3e9f2;
+    --toc-hover-color: #eef1f5;
+    --snippet-background-color: #f6f8fa;
+    --snippet-highlight-color: #fde4b8;
+    --border-color: #e3e6eb;
+    --table-border-color: #9aa3ae;
+    --search-input-background-color: #ffffff;
+    --search-input-text-color: #1f2328;
+    --search-input-placeholder-color: #8b949e;
+    --search-tag-highlight-color: #fff3a3;
+    --button-border-color: #c4cbd5;
+    --invalid-tag-background-color: #ffe6e6;
+    --invalid-tag-text-color: #1f2328;
+    --max-content-width: none;
+
+    /* The admin UI's --primary and --secondary hues, darkened to 4.5:1 on white; dark mode uses them as is. */
+    --nd-type-color: #0a78c2;
+    --nd-method-color: #a8630f;
+    --nd-brand-color: #40b3ff;
+
+    --nd-pane-width: 300px;
+    --nd-muted-color: #6b7280;
+    --nd-icon-filter: none;
+    --nd-kind-class: #2f6fde;
+    --nd-kind-interface: #15803d;
+    --nd-kind-record: #7c3aed;
+    --nd-kind-enum: #c2410c;
+    --nd-kind-annotation: #0e7490;
+    --nd-kind-exception: #b91c1c;
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    --body-text-color: #d6dae1;
+    --block-text-color: #c9ced6;
+    --body-background-color: #15181d;
+    --detail-background-color: #15181d;
+    --code-background-color: #232830;
+    --mark-background-color: #20242b;
+    --detail-block-color: #1c2026;
+    --navbar-background-color: #0d1014;
+    --navbar-text-color: #e6e9ee;
+    --subnav-background-color: #1d2128;
+    --subnav-link-color: #9cbcf0;
+    --selected-background-color: #3b7be6;
+    --selected-text-color: #ffffff;
+    --selected-link-color: #ffffff;
+    --table-header-color: #20252c;
+    --even-row-color: #171a20;
+    --odd-row-color: #1b1f25;
+    --title-color: #eef0f3;
+    --link-color: #7fb0ff;
+    --link-color-active: #f5a35c;
+    --toc-background-color: #181b21;
+    --toc-highlight-color: #263042;
+    --toc-hover-color: #20252d;
+    --snippet-background-color: #1d2128;
+    --snippet-highlight-color: #5c4318;
+    --border-color: #2a2f37;
+    --table-border-color: #4a525e;
+    --search-input-background-color: #1f232a;
+    --search-input-text-color: #e6e9ee;
+    --search-input-placeholder-color: #7d8591;
+    --search-tag-highlight-color: #5f5410;
+    --button-border-color: #3a414c;
+    --invalid-tag-background-color: #4a1f1f;
+    --invalid-tag-text-color: #f3f5f8;
+
+    --nd-type-color: #3b9bdb;
+    --nd-method-color: #e8952f;
+    --nd-brand-color: #3b9bdb;
+
+    --nd-muted-color: #8b939f;
+    --nd-icon-filter: invert(1) brightness(0.85);
+    --nd-kind-class: #6ea2ff;
+    --nd-kind-interface: #4ccb7a;
+    --nd-kind-record: #b48cff;
+    --nd-kind-enum: #f59e5b;
+    --nd-kind-annotation: #3cc3d6;
+    --nd-kind-exception: #f87171;
+    color-scheme: dark;
+}
+
+/* Javadoc's own greys that aren't variables. */
+:root[data-theme="dark"] .main-grid nav.toc button { color: var(--nd-muted-color); }
+:root[data-theme="dark"] kbd, :root[data-theme="dark"] .search-tag-desc-result, :root[data-theme="dark"] .search-tag-holder-result {
+    color: var(--nd-muted-color);
+}
+:root[data-theme="dark"] kbd { background: var(--code-background-color); border-color: var(--border-color); box-shadow: none; }
+:root[data-theme="dark"] main img, :root[data-theme="dark"] nav img, :root[data-theme="dark"] button img {
+    filter: var(--nd-icon-filter);
+}
+:root[data-theme="dark"] .ui-widget-content, :root[data-theme="dark"] .ui-autocomplete {
+    background: var(--detail-background-color);
+    color: var(--body-text-color);
+    border-color: var(--border-color);
+}
+:root[data-theme="dark"] .ui-autocomplete-category { background: var(--subnav-background-color); color: var(--body-text-color); }
+:root[data-theme="dark"] .ui-state-active, :root[data-theme="dark"] .ui-menu .ui-menu-item-wrapper.ui-state-active {
+    background: var(--selected-background-color);
+    color: var(--selected-text-color);
+    border-color: var(--selected-background-color);
+}
+
+/* Type names blue, method names orange. Method links point at "#name(...)"; constructor links at "#%3Cinit%3E(...)". */
+/* External member links carry a type's title too: type links are the ones without a "#member". */
+main a:is([title^="class "], [title^="interface "], [title^="enum "], [title^="annotation "], [title^="record "]):not([href*="#"]):is(:link, :visited),
+main a[href*="%3Cinit%3E"]:is(:link, :visited),
+main .inherited-list h3 a:is(:link, :visited),
+main .description-from-type-label a:is(:link, :visited),
+main .type-signature .element-name,
+main .constructor-details .member-signature .element-name,
+main .constructor-details section.detail > h3 {
+    color: var(--nd-type-color);
+}
+main a[href*="("]:not([href*="%3Cinit%3E"], .description-from-type-label a):is(:link, :visited),
+main .method-details .member-signature .element-name,
+main .method-details section.detail > h3 {
+    color: var(--nd-method-color);
+}
+main a:is([title^="class "], [title^="interface "], [title^="enum "], [title^="annotation "], [title^="record "], [href*="("]):hover {
+    text-decoration: underline;
+}
+
+/* Header: brand name and theme toggle. */
+.top-nav .nav-content a.nd-brand:is(:link, :visited) {
+    margin: 0 30px 0 12px; /* plus the menu item's own padding: 40px to the OVERVIEW text */
+    color: var(--nd-brand-color);
+    font-weight: 600;
+    font-size: 1.15rem;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+.top-nav .nav-content a.nd-brand:hover { color: var(--nd-brand-color); opacity: 0.85; }
+.nd-theme-toggle {
+    margin-left: auto;
+    margin-right: 12px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--navbar-text-color);
+    cursor: pointer;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+.nd-theme-toggle:hover, .nd-theme-toggle:focus-visible { border-color: rgba(255, 255, 255, 0.35); outline: none; }
+.nd-theme-toggle svg { width: 18px; height: 18px; }
+
+/* Layout: package pane | content | page contents. */
+.main-grid > main { order: 1; }
+.main-grid > nav.toc { order: 2; }
+.main-grid > .nd-packages { order: 0; }
+/* Javadoc places this sidebar on the left; mirror its show/hide controls for the right. */
+.main-grid nav.toc button.show-sidebar { left: auto; right: 0; }
+.main-grid nav.toc button > img { transform: scaleX(-1); }
+
+.nd-packages {
+    flex: 0 0 var(--nd-pane-width);
+    width: var(--nd-pane-width);
+    position: sticky;
+    top: var(--nav-height);
+    height: calc(100vh - var(--nav-height));
+    display: flex;
+    flex-direction: column;
+    background: var(--toc-background-color);
+    border-right: 1px solid var(--border-color);
+    font-family: var(--body-font-family);
+    font-size: var(--nav-font-size);
+    box-sizing: border-box;
+    z-index: 1;
+}
+.nd-packages-header {
+    padding: 12px 12px 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+.nd-packages-title {
+    font-weight: 600;
+    color: var(--title-color);
+    font-size: 0.86em;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+}
+.nd-packages-title span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--nd-muted-color); }
+.nd-filter {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--search-input-background-color);
+    color: var(--search-input-text-color);
+    font: inherit;
+}
+.nd-filter::placeholder { color: var(--search-input-placeholder-color); }
+.nd-filter:focus { outline: 2px solid var(--selected-background-color); outline-offset: -1px; }
+.nd-tree {
+    list-style: none;
+    margin: 0;
+    padding: 6px 0 24px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    flex: 1 1 auto;
+}
+.nd-tree ul { list-style: none; margin: 0; padding: 0; }
+.nd-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 10px 4px 6px;
+    line-height: 1.35;
+}
+.nd-row:hover { background: var(--toc-hover-color); }
+.nd-row.nd-current { background: var(--toc-highlight-color); }
+.nd-row a:link, .nd-row a:visited { color: var(--body-text-color); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nd-row.nd-current a { font-weight: 600; }
+.nd-row a:hover { color: var(--link-color); }
+.nd-twisty {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--nd-muted-color);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+}
+.nd-twisty:hover { color: var(--body-text-color); }
+.nd-twisty svg { width: 12px; height: 12px; transition: transform 0.12s; }
+.nd-package[aria-expanded="true"] > .nd-row .nd-twisty svg { transform: rotate(90deg); }
+.nd-package[aria-expanded="false"] > ul { display: none; }
+.nd-package > ul .nd-row { padding-left: 30px; }
+.nd-kind {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: 4px;
+    font: 700 10px/16px var(--code-font-family);
+    text-align: center;
+    color: #ffffff;
+    background: var(--nd-kind-class);
+}
+:root[data-theme="dark"] .nd-kind { color: #0d1014; }
+.nd-kind-interface { background: var(--nd-kind-interface); }
+.nd-kind-record { background: var(--nd-kind-record); }
+.nd-kind-enum { background: var(--nd-kind-enum); }
+.nd-kind-annotation { background: var(--nd-kind-annotation); }
+.nd-kind-exception { background: var(--nd-kind-exception); }
+.nd-nested { color: var(--nd-muted-color); }
+.nd-empty { padding: 12px; color: var(--nd-muted-color); }
+.nd-hidden { display: none !important; }
+
+@media screen and (max-width: 1000px) {
+    .nd-packages { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .nd-twisty svg { transition: none; }
+}

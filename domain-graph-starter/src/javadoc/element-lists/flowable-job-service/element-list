@@ -1,0 +1,15 @@
+org.flowable.job.service
+org.flowable.job.service.event.impl
+org.flowable.job.service.impl
+org.flowable.job.service.impl.asyncexecutor
+org.flowable.job.service.impl.asyncexecutor.multitenant
+org.flowable.job.service.impl.cmd
+org.flowable.job.service.impl.history.async
+org.flowable.job.service.impl.history.async.util
+org.flowable.job.service.impl.nontx
+org.flowable.job.service.impl.persistence
+org.flowable.job.service.impl.persistence.entity
+org.flowable.job.service.impl.persistence.entity.data
+org.flowable.job.service.impl.persistence.entity.data.impl
+org.flowable.job.service.impl.persistence.entity.data.impl.cachematcher
+org.flowable.job.service.impl.util

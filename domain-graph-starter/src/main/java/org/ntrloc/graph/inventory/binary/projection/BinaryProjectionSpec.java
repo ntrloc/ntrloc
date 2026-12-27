@@ -14,7 +14,7 @@ import java.util.Map;
  * A binary projection, by name: the binaries of one binary type (and its subtypes) or trait, among those it's scoped
  * to. Exactly one of {@code binaryTypeName} and {@code traitName} is set.
  *
- * @param properties    the properties to return, by path as {@link ProjectedBinary#properties} nests them: a declared
+ * @param properties    the properties to return, by path as {@link ProjectedBinary}'s {@code properties} nests them: a declared
  *                      property by name, a group whole ({@code extracted}), or a path in one ({@code extracted.exif.Make}).
  *                      Null: all of them.
  * @param filter        on known properties of the type or trait

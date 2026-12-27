@@ -201,11 +201,18 @@
                         <quiet>true</quiet>
                         <doclint>${javadoc.doclint}</doclint>
                         <failOnWarnings>true</failOnWarnings>
+                        <bottom>Copyright &#169; 2026 Ntrloc LLC and contributors.</bottom>
                         <additionalOptions>
                             <additionalOption>-Xmaxwarns</additionalOption>
                             <additionalOption>100000</additionalOption>
                             <additionalOption>-Xmaxerrs</additionalOption>
                             <additionalOption>100000</additionalOption>
+                            <!-- The ntrloc theme (src/javadoc): palette, light/dark modes, package navigation pane.
+                                 Every module that builds javadoc sits directly under the root. -->
+                            <additionalOption>--add-stylesheet</additionalOption>
+                            <additionalOption>'${project.basedir}/../src/javadoc/ntrloc-docs.css'</additionalOption>
+                            <additionalOption>--add-script</additionalOption>
+                            <additionalOption>'${project.basedir}/../src/javadoc/ntrloc-docs.js'</additionalOption>
                         </additionalOptions>
                     </configuration>
                     <executions>
