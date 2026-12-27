@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -188,8 +189,8 @@ public class ChangesetImpactService {
         for (ChangesetPipelineService.PipelineChange change : changesetPipelines.changes(changesetId)) {
             AdminItemDefinitionView type = types.get(change.itemTypeId());
             if (type == null) continue;
-            List<Pipeline> was = before.pipelinesFor(type.id());
-            List<Pipeline> will = after.pipelinesFor(type.id());
+            Optional<Pipeline> was = before.pipelineFor(type.id());
+            Optional<Pipeline> will = after.pipelineFor(type.id());
             Map<UUID, int[]> moves = new TreeMap<>();
             List<UUID> itemIds = register.itemIdsOfType(type.id(), ITEM_SAMPLE);
             for (UUID itemId : itemIds) {
@@ -207,9 +208,9 @@ public class ChangesetImpactService {
         return impacts;
     }
 
-    private Set<UUID> evaluate(List<Pipeline> pipelines, Map<UUID, Object> properties, UUID itemId) {
+    private Set<UUID> evaluate(Optional<Pipeline> pipeline, Map<UUID, Object> properties, UUID itemId) {
         Set<UUID> categories = new HashSet<>();
-        pipelines.forEach(p -> categories.addAll(PipelineEvaluator.evaluate(p, properties, itemId, register)));
+        pipeline.ifPresent(p -> categories.addAll(PipelineEvaluator.evaluate(p, properties, itemId, register)));
         return categories;
     }
 

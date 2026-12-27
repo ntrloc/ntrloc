@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WatchDerivationTest {
 
     private static Pipeline pipelineOf(SignalBlock... signals) {
-        return new Pipeline(UUID.randomUUID(), List.of(signals), List.of(),
+        return new Pipeline(List.of(signals), List.of(),
                 new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
     }
 
@@ -141,7 +141,7 @@ class WatchDerivationTest {
         AddCategories weddingsRow = new AddCategories(UUID.randomUUID(), Gate.of(weddings.id()), List.of(UUID.randomUUID()));
         Select select = new Select(UUID.randomUUID(), null, List.of(natureRow, weddingsRow));
 
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(group), List.of(select),
+        Pipeline pipeline = new Pipeline(List.of(group), List.of(select),
                 new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
 
         Set<UUID> watches = WatchDerivation.derive(pipeline);
@@ -155,7 +155,7 @@ class WatchDerivationTest {
      */
     @Test
     void aPipelineWithNoSignalsWatchesOnlyItemCreated() {
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(),
+        Pipeline pipeline = new Pipeline(List.of(), List.of(),
                 new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
         assertThat(WatchDerivation.derive(pipeline)).containsExactly(WatchDerivation.ITEM_CREATED);
     }

@@ -51,7 +51,7 @@ class PipelineEvaluatorTest {
     private Pipeline singleGatedCarrier(Condition gateCondition, CarrierBlock carrier) {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.of(gateCondition), List.of(carrier), start, end, List.of(
+        return new Pipeline(List.of(gateCondition), List.of(carrier), start, end, List.of(
                 new Route(start.id(), List.of(carrier.id())),
                 new Route(carrier.id(), List.of(end.id()))));
     }
@@ -86,7 +86,7 @@ class PipelineEvaluatorTest {
         RemoveCategories remove = new RemoveCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, remove), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(gate), List.of(seed, remove), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(remove.id())),
                 new Route(remove.id(), List.of(end.id()))));
@@ -104,7 +104,7 @@ class PipelineEvaluatorTest {
         SetCategories set = new SetCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(discontinuedCategory));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, set), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(gate), List.of(seed, set), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(set.id())),
                 new Route(set.id(), List.of(end.id()))));
@@ -119,7 +119,7 @@ class PipelineEvaluatorTest {
         AddCategories add = new AddCategories(UUID.randomUUID(), null, List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id()))));
 
@@ -135,7 +135,7 @@ class PipelineEvaluatorTest {
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(gate.id()));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, filter), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(gate), List.of(seed, filter), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(filter.id())),
                 new Route(filter.id(), List.of(end.id()))));
@@ -152,7 +152,7 @@ class PipelineEvaluatorTest {
         Filter filter = new Filter(UUID.randomUUID(), Gate.of(gate.id()));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(gate), List.of(seed, filter), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(gate), List.of(seed, filter), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(filter.id())),
                 new Route(filter.id(), List.of(end.id()))));
@@ -173,7 +173,7 @@ class PipelineEvaluatorTest {
         AddCategories addB = new AddCategories(UUID.randomUUID(), null, List.of(categoryB));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(addA, addB), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(), List.of(addA, addB), start, end, List.of(
                 new Route(start.id(), List.of(addA.id(), addB.id())),
                 new Route(addA.id(), List.of(end.id())),
                 new Route(addB.id(), List.of(end.id()))));
@@ -194,7 +194,7 @@ class PipelineEvaluatorTest {
         RemoveCategories removeA = new RemoveCategories(UUID.randomUUID(), null, List.of(categoryA));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(addA, addB, removeA), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(), List.of(addA, addB, removeA), start, end, List.of(
                 new Route(start.id(), List.of(addA.id(), addB.id())),
                 new Route(addA.id(), List.of(removeA.id())),
                 new Route(addB.id(), List.of(removeA.id())),
@@ -214,7 +214,7 @@ class PipelineEvaluatorTest {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(both.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(both), List.of(add), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(both), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id()))));
 
@@ -243,7 +243,7 @@ class PipelineEvaluatorTest {
         End end = new End(UUID.randomUUID());
         // Only the nature row's own output is routed anywhere -- isolating that each row is its own
         // independently addressable carrier pin, not just reachable via the block's primary one.
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres), List.of(select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(genres), List.of(select), start, end, List.of(
                 new Route(start.id(), List.of(select.id())),
                 new Route(natureRow.id(), List.of(end.id()))));
 
@@ -270,7 +270,7 @@ class PipelineEvaluatorTest {
         End end = new End(UUID.randomUUID());
         // Only Select's own primary pin routes to End here -- the rows' own outputs are deliberately
         // unrouted, isolating exactly what (Otherwise) alone carries.
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres), List.of(seed, select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(genres), List.of(seed, select), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(select.id())),
                 new Route(select.id(), List.of(end.id()))));
@@ -299,7 +299,7 @@ class PipelineEvaluatorTest {
 
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres, active), List.of(seed, select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(genres, active), List.of(seed, select), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(select.id())),
                 new Route(natureRow.id(), List.of(end.id())),
@@ -329,7 +329,7 @@ class PipelineEvaluatorTest {
 
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres), List.of(seed, select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(genres), List.of(seed, select), start, end, List.of(
                 new Route(start.id(), List.of(seed.id())),
                 new Route(seed.id(), List.of(select.id())),
                 new Route(select.id(), List.of(end.id()))));
@@ -363,7 +363,7 @@ class PipelineEvaluatorTest {
 
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(genres, approved), List.of(select, natureFilter, weddingsFilter),
+        Pipeline pipeline = new Pipeline(List.of(genres, approved), List.of(select, natureFilter, weddingsFilter),
                 start, end, List.of(
                 new Route(start.id(), List.of(select.id())),
                 new Route(natureRow.id(), List.of(natureFilter.id())),
@@ -393,7 +393,7 @@ class PipelineEvaluatorTest {
             previous = add.id();
         }
         routes.add(new Route(previous, List.of(end.id())));
-        return new Pipeline(UUID.randomUUID(), signals, List.copyOf(adds), start, end, routes);
+        return new Pipeline(signals, List.copyOf(adds), start, end, routes);
     }
 
     private Map<UUID, Object> embargoed(Boolean value) {

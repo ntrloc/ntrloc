@@ -6,6 +6,7 @@ package org.ntrloc.graph.configuration.access.pipeline;
 
 import org.ntrloc.graph.configuration.access.lang.Pipeline;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,22 +17,21 @@ import java.util.UUID;
 public interface PipelineSource {
 
     /**
-     * The item type's pipelines watching any of the facts that changed.
+     * The item type's pipeline, when it watches any of the facts that changed.
      *
      * @param itemTypeId the item type
      * @param changedFactIds the facts that changed
-     * @return the pipelines
+     * @return the pipeline, or empty
      */
-    List<Pipeline> pipelinesWatching(UUID itemTypeId, Set<UUID> changedFactIds);
+    Optional<Pipeline> pipelineWatching(UUID itemTypeId, Set<UUID> changedFactIds);
 
     /**
-     * Every pipeline bound to the item type, whatever it watches: for recalculating an existing item's categories on
-     * request.
+     * The item type's pipeline, whatever it watches: for recalculating an existing item's categories on request.
      *
      * @param itemTypeId the item type
-     * @return the pipelines
+     * @return the pipeline, or empty
      */
-    List<Pipeline> pipelinesFor(UUID itemTypeId);
+    Optional<Pipeline> pipelineFor(UUID itemTypeId);
 
     /**
      * Every pipeline, of any item type, watching any of these facts (properties, states, link perspectives): those that

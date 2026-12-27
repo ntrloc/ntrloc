@@ -5,6 +5,7 @@
 package org.ntrloc.graph.configuration.access.pipeline;
 
 import org.junit.jupiter.api.Test;
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.inventory.item.mutation.CoordinatorTestDomainInitializer;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineAdminController.PipelineView;
@@ -36,7 +37,7 @@ class CategoryDecisionPipelineAdminControllerIntegrationTest extends AbstractInt
         PipelineView byType = get("/api/admin/category-decision-pipelines/by-item-type/" + fixture.productTypeId());
 
         assertThat(byType.itemTypeId()).isEqualTo(fixture.productTypeId());
-        assertThat(byType.pipeline().carrierBlocks()).isEmpty();
+        assertThat(byType.pipeline().carrierBlocks()).singleElement().isInstanceOf(AddCategories.class);
         assertThat(get("/api/admin/category-decision-pipelines/" + byType.id())).isEqualTo(byType);
     }
 

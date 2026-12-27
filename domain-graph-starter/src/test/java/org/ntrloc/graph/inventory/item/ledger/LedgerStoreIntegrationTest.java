@@ -133,9 +133,8 @@ class LedgerStoreIntegrationTest extends AbstractIntegrationTest {
         // Same proof for the category decision pipeline's own CategoryAttribution variant.
         UUID itemId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
-        UUID pipelineId = UUID.randomUUID();
         UUID txn = UUID.randomUUID();
-        PipelineAppliedCategory attributed = new PipelineAppliedCategory(categoryId, pipelineId);
+        PipelineAppliedCategory attributed = new PipelineAppliedCategory(categoryId);
 
         ledgerStore.append(List.of(new ItemUpdateEntry(itemId, Map.of(), Map.of(), Set.of(), Set.of(attributed), Set.of())), txn, actor, OffsetDateTime.now());
         ledgerStore.commit(txn, UUID.randomUUID());

@@ -15,7 +15,6 @@ import java.util.UUID;
  * routes. Checked at construction that every gate pin and route resolves; deeper structure is PipelineValidation's.
  * Watches are derived (WatchDerivation).
  *
- * @param id the pipeline
  * @param topLevelSignals the conditions gates can reach
  * @param carrierBlocks its carrier blocks
  * @param start its start
@@ -23,7 +22,6 @@ import java.util.UUID;
  * @param routes its routes
  */
 public record Pipeline(
-        UUID id,
         List<SignalBlock> topLevelSignals,
         List<CarrierBlock> carrierBlocks,
         Start start,
@@ -31,9 +29,8 @@ public record Pipeline(
         List<Route> routes
 ) {
 
-    /** Requires an id, a start and an end, and checks that every gate pin and route resolves. */
+    /** Requires a start and an end, and checks that every gate pin and route resolves. */
     public Pipeline {
-        if (id == null) throw new IllegalArgumentException("Pipeline requires an id");
         if (start == null) throw new IllegalArgumentException("Pipeline requires exactly one start");
         if (end == null) throw new IllegalArgumentException("Pipeline requires exactly one end");
         topLevelSignals = topLevelSignals == null ? List.of() : List.copyOf(topLevelSignals);

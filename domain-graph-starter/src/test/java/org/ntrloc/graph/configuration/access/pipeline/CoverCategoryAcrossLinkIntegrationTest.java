@@ -118,7 +118,7 @@ class CoverCategoryAcrossLinkIntegrationTest extends AbstractIntegrationTest {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(productEmbargoed.id()), List.of(embargoedCover));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.of(productEmbargoed), List.of(add), start, end,
+        return new Pipeline(List.of(productEmbargoed), List.of(add), start, end,
                 List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
     }
 

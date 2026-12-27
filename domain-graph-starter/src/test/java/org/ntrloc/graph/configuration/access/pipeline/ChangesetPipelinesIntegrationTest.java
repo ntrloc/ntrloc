@@ -105,14 +105,14 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
     void aPipelineSavedInTheChangeset_roundTripsWhole_andLeavesLiveAlone() {
         Pipeline pipeline = colorIs("red", red);
         PipelineLayout layout = new PipelineLayout(Map.of(pipeline.start().id().toString(), new Point(10, 20)), Map.of());
+        Pipeline liveBefore = livePipelines.findByItemTypeId(fixture.productTypeId()).orElseThrow().pipeline();
 
         PipelineView saved = save(pipeline, layout).expectStatus().isOk().expectBody(PipelineView.class).returnResult().getResponseBody();
 
         assertThat(saved.pipeline()).isEqualTo(pipeline);
         assertThat(saved.layout()).isEqualTo(layout);
         assertThat(read()).isEqualTo(saved);
-        var live = livePipelines.findByItemTypeId(fixture.productTypeId()).orElseThrow();
-        assertThat(live.pipeline().carrierBlocks()).isEmpty();
+        assertThat(livePipelines.findByItemTypeId(fixture.productTypeId()).orElseThrow().pipeline()).isEqualTo(liveBefore);
     }
 
     @Test
@@ -177,7 +177,7 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         Select select = new Select(UUID.randomUUID(), null, List.of(redRow, blueRow));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(isRed, isBlue), List.of(select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(isRed, isBlue), List.of(select), start, end, List.of(
                 new Route(start.id(), List.of(select.id())), new Route(select.id(), List.of(end.id())), new Route(redRow.id(), List.of(end.id()))));
 
         save(pipeline, null).expectStatus().isBadRequest()
@@ -272,7 +272,7 @@ class ChangesetPipelinesIntegrationTest extends AbstractIntegrationTest {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.of(gate), List.of(add), start, end, List.of(
+        return new Pipeline(List.of(gate), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
     }
 

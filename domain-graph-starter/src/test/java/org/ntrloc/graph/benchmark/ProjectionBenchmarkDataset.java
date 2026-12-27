@@ -191,7 +191,7 @@ final class ProjectionBenchmarkDataset {
             previous = add.id();
         }
         routes.add(new Route(previous, List.of(end.id())));
-        var pipeline = new Pipeline(UUID.randomUUID(), conditions, adds, start, end, routes);
+        var pipeline = new Pipeline(conditions, adds, start, end, routes);
 
         // Saved whole in a changeset, with the version it was read at, and applied.
         String changesetId = http.post(adminToken, "/api/changesets", Map.of("name", "Bench pipeline")).get("id").asString();

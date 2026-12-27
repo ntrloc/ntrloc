@@ -7,11 +7,10 @@ package org.ntrloc.graph.inventory.item.ledger;
 import java.util.UUID;
 
 /**
- * A category conferred or revoked by a category decision pipeline. pipelineId lets a later evaluation of the same
- * pipeline revoke only what it applied: a category held manually, or by another pipeline, is left alone.
+ * A category conferred or revoked by the item type's category decision pipeline. A later evaluation revokes only what
+ * the pipeline applied: a category held manually is left alone.
  *
  * @param categoryId the category
- * @param pipelineId the pipeline
  */
-public record PipelineAppliedCategory(UUID categoryId, UUID pipelineId) implements CategoryAttribution {
+public record PipelineAppliedCategory(UUID categoryId) implements CategoryAttribution {
 }

@@ -201,7 +201,7 @@ class FanOutWriteBenchmark {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(productEmbargoed.id()), List.of(embargoedCover));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(productEmbargoed), List.of(add), start, end,
+        Pipeline pipeline = new Pipeline(List.of(productEmbargoed), List.of(add), start, end,
                 List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
         String uri = changeset + "/pipelines/by-item-type/" + coverType;
         Map<String, Object> pipelineUpdate = new HashMap<>();

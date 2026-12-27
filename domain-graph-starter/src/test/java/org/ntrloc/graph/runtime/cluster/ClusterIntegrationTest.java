@@ -701,7 +701,7 @@ class ClusterIntegrationTest {
             AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(category));
             Start start = new Start(UUID.randomUUID());
             End end = new End(UUID.randomUUID());
-            return new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end,
+            return new Pipeline(List.of(), List.of(add), start, end,
                     List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
         }
 

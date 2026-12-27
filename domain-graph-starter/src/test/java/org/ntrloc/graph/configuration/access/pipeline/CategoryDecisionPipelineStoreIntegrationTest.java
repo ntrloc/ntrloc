@@ -70,7 +70,7 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
 
-        return new Pipeline(UUID.randomUUID(), List.of(either, colorGate), List.of(add, remove, filter), start, end, List.of(
+        return new Pipeline(List.of(either, colorGate), List.of(add, remove, filter), start, end, List.of(
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(remove.id())),
                 new Route(remove.id(), List.of(filter.id())),
@@ -92,16 +92,16 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
     }
 
     @Test
-    void pipelinesWatching_matchesOnAnyWatchedFactForTheRightItemType() {
+    void pipelineWatching_matchesOnAnyWatchedFactForTheRightItemType() {
         // buildStructurallyRichPipeline watches both colorPropertyId (colorIsRed) and
         // namePropertyId (nameIsSet) -- either one changing is independently a reason to run it.
         Pipeline pipeline = buildStructurallyRichPipeline();
         var created = store.createPipeline(fixture.productTypeId(), pipeline, new PipelineLayout(Map.of(), Map.of()));
 
         try {
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
                     .contains(pipeline);
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.namePropertyId())))
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.namePropertyId())))
                     .contains(pipeline);
         } finally {
             store.deletePipeline(created.id());
@@ -109,26 +109,26 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
     }
 
     @Test
-    void pipelinesWatching_excludesAPipelineThatDoesNotWatchAnyOfTheChangedFacts() {
+    void pipelineWatching_excludesAPipelineThatDoesNotWatchAnyOfTheChangedFacts() {
         Pipeline pipeline = buildStructurallyRichPipeline();
         var created = store.createPipeline(fixture.productTypeId(), pipeline, new PipelineLayout(Map.of(), Map.of()));
 
         try {
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.dimensionsWidthPropertyId())))
-                    .doesNotContain(pipeline);
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.dimensionsWidthPropertyId())))
+                    .isEmpty();
         } finally {
             store.deletePipeline(created.id());
         }
     }
 
     @Test
-    void pipelinesWatching_excludesAPipelineBoundToADifferentItemType() {
+    void pipelineWatching_excludesAPipelineBoundToADifferentItemType() {
         Pipeline pipeline = buildStructurallyRichPipeline();
         var created = store.createPipeline(fixture.productTypeId(), pipeline, new PipelineLayout(Map.of(), Map.of()));
 
         try {
-            assertThat(store.pipelinesWatching(fixture.contributorTypeId(), Set.of(fixture.colorPropertyId())))
-                    .doesNotContain(pipeline);
+            assertThat(store.pipelineWatching(fixture.contributorTypeId(), Set.of(fixture.colorPropertyId())))
+                    .isEmpty();
         } finally {
             store.deletePipeline(created.id());
         }
@@ -144,26 +144,26 @@ class CategoryDecisionPipelineStoreIntegrationTest extends AbstractIntegrationTe
         AddCategories colorAdd = new AddCategories(UUID.randomUUID(), Gate.of(colorGate.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline colorPipeline = new Pipeline(UUID.randomUUID(), List.of(colorGate), List.of(colorAdd), start, end, List.of(
+        Pipeline colorPipeline = new Pipeline(List.of(colorGate), List.of(colorAdd), start, end, List.of(
                 new Route(start.id(), List.of(colorAdd.id())),
                 new Route(colorAdd.id(), List.of(end.id()))));
 
         var created = store.createPipeline(fixture.productTypeId(), colorPipeline, new PipelineLayout(Map.of(), Map.of()));
         try {
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
                     .contains(colorPipeline);
 
             Condition nameGate = new Condition(UUID.randomUUID(), new StepToProperty(fixture.namePropertyId(), false, new Self()),
                     new StringEqualsPredicate(null, "Widget"));
             AddCategories nameAdd = new AddCategories(UUID.randomUUID(), Gate.of(nameGate.id()), List.of(categoryId));
-            Pipeline namePipeline = new Pipeline(colorPipeline.id(), List.of(nameGate), List.of(nameAdd), start, end, List.of(
+            Pipeline namePipeline = new Pipeline(List.of(nameGate), List.of(nameAdd), start, end, List.of(
                     new Route(start.id(), List.of(nameAdd.id())),
                     new Route(nameAdd.id(), List.of(end.id()))));
             store.updatePipeline(created.id(), namePipeline, new PipelineLayout(Map.of(), Map.of()));
 
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.colorPropertyId())))
                     .isEmpty();
-            assertThat(store.pipelinesWatching(fixture.productTypeId(), Set.of(fixture.namePropertyId())))
+            assertThat(store.pipelineWatching(fixture.productTypeId(), Set.of(fixture.namePropertyId())))
                     .contains(namePipeline);
         } finally {
             store.deletePipeline(created.id());

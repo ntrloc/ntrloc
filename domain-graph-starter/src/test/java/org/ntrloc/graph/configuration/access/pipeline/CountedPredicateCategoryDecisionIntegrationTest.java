@@ -109,7 +109,7 @@ class CountedPredicateCategoryDecisionIntegrationTest extends AbstractIntegratio
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(countedCondition.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.of(trigger, countedCondition), List.of(add), start, end, List.of(
+        return new Pipeline(List.of(trigger, countedCondition), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id()))));
     }

@@ -132,7 +132,19 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     }
 
     @Test
-    void aNewItemTypeHasNoCategoriesAndAPassThroughPipeline() {
+    void aNewItemTypeStartsWithItsDefaultCategory_whichItsPipelineAdds() {
+        String type = "UiAccessNew-" + tag;
+        testData.createItemType(type, null, List.of(property("name", PropertyType.STRING)), List.of());
+
+        AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram();
+
+        page.awaitCategoryNames(List.of("Default " + type));
+        assertThat(page.diagramTexts()).contains("start", "Default " + type, "end");
+        assertThat(page.carrierEdgeCount()).isEqualTo(2);
+    }
+
+    @Test
+    void anItemTypeWithNoCategoriesAndAPassThroughPipeline_saysSo() {
         String type = createScratchType();
 
         AccessCategoriesPage page = AccessCategoriesPage.open(schema, driver, type).awaitDiagram();
@@ -639,9 +651,14 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
     }
 
     /** A new item type, with the pass-through pipeline every new item type gets. */
+    /** A new item type without its default category: no categories, and a pipeline from start straight to end. */
     private String createScratchType() {
         String name = "UiAccessScratch-" + tag;
-        testData.createItemType(name, null, List.of(property("name", PropertyType.STRING)), List.of());
+        UUID itemTypeId = testData.createItemType(name, null, List.of(property("name", PropertyType.STRING)), List.of()).id();
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        replacePipeline(itemTypeId, new Pipeline(List.of(), List.of(), start, end, List.of(new Route(start.id(), List.of(end.id())))));
+        categoryStore.getAllCategories().stream().filter(c -> itemTypeId.equals(c.scopeId())).forEach(c -> categoryStore.deleteCategory(c.id()));
         return name;
     }
 
@@ -653,7 +670,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.UNCONDITIONAL, List.of(categoryId));
-        replacePipeline(itemTypeId, new Pipeline(UUID.randomUUID(), List.of(), List.of(add), start, end, List.of(
+        replacePipeline(itemTypeId, new Pipeline(List.of(), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())),
                 new Route(add.id(), List.of(end.id())))));
         return name;
@@ -743,8 +760,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
 
-        replacePipeline(report.id(), new Pipeline(UUID.randomUUID(),
-                List.of(statusGroup, flagsGroup, highScore, approved, inRange),
+        replacePipeline(report.id(), new Pipeline(List.of(statusGroup, flagsGroup, highScore, approved, inRange),
                 List.of(select, filter, remove, set, add), start, end, List.of(
                         new Route(start.id(), List.of(select.id())),
                         new Route(select.id(), List.of(filter.id())),

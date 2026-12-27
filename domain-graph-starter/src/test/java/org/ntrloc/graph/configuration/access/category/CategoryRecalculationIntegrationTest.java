@@ -103,7 +103,7 @@ class CategoryRecalculationIntegrationTest extends AbstractIntegrationTest {
         var recalculation = processor.recalculateCategories(item, admin);
 
         assertThat(recalculation).hasValueSatisfying(entry -> {
-            assertThat(entry.categoriesAdded()).containsExactly(new PipelineAppliedCategory(red, pipelineOf(pipelineId)));
+            assertThat(entry.categoriesAdded()).containsExactly(new PipelineAppliedCategory(red));
             assertThat(entry.categoriesRemoved()).isEmpty();
         });
         assertThat(registerStore.getCategoryIdsForItem(item)).contains(red);
@@ -129,7 +129,7 @@ class CategoryRecalculationIntegrationTest extends AbstractIntegrationTest {
         UUID item = createProduct("red");
         assertThat(registerStore.getCategoryIdsForItem(item)).contains(red);
         // Edited (the same pipeline, as the editor saves it): now it wants blue.
-        pipelineStore.updatePipeline(pipelineId, colorIs("blue", red, pipelineOf(pipelineId)), noLayout());
+        pipelineStore.updatePipeline(pipelineId, colorIs("blue", red), noLayout());
 
         var recalculation = processor.recalculateCategories(item, admin);
 
@@ -161,22 +161,13 @@ class CategoryRecalculationIntegrationTest extends AbstractIntegrationTest {
         return item;
     }
 
-    /** The pipeline graph's own id, which a pipeline-applied category is attributed to. */
-    private UUID pipelineOf(UUID storedPipelineId) {
-        return pipelineStore.findById(storedPipelineId).orElseThrow().pipeline().id();
-    }
-
     private Pipeline colorIs(String value, UUID categoryId) {
-        return colorIs(value, categoryId, UUID.randomUUID());
-    }
-
-    private Pipeline colorIs(String value, UUID categoryId, UUID graphId) {
         Condition gate = new Condition(UUID.randomUUID(), new StepToProperty(fixture.colorPropertyId(), false, new Self()),
                 new StringEqualsPredicate(null, value));
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(gate.id()), List.of(categoryId));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(graphId, List.of(gate), List.of(add), start, end, List.of(
+        return new Pipeline(List.of(gate), List.of(add), start, end, List.of(
                 new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
     }
 

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.AbstractIntegrationTest;
 import org.ntrloc.graph.configuration.changelog.ChangeEntries.Entry;
 import org.ntrloc.graph.configuration.changelog.ChangeLog;
+import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
 import org.ntrloc.graph.configuration.schema.PropertyCardinality;
 import org.ntrloc.graph.configuration.schema.PropertyType;
 import org.ntrloc.graph.configuration.schema.PropertyUsage;
@@ -39,6 +40,9 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
     private ChangeLog changeLog;
 
     @Autowired
+    private CategoryStoreReader categories;
+
+    @Autowired
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     @Autowired
@@ -60,6 +64,7 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
                 org.assertj.core.groups.Tuple.tuple("item-type.created", "item-type:" + type.id()),
                 org.assertj.core.groups.Tuple.tuple("property.created", "property:" + propertyId(type, "title")),
                 org.assertj.core.groups.Tuple.tuple("property.created", "property:" + propertyId(type, "pages")),
+                org.assertj.core.groups.Tuple.tuple("category.created", "category:" + defaultCategoryId(type)),
                 org.assertj.core.groups.Tuple.tuple("pipeline.created", "pipeline:" + type.id()),
                 org.assertj.core.groups.Tuple.tuple("structure.revised", "structure:" + type.id()));
         Entry pages = entries.stream().filter(e -> e.elementKey().equals("property:" + propertyId(type, "pages"))).findFirst().orElseThrow();
@@ -191,5 +196,10 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
 
     private static UUID propertyId(AdminItemDefinitionView type, String name) {
         return type.properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
+    }
+
+    private UUID defaultCategoryId(AdminItemDefinitionView type) {
+        return categories.getAllCategories().stream().filter(c -> c.name().equals("Default " + type.name()))
+                .map(CategoryStoreReader.CategoryRecord::id).findFirst().orElseThrow();
     }
 }

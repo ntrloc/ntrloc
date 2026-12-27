@@ -17,8 +17,10 @@ public sealed interface SchemaChangeEvent {
      * An item type was created.
      *
      * @param itemTypeId the item type
+     * @param name its name
+     * @param abstractType whether it's abstract
      */
-    record ItemTypeCreated(UUID itemTypeId) implements SchemaChangeEvent {}
+    record ItemTypeCreated(UUID itemTypeId, String name, boolean abstractType) implements SchemaChangeEvent {}
 
     /**
      * A link type was created.

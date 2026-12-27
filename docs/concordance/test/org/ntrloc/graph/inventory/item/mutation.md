@@ -25,7 +25,7 @@ their own separate "name" property here, not one shared id.
 
 ### `CoordinatorTestDomainInitializer#removeAutoCreatedPipelines()`
 
-DefaultPipelineInitializer (see its own class comment) auto-creates a no-op pipeline for every
+DefaultPipelineInitializer (see its own class comment) auto-creates a default pipeline for every
 item type the moment it exists, including productTypeId/contributorTypeId above -- call this
 from a test's own @BeforeEach before it creates its own pipeline against either, restoring the
 pristine, pipeline-less item type those tests were already written to assume. Idempotent (and

@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.configuration.access.pipeline;
 
+import org.ntrloc.graph.configuration.access.lang.AddCategories;
 import org.ntrloc.graph.configuration.access.lang.End;
 import org.ntrloc.graph.configuration.access.lang.Pipeline;
 import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
@@ -100,16 +101,24 @@ public class PipelineService {
     }
 
     /**
-     * The pipeline a new item type starts with: Start routed straight to End, deciding nothing.
+     * The pipeline a new item type starts with: Start, then adding the given categories (when there are any), then End.
      *
      * @param itemTypeId the item type
+     * @param categoryIds the categories every item gets; empty for a pipeline that decides nothing
      * @return the pipeline
      */
     @Transactional
-    public PipelineRecord createDefault(UUID itemTypeId) {
+    public PipelineRecord createDefault(UUID itemTypeId, List<UUID> categoryIds) {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(), List.of(), start, end, List.of(new Route(start.id(), List.of(end.id()))));
+        Pipeline pipeline;
+        if (categoryIds.isEmpty()) {
+            pipeline = new Pipeline(List.of(), List.of(), start, end, List.of(new Route(start.id(), List.of(end.id()))));
+        } else {
+            AddCategories add = new AddCategories(UUID.randomUUID(), null, categoryIds);
+            pipeline = new Pipeline(List.of(), List.of(add), start, end,
+                    List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
+        }
         PipelineRecord created = store.createPipeline(itemTypeId, pipeline, new PipelineLayout(null, null));
         changeLog.append("pipeline.created", key(itemTypeId), List.of(itemTypeId), null, Map.of());
         return created;

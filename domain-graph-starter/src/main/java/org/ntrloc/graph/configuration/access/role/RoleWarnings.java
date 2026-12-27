@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -108,24 +109,24 @@ public class RoleWarnings {
 
     /**
      * What to judge by: live's, or a changeset's. The roles and who holds them; the categories there are; and, by item
-     * type, the pipelines that decide an item's categories.
+     * type, the pipeline that decides an item's categories.
      *
      * @param roles the roles
      * @param assignments the assignments
      * @param categories the categories there are
-     * @param pipelines the pipelines that decide categories, by item type
+     * @param pipelines the pipeline that decides categories, by item type
      */
     public record RoleSet(List<Role> roles, List<Role.Assignment> assignments, List<CategoryStoreReader.CategoryRecord> categories,
-                          Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines) {
+                          Map<UUID, org.ntrloc.graph.configuration.access.lang.Pipeline> pipelines) {
 
         /**
-         * The pipelines deciding an item type's categories.
+         * The pipeline deciding an item type's categories.
          *
          * @param itemTypeId the item type
-         * @return the pipelines
+         * @return the pipeline, or empty
          */
-        public List<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelinesFor(UUID itemTypeId) {
-            return pipelines.getOrDefault(itemTypeId, List.of());
+        public Optional<org.ntrloc.graph.configuration.access.lang.Pipeline> pipelineFor(UUID itemTypeId) {
+            return Optional.ofNullable(pipelines.get(itemTypeId));
         }
     }
 
@@ -301,9 +302,8 @@ public class RoleWarnings {
      * @return the role set
      */
     public RoleSet live() {
-        Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> pipelines = new HashMap<>();
-        pipelineReader.getAllPipelines()
-                .forEach(p -> pipelines.computeIfAbsent(p.itemTypeId(), k -> new ArrayList<>()).add(p.pipeline()));
+        Map<UUID, org.ntrloc.graph.configuration.access.lang.Pipeline> pipelines = new HashMap<>();
+        pipelineReader.getAllPipelines().forEach(p -> pipelines.put(p.itemTypeId(), p.pipeline()));
         return new RoleSet(roleReader.getAllRoles(), roleReader.getAllAssignments(), categoryReader.getAllCategories(), pipelines);
     }
 
@@ -321,7 +321,7 @@ public class RoleWarnings {
 
     /** The categories its items can land in, against those the person reads. */
     private java.util.Optional<String> createGap(AdminItemDefinitionView type, Sight sight, RoleSet roleSet) {
-        Set<UUID> given = CategoryPathFinder.categoriesGiven(roleSet.pipelinesFor(type.id()));
+        Set<UUID> given = CategoryPathFinder.categoriesGiven(roleSet.pipelineFor(type.id()));
         Set<UUID> unread = new LinkedHashSet<>(given);
         unread.removeAll(sight.categories());
         if (given.isEmpty() || unread.size() == given.size()) {
@@ -360,7 +360,7 @@ public class RoleWarnings {
     private String when(AdminItemDefinitionView type, UUID category, RoleSet roleSet) {
         Map<UUID, AdminPropertyDefinitionView> properties = new HashMap<>();
         RolePropertyLeaves.allLeaves(type.properties(), type.groups()).values().forEach(p -> properties.put(p.id(), p));
-        List<CategoryPathFinder.Path> paths = pathFinder.pathsTo(roleSet.pipelinesFor(type.id()), Set.of(category), Map.of(),
+        List<CategoryPathFinder.Path> paths = pathFinder.pathsTo(roleSet.pipelineFor(type.id()), Set.of(category), Map.of(),
                 id -> candidates(properties.get(id)), (id, value) -> true);
         return paths.stream().map(path -> path.steps().stream()
                         .map(step -> {

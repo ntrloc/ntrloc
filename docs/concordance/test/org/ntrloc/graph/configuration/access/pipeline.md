@@ -95,8 +95,8 @@ At `UUID unrelatedTxn = UUID.randomUUID();`
 
 This update DOES touch color -- it's a change the pipeline watches, so it genuinely
 re-evaluates (color is still "blue", still doesn't match "red"). The category still
-doesn't survive because the pipeline wants it: replayCurrentPipelineAttribution sees
-a ManuallyAppliedCategory, not a PipelineAppliedCategory, so there's nothing for this
+doesn't survive because the pipeline wants it: heldByPipeline sees
+a ManuallyAppliedCategory, not a PipelineAppliedCategory, so there's nothing for the
 pipeline to remove regardless of what it decides.
 
 ### `PipelineCategoryDecisionIntegrationTest#tripwirePipeline(UUID)`
@@ -113,7 +113,7 @@ not just that it happened to decide nothing.
 Bound to a *different* item type than the color pipeline below -- an item type has at most one
 pipeline (see CategoryDecisionPipelineStore's own comment), so two pipelines can no longer
 coexist on the same type the way this test originally proved fact-level discrimination. Type
-scoping is a hard SQL filter either way (pipelinesWatching's own WHERE item_type_id = ...), so
+scoping is a hard SQL filter either way (pipelineWatching's own WHERE item_type_id = ...), so
 this still decisively proves a mutation to one item type never reaches another type's pipeline
 -- it just does it across types now instead of within one.
 

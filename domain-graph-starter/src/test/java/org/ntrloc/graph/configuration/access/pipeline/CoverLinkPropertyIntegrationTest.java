@@ -79,7 +79,7 @@ class CoverLinkPropertyIntegrationTest extends AbstractIntegrationTest {
         AddCategories add = new AddCategories(UUID.randomUUID(), Gate.of(linkApproved.id()), List.of(approvedCover));
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.of(linkApproved), List.of(add), start, end,
+        return new Pipeline(List.of(linkApproved), List.of(add), start, end,
                 List.of(new Route(start.id(), List.of(add.id())), new Route(add.id(), List.of(end.id()))));
     }
 

@@ -376,7 +376,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
         Role role = role("Recategorised", Kind.VIEWER, false, Set.of(published), List.of(RoleProperty.property(titleId)), List.of(), group);
 
         openRoles().kind("Viewers").role(role.name()).edit();
-        assertThat(roles.categoryOptions()).containsExactly("Drafted", "Published", "Tracked (" + TRACKED + ")");
+        assertThat(roles.categoryOptions()).containsExactly("Default " + BOOK, "Drafted", "Published", "Tracked (" + TRACKED + ")");
 
         roles.toggleCategories("Published", "Drafted", "Tracked (" + TRACKED + ")");
         assertThat(roles.categories()).containsExactly("Drafted", "Tracked (" + TRACKED + ")");

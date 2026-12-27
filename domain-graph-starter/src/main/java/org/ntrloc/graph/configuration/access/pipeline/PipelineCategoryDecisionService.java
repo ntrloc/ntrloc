@@ -62,9 +62,9 @@ public class PipelineCategoryDecisionService {
     }
 
     /**
-     * The entries with each changed item's categories decided by the pipelines watching what changed (a new item:
-     * all its type's), and each other item whose pipelines read a change on another item or a link
-     * (PipelineReach) decided again by all of its type's: folded into its entry, or a new entry of its own. Writes
+     * The entries with each changed item's categories decided by its type's pipeline when it watches what changed (a
+     * new item: whatever it watches), and each other item whose pipeline reads a change on another item or a link
+     * (PipelineReach) decided again: folded into its entry, or a new entry of its own. Writes
      * nothing. linkEnds: see {@link #linkEnds}; null decides only the entries' own items, reaching no others.
      *
      * @param entries the entries
@@ -139,24 +139,19 @@ public class PipelineCategoryDecisionService {
     }
 
     /**
-     * Everything about a new item is new -- its links made in the same transaction too -- so every pipeline of its type
-     * decides, whatever it watches.
+     * Everything about a new item is new -- its links made in the same transaction too -- so its type's pipeline decides,
+     * whatever it watches.
      */
     private ItemCreateEntry enrichCreate(ItemCreateEntry e) {
-        List<Pipeline> pipelines = pipelineSource.pipelinesFor(e.itemTypeId());
-        if (pipelines.isEmpty()) return e;
+        Optional<Pipeline> pipeline = pipelineSource.pipelineFor(e.itemTypeId());
+        if (pipeline.isEmpty()) return e;
 
         // A brand-new item carries no categories yet and has no ledger history to replay -- every
         // pipeline decision here can only ever be an add.
-        Set<CategoryAttribution> toAdd = new HashSet<>();
-        for (Pipeline pipeline : pipelines) {
-            for (UUID categoryId : PipelineEvaluator.evaluate(pipeline, e.properties(), e.itemId(), registerStore)) {
-                toAdd.add(new PipelineAppliedCategory(categoryId, pipeline.id()));
-            }
-        }
-        if (toAdd.isEmpty()) return e;
+        Set<UUID> decided = PipelineEvaluator.evaluate(pipeline.get(), e.properties(), e.itemId(), registerStore);
+        if (decided.isEmpty()) return e;
         Set<CategoryAttribution> merged = new HashSet<>(e.initialCategories());
-        merged.addAll(toAdd);
+        decided.forEach(categoryId -> merged.add(new PipelineAppliedCategory(categoryId)));
         return e.withInitialCategories(merged);
     }
 
@@ -167,15 +162,14 @@ public class PipelineCategoryDecisionService {
         UUID itemTypeId = registerStore.findItemTypeId(e.itemId()).orElse(null);
         if (itemTypeId == null) return e; // defensive only -- an update always targets an existing, already-typed item
 
-        List<Pipeline> pipelines = pipelineSource.pipelinesWatching(itemTypeId, changedFacts);
-        if (pipelines.isEmpty()) return e;
+        Optional<Pipeline> pipeline = pipelineSource.pipelineWatching(itemTypeId, changedFacts);
+        if (pipeline.isEmpty()) return e;
 
         Map<UUID, Object> merged = registerStore.resolveMergedPropertiesById(e.itemId(), itemTypeId, e.properties());
-        Map<UUID, UUID> currentPipelineAttribution = replayCurrentPipelineAttribution(e.itemId());
 
         Set<CategoryAttribution> toAdd = new HashSet<>();
         Set<CategoryAttribution> toRemove = new HashSet<>();
-        collectPipelineDecisions(pipelines, merged, e.itemId(), currentPipelineAttribution, registerStore, toAdd, toRemove);
+        decide(pipeline.get(), merged, e.itemId(), heldByPipeline(e.itemId()), registerStore, toAdd, toRemove);
         if (toAdd.isEmpty() && toRemove.isEmpty()) return e;
 
         Set<CategoryAttribution> categoriesAdded = new HashSet<>(e.categoriesAdded());
@@ -186,8 +180,8 @@ public class PipelineCategoryDecisionService {
     }
 
     /**
-     * Recalculating an existing item's categories, on request: every pipeline bound to its type decides again
-     * from the item as it is now, and whatever differs from what the pipelines applied before is the entry
+     * Recalculating an existing item's categories, on request: its type's pipeline decides again
+     * from the item as it is now, and whatever differs from what the pipeline applied before is the entry
      * returned (categories only), or empty when nothing would change. For an item last changed before a
      * pipeline existed or changed, which a pipeline otherwise only revisits when something it watches changes.
      *
@@ -200,12 +194,12 @@ public class PipelineCategoryDecisionService {
 
     /** recalculation for many items at once, reading in batches: those whose categories would change. */
     List<ItemUpdateEntry> recalculations(Collection<UUID> itemIds) {
-        Map<UUID, List<Pipeline>> pipelinesByType = new HashMap<>();
+        Map<UUID, Optional<Pipeline>> pipelineByType = new HashMap<>();
         Map<UUID, List<UUID>> itemsByType = new java.util.LinkedHashMap<>();
         Map<UUID, UUID> types = registerStore.itemTypeIds(itemIds);
         for (UUID item : itemIds) {
             UUID type = types.get(item);
-            if (type != null && !pipelinesByType.computeIfAbsent(type, pipelineSource::pipelinesFor).isEmpty()) {
+            if (type != null && pipelineByType.computeIfAbsent(type, pipelineSource::pipelineFor).isPresent()) {
                 itemsByType.computeIfAbsent(type, _ -> new ArrayList<>()).add(item);
             }
         }
@@ -215,7 +209,7 @@ public class PipelineCategoryDecisionService {
         PrefetchedFacts facts = new PrefetchedFacts(registerStore);
         itemsByType.forEach((type, items) -> {
             properties.putAll(registerStore.currentPropertiesById(type, items));
-            pipelinesByType.get(type).forEach(pipeline -> facts.prefetch(items, ReadPaths.derive(pipeline)));
+            facts.prefetch(items, ReadPaths.derive(pipelineByType.get(type).orElseThrow()));
         });
         Map<UUID, List<LedgerEntry>> streams = ledgerStore.readItemStreams(properties.keySet());
 
@@ -223,15 +217,15 @@ public class PipelineCategoryDecisionService {
         itemsByType.forEach((type, items) -> items.stream().filter(properties::containsKey).forEach(item -> {
             Set<CategoryAttribution> toAdd = new HashSet<>();
             Set<CategoryAttribution> toRemove = new HashSet<>();
-            collectPipelineDecisions(pipelinesByType.get(type), properties.get(item), item,
-                    pipelineAttribution(streams.getOrDefault(item, List.of())), facts, toAdd, toRemove);
+            decide(pipelineByType.get(type).orElseThrow(), properties.get(item), item,
+                    heldByPipeline(streams.getOrDefault(item, List.of())), facts, toAdd, toRemove);
             if (!toAdd.isEmpty() || !toRemove.isEmpty()) decided.add(new ItemUpdateEntry(item, Map.of(), Map.of(), Set.of(), toAdd, toRemove));
         }));
         return decided;
     }
 
     /**
-     * The item's categories were {@code pipeline} its type's, applied and recalculated: live's, less what a pipeline gave it,
+     * The item's categories were {@code pipeline} its type's, applied and recalculated: live's, less what the pipeline gave it,
      * plus what {@code pipeline} decides from the item as it is now. Empty when the item is gone. Writes nothing.
      *
      * @param itemId the item
@@ -242,62 +236,48 @@ public class PipelineCategoryDecisionService {
         UUID itemTypeId = registerStore.findItemTypeId(itemId).orElse(null);
         if (itemTypeId == null) return Optional.empty();
         Set<UUID> categories = new HashSet<>(registerStore.getCategoryIdsForItem(itemId));
-        categories.removeAll(replayCurrentPipelineAttribution(itemId).keySet());
+        categories.removeAll(heldByPipeline(itemId));
         categories.addAll(PipelineEvaluator.evaluate(pipeline, registerStore.resolveMergedPropertiesById(itemId, itemTypeId, Map.of()), itemId,
                 registerStore));
         return Optional.of(categories);
     }
 
-    private void collectPipelineDecisions(List<Pipeline> pipelines, Map<UUID, Object> merged, UUID itemId,
-                                           Map<UUID, UUID> currentPipelineAttribution, FactResolver facts,
-                                           Set<CategoryAttribution> toAdd, Set<CategoryAttribution> toRemove) {
-        for (Pipeline pipeline : pipelines) {
-            Set<UUID> desired = PipelineEvaluator.evaluate(pipeline, merged, itemId, facts);
-            Set<UUID> currentlyHeld = currentlyHeldCategories(currentPipelineAttribution, pipeline.id());
-            for (UUID categoryId : desired) {
-                if (!currentlyHeld.contains(categoryId)) toAdd.add(new PipelineAppliedCategory(categoryId, pipeline.id()));
-            }
-            for (UUID categoryId : currentlyHeld) {
-                if (!desired.contains(categoryId)) toRemove.add(new PipelineAppliedCategory(categoryId, pipeline.id()));
-            }
+    private static void decide(Pipeline pipeline, Map<UUID, Object> merged, UUID itemId, Set<UUID> heldByPipeline,
+                               FactResolver facts, Set<CategoryAttribution> toAdd, Set<CategoryAttribution> toRemove) {
+        Set<UUID> desired = PipelineEvaluator.evaluate(pipeline, merged, itemId, facts);
+        for (UUID categoryId : desired) {
+            if (!heldByPipeline.contains(categoryId)) toAdd.add(new PipelineAppliedCategory(categoryId));
+        }
+        for (UUID categoryId : heldByPipeline) {
+            if (!desired.contains(categoryId)) toRemove.add(new PipelineAppliedCategory(categoryId));
         }
     }
 
-    private static Set<UUID> currentlyHeldCategories(Map<UUID, UUID> currentPipelineAttribution, UUID pipelineId) {
-        Set<UUID> currentlyHeld = new HashSet<>();
-        currentPipelineAttribution.forEach((categoryId, pid) -> {
-            if (pid.equals(pipelineId)) currentlyHeld.add(categoryId);
-        });
-        return currentlyHeld;
+    /** The categories the item holds because its pipeline gave them, from its ledger history; never those held manually. */
+    private Set<UUID> heldByPipeline(UUID itemId) {
+        return heldByPipeline(ledgerStore.readItemStream(itemId));
     }
 
-    /**
-     * Which pipeline currently accounts for each category the item carries, from its ledger history: only what
-     * pipelines applied.
-     */
-    private Map<UUID, UUID> replayCurrentPipelineAttribution(UUID itemId) {
-        return pipelineAttribution(ledgerStore.readItemStream(itemId));
-    }
-
-    private Map<UUID, UUID> pipelineAttribution(List<LedgerEntry> itemStream) {
-        Map<UUID, UUID> current = new HashMap<>();
+    private static Set<UUID> heldByPipeline(List<LedgerEntry> itemStream) {
+        Set<UUID> held = new HashSet<>();
         for (LedgerEntry entry : itemStream) {
             switch (entry) {
-                case ItemCreateEntry e -> e.initialCategories().forEach(m -> putIfPipeline(current, m));
+                case ItemCreateEntry e -> e.initialCategories().forEach(a -> record(held, a));
                 case ItemUpdateEntry e -> {
-                    e.categoriesAdded().forEach(m -> putIfPipeline(current, m));
-                    e.categoriesRemoved().forEach(m -> current.remove(m.categoryId()));
+                    e.categoriesAdded().forEach(a -> record(held, a));
+                    e.categoriesRemoved().forEach(a -> held.remove(a.categoryId()));
                 }
                 default -> { /* carries no category changes */ }
             }
         }
-        return current;
+        return held;
     }
 
-    private void putIfPipeline(Map<UUID, UUID> current, CategoryAttribution attribution) {
+    /** A manual assignment takes the category over from the pipeline. */
+    private static void record(Set<UUID> held, CategoryAttribution attribution) {
         switch (attribution) {
-            case PipelineAppliedCategory pam -> current.put(pam.categoryId(), pam.pipelineId());
-            case ManuallyAppliedCategory m -> current.remove(m.categoryId());
+            case PipelineAppliedCategory p -> held.add(p.categoryId());
+            case ManuallyAppliedCategory m -> held.remove(m.categoryId());
         }
     }
 }

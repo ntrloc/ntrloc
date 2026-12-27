@@ -50,8 +50,8 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     // watchable in it (no property/state change at all) can never match any pipeline's watch row,
     // and an empty SQL IN-list is invalid syntax anyway.
     @Override
-    public List<Pipeline> pipelinesWatching(UUID itemTypeId, Set<UUID> changedFactIds) {
-        if (changedFactIds.isEmpty()) return List.of();
+    public Optional<Pipeline> pipelineWatching(UUID itemTypeId, Set<UUID> changedFactIds) {
+        if (changedFactIds.isEmpty()) return Optional.empty();
         return jdbcClient.sql("""
                 SELECT p.pipeline::text AS pipeline
                 FROM category_decision_pipeline p
@@ -64,7 +64,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
                 .param("factIds", changedFactIds)
                 .query((rs, _) -> readPipeline(rs.getString(COL_PIPELINE)))
-                .list();
+                .optional();
     }
 
     @Override
@@ -80,11 +80,11 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
     }
 
     @Override
-    public List<Pipeline> pipelinesFor(UUID itemTypeId) {
+    public Optional<Pipeline> pipelineFor(UUID itemTypeId) {
         return jdbcClient.sql("SELECT pipeline::text AS pipeline FROM category_decision_pipeline WHERE item_type_id = :itemTypeId")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId)
                 .query((rs, _) -> readPipeline(rs.getString(COL_PIPELINE)))
-                .list();
+                .optional();
     }
 
     @Override
@@ -180,7 +180,7 @@ public class CategoryDecisionPipelineStore implements PipelineSource, CategoryDe
         try {
             return objectMapper.writeValueAsString(pipeline);
         } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to serialize pipeline " + pipeline.id(), e);
+            throw new IllegalArgumentException("Failed to serialize a pipeline", e);
         }
     }
 

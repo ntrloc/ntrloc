@@ -21,6 +21,7 @@ import org.ntrloc.graph.configuration.access.lang.StepToProperty;
 import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicate;
 import org.ntrloc.graph.configuration.access.role.RoleWarnings.Warning;
 import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStore;
+import org.ntrloc.graph.configuration.access.category.CategoryStore;
 import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
 import org.ntrloc.graph.configuration.schema.PropertyCardinality;
@@ -68,6 +69,9 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
     private CategoryStoreReader categories;
 
     @Autowired
+    private CategoryStore categoryStore;
+
+    @Autowired
     private UserStore userStore;
 
     @Autowired
@@ -100,6 +104,9 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
                         new CreatePerspectiveDefinitionMutation(coverType, "product", "d", 1, 1),
                         new CreatePerspectiveDefinitionMutation(productType, "cover", "d", 0, 1)), List.of())));
         productList = type(cover).links().get("product").getFirst().id();
+        // Trade and Education Product, decided by the owner below, replace Product's default category.
+        categories.getAllCategories().stream().filter(c -> c.scopeId().equals(productType))
+                .forEach(c -> categoryStore.deleteCategory(c.id()));
         tradeProduct = roles.category(productType);
         educationProduct = roles.category(productType);
         ownerDecides(Map.of("Trade", tradeProduct, "Education", educationProduct));
@@ -268,7 +275,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
             previous = add.id();
         }
         routes.add(new Route(previous, List.of(end.id())));
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.copyOf(conditions), List.copyOf(adds), start, end, routes);
+        Pipeline pipeline = new Pipeline(List.copyOf(conditions), List.copyOf(adds), start, end, routes);
         var existing = pipelines.findByItemTypeId(productType).orElseThrow();
         pipelines.updatePipeline(existing.id(), pipeline, new PipelineLayout(Map.of(), Map.of()));
     }

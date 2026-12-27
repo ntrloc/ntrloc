@@ -165,8 +165,8 @@ public class ChangesetCategoryService {
      */
     public org.ntrloc.graph.configuration.access.role.RoleWarnings.RoleSet roleSet(UUID changesetId) {
         ChangesetRoles view = roles.roles(changesetId);
-        Map<UUID, List<org.ntrloc.graph.configuration.access.lang.Pipeline>> byType = new HashMap<>();
-        pipelines.pipelines(changesetId).byItemType().values().forEach(p -> byType.put(p.itemTypeId(), List.of(p.pipeline())));
+        Map<UUID, org.ntrloc.graph.configuration.access.lang.Pipeline> byType = new HashMap<>();
+        pipelines.pipelines(changesetId).byItemType().values().forEach(p -> byType.put(p.itemTypeId(), p.pipeline()));
         return new org.ntrloc.graph.configuration.access.role.RoleWarnings.RoleSet(view.roles(), view.assignments(),
                 categories(changesetId).categories(), byType);
     }

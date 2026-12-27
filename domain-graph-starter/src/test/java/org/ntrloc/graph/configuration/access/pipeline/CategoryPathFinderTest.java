@@ -19,6 +19,7 @@ import org.ntrloc.graph.configuration.access.lang.predicate.StringEqualsPredicat
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,13 +45,13 @@ class CategoryPathFinderTest {
         Select select = new Select(UUID.randomUUID(), ifGate, List.of(new AddCategories(UUID.randomUUID(), Gate.of(north.id()), List.of(northern))), false);
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
-        return new Pipeline(UUID.randomUUID(), List.copyOf(signals), List.of(select), start, end,
+        return new Pipeline(List.copyOf(signals), List.of(select), start, end,
                 List.of(new Route(start.id(), List.of(select.id())), new Route(select.id(), List.of(end.id()))));
     }
 
     private List<CategoryPathFinder.Path> pathsToNorthern(Pipeline pipeline) {
         Map<UUID, List<Object>> values = Map.of(status, List.of("DRAFT", "ACTIVE"), region, List.of("South", "North"));
-        return finder.pathsTo(List.of(pipeline), Set.of(northern), Map.of(), values::get, (property, value) -> true);
+        return finder.pathsTo(Optional.of(pipeline), Set.of(northern), Map.of(), values::get, (property, value) -> true);
     }
 
     @Test

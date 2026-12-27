@@ -38,7 +38,6 @@ class PipelineTest {
         End end = new End(endId);
 
         Pipeline pipeline = new Pipeline(
-                UUID.randomUUID(),
                 List.of(embargoed),
                 List.of(add),
                 start,
@@ -55,7 +54,7 @@ class PipelineTest {
         AddCategories danglingGate = new AddCategories(UUID.randomUUID(), Gate.of(UUID.randomUUID()), List.of(UUID.randomUUID()));
 
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new Pipeline(UUID.randomUUID(), List.of(), List.of(danglingGate), start, end, List.of()));
+                new Pipeline(List.of(), List.of(danglingGate), start, end, List.of()));
     }
 
     @Test
@@ -64,7 +63,7 @@ class PipelineTest {
         End end = new End(UUID.randomUUID());
 
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new Pipeline(UUID.randomUUID(), List.of(), List.of(), start, end,
+                new Pipeline(List.of(), List.of(), start, end,
                         List.of(new Route(start.id(), List.of(UUID.randomUUID())))));
     }
 
@@ -75,7 +74,7 @@ class PipelineTest {
         Filter danglingSignal = new Filter(UUID.randomUUID(), Gate.of(UUID.randomUUID()));
 
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new Pipeline(UUID.randomUUID(), List.of(), List.of(danglingSignal), start, end, List.of()));
+                new Pipeline(List.of(), List.of(danglingSignal), start, end, List.of()));
     }
 
     @Test
@@ -86,7 +85,7 @@ class PipelineTest {
         Select select = new Select(UUID.randomUUID(), null, List.of(danglingRow));
 
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new Pipeline(UUID.randomUUID(), List.of(), List.of(select), start, end, List.of()));
+                new Pipeline(List.of(), List.of(select), start, end, List.of()));
     }
 
     @Test
@@ -99,7 +98,7 @@ class PipelineTest {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
 
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.of(isNature), List.of(select), start, end, List.of(
+        Pipeline pipeline = new Pipeline(List.of(isNature), List.of(select), start, end, List.of(
                 new Route(start.id(), List.of(select.id())),
                 new Route(natureRow.id(), List.of(end.id()))));
 
@@ -114,7 +113,7 @@ class PipelineTest {
         Start start = new Start(UUID.randomUUID());
         End end = new End(UUID.randomUUID());
 
-        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline(UUID.randomUUID(), List.of(isNature), List.of(select), start, end,
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline(List.of(isNature), List.of(select), start, end,
                 List.of(new Route(start.id(), List.of(select.id())), new Route(natureRow.id(), List.of(end.id())))));
     }
 

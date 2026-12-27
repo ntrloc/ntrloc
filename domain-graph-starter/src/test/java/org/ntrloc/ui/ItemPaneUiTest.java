@@ -4,6 +4,12 @@
  */
 package org.ntrloc.ui;
 
+import org.ntrloc.graph.configuration.access.lang.End;
+import org.ntrloc.graph.configuration.access.lang.Pipeline;
+import org.ntrloc.graph.configuration.access.lang.PipelineLayout;
+import org.ntrloc.graph.configuration.access.lang.Route;
+import org.ntrloc.graph.configuration.access.lang.Start;
+import org.ntrloc.graph.configuration.access.pipeline.CategoryDecisionPipelineStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ntrloc.ui.UiTestData.group;
 import static org.ntrloc.ui.UiTestData.property;
@@ -56,6 +62,9 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
 
     @Autowired
     private CategoryStore categoryStore;
+
+    @Autowired
+    private CategoryDecisionPipelineStore pipelineStore;
 
     @Autowired
     private ManualCategoryAssignmentService categoryAssignmentService;
@@ -367,5 +376,12 @@ class ItemPaneUiTest extends AbstractUiIntegrationTest {
                 new Transition("Open", "Closed", "Close")));
 
         gadgetType = testData.itemType(GADGET_TYPE);
+        // A gadget carries only the categories a test assigns it.
+        var defaultPipeline = pipelineStore.findByItemTypeId(gadgetType.id()).orElseThrow();
+        Start start = new Start(UUID.randomUUID());
+        End end = new End(UUID.randomUUID());
+        pipelineStore.updatePipeline(defaultPipeline.id(), new Pipeline(List.of(), List.of(), start, end,
+                List.of(new Route(start.id(), List.of(end.id())))), new PipelineLayout(Map.of(), Map.of()));
+        categoryStore.getAllCategories().stream().filter(c -> gadgetType.id().equals(c.scopeId())).forEach(c -> categoryStore.deleteCategory(c.id()));
     }
 }

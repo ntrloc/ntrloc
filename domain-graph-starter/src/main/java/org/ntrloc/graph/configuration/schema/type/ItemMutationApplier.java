@@ -81,7 +81,7 @@ class ItemMutationApplier {
         if (m.refId() != null) {
             refIdToEntityId.put(m.refId(), item.id());
         }
-        eventPublisher.publishEvent(new SchemaChangeEvent.ItemTypeCreated(item.id()));
+        eventPublisher.publishEvent(new SchemaChangeEvent.ItemTypeCreated(item.id(), m.name(), m.abstractType()));
     }
 
     private void applyUpdate(UpdateItemDefinitionMutation m) {

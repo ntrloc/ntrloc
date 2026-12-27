@@ -70,6 +70,8 @@ class CategoryAndGrantStoreIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUpActor() {
+        // Without the default pipeline, an item carries only the categories assigned here.
+        fixture.removeAutoCreatedPipelines();
         var user = userStore.createUser("Authorization Test Actor", "arm-actor-" + UUID.randomUUID() + "@example.com", true);
         actor = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), true);
     }

@@ -31,16 +31,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
- * Walks an item type's category pipelines backwards: which of the item's own property values would give it one of the
+ * Walks an item type's category pipeline backwards: which of the item's own property values would give it one of the
  * wanted categories. Each path found is the conditions on the gate of a block that adds such a category, as subject (a
  * property) and predicate, with a value meeting each that the caller may set -- and is kept only if evaluating the
- * pipelines forwards, with those values, really does give the category. So a path is never a guess; the forward check
+ * pipeline forwards, with those values, really does give the category. So a path is never a guess; the forward check
  * stays the authority, this only says how to get there.
  *
  * <p>Covers what a first pass needs: conditions on the item's own properties (not through links, items or
@@ -82,28 +83,26 @@ public class CategoryPathFinder {
     }
 
     /**
-     * The categories the type's pipelines give an item with these properties.
+     * The categories the type's pipeline gives an item with these properties.
      *
      * @param itemTypeId the item type
      * @param properties the item's properties
      * @return the categories
      */
     public Set<UUID> categories(UUID itemTypeId, Map<UUID, Object> properties) {
-        return categories(pipelineSource.pipelinesFor(itemTypeId), properties);
+        return categories(pipelineSource.pipelineFor(itemTypeId), properties);
     }
 
     /**
-     * The categories these pipelines (a type's, as live or a changeset has them) give an item with these properties.
+     * The categories this pipeline (a type's, as live or a changeset has it) gives an item with these properties.
      *
-     * @param pipelines the pipelines
+     * @param pipeline the pipeline; empty gives nothing
      * @param properties the item's properties
      * @return the categories
      */
-    public Set<UUID> categories(List<Pipeline> pipelines, Map<UUID, Object> properties) {
+    public Set<UUID> categories(Optional<Pipeline> pipeline, Map<UUID, Object> properties) {
         Set<UUID> categories = new LinkedHashSet<>();
-        for (Pipeline pipeline : pipelines) {
-            categories.addAll(PipelineEvaluator.evaluate(pipeline, properties, UUID.randomUUID(), registerStore));
-        }
+        pipeline.ifPresent(p -> categories.addAll(PipelineEvaluator.evaluate(p, properties, UUID.randomUUID(), registerStore)));
         return categories;
     }
 
@@ -121,70 +120,66 @@ public class CategoryPathFinder {
      */
     public List<Path> pathsTo(UUID itemTypeId, Set<UUID> wanted, Map<UUID, Object> properties,
                               Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
-        return pathsTo(pipelineSource.pipelinesFor(itemTypeId), wanted, properties, candidates, settable);
+        return pathsTo(pipelineSource.pipelineFor(itemTypeId), wanted, properties, candidates, settable);
     }
 
     /**
-     * As above, through these pipelines (a type's, as live or a changeset has them).
+     * As above, through this pipeline (a type's, as live or a changeset has it).
      *
-     * @param pipelines the pipelines
+     * @param pipeline the pipeline; empty offers no path
      * @param wanted the categories wanted
      * @param properties the item's properties
      * @param candidates values to try for a property
      * @param settable whether the caller may set a property to a value
      * @return the paths
      */
-    public List<Path> pathsTo(List<Pipeline> pipelines, Set<UUID> wanted, Map<UUID, Object> properties,
+    public List<Path> pathsTo(Optional<Pipeline> pipeline, Set<UUID> wanted, Map<UUID, Object> properties,
                               Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable) {
-        if (categories(pipelines, properties).stream().anyMatch(wanted::contains)) return List.of();
+        if (pipeline.isEmpty() || categories(pipeline, properties).stream().anyMatch(wanted::contains)) return List.of();
         Map<List<Step>, Path> paths = new LinkedHashMap<>();
-        for (Pipeline pipeline : pipelines) {
-            Map<UUID, Resolved> conditions = conditions(pipeline.topLevelSignals());
-            for (Adder adder : adders(pipeline, wanted)) {
-                addPaths(adder, conditions, pipelines, properties, candidates, settable, paths);
-            }
+        Map<UUID, Resolved> conditions = conditions(pipeline.get().topLevelSignals());
+        for (Adder adder : adders(pipeline.get(), wanted)) {
+            addPaths(adder, conditions, pipeline, properties, candidates, settable, paths);
         }
         return List.copyOf(paths.values());
     }
 
     /** Each way of opening the adder's gate that, applied to the item, really gives it the category. */
-    private void addPaths(Adder adder, Map<UUID, Resolved> conditions, List<Pipeline> pipelines, Map<UUID, Object> properties,
+    private void addPaths(Adder adder, Map<UUID, Resolved> conditions, Optional<Pipeline> pipeline, Map<UUID, Object> properties,
                           Function<UUID, List<Object>> candidates, BiPredicate<UUID, Object> settable, Map<List<Step>, Path> paths) {
         for (List<UUID> pins : alternatives(adder.gate())) {
             List<Step> steps = steps(pins, conditions, properties, candidates, settable);
             if (steps == null || steps.isEmpty()) continue;
             Map<UUID, Object> with = new HashMap<>(properties);
             steps.forEach(s -> with.put(s.propertyId(), s.value()));
-            if (categories(pipelines, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
+            if (categories(pipeline, with).contains(adder.categoryId())) paths.putIfAbsent(steps, new Path(adder.categoryId(), steps));
         }
     }
 
     /**
-     * Every category some block of the type's pipelines can give an item, whatever it takes.
+     * Every category some block of the type's pipeline can give an item, whatever it takes.
      *
      * @param itemTypeId the item type
      * @return the categories
      */
     public Set<UUID> categoriesGiven(UUID itemTypeId) {
-        return categoriesGiven(pipelineSource.pipelinesFor(itemTypeId));
+        return categoriesGiven(pipelineSource.pipelineFor(itemTypeId));
     }
 
     /**
-     * As above, for these pipelines (a type's, as live or a changeset has them).
+     * As above, for this pipeline (a type's, as live or a changeset has it).
      *
-     * @param pipelines the pipelines
+     * @param pipeline the pipeline; empty gives nothing
      * @return the categories
      */
-    public static Set<UUID> categoriesGiven(List<Pipeline> pipelines) {
+    public static Set<UUID> categoriesGiven(Optional<Pipeline> pipeline) {
         Set<UUID> given = new LinkedHashSet<>();
-        for (Pipeline pipeline : pipelines) {
-            for (CarrierBlock block : pipeline.carrierBlocks()) {
-                switch (block) {
-                    case AddCategories b -> given.addAll(b.categoryIds());
-                    case SetCategories b -> given.addAll(b.categoryIds());
-                    case Select s -> s.adds().forEach(row -> given.addAll(row.categoryIds()));
-                    default -> { /* removes, filters, start and end give nothing */ }
-                }
+        for (CarrierBlock block : pipeline.map(Pipeline::carrierBlocks).orElse(List.of())) {
+            switch (block) {
+                case AddCategories b -> given.addAll(b.categoryIds());
+                case SetCategories b -> given.addAll(b.categoryIds());
+                case Select s -> s.adds().forEach(row -> given.addAll(row.categoryIds()));
+                default -> { /* removes, filters, start and end give nothing */ }
             }
         }
         return given;

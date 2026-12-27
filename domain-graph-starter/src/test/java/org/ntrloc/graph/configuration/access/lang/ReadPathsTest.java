@@ -31,7 +31,7 @@ class ReadPathsTest {
     private final UUID review = UUID.randomUUID();
 
     private static Pipeline readingOnly(List<SignalBlock> signals) {
-        return new Pipeline(UUID.randomUUID(), signals, List.of(), new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
+        return new Pipeline(signals, List.of(), new Start(UUID.randomUUID()), new End(UUID.randomUUID()), List.of());
     }
 
     private static Context property(UUID propertyId) {

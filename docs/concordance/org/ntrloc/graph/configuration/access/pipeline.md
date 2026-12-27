@@ -20,12 +20,12 @@ of its own -- it's identified by the item type it belongs to, the same way a sta
 trait is. The pipeline graph itself round-trips through JSONB via org.ntrloc.graph.access's own
 sealed-interface Jackson annotations -- this repository never inspects its structure, only stores
 and retrieves it. The real (only, for now) PipelineSource: LedgerRegisterCoordinatorImpl's
-prepare()-time evaluation reads through pipelinesWatching below; everything else here is the
+prepare()-time evaluation reads through pipelineWatching below; everything else here is the
 admin-authoring surface (raw JSON for now -- no visual editor yet).
 
 layout is the pipeline's own diagram (see PipelineLayout's own comment) -- stored alongside the
 pipeline it describes, in the same row and the same create/update call, but never read by
-pipelinesWatching: evaluation only ever needs the pipeline itself, never how it's drawn.
+pipelineWatching: evaluation only ever needs the pipeline itself, never how it's drawn.
 
 Owns the watch-set invariant: createPipeline/updatePipeline always (re)derive and persist a
 pipeline's watches (see WatchDerivation) in the same call that writes its graph, so there's no
@@ -68,10 +68,12 @@ References: docs/ntrloc-changesets-plan.md Phase 3
 
 ### `DefaultPipelineInitializer`
 
-Every item type gets a category decision pipeline the moment it exists -- a no-op shape (Start routed
-straight to End, nothing else) rather than no pipeline at all, so "what decides this type's access
-categories" always has an answer an admin can open and build on, instead of a missing-pipeline special
-case every reader would otherwise need to handle. Mirrors DefaultUserGroupInitializer's own
+Every item type gets a category decision pipeline the moment it exists, rather than no pipeline at all, so
+"what decides this type's access categories" always has an answer an admin can open and build on, instead of a
+missing-pipeline special case every reader would otherwise need to handle. A concrete type's pipeline adds its
+"Default <type>" category (2026-12-27): access is default-deny, so without one a new type's items would be in no
+category, and admins would build the same category and pipeline for every type. Grants on it stay manual; existing
+types were not backfilled; a rename of the type leaves the category's name alone. Mirrors DefaultUserGroupInitializer's own
 onItemTypeCreated -- same event, same synchronous @EventListener -- but a separate concern from it
 (pipeline existence, not type-visibility grants).
 
@@ -80,8 +82,8 @@ onItemTypeCreated -- same event, same synchronous @EventListener -- but a separa
 ### `PipelineCategoryDecisionService`
 
 Category decision pipeline evaluation -- the pipeline-model successor to the retired
-CategoryRuleEvaluationService/StateCategoryDecisionService. Evaluates every pipeline *watching* a
-fact that actually changed in this entry (see WatchDerivation / PipelineSource.pipelinesWatching)
+CategoryRuleEvaluationService/StateCategoryDecisionService. Evaluates the item type's pipeline when it *watches* a
+fact that actually changed in this entry (see WatchDerivation / PipelineSource.pipelineWatching)
 against that item's own about-to-be-committed properties, and folds the resulting category
 add/remove decision into the SAME ledger entry as the property change that triggered it -- called
 from LedgerRegisterCoordinatorImpl.prepare(), BEFORE the ledger append, same slot the retired
@@ -101,13 +103,13 @@ not stepping past it to an item) throwing UnsupportedOperationException.
 
 References: docs/ntrloc-changesets-plan.md step 5.7
 
-### `PipelineCategoryDecisionService#replayCurrentPipelineAttribution(UUID)`
+### `PipelineCategoryDecisionService#heldByPipeline(UUID)`
 
-Replays this item's committed ledger history to learn which pipeline (if any) currently
-accounts for each PipelineAppliedCategory it carries -- an add records the attribution, a
-remove (by this or any other source) clears it. Categories held manually, or not held at all,
-never appear here, which is exactly right: this service only ever touches what a pipeline
-itself previously asserted.
+Replays this item's committed ledger history to learn which categories it holds because its pipeline gave them -- an
+add records one, a remove (by this or any other source) clears it. Categories held manually, or not held at all, never
+appear here: this service only ever touches what the pipeline itself previously asserted. Until 2026-12-27 each
+category was attributed to a pipeline id, from when a type could have several pipelines; with one pipeline per type
+the id only let a pipeline saved under a new id orphan the categories it had given.
 
 ## PipelineEvaluator
 

@@ -462,7 +462,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
             previous = add.id();
         }
         routes.add(new Route(previous, List.of(end.id())));
-        Pipeline pipeline = new Pipeline(UUID.randomUUID(), List.copyOf(conditions), List.copyOf(adds), start, end, routes);
+        Pipeline pipeline = new Pipeline(List.copyOf(conditions), List.copyOf(adds), start, end, routes);
         var existing = pipelines.findByItemTypeId(productTypeId).orElseThrow();
         pipelines.updatePipeline(existing.id(), pipeline, new PipelineLayout(Map.of(), Map.of()));
     }
