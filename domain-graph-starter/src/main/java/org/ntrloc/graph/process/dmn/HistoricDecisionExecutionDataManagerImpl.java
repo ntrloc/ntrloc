@@ -35,6 +35,7 @@ public class HistoricDecisionExecutionDataManagerImpl extends AbstractDecisionDa
 
     /** Creates the data manager. */
     public HistoricDecisionExecutionDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

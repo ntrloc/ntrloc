@@ -19,6 +19,7 @@ public class ProcessDefinitionInfoDataManagerImpl extends AbstractProcessDataMan
 
     /** Creates the data manager. */
     public ProcessDefinitionInfoDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

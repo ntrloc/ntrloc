@@ -16,6 +16,7 @@ public class EventSubscriptionServiceConfigurator implements ServiceConfigurator
 
     /** Creates the configurator. */
     public EventSubscriptionServiceConfigurator() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

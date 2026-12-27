@@ -29,6 +29,7 @@ public class VariableInstanceDataManagerImpl extends AbstractProcessDataManager 
 
     /** Creates the data manager. */
     public VariableInstanceDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -27,6 +27,7 @@ public class IdentityLinkDataManagerImpl extends AbstractProcessDataManager impl
 
     /** Creates the data manager. */
     public IdentityLinkDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

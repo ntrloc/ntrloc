@@ -18,6 +18,7 @@ public class RootRedirectController {
 
     /** Creates the controller. */
     public RootRedirectController() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @GetMapping("/")

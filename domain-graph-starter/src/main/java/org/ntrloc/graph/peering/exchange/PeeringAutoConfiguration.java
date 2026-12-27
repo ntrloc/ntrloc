@@ -72,6 +72,7 @@ public class PeeringAutoConfiguration {
 
     /** Creates the configuration. */
     public PeeringAutoConfiguration() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Bean

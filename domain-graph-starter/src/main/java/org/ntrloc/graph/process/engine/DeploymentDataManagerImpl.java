@@ -22,6 +22,7 @@ public class DeploymentDataManagerImpl extends AbstractProcessDataManager implem
 
     /** Creates the data manager. */
     public DeploymentDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

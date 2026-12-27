@@ -35,6 +35,7 @@ public class RoleCompiler {
 
     /** Creates the compiler. */
     public RoleCompiler() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

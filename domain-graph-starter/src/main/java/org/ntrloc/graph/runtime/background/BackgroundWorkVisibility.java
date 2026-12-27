@@ -16,6 +16,7 @@ public class BackgroundWorkVisibility implements ClusterEventVisibility {
 
     /** Creates the visibility rule. */
     public BackgroundWorkVisibility() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

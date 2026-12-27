@@ -17,5 +17,6 @@ public class MethodSecurityConfig {
 
     /** Creates the configuration. */
     public MethodSecurityConfig() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 }

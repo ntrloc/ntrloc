@@ -18,11 +18,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 /**
  * Re-downloads the element-list of every {@code <offlineLink>} in domain-graph-starter's pom.
@@ -35,6 +38,8 @@ import org.w3c.dom.NodeList;
  */
 public class RefreshElementLists {
 
+    private static final String POM = "pom.xml";
+    private static final String ELEMENT_LIST = "element-list";
     private static final Pattern PROPERTY = Pattern.compile("\\$\\{([^}]+)}");
     private static final Pattern LINE = Pattern.compile("(module:)?[A-Za-z_][\\w.]*");
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -42,16 +47,17 @@ public class RefreshElementLists {
             .connectTimeout(Duration.ofSeconds(30))
             .build();
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args)
+            throws IOException, InterruptedException, ParserConfigurationException, SAXException {
         Path module = moduleDir();
-        Document pom = parse(module.resolve("pom.xml"));
-        Map<String, String> props = new HashMap<>(properties(parse(module.resolveSibling("pom.xml"))));
+        Document pom = parse(module.resolve(POM));
+        Map<String, String> props = new HashMap<>(properties(parse(module.resolveSibling(POM))));
         props.putAll(properties(pom));
         props.put("project.basedir", module.toString());
 
         NodeList links = pom.getElementsByTagName("offlineLink");
         if (links.getLength() == 0) {
-            fail("No offlineLinks in " + module.resolve("pom.xml"));
+            fail("No offlineLinks in " + module.resolve(POM));
         }
         for (int i = 0; i < links.getLength(); i++) {
             Element link = (Element) links.item(i);
@@ -59,7 +65,7 @@ public class RefreshElementLists {
             Path location = Path.of(resolve(text(link, "location"), props));
             List<String> packages = packages(url);
             Files.createDirectories(location);
-            Files.writeString(location.resolve("element-list"), String.join("\n", packages) + "\n");
+            Files.writeString(location.resolve(ELEMENT_LIST), String.join("\n", packages) + "\n");
             System.out.printf("%4d packages  %s  %s%n", packages.size(), location.getFileName(), url);
         }
     }
@@ -68,10 +74,10 @@ public class RefreshElementLists {
     private static Path moduleDir() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
             if (dir.getFileName() != null && dir.getFileName().toString().equals("domain-graph-starter")
-                    && Files.exists(dir.resolve("pom.xml"))) {
+                    && Files.exists(dir.resolve(POM))) {
                 return dir;
             }
-            if (Files.exists(dir.resolve("domain-graph-starter/pom.xml"))) {
+            if (Files.exists(dir.resolve("domain-graph-starter").resolve(POM))) {
                 return dir.resolve("domain-graph-starter");
             }
         }
@@ -84,12 +90,12 @@ public class RefreshElementLists {
      */
     private static List<String> packages(String url) throws IOException, InterruptedException {
         String base = url.endsWith("/") ? url : url + "/";
-        Optional<String> listing = fetch(base + "element-list");
+        Optional<String> listing = fetch(base + ELEMENT_LIST);
         String module = null;
         if (listing.isEmpty()) {
             String trimmed = base.substring(0, base.length() - 1);
             module = trimmed.substring(trimmed.lastIndexOf('/') + 1);
-            listing = fetch(trimmed.substring(0, trimmed.lastIndexOf('/') + 1) + "element-list");
+            listing = fetch(trimmed.substring(0, trimmed.lastIndexOf('/') + 1) + ELEMENT_LIST);
             if (listing.isEmpty()) {
                 fail("No element-list at " + url + " or its parent");
             }
@@ -124,8 +130,15 @@ public class RefreshElementLists {
         return isList ? Optional.of(response.body()) : Optional.empty();
     }
 
-    private static Document parse(Path pom) throws Exception {
-        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(pom.toFile());
+    /** Parses a pom with DTDs and external entities refused. */
+    private static Document parse(Path pom) throws ParserConfigurationException, SAXException, IOException {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        return factory.newDocumentBuilder().parse(pom.toFile());
     }
 
     /** The pom's own {@code <properties>}. */

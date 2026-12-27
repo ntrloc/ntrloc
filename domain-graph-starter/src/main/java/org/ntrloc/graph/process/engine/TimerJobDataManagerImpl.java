@@ -25,6 +25,7 @@ public class TimerJobDataManagerImpl extends AbstractJobDataManager<TimerJobEnti
 
     /** Creates the data manager. */
     public TimerJobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

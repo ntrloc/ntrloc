@@ -24,6 +24,7 @@ public class TaskDataManagerImpl extends AbstractProcessDataManager implements T
 
     /** Creates the data manager. */
     public TaskDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

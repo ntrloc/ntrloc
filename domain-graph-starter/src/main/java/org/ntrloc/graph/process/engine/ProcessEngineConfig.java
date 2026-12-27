@@ -39,6 +39,7 @@ public class ProcessEngineConfig {
 
     /** Creates the configuration. */
     public ProcessEngineConfig() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

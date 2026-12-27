@@ -22,6 +22,7 @@ public class DecisionDeploymentDataManagerImpl extends AbstractDecisionDataManag
 
     /** Creates the data manager. */
     public DecisionDeploymentDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

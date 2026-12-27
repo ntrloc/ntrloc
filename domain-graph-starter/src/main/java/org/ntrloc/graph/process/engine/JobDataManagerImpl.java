@@ -35,6 +35,7 @@ public class JobDataManagerImpl extends AbstractJobDataManager<JobEntity> implem
 
     /** Creates the data manager. */
     public JobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

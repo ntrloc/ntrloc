@@ -66,7 +66,7 @@ jobs:
             -Dsonar.java.binaries=**/target/classes
             -Dsonar.coverage.jacoco.xmlReportPaths=**/target/site/jacoco/jacoco.xml
             -Dsonar.javascript.lcov.reportPaths=ntrloc-admin-ui/target/coverage/lcov.info,ntrloc-default-ui/target/coverage/lcov.info
-            -Dsonar.exclusions=.github/**/*,runtimes/**/*,release/**/*,ntrloc-admin-ui/target/**/*,ntrloc-default-ui/target/**/*,**/*Test.java,**/*Configuration.java,**/*ConfigurationFactory.java,domain-graph-starter/**/*.js,domain-graph-starter/**/*.html,parked/**/*,domain-graph-starter/src/test/**/*
+            -Dsonar.exclusions=.github/**/*,runtimes/**/*,release/**/*,ntrloc-admin-ui/target/**/*,ntrloc-default-ui/target/**/*,**/*Test.java,**/*Configuration.java,**/*ConfigurationFactory.java,domain-graph-starter/**/*.js,domain-graph-starter/**/*.html,parked/**/*,domain-graph-starter/src/test/**/*,domain-graph-starter/src/javadoc/*.java
             -Dsonar.plsql.file.suffixes=
             -Dsonar.postgres.file.suffixes=sql,pgsql,psql
 

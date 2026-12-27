@@ -25,6 +25,7 @@ public class ExternalWorkerJobDataManagerImpl extends AbstractJobDataManager<Ext
 
     /** Creates the data manager. */
     public ExternalWorkerJobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

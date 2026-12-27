@@ -34,6 +34,7 @@ public class McpSseTransportContextConfig {
 
     /** Creates the configuration. */
     public McpSseTransportContextConfig() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

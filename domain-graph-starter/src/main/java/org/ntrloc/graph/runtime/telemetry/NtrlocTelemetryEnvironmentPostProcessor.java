@@ -22,6 +22,7 @@ public class NtrlocTelemetryEnvironmentPostProcessor implements EnvironmentPostP
 
     /** Creates the post-processor. */
     public NtrlocTelemetryEnvironmentPostProcessor() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -19,6 +19,7 @@ public class ForwardedHeadersEnvironmentPostProcessor implements EnvironmentPost
 
     /** Creates the post-processor. */
     public ForwardedHeadersEnvironmentPostProcessor() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

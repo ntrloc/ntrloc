@@ -16,6 +16,7 @@ public class JobServiceConfigurator implements ServiceConfigurator<JobServiceCon
 
     /** Creates the configurator. */
     public JobServiceConfigurator() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

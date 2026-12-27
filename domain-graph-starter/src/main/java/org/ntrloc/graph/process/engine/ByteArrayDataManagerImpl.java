@@ -26,6 +26,7 @@ public class ByteArrayDataManagerImpl extends AbstractProcessDataManager impleme
 
     /** Creates the data manager. */
     public ByteArrayDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

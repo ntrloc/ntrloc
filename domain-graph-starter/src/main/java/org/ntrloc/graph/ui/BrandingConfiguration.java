@@ -14,5 +14,6 @@ public class BrandingConfiguration {
 
     /** Creates the configuration. */
     public BrandingConfiguration() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 }

@@ -15,6 +15,7 @@ public class VariableServiceConfigurator implements ServiceConfigurator<Variable
 
     /** Creates the configurator. */
     public VariableServiceConfigurator() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

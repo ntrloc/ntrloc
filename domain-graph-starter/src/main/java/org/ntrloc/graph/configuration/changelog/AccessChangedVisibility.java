@@ -18,6 +18,7 @@ public class AccessChangedVisibility implements ClusterEventVisibility {
 
     /** Creates the visibility rule. */
     public AccessChangedVisibility() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

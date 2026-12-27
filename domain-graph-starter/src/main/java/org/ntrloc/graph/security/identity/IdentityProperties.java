@@ -20,6 +20,7 @@ public class IdentityProperties {
 
     /** Creates the properties, with their defaults. */
     public IdentityProperties() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**
@@ -64,6 +65,7 @@ public class IdentityProperties {
 
         /** Creates the settings, with local sign-in on. */
         public Local() {
+            // Constructor required by doclint for Javadoc purposes.
         }
 
         /**
@@ -94,6 +96,7 @@ public class IdentityProperties {
 
         /** Creates the settings, with auto-provisioning off. */
         public AutoProvision() {
+            // Constructor required by doclint for Javadoc purposes.
         }
 
         /**

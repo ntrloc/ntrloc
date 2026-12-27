@@ -19,6 +19,7 @@ public class ModelDataManagerImpl extends AbstractProcessDataManager implements 
 
     /** Creates the data manager. */
     public ModelDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

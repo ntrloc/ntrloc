@@ -21,6 +21,7 @@ public class ResourceDataManagerImpl extends AbstractProcessDataManager implemen
 
     /** Creates the data manager. */
     public ResourceDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

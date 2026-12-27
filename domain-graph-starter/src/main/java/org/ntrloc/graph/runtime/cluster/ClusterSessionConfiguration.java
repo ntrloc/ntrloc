@@ -25,6 +25,7 @@ public class ClusterSessionConfiguration {
 
     /** Creates the configuration. */
     public ClusterSessionConfiguration() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /** ClusterServiceImpl owns the member's lifecycle; no inferred shutdown() here. */

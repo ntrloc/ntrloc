@@ -22,6 +22,7 @@ public class EnforcementProperties {
 
     /** Creates the properties, with their defaults. */
     public EnforcementProperties() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

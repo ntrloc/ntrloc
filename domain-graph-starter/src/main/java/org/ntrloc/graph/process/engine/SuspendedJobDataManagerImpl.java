@@ -23,6 +23,7 @@ public class SuspendedJobDataManagerImpl extends AbstractJobDataManager<Suspende
 
     /** Creates the data manager. */
     public SuspendedJobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

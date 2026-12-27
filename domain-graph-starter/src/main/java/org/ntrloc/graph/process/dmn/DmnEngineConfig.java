@@ -26,6 +26,7 @@ public class DmnEngineConfig {
 
     /** Creates the configuration. */
     public DmnEngineConfig() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

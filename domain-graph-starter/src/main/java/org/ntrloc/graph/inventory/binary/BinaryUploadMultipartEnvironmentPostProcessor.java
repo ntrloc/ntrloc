@@ -20,6 +20,7 @@ public class BinaryUploadMultipartEnvironmentPostProcessor implements Environmen
 
     /** Creates the post-processor. */
     public BinaryUploadMultipartEnvironmentPostProcessor() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -43,6 +43,7 @@ public class EventSubscriptionDataManagerImpl extends AbstractProcessDataManager
 
     /** Creates the data manager. */
     public EventSubscriptionDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

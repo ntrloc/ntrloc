@@ -14,5 +14,6 @@ public class ChangeLogConfiguration {
 
     /** Creates the configuration. */
     public ChangeLogConfiguration() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 }

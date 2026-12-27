@@ -20,6 +20,7 @@ public class SecretProperties {
 
     /** Creates the properties. */
     public SecretProperties() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

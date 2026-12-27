@@ -33,6 +33,7 @@ public class McpStreamableTransportContextConfig {
 
     /** Creates the configuration. */
     public McpStreamableTransportContextConfig() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /**

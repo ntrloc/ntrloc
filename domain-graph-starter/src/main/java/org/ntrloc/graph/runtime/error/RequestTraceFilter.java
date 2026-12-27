@@ -33,6 +33,7 @@ public class RequestTraceFilter extends OncePerRequestFilter {
 
     /** Creates the filter. */
     public RequestTraceFilter() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -28,6 +28,7 @@ public class PeeringClient {
 
     /** Creates the client. */
     public PeeringClient() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     /** An answer whose signature doesn't check out: with its status and body, which say something but can't be trusted far. */

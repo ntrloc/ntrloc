@@ -21,6 +21,7 @@ public class DeadLetterJobDataManagerImpl extends AbstractJobDataManager<DeadLet
 
     /** Creates the data manager. */
     public DeadLetterJobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

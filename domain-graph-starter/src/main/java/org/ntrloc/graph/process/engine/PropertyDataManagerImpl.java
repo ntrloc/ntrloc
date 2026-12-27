@@ -24,6 +24,7 @@ public class PropertyDataManagerImpl extends AbstractProcessDataManager implemen
 
     /** Creates the data manager. */
     public PropertyDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -19,6 +19,7 @@ public class SpaFallbackResourceResolver extends PathResourceResolver {
 
     /** Creates the resolver. */
     public SpaFallbackResourceResolver() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

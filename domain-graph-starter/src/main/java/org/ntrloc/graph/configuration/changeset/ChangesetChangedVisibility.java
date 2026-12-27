@@ -15,6 +15,7 @@ public class ChangesetChangedVisibility implements ClusterEventVisibility {
 
     /** Creates the visibility rule. */
     public ChangesetChangedVisibility() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

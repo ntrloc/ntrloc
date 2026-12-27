@@ -14,5 +14,6 @@ public class ClusterAutoConfiguration {
 
     /** Creates the configuration. */
     public ClusterAutoConfiguration() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 }

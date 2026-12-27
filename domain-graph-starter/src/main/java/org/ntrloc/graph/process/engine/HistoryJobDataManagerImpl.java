@@ -33,6 +33,7 @@ public class HistoryJobDataManagerImpl extends AbstractProcessDataManager implem
 
     /** Creates the data manager. */
     public HistoryJobDataManagerImpl() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override

@@ -16,6 +16,7 @@ public class IdentityLinkServiceConfigurator implements ServiceConfigurator<Iden
 
     /** Creates the configurator. */
     public IdentityLinkServiceConfigurator() {
+        // Constructor required by doclint for Javadoc purposes.
     }
 
     @Override
