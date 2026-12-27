@@ -2,9 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-/* Divided into full-width bars -- not a nav-item list (no left indent, no per-item rounding, no
-   expand/collapse glyph): each tab is its own solid pane spanning the accordion's full width,
-   matching the "stack of labeled boxes" look this replaces a tree-like appearance with. */
+/* Full-width sections divided by rules; the active tab is marked by its label color alone. */
 accordion-view {
   display: flex;
   flex-direction: column;
@@ -36,8 +34,7 @@ accordion-section[data-active] {
   width: 100%;
   padding: 10px 12px;
   border: none;
-  /* --surface-sheen (see index.css) layered over whatever solid color this state already uses. */
-  background: var(--surface-sheen), var(--code-bg);
+  background: none;
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -45,12 +42,10 @@ accordion-section[data-active] {
 }
 
 .accordion-tab:hover {
-  background: var(--surface-sheen), var(--primary-bg);
   color: var(--text-h);
 }
 
 accordion-section[data-active] > .accordion-tab {
-  background: var(--surface-sheen), var(--primary-bg);
   color: var(--primary);
   font-weight: 500;
 }
