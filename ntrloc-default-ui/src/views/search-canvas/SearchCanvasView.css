@@ -1,0 +1,505 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+search-canvas-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+search-canvas-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+}
+
+.search-canvas-new {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #000;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.search-canvas-new:hover:not(:disabled) {
+  outline: 1px solid var(--accent);
+}
+
+.search-canvas-hint {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.search-canvas-error,
+.search-node-error {
+  color: #f0a0a0;
+}
+
+search-canvas-surface {
+  position: relative;
+  display: block;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+}
+
+search-canvas-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+
+.search-canvas-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* A search: a black frame, its criteria in the left column, its results (once run) to the right. */
+search-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border: 1px solid #000;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  cursor: default;
+}
+
+search-node[data-selected] {
+  outline: 2px solid var(--accent);
+}
+
+search-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 5px 30px;
+  font-size: 0.9rem;
+  cursor: move;
+  user-select: none;
+}
+
+.search-node-close {
+  position: absolute;
+  right: 6px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-node-close:hover {
+  color: var(--text);
+}
+
+search-node-body {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+
+search-node-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  min-height: 520px;
+  flex: none;
+  padding: 8px;
+  box-sizing: border-box;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+
+  select,
+  input {
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid #4a4c54;
+    border-radius: 4px;
+    background: #44464e;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+}
+
+.search-node-type {
+  font-size: 1.05rem !important;
+}
+
+.search-node-add,
+.search-node-go {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #000;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-node-add {
+  align-self: flex-start;
+}
+
+.search-node-spacer {
+  flex: 1;
+}
+
+.search-node-go {
+  padding: 8px;
+  font-size: 1.05rem;
+}
+
+.search-node-go[data-stale] {
+  outline: 2px solid var(--accent);
+}
+
+.search-node-add:hover:not(:disabled),
+.search-node-go:hover:not(:disabled) {
+  outline: 1px solid var(--accent);
+}
+
+criterion-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid #3d3f46;
+  border-radius: 4px;
+}
+
+criterion-line {
+  display: flex;
+  gap: 4px;
+
+  select:first-child {
+    flex: 1;
+  }
+}
+
+.criterion-remove {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+criterion-value {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+criterion-counts {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+  margin-top: 2px;
+  background: #1f2024;
+  border: 1px solid #4a4c54;
+  border-radius: 4px;
+
+  button {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 8px;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: #33353b;
+  }
+}
+
+.criterion-count {
+  color: var(--text-muted);
+}
+
+/* A fixed toolbar and pager, with only the tiles scrolling between them. */
+search-node-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+search-node-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.search-node-page-size,
+.search-node-sort {
+  padding: 5px 8px;
+  border: 1px solid #3d3f46;
+  border-radius: 4px;
+  background: #2c2d32;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+search-node-scroll {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+search-node-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  padding: 6px;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+  font-size: 0.95rem;
+
+  button {
+    padding: 0 10px;
+    border: none;
+    background: none;
+    color: var(--text);
+    font-size: 1.2rem;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    color: #55575f;
+    cursor: default;
+  }
+
+  input {
+    width: 3em;
+    padding: 2px 4px;
+    border: 1px solid #4a4c54;
+    border-radius: 4px;
+    background: #44464e;
+    color: var(--text);
+    font: inherit;
+    text-align: center;
+  }
+}
+
+display-menu {
+  position: relative;
+}
+
+.display-menu-button {
+  padding: 5px 14px;
+  border: 1px solid #3d3f46;
+  border-radius: 4px;
+  background: #2c2d32;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+display-menu-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  max-height: 360px;
+  overflow: auto;
+  margin-top: 2px;
+  padding: 8px 10px;
+  background: #1f2024;
+  border: 1px solid #4a4c54;
+  border-radius: 4px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 40%);
+}
+
+display-menu-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.display-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.display-option-nested {
+  padding-left: 20px;
+}
+
+.display-option-kind {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+search-node-results[data-stale] search-node-grid {
+  opacity: 0.4;
+}
+
+.search-node-stale {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.search-node-none {
+  margin: 20px;
+  color: var(--text-muted);
+}
+
+/* A grid whose columns are as wide as the widest tile (set by SearchNodeView), as many as fit; rows as tall as their tallest. */
+search-node-grid {
+  display: grid;
+  gap: 8px;
+}
+
+search-node-grid > result-tile {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+search-node-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%, var(--accent) 60%, transparent 60%, transparent 70%, var(--accent) 70%, var(--accent) 80%, transparent 80%);
+}
+
+result-tile,
+linked-tile {
+  display: flex;
+  flex-direction: column;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+  font-size: 0.85rem;
+}
+
+/* The item type, in its colour, as the tile's header band. */
+result-tile-type {
+  padding: 3px 10px;
+  color: #fff;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+result-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px 12px;
+}
+
+result-tile-title {
+  font-size: 1.05rem;
+}
+
+.result-tile-image {
+  align-self: flex-start;
+  height: 180px;
+  border: 1px solid #3d3f46;
+}
+
+.linked-tile-image {
+  align-self: center;
+  height: 96px;
+  margin-top: 8px;
+}
+
+result-rows,
+linked-tile-body {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+
+result-row {
+  display: contents;
+}
+
+.result-row-name {
+  color: #7f97b2;
+}
+
+/* Long values wrap instead of widening the tile (and with it, every column). */
+.result-row-value,
+result-tile-title,
+.linked-tile-label {
+  max-width: 26em;
+  overflow-wrap: anywhere;
+}
+
+result-row[data-link] .result-row-value {
+  color: var(--accent);
+}
+
+result-tile-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+linked-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+linked-tile {
+  min-width: 140px;
+  background: #34363c;
+}
+
+linked-tile-body {
+  padding: 6px 10px 8px;
+}
+
+.linked-tile-label {
+  grid-column: 1 / -1;
+}
+
+.search-node-sort:disabled {
+  opacity: 0.5;
+}

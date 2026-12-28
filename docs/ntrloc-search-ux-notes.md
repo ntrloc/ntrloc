@@ -1,0 +1,387 @@
+# ntrloc Search UX — Working Notes
+
+Status: working notes, started 2026-12-27, written up as the discussion goes. Expect revision.
+
+Related: `ntrloc-projection-summary-2.md` and `ntrloc-projection-traversal-summary.md` (what the backend can answer),
+`ntrloc-faceting-refinements.md`, `ui-development-goals.md`.
+
+Each point is marked **Agreed**, **Proposed** (raised, not yet settled) or **Open**.
+
+---
+
+## 1. Why this matters most
+
+**Agreed.** In every comparable system (digital asset management systems especially, but not only those), the most
+visible failure was not the backend, though those backends weren't good either. It was how a user searches, refines,
+reads results and moves between related items. Users retrieve far more often than they create or edit, so search is,
+in practice, what they experience as the product. ntrloc has to be the best at it.
+
+## 2. The pattern to avoid: search as a linear process
+
+**Agreed.** The root objection: traditional search is **too linear** — search, review results, view one item, follow
+a link — and people don't think that way. (Neither the user nor the users at their previous employer did.) Information
+science says the same: in Marcia Bates's "berrypicking" model (1989), the question changes as results come in, people
+collect useful items all along the way rather than from one final result set, and they move between searching,
+browsing and following references in whatever order the material suggests. A linear design treats each such move as
+a step back. Changing your mind isn't the exception; it's most of the process. Following a link is often the start of
+a new search ("what else is this contributor credited on?"), not just a look at details.
+
+The usual design is four separate screens, each replacing the last:
+
+```
+search criteria  --go-->  results  --click one-->  one item's details  --follow a link-->  a related item's details
+                 <--------         <------------                        <----------------
+                              every step back: "the user changes their mind"
+```
+
+What it costs:
+
+1. **Changing your mind is always a round trip.** Each step back goes back to an earlier screen, often to a reset
+   scroll position or a re-run search. The most common move, adjusting the criteria a little and looking again, goes
+   through the most expensive transition.
+2. **You only ever see one stage.** Criteria are hidden while reading results; results are hidden while reading an
+   item. So you can't tell which criterion produced what you're looking at, or compare an item with the others it
+   was found among.
+3. **The criteria screen asks for everything up front.** You have to guess which filters matter before seeing a
+   result, rather than narrowing based on what comes back.
+4. **Following links builds an invisible path.** Item, then related item, then *its* related item leaves only the
+   browser's Back button: no view of how you got there, no quick way back to the third step.
+5. **It treats items as a list with details hanging off them.** Related items are links to elsewhere, never part of
+   what you search, even when the link itself means something (a contributor's role on a product, whether a cover
+   is approved).
+
+## 3. Precedent: berrypicking and exploratory search
+
+**Background** (worth citing in ntrloc's own documentation). Summarized from memory: check against the sources before
+quoting them.
+
+Bates (1989) argued that search interfaces of the day offered one technique, a directed query against an index,
+while researchers actually use many, and that an interface should support all of them as first-class moves and let
+people switch between them freely, keeping what they've gathered as they go. The techniques she listed, and what each
+means in ntrloc:
+
+| Technique | What it is | In ntrloc |
+|---|---|---|
+| Footnote chasing (backward chaining) | Follow an item's references to what it cites | Follow a link from one side |
+| Citation searching (forward chaining) | Find what cites an item | Follow the same link from the other side; links are two-sided (a product's `contributors`, a contributor's `products`) |
+| Journal run | Read through a related run once you've found a good source | Browse the set an item belongs to: all products of a contributor, all items sharing a property value |
+| Area scanning | Browse what's shelved nearby | Browse items *near* one: sharing its type, property values or links, without writing a query |
+| Subject searching | Search bibliographies and indexes by subject | Filter by properties and facets |
+| Author searching | "What else has this person written?" | A search that starts from a link: "what else is this contributor credited on?" |
+
+The clearest single guideline against §2's linear pattern: **switching technique must not lose what the user has
+gathered.**
+
+Bates (1990) distinguished levels of search activity (moves, tactics, stratagems, strategies) and degrees of system
+involvement, from none to fully automatic, and argued many users want the system to suggest and assist at each level
+rather than take over.
+
+Later work in the same direction: Pirolli and Card's information foraging theory, and Marchionini's exploratory
+search, which separates looking something up from learning and investigating, the latter needing iterative, browsable
+interfaces.
+
+**Information scent** (Pirolli and Card). Searchers forage like animals: they judge from cues whether a path is worth
+following, follow the strongest scent, and leave a patch when it stops paying off compared with moving to another.
+*Scent* is those cues: what a label, a snippet or a thumbnail says about what lies down a path *before* the user
+commits to it. Two corollaries: scent **fades** when a page fills with weak matches, and the user gives up or moves
+on; and the **cost of switching patches** shapes behaviour: the cheaper it is to leave and come back, the more freely
+people explore. How the prototype already gives off scent is in §12.
+
+Part of why it fits (the user, partly pinned down): other systems *have* scent, but only as a hint that *maybe*
+there's a trail, behind several disconnected screens (the linear pattern of §2), and the user has to follow it by hand,
+which is extremely time-consuming. Users have lavished praise for cutting three clicks to one; cutting them to zero is
+the goal. ntrloc's projections can bring the end of the trail onto the result itself. **Open:** the rest of what the
+term captures for the user, still to pin down.
+
+Sources:
+
+- Bates, M. J. (1989). The design of browsing and berrypicking techniques for the online search interface. *Online
+  Review*, 13(5), 407–424.
+- Bates, M. J. (1990). Where should the person stop and the information search interface start? *Information
+  Processing & Management*, 26(5), 575–591.
+- Pirolli, P., & Card, S. (1999). Information foraging. *Psychological Review*, 106(4), 643–675.
+- Marchionini, G. (2006). Exploratory search: From finding to understanding. *Communications of the ACM*, 49(4),
+  41–46.
+
+## 4. Links are searchable, not just browsable
+
+**Agreed; a marquee feature.** A user should be able to search *through* links, by what is linked and by the link's
+own properties: "products where a contributor is credited as Translator", "covers whose product is embargoed",
+"contributors with a product published this year". This is one of the most obvious things a user wants, and no system
+the user has seen does it. At a previous employer, the DAM's inability to do this forced a separate sidecar
+system and UI just to simulate it, and its users despised the DAM for that reason.
+
+The backend already goes some of the way (the projection engine searches across links and across types); the UI
+has to make it as direct as filtering on an item's own properties.
+
+## 5. What the UI needs from the backend
+
+**Proposed.** Fixing search is not only front-end work. The interactions that avoid §2 need the server to support:
+
+- **Cheap refinement.** If changing one filter means a slow round trip, the UI has to discourage it and the
+  criteria-then-results pattern comes back. Live refinement needs fast queries and counts for each filter value,
+  recomputed as filters change.
+- **Stable result sets.** Comparing, going back, and opening several items only work if a result set and its order
+  don't shift underneath.
+- **Searching through links** (§4), at the same speed as searching an item's own properties.
+- **Access filtering without slowing anything.** Every read is filtered by access; that can't make refinement sluggish
+  or let counts disagree with the results.
+
+As the design develops, check each interaction against what the projection API can answer cheaply.
+
+## 6. Anatomy of a search
+
+**Agreed** (2026-12-27). One search is one container, its parts held together (§10's second principle):
+
+```
++--------------------------------------------------------------------+
+|  WHAT I'M LOOKING FOR                                              |
+|    Filtering criteria            |  Faceting criteria              |
+|    (known in advance)            |  (decided in the moment)        |
+|--------------------------------------------------------------------|
+|  WHAT I NEED TO SEE                                                |
+|    Projected fields / linked items                                 |
+|--------------------------------------------------------------------|
+|  THE ACTUAL RESULTS                                                |
+|    [result]  [result]  [result]  ...                               |
++--------------------------------------------------------------------+
+```
+
+- **What I'm looking for**, split by *when the user decides*:
+  - **Filtering criteria are known in advance**: the intent the user brings ("Hardcovers", "products by Daniel Reyes").
+  - **Faceting criteria are decided in the moment**: refinements chosen after seeing what came back ("two of these are
+    embargoed; drop those").
+
+  That split is berrypicking (§3) in miniature: the filter is the question the user arrived with, the facets are how the
+  question changes as results come in. A linear design has only the first kind, so every in-the-moment refinement
+  means going back to the criteria.
+
+  **The split describes the user's mind, not the screen.** To the user, filters and facets aren't two separate things
+  but complementary actions that together make up "here's my search criteria". So the UI presents **one set of
+  criteria**: each criterion can be typed in when the value is known, or picked from its values *with counts* when
+  the user would rather see what's there. Never two modes ("search", then "add facets"). See §7.
+- **What I need to see**: projected fields and linked items, the shape of each result. Which properties show, and
+  which linked items show *on the result itself*, with their link properties: "Kitchen Garden Year — Mei Lin Zhou
+  (Author), Jonas Weber (Photographer); cover approved", without opening or expanding anything. This is part of the
+  search, not a display setting; it answers both case studies' gaps (fields dumped wholesale in §8, links without
+  their meaning in §9). The projection engine already returns linked items with a result.
+- **The actual results.**
+
+**Agreed:** a criterion's values show counts ("Format: Hardcover (4) · Paperback (2) · Ebook (1) · Audiobook (1)"),
+recomputed as the other criteria change. **Settled:** there is no filter/facet line in the UI to promote or demote
+across (above).
+
+**Agreed: criteria reach through links** (products by their contributors' role or nationality, by whether their
+cover is approved): §4 applied to the criteria. The 2012 system (§7) never needed this because its data was
+denormalized ("publication" was simply a field on every article); avoiding that denormalization is exactly what
+ntrloc's linked items and projections are for, so criteria must follow links at query time.
+
+**Proposed** starting points (the design itself is **Open**: no picture of it yet):
+
+- **A criterion's subject can be a path**, not just one of the item's own properties. The category pipeline editor's
+  subject picker already does this for admins ("linked item: contributors → property: name", "link: contributors →
+  link property: role"): the idea is proven, though search needs its own, everyday-user UI.
+- **Many-valued links need a quantifier**: "contributor role is Translator" most likely means *at least one*
+  contributor; "all" and "at least N" exist in the pipeline vocabulary too. To settle.
+- **Counts count results, not links**: "Translator (1)" is one product, however many translators it has.
+- **The path shouldn't feel like a path.** Users think "role" or "contributor's nationality", not "step into a link,
+  then a property" (§7's lesson: don't let the mechanism get in the way).
+- **Counts through links are §5's hardest case** (cheap refinement, recomputed as criteria change): check early what
+  the projection engine can answer.
+
+## 7. Case study: a design that worked (c. 2012)
+
+**Agreed** (2026-12-27). An article-search system the user built around 2010–2012, as tech lead for digital asset
+management in magazine publishing. Its users were mostly internal researchers finding the company's previously
+published articles on a range of topics: much the population Bates studied (§3). They held it in extremely high
+regard, and it went out of its way to streamline search. The interface before it
+split searching into "search with specific, known criteria" and "then append further facets and filters"; the user's
+view was that those are not two things to a user but complementary actions that together make up the search criteria.
+The goal: stop the UI getting in people's way and let them get to the point.
+
+What it did:
+
+1. **Criteria as rows, added as needed.** "All Text: business", then "Publication: …", with **Add row** and a remove
+   button per row, instead of a form of every field.
+2. **One kind of criterion, typed or picked.** A row's values could be picked from a list showing how many results
+   each would give *within the current search*. The facet lived inside the criteria row: no separate faceting step.
+3. **Criteria, results and the open item on one screen.** Criteria at top left, the results list directly beneath,
+   the selected article in full on the right. Reading an item didn't replace the results; the current one was just
+   highlighted in the list. §2's four screens became one.
+4. **No "simple search" vs "advanced search".** It was just search (§10.6).
+
+What it didn't need, and ntrloc does: choosing what each result shows (§6's "what I need to see"; results were
+fixed to title, publication and date), and links: it searched one kind of thing.
+
+## 8. Case study: the admin UI's search screen
+
+**Agreed** (2026-12-27). The admin UI's Search screen was built as a stopgap, and it falls into most of §2's traps
+anyway: a measure of how easy they are to fall into. As seen on the seed data (Product / Contributor / Cover):
+
+1. **Type first, as a wall.** A pane shows one item type, chosen before anything else. "Everything related to *The
+   Salt Road*" can't be asked without three panes and joining them up in your head.
+2. **Criteria, then Search.** Type, properties, sort, filter and page size are chosen first; nothing happens until
+   **Search** is pressed. The criteria screen, shrunk to a toolbar.
+3. **One filter, on the item's own fields only.** A single property / operator / value, from the type's own
+   properties. Nothing through links ("products with a Translator", "products whose cover isn't approved") although
+   the backend can answer it.
+4. **No sense of the shape of the results.** No counts or facets.
+5. **Fields, not relationships.** Each card lists every property (`embargoed false` included) and gives no hint of
+   the item's cover, contributors or sibling editions; those appear only on opening the item.
+6. **Opening an item goes a step deeper**, and following a link from there goes deeper still.
+7. **Destructive actions among the results** (a delete button on every card): a list of records to manage, not a
+   space to explore.
+
+8. **Criteria can disagree with the results.** Editing a criterion without pressing Search leaves the toolbar
+   showing criteria that didn't produce the results below (seen: "format Equals Hardcover" over all eight products,
+   Paperback, Ebook and Audiobook included), with nothing marking the mismatch.
+
+What it got right, conceptually, and should be kept (§10):
+
+- **Many searches at once.** Not one search, as most systems have, but as many as the user wants, each its own pane,
+  side by side.
+- **Each search's criteria sit with its results**, in the same pane.
+
+Each pane is still a small linear search, though (points 1–6).
+
+## 9. Case study: the Inventory canvas
+
+**Agreed** (2026-12-27). The user loves the canvas, though it isn't where it needs to be yet. Where it shines:
+
+1. **Showing relationships visually.** Items on the canvas, joined by labelled links (seen: *Kitchen Garden Year*
+   with its two contributors).
+2. **Gathering and linking**, which is supremely useful for create/edit. Not the focus here yet, but the reference
+   point for when that discussion comes.
+
+Why that works, against §2 and §3:
+
+- **The path is visible.** Following links leaves a picture rather than an invisible path.
+- **Following a link doesn't go anywhere.** "Show what's linked" adds the related items beside the item: Bates's
+  footnote chasing, in place.
+- **It's a place to gather.** Items stay on the canvas while the user keeps searching: berrypicking's "collect as you go".
+
+**Proposed** gaps, as far as search goes:
+
+- **The search feeding it is the same linear search** as the Search screen (type first, one filter, press Search).
+- **Links show their name, not their meaning.** Both edges read "contributors"; that one contributor is the Author and
+  the other the Photographer shows only on inspecting each link.
+- **The canvas can't itself be searched or filtered**, and doesn't keep how items got there (which search, which link).
+- **Expanding a link adds every linked item at once**: fine for two contributors, a flood for a contributor with
+  hundreds of products.
+
+## 10. Principles
+
+**Agreed.**
+
+1. **Many searches at once.** A user can create and run as many searches as they want, side by side, never one search
+   that each new query replaces.
+2. **Never separate search results from search criteria.** A search's criteria and its results are held together
+   "with super glue": always shown together, never a criteria screen left behind for a results screen. (And what's
+   shown as the criteria should be what produced the results on screen: see §8, point 8.)
+3. **One set of criteria, never modes.** Criteria known in advance and refinements decided in the moment are
+   complementary parts of one search, entered the same way (typed, or picked from values with counts), never a
+   "search" step followed by a separate "refine" step (§6, §7).
+4. **The canvas is the workspace; each search holds its own context.** The canvas organizes nothing on the user's
+   behalf: it's room to work in. Everything about a search lives in its node: type, criteria, display choices, sort,
+   page size, page, so several searches, even of the same type, can each be shaped differently without affecting
+   the others. (Seen in the prototype, §12.)
+5. **Bring the trail to the user: zero clicks.** Where a result hints that something worth knowing lies down a link,
+   show it on the result rather than making the user go and look. Every click saved is felt: three to one earns
+   praise; three to zero is the goal (§3, information scent).
+6. **Keep the simple stuff simple; make the hard stuff possible.** Searches range from a straightforward lookup to a
+   convoluted investigation (§3's lookup vs exploratory search), and all of them have a goal. The hard cases must not
+   tax the easy ones. Proposed: one UI that grows with the search, a lookup being an investigation with fewer rows,
+   never a separate "simple" and "advanced" search (that would be a mode, against principle 3); the 2012 system
+   (§7) had no such split. The prototype makes the simplest lookups a little heavy today; that's noted, not yet a
+   concern: there are several ways to make easy things fast, such as search templates (§13).
+7. **Not complex by construction: few, simple building blocks.** The system offers building blocks through which
+   complex things can be achieved, but the blocks themselves are neither complex nor many, and each serves a clear,
+   understandable purpose. Complexity is organic: it grows for an individual user, in an individual context, as
+   their needs require. Proposed test for anything new: can it be made from the blocks already there before adding
+   another? (In the prototype the blocks are a search node, a criterion row, a display choice, a link; criteria
+   through links, templates and following a trail may all turn out to be compositions of them.)
+
+## 11. Item type colours
+
+**Agreed** (2026-12-27): item types get color-coded labels. Users value these colors and labels far more than the user would
+have believed without seeing it first-hand. After a little use, colour is read faster than text: a coloured type
+label lets someone spot "that's a Cover" across a screen of results without reading it.
+
+- **One colour per type, the same everywhere**: search cards, result tiles, linked items, the admin canvas. The value
+  is in the consistency.
+- **Colour with the label, never instead of it**: the type name stays on the coloured label (colour-blind users, and
+  before the colours are learned).
+
+**Proposed:** an automatic, stable colour per type by default, which an admin can override in the schema. **Open:**
+whether to do both, or only one.
+
+## 12. Prototype: the search canvas (tracer bullet)
+
+**Status** (2026-12-27): a quick-and-dirty experiment in the default UI (`ntrloc-default-ui/src/views/search-canvas/`),
+built to try ideas by feel before settling the right way. No tests and not official; lessons are pinned down here,
+then made official. The user's verdict so far: "already feeling very compelling".
+
+**The idea.** The same kind of infinite canvas as the admin Inventory screen, with searches as nodes in their own right
+(for now). "+ New search" adds a card holding only its criteria; **Go** widens the same card to the right and the
+results fill it, the criteria staying as its left column. Criteria and results are physically one object (§10.2).
+
+What it established, each **Agreed** in the session unless marked:
+
+1. **Many searches side by side work** as cards on a canvas: dragged by their title bars, brought to the front on
+   click, closed independently.
+2. **Criteria rows with value counts** (§7's lesson) work over the projection API's facets: clicking a row's value
+   lists the property's values with counts under the other criteria ("Hardcover 4, Paperback 2…"); type or pick.
+3. **Stale results are marked, not hidden.** Editing criteria after Go dims the results under "The criteria have
+   changed: press Go to see their results", so a card never presents criteria that didn't produce its results (§8,
+   point 8).
+4. **Type colours on result tiles and linked items, not on search cards.** A tile has a header band in its type's
+   colour; each linked item's mini-tile has its own. Search cards keep a plain title bar (the user's call: the colour
+   belongs to the items, not the search). Automatic colours for now (§11).
+5. **Tiles share the criteria panel's background**, so a card reads as one object.
+6. **"What I need to see" is a Display menu** above the results: a checkbox tree of the type's properties, then each
+   link with, nested under it, the link's own properties (marked "link") and the linked items' properties, plus an
+   "image" toggle at each level. **It applies instantly, without Go**: it changes how results look, not which items
+   match, so criteria and results stay in step.
+7. **A result tile:** its type band, its image, its label, its properties as label/value rows, then each link's
+   items as **nested mini-tiles**, each with its own type band, image, label (or chosen properties), and the link's
+   own properties in the accent colour ("role Translator", "approved true"): what the link says, kept visibly apart
+   from what the item is.
+8. **Uniform columns, sized by the widest tile.** Columns are as wide as the widest tile's natural width, as many as
+   fit, with leftover space shared; rows are as tall as their tallest tile. The natural width counts only up to about
+   380px, and values wrap at about 26em, so a long biography or a row of linked items wraps rather than widening every
+   column. (Measured in the browser: CSS alone can't size wrapping columns from their content.)
+9. **The card is resizable** by a corner grip; tiles reflow as it changes.
+10. **The wheel scrolls a card only once it's selected:** clicking a card selects it (outlined), and over it the wheel
+    scrolls its results; clicking the background deselects it, and the wheel pans the canvas everywhere again.
+    Scrolling whatever happened to be under the pointer made panning across a canvas full of results erratic.
+    Dropdowns scroll themselves; Ctrl/⌘+wheel zooms everywhere.
+11. **Paging lives inside the card:** a fixed toolbar (Display, page size, sort) and a fixed pager ("‹ Page [n] of N ›"),
+    with only the tiles scrolling between them. **Paging and page size reuse the criteria the results came from**, never
+    edits not yet run: they change which slice of the same results is shown, not the search. **Sort** is one property
+    plus ascending/descending, or the default order; changing it reloads from page 1, and a new Go of the same type
+    keeps it.
+12. **Images matter.** Display images (generated cover artwork and stylised headshots, as each type's display binary)
+    on result tiles and inside linked mini-tiles make a result recognisable at a glance: a Product tile shows its
+    cover and its people without opening anything.
+13. **Every value list gives its counts**, booleans included ("true (1)", "false (7)"); a list without counts
+    felt wrong straight away.
+14. **Much of what worked is information scent** (§3): cues that say what's down a path before taking it. Counts beside
+    values say how much lies behind each and warn off empty ones; type colours and images say what a thing is at a
+    glance; linked mini-tiles ("Mei Lin Zhou, Author", with her face) show the next trail worth following. **The gap:**
+    the tiles show trails the user can't yet *follow*: there's no way to go from a linked item into a new search (this
+    contributor → their other products) as a new card, which is Bates's berrypicking move. And the canvas keeps the
+    cost of switching patches low: an old search stays where it was left.
+
+**Proposed / not yet tried:** criteria through links (§6, still open); persisting the canvas; placing new cards so
+they don't overlap; OR as well as AND; paging past 50 results; a leaner default Display (a fully shown tile is tall);
+signing back in when a session expires (today the calls just fail).
+
+## 13. Still to come
+
+**Open.** "There's a lot more to it than that": the discussion continues, with screenshots, from here.
+
+**Ideas noted, not yet pursued:**
+
+- **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save
+  a search as a template, then start a new search from it and fill in today's values. The user has built this before;
+  the most demanding researchers sent the team fruit baskets in thanks.

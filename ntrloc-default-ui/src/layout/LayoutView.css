@@ -54,7 +54,8 @@ layout-user {
 }
 
 layout-content {
-  display: block;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   background: var(--bg);
   border: 2px solid var(--border);
