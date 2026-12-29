@@ -77,21 +77,38 @@ export function LinkedTile({ link, chosen, onPullOut, full, pullOutLinked }) {
  * for a linked one, which came without links of its own.
  */
 function ResultTileView({ item, display, onPullOut }) {
-  const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
   return (
     <result-tile {...pullable(item.itemId, onPullOut && (() => onPullOut(item)))}>
       <result-tile-type style={{ background: typeColor(item.itemType) }}>{item.itemType}</result-tile-type>
       <result-tile-body>
-        {display.image && <DisplayImage item={item} className="result-tile-image" />}
-        <result-tile-title>{item.displayLabel}</result-tile-title>
-        {properties.length > 0 && (
-          <result-rows>
-            <Rows entries={properties} />
-          </result-rows>
-        )}
-        <LinkSections item={item} links={display.links} pullOut={onPullOut && ((linked) => onPullOut(linked, true))} />
+        <ItemDetails
+          item={item}
+          display={display}
+          title={<result-tile-title>{item.displayLabel}</result-tile-title>}
+          pullOutLinked={onPullOut && ((linked) => onPullOut(linked, true))}
+        />
       </result-tile-body>
     </result-tile>
+  )
+}
+
+/**
+ * What an item shows, without a frame of its own: its image, title (if given), the properties chosen to show, and its
+ * links chosen to show as mini-tiles; pullOutLinked(linkedItem) drags a linked one out.
+ */
+export function ItemDetails({ item, display, title, pullOutLinked }) {
+  const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
+  return (
+    <>
+      {display.image && <DisplayImage item={item} className="result-tile-image" />}
+      {title}
+      {properties.length > 0 && (
+        <result-rows>
+          <Rows entries={properties} />
+        </result-rows>
+      )}
+      <LinkSections item={item} links={display.links} pullOut={pullOutLinked} />
+    </>
   )
 }
 

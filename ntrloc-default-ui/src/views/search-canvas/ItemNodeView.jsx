@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react'
 import { fetchItem } from '../../global/api'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import DisplayMenuView from './DisplayMenuView'
-import ResultTileView from './ResultTileView'
+import { ItemDetails } from './ResultTileView'
+import { typeColor } from './typeColor'
 import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
 import { useReportedSize } from './useReportedSize'
@@ -17,9 +18,9 @@ function withoutLinks(display) {
 }
 
 /**
- * One item pulled out of a search onto the canvas, with its own Display menu from then on. A result keeps the tile it had
- * and the way the search showed it; a linked item, which came without links of its own, loads in full and starts from
- * its type's default display. A snapshot of the item as it was when pulled out. Expanded, its linked items are nodes of
+ * One item pulled out of a search onto the canvas: its type as the title bar, its label beside its own Display menu,
+ * then what it shows. A result starts the way the search showed it; a linked item, which came without links of its
+ * own, loads in full and starts from its type's default display. A snapshot of the item as it was when pulled out. Expanded, its linked items are nodes of
  * their own, joined to it by lines; collapsed, they're back as nested tiles.
  */
 function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onSize }) {
@@ -38,8 +39,8 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
 
   return (
     <item-node ref={ref} style={{ left: node.x, top: node.y, zIndex: node.z }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
-      <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
-        <span>{node.item.displayLabel}</span>
+      <canvas-node-header data-item-type="" style={{ background: typeColor(node.item.itemType) }} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
+        <span>{node.item.itemType}</span>
         <canvas-node-buttons>
           <IconButton
             icon={node.expanded ? 'collapse' : 'expand'}
@@ -51,15 +52,12 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
         </canvas-node-buttons>
       </canvas-node-header>
       <item-node-body>
-        <search-node-toolbar>
+        <item-node-label-row>
+          <item-node-label>{node.item.displayLabel}</item-node-label>
           <DisplayMenuView options={displayOptions(schema, type)} display={display} onChange={setDisplay} />
-        </search-node-toolbar>
+        </item-node-label-row>
         {item ? (
-          <ResultTileView
-            item={item}
-            display={node.expanded ? withoutLinks(display) : display}
-            onPullOut={(pulled, linked) => onPullOut(pulled, linked ? null : display)}
-          />
+          <ItemDetails item={item} display={node.expanded ? withoutLinks(display) : display} pullOutLinked={(linked) => onPullOut(linked, null)} />
         ) : (
           <p className="search-node-none">{error ?? 'Loading…'}</p>
         )}

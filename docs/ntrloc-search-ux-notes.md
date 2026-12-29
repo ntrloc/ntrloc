@@ -459,6 +459,12 @@ What it established, each **Agreed** in the session unless marked:
     **Open:** what happens to a linked item already on the canvas (for now: left out of the group
     and joined by its own line), so a pulled-out tile can appear both in its group and as a node.
 
+20. **An item node is one frame, its type colour as its title bar** (the user's mockup, 2026-12-29): the type band is
+    the header and drag handle, with expand/collapse and close on a translucent black panel so they stay visible on
+    any type colour; the item's label sits beside its Display menu on the first row, then its image, properties and
+    links, with no tile nested inside the node. Groups keep their black frame (a group isn't an item); search nodes are
+    unchanged. And all canvas text is the browser's default size, for consistency, at least to start with.
+
 **Proposed / not yet tried:** whether an item node should show where it came from (a line back to its source node); criteria through links (§6, still open); persisting the canvas; placing new cards so
 they don't overlap; OR as well as AND; paging past 50 results; a leaner default Display (a fully shown tile is tall);
 signing back in when a session expires (today the calls just fail).
