@@ -28,9 +28,11 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
     <item-node style={{ left: node.x, top: node.y }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
       <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.displayLabel}</span>
-        <button type="button" className="canvas-node-close" onClick={onClose} aria-label="Close item">
-          ✕
-        </button>
+        <canvas-node-buttons>
+          <button type="button" onClick={onClose} aria-label="Close item" title="Close">
+            ✕
+          </button>
+        </canvas-node-buttons>
       </canvas-node-header>
       <item-node-body>
         <search-node-toolbar>

@@ -16,7 +16,8 @@ let nextId = 1
 /**
  * An infinite canvas of searches, each a node holding its criteria and, once run, its results. Scrolling pans,
  * Ctrl/Cmd+scroll zooms, dragging the background pans; a node moves by its title bar. Clicking a node selects it, and
- * over the selected node the wheel scrolls its results instead; clicking the background deselects it.
+ * over the selected node the wheel scrolls its results instead; clicking the background deselects it. A maximized search
+ * covers the viewport: the canvas holds still and the wheel scrolls its results, until it's restored.
  */
 function SearchCanvasView() {
   const [schema, setSchema] = useState(null)
@@ -24,9 +25,13 @@ function SearchCanvasView() {
   const [nodes, setNodes] = useState([])
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 })
   const [selectedId, setSelectedId] = useState(null)
+  const [maximizedId, setMaximizedId] = useState(null)
+  const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 })
   const canvasRef = useRef(null)
   const viewRef = useRef(view)
   viewRef.current = view
+  const maximizedRef = useRef(maximizedId)
+  maximizedRef.current = maximizedId
   // The result being dragged out of a search, and how that search showed it.
   const pulling = useRef(null)
 
@@ -37,10 +42,24 @@ function SearchCanvasView() {
   useEffect(() => {
     const el = canvasRef.current
     if (!el) return
+    const observer = new ResizeObserver(([entry]) => setSurfaceSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
     function onWheel(event) {
+      if (event.target.closest('criterion-counts, display-menu-panel')) return
+      // Maximized, the canvas holds still: the wheel only ever scrolls the search's results.
+      if (maximizedRef.current !== null) {
+        event.preventDefault()
+        el.querySelector('search-node[data-maximized] search-node-scroll')?.scrollBy(event.deltaX, event.deltaY)
+        return
+      }
       const zooming = event.ctrlKey || event.metaKey
-      // A dropdown scrolls natively; over the selected search, the wheel scrolls its results.
-      if (!zooming && event.target.closest('criterion-counts, display-menu-panel')) return
+      // Dropdowns scroll natively (above); over the selected search, the wheel scrolls its results.
       const node = event.target.closest('search-node[data-selected]')
       if (node && !zooming) {
         const results = node.querySelector('search-node-scroll')
@@ -67,7 +86,7 @@ function SearchCanvasView() {
   }, [])
 
   function startPan(event) {
-    if (event.button !== 0 || event.target !== event.currentTarget) return
+    if (event.button !== 0 || event.target !== event.currentTarget || maximizedRef.current !== null) return
     setSelectedId(null)
     const start = { x: event.clientX, y: event.clientY, view: viewRef.current }
     const move = (e) =>
@@ -134,7 +153,7 @@ function SearchCanvasView() {
           + New search
         </button>
         {error && <span className="search-canvas-error">{error}</span>}
-        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it</span>
+        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it · maximize a search to give it the whole view</span>
       </search-canvas-toolbar>
       <search-canvas-surface
         ref={canvasRef}
@@ -154,12 +173,27 @@ function SearchCanvasView() {
                 bringToFront(node.id)
                 setSelectedId(node.id)
               },
-              onClose: () => setNodes((all) => all.filter((n) => n.id !== node.id)),
+              onClose: () => {
+                setNodes((all) => all.filter((n) => n.id !== node.id))
+                if (maximizedId === node.id) setMaximizedId(null)
+              },
             }
+            const maximized = node.id === maximizedId
             return node.kind === 'item' ? (
               <ItemNodeView key={node.id} {...common} onPullOut={pullOut} />
             ) : (
-              <SearchNodeView key={node.id} {...common} zoom={view.zoom} onPullOut={pullOut} />
+              <SearchNodeView
+                key={node.id}
+                {...common}
+                zoom={maximized ? 1 : view.zoom}
+                viewport={{ ...view, ...surfaceSize }}
+                maximized={maximized}
+                onToggleMaximize={() => {
+                  if (!maximized) common.onFocus()
+                  setMaximizedId(maximized ? null : node.id)
+                }}
+                onPullOut={pullOut}
+              />
             )
           })}
         </search-canvas-world>

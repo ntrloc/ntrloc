@@ -86,23 +86,56 @@ canvas-node-header {
   align-items: center;
   justify-content: center;
   position: relative;
-  padding: 5px 30px;
+  padding: 5px 56px;
   font-size: 0.9rem;
   cursor: move;
   user-select: none;
 }
 
-.canvas-node-close {
+canvas-node-buttons {
   position: absolute;
-  right: 6px;
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
+  right: 4px;
+  display: flex;
+  align-items: center;
+
+  button {
+    display: flex;
+    align-items: center;
+    padding: 2px 5px;
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--text);
+  }
 }
 
-.canvas-node-close:hover {
-  color: var(--text);
+/* Maximized, a search fills the viewport: no dragging by the title bar, and the results take whatever space is left. */
+search-node[data-maximized] {
+  z-index: 10;
+  box-sizing: border-box;
+  box-shadow: none;
+
+  canvas-node-header {
+    cursor: default;
+  }
+
+  search-node-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  search-node-criteria {
+    min-height: 0;
+  }
+
+  search-node-results {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 /* Sized by its tile, never by where it sits: an absolutely placed box would otherwise shrink near the world's edge. */

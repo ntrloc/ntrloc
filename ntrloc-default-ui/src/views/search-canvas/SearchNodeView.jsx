@@ -23,11 +23,27 @@ function runKey(itemType, criteria) {
   return JSON.stringify([itemType, criteria.filter(isComplete).map(({ property, operator, value }) => [property, operator, value])])
 }
 
+function MaximizeIcon({ maximized }) {
+  return (
+    <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+      {maximized ? (
+        <>
+          <rect x="0.6" y="3" width="7.4" height="7.4" />
+          <path d="M3 3V0.6h7.4V8H8" />
+        </>
+      ) : (
+        <rect x="0.6" y="0.6" width="9.8" height="9.8" />
+      )}
+    </svg>
+  )
+}
+
 /**
  * One search on the canvas: its criteria, and once run, its results beside them. Criteria and results never part; when
- * the criteria change after a run, the results say so until the search runs again.
+ * the criteria change after a run, the results say so until the search runs again. Maximized, it covers the canvas's
+ * viewport at full scale (its place and size on the canvas kept for when it's restored).
  */
-function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose, onPullOut }) {
+function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onMove, onFocus, onClose, onPullOut, onToggleMaximize }) {
   const types = schema?.items.filter((t) => !t.abstractType) ?? []
   const [itemType, setItemType] = useState(types[0]?.name ?? '')
   const [criteria, setCriteria] = useState([])
@@ -125,13 +141,36 @@ function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose
 
   const title = run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search'
 
+  // Maximized: placed at the viewport's top-left in canvas coordinates and scaled back by the zoom, so it's drawn 1:1.
+  const placement = maximized
+    ? {
+        left: viewport.x,
+        top: viewport.y,
+        width: viewport.width,
+        height: viewport.height,
+        transform: `scale(${1 / viewport.zoom})`,
+        transformOrigin: '0 0',
+      }
+    : { left: node.x, top: node.y }
+
   return (
-    <search-node style={{ left: node.x, top: node.y }} onPointerDown={onFocus} data-ran={run ? '' : undefined} data-selected={selected ? '' : undefined}>
-      <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
+    <search-node
+      style={placement}
+      onPointerDown={onFocus}
+      data-ran={run ? '' : undefined}
+      data-selected={selected ? '' : undefined}
+      data-maximized={maximized ? '' : undefined}
+    >
+      <canvas-node-header onPointerDown={maximized ? undefined : (e) => dragNode(e, onFocus, onMove)} onDoubleClick={(e) => !e.target.closest('button') && onToggleMaximize()}>
         <span>{title}</span>
-        <button type="button" className="canvas-node-close" onClick={onClose} aria-label="Close search">
-          ✕
-        </button>
+        <canvas-node-buttons>
+          <button type="button" onClick={onToggleMaximize} aria-label={maximized ? 'Restore search' : 'Maximize search'} title={maximized ? 'Restore' : 'Maximize'}>
+            <MaximizeIcon maximized={maximized} />
+          </button>
+          <button type="button" onClick={onClose} aria-label="Close search" title="Close">
+            ✕
+          </button>
+        </canvas-node-buttons>
       </canvas-node-header>
       <search-node-body>
         <search-node-criteria>
@@ -162,7 +201,7 @@ function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose
           </button>
         </search-node-criteria>
         {run && (
-          <search-node-results data-stale={stale ? '' : undefined} style={{ width: size.width, height: size.height }}>
+          <search-node-results data-stale={stale ? '' : undefined} style={maximized ? undefined : { width: size.width, height: size.height }}>
             <search-node-toolbar>
               <DisplayMenuView
                 options={options}
@@ -240,7 +279,7 @@ function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose
           </search-node-results>
         )}
       </search-node-body>
-      {run && <search-node-grip onPointerDown={startResize} aria-label="Resize search" />}
+      {run && !maximized && <search-node-grip onPointerDown={startResize} aria-label="Resize search" />}
     </search-node>
   )
 }

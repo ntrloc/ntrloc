@@ -314,7 +314,9 @@ the unknown up front.** Each principle below turns something the user doesn't kn
    tax the easy ones. Proposed: one UI that grows with the search, a lookup being an investigation with fewer rows,
    never a separate "simple" and "advanced" search (that would be a mode, against principle 3); the 2012 system
    (§7) had no such split. The prototype makes the simplest lookups a little heavy today; that's noted, not yet a
-   concern: there are several ways to make easy things fast, such as search templates (§13).
+   concern: there are several ways to make easy things fast, such as search templates (§13). A maximized search
+   (§12, lesson 17) is the familiar single-view search page, with the canvas still there for when it's needed: the
+   same search, not a separate screen or mode.
 7. **Not complex by construction: few, simple building blocks.** The system offers building blocks through which
    complex things can be achieved, but the blocks themselves are neither complex nor many, and each serves a clear,
    understandable purpose. Complexity is organic: it grows for an individual user, in an individual context, as
@@ -411,6 +413,10 @@ What it established, each **Agreed** in the session unless marked:
     Since I can, I have a viscerally positive response." Pulling a linked item out is what users expect to be able to
     do with something they can see; the user admits bias but takes the response as a good sign. Worth confirming
     with other users when there are some to ask.
+17. **A search can be maximized** from its title bar (icon, or double-click), like a window: it covers the canvas's
+    viewport at full scale whatever the zoom, the canvas holds still (no pan, no zoom), and the wheel scrolls its
+    results. Restore returns it exactly to its place and size on the canvas, which maximizing never changed. For when
+    one search needs the room, without leaving the workspace.
 
 **Proposed / not yet tried:** whether an item node should show where it came from (a line back to its source node); criteria through links (§6, still open); persisting the canvas; placing new cards so
 they don't overlap; OR as well as AND; paging past 50 results; a leaner default Display (a fully shown tile is tall);
