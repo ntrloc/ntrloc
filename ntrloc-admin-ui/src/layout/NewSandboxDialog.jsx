@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Switch from '../controls/switch/Switch'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import NewNamedDialog from './NewNamedDialog'
 

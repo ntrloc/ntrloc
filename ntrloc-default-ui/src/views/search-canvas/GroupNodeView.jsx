@@ -4,7 +4,8 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchItem } from '../../global/api'
-import { DisplayMenu, LinkChoices, LinkTree } from './DisplayMenuView'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import { GroupDisplayMenuView } from './DisplayMenuView'
 import { LinkedTile } from './ResultTileView'
 import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
@@ -61,16 +62,11 @@ function GroupNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose,
           {node.linkName} · {node.links.length}
         </span>
         <canvas-node-buttons>
-          <button type="button" onClick={onClose} aria-label="Close group" title="Close">
-            ✕
-          </button>
+          <IconButton icon="x" label="Close group" onClick={onClose} />
         </canvas-node-buttons>
       </canvas-node-header>
       <search-node-toolbar className="group-node-toolbar">
-        <DisplayMenu>
-          <LinkChoices option={node.option} chosen={chosen} onChange={(change) => setChosen((c) => ({ ...c, ...change }))} />
-          <LinkTree options={targetLinks} links={chosen.links} onChange={(links) => setChosen((c) => ({ ...c, links }))} />
-        </DisplayMenu>
+        <GroupDisplayMenuView option={node.option} targetLinks={targetLinks} chosen={chosen} onChange={setChosen} />
         {wantsLinks && !full && <span className="group-node-loading">Loading links…</span>}
       </search-node-toolbar>
       <group-node-body ref={bodyRef} style={bodyStyle}>

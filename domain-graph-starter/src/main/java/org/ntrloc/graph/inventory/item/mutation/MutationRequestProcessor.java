@@ -56,8 +56,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -87,6 +89,7 @@ public class MutationRequestProcessor {
     private final ItemCardinality itemCardinality;
     private final PeeringOrigins peeringOrigins;
     private final BinaryLinkMutations binaryLinkMutations;
+    private final NoOpMutationFilter noOpFilter;
 
     /**
      * Creates the processor.
@@ -104,6 +107,7 @@ public class MutationRequestProcessor {
      * @param itemCardinality judges link counts
      * @param peeringOrigins tells proxies from local items
      * @param binaryLinkMutations resolves item–binary link mutations
+     * @param noOpFilter finds the link a create would be already
      */
     public MutationRequestProcessor(LedgerRegisterCoordinator coordinator,
                                      RegisterStoreReader registerStore,
@@ -117,7 +121,8 @@ public class MutationRequestProcessor {
                                      MutationGuide guide,
                                      ItemCardinality itemCardinality,
                                      PeeringOrigins peeringOrigins,
-                                     BinaryLinkMutations binaryLinkMutations) {
+                                     BinaryLinkMutations binaryLinkMutations,
+                                     NoOpMutationFilter noOpFilter) {
         this.coordinator = coordinator;
         this.registerStore = registerStore;
         this.schemaService = schemaService;
@@ -131,6 +136,7 @@ public class MutationRequestProcessor {
         this.itemCardinality = itemCardinality;
         this.peeringOrigins = peeringOrigins;
         this.binaryLinkMutations = binaryLinkMutations;
+        this.noOpFilter = noOpFilter;
     }
 
     /**
@@ -207,6 +213,9 @@ public class MutationRequestProcessor {
             }
         }
 
+        // A create may come before the delete that frees the link it would otherwise be (an upsert of).
+        links.stream().filter(ItemLinkDeleteMutation.class::isInstance).map(ItemLinkDeleteMutation.class::cast)
+                .map(ItemLinkDeleteMutation::linkId).filter(Objects::nonNull).forEach(state.deletingLinks::add);
         for (int i = 0; i < links.size(); i++) {
             String path = "itemLinks[%d]".formatted(i);
             ItemLinkMutation link = links.get(i);
@@ -530,6 +539,15 @@ public class MutationRequestProcessor {
         Map<UUID, Object> properties = propertyValidator.resolveLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         boolean aIsNew = state.newItems.containsKey(endpointA.itemId());
         boolean bIsNew = state.newItems.containsKey(endpointB.itemId());
+        if (!aIsNew && !bIsNew) {
+            Set<UUID> gone = new HashSet<>(state.removedLinks);
+            gone.addAll(state.deletingLinks);
+            Optional<UUID> existing = noOpFilter.existingItemLink(endpointA, endpointB, gone);
+            if (existing.isPresent()) {
+                upsertLink(existing.get(), linkTypeId, endpointA, endpointB, properties, path, principal, state);
+                return;
+            }
+        }
         if (aIsNew || bIsNew) {
             // A link created with a new item is part of that item's proposal: the creator role it's created under
             // decides it, link properties included.
@@ -543,6 +561,21 @@ public class MutationRequestProcessor {
         state.recordLinkDelta(endpointB.itemId(), endpointB.perspectiveId(), path, +1);
         propertyValidator.checkRequiredLinkProperties(linkTypeId, m.properties(), path + PROPERTIES_PATH_SUFFIX, errors);
         state.entries.add(new ItemLinkCreateEntry(linkId, linkTypeId, endpointA, endpointB, properties));
+        state.linkResults.add(new ItemLinkMutationResult(linkId, MutationOperation.CREATE));
+    }
+
+    /**
+     * Creating a link that's already there is an upsert: that link takes the create's properties, the link count is
+     * unchanged, and the create is reported as made, with that link's id.
+     */
+    private void upsertLink(UUID linkId, UUID linkTypeId, ItemLinkEndpoint endpointA, ItemLinkEndpoint endpointB, Map<UUID, Object> properties,
+                            String path, NtrlocPrincipal principal, RequestState state) {
+        if (!properties.isEmpty() && !linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpointA.itemId(),
+                endpointA.perspectiveId(), endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties), path, "change this link",
+                state.errors)) {
+            return;
+        }
+        state.entries.add(new ItemLinkUpdateEntry(linkId, properties));
         state.linkResults.add(new ItemLinkMutationResult(linkId, MutationOperation.CREATE));
     }
 
@@ -652,6 +685,9 @@ public class MutationRequestProcessor {
         final Map<LinkPerspectiveKey, String> lastLinkMutationPath = new HashMap<>();
         final Set<UUID> deletedItems = new java.util.HashSet<>();
         final Set<UUID> removedLinks = new java.util.HashSet<>();
+        // Item links and binary links the request deletes, wherever in it: a create of one isn't an upsert of it.
+        final Set<UUID> deletingLinks = new java.util.HashSet<>();
+        final Set<UUID> deletingBinaryLinks = new java.util.HashSet<>();
         final Map<UUID, Map<UUID, Object>> newItemProperties = new HashMap<>();
         final Map<UUID, List<RoleChecks.ProposedLink>> newItemLinks = new HashMap<>();
         final Map<UUID, Set<UUID>> decidedCategories = new HashMap<>();

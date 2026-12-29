@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchProjectionSchema } from '../../global/api'
 import GroupNodeView from './GroupNodeView'
@@ -280,9 +281,9 @@ function SearchCanvasView() {
   return (
     <search-canvas-view>
       <search-canvas-toolbar>
-        <button type="button" className="search-canvas-new" onClick={addSearch} disabled={!schema}>
-          + New search
-        </button>
+        <Button icon="plus" className="search-canvas-new" onClick={addSearch} disabled={!schema}>
+          New search
+        </Button>
         {error && <span className="search-canvas-error">{error}</span>}
         <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it · maximize a search to give it the whole view</span>
       </search-canvas-toolbar>

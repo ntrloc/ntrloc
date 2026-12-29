@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import Dialog from '../../../controls/dialog/Dialog'
-import Input from '../../../controls/input/Input'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import {
   CARDINALITY_LABELS,
   CONTROLLED_LIST_TYPES,

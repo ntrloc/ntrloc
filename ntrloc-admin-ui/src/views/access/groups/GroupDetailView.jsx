@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import TabView from '../../../controls/tabview/TabView'
+import Button from '@ntrloc/ui-controls/button/Button'
+import TabView from '@ntrloc/ui-controls/tabview/TabView'
 import LiveNotices from '../LiveNotices'
 import { subgroupsOf } from '../permissions/grantModel'
 import DeletedGroupPanel from './DeletedGroupPanel'

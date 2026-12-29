@@ -26,12 +26,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Drops what a mutation asks for that's already so: a mutation describes a desired state, and a no-op isn't ledgered or
- * seen by category pipelines. Runs first in prepare(). Creates and deletes are never filtered.
+ * seen by category pipelines. Runs first in prepare(). Item creates and deletes are never filtered. What's already so is
+ * judged against the request as a whole: a link the request deletes doesn't make a create of the same link a no-op. A
+ * create of a link that already exists is an upsert: the existing link takes the create's properties.
  */
 @Component
 public class NoOpMutationFilter {
@@ -60,20 +63,33 @@ public class NoOpMutationFilter {
      * @return those left
      */
     public List<LedgerEntry> filter(List<LedgerEntry> entries) {
+        Set<UUID> deletedLinks = deletedLinks(entries);
         return entries.stream()
-                .map(this::filterEntry)
+                .map(entry -> filterEntry(entry, deletedLinks))
                 .filter(Objects::nonNull)
                 .toList();
     }
 
+    private static Set<UUID> deletedLinks(List<LedgerEntry> entries) {
+        Set<UUID> deleted = new HashSet<>();
+        for (LedgerEntry entry : entries) {
+            switch (entry) {
+                case ItemLinkDeleteEntry e -> deleted.add(e.linkId());
+                case BinaryLinkDeleteEntry e -> deleted.add(e.linkId());
+                default -> { /* only deletes change what's already so */ }
+            }
+        }
+        return deleted;
+    }
+
     /** Returns null for an entry that turned out to have nothing left to do. */
-    private LedgerEntry filterEntry(LedgerEntry entry) {
+    private LedgerEntry filterEntry(LedgerEntry entry, Set<UUID> deletedLinks) {
         return switch (entry) {
             case ItemUpdateEntry e -> filterItemUpdate(e);
-            case ItemLinkCreateEntry e -> filterLinkCreate(e);
+            case ItemLinkCreateEntry e -> filterLinkCreate(e, deletedLinks);
             case ItemLinkUpdateEntry e -> filterLinkUpdate(e);
             case ItemLinkDeleteEntry e -> filterLinkDelete(e);
-            case BinaryLinkCreateEntry e -> filterBinaryLinkCreate(e);
+            case BinaryLinkCreateEntry e -> filterBinaryLinkCreate(e, deletedLinks);
             case BinaryLinkUpdateEntry e -> filterBinaryLinkUpdate(e);
             case BinaryLinkDeleteEntry e -> binaryLinks.find(e.linkId()).isPresent() ? e : null;
             // Never a no-op: a create always makes something, a delete always removes it.
@@ -135,16 +151,34 @@ public class NoOpMutationFilter {
     }
 
     /**
-     * to-1 (maxCardinality == 1): a link already present between this exact pair is the desired state already, a no-op.
+     * to-1 (maxCardinality == 1): a link already present between this exact pair, which the request doesn't delete, is
+     * the desired state already: the create becomes an update of that link's properties, if it changes any.
      * to-many (null/unbounded, or > 1): never a no-op -- a second link to the same target is a legitimate, distinct
      * link, not a duplicate of the first.
      */
-    private ItemLinkCreateEntry filterLinkCreate(ItemLinkCreateEntry e) {
-        Integer maxCardinality = schemaStore.findPerspectiveById(e.endpointA().perspectiveId()).maxCardinality();
-        if (maxCardinality == null || maxCardinality != 1) return e;
-        boolean alreadyLinked = registerStore.findExistingLinkId(
-                toRegisterEndpoint(e.endpointA()), toRegisterEndpoint(e.endpointB())).isPresent();
-        return alreadyLinked ? null : e;
+    private LedgerEntry filterLinkCreate(ItemLinkCreateEntry e, Set<UUID> deletedLinks) {
+        Optional<UUID> existing = existingLink(e, deletedLinks);
+        return existing.isEmpty() ? e : filterLinkUpdate(new ItemLinkUpdateEntry(existing.get(), e.properties()));
+    }
+
+    private Optional<UUID> existingLink(ItemLinkCreateEntry e, Set<UUID> deletedLinks) {
+        return existingItemLink(e.endpointA(), e.endpointB(), deletedLinks);
+    }
+
+    /**
+     * The link a create between these ends would be already, if there is one: through a to-one perspective, the link
+     * already between this exact pair, unless it's among those being deleted. Creating it again is an upsert of it.
+     *
+     * @param endpointA the create's first end
+     * @param endpointB the create's second end
+     * @param deletedLinks the links the request deletes
+     * @return the existing link's id, or empty when the create makes a new link
+     */
+    public Optional<UUID> existingItemLink(ItemLinkEndpoint endpointA, ItemLinkEndpoint endpointB, Set<UUID> deletedLinks) {
+        Integer maxCardinality = schemaStore.findPerspectiveById(endpointA.perspectiveId()).maxCardinality();
+        if (maxCardinality == null || maxCardinality != 1) return Optional.empty();
+        return registerStore.findExistingLinkId(toRegisterEndpoint(endpointA), toRegisterEndpoint(endpointB))
+                .filter(existing -> !deletedLinks.contains(existing));
     }
 
     private ItemLinkUpdateEntry filterLinkUpdate(ItemLinkUpdateEntry e) {
@@ -162,15 +196,35 @@ public class NoOpMutationFilter {
     }
 
     /**
-     * As an item link's: through a binary link holding at most one, the item already holding this binary is a no-op.
+     * As an item link's: through a binary link holding at most one, the item already holding this binary, through a
+     * link the request doesn't delete, is the desired state already: an update of that link's properties, if any change.
      */
-    private BinaryLinkCreateEntry filterBinaryLinkCreate(BinaryLinkCreateEntry e) {
-        Integer maxCardinality = schemaStore.findBinaryLinkPerspective(e.perspectiveId()).map(SchemaStore.BinaryLinkPerspectiveRecord::maxCardinality)
+    private LedgerEntry filterBinaryLinkCreate(BinaryLinkCreateEntry e, Set<UUID> deletedLinks) {
+        Optional<UUID> existing = existingLink(e, deletedLinks);
+        return existing.isEmpty() ? e : filterBinaryLinkUpdate(new BinaryLinkUpdateEntry(existing.get(), e.properties()));
+    }
+
+    private Optional<UUID> existingLink(BinaryLinkCreateEntry e, Set<UUID> deletedLinks) {
+        return existingBinaryLink(e.itemId(), e.perspectiveId(), e.binaryId(), deletedLinks);
+    }
+
+    /**
+     * The binary link attaching this binary would be already, if there is one: through a binary link holding at most
+     * one, the item's link to this very binary, unless it's among those being deleted. Attaching it again is an upsert.
+     *
+     * @param itemId the item
+     * @param perspectiveId the binary link perspective
+     * @param binaryId the binary
+     * @param deletedLinks the binary links the request deletes
+     * @return the existing link's id, or empty when attaching makes a new link
+     */
+    public Optional<UUID> existingBinaryLink(UUID itemId, UUID perspectiveId, UUID binaryId, Set<UUID> deletedLinks) {
+        Integer maxCardinality = schemaStore.findBinaryLinkPerspective(perspectiveId).map(SchemaStore.BinaryLinkPerspectiveRecord::maxCardinality)
                 .orElse(null);
-        if (maxCardinality == null || maxCardinality != 1) return e;
-        boolean alreadyHeld = binaryLinks.ofItem(e.itemId()).stream()
-                .anyMatch(l -> l.perspectiveId().equals(e.perspectiveId()) && l.binaryId().equals(e.binaryId()));
-        return alreadyHeld ? null : e;
+        if (maxCardinality == null || maxCardinality != 1) return Optional.empty();
+        return binaryLinks.ofItem(itemId).stream()
+                .filter(l -> l.perspectiveId().equals(perspectiveId) && l.binaryId().equals(binaryId) && !deletedLinks.contains(l.linkId()))
+                .map(l -> l.linkId()).findFirst();
     }
 
     private BinaryLinkUpdateEntry filterBinaryLinkUpdate(BinaryLinkUpdateEntry e) {

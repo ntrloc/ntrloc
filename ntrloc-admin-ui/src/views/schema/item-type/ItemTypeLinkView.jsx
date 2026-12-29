@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import { TriangleIcon } from '../../../controls/collapsible-card/CollapsibleCard'
-import Filter from '../../../controls/filter/Filter'
-import Icon from '../../../controls/icon/Icon'
-import IconButton from '../../../controls/icon-button/IconButton'
+import { TriangleIcon } from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import Filter from '@ntrloc/ui-controls/filter/Filter'
+import Icon from '@ntrloc/ui-controls/icon/Icon'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import PropertyTreeView from '../PropertyTreeView'
 import './ItemTypeLinkView.css'
 

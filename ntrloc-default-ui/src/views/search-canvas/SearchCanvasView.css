@@ -16,24 +16,8 @@ search-canvas-toolbar {
   padding: 12px;
 }
 
-.search-canvas-new {
-  padding: 6px 16px;
-  border: none;
-  border-radius: 8px;
-  background: #000;
-  color: var(--text);
-  font: inherit;
-  font-size: 1.05rem;
-  cursor: pointer;
-}
-
-.search-canvas-new:hover:not(:disabled) {
-  outline: 1px solid var(--accent);
-}
-
 .search-canvas-hint {
   color: var(--text-muted);
-  font-size: 0.85rem;
 }
 
 .search-canvas-error,
@@ -89,29 +73,24 @@ canvas-node-header {
   justify-content: center;
   position: relative;
   padding: 5px 56px;
-  font-size: 0.9rem;
   cursor: move;
   user-select: none;
 }
 
+/* The shared IconButtons, made compact enough for a title bar. */
 canvas-node-buttons {
   position: absolute;
   right: 4px;
   display: flex;
   align-items: center;
 
-  button {
-    display: flex;
-    align-items: center;
-    padding: 2px 5px;
-    border: none;
-    background: none;
-    color: var(--text-muted);
-    cursor: pointer;
+  .icon-button {
+    padding: 2px;
   }
 
-  button:hover {
-    color: var(--text);
+  .icon-button svg {
+    width: 14px;
+    height: 14px;
   }
 }
 
@@ -172,32 +151,15 @@ search-node-criteria {
   background: #2c2d32;
   border: 1px solid #3d3f46;
 
-  select,
-  input {
+  /* The shared Selects fill their space here rather than sizing to their options. */
+  select-control {
+    display: block;
     min-width: 0;
-    padding: 6px 8px;
-    border: 1px solid #4a4c54;
-    border-radius: 4px;
-    background: #44464e;
-    color: var(--text);
-    font: inherit;
-    font-size: 0.9rem;
   }
-}
 
-.search-node-type {
-  font-size: 1.05rem !important;
-}
-
-.search-node-add,
-.search-node-go {
-  padding: 6px 14px;
-  border: none;
-  border-radius: 8px;
-  background: #000;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
+  .select {
+    width: 100%;
+  }
 }
 
 .search-node-add {
@@ -208,18 +170,9 @@ search-node-criteria {
   flex: 1;
 }
 
-.search-node-go {
-  padding: 8px;
-  font-size: 1.05rem;
-}
-
 .search-node-go[data-stale] {
-  outline: 2px solid var(--accent);
-}
-
-.search-node-add:hover:not(:disabled),
-.search-node-go:hover:not(:disabled) {
-  outline: 1px solid var(--accent);
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
 }
 
 criterion-row {
@@ -233,24 +186,33 @@ criterion-row {
 
 criterion-line {
   display: flex;
+  align-items: center;
   gap: 4px;
 
-  select:first-child {
+  select-control:first-child {
     flex: 1;
   }
-}
 
-.criterion-remove {
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
+  select-control:nth-child(2) {
+    flex: 0 0 84px;
+  }
 }
 
 criterion-value {
   position: relative;
   display: flex;
   flex-direction: column;
+
+  /* No shared control is an unlabelled text box, so this one matches the shared Select. */
+  > input {
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text-h);
+    font: inherit;
+  }
 }
 
 criterion-counts {
@@ -264,30 +226,16 @@ criterion-counts {
   max-height: 220px;
   overflow: auto;
   margin-top: 2px;
-  background: #1f2024;
-  border: 1px solid #4a4c54;
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
 
-  label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
-    color: var(--text);
-    font-size: 0.9rem;
-    cursor: pointer;
+  .option-list {
+    min-width: 0;
   }
 
-  label:hover {
-    background: #33353b;
-  }
-
-  input[type='checkbox'] {
-    margin: 0;
-    padding: 0;
-  }
-
-  label > span:first-of-type {
+  .criterion-count-label {
     flex: 1;
   }
 }
@@ -311,14 +259,12 @@ criterion-picked {
   padding: 2px 4px 2px 8px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 30%, #2c2d32);
-  font-size: 0.85rem;
 
   button {
     padding: 0 3px;
     border: none;
     background: none;
     color: var(--text-muted);
-    font-size: 0.75rem;
     cursor: pointer;
   }
 
@@ -343,17 +289,6 @@ search-node-toolbar {
   flex: none;
 }
 
-.search-node-page-size,
-.search-node-sort {
-  padding: 5px 8px;
-  border: 1px solid #3d3f46;
-  border-radius: 4px;
-  background: #2c2d32;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.95rem;
-}
-
 search-node-scroll {
   display: block;
   flex: 1;
@@ -361,99 +296,18 @@ search-node-scroll {
   overflow: auto;
 }
 
+/* The shared Pager, on the results' own panel colour. */
 search-node-pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  display: block;
   flex: none;
-  padding: 6px;
   background: #2c2d32;
   border: 1px solid #3d3f46;
-  font-size: 0.95rem;
-
-  button {
-    padding: 0 10px;
-    border: none;
-    background: none;
-    color: var(--text);
-    font-size: 1.2rem;
-    cursor: pointer;
-  }
-
-  button:disabled {
-    color: #55575f;
-    cursor: default;
-  }
-
-  input {
-    width: 3em;
-    padding: 2px 4px;
-    border: 1px solid #4a4c54;
-    border-radius: 4px;
-    background: #44464e;
-    color: var(--text);
-    font: inherit;
-    text-align: center;
-  }
 }
 
-display-menu {
-  position: relative;
-}
-
-.display-menu-button {
-  padding: 5px 14px;
-  border: 1px solid #3d3f46;
-  border-radius: 4px;
-  background: #2c2d32;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.95rem;
-  cursor: pointer;
-}
-
+/* The shared CheckboxTree, in the shared popover (rendered into the page body, outside the zoomed canvas). */
 display-menu-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: block;
   min-width: 220px;
-  max-height: 360px;
-  overflow: auto;
-  margin-top: 2px;
-  padding: 8px 10px;
-  background: #1f2024;
-  border: 1px solid #4a4c54;
-  border-radius: 4px;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 40%);
-}
-
-display-menu-link {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 4px;
-}
-
-.display-option {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.display-option-nested {
-  padding-left: 20px;
-}
-
-.display-option-kind {
-  color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
 search-node-results[data-stale] search-node-grid {
@@ -465,7 +319,6 @@ search-node-results[data-stale] search-node-grid {
   padding: 6px 8px;
   border: 1px solid var(--accent);
   color: var(--text);
-  font-size: 0.85rem;
 }
 
 .search-node-none {
@@ -501,14 +354,12 @@ linked-tile {
   flex-direction: column;
   background: #2c2d32;
   border: 1px solid #3d3f46;
-  font-size: 0.85rem;
 }
 
 /* The item type, in its colour, as the tile's header band. */
 result-tile-type {
   padding: 3px 10px;
   color: #fff;
-  font-size: 0.85rem;
   text-align: center;
 }
 
@@ -520,7 +371,6 @@ result-tile-body {
 }
 
 result-tile-title {
-  font-size: 1.05rem;
 }
 
 .result-tile-image {
@@ -594,10 +444,6 @@ linked-tile-body > result-tile-link {
   margin-top: 6px;
 }
 
-.search-node-sort:disabled {
-  opacity: 0.5;
-}
-
 /* Lines between broken-out items: beneath the nodes, labelled at each end and, with the link's properties, midway. */
 svg.link-lines {
   position: absolute;
@@ -614,10 +460,10 @@ svg.link-lines {
 
   text {
     fill: var(--text-muted);
-    font-size: 13px;
+    font-size: 1rem;
     text-anchor: middle;
     paint-order: stroke;
-    stroke: var(--bg);
+    stroke: var(--canvas-bg);
     stroke-width: 4px;
     stroke-linejoin: round;
   }
@@ -625,11 +471,6 @@ svg.link-lines {
   .link-line-properties {
     fill: var(--accent);
   }
-}
-
-canvas-node-buttons button:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 /* A link's items as one node: its tiles in uniform columns, scrolling within the size its grip sets. */
@@ -647,5 +488,4 @@ search-node-toolbar.group-node-toolbar {
 
 .group-node-loading {
   color: var(--text-muted);
-  font-size: 0.85rem;
 }

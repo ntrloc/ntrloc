@@ -2,6 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import Button from '@ntrloc/ui-controls/button/Button'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Pager from '@ntrloc/ui-controls/pager/Pager'
+import Select from '@ntrloc/ui-controls/select/Select'
 import { useRef, useState } from 'react'
 import { fetchCollection } from '../../global/api'
 import CriterionRowView from './CriterionRowView'
@@ -22,21 +26,6 @@ const MAXIMIZED_Z = 1_000_000
 /** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
 function runKey(itemType, criteria) {
   return JSON.stringify([itemType, criteria.filter(isComplete).map(criterionKey)])
-}
-
-function MaximizeIcon({ maximized }) {
-  return (
-    <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-      {maximized ? (
-        <>
-          <rect x="0.6" y="3" width="7.4" height="7.4" />
-          <path d="M3 3V0.6h7.4V8H8" />
-        </>
-      ) : (
-        <rect x="0.6" y="0.6" width="9.8" height="9.8" />
-      )}
-    </svg>
-  )
 }
 
 /**
@@ -144,23 +133,19 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
       <canvas-node-header onPointerDown={maximized ? undefined : (e) => dragNode(e, onFocus, onMove)} onDoubleClick={(e) => !e.target.closest('button') && onToggleMaximize()}>
         <span>{title}</span>
         <canvas-node-buttons>
-          <button type="button" onClick={onToggleMaximize} aria-label={maximized ? 'Restore search' : 'Maximize search'} title={maximized ? 'Restore' : 'Maximize'}>
-            <MaximizeIcon maximized={maximized} />
-          </button>
-          <button type="button" onClick={onClose} aria-label="Close search" title="Close">
-            ✕
-          </button>
+          <IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? 'Restore search' : 'Maximize search'} onClick={onToggleMaximize} />
+          <IconButton icon="x" label="Close search" onClick={onClose} />
         </canvas-node-buttons>
       </canvas-node-header>
       <search-node-body>
         <search-node-criteria>
-          <select className="search-node-type" value={itemType} onChange={(e) => chooseType(e.target.value)} aria-label="Item type">
+          <Select value={itemType} onChange={(e) => chooseType(e.target.value)} aria-label="Item type">
             {types.map((t) => (
               <option key={t.name} value={t.name}>
                 {t.name}
               </option>
             ))}
-          </select>
+          </Select>
           {criteria.map((criterion) => (
             <CriterionRowView
               key={criterion.id}
@@ -171,14 +156,14 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               onRemove={() => setCriteria((all) => all.filter((c) => c.id !== criterion.id))}
             />
           ))}
-          <button type="button" className="search-node-add" onClick={addCriterion} disabled={!type}>
-            + Add criteria
-          </button>
+          <Button variant="ghost-secondary" icon="plus" className="search-node-add" onClick={addCriterion} disabled={!type}>
+            Add criteria
+          </Button>
           <span className="search-node-spacer" />
           {error && <p className="search-node-error">{error}</p>}
-          <button type="button" className="search-node-go" onClick={go} disabled={!type || running} data-stale={stale ? '' : undefined}>
+          <Button className="search-node-go" onClick={go} disabled={!type || running} data-stale={stale ? '' : undefined}>
             {running ? 'Searching…' : 'Go'}
-          </button>
+          </Button>
         </search-node-criteria>
         {run && (
           <search-node-results data-stale={stale ? '' : undefined} style={maximized ? undefined : { width: size.width, height: size.height }}>
@@ -188,20 +173,14 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                 display={display}
                 onChange={(next) => setChosenDisplay({ typeName: resultType?.name, display: next })}
               />
-              <select
-                className="search-node-page-size"
-                value={run.pageSize}
-                onChange={(e) => load(run, 0, Number(e.target.value), run.sort)}
-                aria-label="Page size"
-              >
+              <Select value={run.pageSize} onChange={(e) => load(run, 0, Number(e.target.value), run.sort)} aria-label="Page size">
                 {PAGE_SIZES.map((n) => (
                   <option key={n} value={n}>
                     {n} per page
                   </option>
                 ))}
-              </select>
-              <select
-                className="search-node-sort"
+              </Select>
+              <Select
                 value={run.sort.property}
                 onChange={(e) => load(run, 0, run.pageSize, { ...run.sort, property: e.target.value })}
                 aria-label="Sort by"
@@ -212,9 +191,8 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                     sort by {p.name}
                   </option>
                 ))}
-              </select>
-              <select
-                className="search-node-sort"
+              </Select>
+              <Select
                 value={run.sort.direction}
                 onChange={(e) => load(run, 0, run.pageSize, { ...run.sort, direction: e.target.value })}
                 disabled={!run.sort.property}
@@ -222,7 +200,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               >
                 <option value="ASC">ascending</option>
                 <option value="DESC">descending</option>
-              </select>
+              </Select>
             </search-node-toolbar>
             {stale && <p className="search-node-stale">The criteria have changed: press Go to see their results.</p>}
             <search-node-scroll ref={scrollRef}>
@@ -240,21 +218,15 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               )}
             </search-node-scroll>
             <search-node-pager>
-              <button type="button" onClick={() => goToPage(run.page - 1)} disabled={run.page === 0 || running} aria-label="Previous page">
-                ‹
-              </button>
-              <span>Page</span>
-              <input
-                key={run.page}
-                defaultValue={run.page + 1}
-                aria-label="Page"
-                onKeyDown={(e) => e.key === 'Enter' && goToPage(Number(e.currentTarget.value) - 1)}
-                onBlur={(e) => goToPage(Number(e.currentTarget.value) - 1)}
+              <Pager
+                pageable={{
+                  currentPage: () => run.page + 1,
+                  totalPages: () => pageCount,
+                  moveToPreviousPage: () => goToPage(run.page - 1),
+                  moveToNextPage: () => goToPage(run.page + 1),
+                  moveToPage: (page) => goToPage(page - 1),
+                }}
               />
-              <span>of {pageCount}</span>
-              <button type="button" onClick={() => goToPage(run.page + 1)} disabled={run.page >= pageCount - 1 || running} aria-label="Next page">
-                ›
-              </button>
             </search-node-pager>
           </search-node-results>
         )}

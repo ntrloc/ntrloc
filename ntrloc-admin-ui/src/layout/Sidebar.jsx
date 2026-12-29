@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { NavLink } from 'react-router-dom'
-import CollapsiblePanel from '../controls/collapsible-panel/CollapsiblePanel'
-import ModifiedDot from '../controls/modified-dot/ModifiedDot'
+import CollapsiblePanel from '@ntrloc/ui-controls/collapsible-panel/CollapsiblePanel'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import { useSidebarViewModel } from './SidebarViewModel'
 import './Sidebar.css'

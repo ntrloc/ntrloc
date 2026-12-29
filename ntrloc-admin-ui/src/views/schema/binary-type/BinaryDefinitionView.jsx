@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import CollapsibleCard from '../../../controls/collapsible-card/CollapsibleCard'
-import FieldLabel from '../../../controls/field-label/FieldLabel'
-import Filter from '../../../controls/filter/Filter'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import FieldLabel from '@ntrloc/ui-controls/field-label/FieldLabel'
+import Filter from '@ntrloc/ui-controls/filter/Filter'
 import PropertyTreeView from '../PropertyTreeView'
 import ItemTypeLinksView from '../item-type/ItemTypeLinksView'
 import '../EntityOverviewList.css'

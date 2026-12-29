@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Switch from '../../controls/switch/Switch'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
 import { useTheme } from '../../global/viewmodel/useTheme'
 import './AccountView.css'
 

@@ -2,11 +2,11 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../../controls/button/Button'
-import IconButton from '../../../controls/icon-button/IconButton'
-import Input from '../../../controls/input/Input'
-import ModalPopupView from '../../../controls/modal/ModalPopupView'
-import Switch from '../../../controls/switch/Switch'
+import Button from '@ntrloc/ui-controls/button/Button'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Input from '@ntrloc/ui-controls/input/Input'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
 import { useUserOverviewViewModel } from './UserOverviewViewModel'
 import NewTokenDialog from './NewTokenDialog'
 import ResetPasswordDialog from './ResetPasswordDialog'

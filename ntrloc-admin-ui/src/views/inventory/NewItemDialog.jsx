@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../controls/button/Button'
-import Dialog from '../../controls/dialog/Dialog'
-import OptionList from '../../controls/option-list/OptionList'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import './NewItemDialog.css'
 

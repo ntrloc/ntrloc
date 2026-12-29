@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import IconButton from '../../controls/icon-button/IconButton'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'
 import { formatSize } from '../search/itempane/ItemPaneBinariesModel'
 import ItemPanePropertyGroupsEditView from '../search/itempane/ItemPanePropertyGroupsEditView'

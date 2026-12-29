@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Accordion from '../../controls/accordion/Accordion'
+import Accordion from '@ntrloc/ui-controls/accordion/Accordion'
 import { useSchemaStatus } from '../../global/model/SchemaCache'
 import { useSchemaViewModel } from './SchemaViewModel'
 import SchemaItemTypesView from './item-type/SchemaItemTypesView'

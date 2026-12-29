@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import TabView from '../../../controls/tabview/TabView'
+import TabView from '@ntrloc/ui-controls/tabview/TabView'
 import LiveNotices from '../LiveNotices'
 import { useGrantChanges } from '../permissions/useGrantChanges'
 import HeldRolesTab from '../roles/HeldRolesTab'

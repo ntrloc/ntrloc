@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import IconButton from '../../../controls/icon-button/IconButton'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import ItemPanePropertyGroupsEditView from './ItemPanePropertyGroupsEditView'
 import PropertyTree from './PropertyTree'
 import { buildDraft, mergeEditableGroups } from './ItemPaneViewModel'

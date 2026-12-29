@@ -71,6 +71,30 @@ const ICONS = {
       <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
     </>
   ),
+  maximize: <rect x="4" y="4" width="16" height="16" rx="1" />,
+  restore: (
+    <>
+      <rect x="3" y="8" width="13" height="13" rx="1" />
+      <path d="M8 8V4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-4" />
+    </>
+  ),
+  // One box branching out to two (expand), and two gathered back into one (collapse).
+  expand: (
+    <>
+      <rect x="2" y="9" width="6" height="6" rx="1" />
+      <rect x="16" y="3" width="6" height="6" rx="1" />
+      <rect x="16" y="15" width="6" height="6" rx="1" />
+      <path d="M8 12h4M16 6h-4v12h4" />
+    </>
+  ),
+  collapse: (
+    <>
+      <rect x="2" y="3" width="6" height="6" rx="1" />
+      <rect x="2" y="15" width="6" height="6" rx="1" />
+      <rect x="16" y="9" width="6" height="6" rx="1" />
+      <path d="M8 6h4v12H8M12 12h4" />
+    </>
+  ),
 }
 
 /**

@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../controls/button/Button'
-import Input from '../../controls/input/Input'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Input from '@ntrloc/ui-controls/input/Input'
 import { useChangeLogCardViewModel } from './ChangeLogCardViewModel'
 
 function retentionText(days) {

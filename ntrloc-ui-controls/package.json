@@ -1,0 +1,11 @@
+{
+  "name": "@ntrloc/ui-controls",
+  "private": true,
+  "version": "0.0.0",
+  "description": "React controls shared by ntrloc's UIs. Imported by subpath, e.g. @ntrloc/ui-controls/select/Select; styled through the design tokens each UI defines (see README).",
+  "type": "module",
+  "peerDependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  }
+}

@@ -68,11 +68,14 @@ class BinaryLinkMutations {
     private final PropertyValidator propertyValidator;
     private final RoleChecks roleChecks;
     private final AccessService accessService;
+    private final NoOpMutationFilter noOpFilter;
 
     BinaryLinkMutations(SchemaService schemaService, RegisterStoreReader registerStore, BinaryLinkRegisterReader binaryLinks,
                         BinaryReadService binaryRead, BinarySchemaService binarySchema, PropertyValidator propertyValidator,
-                        RoleChecks roleChecks, AccessService accessService, org.ntrloc.graph.peering.PeeringOrigins peeringOrigins) {
+                        RoleChecks roleChecks, AccessService accessService, org.ntrloc.graph.peering.PeeringOrigins peeringOrigins,
+                        NoOpMutationFilter noOpFilter) {
         this.accessService = accessService;
+        this.noOpFilter = noOpFilter;
         this.peeringOrigins = peeringOrigins;
         this.schemaService = schemaService;
         this.registerStore = registerStore;
@@ -102,6 +105,9 @@ class BinaryLinkMutations {
     }
 
     void process(List<BinaryLinkMutation> mutations, RequestState state) {
+        // A create may come before the delete that frees the link it would otherwise be (an upsert of).
+        mutations.stream().filter(BinaryLinkDeleteMutation.class::isInstance).map(BinaryLinkDeleteMutation.class::cast)
+                .map(BinaryLinkDeleteMutation::linkId).filter(java.util.Objects::nonNull).forEach(state.deletingBinaryLinks::add);
         for (int i = 0; i < mutations.size(); i++) {
             String path = "binaryLinks[%d]".formatted(i);
             switch (mutations.get(i)) {
@@ -138,6 +144,13 @@ class BinaryLinkMutations {
         UUID linkTypeId = perspective.linkId();
         Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES, errors);
         propertyValidator.checkRequiredBinaryLinkProperties(linkTypeId, m.properties(), path + PROPERTIES, errors);
+        if (!isNew) {
+            Optional<UUID> existing = noOpFilter.existingBinaryLink(itemId.get(), perspective.id(), m.binaryId(), state.deletingBinaryLinks);
+            if (existing.isPresent()) {
+                upsert(existing.get(), itemId.get(), itemTypeId, perspective, properties, path, state);
+                return;
+            }
+        }
         if (isNew) {
             state.newItemBinaryLinks.computeIfAbsent(itemId.get(), k -> new ArrayList<>())
                     .add(new RoleChecks.ProposedBinaryLink(perspective.id(), linkTypeId, properties));
@@ -148,6 +161,20 @@ class BinaryLinkMutations {
         state.recordBinaryLinkDelta(new Holding(itemId.get(), perspective.id()), path, +1);
         UUID linkId = UUID.randomUUID();
         state.entries.add(new BinaryLinkCreateEntry(linkId, linkTypeId, perspective.id(), itemId.get(), m.binaryId(), properties));
+        state.binaryLinkResults.add(new BinaryLinkMutationResult(linkId, MutationOperation.CREATE));
+    }
+
+    /**
+     * Attaching a binary an item already holds through a binary link holding at most one is an upsert: that link takes
+     * the create's properties, the count is unchanged, and the create is reported as made, with that link's id.
+     */
+    private void upsert(UUID linkId, UUID itemId, UUID itemTypeId, AdminBinaryLinkPerspectiveView perspective, Map<UUID, Object> properties,
+                        String path, RequestState state) {
+        if (!properties.isEmpty() && !allowed(state.principal, new RoleChecks.ProposedBinaryLinkChange(RoleChecks.LinkChange.UPDATE, itemId,
+                itemTypeId, perspective.id(), perspective.linkId(), properties), path, "change this binary link", state.errors)) {
+            return;
+        }
+        state.entries.add(new BinaryLinkUpdateEntry(linkId, properties));
         state.binaryLinkResults.add(new BinaryLinkMutationResult(linkId, MutationOperation.CREATE));
     }
 

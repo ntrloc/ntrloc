@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import Button from '../controls/button/Button'
-import PopoverButton from '../controls/popover-button/PopoverButton'
-import OptionList from '../controls/option-list/OptionList'
-import ModifiedDot from '../controls/modified-dot/ModifiedDot'
+import Button from '@ntrloc/ui-controls/button/Button'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import NewChangesetDialog from './NewChangesetDialog'
 import CloneChangesetDialog from './CloneChangesetDialog'

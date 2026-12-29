@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import ModalPopupView from '../../../controls/modal/ModalPopupView'
-import CollapsiblePanel from '../../../controls/collapsible-panel/CollapsiblePanel'
-import { useCollapsiblePanel } from '../../../controls/collapsible-panel/useCollapsiblePanel'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
+import CollapsiblePanel from '@ntrloc/ui-controls/collapsible-panel/CollapsiblePanel'
+import { useCollapsiblePanel } from '@ntrloc/ui-controls/collapsible-panel/useCollapsiblePanel'
 import CategoryDialog from './CategoryDialog'
 import ChooseChangesetDialog from '../../../layout/ChooseChangesetDialog'
 import CategoryPipelineView from './category-pipeline/CategoryPipelineView'

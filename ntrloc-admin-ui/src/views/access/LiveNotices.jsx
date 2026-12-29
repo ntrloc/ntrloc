@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../controls/button/Button'
-import ModifiedDot from '../../controls/modified-dot/ModifiedDot'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { describeNotice, describeNoticeOrigin } from './permissions/grantModel'
 import { useGrantChanges } from './permissions/useGrantChanges'

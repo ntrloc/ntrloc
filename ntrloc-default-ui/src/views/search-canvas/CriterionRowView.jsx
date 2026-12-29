@@ -2,6 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
+import Select from '@ntrloc/ui-controls/select/Select'
 import { useEffect, useRef, useState } from 'react'
 import { fetchCollection } from '../../global/api'
 import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
@@ -41,9 +44,8 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
 
   const picked = criterion.picked ?? []
 
-  /** Picking a value searches straight away; a range or "contains" operator becomes "is", since picks are exact. */
-  function togglePicked(value) {
-    const next = picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value]
+  /** Picking values searches straight away; a range or "contains" operator becomes "is", since picks are exact. */
+  function pick(next) {
     const operator = criterion.operator === 'NOT_EQUALS' ? 'NOT_EQUALS' : 'EQUALS'
     onChange({ picked: next, value: '', operator }, true)
   }
@@ -71,33 +73,31 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
   return (
     <criterion-row ref={rowRef}>
       <criterion-line>
-        <select value={criterion.property} onChange={(e) => chooseProperty(e.target.value)} aria-label="Property">
+        <Select value={criterion.property} onChange={(e) => chooseProperty(e.target.value)} aria-label="Property">
           {type.properties.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
             </option>
           ))}
-        </select>
-        <select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value }, picked.length > 0)} aria-label="Operator">
+        </Select>
+        <Select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value }, picked.length > 0)} aria-label="Operator">
           {operators.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
-        </select>
-        <button type="button" className="criterion-remove" onClick={onRemove} aria-label="Remove criterion">
-          ✕
-        </button>
+        </Select>
+        <IconButton icon="x" label="Remove criterion" onClick={onRemove} />
       </criterion-line>
       {isBoolean ? (
-        <select value={criterion.value} onChange={(e) => onChange({ value: e.target.value }, true)} aria-label="Value">
+        <Select value={criterion.value} onChange={(e) => onChange({ value: e.target.value }, true)} aria-label="Value">
           <option value="">choose…</option>
           {['true', 'false'].map((v) => (
             <option key={v} value={v}>
               {v} ({booleanCounts[v] ?? 0})
             </option>
           ))}
-        </select>
+        </Select>
       ) : (
         <criterion-value>
           <input
@@ -111,14 +111,20 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
             aria-label="Value"
           />
           {counts && counts.length > 0 && (
-            <criterion-counts>
-              {counts.map((bucket) => (
-                <label key={bucket.value} onPointerDown={(e) => e.preventDefault()}>
-                  <input type="checkbox" checked={picked.includes(bucket.value)} onChange={() => togglePicked(bucket.value)} />
-                  <span>{bucket.label}</span>
-                  <span className="criterion-count">{bucket.count}</span>
-                </label>
-              ))}
+            <criterion-counts onPointerDown={(e) => e.preventDefault()}>
+              <CheckboxOptionList
+                options={counts.map((bucket) => ({
+                  value: bucket.value,
+                  label: (
+                    <>
+                      <span className="criterion-count-label">{bucket.label}</span>
+                      <span className="criterion-count">{bucket.count}</span>
+                    </>
+                  ),
+                }))}
+                selectedValues={picked}
+                onChange={pick}
+              />
             </criterion-counts>
           )}
           {picked.length > 0 && (
@@ -126,7 +132,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
               {picked.map((value) => (
                 <span key={value} className="criterion-chip">
                   {value}
-                  <button type="button" onClick={() => togglePicked(value)} aria-label={`Remove ${value}`}>
+                  <button type="button" onClick={() => pick(picked.filter((v) => v !== value))} aria-label={`Remove ${value}`}>
                     ✕
                   </button>
                 </span>

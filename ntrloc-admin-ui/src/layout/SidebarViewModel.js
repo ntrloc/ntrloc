@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { useCollapsiblePanel } from '../controls/collapsible-panel/useCollapsiblePanel'
+import { useCollapsiblePanel } from '@ntrloc/ui-controls/collapsible-panel/useCollapsiblePanel'
 import { useProblems } from '../global/model/ProblemsModel'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 

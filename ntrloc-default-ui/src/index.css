@@ -5,10 +5,26 @@
 :root {
   --text: #d6d8de;
   --text-muted: #9a9ea8;
-  --bg: #545862;
   --bg-header: #2e2f34;
+  --canvas-bg: #545862;
   --accent: #b8822c;
   --border: #1f2024;
+
+  /* The tokens the shared controls (@ntrloc/ui-controls) are styled with: the admin UI's dark values, so a control looks
+     the same in both UIs. */
+  --text-h: #f3f4f6;
+  --bg: #161616;
+  --bg-sidebar: color-mix(in srgb, var(--bg) 98%, white 2%);
+  --border-light: color-mix(in srgb, var(--border) 70%, white 30%);
+  --code-bg: #1f2028;
+  --primary: #3b9bdb;
+  --primary-bg: rgba(94, 155, 251, 0.15);
+  --secondary: #e8952f;
+  --secondary-bg: rgba(232, 149, 47, 0.15);
+  --danger: #e5484d;
+  --danger-bg: rgba(229, 72, 77, 0.15);
+  --shadow:
+    rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
 

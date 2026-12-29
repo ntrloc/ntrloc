@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import istanbul from 'vite-plugin-istanbul'
 
 // Must match MountBasePathResourceTransformer.PLACEHOLDER
@@ -53,8 +53,12 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     injectBaseHrefPlaceholder(command),
-    mode === 'coverage' && istanbul({ include: 'src/**', forceBuildInstrument: true }),
+    // The shared controls (../ntrloc-ui-controls) are instrumented too, so their coverage reaches Sonar with this UI's.
+    mode === 'coverage' &&
+      istanbul({ cwd: '..', include: ['ntrloc-admin-ui/src/**', 'ntrloc-ui-controls/**'], exclude: ['**/node_modules/**'], forceBuildInstrument: true }),
   ],
+  // The shared controls are a local package (file:../ntrloc-ui-controls), compiled from source: one React for both.
+  resolve: { dedupe: ['react', 'react-dom'] },
   build: {
     outDir: mode === 'coverage' ? 'target/dist-coverage' : 'target/dist',
     sourcemap: mode === 'coverage',
@@ -71,6 +75,8 @@ export default defineConfig(({ command, mode }) => ({
     // binding 0.0.0.0 above isn't enough on its own, a request arriving via the LAN-facing
     // interface still gets rejected unless its own Host header is explicitly trusted here.
     allowedHosts: ['denmark.local'],
+    // The shared controls live beside this UI, outside its root.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../ntrloc-ui-controls'] },
     proxy: {
       '/api': {
         target: 'http://localhost:9090',

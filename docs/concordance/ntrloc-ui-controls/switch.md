@@ -1,7 +1,7 @@
-# ntrloc-admin-ui/src/controls/switch
+# ntrloc-ui-controls/switch
 
 Comments moved out of this directory's code: the originals of what was cut or reworded there, and pointers into the
-design documents. See [the concordance README](../../../README.md).
+design documents. See [the concordance README](../README.md).
 
 ## Switch.jsx
 

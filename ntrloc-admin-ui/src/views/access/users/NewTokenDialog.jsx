@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import Dialog from '../../../controls/dialog/Dialog'
-import Input from '../../../controls/input/Input'
-import OptionList from '../../../controls/option-list/OptionList'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import { createToken } from '../AccessDelegate'
 
 const EXPIRY_OPTIONS = [

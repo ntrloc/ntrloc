@@ -14,6 +14,7 @@ import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationOperation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
 import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Items hold binaries through binary links, written as item changes: an uploaded binary of the type or trait the binary
@@ -150,6 +152,36 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
         processor.process(binaryLinkChange(new BinaryLinkDeleteMutation(link)), admin);
         assertThat(binaryLinks.ofItem(book)).isEmpty();
         assertThat(binaryRead.binary(image)).isPresent();
+    }
+
+    @Test
+    void replacingACover_withTheSameImage_inOneRequest_leavesTheBookHoldingIt() throws Exception {
+        UUID book = createBook();
+        UUID image = upload(PNG);
+        UUID old = processor.process(attach(book, "cover", image), admin).binaryLinks().getFirst().linkId();
+
+        MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(), List.of(
+                new BinaryLinkDeleteMutation(old),
+                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin);
+
+        UUID replacement = response.binaryLinks().get(1).linkId();
+        assertThat(binaryLinks.ofItem(book)).extracting(BinaryLinkRegisterRecord::linkId, BinaryLinkRegisterRecord::binaryId)
+                .containsExactly(tuple(replacement, image));
+    }
+
+    @Test
+    void attachingTheCoverABookAlreadyHas_isAnUpsert_ofTheLinkItHas() throws Exception {
+        UUID book = createBook();
+        UUID image = upload(PNG);
+        UUID link = processor.process(attach(book, "cover", image), admin).binaryLinks().getFirst().linkId();
+
+        MutationResponse response = processor.process(binaryLinkChange(
+                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of("caption", "Reissue"))), admin);
+
+        assertThat(response.binaryLinks()).extracting(BinaryLinkMutationResult::linkId, BinaryLinkMutationResult::operation)
+                .containsExactly(tuple(link, MutationOperation.CREATE));
+        assertThat(binaryLinks.ofItem(book)).extracting(BinaryLinkRegisterRecord::linkId).containsExactly(link);
+        assertThat(binaryLinks.find(link).orElseThrow().properties()).containsOnly(Map.entry(captionId(), "Reissue"));
     }
 
     @Test

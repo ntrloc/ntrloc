@@ -2,9 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import FieldLabel from '../../../../controls/field-label/FieldLabel'
-import OptionList from '../../../../controls/option-list/OptionList'
-import PopoverButton from '../../../../controls/popover-button/PopoverButton'
+import FieldLabel from '@ntrloc/ui-controls/field-label/FieldLabel'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import { findItemType, linkPropertiesOf, linksOf, propertiesOf, stateMachinesOf } from './pipelineSchema'
 import { subjectFromSteps, subjectSteps } from './pipelineDraft'
 import './SubjectPicker.css'

@@ -9,8 +9,10 @@ import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkDeleteMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkMutationResult;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkUpdateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
+import org.ntrloc.graph.inventory.item.mutation.lang.MutationOperation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationResponse;
 import org.ntrloc.graph.inventory.item.mutation.lang.NewItemReference;
@@ -52,6 +54,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * MutationRequestProcessor directly, for what the HTTP tests don't reach: null requests and principals, link updates
@@ -817,6 +820,23 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.path().equals("itemLinks[0]") && err.message().toLowerCase().contains("maximum")));
+    }
+
+    @Test
+    void linkCreateMutation_ofALinkThatAlreadyExists_isAnUpsert_reportingTheExistingLink() {
+        var schema = createCardinalityLinkSchema(0, 1);
+        UUID aItemId = createItem(schema.aTypeName());
+        UUID bItemId = createItem(schema.bTypeName());
+        MutationRequest link = new MutationRequest(List.of(), List.of(new ItemLinkCreateMutation(
+                new ExistingItemReference(aItemId), schema.perspectiveA(), new ExistingItemReference(bItemId), Map.of())));
+        UUID existing = processor.process(link, SOME_PRINCIPAL).itemLinks().getFirst().linkId();
+
+        MutationResponse again = processor.process(link, SOME_PRINCIPAL);
+
+        assertThat(again.itemLinks()).extracting(ItemLinkMutationResult::linkId, ItemLinkMutationResult::operation)
+                .containsExactly(tuple(existing, MutationOperation.CREATE));
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM register_item_item_link WHERE link_id = :linkId AND state = 'COMMITTED'")
+                .param("linkId", existing).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test

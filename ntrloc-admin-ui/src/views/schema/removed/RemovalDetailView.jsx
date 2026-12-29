@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import CollapsibleCard from '../../../controls/collapsible-card/CollapsibleCard'
-import Dialog from '../../../controls/dialog/Dialog'
-import Input from '../../../controls/input/Input'
+import Button from '@ntrloc/ui-controls/button/Button'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
 import { KIND_LABELS } from '../../../global/model/RemovalModel'
 import { useRemovalDetailViewModel } from './RemovalDetailViewModel'
 import '../EntityOverviewList.css'

@@ -57,7 +57,7 @@ layout-content {
   display: flex;
   flex-direction: column;
   flex: 1;
-  background: var(--bg);
+  background: var(--canvas-bg);
   border: 2px solid var(--border);
   border-top: 0;
 }

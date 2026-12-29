@@ -40,7 +40,7 @@ CollectionProjectionSpec's own contract.
 
 ### `SearchPaneControlsView.css`
 
- Matches .select's own box (src/controls/select/Select.css) so it sits flush in height/style
+ Matches .select's own box (ntrloc-ui-controls/select/Select.css) so it sits flush in height/style
 with the Select dropdowns stacked above it inside the filter PopoverButton's own popover --
 there's no shared Input control to reuse yet (only Filter's free-text search box, which is a
 different, wider shape). Full width to match the Selects' own column inside that popover, not

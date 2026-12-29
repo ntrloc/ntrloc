@@ -67,7 +67,8 @@ binary:
   storage:
     strategy: block
     block:
-      location: target/storage-temp
+      # Outside target/, so a mvn clean doesn't take the binaries the local database still refers to.
+      location: data/binaries
       autocreate: true
 
 logging:

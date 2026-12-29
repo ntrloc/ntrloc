@@ -2,9 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Filter from '../../controls/filter/Filter'
-import ChevronIcon from '../../controls/chevron-icon/ChevronIcon'
-import IconButton from '../../controls/icon-button/IconButton'
+import Filter from '@ntrloc/ui-controls/filter/Filter'
+import ChevronIcon from '@ntrloc/ui-controls/chevron-icon/ChevronIcon'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import { usePropertyTreeViewModel } from './PropertyTreeViewModel'
 import { formatPropertyType } from './propertyLabels'
 import './PropertyTreeView.css'

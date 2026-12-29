@@ -7,25 +7,25 @@
  * code outside this repo: only generic controls and hooks, and VERSION goes up on any incompatible change. The
  * controls' CSS ships with the host.
  */
-import Accordion from './controls/accordion/Accordion'
-import Button from './controls/button/Button'
-import ChevronIcon from './controls/chevron-icon/ChevronIcon'
-import CollapsibleCard from './controls/collapsible-card/CollapsibleCard'
-import CollapsiblePanel from './controls/collapsible-panel/CollapsiblePanel'
-import Dialog from './controls/dialog/Dialog'
-import FieldLabel from './controls/field-label/FieldLabel'
-import Filter from './controls/filter/Filter'
-import Icon from './controls/icon/Icon'
-import IconButton from './controls/icon-button/IconButton'
-import Input from './controls/input/Input'
-import ModalPopupView from './controls/modal/ModalPopupView'
-import CheckboxOptionList from './controls/option-list/CheckboxOptionList'
-import OptionList from './controls/option-list/OptionList'
-import Pager from './controls/pager/Pager'
-import PopoverButton from './controls/popover-button/PopoverButton'
-import Select from './controls/select/Select'
-import Switch from './controls/switch/Switch'
-import TabView from './controls/tabview/TabView'
+import Accordion from '@ntrloc/ui-controls/accordion/Accordion'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ChevronIcon from '@ntrloc/ui-controls/chevron-icon/ChevronIcon'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import CollapsiblePanel from '@ntrloc/ui-controls/collapsible-panel/CollapsiblePanel'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import FieldLabel from '@ntrloc/ui-controls/field-label/FieldLabel'
+import Filter from '@ntrloc/ui-controls/filter/Filter'
+import Icon from '@ntrloc/ui-controls/icon/Icon'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Input from '@ntrloc/ui-controls/input/Input'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
+import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import Pager from '@ntrloc/ui-controls/pager/Pager'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
+import Select from '@ntrloc/ui-controls/select/Select'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
+import TabView from '@ntrloc/ui-controls/tabview/TabView'
 
 /** 1: the first published surface. */
 export const VERSION = 1
@@ -54,7 +54,7 @@ export {
 }
 
 // Hooks
-export { useCollapsiblePanel } from './controls/collapsible-panel/useCollapsiblePanel'
+export { useCollapsiblePanel } from '@ntrloc/ui-controls/collapsible-panel/useCollapsiblePanel'
 export { useDelayedLoading } from './global/viewmodel/useDelayedLoading'
 export { useShowing } from './global/viewmodel/useShowing'
 

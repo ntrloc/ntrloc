@@ -2,9 +2,9 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../controls/button/Button'
-import Input from '../../controls/input/Input'
-import Switch from '../../controls/switch/Switch'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Input from '@ntrloc/ui-controls/input/Input'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
 import { useLdapConfigViewModel } from './LdapConfigViewModel'
 
 /**

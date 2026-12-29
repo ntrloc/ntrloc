@@ -193,6 +193,29 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void deletingAToOneLinkAndCreatingTheSamePairInOneRequest_leavesTheNewLink() {
+        ToOneLinkFixture linkFixture = defineThrowawayToOneLinkFixture();
+        UUID itemA = createThrowawayItem(linkFixture.typeA());
+        UUID itemB = createThrowawayItem(linkFixture.typeB());
+        UUID oldLinkId = UUID.randomUUID();
+        UUID createTxn = UUID.randomUUID();
+        coordinator.prepare(List.of(new ItemLinkCreateEntry(oldLinkId, linkFixture.linkTypeId(),
+                new ItemLinkEndpoint(linkFixture.perspectiveA(), itemA), new ItemLinkEndpoint(linkFixture.perspectiveB(), itemB),
+                Map.of())), createTxn, actor.id(), OffsetDateTime.now());
+        coordinator.commit(createTxn, UUID.randomUUID());
+
+        UUID newLinkId = UUID.randomUUID();
+        UUID replaceTxn = UUID.randomUUID();
+        coordinator.prepare(List.of(new ItemLinkDeleteEntry(oldLinkId), new ItemLinkCreateEntry(newLinkId, linkFixture.linkTypeId(),
+                new ItemLinkEndpoint(linkFixture.perspectiveA(), itemA), new ItemLinkEndpoint(linkFixture.perspectiveB(), itemB),
+                Map.of())), replaceTxn, actor.id(), OffsetDateTime.now());
+        coordinator.commit(replaceTxn, UUID.randomUUID());
+
+        assertThat(committedLinkRowCount(oldLinkId)).isZero();
+        assertThat(committedLinkRowCount(newLinkId)).isEqualTo(1);
+    }
+
+    @Test
     void creatingASecondLinkOnAToManyCardinalityPerspective_isNotANoOp() {
         // fixture's "products"/"contributors" perspectives are to-many (maxCardinality null) -- see
         // CoordinatorTestDomainInitializer's own CreatePerspectiveDefinitionMutation calls.

@@ -1,7 +1,7 @@
-# ntrloc-admin-ui/src/controls/modal
+# ntrloc-ui-controls/modal
 
 Comments moved out of this directory's code: the originals of what was cut or reworded there, and pointers into the
-design documents. See [the concordance README](../../../README.md).
+design documents. See [the concordance README](../README.md).
 
 ## ModalPopupView.jsx
 

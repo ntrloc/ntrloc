@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import FieldLabel from '../field-label/FieldLabel'
 import ChevronDownIcon from '../chevron-icon/ChevronDownIcon'
 import Icon from '../icon/Icon'
@@ -13,9 +14,10 @@ import './PopoverButton.css'
 /**
  * A trigger opening a popover of any content; whether it's open is its own. children: a node, or ({ close }) => node
  * for content that closes itself on a pick. name: a form field, labelled like Input. icon: an icon-and-label action
- * button. The popover is placed against the window, so it isn't clipped.
+ * button. The popover is placed against the window, so it isn't clipped. portal: rendered into document.body, for a
+ * trigger inside a transformed ancestor (a zoomed canvas), where position: fixed would be measured from that ancestor.
  */
-function PopoverButton({ name, summary, icon, editable = true, disabled = false, children }) {
+function PopoverButton({ name, summary, icon, editable = true, disabled = false, portal = false, children }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const { triggerRef, popoverRef } = useWindowAnchoredPopover(open)
@@ -23,13 +25,19 @@ function PopoverButton({ name, summary, icon, editable = true, disabled = false,
   useEffect(() => {
     if (!open) return
     function handlePointerDown(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (containerRef.current && !containerRef.current.contains(e.target) && !popoverRef.current?.contains(e.target)) {
         setOpen(false)
       }
     }
     document.addEventListener('mousedown', handlePointerDown)
     return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [open])
+  }, [open, popoverRef])
+
+  const popover = (
+    <popover-button-popover ref={popoverRef}>
+      {typeof children === 'function' ? children({ close: () => setOpen(false) }) : children}
+    </popover-button-popover>
+  )
 
   if (!editable) {
     return (
@@ -64,11 +72,7 @@ function PopoverButton({ name, summary, icon, editable = true, disabled = false,
           </>
         )}
       </button>
-      {open && (
-        <popover-button-popover ref={popoverRef}>
-          {typeof children === 'function' ? children({ close: () => setOpen(false) }) : children}
-        </popover-button-popover>
-      )}
+      {open && (portal ? createPortal(popover, document.body) : popover)}
     </popover-button>
   )
 }

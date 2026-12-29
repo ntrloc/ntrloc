@@ -2,13 +2,13 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../../controls/button/Button'
-import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
-import { selectOneUpward } from '../../../controls/checkbox-tree/checkboxTreeSelection'
-import IconButton from '../../../controls/icon-button/IconButton'
-import Input from '../../../controls/input/Input'
-import OptionList from '../../../controls/option-list/OptionList'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
+import Button from '@ntrloc/ui-controls/button/Button'
+import CheckboxTree from '@ntrloc/ui-controls/checkbox-tree/CheckboxTree'
+import { selectOneUpward } from '@ntrloc/ui-controls/checkbox-tree/checkboxTreeSelection'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Input from '@ntrloc/ui-controls/input/Input'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import { useState } from 'react'
 import { useGrantChanges } from '../permissions/useGrantChanges'
 import AddGroupDialog from './AddGroupDialog'

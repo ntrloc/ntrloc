@@ -4,9 +4,9 @@
  */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import Button from '../controls/button/Button'
-import Dialog from '../controls/dialog/Dialog'
-import ModifiedDot from '../controls/modified-dot/ModifiedDot'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import { reconcileOverride, reconcileRoleChange } from '../global/delegate/WorkspaceDelegate'
 import { useItemTypeModel } from '../global/model/ItemTypeModel'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'

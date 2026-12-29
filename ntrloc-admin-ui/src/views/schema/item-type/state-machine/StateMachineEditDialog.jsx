@@ -2,10 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../../../controls/button/Button'
-import DiagramCanvas from '../../../../controls/diagram/DiagramCanvas'
-import Dialog from '../../../../controls/dialog/Dialog'
-import Input from '../../../../controls/input/Input'
+import Button from '@ntrloc/ui-controls/button/Button'
+import DiagramCanvas from '@ntrloc/ui-controls/diagram/DiagramCanvas'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
 import StateMachineInspector from './StateMachineInspector'
 import StateMachineShapes from './StateMachineShapes'
 import { useStateMachineEditorViewModel } from './StateMachineEditorViewModel'

@@ -4,34 +4,12 @@
  */
 import { useEffect, useState } from 'react'
 import { fetchItem } from '../../global/api'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import DisplayMenuView from './DisplayMenuView'
 import ResultTileView from './ResultTileView'
 import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
 import { useReportedSize } from './useReportedSize'
-
-function ExpandIcon({ expanded }) {
-  // Expand: one box branching out to two; collapse: two gathered back into one.
-  return (
-    <svg width="13" height="11" viewBox="0 0 13 11" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-      {expanded ? (
-        <>
-          <rect x="0.6" y="0.6" width="3.4" height="3.4" />
-          <rect x="0.6" y="7" width="3.4" height="3.4" />
-          <rect x="9" y="3.8" width="3.4" height="3.4" />
-          <path d="M4 2.3h2.5v6.4H4M6.5 5.5H9" />
-        </>
-      ) : (
-        <>
-          <rect x="0.6" y="3.8" width="3.4" height="3.4" />
-          <rect x="9" y="0.6" width="3.4" height="3.4" />
-          <rect x="9" y="7" width="3.4" height="3.4" />
-          <path d="M4 5.5h2.5M9 2.3H6.5v6.4H9" />
-        </>
-      )}
-    </svg>
-  )
-}
 
 /** The display with no links nested: an expanded item's links are on the canvas instead. */
 function withoutLinks(display) {
@@ -63,18 +41,13 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
       <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.displayLabel}</span>
         <canvas-node-buttons>
-          <button
-            type="button"
+          <IconButton
+            icon={node.expanded ? 'collapse' : 'expand'}
+            label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
             onClick={() => (node.expanded ? onCollapse() : onExpand(item, display))}
             disabled={!node.expanded && !expandable}
-            aria-label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
-            title={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
-          >
-            <ExpandIcon expanded={node.expanded} />
-          </button>
-          <button type="button" onClick={onClose} aria-label="Close item" title="Close">
-            ✕
-          </button>
+          />
+          <IconButton icon="x" label="Close item" onClick={onClose} />
         </canvas-node-buttons>
       </canvas-node-header>
       <item-node-body>
