@@ -117,7 +117,6 @@ canvas-node-buttons {
 
 /* Maximized, a search fills the viewport: no dragging by the title bar, and the results take whatever space is left. */
 search-node[data-maximized] {
-  z-index: 10;
   box-sizing: border-box;
   box-shadow: none;
 
@@ -269,27 +268,63 @@ criterion-counts {
   border: 1px solid #4a4c54;
   border-radius: 4px;
 
-  button {
+  label {
     display: flex;
-    justify-content: space-between;
-    gap: 12px;
+    align-items: center;
+    gap: 8px;
     padding: 5px 8px;
-    border: none;
-    background: none;
     color: var(--text);
-    font: inherit;
     font-size: 0.9rem;
-    text-align: left;
     cursor: pointer;
   }
 
-  button:hover {
+  label:hover {
     background: #33353b;
+  }
+
+  input[type='checkbox'] {
+    margin: 0;
+    padding: 0;
+  }
+
+  label > span:first-of-type {
+    flex: 1;
   }
 }
 
 .criterion-count {
   color: var(--text-muted);
+}
+
+/* Values picked from the counts: any of them matches; each ✕ unpicks it and searches again. */
+criterion-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.criterion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 30%, #2c2d32);
+  font-size: 0.85rem;
+
+  button {
+    padding: 0 3px;
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--text);
+  }
 }
 
 /* A fixed toolbar and pager, with only the tiles scrolling between them. */

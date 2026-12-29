@@ -59,7 +59,7 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
   const expandable = item && Object.entries(item.links ?? {}).some(([name, list]) => display.links[name]?.shown && list.length > 0)
 
   return (
-    <item-node ref={ref} style={{ left: node.x, top: node.y }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
+    <item-node ref={ref} style={{ left: node.x, top: node.y, zIndex: node.z }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
       <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.displayLabel}</span>
         <canvas-node-buttons>

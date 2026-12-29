@@ -30,14 +30,29 @@ export function operatorsFor(type) {
   return OPERATORS.ordered
 }
 
-/** A criterion counts once it names a property and has a value. */
+/** A criterion counts once it names a property and has a value, typed or picked. */
 export function isComplete(criterion) {
-  return Boolean(criterion.property && criterion.value !== '')
+  return Boolean(criterion.property && (criterion.picked?.length > 0 || criterion.value !== ''))
 }
 
-function predicateOf({ property, operator, value }) {
+/** Values picked from a property's counts: any of them ("is"), or none of them ("is not"). */
+function pickedPredicate({ property, operator, picked }) {
+  const negated = operator === 'NOT_EQUALS'
+  const each = picked.map((value) => ({ type: 'PROPERTY_VALUE', propertyName: property, operator: negated ? 'NOT_EQUALS' : 'EQUALS', value: String(value) }))
+  if (each.length === 1) return each[0]
+  return { type: negated ? 'AND' : 'OR', predicates: each }
+}
+
+function predicateOf(criterion) {
+  const { property, operator, value } = criterion
+  if (criterion.picked?.length > 0) return pickedPredicate(criterion)
   if (operator === 'CONTAINS') return { type: 'PROPERTY_VALUE', propertyName: property, operator: 'LIKE', value: `%${value}%` }
   return { type: 'PROPERTY_VALUE', propertyName: property, operator, value: String(value) }
+}
+
+/** What a criterion asks, for telling whether results still answer it. */
+export function criterionKey({ property, operator, value, picked }) {
+  return [property, operator, picked?.length ? [...picked].sort() : value]
 }
 
 /** The filter for these criteria (all must hold), or null for none. */

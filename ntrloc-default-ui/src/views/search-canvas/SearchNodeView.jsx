@@ -9,16 +9,19 @@ import DisplayMenuView from './DisplayMenuView'
 import ResultTileView from './ResultTileView'
 import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
-import { NO_SORT, isComplete, operatorsFor, searchSpec } from './searchSpec'
+import { NO_SORT, criterionKey, isComplete, operatorsFor, searchSpec } from './searchSpec'
 import { startResize, useUniformColumns } from './tileLayout'
 
 let nextCriterionId = 1
 
 const PAGE_SIZES = [5, 10, 25, 50, 100]
 
+/** Above every node however often they've been brought to the front. */
+const MAXIMIZED_Z = 1_000_000
+
 /** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
 function runKey(itemType, criteria) {
-  return JSON.stringify([itemType, criteria.filter(isComplete).map(({ property, operator, value }) => [property, operator, value])])
+  return JSON.stringify([itemType, criteria.filter(isComplete).map(criterionKey)])
 }
 
 function MaximizeIcon({ maximized }) {
@@ -75,8 +78,11 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
     ])
   }
 
-  function updateCriterion(id, change) {
-    setCriteria((all) => all.map((c) => (c.id === id ? { ...c, ...change } : c)))
+  /** Changes a criterion; picking or unpicking a value (now) searches again straight away with the change. */
+  function updateCriterion(id, change, now = false) {
+    const next = criteria.map((c) => (c.id === id ? { ...c, ...change } : c))
+    setCriteria(next)
+    if (now) search(next)
   }
 
   /** One page of a run's results. A run keeps the criteria it was made with: paging and sorting never pick up unrun edits. */
@@ -94,10 +100,14 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
     }
   }
 
-  function go() {
+  function search(withCriteria) {
     // A new search of the same type keeps its order; of another type, the old property may not exist.
     const sort = run?.itemType === itemType ? run.sort : NO_SORT
-    load({ key: runKey(itemType, criteria), itemType, criteria }, 0, run?.pageSize ?? 25, sort)
+    load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort)
+  }
+
+  function go() {
+    search(criteria)
   }
 
   const pageCount = run ? Math.max(1, Math.ceil(run.result.totalCount / run.pageSize)) : 1
@@ -119,8 +129,9 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
         height: viewport.height,
         transform: `scale(${1 / viewport.zoom})`,
         transformOrigin: '0 0',
+        zIndex: MAXIMIZED_Z,
       }
-    : { left: node.x, top: node.y }
+    : { left: node.x, top: node.y, zIndex: node.z }
 
   return (
     <search-node
@@ -156,7 +167,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               criterion={criterion}
               criteria={criteria}
               type={type}
-              onChange={(change) => updateCriterion(criterion.id, change)}
+              onChange={(change, now) => updateCriterion(criterion.id, change, now)}
               onRemove={() => setCriteria((all) => all.filter((c) => c.id !== criterion.id))}
             />
           ))}

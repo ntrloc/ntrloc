@@ -2,13 +2,14 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchCollection } from '../../global/api'
-import { operatorsFor, valueCountsSpec } from './searchSpec'
+import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
 
 /**
- * One criterion: a property, an operator, a value. The value is typed in, or picked from the property's values with
- * how many items each gives under the other criteria.
+ * One criterion: a property, an operator, a value. The value is typed in (and run with Go), or picked from the
+ * property's values with how many items each gives under the other criteria: as many as wanted, any of them matching,
+ * each pick or unpick searching again straight away. onChange(change, now) asks for that immediate search.
  */
 function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
   const [counts, setCounts] = useState(null)
@@ -16,7 +17,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
   const operators = operatorsFor(property?.type)
   const isBoolean = property?.type === 'BOOLEAN'
   // A select can't wait for counts once it opens, so a boolean's are fetched up front, again whenever the others change.
-  const others = JSON.stringify(criteria.filter((c) => c.id !== criterion.id).map(({ property, operator, value }) => [property, operator, value]))
+  const others = JSON.stringify(criteria.filter((c) => c.id !== criterion.id).map(criterionKey))
   const [booleanCounts, setBooleanCounts] = useState({})
   useEffect(() => {
     if (!isBoolean) return
@@ -34,9 +35,29 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
 
   function chooseProperty(name) {
     const next = type.properties.find((p) => p.name === name)
-    onChange({ property: name, operator: operatorsFor(next?.type)[0][0], value: '' })
+    onChange({ property: name, operator: operatorsFor(next?.type)[0][0], value: '', picked: [] })
     setCounts(null)
   }
+
+  const picked = criterion.picked ?? []
+
+  /** Picking a value searches straight away; a range or "contains" operator becomes "is", since picks are exact. */
+  function togglePicked(value) {
+    const next = picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value]
+    const operator = criterion.operator === 'NOT_EQUALS' ? 'NOT_EQUALS' : 'EQUALS'
+    onChange({ picked: next, value: '', operator }, true)
+  }
+
+  // The value list stays open while values are picked (each pick re-runs the search) until a click outside the row or
+  // Escape: never closed by losing focus, which a re-run or a click on a checkbox can cause.
+  const rowRef = useRef(null)
+  const open = counts !== null
+  useEffect(() => {
+    if (!open) return
+    const outside = (e) => !rowRef.current?.contains(e.target) && setCounts(null)
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [open])
 
   async function showCounts() {
     try {
@@ -48,7 +69,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
   }
 
   return (
-    <criterion-row>
+    <criterion-row ref={rowRef}>
       <criterion-line>
         <select value={criterion.property} onChange={(e) => chooseProperty(e.target.value)} aria-label="Property">
           {type.properties.map((p) => (
@@ -57,7 +78,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
             </option>
           ))}
         </select>
-        <select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value })} aria-label="Operator">
+        <select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value }, picked.length > 0)} aria-label="Operator">
           {operators.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -69,7 +90,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
         </button>
       </criterion-line>
       {isBoolean ? (
-        <select value={criterion.value} onChange={(e) => onChange({ value: e.target.value })} aria-label="Value">
+        <select value={criterion.value} onChange={(e) => onChange({ value: e.target.value }, true)} aria-label="Value">
           <option value="">choose…</option>
           {['true', 'false'].map((v) => (
             <option key={v} value={v}>
@@ -81,30 +102,36 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
         <criterion-value>
           <input
             value={criterion.value}
-            placeholder="type, or pick below"
+            placeholder={picked.length > 0 ? 'pick more, or type to replace' : 'type, or pick below'}
             type={property?.type === 'DATE' ? 'date' : 'text'}
-            onChange={(e) => onChange({ value: e.target.value })}
-            onFocus={showCounts}
-            onBlur={() => setTimeout(() => setCounts(null), 150)}
+            onChange={(e) => onChange({ value: e.target.value, picked: [] })}
+            onFocus={() => !open && showCounts()}
+            onClick={() => !open && showCounts()}
+            onKeyDown={(e) => e.key === 'Escape' && setCounts(null)}
             aria-label="Value"
           />
           {counts && counts.length > 0 && (
             <criterion-counts>
               {counts.map((bucket) => (
-                <button
-                  type="button"
-                  key={bucket.value}
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange({ value: bucket.value })
-                    setCounts(null)
-                  }}
-                >
+                <label key={bucket.value} onPointerDown={(e) => e.preventDefault()}>
+                  <input type="checkbox" checked={picked.includes(bucket.value)} onChange={() => togglePicked(bucket.value)} />
                   <span>{bucket.label}</span>
                   <span className="criterion-count">{bucket.count}</span>
-                </button>
+                </label>
               ))}
             </criterion-counts>
+          )}
+          {picked.length > 0 && (
+            <criterion-picked>
+              {picked.map((value) => (
+                <span key={value} className="criterion-chip">
+                  {value}
+                  <button type="button" onClick={() => togglePicked(value)} aria-label={`Remove ${value}`}>
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </criterion-picked>
           )}
         </criterion-value>
       )}

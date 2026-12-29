@@ -55,7 +55,7 @@ function GroupNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose,
   const bodyStyle = size ? { width: size.width, height: size.height ?? undefined, maxHeight: size.height ? undefined : OPENING_MAX_HEIGHT } : undefined
 
   return (
-    <group-node ref={ref} style={{ left: node.x, top: node.y }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
+    <group-node ref={ref} style={{ left: node.x, top: node.y, zIndex: node.z }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
       <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>
           {node.linkName} · {node.links.length}

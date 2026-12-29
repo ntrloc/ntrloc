@@ -15,6 +15,8 @@ const MIN_ZOOM = 0.3
 const MAX_ZOOM = 2
 
 let nextId = 1
+// Each node brought to the front, or added, goes above all the others.
+let topZ = 1
 
 /** How far right of an item its broken-out linked items go, and the space between them in their column. */
 const EXPAND_GAP = 280
@@ -120,7 +122,7 @@ function SearchCanvasView() {
     const x = view.x + (el ? 40 / view.zoom : 0) + offset
     const y = view.y + (el ? 40 / view.zoom : 0) + offset
     const id = nextId++
-    setNodes((all) => [...all, { id, kind: 'search', x, y }])
+    setNodes((all) => [...all, { id, kind: 'search', x, y, z: ++topZ }])
     setSelectedId(id)
   }
 
@@ -146,7 +148,7 @@ function SearchCanvasView() {
     const x = current.x + (event.clientX - rect.left) / current.zoom
     const y = current.y + (event.clientY - rect.top) / current.zoom
     // Without a display it's a linked item: it loads in full, links and all.
-    setNodes((all) => [...all, { id, kind: 'item', x, y, item: pulled.item, display: pulled.display, load: !pulled.display }])
+    setNodes((all) => [...all, { id, kind: 'item', x, y, z: ++topZ, item: pulled.item, display: pulled.display, load: !pulled.display }])
     setSelectedId(id)
   }
 
@@ -166,7 +168,7 @@ function SearchCanvasView() {
     const newLines = []
     const x = parent.x + (sizes[parentId]?.width ?? 300) + EXPAND_GAP
     // Stacked under the one before once sizes are known (below), until moved by hand.
-    const place = (node) => added.push({ ...node, x, y: parent.y, parentId, stack: added.length })
+    const place = (node) => added.push({ ...node, x, y: parent.y, z: ++topZ, parentId, stack: added.length })
     for (const [name, list] of Object.entries(item.links ?? {})) {
       const chosen = display.links[name]
       if (!chosen?.shown) continue
@@ -262,10 +264,16 @@ function SearchCanvasView() {
     })
   }
 
+  /**
+   * Raises a node above the others by its stacking order, never by moving its element: moving it would take focus from
+   * a field inside it and lose a click in progress.
+   */
   function bringToFront(id) {
     setNodes((all) => {
       const node = all.find((n) => n.id === id)
-      return node && all[all.length - 1] !== node ? [...all.filter((n) => n.id !== id), node] : all
+      if (!node || node.z === topZ) return all
+      const z = ++topZ
+      return all.map((n) => (n.id === id ? { ...n, z } : n))
     })
   }
 

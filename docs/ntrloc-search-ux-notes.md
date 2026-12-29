@@ -372,6 +372,11 @@ What it established, each **Agreed** in the session unless marked:
    click, closed independently.
 2. **Criteria rows with value counts** (§7's lesson) work over the projection API's facets: clicking a row's value
    lists the property's values with counts under the other criteria ("Hardcover 4, Paperback 2…"); type or pick.
+   **Picking is a checklist, and it runs straight away** (2026-12-29): each tick or untick re-runs the search, no Go
+   needed, and the list stays open for more, until a click outside the row or Escape (never closed by losing focus,
+   which a re-run can cause). **Several picked values mean any of them** ("format is Ebook or
+   Audiobook"; with "is not", none of them), shown as chips in the row, each with a ✕ that also re-runs. A typed value
+   still waits for Go (the user may not be done typing) and replaces any picks; booleans run on selection too.
 3. **Stale results are marked, not hidden.** Editing criteria after Go dims the results under "The criteria have
    changed: press Go to see their results", so a card never presents criteria that didn't produce its results (§8,
    point 8).
