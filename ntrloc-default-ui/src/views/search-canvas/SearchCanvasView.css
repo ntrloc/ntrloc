@@ -66,7 +66,8 @@ search-canvas-world {
 /* A search: a black frame, its criteria in the left column, its results (once run) to the right. An item pulled out
    of a search gets the same frame. */
 search-node,
-item-node {
+item-node,
+group-node {
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -77,7 +78,8 @@ item-node {
 }
 
 search-node[data-selected],
-item-node[data-selected] {
+item-node[data-selected],
+group-node[data-selected] {
   outline: 2px solid var(--accent);
 }
 
@@ -442,7 +444,8 @@ search-node-grid {
   gap: 8px;
 }
 
-search-node-grid > result-tile {
+search-node-grid > result-tile,
+search-node-grid > linked-tile {
   min-width: 0;
   box-sizing: border-box;
 }
@@ -547,10 +550,67 @@ linked-tile-body {
   padding: 6px 10px 8px;
 }
 
-.linked-tile-label {
+.linked-tile-label,
+linked-tile-body > result-tile-link {
   grid-column: 1 / -1;
+}
+
+linked-tile-body > result-tile-link {
+  margin-top: 6px;
 }
 
 .search-node-sort:disabled {
   opacity: 0.5;
+}
+
+/* Lines between broken-out items: beneath the nodes, labelled at each end and, with the link's properties, midway. */
+svg.link-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+
+  line {
+    stroke: #9a9ca4;
+    stroke-width: 1.5;
+  }
+
+  text {
+    fill: var(--text-muted);
+    font-size: 13px;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+
+  .link-line-properties {
+    fill: var(--accent);
+  }
+}
+
+canvas-node-buttons button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* A link's items as one node: its tiles in uniform columns, scrolling within the size its grip sets. */
+group-node-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0 8px 8px;
+}
+
+search-node-toolbar.group-node-toolbar {
+  padding: 0 8px 8px;
+}
+
+.group-node-loading {
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }

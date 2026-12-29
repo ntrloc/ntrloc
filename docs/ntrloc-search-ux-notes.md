@@ -331,6 +331,16 @@ the unknown up front.** Each principle below turns something the user doesn't kn
    user has to start from, and let them arrive at the type they actually want without starting over. Two routes for
    this case: following the trail by hand (pulling out the linked contributor, §12 lesson 15, built), and criteria
    through links ("contributors who illustrated a product whose title contains …", §6, still open).
+9. **Economy of motion** (a drumming term the user brought in). Every stroke with the least movement: sticks low, the
+   rebound doing the return, nothing moving that needn't. The result is speed, endurance and control, and playing
+   relaxed. In the UI, a stroke is a click, a drag, a screen change, or a line the eye has to trace. Zero clicks
+   (principle 5) is economy of motion for the hands; grouping a link's items behind one line is economy for the eyes
+   (§12); collapse and restore are the rebound: the system brings the user back, they don't rebuild. Wasted motion
+   tires users the way it tires drummers: small each time, heavy over a day of searching. A test for any design choice:
+   what's the least motion that gets this done?
+10. **Power must be harnessed.** What the canvas exposes is some of the system's *real* power, but a UI can be
+    completely accurate and immensely powerful and still leave a negative impression if the power costs ease of use:
+    then it's more annoying than helpful. Power is only effective when harnessed (principles 6, 7, 9).
 
 ## 11. Item type colours
 
@@ -417,6 +427,32 @@ What it established, each **Agreed** in the session unless marked:
     viewport at full scale whatever the zoom, the canvas holds still (no pan, no zoom), and the wheel scrolls its
     results. Restore returns it exactly to its place and size on the canvas, which maximizing never changed. For when
     one search needs the room, without leaving the workspace.
+18. **Collapsed and expanded: two forms of the same item** (the user's mockup, 2026-12-29; an experiment, details still
+    open). A broken-out item node has an expand/collapse icon in its header. **Expand** breaks the links its Display
+    shows out onto the canvas: each linked item a node of its own (movable, with its own Display, expandable in turn),
+    joined by a line labelled at each end with the link's name from that end ("contributors" / "products") and, midway,
+    with the **link's properties** ("role: Translator"): they belong to the link, so on the line is the only place
+    they make sense once the linked item is a node of its own (one contributor may have a different role on each
+    product). **Expanding from there adds only what isn't already shown:** a linked item already on the canvas is joined
+    to, not repeated, and a link already drawn isn't drawn again. **Collapse** gathers back what the expansion broke out,
+    including anything those nodes in turn broke out, and the nested tiles return. New nodes stack in a column to the
+    right by their real heights, until moved by hand. The lines are also the answer to "where did this node come
+    from?" (lesson 15's open question).
+19. **Expanding groups by link** (the user's second mockup, 2026-12-29): one line per *link*, not per linked item. A
+    link's linked items not yet on the canvas break out together as one **group** node, moving as one, behind a single
+    line labelled only with the link's two names; each tile in it is one link, so its link properties ("role:
+    Translator") sit on the tile again, as when nested. A link that would give a group of one breaks out as a plain
+    item node instead, its properties on its line ("a group of one has no value", for now). Fewer lines to trace:
+    economy of motion (§10.9). Tiles in a group can be pulled out as nodes of their own; expanding from within a
+    group is for later. A group has **its own Display menu** (image, the link's properties, the linked items'
+    properties), starting from what the expanded item showed of that link, so the user can adjust what the linked
+    items present a step at a time, **including the linked items' own links** (a contributor's products, each with
+    its role), nested in each tile as in a search result; the group loads its items in full the first time one is
+    chosen. A group also behaves like a search's results: **uniform columns** sized by its widest tile, a **resize
+    grip**, and **select-to-scroll** (lesson 10). It opens wide enough for up to three columns and as tall as needed up
+    to a limit. **Closing an expanded item removes what it broke out**, groups included, as collapsing would.
+    **Open:** what happens to a linked item already on the canvas (for now: left out of the group
+    and joined by its own line), so a pulled-out tile can appear both in its group and as a node.
 
 **Proposed / not yet tried:** whether an item node should show where it came from (a line back to its source node); criteria through links (§6, still open); persisting the canvas; placing new cards so
 they don't overlap; OR as well as AND; paging past 50 results; a leaner default Display (a fully shown tile is tall);

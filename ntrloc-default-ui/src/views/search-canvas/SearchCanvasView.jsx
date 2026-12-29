@@ -2,9 +2,12 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchProjectionSchema } from '../../global/api'
+import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
+import { displayOptions } from './displayChoice'
+import LinkLinesView from './LinkLinesView'
 import SearchNodeView from './SearchNodeView'
 import './SearchCanvasView.css'
 
@@ -12,6 +15,10 @@ const MIN_ZOOM = 0.3
 const MAX_ZOOM = 2
 
 let nextId = 1
+
+/** How far right of an item its broken-out linked items go, and the space between them in their column. */
+const EXPAND_GAP = 280
+const STACK_GAP = 24
 
 /**
  * An infinite canvas of searches, each a node holding its criteria and, once run, its results. Scrolling pans,
@@ -23,6 +30,14 @@ function SearchCanvasView() {
   const [schema, setSchema] = useState(null)
   const [error, setError] = useState(null)
   const [nodes, setNodes] = useState([])
+  // Lines between broken-out items, one per link: {id: linkId, from, to, name, reverse, properties, owner}.
+  const [lines, setLines] = useState([])
+  // Item nodes' sizes, for where their lines meet them.
+  const [sizes, setSizes] = useState({})
+  const nodesRef = useRef(nodes)
+  nodesRef.current = nodes
+  const linesRef = useRef(lines)
+  linesRef.current = lines
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 })
   const [selectedId, setSelectedId] = useState(null)
   const [maximizedId, setMaximizedId] = useState(null)
@@ -60,7 +75,7 @@ function SearchCanvasView() {
       }
       const zooming = event.ctrlKey || event.metaKey
       // Dropdowns scroll natively (above); over the selected search, the wheel scrolls its results.
-      const node = event.target.closest('search-node[data-selected]')
+      const node = event.target.closest('search-node[data-selected], group-node[data-selected]')
       if (node && !zooming) {
         const results = node.querySelector('search-node-scroll')
         if (results) {
@@ -114,7 +129,7 @@ function SearchCanvasView() {
   }
 
   function dragOver(event) {
-    if (!pulling.current || event.target.closest('search-node, item-node')) return
+    if (!pulling.current || event.target.closest('search-node, item-node, group-node')) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
@@ -123,7 +138,7 @@ function SearchCanvasView() {
   function drop(event) {
     const pulled = pulling.current
     pulling.current = null
-    if (!pulled || event.target.closest('search-node, item-node')) return
+    if (!pulled || event.target.closest('search-node, item-node, group-node')) return
     event.preventDefault()
     const rect = canvasRef.current.getBoundingClientRect()
     const current = viewRef.current
@@ -135,8 +150,116 @@ function SearchCanvasView() {
     setSelectedId(id)
   }
 
+  /**
+   * Breaks an item's shown links out onto the canvas, one link at a time. Its linked items not yet on the canvas go
+   * together as one group behind one line, or as a plain item node when there's only one; one already there as an item
+   * node is joined to, not repeated, and a link already drawn isn't drawn again. New nodes stack to the item's right.
+   */
+  function expand(parentId, item, display) {
+    const all = nodesRef.current
+    const parent = all.find((n) => n.id === parentId)
+    const type = schema.items.find((t) => t.name === item.itemType)
+    const linkOptions = displayOptions(schema, type).links
+    const onCanvas = new Map(all.filter((n) => n.kind === 'item').map((n) => [n.item.itemId, n.id]))
+    const drawn = new Set(linesRef.current.map((l) => l.id))
+    const added = []
+    const newLines = []
+    const x = parent.x + (sizes[parentId]?.width ?? 300) + EXPAND_GAP
+    // Stacked under the one before once sizes are known (below), until moved by hand.
+    const place = (node) => added.push({ ...node, x, y: parent.y, parentId, stack: added.length })
+    for (const [name, list] of Object.entries(item.links ?? {})) {
+      const chosen = display.links[name]
+      if (!chosen?.shown) continue
+      const reverse = type?.links?.[name]?.reverse ?? ''
+      const line = (link, to, withProperties) =>
+        newLines.push({
+          id: link ? link.linkId : `group:${to}`,
+          from: parentId,
+          to,
+          name,
+          reverse,
+          properties: withProperties
+            ? Object.entries(link.properties ?? {}).filter(([p, v]) => chosen.linkProperties.has(p) && v !== null && v !== undefined && v !== '')
+            : [],
+          owner: parentId,
+        })
+      const undrawn = list.filter((link) => !drawn.has(link.linkId))
+      const fresh = undrawn.filter((link) => !onCanvas.has(link.item.itemId))
+      undrawn.filter((link) => onCanvas.has(link.item.itemId)).forEach((link) => line(link, onCanvas.get(link.item.itemId), true))
+      if (fresh.length === 1) {
+        const id = nextId++
+        onCanvas.set(fresh[0].item.itemId, id)
+        place({ id, kind: 'item', item: fresh[0].item, display: null, load: true })
+        line(fresh[0], id, true)
+      } else if (fresh.length > 1) {
+        // Each tile in a group is one link, carrying its own properties, so the group's line carries none.
+        const id = nextId++
+        place({ id, kind: 'group', linkName: name, links: fresh, chosen, option: linkOptions.find((o) => o.name === name) })
+        line(null, id, false)
+      }
+      undrawn.forEach((link) => drawn.add(link.linkId))
+    }
+    setNodes([...all.map((n) => (n.id === parentId ? { ...n, expanded: true } : n)), ...added])
+    setLines([...linesRef.current, ...newLines])
+  }
+
+  /** What an item broke out: the nodes its expansion added, and what they in turn broke out. */
+  function brokenOut(all, parentId) {
+    const found = new Set()
+    const gather = (id) =>
+      all.filter((n) => n.parentId === id).forEach((n) => {
+        found.add(n.id)
+        gather(n.id)
+      })
+    gather(parentId)
+    return found
+  }
+
+  /** Gathers back what an item broke out, and the lines it drew. */
+  function collapse(parentId) {
+    const all = nodesRef.current
+    const removed = brokenOut(all, parentId)
+    setNodes(all.filter((n) => !removed.has(n.id)).map((n) => (n.id === parentId ? { ...n, expanded: false } : n)))
+    setLines(linesRef.current.filter((l) => l.owner !== parentId && !removed.has(l.from) && !removed.has(l.to)))
+    if (removed.has(selectedId)) setSelectedId(parentId)
+  }
+
+  /** Removes a node, with whatever it broke out, and every line that met any of them. */
+  function close(id) {
+    const all = nodesRef.current
+    const removed = brokenOut(all, id).add(id)
+    setNodes(all.filter((n) => !removed.has(n.id)))
+    setLines(linesRef.current.filter((l) => !removed.has(l.from) && !removed.has(l.to)))
+    if (removed.has(maximizedId)) setMaximizedId(null)
+    if (removed.has(selectedId)) setSelectedId(null)
+  }
+
+  // Broken-out items stack in a column by their real heights, each under the one before, as their sizes come in.
+  useLayoutEffect(() => {
+    let changed = false
+    const next = nodes.map((n) => {
+      if (n.stack === undefined || n.stack === 0) return n
+      const above = nodes.find((m) => m.parentId === n.parentId && m.stack === n.stack - 1)
+      const height = above && sizes[above.id]?.height
+      if (!height) return n
+      const y = above.y + height + STACK_GAP
+      if (y === n.y) return n
+      changed = true
+      return { ...n, y }
+    })
+    if (changed) setNodes(next)
+  }, [nodes, sizes])
+
   function moveNode(id, dx, dy) {
-    setNodes((all) => all.map((n) => (n.id === id ? { ...n, x: n.x + dx / viewRef.current.zoom, y: n.y + dy / viewRef.current.zoom } : n)))
+    // A node moved by hand leaves its stack, and so does everything stacked under it.
+    setNodes((all) => {
+      const moved = all.find((n) => n.id === id)
+      const leaving = (n) => n.id === id || (moved?.stack !== undefined && n.parentId === moved.parentId && n.stack > moved.stack)
+      return all.map((n) => {
+        if (n.id === id) return { ...n, x: n.x + dx / viewRef.current.zoom, y: n.y + dy / viewRef.current.zoom, stack: undefined }
+        return leaving(n) ? { ...n, stack: undefined } : n
+      })
+    })
   }
 
   function bringToFront(id) {
@@ -163,6 +286,10 @@ function SearchCanvasView() {
         onDragEnd={() => (pulling.current = null)}
       >
         <search-canvas-world style={{ transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
+          <LinkLinesView
+            lines={lines}
+            boxes={Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))}
+          />
           {nodes.map((node) => {
             const common = {
               node,
@@ -173,14 +300,28 @@ function SearchCanvasView() {
                 bringToFront(node.id)
                 setSelectedId(node.id)
               },
-              onClose: () => {
-                setNodes((all) => all.filter((n) => n.id !== node.id))
-                if (maximizedId === node.id) setMaximizedId(null)
-              },
+              onClose: () => close(node.id),
             }
             const maximized = node.id === maximizedId
+            if (node.kind === 'group')
+              return (
+                <GroupNodeView
+                  key={node.id}
+                  {...common}
+                  zoom={view.zoom}
+                  onPullOut={pullOut}
+                  onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
+                />
+              )
             return node.kind === 'item' ? (
-              <ItemNodeView key={node.id} {...common} onPullOut={pullOut} />
+              <ItemNodeView
+                key={node.id}
+                {...common}
+                onPullOut={pullOut}
+                onExpand={(item, display) => expand(node.id, item, display)}
+                onCollapse={() => collapse(node.id)}
+                onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
+              />
             ) : (
               <SearchNodeView
                 key={node.id}

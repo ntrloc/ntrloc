@@ -36,8 +36,26 @@ function pullable(itemId, onPullOut) {
   }
 }
 
-/** A linked item as a small tile of its own: its type, its chosen properties (or its label), and what the link says. */
-function LinkedTile({ link, chosen, onPullOut }) {
+/** An item's links chosen to show, each its linked items as mini-tiles; pullOut(linkedItem) drags one out. */
+function LinkSections({ item, links: chosenLinks, pullOut }) {
+  const links = Object.entries(item.links ?? {}).filter(([name, list]) => chosenLinks[name]?.shown && list.length > 0)
+  return links.map(([name, list]) => (
+    <result-tile-link key={name}>
+      <span className="result-row-name">{name}</span>
+      <linked-tiles>
+        {list.map((link) => (
+          <LinkedTile key={link.linkId} link={link} chosen={chosenLinks[name]} onPullOut={pullOut && (() => pullOut(link.item))} />
+        ))}
+      </linked-tiles>
+    </result-tile-link>
+  ))
+}
+
+/**
+ * A linked item as a small tile of its own: its type, its chosen properties (or its label), and what the link says.
+ * Given the item in full and chosen.links, its own links nest inside it too.
+ */
+export function LinkedTile({ link, chosen, onPullOut, full, pullOutLinked }) {
   const itemRows = Object.entries(link.item.properties ?? {}).filter(([p]) => chosen.itemProperties.has(p)).filter(present)
   const linkRows = Object.entries(link.properties ?? {}).filter(([p]) => chosen.linkProperties.has(p)).filter(present)
   return (
@@ -47,6 +65,7 @@ function LinkedTile({ link, chosen, onPullOut }) {
       <linked-tile-body>
         {itemRows.length > 0 ? <Rows entries={itemRows} /> : <span className="linked-tile-label">{link.item.displayLabel}</span>}
         <Rows entries={linkRows} link />
+        {full && chosen.links && <LinkSections item={full} links={chosen.links} pullOut={pullOutLinked} />}
       </linked-tile-body>
     </linked-tile>
   )
@@ -59,7 +78,6 @@ function LinkedTile({ link, chosen, onPullOut }) {
  */
 function ResultTileView({ item, display, onPullOut }) {
   const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
-  const links = Object.entries(item.links ?? {}).filter(([name, list]) => display.links[name]?.shown && list.length > 0)
   return (
     <result-tile {...pullable(item.itemId, onPullOut && (() => onPullOut(item)))}>
       <result-tile-type style={{ background: typeColor(item.itemType) }}>{item.itemType}</result-tile-type>
@@ -71,21 +89,7 @@ function ResultTileView({ item, display, onPullOut }) {
             <Rows entries={properties} />
           </result-rows>
         )}
-        {links.map(([name, list]) => (
-          <result-tile-link key={name}>
-            <span className="result-row-name">{name}</span>
-            <linked-tiles>
-              {list.map((link) => (
-                <LinkedTile
-                  key={link.linkId}
-                  link={link}
-                  chosen={display.links[name]}
-                  onPullOut={onPullOut && (() => onPullOut(link.item, true))}
-                />
-              ))}
-            </linked-tiles>
-          </result-tile-link>
-        ))}
+        <LinkSections item={item} links={display.links} pullOut={onPullOut && ((linked) => onPullOut(linked, true))} />
       </result-tile-body>
     </result-tile>
   )

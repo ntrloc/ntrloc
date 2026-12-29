@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { fetchCollection } from '../../global/api'
 import CriterionRowView from './CriterionRowView'
 import DisplayMenuView from './DisplayMenuView'
@@ -10,13 +10,11 @@ import ResultTileView from './ResultTileView'
 import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
 import { NO_SORT, isComplete, operatorsFor, searchSpec } from './searchSpec'
+import { startResize, useUniformColumns } from './tileLayout'
 
 let nextCriterionId = 1
 
 const PAGE_SIZES = [5, 10, 25, 50, 100]
-
-/** The widest a tile's natural width counts as: past it, a tile wraps its linked items and long values. */
-const MAX_COLUMN_WIDTH = 380
 
 /** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
 function runKey(itemType, criteria) {
@@ -54,21 +52,9 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
   const [chosenDisplay, setChosenDisplay] = useState(null)
   // The results area's size, set by dragging the corner grip; tiles reflow within it.
   const [size, setSize] = useState({ width: 800, height: 560 })
-  // Columns as wide as the widest tile's natural width: measured before paint whenever what the tiles show changes.
-  const gridRef = useRef(null)
+  // Columns as wide as the widest tile's natural width, remeasured whenever what the tiles show changes.
   const scrollRef = useRef(null)
-  const [columnWidth, setColumnWidth] = useState(null)
-  useLayoutEffect(() => {
-    const grid = gridRef.current
-    if (!grid) return
-    const tiles = [...grid.children]
-    tiles.forEach((t) => (t.style.width = 'max-content'))
-    const widest = Math.max(0, ...tiles.map((t) => t.getBoundingClientRect().width / zoom))
-    tiles.forEach((t) => (t.style.width = ''))
-    setColumnWidth(Math.ceil(Math.min(widest, MAX_COLUMN_WIDTH)))
-    // zoom only scales the measurement; it doesn't change the natural width.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, chosenDisplay])
+  const { gridRef, gridStyle } = useUniformColumns(zoom, [run, chosenDisplay])
 
   const type = types.find((t) => t.name === itemType)
   const stale = run && run.key !== runKey(itemType, criteria)
@@ -121,23 +107,6 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
     if (run && target !== run.page) load(run, target, run.pageSize, run.sort)
   }
 
-  function startResize(event) {
-    if (event.button !== 0) return
-    event.preventDefault()
-    event.stopPropagation()
-    const start = { x: event.clientX, y: event.clientY, size }
-    const move = (e) =>
-      setSize({
-        width: Math.max(300, start.size.width + (e.clientX - start.x) / zoom),
-        height: Math.max(240, start.size.height + (e.clientY - start.y) / zoom),
-      })
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
 
   const title = run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search'
 
@@ -251,7 +220,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               ) : (
                 <search-node-grid
                   ref={gridRef}
-                  style={columnWidth ? { gridTemplateColumns: `repeat(auto-fill, minmax(min(${columnWidth}px, 100%), 1fr))` } : undefined}
+                  style={gridStyle}
                 >
                   {run.result.items.map((item) => (
                     <ResultTileView key={item.itemId} item={item} display={display} onPullOut={(pulled, linked) => onPullOut(pulled, linked ? null : display)} />
@@ -279,7 +248,13 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
           </search-node-results>
         )}
       </search-node-body>
-      {run && !maximized && <search-node-grip onPointerDown={startResize} aria-label="Resize search" />}
+      {run && !maximized && <search-node-grip
+          onPointerDown={(e) => {
+            onFocus()
+            startResize(e, size, zoom, setSize, { width: 300, height: 240 })
+          }}
+          aria-label="Resize search"
+        />}
     </search-node>
   )
 }
