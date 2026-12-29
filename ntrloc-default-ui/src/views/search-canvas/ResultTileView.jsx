@@ -22,12 +22,26 @@ function Rows({ entries, link = false }) {
   ))
 }
 
+/** Lets a tile be dragged out onto the canvas, without the tile it sits in being dragged instead. */
+function pullable(itemId, onPullOut) {
+  if (!onPullOut) return {}
+  return {
+    draggable: 'true',
+    onDragStart: (e) => {
+      e.stopPropagation()
+      e.dataTransfer.setData('application/x-ntrloc-item', itemId)
+      e.dataTransfer.effectAllowed = 'copy'
+      onPullOut()
+    },
+  }
+}
+
 /** A linked item as a small tile of its own: its type, its chosen properties (or its label), and what the link says. */
-function LinkedTile({ link, chosen }) {
+function LinkedTile({ link, chosen, onPullOut }) {
   const itemRows = Object.entries(link.item.properties ?? {}).filter(([p]) => chosen.itemProperties.has(p)).filter(present)
   const linkRows = Object.entries(link.properties ?? {}).filter(([p]) => chosen.linkProperties.has(p)).filter(present)
   return (
-    <linked-tile>
+    <linked-tile {...pullable(link.item.itemId, onPullOut)}>
       <result-tile-type style={{ background: typeColor(link.item.itemType) }}>{link.item.itemType}</result-tile-type>
       {chosen.image && <DisplayImage item={link.item} className="linked-tile-image" />}
       <linked-tile-body>
@@ -38,12 +52,16 @@ function LinkedTile({ link, chosen }) {
   )
 }
 
-/** One result: its type, its label, the properties chosen to show, and the items it's linked to through the links chosen. */
-function ResultTileView({ item, display }) {
+/**
+ * One result: its type, its label, the properties chosen to show, and the items it's linked to through the links chosen.
+ * Given onPullOut, it and each linked item can be dragged out onto the canvas: onPullOut(item) or onPullOut(item, true)
+ * for a linked one, which came without links of its own.
+ */
+function ResultTileView({ item, display, onPullOut }) {
   const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
   const links = Object.entries(item.links ?? {}).filter(([name, list]) => display.links[name]?.shown && list.length > 0)
   return (
-    <result-tile>
+    <result-tile {...pullable(item.itemId, onPullOut && (() => onPullOut(item)))}>
       <result-tile-type style={{ background: typeColor(item.itemType) }}>{item.itemType}</result-tile-type>
       <result-tile-body>
         {display.image && <DisplayImage item={item} className="result-tile-image" />}
@@ -58,7 +76,12 @@ function ResultTileView({ item, display }) {
             <span className="result-row-name">{name}</span>
             <linked-tiles>
               {list.map((link) => (
-                <LinkedTile key={link.linkId} link={link} chosen={display.links[name]} />
+                <LinkedTile
+                  key={link.linkId}
+                  link={link}
+                  chosen={display.links[name]}
+                  onPullOut={onPullOut && (() => onPullOut(link.item, true))}
+                />
               ))}
             </linked-tiles>
           </result-tile-link>

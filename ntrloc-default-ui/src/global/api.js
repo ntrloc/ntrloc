@@ -22,3 +22,15 @@ export async function fetchCollection(spec) {
   if (!res.ok) throw new Error(`Search failed (${res.status})`)
   return res.json()
 }
+
+/** One item with every direct link one hop out, and its display image. */
+export async function fetchItem(itemTypeName, itemId) {
+  const res = await fetch('/api/projection/item', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() ?? '' },
+    body: JSON.stringify({ itemTypeName, itemId, includeDisplayBinary: true }),
+  })
+  if (!res.ok) throw new Error(`Couldn't load the item (${res.status})`)
+  return res.json()
+}

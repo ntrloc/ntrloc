@@ -80,6 +80,10 @@ Later work in the same direction: Pirolli and Card's information foraging theory
 search, which separates looking something up from learning and investigating, the latter needing iterative, browsable
 interfaces.
 
+**Anomalous state of knowledge** (Belkin, Oddy and Brooks). People search because their knowledge has a gap, and
+by definition they can't fully describe what would fill it; systems built on "specify your need" rest on a
+contradiction. Berrypicking describes the same thing as a process. §10 builds on it.
+
 **Information scent** (Pirolli and Card). Searchers forage like animals: they judge from cues whether a path is worth
 following, follow the strongest scent, and leave a patch when it stops paying off compared with moving to another.
 *Scent* is those cues: what a label, a snippet or a thumbnail says about what lies down a path *before* the user
@@ -99,6 +103,8 @@ Sources:
   Review*, 13(5), 407–424.
 - Bates, M. J. (1990). Where should the person stop and the information search interface start? *Information
   Processing & Management*, 26(5), 575–591.
+- Belkin, N. J., Oddy, R. N., & Brooks, H. M. (1982). ASK for information retrieval: Part I. Background and theory.
+  *Journal of Documentation*, 38(2), 61–71.
 - Pirolli, P., & Card, S. (1999). Information foraging. *Psychological Review*, 106(4), 643–675.
 - Marchionini, G. (2006). Exploratory search: From finding to understanding. *Communications of the ACM*, 49(4),
   41–46.
@@ -271,6 +277,21 @@ Why that works, against §2 and §3:
 
 ## 10. Principles
 
+**The thread through all of them** (agreed 2026-12-27): it's the unknown that poses the greatest barrier to discovery,
+or rather a system that makes the user state the unknown before it will help. People search *because* their
+knowledge has a gap, so they can't describe what fills it (Belkin's anomalous state of knowledge, §3). The design job:
+**let users move from what they know toward what they don't, one visible step at a time, never asking them to state
+the unknown up front.** Each principle below turns something the user doesn't know into something they can see:
+
+| What the user doesn't know | What turns it into something they can see |
+|---|---|
+| Which values exist, and how many items have each | Counts beside values (§6, §7) |
+| What's down a path | Scent: colours, images, linked mini-tiles (§3, §12) |
+| The thing's name, though they know its neighbour | Links, followed by hand or used as criteria (principle 8) |
+| Which approach will work | Many searches side by side, nothing thrown away (principles 1, 4) |
+| Whether these results still match what they asked for | Stale results marked (principle 2) |
+| What they're looking at, without opening it | Zero clicks: the trail on the tile (principle 5) |
+
 **Agreed.**
 
 1. **Many searches at once.** A user can create and run as many searches as they want, side by side, never one search
@@ -300,6 +321,14 @@ Why that works, against §2 and §3:
    their needs require. Proposed test for anything new: can it be made from the blocks already there before adding
    another? (In the prototype the blocks are a search node, a criterion row, a display choice, a link; criteria
    through links, templates and following a trail may all turn out to be compositions of them.)
+8. **The way in is rarely the goal: users start from what they know.** The user's own example, in the prototype: the
+   goal was to do something with a contributor, but nobody could give their name, only that they had illustrated a
+   certain product. So: search products, find the product, find its illustrator among its linked contributors, pull
+   them out, and carry on. The search was of products; the goal was a contributor; the route went through a link
+   because the information was incomplete, which it usually is. The UI must make the route cheap whichever type the
+   user has to start from, and let them arrive at the type they actually want without starting over. Two routes for
+   this case: following the trail by hand (pulling out the linked contributor, §12 lesson 15, built), and criteria
+   through links ("contributors who illustrated a product whose title contains …", §6, still open).
 
 ## 11. Item type colours
 
@@ -370,9 +399,20 @@ What it established, each **Agreed** in the session unless marked:
     glance; linked mini-tiles ("Mei Lin Zhou, Author", with her face) show the next trail worth following. **The gap:**
     the tiles show trails the user can't yet *follow*: there's no way to go from a linked item into a new search (this
     contributor → their other products) as a new card, which is Bates's berrypicking move. And the canvas keeps the
-    cost of switching patches low: an old search stays where it was left.
+    cost of switching patches low: an old search stays where it was left. (Partly closed by 15–16: a trail can now be
+    followed item by item; following one into a new *search* is still to come.)
+15. **Any tile can be pulled out onto the canvas** by drag and drop: a result, or a linked item inside one, becomes an
+    **item node** of its own where it's dropped, with its own Display menu. A result keeps the way its search showed
+    it; a linked item (one hop deep inside a result, so without links of its own) loads in full and starts from its
+    type's default display. Tiles in item nodes can be pulled out too, so a trail can be followed as far as it goes:
+    contributor → their product → its cover, each a node, nothing left behind. Pulling copies; an item node is a
+    snapshot. Made of existing blocks (node frame, tile, Display menu): only the drag and the drop were new (§10.7).
+16. **It feels natural, and that matters.** The user's reaction: "as a user, I feel like I should be able to do this.
+    Since I can, I have a viscerally positive response." Pulling a linked item out is what users expect to be able to
+    do with something they can see; the user admits bias but takes the response as a good sign. Worth confirming
+    with other users when there are some to ask.
 
-**Proposed / not yet tried:** criteria through links (§6, still open); persisting the canvas; placing new cards so
+**Proposed / not yet tried:** whether an item node should show where it came from (a line back to its source node); criteria through links (§6, still open); persisting the canvas; placing new cards so
 they don't overlap; OR as well as AND; paging past 50 results; a leaner default Display (a fully shown tile is tall);
 signing back in when a session expires (today the calls just fail).
 

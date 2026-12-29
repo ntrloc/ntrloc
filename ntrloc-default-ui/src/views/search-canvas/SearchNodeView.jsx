@@ -8,6 +8,7 @@ import CriterionRowView from './CriterionRowView'
 import DisplayMenuView from './DisplayMenuView'
 import ResultTileView from './ResultTileView'
 import { defaultDisplay, displayOptions } from './displayChoice'
+import { dragNode } from './dragNode'
 import { NO_SORT, isComplete, operatorsFor, searchSpec } from './searchSpec'
 
 let nextCriterionId = 1
@@ -26,7 +27,7 @@ function runKey(itemType, criteria) {
  * One search on the canvas: its criteria, and once run, its results beside them. Criteria and results never part; when
  * the criteria change after a run, the results say so until the search runs again.
  */
-function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose }) {
+function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose, onPullOut }) {
   const types = schema?.items.filter((t) => !t.abstractType) ?? []
   const [itemType, setItemType] = useState(types[0]?.name ?? '')
   const [criteria, setCriteria] = useState([])
@@ -122,33 +123,16 @@ function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose
     window.addEventListener('pointerup', up)
   }
 
-  function startDrag(event) {
-    if (event.button !== 0 || event.target.closest('button')) return
-    event.preventDefault()
-    onFocus()
-    let last = { x: event.clientX, y: event.clientY }
-    const move = (e) => {
-      onMove(e.clientX - last.x, e.clientY - last.y)
-      last = { x: e.clientX, y: e.clientY }
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-
   const title = run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search'
 
   return (
     <search-node style={{ left: node.x, top: node.y }} onPointerDown={onFocus} data-ran={run ? '' : undefined} data-selected={selected ? '' : undefined}>
-      <search-node-header onPointerDown={startDrag}>
+      <canvas-node-header onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{title}</span>
-        <button type="button" className="search-node-close" onClick={onClose} aria-label="Close search">
+        <button type="button" className="canvas-node-close" onClick={onClose} aria-label="Close search">
           ✕
         </button>
-      </search-node-header>
+      </canvas-node-header>
       <search-node-body>
         <search-node-criteria>
           <select className="search-node-type" value={itemType} onChange={(e) => chooseType(e.target.value)} aria-label="Item type">
@@ -231,7 +215,7 @@ function SearchNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose
                   style={columnWidth ? { gridTemplateColumns: `repeat(auto-fill, minmax(min(${columnWidth}px, 100%), 1fr))` } : undefined}
                 >
                   {run.result.items.map((item) => (
-                    <ResultTileView key={item.itemId} item={item} display={display} />
+                    <ResultTileView key={item.itemId} item={item} display={display} onPullOut={(pulled, linked) => onPullOut(pulled, linked ? null : display)} />
                   ))}
                 </search-node-grid>
               )}

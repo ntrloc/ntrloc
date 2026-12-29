@@ -63,8 +63,10 @@ search-canvas-world {
   pointer-events: none;
 }
 
-/* A search: a black frame, its criteria in the left column, its results (once run) to the right. */
-search-node {
+/* A search: a black frame, its criteria in the left column, its results (once run) to the right. An item pulled out
+   of a search gets the same frame. */
+search-node,
+item-node {
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -74,11 +76,12 @@ search-node {
   cursor: default;
 }
 
-search-node[data-selected] {
+search-node[data-selected],
+item-node[data-selected] {
   outline: 2px solid var(--accent);
 }
 
-search-node-header {
+canvas-node-header {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -89,7 +92,7 @@ search-node-header {
   user-select: none;
 }
 
-.search-node-close {
+.canvas-node-close {
   position: absolute;
   right: 6px;
   border: none;
@@ -98,8 +101,23 @@ search-node-header {
   cursor: pointer;
 }
 
-.search-node-close:hover {
+.canvas-node-close:hover {
   color: var(--text);
+}
+
+/* Sized by its tile, never by where it sits: an absolutely placed box would otherwise shrink near the world's edge. */
+item-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  max-width: 380px;
+  padding: 0 8px 8px;
+}
+
+result-tile[draggable],
+linked-tile[draggable] {
+  cursor: grab;
 }
 
 search-node-body {

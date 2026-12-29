@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { fetchProjectionSchema } from '../../global/api'
+import ItemNodeView from './ItemNodeView'
 import SearchNodeView from './SearchNodeView'
 import './SearchCanvasView.css'
 
@@ -26,6 +27,8 @@ function SearchCanvasView() {
   const canvasRef = useRef(null)
   const viewRef = useRef(view)
   viewRef.current = view
+  // The result being dragged out of a search, and how that search showed it.
+  const pulling = useRef(null)
 
   useEffect(() => {
     fetchProjectionSchema().then(setSchema, (e) => setError(e.message))
@@ -83,7 +86,33 @@ function SearchCanvasView() {
     const x = view.x + (el ? 40 / view.zoom : 0) + offset
     const y = view.y + (el ? 40 / view.zoom : 0) + offset
     const id = nextId++
-    setNodes((all) => [...all, { id, x, y }])
+    setNodes((all) => [...all, { id, kind: 'search', x, y }])
+    setSelectedId(id)
+  }
+
+  function pullOut(item, display) {
+    pulling.current = { item, display }
+  }
+
+  function dragOver(event) {
+    if (!pulling.current || event.target.closest('search-node, item-node')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  /** A result dropped on empty canvas becomes an item node where it was let go. */
+  function drop(event) {
+    const pulled = pulling.current
+    pulling.current = null
+    if (!pulled || event.target.closest('search-node, item-node')) return
+    event.preventDefault()
+    const rect = canvasRef.current.getBoundingClientRect()
+    const current = viewRef.current
+    const id = nextId++
+    const x = current.x + (event.clientX - rect.left) / current.zoom
+    const y = current.y + (event.clientY - rect.top) / current.zoom
+    // Without a display it's a linked item: it loads in full, links and all.
+    setNodes((all) => [...all, { id, kind: 'item', x, y, item: pulled.item, display: pulled.display, load: !pulled.display }])
     setSelectedId(id)
   }
 
@@ -105,25 +134,34 @@ function SearchCanvasView() {
           + New search
         </button>
         {error && <span className="search-canvas-error">{error}</span>}
-        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan</span>
+        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it</span>
       </search-canvas-toolbar>
-      <search-canvas-surface ref={canvasRef} onPointerDown={startPan}>
+      <search-canvas-surface
+        ref={canvasRef}
+        onPointerDown={startPan}
+        onDragOver={dragOver}
+        onDrop={drop}
+        onDragEnd={() => (pulling.current = null)}
+      >
         <search-canvas-world style={{ transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
-          {nodes.map((node) => (
-            <SearchNodeView
-              key={node.id}
-              node={node}
-              schema={schema}
-              zoom={view.zoom}
-              selected={node.id === selectedId}
-              onMove={(dx, dy) => moveNode(node.id, dx, dy)}
-              onFocus={() => {
+          {nodes.map((node) => {
+            const common = {
+              node,
+              schema,
+              selected: node.id === selectedId,
+              onMove: (dx, dy) => moveNode(node.id, dx, dy),
+              onFocus: () => {
                 bringToFront(node.id)
                 setSelectedId(node.id)
-              }}
-              onClose={() => setNodes((all) => all.filter((n) => n.id !== node.id))}
-            />
-          ))}
+              },
+              onClose: () => setNodes((all) => all.filter((n) => n.id !== node.id)),
+            }
+            return node.kind === 'item' ? (
+              <ItemNodeView key={node.id} {...common} onPullOut={pullOut} />
+            ) : (
+              <SearchNodeView key={node.id} {...common} zoom={view.zoom} onPullOut={pullOut} />
+            )
+          })}
         </search-canvas-world>
         {nodes.length === 0 && schema && <p className="search-canvas-empty">Start with + New search.</p>}
       </search-canvas-surface>
