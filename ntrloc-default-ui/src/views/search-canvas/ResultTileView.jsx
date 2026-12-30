@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import LinkBoxView from './LinkBoxView'
 import { typeColor } from './typeColor'
 
 const present = ([, v]) => v !== null && v !== undefined && v !== ''
@@ -13,9 +14,9 @@ function DisplayImage({ item, className }) {
   return <img className={className} src={new URL(binary.url, window.location.href).pathname} alt={item.displayLabel} loading="lazy" />
 }
 
-function Rows({ entries, link = false }) {
+function Rows({ entries }) {
   return entries.map(([name, value]) => (
-    <result-row key={name} data-link={link ? '' : undefined}>
+    <result-row key={name}>
       <span className="result-row-name">{name}</span>
       <span className="result-row-value">{String(value)}</span>
     </result-row>
@@ -36,15 +37,25 @@ function pullable(itemId, onPullOut) {
   }
 }
 
-/** An item's links chosen to show, each its linked items as mini-tiles; pullOut(linkedItem) drags one out. */
-function LinkSections({ item, links: chosenLinks, pullOut }) {
+/**
+ * An item's links chosen to show, each its linked items as mini-tiles; pullOut(linkedItem) drags one out. linkEdit, on
+ * an item node: its type, its links' pending changes, whether it's being edited, and what to do with a change.
+ */
+function LinkSections({ item, links: chosenLinks, pullOut, linkEdit }) {
   const links = Object.entries(item.links ?? {}).filter(([name, list]) => chosenLinks[name]?.shown && list.length > 0)
   return links.map(([name, list]) => (
     <result-tile-link key={name}>
       <span className="result-row-name">{name}</span>
       <linked-tiles>
         {list.map((link) => (
-          <LinkedTile key={link.linkId} link={link} chosen={chosenLinks[name]} onPullOut={pullOut && (() => pullOut(link.item))} />
+          <LinkedTile
+            key={link.linkId}
+            link={link}
+            name={name}
+            chosen={chosenLinks[name]}
+            onPullOut={pullOut && (() => pullOut(link.item))}
+            linkEdit={linkEdit}
+          />
         ))}
       </linked-tiles>
     </result-tile-link>
@@ -52,19 +63,37 @@ function LinkSections({ item, links: chosenLinks, pullOut }) {
 }
 
 /**
- * A linked item as a small tile of its own: its type, its chosen properties (or its label), and what the link says.
- * Given the item in full and chosen.links, its own links nest inside it too.
+ * A linked item as a small tile of its own (its type, its chosen properties or its label), under a box of what the link
+ * itself says (LinkBoxView). Given the item in full and chosen.links, its own links nest inside it too.
  */
-export function LinkedTile({ link, chosen, onPullOut, full, pullOutLinked }) {
+export function LinkedTile({ link, name, chosen, onPullOut, full, pullOutLinked, linkEdit }) {
   const itemRows = Object.entries(link.item.properties ?? {}).filter(([p]) => chosen.itemProperties.has(p)).filter(present)
-  const linkRows = Object.entries(link.properties ?? {}).filter(([p]) => chosen.linkProperties.has(p)).filter(present)
+  const change = linkEdit?.changes[link.linkId]
+  return (
+    <linked-link data-removed={change?.removed ? '' : undefined}>
+      <LinkBoxView
+        names={[...chosen.linkProperties]}
+        defs={(linkEdit?.type?.links?.[name]?.properties ?? []).filter((p) => chosen.linkProperties.has(p.name))}
+        values={link.properties ?? {}}
+        change={change}
+        editing={linkEdit?.editing}
+        label={name}
+        onValue={(property, value, original) => linkEdit.onValue(link, name, property, value, original)}
+        onRemove={() => linkEdit.onRemove(link, name)}
+        onRestore={() => linkEdit.onRestore(link.linkId)}
+      />
+      <LinkedTileBody link={link} chosen={chosen} itemRows={itemRows} onPullOut={onPullOut} full={full} pullOutLinked={pullOutLinked} />
+    </linked-link>
+  )
+}
+
+function LinkedTileBody({ link, chosen, itemRows, onPullOut, full, pullOutLinked }) {
   return (
     <linked-tile {...pullable(link.item.itemId, onPullOut)}>
       <result-tile-type style={{ background: typeColor(link.item.itemType) }}>{link.item.itemType}</result-tile-type>
       {chosen.image && <DisplayImage item={link.item} className="linked-tile-image" />}
       <linked-tile-body>
         {itemRows.length > 0 ? <Rows entries={itemRows} /> : <span className="linked-tile-label">{link.item.displayLabel}</span>}
-        <Rows entries={linkRows} link />
         {full && chosen.links && <LinkSections item={full} links={chosen.links} pullOut={pullOutLinked} />}
       </linked-tile-body>
     </linked-tile>
@@ -96,7 +125,7 @@ function ResultTileView({ item, display, onPullOut }) {
  * What an item shows, without a frame of its own: its image, title (if given), the properties chosen to show, and its
  * links chosen to show as mini-tiles; pullOutLinked(linkedItem) drags a linked one out.
  */
-export function ItemDetails({ item, display, title, pullOutLinked }) {
+export function ItemDetails({ item, display, title, pullOutLinked, linkEdit }) {
   const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
   return (
     <>
@@ -107,7 +136,7 @@ export function ItemDetails({ item, display, title, pullOutLinked }) {
           <Rows entries={properties} />
         </result-rows>
       )}
-      <LinkSections item={item} links={display.links} pullOut={pullOutLinked} />
+      <LinkSections item={item} links={display.links} pullOut={pullOutLinked} linkEdit={linkEdit} />
     </>
   )
 }

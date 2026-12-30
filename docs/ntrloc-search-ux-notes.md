@@ -546,6 +546,17 @@ mutation (`binaryLinks`), so a discard leaves nothing behind. Validation sees ea
 not yet uploaded, and the server stays the only judge of readiness; a write refuses a FILE. Not yet:
 attaching an existing binary (`/api/projection/binary/attachable`), binary link properties, binaries on existing items.
 
+The link box (2026-12-30): a link's own properties are kept apart from the item it links to, in a box of their own, the
+same wherever the link is shown: above the linked item's nested tile (in item nodes, groups and search results), and
+midway along a line between expanded nodes, which keeps its end labels. The box shows the link properties the Display
+menu picks; with none to show it isn't drawn. In edit mode (✎ on the node holding the nested tile, or on either end of
+a line) the box's properties are fields and it has ✕ to remove the link; a link with no properties gets a box with just
+the ✕. A removed link stays shown until saved: its box struck through with ↺ to keep it, its tile dimmed, its line red
+and dashed. Changes are kept by link id, so every place the link shows agrees. The server's reasons about an existing
+item (such as removing a cover's only product) show on its node. Edit mode now belongs to the canvas (node.editing), so
+lines know it. Not yet: editing links in groups (their tiles are links, but a group has no ✎), binary links on existing
+items.
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

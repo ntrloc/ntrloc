@@ -364,7 +364,7 @@ search-node-grid {
 }
 
 search-node-grid > result-tile,
-search-node-grid > linked-tile {
+search-node-grid > linked-link {
   min-width: 0;
   box-sizing: border-box;
 }
@@ -437,8 +437,77 @@ result-tile-title,
   overflow-wrap: anywhere;
 }
 
-result-row[data-link] .result-row-value {
+/* A linked item: the link's own box (its properties, apart from the item's), then the item's tile. */
+linked-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+linked-link[data-removed] > linked-tile {
+  opacity: 0.45;
+}
+
+link-box {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 4px 10px;
+  background: #000;
+  border: 1px solid #9a9ca4;
+  border-radius: 6px;
+}
+
+link-box-row {
+  display: contents;
+}
+
+.link-box-value {
   color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+link-box-row[data-changed] .link-box-value {
+  color: var(--secondary);
+}
+
+/* Editing: fields, and ✕ to remove the link (↺ once removed). */
+link-box[data-editing] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  padding: 4px 8px 8px;
+}
+
+link-box-header {
+  display: flex;
+  justify-content: flex-end;
+}
+
+link-box[data-removed] {
+  border: 1px dashed var(--danger);
+  opacity: 0.7;
+
+  .link-box-value {
+    text-decoration: line-through;
+  }
+}
+
+/* On a line between broken-out items: midway, beneath the nodes; above them while it's being edited. */
+link-box.link-box-on-line {
+  position: absolute;
+  z-index: 0;
+  width: max-content;
+  max-width: 220px;
+  transform: translate(-50%, -50%);
+}
+
+link-box.link-box-on-line[data-editing] {
+  z-index: 900000;
+  width: 200px;
+  box-sizing: border-box;
 }
 
 result-tile-link {
@@ -496,8 +565,9 @@ svg.link-lines {
     stroke-linejoin: round;
   }
 
-  .link-line-properties {
-    fill: var(--accent);
+  .link-line-removed line {
+    stroke: var(--danger);
+    stroke-dasharray: 6 4;
   }
 }
 

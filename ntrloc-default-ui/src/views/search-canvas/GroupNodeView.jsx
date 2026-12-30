@@ -76,6 +76,7 @@ function GroupNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose,
               <LinkedTile
                 key={link.linkId}
                 link={link}
+                name={node.linkName}
                 chosen={chosen}
                 full={full?.[link.item.itemId]}
                 onPullOut={() => onPullOut(link.item, null)}

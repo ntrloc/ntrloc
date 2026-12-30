@@ -5,7 +5,7 @@
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchCreateSchema, fetchProjectionSchema } from '../../global/api'
-import { refOf, requirementsByDraft } from './changeRequest'
+import { refOf, requirementsByItem } from './changeRequest'
 import DraftNodeView from './DraftNodeView'
 import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
@@ -42,7 +42,9 @@ function SearchCanvasView() {
   const [createSchema, setCreateSchema] = useState(null)
   const [error, setError] = useState(null)
   const [nodes, setNodes] = useState([])
-  // Lines between broken-out items, one per link: {id: linkId, from, to, name, reverse, properties, owner}.
+  // Lines between broken-out items, one per link: {id: linkId, from, to, name, reverse, owner}, and for a link (not a
+  // group's line) values (its properties), shown (those the display picked), ownerType (`from`'s type) and ends (the two
+  // items' ids).
   const [lines, setLines] = useState([])
   // Item nodes' sizes, for where their lines meet them.
   const [sizes, setSizes] = useState({})
@@ -61,7 +63,7 @@ function SearchCanvasView() {
   maximizedRef.current = maximizedId
   // The result being dragged out of a search, and how that search showed it.
   const pulling = useRef(null)
-  const change = usePendingChange(schema, nodes, setNodes, sizes)
+  const change = usePendingChange(schema, nodes, setNodes, sizes, setLines)
   // Where the pointer is, in canvas units, while a link is being made: where its arrow points.
   const [pointer, setPointer] = useState(null)
 
@@ -240,9 +242,10 @@ function SearchCanvasView() {
           to,
           name,
           reverse,
-          properties: withProperties
-            ? Object.entries(link.properties ?? {}).filter(([p, v]) => chosen.linkProperties.has(p) && v !== null && v !== undefined && v !== '')
-            : [],
+          values: link?.properties ?? {},
+          shown: withProperties ? [...chosen.linkProperties] : [],
+          ownerType: item.itemType,
+          ends: link ? [item.itemId, link.item.itemId] : null,
           owner: parentId,
         })
       const undrawn = list.filter((link) => !drawn.has(link.linkId))
@@ -340,7 +343,7 @@ function SearchCanvasView() {
   }
 
   const boxes = Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))
-  const reasons = requirementsByDraft(change.validation)
+  const reasons = requirementsByItem(change.validation)
   const types = createSchema?.items ?? []
 
   return (
@@ -386,7 +389,16 @@ function SearchCanvasView() {
         onDragEnd={() => (pulling.current = null)}
       >
         <search-canvas-world style={{ transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
-          <LinkLinesView lines={lines} boxes={boxes} />
+          <LinkLinesView
+            lines={lines}
+            boxes={boxes}
+            schema={schema}
+            editing={new Set(nodes.filter((n) => n.editing).map((n) => n.id))}
+            changes={change.linkChanges}
+            onEdit={change.editLink}
+            onRemove={change.removeExistingLink}
+            onRestore={change.restoreLink}
+          />
           {schema && (
             <PendingLinksView
               schema={schema}
@@ -448,6 +460,12 @@ function SearchCanvasView() {
                 linkState={linkStateOf(node)}
                 onEdit={(name, value, original) => change.edit(node.item, name, value, original)}
                 onStartLink={(name, linkedIds) => change.startLink(node, name, linkedIds)}
+                reasons={reasons[node.item.itemId]}
+                linkChanges={change.linkChanges}
+                onToggleEdit={() => setNodes((all) => all.map((n) => (n.id === node.id ? { ...n, editing: !n.editing } : n)))}
+                onEditLink={change.editLink}
+                onRemoveLink={change.removeExistingLink}
+                onRestoreLink={change.restoreLink}
                 onPullOut={pullOut}
                 onExpand={(item, display) => expand(node.id, item, display)}
                 onCollapse={() => collapse(node.id)}

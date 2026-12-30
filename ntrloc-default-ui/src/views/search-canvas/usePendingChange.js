@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { submitMutation, uploadBinary, validateMutation } from '../../global/api'
-import { alreadyLinked, changeRequest, filesToAttach, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
+import { alreadyLinked, changedProperties, changeRequest, filesToAttach, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
 import { layOut, linkBoxRoom } from './linkLayout'
 
 /** How long the change has to stay unchanged before it's checked again. */
@@ -18,23 +18,31 @@ const linkable = (node) => (node.kind === 'draft' && node.typeName) || node.kind
 /** Whether an edited value is the item's own again: blank and absent count as the same. */
 const sameValue = (a, b) => String(a ?? '') === String(b ?? '')
 
+/** The link changes with this one's entry replaced, or dropped when it no longer changes anything. */
+function withLinkChange(all, linkId, entry) {
+  const { [linkId]: _, ...others } = all
+  return entry.removed || Object.keys(entry.values).length ? { ...others, [linkId]: entry } : others
+}
+
 /**
  * The canvas's pending change: everything edited, made or linked since the last save, saved together as one mutation or
  * discarded together. It's implicit: nothing has to be opened or named to start one, and it's there only while there's
  * something in it. Drafts (new items) are canvas nodes; the rest is held here: `edits`, itemId to the changed values
- * of an existing item; `links`, the new links between nodes. Checked against the server as it changes; `reasons` and
+ * of an existing item; `links`, the new links between nodes; `linkChanges`, linkId to an existing link's changed values
+ * or its removal. Saved, lines (setLines) lose the links removed and take the values changed. Checked against the server as it changes; `reasons` and
  * `problems` say what it still needs. Drafts' files are checked as files (by name), counting toward their binary
  * links' limits; they're uploaded only when the change is saved.
  */
-export function usePendingChange(schema, nodes, setNodes, sizes) {
+export function usePendingChange(schema, nodes, setNodes, sizes, setLines) {
   const [links, setLinks] = useState([])
   const [edits, setEdits] = useState({})
+  const [linkChanges, setLinkChanges] = useState({})
   const [linking, setLinking] = useState(null)
   const [validation, setValidation] = useState(null)
   const [saveProblems, setSaveProblems] = useState([])
   const [busy, setBusy] = useState(false)
 
-  const request = useMemo(() => (schema ? changeRequest(schema, nodes, links, edits) : null), [schema, nodes, links, edits])
+  const request = useMemo(() => (schema ? changeRequest(schema, nodes, links, edits, linkChanges) : null), [schema, nodes, links, edits, linkChanges])
   const requestKey = JSON.stringify(request)
   const files = filesToAttach(nodes)
   const count = request ? request.items.length + request.itemLinks.length + request.binaryLinks.length : 0
@@ -80,6 +88,27 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
   }
 
   /** Starts a link from a node; linkedIds: the items it's already linked to through this link, which can't be lit. */
+  /**
+   * An existing link's property, changed; changed back, it's no longer part of the change. link: { linkId, ownerType,
+   * name, ends }, the link as seen from one of its items (of type ownerType, through `name`), and its two items' ids.
+   */
+  function editLink(link, property, value, original) {
+    setLinkChanges((all) => {
+      const entry = all[link.linkId] ?? { ...link, values: {}, removed: false }
+      const values = { ...entry.values }
+      if (sameValue(value, original)) delete values[property]
+      else values[property] = value
+      return withLinkChange(all, link.linkId, { ...entry, values })
+    })
+  }
+
+  /** An existing link, to be removed; it stays shown, marked, until the change is saved or the removal undone. */
+  function removeExistingLink(link) {
+    setLinkChanges((all) => ({ ...all, [link.linkId]: { ...(all[link.linkId] ?? link), values: {}, removed: true } }))
+  }
+
+  const restoreLink = (linkId) => setLinkChanges((all) => withLinkChange(all, linkId, { ...all[linkId], removed: false }))
+
   function startLink(node, name, linkedIds = new Set()) {
     const targets = typeOf(schema, node).links[name].targets
     const eligible = nodes.filter((n) => n.id !== node.id && linkable(n) && isA(schema, typeNameOf(n), targets) && !(n.kind === 'item' && linkedIds.has(n.item.itemId)))
@@ -112,6 +141,7 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
     setLinks((all) => all.filter((l) => !removedIds.has(l.from) && !removedIds.has(l.to)))
     const shown = new Set(remaining.filter((n) => n.kind === 'item').map((n) => n.item.itemId))
     setEdits((all) => Object.fromEntries(Object.entries(all).filter(([itemId]) => shown.has(itemId))))
+    setLinkChanges((all) => Object.fromEntries(Object.entries(all).filter(([, c]) => c.ends.some((id) => shown.has(id)))))
     if (linking && removedIds.has(linking.from)) setLinking(null)
   }
 
@@ -130,6 +160,7 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
       const byId = new Map(nodes.map((n) => [n.id, n]))
       const touched = new Set(Object.keys(edits))
       for (const l of links) for (const id of [l.from, l.to]) if (byId.get(id)?.kind === 'item') touched.add(byId.get(id).item.itemId)
+      for (const c of Object.values(linkChanges)) c.ends.forEach((id) => touched.add(id))
       setNodes((current) =>
         current
           .filter((n) => n.kind !== 'draft' || n.typeName)
@@ -141,8 +172,17 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
             return n
           }),
       )
+      setLines((all) =>
+        all.filter((l) => !linkChanges[l.id]?.removed).map((l) => {
+          const c = linkChanges[l.id]
+          if (!c) return l
+          const changed = changedProperties(c.values, schema.items.find((t) => t.name === c.ownerType)?.links?.[c.name]?.properties ?? [])
+          return { ...l, values: { ...l.values, ...changed } }
+        }),
+      )
       setLinks([])
       setEdits({})
+      setLinkChanges({})
     } catch (e) {
       setSaveProblems(e.problems?.length ? e.problems : [{ path: '', message: e.message }])
     } finally {
@@ -155,6 +195,7 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
     setNodes((current) => current.filter((n) => n.kind !== 'draft'))
     setLinks([])
     setEdits({})
+    setLinkChanges({})
     setLinking(null)
     setSaveProblems([])
   }
@@ -162,6 +203,7 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
   return {
     links,
     edits,
+    linkChanges,
     linking,
     validation,
     problems: [...(validation?.problems ?? []), ...saveProblems],
@@ -170,6 +212,9 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
     ready: count > 0 && !busy && validation?.ready === true,
     busy,
     edit,
+    editLink,
+    removeExistingLink,
+    restoreLink,
     startLink,
     finishLink,
     setLinkValue,

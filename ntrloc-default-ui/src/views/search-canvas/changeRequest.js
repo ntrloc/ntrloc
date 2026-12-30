@@ -8,7 +8,9 @@
  * ({ id, kind: 'draft', typeName, values }, new items) and item nodes ({ id, kind: 'item', item }, existing ones).
  * links: { id, from, name, to, values }, one per new link, from the node whose perspective `name` is, to the other.
  * edits: itemId to { itemType, values, original }, the changed properties of existing items. A draft's binaries:
- * binary link name to [{ key, file, url }], files to attach, uploaded only when the change is saved.
+ * binary link name to [{ key, file, url }], files to attach, uploaded only when the change is saved. linkChanges: linkId
+ * to { ownerType, name, ends, values, removed }, existing links changed or removed; `name` is the link as seen from an
+ * item of type ownerType, `ends` the two items' ids.
  */
 
 /** A draft's own reference in the request; guidance names it "$" + this. */
@@ -68,10 +70,10 @@ export const linkPropertiesOf = (schema, from, name) => typeOf(schema, from)?.li
 
 /**
  * The one mutation request the pending change makes: each draft with a type chosen, each existing item's changed
- * properties, each new link, between drafts or to existing items, with the link's properties, and each file a draft is
- * to attach, as a file (by name) until it's uploaded.
+ * properties, each new link, between drafts or to existing items, with the link's properties, each existing link's
+ * changed properties or its removal, and each file a draft is to attach, as a file (by name) until it's uploaded.
  */
-export function changeRequest(schema, nodes, links, edits) {
+export function changeRequest(schema, nodes, links, edits, linkChanges = {}) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const end = (node) => (node.kind === 'draft' ? { type: 'NEW', refId: refOf(node) } : { type: 'EXISTING', itemId: node.item.itemId })
   const updates = Object.entries(edits).map(([itemId, edit]) => ({
@@ -86,18 +88,29 @@ export function changeRequest(schema, nodes, links, edits) {
         .map((n) => ({ type: 'CREATE', refId: refOf(n), itemTypeName: n.typeName, properties: typedProperties(n.values, typeOf(schema, n).properties) })),
       ...updates,
     ],
-    itemLinks: links
-      .filter((l) => byId.has(l.from) && byId.has(l.to))
-      .map((l) => {
-        const from = byId.get(l.from)
-        return {
-          type: 'CREATE',
-          item: end(from),
-          perspectiveName: l.name,
-          target: end(byId.get(l.to)),
-          properties: typedProperties(l.values, linkPropertiesOf(schema, from, l.name)),
-        }
-      }),
+    itemLinks: [
+      ...links
+        .filter((l) => byId.has(l.from) && byId.has(l.to))
+        .map((l) => {
+          const from = byId.get(l.from)
+          return {
+            type: 'CREATE',
+            item: end(from),
+            perspectiveName: l.name,
+            target: end(byId.get(l.to)),
+            properties: typedProperties(l.values, linkPropertiesOf(schema, from, l.name)),
+          }
+        }),
+      ...Object.entries(linkChanges).map(([linkId, change]) =>
+        change.removed
+          ? { type: 'DELETE', linkId }
+          : {
+              type: 'UPDATE',
+              linkId,
+              properties: changedProperties(change.values, schema.items.find((t) => t.name === change.ownerType)?.links?.[change.name]?.properties ?? []),
+            },
+      ),
+    ],
     binaryLinks: filesToAttach(nodes).map(({ node, name, file }) => ({
       type: 'CREATE',
       item: { type: 'NEW', refId: refOf(node) },
@@ -115,17 +128,17 @@ export const filesToAttach = (nodes) =>
     .flatMap((n) => Object.entries(n.binaries ?? {}).flatMap(([name, files]) => files.map((f) => ({ node: n, name, file: f.file }))))
 
 /**
- * The request's requirements, by the draft they're about ("$" + its ref), then by what: property name, or "link:" + link
- * name; each a list of reasons.
+ * The request's requirements, by the item they're about (a draft as "$" + its ref, an existing item by its id), then by
+ * what: property name, or "link:" + link name; each a list of reasons.
  */
-export function requirementsByDraft(validation) {
-  const byDraft = {}
+export function requirementsByItem(validation) {
+  const byItem = {}
   for (const requirement of validation?.requirements ?? []) {
     const { item, property, link } = requirement.subject
     const key = link ? `link:${link}` : property
     if (!item || !key) continue
-    const forDraft = (byDraft[item] ??= {})
-    forDraft[key] = [...(forDraft[key] ?? []), ...(requirement.because ?? [])]
+    const forItem = (byItem[item] ??= {})
+    forItem[key] = [...(forItem[key] ?? []), ...(requirement.because ?? [])]
   }
-  return byDraft
+  return byItem
 }
