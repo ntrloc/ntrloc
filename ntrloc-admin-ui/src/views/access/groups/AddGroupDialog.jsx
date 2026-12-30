@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
-import Dialog from '../../../controls/dialog/Dialog'
-import Input from '../../../controls/input/Input'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { createGroup } from '../AccessDelegate'
 import './AddGroupDialog.css'

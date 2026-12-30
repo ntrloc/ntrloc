@@ -36,6 +36,7 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
@@ -104,7 +105,7 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
         UUID book = createBook();
         UUID image = upload();
         processor.process(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover",
-                image, Map.of("caption", "First edition"))), null), admin);
+                new IdBinaryReference(image), Map.of("caption", "First edition"))), null), admin);
         UUID thumbnail = binaryWrite.store(new BinaryProvenance.MadeBySystem("test tool", null, null, Map.of(), image), content());
         binaryWrite.link(image, "imageConversions", thumbnail, Map.of());
 
@@ -265,8 +266,8 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
         UUID dune = createBook();
         UUID emma = createBook();
         processor.process(new MutationRequest(List.of(), List.of(), List.of(
-                new BinaryLinkCreateMutation(new ExistingItemReference(dune), "cover", image, Map.of()),
-                new BinaryLinkCreateMutation(new ExistingItemReference(emma), "scans", notes, Map.of())), null), admin);
+                new BinaryLinkCreateMutation(new ExistingItemReference(dune), "cover", new IdBinaryReference(image), Map.of()),
+                new BinaryLinkCreateMutation(new ExistingItemReference(emma), "scans", new IdBinaryReference(notes), Map.of())), null), admin);
 
         assertThat(attachable("scans", admin)).contains(notes, image);
         assertThat(attachable("cover", admin)).as("cover takes images only").contains(image).doesNotContain(notes);
@@ -331,7 +332,7 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
 
     private void attach(UUID book, String binaryLink, UUID binary, Map<String, Object> properties) {
         processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, binary, properties)), null), admin);
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, new IdBinaryReference(binary), properties)), null), admin);
     }
 
     private NtrlocPrincipal user() {

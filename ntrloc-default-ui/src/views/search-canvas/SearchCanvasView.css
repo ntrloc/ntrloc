@@ -1,0 +1,832 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+search-canvas-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+search-canvas-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+
+  /* The buttons keep their size; the hint is what wraps. */
+  > .btn {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+.search-canvas-hint {
+  color: var(--text-muted);
+}
+
+.search-canvas-error,
+.search-node-error {
+  color: #f0a0a0;
+}
+
+search-canvas-surface {
+  position: relative;
+  display: block;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+}
+
+search-canvas-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+
+.search-canvas-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* A search: a black frame, its criteria in the left column, its results (once run) to the right. An item pulled out
+   of a search gets the same frame. */
+search-node,
+item-node,
+group-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border: 1px solid #000;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  cursor: default;
+}
+
+search-node[data-selected],
+item-node[data-selected],
+group-node[data-selected],
+draft-node[data-selected] {
+  outline: 2px solid var(--accent);
+}
+
+canvas-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 5px 56px;
+  cursor: move;
+  user-select: none;
+}
+
+/* The shared IconButtons, made compact enough for a title bar. */
+canvas-node-buttons {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  align-items: center;
+
+  .icon-button {
+    padding: 2px;
+  }
+
+  .icon-button svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* Maximized, a search fills the viewport: no dragging by the title bar, and the results take whatever space is left. */
+search-node[data-maximized] {
+  box-sizing: border-box;
+  box-shadow: none;
+
+  canvas-node-header {
+    cursor: default;
+  }
+
+  search-node-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  search-node-criteria {
+    min-height: 0;
+  }
+
+  search-node-results {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Sized by its tile, never by where it sits: an absolutely placed box would otherwise shrink near the world's edge. */
+item-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: max-content;
+  max-width: 380px;
+  padding: 8px 12px 12px;
+}
+
+/* Resized, the node keeps its size and its body scrolls whatever doesn't fit. */
+item-node[data-sized] item-node-body {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* An item is one frame with rounded corners, its type colour as its title bar (clipped to the corners): no tile inside. */
+item-node {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* Room either side of the title for an item's three buttons, so it stays centred. */
+canvas-node-header[data-item-type] {
+  padding: 5px 100px;
+  color: #fff;
+}
+
+/* A translucent black behind the buttons keeps them visible on any type colour, however bright. */
+canvas-node-header[data-item-type] canvas-node-buttons {
+  padding: 1px 2px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 35%);
+
+  .icon-button {
+    color: #fff;
+  }
+}
+
+item-node-label-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+item-node-label {
+  flex: 1;
+}
+
+result-tile[draggable],
+linked-tile[draggable] {
+  cursor: grab;
+}
+
+search-node-body {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+
+search-node-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  min-height: 520px;
+  flex: none;
+  padding: 8px;
+  box-sizing: border-box;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+
+  /* The shared Selects fill their space here rather than sizing to their options. */
+  select-control {
+    display: block;
+    min-width: 0;
+  }
+
+  .select {
+    width: 100%;
+  }
+}
+
+.search-node-add {
+  align-self: flex-start;
+}
+
+.search-node-spacer {
+  flex: 1;
+}
+
+/* Go sizes to its label, as buttons do everywhere else, rather than stretching across its column. */
+.search-node-go {
+  align-self: flex-end;
+}
+
+.search-node-go[data-stale] {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+criterion-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid #3d3f46;
+  border-radius: 4px;
+}
+
+criterion-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  select-control:first-child {
+    flex: 1;
+  }
+
+  select-control:nth-child(2) {
+    flex: 0 0 84px;
+  }
+}
+
+criterion-value {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+criterion-counts {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+  margin-top: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+
+  .option-list {
+    min-width: 0;
+  }
+
+  .criterion-count-label {
+    flex: 1;
+  }
+}
+
+.criterion-count {
+  color: var(--text-muted);
+}
+
+/* Values picked from the counts: any of them matches; each ✕ unpicks it and searches again. */
+criterion-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.criterion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 30%, #2c2d32);
+}
+
+/* A fixed toolbar and pager, with only the tiles scrolling between them. */
+search-node-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+search-node-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+search-node-scroll {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The shared Pager, on the results' own panel colour. */
+search-node-pager {
+  display: block;
+  flex: none;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+}
+
+/* The shared CheckboxTree, in the shared popover (rendered into the page body, outside the zoomed canvas). */
+display-menu-panel {
+  display: block;
+  min-width: 220px;
+}
+
+search-node-results[data-stale] search-node-grid {
+  opacity: 0.4;
+}
+
+.search-node-stale {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  color: var(--ui-text);
+}
+
+.search-node-none {
+  margin: 20px;
+  color: var(--text-muted);
+}
+
+/* A grid whose columns are as wide as the widest tile (set by SearchNodeView), as many as fit; rows as tall as their tallest. */
+search-node-grid {
+  display: grid;
+  gap: 8px;
+}
+
+search-node-grid > result-tile,
+search-node-grid > linked-link {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+search-node-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%, var(--accent) 60%, transparent 60%, transparent 70%, var(--accent) 70%, var(--accent) 80%, transparent 80%);
+}
+
+result-tile,
+linked-tile {
+  display: flex;
+  flex-direction: column;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+}
+
+/* The item type, in its colour, as the tile's header band. */
+result-tile-type {
+  padding: 3px 10px;
+  color: #fff;
+  text-align: center;
+}
+
+result-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px 12px;
+}
+
+.result-tile-image {
+  align-self: flex-start;
+  height: 180px;
+  border: 1px solid #3d3f46;
+}
+
+.linked-tile-image {
+  align-self: center;
+  height: 96px;
+  margin-top: 8px;
+}
+
+result-rows,
+linked-tile-body {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+
+result-row {
+  display: contents;
+}
+
+.result-row-name {
+  color: #7f97b2;
+}
+
+/* Long values wrap instead of widening the tile (and with it, every column). */
+.result-row-value,
+result-tile-title,
+.linked-tile-label {
+  max-width: 26em;
+  overflow-wrap: anywhere;
+}
+
+/* A linked item: the link's own box (its properties, apart from the item's), then the item's tile. */
+linked-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+linked-link[data-removed] > linked-tile {
+  opacity: 0.45;
+}
+
+link-box {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 4px 10px;
+  background: #000;
+  border: 1px solid #9a9ca4;
+  border-radius: 6px;
+}
+
+link-box-row {
+  display: contents;
+}
+
+.link-box-value {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+link-box-row[data-changed] .link-box-value {
+  color: var(--secondary);
+}
+
+/* Editing: fields, and ✕ to remove the link (↺ once removed). */
+link-box[data-editing] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  padding: 4px 8px 8px;
+}
+
+link-box-header {
+  display: flex;
+  justify-content: flex-end;
+}
+
+link-box[data-removed] {
+  border: 1px dashed var(--danger);
+  opacity: 0.7;
+
+  .link-box-value {
+    text-decoration: line-through;
+  }
+}
+
+/* On a line between broken-out items: midway, beneath the nodes; above them while it's being edited. */
+link-box.link-box-on-line {
+  position: absolute;
+  z-index: 0;
+  width: max-content;
+  max-width: 220px;
+  transform: translate(-50%, -50%);
+}
+
+link-box.link-box-on-line[data-editing] {
+  z-index: 900000;
+  width: 200px;
+  box-sizing: border-box;
+}
+
+result-tile-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+linked-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+linked-tile {
+  min-width: 140px;
+  background: #34363c;
+}
+
+linked-tile-body {
+  padding: 6px 10px 8px;
+}
+
+.linked-tile-label,
+linked-tile-body > result-tile-link {
+  grid-column: 1 / -1;
+}
+
+linked-tile-body > result-tile-link {
+  margin-top: 6px;
+}
+
+/* Lines between broken-out items: beneath the nodes, labelled at each end and, with the link's properties, midway. */
+svg.link-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+
+  line {
+    stroke: #9a9ca4;
+    stroke-width: 1.5;
+  }
+
+  text {
+    fill: var(--text-muted);
+    font-size: 1rem;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--canvas-bg);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+
+  .link-line-removed line {
+    stroke: var(--danger);
+    stroke-dasharray: 6 4;
+  }
+}
+
+/* A link's items as one node: its tiles in uniform columns, scrolling within the size its grip sets. */
+group-node-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0 8px 8px;
+}
+
+search-node-toolbar.group-node-toolbar {
+  padding: 0 8px 8px;
+}
+
+.group-node-loading {
+  color: var(--text-muted);
+}
+
+/* The pending change: everything edited, made or linked since the last save, marked where it is. */
+change-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+
+  > .btn {
+    flex: none;
+  }
+}
+
+.search-canvas-linking {
+  color: var(--accent);
+}
+
+search-canvas-surface[data-linking] {
+  cursor: crosshair;
+}
+
+/* What the change still needs, beside what it's about. */
+.change-reason {
+  margin: 0;
+  color: var(--secondary);
+  white-space: normal;
+}
+
+/* A new item, not yet saved: dashed, as it isn't real yet. */
+draft-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  background: #2c2d32;
+  border: 2px dashed #9a9ca4;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+draft-node-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  background: #3d3f46;
+  color: #fff;
+  cursor: move;
+  user-select: none;
+
+  select-control {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .select {
+    width: 100%;
+  }
+
+  .icon-button {
+    margin-left: auto;
+    color: #fff;
+  }
+}
+
+draft-node-body,
+item-node-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+draft-node-body {
+  padding: 10px 12px 12px;
+}
+
+change-field,
+draft-node-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+draft-node-link .btn {
+  align-self: flex-start;
+}
+
+/* A new item's binary link: the files to attach, and room for more. */
+binary-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 4px;
+}
+
+/* Out of sight, but there: the Choose file… button opens it, and a test can choose a file through it. */
+.binary-slot-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+binary-slot[data-over] {
+  border-color: var(--secondary);
+}
+
+binary-slot .btn {
+  align-self: flex-start;
+}
+
+.binary-slot-name {
+  color: var(--primary);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.binary-slot-hint {
+  color: var(--text);
+  font-size: 0.85em;
+}
+
+binary-slot-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+binary-slot-file img {
+  max-width: 160px;
+  max-height: 160px;
+  border-radius: 3px;
+}
+
+/* A changed value, until the change is saved or discarded. */
+change-field[data-changed] {
+  padding-left: 8px;
+  border-left: 3px solid var(--secondary);
+}
+
+/* An item with changes waiting to be saved. */
+item-node[data-pending] {
+  outline: 2px dashed var(--secondary);
+  outline-offset: 2px;
+}
+
+/* An item to be deleted, until the change is saved or it's kept. */
+item-node[data-deleted] {
+  outline: 2px dashed var(--danger);
+  outline-offset: 2px;
+
+  item-node-body {
+    opacity: 0.45;
+  }
+
+  canvas-node-header > span {
+    text-decoration: line-through;
+  }
+}
+
+/* While a link is being made: what could be its far end is lit, and the rest steps back. */
+draft-node[data-target],
+item-node[data-target] {
+  outline: 3px solid var(--accent);
+  cursor: pointer;
+}
+
+draft-node[data-dim],
+item-node[data-dim] {
+  opacity: 0.35;
+}
+
+/* Links waiting to be saved: dashed, as they aren't real yet. */
+svg.pending-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+
+  line {
+    stroke: #c9cbd2;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  line.pending-arrow {
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-dasharray: none;
+  }
+
+  marker path {
+    fill: var(--accent);
+  }
+}
+
+/* Above every node, but under a maximized search, which covers everything. */
+svg.pending-arrow-layer {
+  z-index: 950000;
+}
+
+/* A pending link's own properties, on its line, where it's also removed. Above the nodes. */
+pending-link-box {
+  position: absolute;
+  z-index: 900000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 200px;
+  box-sizing: border-box;
+  padding: 4px 8px 8px;
+  transform: translate(-50%, -50%);
+  background: #000;
+  border: 1px dashed #9a9ca4;
+  border-radius: 8px;
+}
+
+pending-link-box-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+
+  .icon-button {
+    margin-left: auto;
+  }
+}
+
+/* The ways out the server offers for what the pending change needs of an item. */
+item-node-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../../controls/button/Button'
-import ModifiedDot from '../../../controls/modified-dot/ModifiedDot'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import { describeNotice, describeNoticeOrigin } from '../permissions/grantModel'
 import { CHOICE_LABELS, describeGroupReason } from './groupChangesModel'
 import './ReconcileItems.css'

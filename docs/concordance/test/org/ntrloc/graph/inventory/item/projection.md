@@ -263,7 +263,7 @@ error would reveal that links exist.
 
 Facets resolve property names through the same path filter/sort already use, so the same
 "any category" check applies -- a fresh item type with its own facetable BOOLEAN property
-(facetable without needing a controlled list, see isTermsFacetable's own comment), never
+(facetable without needing a controlled list, see AdminPropertyDefinitionView.usableAsFacet's own comment), never
 touching the shared fixture's own (non-facetable) properties.
 
 ## RegisterProjectionTestDomainInitializer
@@ -306,7 +306,7 @@ name, the same way a top-level facetable property is.
 At `var genreList = controlledListStore.createList("RegisterProjectionTestGenre", PropertyType.STRING);`
 
 genre is controlled-list-backed AND marked facetable=true, so it exercises the STRING
-branch of isTermsFacetable (which requires both); inStock is BOOLEAN and also marked
+branch of usableAsFacet (which requires both); inStock is BOOLEAN and also marked
 facetable=true, exercising the BOOLEAN branch (no controlled list needed, but the
 explicit admin opt-in still is) -- between the two, both facetable-property code paths
 are covered, not just one.

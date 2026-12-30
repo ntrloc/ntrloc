@@ -38,7 +38,7 @@ layout-user {
   border: 1px solid var(--accent);
   border-radius: 4px;
   background: none;
-  color: var(--text);
+  color: var(--ui-text);
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
@@ -54,10 +54,11 @@ layout-user {
 }
 
 layout-content {
-  display: block;
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  background: var(--bg);
-  border: 2px solid var(--border);
+  background: var(--canvas-bg);
+  border: 2px solid var(--ui-border);
   border-top: 0;
 }
 

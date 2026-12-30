@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import CollapsibleCard from '../../../../controls/collapsible-card/CollapsibleCard'
-import Button from '../../../../controls/button/Button'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import Button from '@ntrloc/ui-controls/button/Button'
 import StateMachineDiagramView from './StateMachineDiagramView'
 import StateMachineEditDialog from './StateMachineEditDialog'
 import { useItemTypeStateMachinesViewModel } from './ItemTypeStateMachinesViewModel'

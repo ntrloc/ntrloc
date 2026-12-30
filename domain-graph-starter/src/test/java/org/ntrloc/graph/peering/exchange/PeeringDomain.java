@@ -45,6 +45,7 @@ import org.ntrloc.graph.security.identity.user.PersonalAccessTokenService;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
@@ -310,7 +311,7 @@ final class PeeringDomain implements AutoCloseable {
             throw new UncheckedIOException(e);
         }
         bean(MutationRequestProcessor.class).process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(itemId), binaryLink, binary, Map.of())), null), admin);
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(itemId), binaryLink, new IdBinaryReference(binary), Map.of())), null), admin);
         return binary;
     }
 

@@ -20,7 +20,9 @@ import java.util.List;
  * @param cardinality the widest any revision in use gives it, so a set or list while any item may still hold one
  * @param deprecated whether its values can't be set or changed
  * @param values a controlled list's values
+ * @param facetable whether its values may be counted (asked for as a facet); asking for any other's is refused
  */
 public record ProjectionPropertyView(String name, @Nullable String description, PropertyType type, PropertyCardinality cardinality,
-                                     boolean deprecated, @Nullable List<AllowedControlledListValue> values) {
+                                     boolean deprecated, @Nullable List<AllowedControlledListValue> values,
+                                     boolean facetable) {
 }

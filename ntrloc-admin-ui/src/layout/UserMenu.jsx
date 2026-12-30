@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import Button from '../controls/button/Button'
-import OptionList from '../controls/option-list/OptionList'
-import PopoverButton from '../controls/popover-button/PopoverButton'
+import Button from '@ntrloc/ui-controls/button/Button'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import { fetchMe } from '../global/delegate/AccountDelegate'
 import { changeActingFor, useActingFor } from '../global/viewmodel/actingFor'
 import { fetchUsers } from '../views/access/AccessDelegate'

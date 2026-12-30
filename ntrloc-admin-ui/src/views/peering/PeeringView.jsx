@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { Link } from 'react-router-dom'
-import Button from '../../controls/button/Button'
-import CollapsibleCard from '../../controls/collapsible-card/CollapsibleCard'
-import Dialog from '../../controls/dialog/Dialog'
-import Input from '../../controls/input/Input'
-import ModalPopupView from '../../controls/modal/ModalPopupView'
-import Select from '../../controls/select/Select'
-import Switch from '../../controls/switch/Switch'
+import Button from '@ntrloc/ui-controls/button/Button'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import Input from '@ntrloc/ui-controls/input/Input'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
+import Select from '@ntrloc/ui-controls/select/Select'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
 import { usePeeringViewModel } from './PeeringViewModel'
 import './PeeringView.css'
 

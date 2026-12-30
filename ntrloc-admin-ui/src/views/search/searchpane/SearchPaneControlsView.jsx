@@ -2,11 +2,12 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../../controls/button/Button'
-import OptionList from '../../../controls/option-list/OptionList'
-import CheckboxTree from '../../../controls/checkbox-tree/CheckboxTree'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
-import Select from '../../../controls/select/Select'
+import Button from '@ntrloc/ui-controls/button/Button'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import CheckboxTree from '@ntrloc/ui-controls/checkbox-tree/CheckboxTree'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
+import Select from '@ntrloc/ui-controls/select/Select'
+import TextBox from '@ntrloc/ui-controls/text-box/TextBox'
 import { FILTER_OPERATORS, PAGE_SIZE_OPTIONS, useSearchPaneControlsViewModel } from './SearchPaneControlsViewModel'
 import './SearchPaneControlsView.css'
 
@@ -143,8 +144,7 @@ function SearchPaneControlsView({ onSearch }) {
             </option>
           ))}
         </Select>
-        <input
-          type="text"
+        <TextBox
           className="search-pane-filter-value"
           value={filterValue}
           onChange={(e) => setFilterValue(e.target.value)}

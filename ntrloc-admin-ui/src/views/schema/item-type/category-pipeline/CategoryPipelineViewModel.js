@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { dragLineEnd } from '../../../../controls/diagram/lineEnds'
-import { startDiagramDrag } from '../../../../controls/diagram/startDiagramDrag'
-import { useDiagramSelection } from '../../../../controls/diagram/useDiagramSelection'
+import { dragLineEnd } from '@ntrloc/ui-controls/diagram/lineEnds'
+import { startDiagramDrag } from '@ntrloc/ui-controls/diagram/startDiagramDrag'
+import { useDiagramSelection } from '@ntrloc/ui-controls/diagram/useDiagramSelection'
 import { useCategoryModel } from '../../../../global/model/CategoryModel'
 import { useUndoable, useUndoShortcuts } from '../../../../global/useUndoable'
 import {

@@ -524,6 +524,19 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void termsFacet_onAPropertyThatIsntFacetable_isRefused() {
+        createBook("Dune", 400, true, "Fiction");
+
+        // title is a plain string: counting it would mean a bucket for every distinct title.
+        var spec = new CollectionProjectionSpec(BOOK_TYPE, null, null, null, null,
+                List.of("title"), null, null, null, null);
+
+        assertThatThrownBy(() -> project(spec))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Not a facetable property: title");
+    }
+
+    @Test
     void requestedFacetsAsEmptyList_autoPopulatesFromEveryFacetableProperty() {
         createBook("Dune", 400, true, "Fiction");
 

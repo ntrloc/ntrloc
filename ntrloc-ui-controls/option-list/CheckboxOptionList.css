@@ -1,0 +1,20 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+.checkbox-option-list-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-h);
+  font: inherit;
+  cursor: pointer;
+}
+
+.checkbox-option-list-option:hover {
+  background: var(--border);
+}

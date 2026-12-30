@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../controls/button/Button'
-import ModalPopupView from '../../controls/modal/ModalPopupView'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
 import { activateSamlNextKey, addSamlNextKey, removeSamlKey } from './SecurityDelegate'
 
 const ROLE_LABELS = { ACTIVE: 'Active', NEXT: 'Next', RETIRING: 'Retiring' }

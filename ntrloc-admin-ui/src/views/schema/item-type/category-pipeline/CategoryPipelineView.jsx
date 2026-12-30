@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import { useCollapsiblePanel } from '../../../../controls/collapsible-panel/useCollapsiblePanel'
-import Dialog from '../../../../controls/dialog/Dialog'
-import { DiagramEndHandle } from '../../../../controls/diagram/DiagramEdge'
-import DiagramPalette from '../../../../controls/diagram/DiagramPalette'
+import { useCollapsiblePanel } from '@ntrloc/ui-controls/collapsible-panel/useCollapsiblePanel'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import { DiagramEndHandle } from '@ntrloc/ui-controls/diagram/DiagramEdge'
+import DiagramPalette from '@ntrloc/ui-controls/diagram/DiagramPalette'
 import ChooseChangesetDialog from '../../../../layout/ChooseChangesetDialog'
 import { usePipelineForItemType } from '../../../../global/model/PipelineModel'
 import CategoryPipelineInspector from './CategoryPipelineInspector'
 import { useCategoryPipelineViewModel } from './CategoryPipelineViewModel'
 import { STRIP_WIDTH, bodyMidY, chipLayout, selectRowLayout, signalRowLayout, signalConditionLayout, filterPortLayout, conditionalPortLayout, PSEUDO_LABEL_GAP } from './categoryPipelineLayout'
-import Button from '../../../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import './CategoryPipelineView.css'
 
 const PIN_RING_R = 7

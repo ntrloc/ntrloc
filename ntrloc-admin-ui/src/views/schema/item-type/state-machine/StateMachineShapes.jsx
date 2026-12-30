@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import DiagramEdge from '../../../../controls/diagram/DiagramEdge'
-import DiagramIconButton from '../../../../controls/diagram/DiagramIconButton'
+import DiagramEdge from '@ntrloc/ui-controls/diagram/DiagramEdge'
+import DiagramIconButton from '@ntrloc/ui-controls/diagram/DiagramIconButton'
 import { STATE_LINE_HEIGHT } from './stateMachineDiagram'
 import './StateMachineShapes.css'
 

@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useRef, useState } from 'react'
-import CollapsibleCard from '../../../controls/collapsible-card/CollapsibleCard'
-import FieldLabel from '../../../controls/field-label/FieldLabel'
-import IconButton from '../../../controls/icon-button/IconButton'
-import Input from '../../../controls/input/Input'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
+import FieldLabel from '@ntrloc/ui-controls/field-label/FieldLabel'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Input from '@ntrloc/ui-controls/input/Input'
 import DefinitionActions from '../DefinitionActions'
 import ChoiceField from '../item-type/ChoiceField'
 import EditMessages from '../EditMessages'

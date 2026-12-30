@@ -25,7 +25,9 @@ binaries, such as the DAM and peering modules. Full plan, decisions and progress
 
 ## Writes
 - `POST /api/mutation`: `MutationRequest { items, itemLinks, binaryLinks, commit }`. Each `binaryLinks` entry is one of:
-  - `{type: "CREATE", item: {type: "EXISTING", itemId} | {type: "NEW", refId}, perspectiveName, binaryId, properties}`
+  - `{type: "CREATE", item: {type: "EXISTING", itemId} | {type: "NEW", refId}, perspectiveName, binary: {type: "ID", id} | {type: "FILE", name}, properties}`:
+    a `FILE` is a file yet to be uploaded; `/api/mutation/validate` counts it toward the binary link's cardinality,
+    `/api/mutation` refuses it
   - `{type: "UPDATE", linkId, properties}`
   - `{type: "DELETE", linkId}`
 - A non-admin may attach only a binary they could see held through a readable binary link, or one they uploaded.

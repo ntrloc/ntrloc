@@ -433,7 +433,7 @@ export function useInventoryViewModel() {
         type: 'CREATE',
         item: { type: 'NEW', refId: node.itemId },
         perspectiveName: binary.link,
-        binaryId: binary.binaryId,
+        binary: { type: 'ID', id: binary.binaryId },
         properties: buildPropertyDiff(mergeEditableGroups(binaryLinkGroups(node, binary.link), {}), binary.draft),
       })),
     }
@@ -620,7 +620,7 @@ function mergeValues(values, changes) {
   return merged
 }
 
-// What a refusal's path ("items[1].properties.name", "itemLinks[0].properties.active", "binaryLinks[0].binaryId") is
+// What a refusal's path ("items[1].properties.name", "itemLinks[0].properties.active", "binaryLinks[0].binary") is
 // about, as words: the new item, the new or changed link, or the new item's binary, at that index in the request.
 function subjectOf(path, newNodes, sentLinks, newBinaries, byId) {
   const item = /^items\[(\d+)\]/.exec(path ?? '')

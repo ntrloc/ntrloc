@@ -29,6 +29,7 @@ import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiv
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
 import org.ntrloc.graph.security.identity.principal.TestPrincipals;
@@ -153,7 +154,7 @@ class ItemPaneBinariesUiTest extends AbstractUiIntegrationTest {
 
     private void attach(String binaryLink, UUID binary, Map<String, Object> properties) {
         processor.process(new MutationRequest(List.of(), List.of(),
-                        List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, binary, properties)), null),
+                        List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, new IdBinaryReference(binary), properties)), null),
                 TestPrincipals.of(admin.id(), "UI Test Admin", admin.email(), Set.of(), true));
     }
 }

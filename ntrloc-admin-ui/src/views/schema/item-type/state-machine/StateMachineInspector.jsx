@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import DiagramInspector, { InspectorField } from '../../../../controls/diagram/DiagramInspector'
-import Input from '../../../../controls/input/Input'
+import DiagramInspector, { InspectorField } from '@ntrloc/ui-controls/diagram/DiagramInspector'
+import Input from '@ntrloc/ui-controls/input/Input'
 
 function stateName(state) {
   if (state.kind === 'START') return 'Start'

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import Button from '../../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import { useWorkspace } from '../../../global/viewmodel/useWorkspace'
 import { restoreGroup } from '../AccessDelegate'
 import { useGrantChanges } from '../permissions/useGrantChanges'

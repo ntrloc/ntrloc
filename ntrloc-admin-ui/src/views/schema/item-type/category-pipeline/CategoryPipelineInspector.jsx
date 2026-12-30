@@ -2,13 +2,13 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Switch from '../../../../controls/switch/Switch'
-import Button from '../../../../controls/button/Button'
-import IconButton from '../../../../controls/icon-button/IconButton'
-import DiagramInspector, { InspectorField } from '../../../../controls/diagram/DiagramInspector'
-import CheckboxOptionList from '../../../../controls/option-list/CheckboxOptionList'
-import OptionList from '../../../../controls/option-list/OptionList'
-import PopoverButton from '../../../../controls/popover-button/PopoverButton'
+import Switch from '@ntrloc/ui-controls/switch/Switch'
+import Button from '@ntrloc/ui-controls/button/Button'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import DiagramInspector, { InspectorField } from '@ntrloc/ui-controls/diagram/DiagramInspector'
+import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import { countedScope, nodeIdOf, predicateAt, subjectOf, within } from './pipelineDraft'
 import SubjectPicker from './SubjectPicker'
 import TestPicker, { NumberField } from './TestPicker'

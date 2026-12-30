@@ -98,7 +98,9 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
                 new CreateItemDefinitionMutation(product, "d", List.of(property("name", PropertyUsage.REQUIRED), optional("medium"),
                         optional("secret")), null, false, null, List.of(),
                         List.of(new CreatePropertyGroupDefinitionMutation("dims", "d", List.of(optional("width")), List.of())), null),
-                new CreateItemDefinitionMutation(cover, "d", List.of(optional("title"), optional("note"), optional("format")), null, false, null),
+                new CreateItemDefinitionMutation(cover, "d", List.of(optional("title"), optional("note"),
+                        new CreatePropertyDefinitionMutation("format", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, true)),
+                        null, false, null),
                 new CreateItemDefinitionMutation(hidden, "d", List.of(optional("label")), null, false, null)));
         schemaService.applyMutations(List.of(
                 new CreateControlledListMutation("media", "UsMedia " + suffix, PropertyType.STRING, List.of(
@@ -236,6 +238,16 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         assertThat(covers.targets()).containsExactly(cover);
         assertThat(covers.reverse()).isEqualTo("product");
         assertThat(namesOf(covers.properties())).containsExactly("remark");
+    }
+
+    @Test
+    void aUser_isToldWhichPropertiesMayBeCounted_onlyThoseDeclaredFacetable() {
+        ProjectionSchemaView schema = projectionOf("root@example.com");
+
+        // Covers' format is declared facetable and has its list; Products' medium has a list but isn't declared.
+        assertThat(named(typeIn(schema, cover).properties(), "format").facetable()).isTrue();
+        assertThat(named(typeIn(schema, cover).properties(), "title").facetable()).isFalse();
+        assertThat(named(typeIn(schema, product).properties(), "medium").facetable()).isFalse();
     }
 
     @Test

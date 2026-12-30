@@ -2,10 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Input from '../../../controls/input/Input'
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
-import OptionList from '../../../controls/option-list/OptionList'
-import CheckboxOptionList from '../../../controls/option-list/CheckboxOptionList'
+import Input from '@ntrloc/ui-controls/input/Input'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
 import { useControlledListValues } from '../../../global/model/ControlledListModel'
 import { controlledListDisplayValue } from '../../../global/model/ControlledListValue'
 import { isWideLeaf, leafKey } from './ItemPaneViewModel'

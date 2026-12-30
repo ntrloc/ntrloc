@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import FieldLabel from '../../../controls/field-label/FieldLabel'
-import Input from '../../../controls/input/Input'
+import FieldLabel from '@ntrloc/ui-controls/field-label/FieldLabel'
+import Input from '@ntrloc/ui-controls/input/Input'
 import '../EntityOverviewList.css'
 import './TraitOverviewView.css'
 

@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import Button from '../controls/button/Button'
-import Dialog from '../controls/dialog/Dialog'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
 import { applyChangeset, discardChangeset, fetchChangesetImpact } from '../global/delegate/WorkspaceDelegate'
 import { useWorkspace } from '../global/viewmodel/useWorkspace'
 import './CloseDraftDialog.css'

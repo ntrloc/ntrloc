@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import ModalPopupView from '../../../controls/modal/ModalPopupView'
+import ModalPopupView from '@ntrloc/ui-controls/modal/ModalPopupView'
 import PropertyTreeView from '../PropertyTreeView'
 import './SearchResultItemView.css'
 

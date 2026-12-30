@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import { useCollapsiblePanel } from '../../../../controls/collapsible-panel/useCollapsiblePanel'
-import { dragLineEnd } from '../../../../controls/diagram/lineEnds'
-import { moveEnd, moveSegment } from '../../../../controls/diagram/orthogonalRoutes'
-import { startDiagramDrag } from '../../../../controls/diagram/startDiagramDrag'
-import { useDiagramSelection } from '../../../../controls/diagram/useDiagramSelection'
-import { useDiagramView } from '../../../../controls/diagram/useDiagramView'
+import { useCollapsiblePanel } from '@ntrloc/ui-controls/collapsible-panel/useCollapsiblePanel'
+import { dragLineEnd } from '@ntrloc/ui-controls/diagram/lineEnds'
+import { moveEnd, moveSegment } from '@ntrloc/ui-controls/diagram/orthogonalRoutes'
+import { startDiagramDrag } from '@ntrloc/ui-controls/diagram/startDiagramDrag'
+import { useDiagramSelection } from '@ntrloc/ui-controls/diagram/useDiagramSelection'
+import { useDiagramView } from '@ntrloc/ui-controls/diagram/useDiagramView'
 import { applySchemaMutations } from '../../../../global/delegate/SchemaDelegate'
 import { reload as reloadSchema } from '../../../../global/model/SchemaCache'
 import { useUndoable, useUndoShortcuts } from '../../../../global/useUndoable'

@@ -39,6 +39,7 @@ import org.ntrloc.graph.configuration.schema.mutation.CreateBinaryLinkPerspectiv
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
@@ -308,7 +309,7 @@ final class ProjectionBenchmarkDataset {
                 int n = from + i;
                 String refId = "v" + n;
                 items.add(new ItemCreateMutation(refId, VIDEO, Map.of("name", "%s %06d".formatted(VIDEO, n), "region", REGIONS.get(n % REGIONS.size()))));
-                held.add(new BinaryLinkCreateMutation(new NewItemReference(refId), MEDIA, binaries.get(i), Map.of()));
+                held.add(new BinaryLinkCreateMutation(new NewItemReference(refId), MEDIA, new IdBinaryReference(binaries.get(i)), Map.of()));
             }
             JsonNode response = http.post(adminToken, "/api/mutation", new MutationRequest(items, List.of(), held, null));
             for (JsonNode item : response.get("items")) {

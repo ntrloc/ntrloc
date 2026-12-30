@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import TabView from '../../controls/tabview/TabView'
+import TabView from '@ntrloc/ui-controls/tabview/TabView'
 import { useWorkspace } from '../../global/viewmodel/useWorkspace'
 import { useAccessViewModel } from './AccessViewModel'
 import AccessList from './AccessList'

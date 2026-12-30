@@ -149,7 +149,16 @@ public final class UiBrowser {
      * land back on the requested page. Any session the browser already had is dropped first.
      */
     public void openAdminUiAs(String username, String password, String path) {
-        String url = serverUrl(ADMIN_UI_PATH + path);
+        signInTo(serverUrl(ADMIN_UI_PATH + path), username, password);
+    }
+
+    /** As openAdminUiAs, for the default UI's page (DEFAULT_UI_PATH). */
+    public void openDefaultUiAs(String username, String password) {
+        signInTo(serverUrl(DEFAULT_UI_PATH + "/"), username, password);
+    }
+
+    /** Requests a page, signs in on the login page the server redirects to, and waits to land back on it. */
+    private void signInTo(String url, String username, String password) {
         if (driver.getCurrentUrl().startsWith("http")) {
             driver.manage().deleteAllCookies();
         }
@@ -198,7 +207,15 @@ public final class UiBrowser {
      * scratch: a full page load, with nothing left in the page's own storage.
      */
     public void openAdminUi(String path) {
-        String url = serverUrl(ADMIN_UI_PATH + path);
+        openFresh(serverUrl(ADMIN_UI_PATH + path));
+    }
+
+    /** As openAdminUi, for the default UI's page. */
+    public void openDefaultUi() {
+        openFresh(serverUrl(DEFAULT_UI_PATH + "/"));
+    }
+
+    private void openFresh(String url) {
         ((JavascriptExecutor) driver).executeScript("localStorage.clear(); sessionStorage.clear()");
         restartLogCapture();
         driver.get(url);

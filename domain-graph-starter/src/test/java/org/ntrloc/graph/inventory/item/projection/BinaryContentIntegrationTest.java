@@ -24,6 +24,7 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
 import org.ntrloc.graph.inventory.item.mutation.MutationRequestProcessor;
@@ -82,7 +83,7 @@ class BinaryContentIntegrationTest extends AbstractIntegrationTest {
         imageBytes = image();
         image = binaryWrite.store(BinaryProvenance.uploadedBy(admin.id()), new ByteArrayInputStream(imageBytes));
         link = processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin)
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), null), admin)
                 .binaryLinks().getFirst().linkId();
     }
 

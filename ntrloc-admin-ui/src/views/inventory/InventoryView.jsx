@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useRef, useState } from 'react'
-import Button from '../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import { fetchBinaryTypePerspectives } from '../../global/delegate/SchemaDelegate'
 import { useItemTypeModel } from '../../global/model/ItemTypeModel'
 import { useUserSchemaModel } from '../../global/model/UserSchemaModel'

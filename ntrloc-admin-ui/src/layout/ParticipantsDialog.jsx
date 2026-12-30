@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import Button from '../controls/button/Button'
-import Dialog from '../controls/dialog/Dialog'
-import IconButton from '../controls/icon-button/IconButton'
-import OptionList from '../controls/option-list/OptionList'
-import PopoverButton from '../controls/popover-button/PopoverButton'
+import Button from '@ntrloc/ui-controls/button/Button'
+import Dialog from '@ntrloc/ui-controls/dialog/Dialog'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
 import {
   fetchInvitableUsers,
   fetchParticipants,

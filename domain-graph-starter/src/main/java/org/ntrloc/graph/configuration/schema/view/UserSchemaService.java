@@ -204,7 +204,7 @@ public class UserSchemaService {
             }
             Set<UUID> readable = grants.isAdmin() ? null : readableProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = projectionContents(type.properties(), type.groups(), readable,
-                    used.get(type.id()));
+                    used.get(type.id()), true);
             return new ProjectionItemTypeView(type.name(), type.description(), type.abstractType(), supertypeName(type), contents.properties(),
                     contents.groups(), links, sortable(type, contents));
         }
@@ -267,7 +267,7 @@ public class UserSchemaService {
             AdminLinkView linkType = linkTypes.get(end.linkId());
             Set<UUID> readable = grants.isAdmin() ? null : readableLinkProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
-                    : projectionContents(linkType.properties(), linkType.groups(), readable, used.get(linkType.id()));
+                    : projectionContents(linkType.properties(), linkType.groups(), readable, used.get(linkType.id()), false);
             return new ProjectionLinkView(end.description(), targets, end.symmetric() ? name : reverseName(end), contents.properties(),
                     contents.groups());
         }
@@ -390,21 +390,23 @@ public class UserSchemaService {
         /**
          * The properties and groups readable (null: all), each as it may appear: a deprecated one only
          * while some item or link still holds it; a group only when something in it is shown. {@code used}: what's in use for
-         * their owner; null while not worked out yet (then as the latest has them).
+         * their owner; null while not worked out yet (then as the latest has them). {@code countable}: whether this owner's
+         * properties can be facets at all (an item type's can; a link's can't).
          */
         private Shown<ProjectionPropertyView, ProjectionPropertyGroupView> projectionContents(List<AdminPropertyDefinitionView> properties,
                                                                                               List<AdminPropertyGroupView> groups,
                                                                                               @Nullable Set<UUID> readable,
-                                                                                              @Nullable InUseRegister.InUse used) {
+                                                                                              @Nullable InUseRegister.InUse used,
+                                                                                              boolean countable) {
             List<ProjectionPropertyView> shown = properties.stream()
                     .filter(p -> readable == null || readable.contains(p.id()))
                     .filter(p -> p.usage() != PropertyUsage.DEPRECATED || used == null || used.deprecatedHeld().contains(p.id()))
                     .map(p -> new ProjectionPropertyView(p.name(), p.description(), p.type(), widest(p, used), p.usage() == PropertyUsage.DEPRECATED,
-                            values(p)))
+                            values(p), countable && p.usableAsFacet()))
                     .toList();
             List<ProjectionPropertyGroupView> shownGroups = new ArrayList<>();
             for (AdminPropertyGroupView group : groups) {
-                var inside = projectionContents(group.properties(), group.groups(), readable, used);
+                var inside = projectionContents(group.properties(), group.groups(), readable, used, countable);
                 if (!inside.properties().isEmpty() || !inside.groups().isEmpty()) {
                     shownGroups.add(new ProjectionPropertyGroupView(group.name(), group.description(), inside.properties(), inside.groups()));
                 }

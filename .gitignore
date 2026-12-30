@@ -30,3 +30,6 @@ terraform/terraform.tfstate*
 docs/graph-structure-revised.key
 # Benchmark results (machine-specific; see ProjectionBenchmark)
 /benchmark-results/
+
+# Binaries stored by a locally run domain-1 (application.yml's binary.storage.block.location)
+/runtimes/domain-1/data/

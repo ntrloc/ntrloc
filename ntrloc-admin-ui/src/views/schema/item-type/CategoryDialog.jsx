@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useState } from 'react'
-import Button from '../../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import './CategoryDialog.css'
 
 /**

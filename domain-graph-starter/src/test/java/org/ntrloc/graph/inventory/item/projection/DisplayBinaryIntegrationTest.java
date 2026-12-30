@@ -44,6 +44,7 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
@@ -215,7 +216,7 @@ class DisplayBinaryIntegrationTest extends AbstractIntegrationTest {
 
     private UUID attach(UUID item, String binaryLink, UUID binary) {
         return processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(item), binaryLink, binary, Map.of())), null), admin).binaryLinks().getFirst().linkId();
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(item), binaryLink, new IdBinaryReference(binary), Map.of())), null), admin).binaryLinks().getFirst().linkId();
     }
 
     private UUID store() {

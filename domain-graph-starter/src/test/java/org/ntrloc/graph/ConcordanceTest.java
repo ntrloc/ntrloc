@@ -34,7 +34,7 @@ class ConcordanceTest {
     private static final Path CONCORDANCE = REPO.resolve("docs").resolve("concordance");
     private static final Pattern SECTION = Pattern.compile("^## ([\\w.-]+)\\s*$");
     private static final Pattern UI_ANCHOR = Pattern.compile("([\\w.-]+\\.(?:jsx?|css))(?:#(\\w+))?");
-    private static final List<String> UI_MODULES = List.of("ntrloc-admin-ui", "ntrloc-default-ui", "runtimes");
+    private static final List<String> UI_MODULES = List.of("ntrloc-admin-ui", "ntrloc-default-ui", "ntrloc-ui-controls", "runtimes");
     private static final Pattern ENTRY = Pattern.compile("^### `([^`]+)`\\s*$");
     private static final Pattern ANCHOR = Pattern.compile("([\\w.]+)(?:#(\\w+)(?:\\(([^)]*)\\))?)?");
 

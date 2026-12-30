@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useState } from 'react'
-import CollapsibleCard from '../../../controls/collapsible-card/CollapsibleCard'
+import CollapsibleCard from '@ntrloc/ui-controls/collapsible-card/CollapsibleCard'
 import DefinitionActions from '../DefinitionActions'
-import Filter from '../../../controls/filter/Filter'
-import IconButton from '../../../controls/icon-button/IconButton'
+import Filter from '@ntrloc/ui-controls/filter/Filter'
+import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import PropertyTreeView from '../PropertyTreeView'
 import ItemTypeLinksView from '../item-type/ItemTypeLinksView'
 import EditMessages from '../EditMessages'

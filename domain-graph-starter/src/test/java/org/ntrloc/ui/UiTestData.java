@@ -164,9 +164,14 @@ final class UiTestData {
     }
 
     void createLink(UUID linkTypeId, UUID perspectiveA, UUID itemA, UUID perspectiveB, UUID itemB) {
+        createLink(linkTypeId, perspectiveA, itemA, perspectiveB, itemB, Map.of());
+    }
+
+    /** properties: the link's own, by property id. */
+    void createLink(UUID linkTypeId, UUID perspectiveA, UUID itemA, UUID perspectiveB, UUID itemB, Map<UUID, Object> properties) {
         UUID txn = UUID.randomUUID();
         coordinator.prepare(List.of(new ItemLinkCreateEntry(UUID.randomUUID(), linkTypeId,
-                new ItemLinkEndpoint(perspectiveA, itemA), new ItemLinkEndpoint(perspectiveB, itemB), Map.of())),
+                new ItemLinkEndpoint(perspectiveA, itemA), new ItemLinkEndpoint(perspectiveB, itemB), properties)),
                 txn, actorId(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
     }

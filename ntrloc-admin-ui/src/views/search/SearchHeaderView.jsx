@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import './SearchHeaderView.css'
 
 function SearchHeaderView({ onAddSearchPane }) {

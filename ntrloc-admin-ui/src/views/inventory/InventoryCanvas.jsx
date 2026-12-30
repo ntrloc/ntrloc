@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { startDiagramDrag } from '../../controls/diagram/startDiagramDrag'
+import { startDiagramDrag } from '@ntrloc/ui-controls/diagram/startDiagramDrag'
 import { ITEM_DRAG_TYPE } from '../search/searchpane/SearchResultItemView'
 
 /** An item dragged from a search result may be dropped here. */

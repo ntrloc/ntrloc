@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import istanbul from 'vite-plugin-istanbul'
 
 // Built as ntrloc-admin-ui is (see its vite.config.js for the reasoning): relative asset paths, and a <base href> whose
@@ -26,8 +26,11 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     injectBaseHrefPlaceholder(command),
-    mode === 'coverage' && istanbul({ include: 'src/**', forceBuildInstrument: true }),
+    mode === 'coverage' &&
+      istanbul({ cwd: '..', include: ['ntrloc-default-ui/src/**', 'ntrloc-ui-controls/**'], exclude: ['**/node_modules/**'], forceBuildInstrument: true }),
   ],
+  // The shared controls are a local package (file:../ntrloc-ui-controls), compiled from source: one React for both.
+  resolve: { dedupe: ['react', 'react-dom'] },
   build: {
     outDir: mode === 'coverage' ? 'target/dist-coverage' : 'target/dist',
     sourcemap: mode === 'coverage',
@@ -35,6 +38,8 @@ export default defineConfig(({ command, mode }) => ({
   server: {
     // The admin UI's dev server is on 5173.
     port: 5174,
+    // The shared controls live beside this UI, outside its root.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../ntrloc-ui-controls'] },
     proxy: {
       '/api': { target: 'http://localhost:9090', changeOrigin: true },
       '/logout': { target: 'http://localhost:9090', changeOrigin: true },

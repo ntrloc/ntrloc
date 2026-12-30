@@ -46,7 +46,6 @@ import org.ntrloc.graph.inventory.item.RegisterQueryExecutor;
 import org.ntrloc.graph.configuration.schema.list.ControlledListLabels;
 import org.ntrloc.graph.configuration.schema.list.ControlledListService;
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
-import org.ntrloc.graph.configuration.schema.PropertyCardinality;
 import org.ntrloc.graph.configuration.schema.PropertyType;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
@@ -187,7 +186,7 @@ public class ItemProjectionEngine {
     private List<String> collectFacetableFieldNames(List<AdminPropertyDefinitionView> properties, List<AdminPropertyGroupView> groups, String pathPrefix) {
         List<String> names = new ArrayList<>();
         for (AdminPropertyDefinitionView p : properties) {
-            if (isTermsFacetable(p)) {
+            if (p.usableAsFacet()) {
                 names.add(pathPrefix + p.name());
             }
         }
@@ -198,8 +197,8 @@ public class ItemProjectionEngine {
     }
 
     /**
-     * No facets asked for means every facetable property the caller can read; one asked for that they can't read is an
-     * error, as for filters and sorts.
+     * No facets asked for means every facetable property the caller can read; one asked for that isn't facetable, or that
+     * they can't read, is an error.
      */
     private List<String> resolveRequestedFacets(CollectionProjectionSpec spec, UUID itemTypeId, UserGrantsView permissions) {
         if (spec.facets() == null) return List.of();
@@ -208,14 +207,13 @@ public class ItemProjectionEngine {
                     .filter(name -> isPropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, name)))
                     .toList();
         }
-        spec.facets().forEach(field -> requirePropertyReadableByAnyCategory(permissions, resolvePropertyId(itemTypeId, sanitizeFieldName(field)), field));
+        spec.facets().forEach(field -> {
+            AdminPropertyDefinitionView property = resolveProperty(itemTypeId, sanitizeFieldName(field));
+            // Readable first: what can't be read isn't told apart from what can't be counted.
+            requirePropertyReadableByAnyCategory(permissions, property.id(), field);
+            if (!property.usableAsFacet()) throw new IllegalArgumentException("Not a facetable property: " + field);
+        });
         return spec.facets();
-    }
-
-    /** Facetable as declared, and usable as a facet: a boolean, or a property with a controlled list attached. */
-    private boolean isTermsFacetable(AdminPropertyDefinitionView p) {
-        if (!p.facetable() || p.cardinality() != PropertyCardinality.SINGLE) return false;
-        return p.type() == PropertyType.BOOLEAN || p.controlledListId() != null;
     }
 
     private String sanitizeFieldName(String field) {

@@ -76,12 +76,22 @@ public sealed interface AdminPropertyDefinitionView permits AdminScalarPropertyD
     UUID controlledListId();
 
     /**
-     * Admin-declared opt-in, separate from (and gated by) structural eligibility -- see
-     * ItemProjectionEngine.isTermsFacetable.
+     * Admin-declared opt-in, separate from (and gated by) structural eligibility -- see usableAsFacet.
      *
      * @return whether it's facetable
      */
     boolean facetable();
+
+    /**
+     * Whether its values may be counted: declared facetable, single-valued, and a boolean or backed by a controlled
+     * list. Nothing else is ever counted.
+     *
+     * @return whether it's usable as a facet
+     */
+    default boolean usableAsFacet() {
+        if (!facetable() || cardinality() != PropertyCardinality.SINGLE) return false;
+        return type() == PropertyType.BOOLEAN || controlledListId() != null;
+    }
 
     /**
      * The same property, inherited from elsewhere.

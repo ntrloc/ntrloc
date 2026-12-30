@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import PopoverButton from '../../../controls/popover-button/PopoverButton'
-import OptionList from '../../../controls/option-list/OptionList'
+import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
+import OptionList from '@ntrloc/ui-controls/option-list/OptionList'
 
 /**
  * A single-select field: a labeled PopoverButton whose list closes as soon as something is picked. `placeholder` is

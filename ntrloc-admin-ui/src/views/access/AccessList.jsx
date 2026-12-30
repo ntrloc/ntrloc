@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import Button from '../../controls/button/Button'
-import ModifiedDot from '../../controls/modified-dot/ModifiedDot'
+import Button from '@ntrloc/ui-controls/button/Button'
+import ModifiedDot from '@ntrloc/ui-controls/modified-dot/ModifiedDot'
 import './AccessList.css'
 
 // A selectable list with an add action above it -- the users list and the groups list. `items` are

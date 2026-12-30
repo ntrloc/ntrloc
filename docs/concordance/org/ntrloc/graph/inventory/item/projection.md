@@ -71,7 +71,7 @@ trait's "File.mimeType") is auto-discovered by facets: [] the same as a top-leve
 the same dot-path naming resolvePropertyId understands for explicit facet requests. Groups are
 structural and never facetable themselves. No cardinality guard needed on the recursion: a
 group holds each of its properties at most once per item, so a child's value is never
-multi-valued through nesting (LIST/SET cardinality is ruled out by isTermsFacetable).
+multi-valued through nesting (LIST/SET cardinality is ruled out by AdminPropertyDefinitionView.usableAsFacet).
 
 ### `ItemProjectionEngine#resolveRequestedFacets(CollectionProjectionSpec, UUID, UserGrantsView)`
 
@@ -79,21 +79,12 @@ spec.facets() empty (not null) means "every facetable property" -- auto-populate
 "give me everything you can" semantics as an empty/null explicit properties list elsewhere,
 so an unreadable one is silently excluded here rather than rejected. A non-empty list is an
 explicit request naming specific fields, which has to be a loud rejection instead if any of
-them is unreadable -- same rule filter/sort already apply, via the same check.
-
-### `ItemProjectionEngine#isTermsFacetable(AdminPropertyDefinitionView)`
-
-Facetable is an explicit admin declaration (schema_property.facetable), not inferred purely
-from shape -- see SchemaMutationValidation.requireFacetableEligible's own comment on why.
-The structural check stays here too, not just at mutation time: it's what keeps an admin's
-"facetable" flag from ever being treated as usable before a controlled-list-backed
-property's list is actually attached (a real, normal sequencing gap in the admin workflow --
-attaching a list requires the property to already have an id), rather than rejecting that
-sequencing outright the way mutation-time validation does for combinations that could never
-be valid. Not restricted to STRING -- any type a controlled list can back (see the admin
-UI's own CONTROLLED_LIST_TYPES) is eligible once one is actually attached; BOOLEAN is the
-one type that's facetable without a controlled list at all, since true/false is already a
-closed set.
+them is unreadable -- same rule filter/sort already apply, via the same check -- or isn't
+usable as a facet. Counting a property's values is a GROUP BY over every item the filter
+leaves, one bucket per distinct value: only what the schema owner declared facetable (and is
+structurally a closed set) may ever be counted, however the request came to name it.
+Readability is checked first, so a refusal never tells an unreadable property apart from an
+uncountable one.
 
 ### `ItemProjectionEngine#projectAcrossTypes(Set, CollectionProjectionSpec)`
 

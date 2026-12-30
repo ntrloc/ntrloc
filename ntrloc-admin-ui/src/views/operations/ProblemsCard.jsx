@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import Button from '../../controls/button/Button'
+import Button from '@ntrloc/ui-controls/button/Button'
 import { useProblemsCardViewModel } from './ProblemsCardViewModel'
 import { time } from './problems/problemTime'
 
