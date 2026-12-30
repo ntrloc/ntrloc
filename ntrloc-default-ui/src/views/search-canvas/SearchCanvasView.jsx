@@ -129,12 +129,38 @@ function SearchCanvasView() {
     setSelectedId(id)
   }
 
-  /** What was just made by a create node, onto the canvas beside it, loaded in full as any item node is. */
-  function placeCreated(createNodeId, item) {
+  /**
+   * What a create node just made, onto the canvas to its right, laid out as it was in the node: each new item an item
+   * node, loaded in full; each existing item too, unless it's on the canvas already; and each link a line between them.
+   */
+  function placeCreated(createNodeId, { tiles, links }) {
     const from = nodesRef.current.find((n) => n.id === createNodeId)
-    const width = sizes[createNodeId]?.width ?? 440
-    const id = nextId++
-    setNodes((all) => [...all, { id, kind: 'item', x: from.x + width + 60, y: from.y, z: ++topZ, item, display: null, load: true }])
+    const left = from.x + (sizes[createNodeId]?.width ?? 920) + 60
+    const onCanvas = new Map(nodesRef.current.filter((n) => n.kind === 'item').map((n) => [n.item.itemId, n.id]))
+    const nodeOf = new Map()
+    const added = []
+    for (const tile of tiles) {
+      const there = tile.existing ? onCanvas.get(tile.item.itemId) : undefined
+      if (there !== undefined) {
+        nodeOf.set(tile.tileId, there)
+        continue
+      }
+      const id = nextId++
+      nodeOf.set(tile.tileId, id)
+      // Expanded already: its links are the lines drawn below, not nested tiles as well.
+      added.push({ id, kind: 'item', x: left + tile.x, y: from.y + tile.y, z: ++topZ, item: tile.item, display: null, load: true, expanded: true })
+    }
+    const newLines = links.map((l) => ({
+      id: l.linkId,
+      from: nodeOf.get(l.from),
+      to: nodeOf.get(l.to),
+      name: l.name,
+      reverse: l.reverse,
+      properties: l.properties,
+      owner: nodeOf.get(l.from),
+    }))
+    setNodes((all) => [...all, ...added])
+    setLines([...linesRef.current, ...newLines])
   }
 
   function pullOut(item, display) {
@@ -298,7 +324,7 @@ function SearchCanvasView() {
           New item
         </Button>
         {error && <span className="search-canvas-error">{error}</span>}
-        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it, or onto a new item to link it · maximize a search to give it the whole view</span>
+        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it, or into a create to link to it · maximize a search to give it the whole view</span>
       </search-canvas-toolbar>
       <search-canvas-surface
         ref={canvasRef}
@@ -330,8 +356,10 @@ function SearchCanvasView() {
                 <CreateNodeView
                   key={node.id}
                   {...common}
+                  zoom={view.zoom}
                   takePulled={() => pulling.current?.item ?? null}
-                  onCreated={(item) => placeCreated(node.id, item)}
+                  onCreated={(made) => placeCreated(node.id, made)}
+                  onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
                 />
               )
             if (node.kind === 'group')

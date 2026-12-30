@@ -2,18 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-
-/** Where the line from a box's centre towards a point leaves the box. */
-function exit(box, toward) {
-  const cx = box.x + box.width / 2
-  const cy = box.y + box.height / 2
-  const dx = toward.x - cx
-  const dy = toward.y - cy
-  const t = Math.min(dx ? box.width / 2 / Math.abs(dx) : Infinity, dy ? box.height / 2 / Math.abs(dy) : Infinity)
-  return { x: cx + dx * t, y: cy + dy * t }
-}
-
-const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+import { centre, exit } from './lineGeometry'
 
 /**
  * The links between broken-out items, as lines on the canvas: each end labelled with the link's name as seen from that

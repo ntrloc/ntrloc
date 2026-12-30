@@ -492,6 +492,22 @@ stays disabled until the request is ready. Create sends one request; the new ite
 node, loaded in full, and the node empties, ready for the next (one answer to "what happens after Create", to try).
 Several create nodes keep their drafts apart, so an interruption costs nothing.
 
+**Several items, linked: a canvas within the canvas** (worked out from the user's wireframes, 2026-12-30). The create
+node becomes a canvas of its own. "+ Add item" adds a new item as a tile, its type chosen in its header; existing items
+are dragged in from a search or the canvas and become tiles too. Items are *exploded*, not grouped: one tile per item
+and one line per link, so nothing shows twice (grouping would show a product inside its cover and the cover inside the
+product). A link is made by clicking "+ Link contributors" on a tile: an arrow follows the pointer, the tiles that
+could be its far end light up and the rest dim, and a click on one makes the link (Escape cancels). Rejected for
+making links: ports on tiles (an admin-tool idiom) and dragging one tile onto another (it moves things, and it isn't
+obvious). Each link's properties are edited in a box on its line, where it's also removed: the property belongs to the
+link, not to either end. **Why this matters beyond creates:** once existing items sit beside new ones, a create is just
+the case where every item is new; the same node, the same gestures and the line-box are how links between existing
+items would be edited. The node is really a workspace for one change, sent as the difference from how things are
+(open: which existing links to show, how pending changes look, and noticing someone else's change meanwhile).
+**Tracer bullet built** (2026-12-30): as above; reasons show on the tile they're about; after Create everything goes
+onto the canvas laid out as it was in the node, expanded, joined by lines, and the node starts again. Ideas noted:
+suggested links where a rule leaves one answer (a cover needing exactly one product, with one product in the node).
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

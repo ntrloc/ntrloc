@@ -209,9 +209,8 @@ search-node-criteria {
   flex: 1;
 }
 
-/* Buttons size to their label, as everywhere else, rather than stretching across their column. */
-.search-node-go,
-.create-node-submit {
+/* Go sizes to its label, as buttons do everywhere else, rather than stretching across its column. */
+.search-node-go {
   align-self: flex-end;
 }
 
@@ -509,42 +508,105 @@ search-node-toolbar.group-node-toolbar {
   color: var(--text-muted);
 }
 
-/* A create: a container of what's being made, in the search's black frame; the draft on the results' panel colour. */
-create-node-body {
+/* A create: a canvas of its own in the black frame, holding new items and existing ones as tiles, with lines between. */
+create-node-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 8px;
+}
+
+.create-linking-hint {
+  color: var(--accent);
+}
+
+create-node-area {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  margin: 0 8px;
+  background: #0c0c0e;
+  border: 1px solid #2a2b30;
+}
+
+create-node-area[data-linking] {
+  cursor: crosshair;
+}
+
+create-node-footer {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 420px;
-  padding: 0 8px 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 12px;
+}
+
+create-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* The far ends a link being made may go to are lit; the rest step back. */
+create-tile[data-target] {
+  outline: 3px solid var(--accent);
+  cursor: pointer;
+}
+
+create-tile[data-dim] {
+  opacity: 0.35;
+}
+
+create-tile-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  background: #3d3f46;
+  color: #fff;
+  cursor: move;
+  user-select: none;
 
   select-control {
-    display: block;
+    flex: 1;
+    min-width: 0;
   }
 
   .select {
     width: 100%;
   }
+
+  .icon-button {
+    margin-left: auto;
+    color: #fff;
+  }
 }
 
-create-draft {
-  display: flex;
-  flex-direction: column;
-  background: #2c2d32;
-  border: 1px solid #3d3f46;
-}
-
-create-draft-body {
+create-tile-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 10px 12px 12px;
 }
 
+.create-tile-label {
+  color: var(--text-h);
+}
+
 create-field,
-create-link {
+create-tile-link {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+create-tile-link .btn {
+  align-self: flex-start;
 }
 
 /* What the request still needs, beside what it's about. */
@@ -558,31 +620,51 @@ create-link {
   color: var(--text-muted);
 }
 
-create-reference {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+svg.create-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+
+  line {
+    stroke: #9a9ca4;
+    stroke-width: 1.5;
+  }
+
+  line.create-arrow {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  marker path {
+    fill: var(--accent);
+  }
 }
 
-create-reference-fields {
+/* A link's own properties, on its line, where it's also removed. Above the tiles, as small as its fields allow. */
+create-link-box {
+  position: absolute;
+  z-index: 100000;
   display: flex;
   flex-direction: column;
-  flex: 1;
-  gap: 4px;
-}
-
-/* Where an existing item is dropped to link to it: lit while something it takes is over it. */
-create-drop {
-  display: block;
-  padding: 10px;
-  border: 1px dashed #55575f;
+  gap: 8px;
+  min-width: 140px;
+  padding: 4px 8px 8px;
+  transform: translate(-50%, -50%);
+  background: #000;
+  border: 1px solid #55575f;
   border-radius: 8px;
-  color: var(--text-muted);
-  text-align: center;
 }
 
-create-drop[data-over] {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--text-h);
+create-link-box-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+
+  .icon-button {
+    margin-left: auto;
+  }
 }
