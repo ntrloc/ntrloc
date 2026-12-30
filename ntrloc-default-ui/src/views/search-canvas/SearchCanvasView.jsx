@@ -22,6 +22,8 @@ let topZ = 1
 
 /** How far right of an item its broken-out linked items go, and the space between them in their column. */
 const EXPAND_GAP = 280
+// How far below a create node's top its inner canvas starts: under its title bar and toolbar.
+const CREATE_AREA_TOP = 72
 const STACK_GAP = 24
 
 /**
@@ -130,37 +132,23 @@ function SearchCanvasView() {
   }
 
   /**
-   * What a create node just made, onto the canvas to its right, laid out as it was in the node: each new item an item
-   * node, loaded in full; each existing item too, unless it's on the canvas already; and each link a line between them.
+   * What a create node just made, onto the canvas where the node was, laid out as it was in the node: each new item an
+   * item node, collapsed and loaded in full, what it's linked to nested in it. Its work done, the create node goes.
    */
-  function placeCreated(createNodeId, { tiles, links }) {
+  function placeCreated(createNodeId, made) {
     const from = nodesRef.current.find((n) => n.id === createNodeId)
-    const left = from.x + (sizes[createNodeId]?.width ?? 920) + 60
-    const onCanvas = new Map(nodesRef.current.filter((n) => n.kind === 'item').map((n) => [n.item.itemId, n.id]))
-    const nodeOf = new Map()
-    const added = []
-    for (const tile of tiles) {
-      const there = tile.existing ? onCanvas.get(tile.item.itemId) : undefined
-      if (there !== undefined) {
-        nodeOf.set(tile.tileId, there)
-        continue
-      }
-      const id = nextId++
-      nodeOf.set(tile.tileId, id)
-      // Expanded already: its links are the lines drawn below, not nested tiles as well.
-      added.push({ id, kind: 'item', x: left + tile.x, y: from.y + tile.y, z: ++topZ, item: tile.item, display: null, load: true, expanded: true })
-    }
-    const newLines = links.map((l) => ({
-      id: l.linkId,
-      from: nodeOf.get(l.from),
-      to: nodeOf.get(l.to),
-      name: l.name,
-      reverse: l.reverse,
-      properties: l.properties,
-      owner: nodeOf.get(l.from),
+    const added = made.map((m) => ({
+      id: nextId++,
+      kind: 'item',
+      x: from.x + m.x,
+      y: from.y + CREATE_AREA_TOP + m.y,
+      z: ++topZ,
+      item: m.item,
+      display: null,
+      load: true,
     }))
-    setNodes((all) => [...all, ...added])
-    setLines([...linesRef.current, ...newLines])
+    setNodes((all) => [...all.filter((n) => n.id !== createNodeId), ...added])
+    if (selectedId === createNodeId) setSelectedId(null)
   }
 
   function pullOut(item, display) {
@@ -357,7 +345,8 @@ function SearchCanvasView() {
                   key={node.id}
                   {...common}
                   zoom={view.zoom}
-                  takePulled={() => pulling.current?.item ?? null}
+                  takePulled={() => pulling.current}
+                  onPullOut={pullOut}
                   onCreated={(made) => placeCreated(node.id, made)}
                   onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
                 />

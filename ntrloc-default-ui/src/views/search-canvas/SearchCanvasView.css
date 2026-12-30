@@ -594,8 +594,11 @@ create-tile-body {
   padding: 10px 12px 12px;
 }
 
-.create-tile-label {
-  color: var(--text-h);
+/* An existing item is as wide as what it shows needs, within reason. */
+create-tile[data-existing] {
+  width: max-content;
+  min-width: 300px;
+  max-width: 460px;
 }
 
 create-field,
@@ -615,13 +618,9 @@ create-tile-link .btn {
   color: var(--secondary);
 }
 
-.create-done {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 svg.create-lines {
   position: absolute;
+  z-index: 0;
   inset: 0 auto auto 0;
   width: 1px;
   height: 1px;
@@ -643,6 +642,10 @@ svg.create-lines {
   }
 }
 
+svg.create-arrow-layer {
+  z-index: 200000;
+}
+
 /* A link's own properties, on its line, where it's also removed. Above the tiles, as small as its fields allow. */
 create-link-box {
   position: absolute;
@@ -650,7 +653,8 @@ create-link-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 140px;
+  width: 200px;
+  box-sizing: border-box;
   padding: 4px 8px 8px;
   transform: translate(-50%, -50%);
   background: #000;

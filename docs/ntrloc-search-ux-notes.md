@@ -504,8 +504,11 @@ link, not to either end. **Why this matters beyond creates:** once existing item
 the case where every item is new; the same node, the same gestures and the line-box are how links between existing
 items would be edited. The node is really a workspace for one change, sent as the difference from how things are
 (open: which existing links to show, how pending changes look, and noticing someone else's change meanwhile).
-**Tracer bullet built** (2026-12-30): as above; reasons show on the tile they're about; after Create everything goes
-onto the canvas laid out as it was in the node, expanded, joined by lines, and the node starts again. Ideas noted:
+**Tracer bullet built** (2026-12-30): as above; reasons show on the tile they're about; making a link pushes tiles
+apart until every link's box fits between its ends; existing items keep what they showed and get their own Display
+menu. After Create the node goes and only the *new* items go onto the canvas where it was, collapsed, what they're linked
+to nested in them (expanding breaks it out as usual): existing items aren't shown again, since they weren't what was
+made. Ideas noted:
 suggested links where a rule leaves one answer (a cover needing exactly one product, with one product in the node).
 
 **Ideas noted, not yet pursued:**

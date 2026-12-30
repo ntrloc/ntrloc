@@ -7,7 +7,12 @@ import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import Input from '@ntrloc/ui-controls/input/Input'
 import Select from '@ntrloc/ui-controls/select/Select'
 import Switch from '@ntrloc/ui-controls/switch/Switch'
+import { useEffect, useState } from 'react'
+import { fetchItem } from '../../global/api'
+import DisplayMenuView from './DisplayMenuView'
+import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
+import { ItemDetails } from './ResultTileView'
 import { typeColor } from './typeColor'
 import { useReportedSize } from './useReportedSize'
 
@@ -44,11 +49,37 @@ export function Field({ property, value, onChange }) {
 }
 
 /**
+ * An existing item as it came in: what it showed where it was dragged from, with its own Display menu to show more or
+ * less of it. A linked item, which came with no more than its label, loads in full.
+ */
+function ExistingDetails({ tile, schema, type, onDisplay, onPullOut }) {
+  const [item, setItem] = useState(tile.display ? tile.item : null)
+  const [error, setError] = useState(null)
+  const display = tile.display ?? defaultDisplay(displayOptions(schema, type))
+  const needsLoading = !tile.display
+  useEffect(() => {
+    if (!needsLoading) return
+    fetchItem(tile.item.itemType, tile.item.itemId).then(setItem, (e) => setError(e.message))
+    // Loads once, as it came in; choosing what to display afterwards doesn't load it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tile.item.itemType, tile.item.itemId])
+  return (
+    <>
+      <item-node-label-row>
+        <item-node-label>{(item ?? tile.item).displayLabel}</item-node-label>
+        <DisplayMenuView options={displayOptions(schema, type)} display={display} onChange={onDisplay} />
+      </item-node-label-row>
+      {item ? <ItemDetails item={item} display={display} pullOutLinked={(linked) => onPullOut(linked, null)} /> : <p className="search-node-none">{error ?? 'Loading…'}</p>}
+    </>
+  )
+}
+
+/**
  * One item in a create node, moved by its header: a new one (its type chosen in the header, its properties typed in)
  * or an existing one dropped in. Either may start a link, one button per link its type has; while a link is being
  * made, a tile that could be its far end is lit and the rest are dimmed. reasons: what the request still needs of it.
  */
-function CreateTileView({ tile, schema, types, reasons, linking, onMove, onFocus, onRemove, onChooseType, onValue, onStartLink, onSize }) {
+function CreateTileView({ tile, schema, types, reasons, linking, onMove, onFocus, onRemove, onChooseType, onValue, onDisplay, onPullOut, onStartLink, onSize }) {
   const ref = useReportedSize(onSize)
   const isDraft = tile.kind === 'draft'
   const typeName = isDraft ? tile.typeName : tile.item.itemType
@@ -85,7 +116,7 @@ function CreateTileView({ tile, schema, types, reasons, linking, onMove, onFocus
     >
       {header}
       <create-tile-body>
-        {!isDraft && <span className="create-tile-label">{tile.item.displayLabel}</span>}
+        {!isDraft && <ExistingDetails tile={tile} schema={schema} type={type} onDisplay={onDisplay} onPullOut={onPullOut} />}
         {isDraft &&
           type?.properties.map((p) => (
             <create-field key={p.name}>

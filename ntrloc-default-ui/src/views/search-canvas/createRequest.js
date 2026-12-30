@@ -21,7 +21,7 @@ function valueOf(text, type) {
   return text
 }
 
-export function typedProperties(values, properties) {
+function typedProperties(values, properties) {
   return Object.fromEntries(
     properties.map((p) => [p.name, valueOf(values[p.name], p.type)]).filter(([, v]) => v !== undefined && !Number.isNaN(v)),
   )
