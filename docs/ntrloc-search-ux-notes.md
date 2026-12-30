@@ -508,7 +508,28 @@ items would be edited. The node is really a workspace for one change, sent as th
 apart until every link's box fits between its ends; existing items keep what they showed and get their own Display
 menu. After Create the node goes and only the *new* items go onto the canvas where it was, collapsed, what they're linked
 to nested in them (expanding breaks it out as usual): existing items aren't shown again, since they weren't what was
-made. Ideas noted:
+made.
+
+**Keep the change set, drop the container** (2026-12-30). The create node works for creates but not for edits, nor for
+creating and editing together: an existing item already has a place (the canvas, a search, a group), and making the
+user move it into a box before changing it is backwards. What the create node got right is the *change set*: the
+totality of what's being changed (this is new, that is new, they're linked, this new thing is linked to that existing
+one, that one's title is corrected) is visible, and it's all saved or all cancelled. So the change set belongs to the
+canvas, not to a node: items are edited where they're seen, new items appear on the canvas as draft nodes, links are
+made between any nodes with the same click-to-link gesture, every pending change is marked where it is, and one quiet
+summary (only while something's pending: "3 changes · Save · Discard") saves them all as one mutation. **The change set
+is implicit:** editing one property on one item and saving it must not demand any handling of a change set; the user
+mostly never notices one. Handling it directly is rare, and amounts to **suspend edit / resume edit**: set everything
+pending aside (an interruption gets a clean canvas), and bring it back later. Another case of keeping the simple stuff
+simple and the hard stuff possible, without the hard stuff getting in the way. Open: where suspended changes live
+(the browser for now; on the server they'd meet drafts and sandboxes), and whether search results are editable in place
+too. **Tracer bullet built** (2026-12-30), replacing the create node: ✎ on an item node turns its properties into
+fields, each change marked and the node outlined as pending; "+ New item" puts a dashed draft node on the canvas; a
+draft's "Link …" lights the nodes that could be the far end, and the link is a dashed line through a box of its
+properties, with room made for it; the summary ("n changes · Save · Discard") appears only while something's pending,
+Save stays disabled until the change is ready, and Save sends one mutation (creates, updates and links together), after
+which drafts become item nodes where they were and every item changed or linked loads again. Not yet: suspend/resume,
+removing existing links, links started from an existing item. Ideas noted:
 suggested links where a rule leaves one answer (a cover needing exactly one product, with one product in the node).
 
 **Ideas noted, not yet pursued:**

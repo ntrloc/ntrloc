@@ -5,12 +5,15 @@
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchProjectionSchema } from '../../global/api'
-import CreateNodeView from './CreateNodeView'
+import { refOf, requirementsByDraft } from './changeRequest'
+import DraftNodeView from './DraftNodeView'
 import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
 import { displayOptions } from './displayChoice'
 import LinkLinesView from './LinkLinesView'
+import PendingLinksView from './PendingLinksView'
 import SearchNodeView from './SearchNodeView'
+import { usePendingChange } from './usePendingChange'
 import './SearchCanvasView.css'
 
 const MIN_ZOOM = 0.3
@@ -22,15 +25,15 @@ let topZ = 1
 
 /** How far right of an item its broken-out linked items go, and the space between them in their column. */
 const EXPAND_GAP = 280
-// How far below a create node's top its inner canvas starts: under its title bar and toolbar.
-const CREATE_AREA_TOP = 72
 const STACK_GAP = 24
 
 /**
  * An infinite canvas of searches, each a node holding its criteria and, once run, its results. Scrolling pans,
  * Ctrl/Cmd+scroll zooms, dragging the background pans; a node moves by its title bar. Clicking a node selects it, and
  * over the selected node the wheel scrolls its results instead; clicking the background deselects it. A maximized search
- * covers the viewport: the canvas holds still and the wheel scrolls its results, until it's restored.
+ * covers the viewport: the canvas holds still and the wheel scrolls its results, until it's restored. Items are edited
+ * where they're shown, new ones are made as draft nodes, and links are made between any of them; all of it is the
+ * pending change, marked where it is and saved (or discarded) together from one quiet summary.
  */
 function SearchCanvasView() {
   const [schema, setSchema] = useState(null)
@@ -55,6 +58,9 @@ function SearchCanvasView() {
   maximizedRef.current = maximizedId
   // The result being dragged out of a search, and how that search showed it.
   const pulling = useRef(null)
+  const change = usePendingChange(schema, nodes, setNodes, sizes)
+  // Where the pointer is, in canvas units, while a link is being made: where its arrow points.
+  const [pointer, setPointer] = useState(null)
 
   useEffect(() => {
     fetchProjectionSchema().then(setSchema, (e) => setError(e.message))
@@ -121,35 +127,44 @@ function SearchCanvasView() {
     window.addEventListener('pointerup', up)
   }
 
-  /** A new search or create node near the view's top-left, each a little further down and right than the last. */
+  /**
+   * A new search, or a new item (a draft, part of the pending change), near the view's top-left, each a little further
+   * down and right than the last.
+   */
   function addNode(kind) {
     const el = canvasRef.current
     const offset = (nodes.length % 6) * 30
     const x = view.x + (el ? 40 / view.zoom : 0) + offset
     const y = view.y + (el ? 40 / view.zoom : 0) + offset
     const id = nextId++
-    setNodes((all) => [...all, { id, kind, x, y, z: ++topZ }])
+    const node = kind === 'draft' ? { id, kind, x, y, z: ++topZ, typeName: '', values: {} } : { id, kind, x, y, z: ++topZ }
+    setNodes((all) => [...all, node])
     setSelectedId(id)
   }
 
-  /**
-   * What a create node just made, onto the canvas where the node was, laid out as it was in the node: each new item an
-   * item node, collapsed and loaded in full, what it's linked to nested in it. Its work done, the create node goes.
-   */
-  function placeCreated(createNodeId, made) {
-    const from = nodesRef.current.find((n) => n.id === createNodeId)
-    const added = made.map((m) => ({
-      id: nextId++,
-      kind: 'item',
-      x: from.x + m.x,
-      y: from.y + CREATE_AREA_TOP + m.y,
-      z: ++topZ,
-      item: m.item,
-      display: null,
-      load: true,
-    }))
-    setNodes((all) => [...all.filter((n) => n.id !== createNodeId), ...added])
-    if (selectedId === createNodeId) setSelectedId(null)
+  /** A pointer position in canvas units. */
+  function canvasPoint(event) {
+    const rect = canvasRef.current.getBoundingClientRect()
+    const current = viewRef.current
+    return { x: current.x + (event.clientX - rect.left) / current.zoom, y: current.y + (event.clientY - rect.top) / current.zoom }
+  }
+
+  /** While a link is being made, a press anywhere finishes it on a lit node, or stops it. */
+  function pressWhileLinking(event) {
+    if (!change.linking) return
+    event.stopPropagation()
+    event.preventDefault()
+    change.finishLink(Number(event.target.closest('[data-tile-id]')?.dataset.tileId))
+  }
+
+  const linkStateOf = (node) => {
+    if (!change.linking || node.id === change.linking.from) return undefined
+    return change.linking.targets.has(node.id) ? 'target' : 'dim'
+  }
+
+  function chooseDraftType(id, typeName) {
+    setNodes((all) => all.map((n) => (n.id === id ? { ...n, typeName, values: {} } : n)))
+    change.forget(new Set([id]), nodes)
   }
 
   function pullOut(item, display) {
@@ -157,7 +172,7 @@ function SearchCanvasView() {
   }
 
   function dragOver(event) {
-    if (!pulling.current || event.target.closest('search-node, item-node, group-node, create-node')) return
+    if (!pulling.current || event.target.closest('search-node, item-node, group-node, draft-node')) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
@@ -166,7 +181,7 @@ function SearchCanvasView() {
   function drop(event) {
     const pulled = pulling.current
     pulling.current = null
-    if (!pulled || event.target.closest('search-node, item-node, group-node, create-node')) return
+    if (!pulled || event.target.closest('search-node, item-node, group-node, draft-node')) return
     event.preventDefault()
     const rect = canvasRef.current.getBoundingClientRect()
     const current = viewRef.current
@@ -256,7 +271,9 @@ function SearchCanvasView() {
   function close(id) {
     const all = nodesRef.current
     const removed = brokenOut(all, id).add(id)
-    setNodes(all.filter((n) => !removed.has(n.id)))
+    const remaining = all.filter((n) => !removed.has(n.id))
+    setNodes(remaining)
+    change.forget(removed, remaining)
     setLines(linesRef.current.filter((l) => !removed.has(l.from) && !removed.has(l.to)))
     if (removed.has(maximizedId)) setMaximizedId(null)
     if (removed.has(selectedId)) setSelectedId(null)
@@ -303,30 +320,66 @@ function SearchCanvasView() {
     })
   }
 
+  const boxes = Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))
+  const reasons = requirementsByDraft(change.validation)
+  const types = schema?.items.filter((t) => !t.abstractType) ?? []
+
   return (
     <search-canvas-view>
       <search-canvas-toolbar>
         <Button icon="plus" className="search-canvas-new" onClick={() => addNode('search')} disabled={!schema}>
           New search
         </Button>
-        <Button variant="secondary" icon="plus" onClick={() => addNode('create')} disabled={!schema}>
+        <Button variant="secondary" icon="plus" onClick={() => addNode('draft')} disabled={!schema}>
           New item
         </Button>
         {error && <span className="search-canvas-error">{error}</span>}
-        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it, or into a create to link to it · maximize a search to give it the whole view</span>
+        {change.linking ? (
+          <span className="search-canvas-linking">Click a lit item to link it as {change.linking.name} · Escape to cancel</span>
+        ) : (
+          <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it · ✎ on an item edits it · maximize a search to give it the whole view</span>
+        )}
+        {change.pending && (
+          <change-summary>
+            {change.problems.map((p) => (
+              <span key={`${p.path}:${p.message}`} className="change-reason">
+                {p.message}
+              </span>
+            ))}
+            <span>{change.count === 1 ? '1 change' : `${change.count} changes`}</span>
+            <Button onClick={change.save} disabled={!change.ready}>
+              {change.busy ? 'Saving…' : 'Save'}
+            </Button>
+            <Button variant="ghost-secondary" onClick={change.discard} disabled={change.busy}>
+              Discard
+            </Button>
+          </change-summary>
+        )}
       </search-canvas-toolbar>
       <search-canvas-surface
         ref={canvasRef}
         onPointerDown={startPan}
+        onPointerDownCapture={pressWhileLinking}
+        onPointerMove={(e) => change.linking && setPointer(canvasPoint(e))}
+        data-linking={change.linking ? '' : undefined}
         onDragOver={dragOver}
         onDrop={drop}
         onDragEnd={() => (pulling.current = null)}
       >
         <search-canvas-world style={{ transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
-          <LinkLinesView
-            lines={lines}
-            boxes={Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))}
-          />
+          <LinkLinesView lines={lines} boxes={boxes} />
+          {schema && (
+            <PendingLinksView
+              schema={schema}
+              tiles={nodes}
+              links={change.links}
+              boxes={boxes}
+              linking={change.linking}
+              pointer={pointer}
+              onValue={change.setLinkValue}
+              onRemove={change.removeLink}
+            />
+          )}
           {nodes.map((node) => {
             const common = {
               node,
@@ -340,15 +393,18 @@ function SearchCanvasView() {
               onClose: () => close(node.id),
             }
             const maximized = node.id === maximizedId
-            if (node.kind === 'create')
+            if (node.kind === 'draft')
               return (
-                <CreateNodeView
+                <DraftNodeView
                   key={node.id}
                   {...common}
-                  zoom={view.zoom}
-                  takePulled={() => pulling.current}
-                  onPullOut={pullOut}
-                  onCreated={(made) => placeCreated(node.id, made)}
+                  types={types}
+                  reasons={reasons['$' + refOf(node)]}
+                  linkState={linkStateOf(node)}
+                  onRemove={() => close(node.id)}
+                  onChooseType={(typeName) => chooseDraftType(node.id, typeName)}
+                  onValue={(name, value) => setNodes((all) => all.map((n) => (n.id === node.id ? { ...n, values: { ...n.values, [name]: value } } : n)))}
+                  onStartLink={(name) => change.startLink(node, name)}
                   onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
                 />
               )
@@ -367,6 +423,9 @@ function SearchCanvasView() {
                 key={node.id}
                 {...common}
                 zoom={view.zoom}
+                pending={change.edits[node.item.itemId]}
+                linkState={linkStateOf(node)}
+                onEdit={(name, value, original) => change.edit(node.item, name, value, original)}
                 onPullOut={pullOut}
                 onExpand={(item, display) => expand(node.id, item, display)}
                 onCollapse={() => collapse(node.id)}

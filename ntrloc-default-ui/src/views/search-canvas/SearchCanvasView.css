@@ -57,8 +57,7 @@ search-canvas-world {
    of a search gets the same frame. */
 search-node,
 item-node,
-group-node,
-create-node {
+group-node {
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -71,7 +70,7 @@ create-node {
 search-node[data-selected],
 item-node[data-selected],
 group-node[data-selected],
-create-node[data-selected] {
+draft-node[data-selected] {
   outline: 2px solid var(--accent);
 }
 
@@ -151,7 +150,9 @@ item-node {
   overflow: hidden;
 }
 
+/* Room either side of the title for an item's three buttons, so it stays centred. */
 canvas-node-header[data-item-type] {
+  padding: 5px 80px;
   color: #fff;
 }
 
@@ -517,61 +518,48 @@ search-node-toolbar.group-node-toolbar {
   color: var(--text-muted);
 }
 
-/* A create: a canvas of its own in the black frame, holding new items and existing ones as tiles, with lines between. */
-create-node-toolbar {
+/* The pending change: everything edited, made or linked since the last save, marked where it is. */
+change-summary {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 8px 8px;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+
+  > .btn {
+    flex: none;
+  }
 }
 
-.create-linking-hint {
+.search-canvas-linking {
   color: var(--accent);
 }
 
-create-node-area {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  margin: 0 8px;
-  background: #0c0c0e;
-  border: 1px solid #2a2b30;
-}
-
-create-node-area[data-linking] {
+search-canvas-surface[data-linking] {
   cursor: crosshair;
 }
 
-create-node-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 8px 12px;
+/* What the change still needs, beside what it's about. */
+.change-reason {
+  margin: 0;
+  color: var(--secondary);
+  white-space: normal;
 }
 
-create-tile {
+/* A new item, not yet saved: dashed, as it isn't real yet. */
+draft-node {
   position: absolute;
   display: flex;
   flex-direction: column;
   width: 300px;
   background: #2c2d32;
-  border: 1px solid #3d3f46;
+  border: 2px dashed #9a9ca4;
   border-radius: 8px;
   overflow: hidden;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
 }
 
-/* The far ends a link being made may go to are lit; the rest step back. */
-create-tile[data-target] {
-  outline: 3px solid var(--accent);
-  cursor: pointer;
-}
-
-create-tile[data-dim] {
-  opacity: 0.35;
-}
-
-create-tile-header {
+draft-node-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -596,40 +584,55 @@ create-tile-header {
   }
 }
 
-create-tile-body {
+draft-node-body,
+item-node-fields {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+draft-node-body {
   padding: 10px 12px 12px;
 }
 
-/* An existing item is as wide as what it shows needs, within reason. */
-create-tile[data-existing] {
-  width: max-content;
-  min-width: 300px;
-  max-width: 460px;
-}
-
-create-field,
-create-tile-link {
+change-field,
+draft-node-link {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-create-tile-link .btn {
+draft-node-link .btn {
   align-self: flex-start;
 }
 
-/* What the request still needs, beside what it's about. */
-.create-reason {
-  margin: 0;
-  color: var(--secondary);
+/* A changed value, until the change is saved or discarded. */
+change-field[data-changed] {
+  padding-left: 8px;
+  border-left: 3px solid var(--secondary);
 }
 
-svg.create-lines {
+/* An item with changes waiting to be saved. */
+item-node[data-pending] {
+  outline: 2px dashed var(--secondary);
+  outline-offset: 2px;
+}
+
+/* While a link is being made: what could be its far end is lit, and the rest steps back. */
+draft-node[data-target],
+item-node[data-target] {
+  outline: 3px solid var(--accent);
+  cursor: pointer;
+}
+
+draft-node[data-dim],
+item-node[data-dim] {
+  opacity: 0.35;
+}
+
+/* Links waiting to be saved: dashed, as they aren't real yet. */
+svg.pending-lines {
   position: absolute;
-  z-index: 0;
   inset: 0 auto auto 0;
   width: 1px;
   height: 1px;
@@ -637,13 +640,15 @@ svg.create-lines {
   pointer-events: none;
 
   line {
-    stroke: #9a9ca4;
+    stroke: #c9cbd2;
     stroke-width: 1.5;
+    stroke-dasharray: 6 4;
   }
 
-  line.create-arrow {
+  line.pending-arrow {
     stroke: var(--accent);
     stroke-width: 2;
+    stroke-dasharray: none;
   }
 
   marker path {
@@ -651,14 +656,15 @@ svg.create-lines {
   }
 }
 
-svg.create-arrow-layer {
-  z-index: 200000;
+/* Above every node, but under a maximized search, which covers everything. */
+svg.pending-arrow-layer {
+  z-index: 950000;
 }
 
-/* A link's own properties, on its line, where it's also removed. Above the tiles, as small as its fields allow. */
-create-link-box {
+/* A pending link's own properties, on its line, where it's also removed. Above the nodes. */
+pending-link-box {
   position: absolute;
-  z-index: 100000;
+  z-index: 900000;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -667,11 +673,11 @@ create-link-box {
   padding: 4px 8px 8px;
   transform: translate(-50%, -50%);
   background: #000;
-  border: 1px solid #55575f;
+  border: 1px dashed #9a9ca4;
   border-radius: 8px;
 }
 
-create-link-box-header {
+pending-link-box-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -680,4 +686,5 @@ create-link-box-header {
   .icon-button {
     margin-left: auto;
   }
+}
 }
