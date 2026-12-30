@@ -208,7 +208,7 @@ function CreateNodeView({ node, schema, selected, onMove, onFocus, onClose, take
           </p>
         ))}
         {created && <p className="create-done">Created a new {created}: it's on the canvas.</p>}
-        <Button onClick={create} disabled={!type || busy || !validation?.ready}>
+        <Button className="create-node-submit" onClick={create} disabled={!type || busy || !validation?.ready}>
           {busy ? 'Creating…' : 'Create'}
         </Button>
       </create-node-body>

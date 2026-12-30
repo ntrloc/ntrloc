@@ -209,6 +209,12 @@ search-node-criteria {
   flex: 1;
 }
 
+/* Buttons size to their label, as everywhere else, rather than stretching across their column. */
+.search-node-go,
+.create-node-submit {
+  align-self: flex-end;
+}
+
 .search-node-go[data-stale] {
   outline: 2px solid var(--secondary);
   outline-offset: 2px;
@@ -241,17 +247,6 @@ criterion-value {
   position: relative;
   display: flex;
   flex-direction: column;
-
-  /* No shared control is an unlabelled text box, so this one matches the shared Select. */
-  > input {
-    min-width: 0;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg);
-    color: var(--text-h);
-    font: inherit;
-  }
 }
 
 criterion-counts {
@@ -298,18 +293,6 @@ criterion-picked {
   padding: 2px 4px 2px 8px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 30%, #2c2d32);
-
-  button {
-    padding: 0 3px;
-    border: none;
-    background: none;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-
-  button:hover {
-    color: var(--text);
-  }
 }
 
 /* A fixed toolbar and pager, with only the tiles scrolling between them. */
@@ -357,7 +340,7 @@ search-node-results[data-stale] search-node-grid {
   margin: 0;
   padding: 6px 8px;
   border: 1px solid var(--accent);
-  color: var(--text);
+  color: var(--ui-text);
 }
 
 .search-node-none {

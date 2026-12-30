@@ -1,0 +1,25 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* Select's box, so the two line up in a row. */
+.text-box {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+}
+
+.text-box::placeholder {
+  color: var(--text);
+}
+
+.text-box:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

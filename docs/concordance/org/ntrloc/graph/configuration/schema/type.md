@@ -125,14 +125,14 @@ indexes say the same; this says it in words). `self` is the one being renamed, o
 
 ### `SchemaMutationValidation#facetableType(PropertyType)`
 
-Facetable is an admin-controlled opt-in (ItemProjectionEngine.isTermsFacetable), but
+Facetable is an admin-controlled opt-in (AdminPropertyDefinitionView.usableAsFacet), but
 only ever meaningful on top of real structural eligibility -- SINGLE cardinality, and
 either BOOLEAN or a type that can carry a controlled list (ControlledListValues.SUPPORTED_TYPES).
 Deliberately does NOT also require a controlled list already be
 attached: an admin drafting a brand-new property has no property id yet to attach one to
 (that's a separate call, after this one returns), so "facetable checked, list not attached
 yet" is a normal, transient step in the real workflow, not an invalid state -- it just means
-isTermsFacetable won't actually treat it as facetable until the list catches up. What this
+usableAsFacet won't actually treat it as facetable until the list catches up. What this
 rejects is only the combinations that could never be valid regardless of sequencing:
 LIST/SET cardinality, or a type that can't carry a controlled list and isn't BOOLEAN.
 
