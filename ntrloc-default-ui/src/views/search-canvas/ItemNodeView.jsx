@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { fetchItem } from '../../global/api'
+import Button from '@ntrloc/ui-controls/button/Button'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import DisplayMenuView from './DisplayMenuView'
 import { Field } from './FieldView'
@@ -34,10 +35,10 @@ const withPending = (item, pending) => (pending ? { ...item, properties: { ...it
  * Expanded, its linked items are nodes of their own, joined to it by lines; collapsed, they're back as nested tiles. It
  * sizes to what it shows until resized by its grip; then what doesn't fit scrolls. Edited in place: its properties
  * become fields, and what's changed joins the pending change (`pending`: this item's changed values), marked until the
- * change is saved or discarded. linkState: while a link is being made, 'target' when it could be the far end, 'dim' when
+ * change is saved or discarded; its links can be added to from here too. linkState: while a link is being made, 'target' when it could be the far end, 'dim' when
  * it couldn't.
  */
-function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onSize }) {
+function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, onSize }) {
   const type = schema?.items.find((t) => t.name === node.item.itemType)
   const [display, setDisplay] = useState(() => node.display ?? defaultDisplay(displayOptions(schema, type)))
   const [item, setItem] = useState(node.load ? null : node.item)
@@ -98,6 +99,13 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
                 </change-field>
               )
             })}
+            {Object.keys(type?.links ?? {}).map((name) => (
+              <draft-node-link key={name}>
+                <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name, new Set((item.links?.[name] ?? []).map((l) => l.item.itemId)))}>
+                  Link {name}
+                </Button>
+              </draft-node-link>
+            ))}
           </item-node-fields>
         )}
         {item ? (

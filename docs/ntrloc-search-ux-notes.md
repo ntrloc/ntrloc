@@ -529,8 +529,14 @@ draft's "Link …" lights the nodes that could be the far end, and the link is a
 properties, with room made for it; the summary ("n changes · Save · Discard") appears only while something's pending,
 Save stays disabled until the change is ready, and Save sends one mutation (creates, updates and links together), after
 which drafts become item nodes where they were and every item changed or linked loads again. Not yet: suspend/resume,
-removing existing links, links started from an existing item. Ideas noted:
+removing existing links, editing an existing link's properties. Ideas noted:
 suggested links where a rule leaves one answer (a cover needing exactly one product, with one product in the node).
+
+Links between existing items (2026-12-30): ✎ opens an item's links as well as its properties, so an item node in edit
+mode has the same "Link {name}" buttons as a draft, and linking works the same from there. Items it's already linked to
+through that link, from either end, aren't lit. Next, proposed: in edit mode, nested links become rows with their
+property fields and an unlink button; a line's box becomes editable while either end is in edit mode; a removed link
+stays visible (struck through, or a red dashed line) with an undo until the change is saved.
 
 **Ideas noted, not yet pursued:**
 

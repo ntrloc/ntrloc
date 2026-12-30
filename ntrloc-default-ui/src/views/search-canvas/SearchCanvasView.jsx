@@ -426,6 +426,7 @@ function SearchCanvasView() {
                 pending={change.edits[node.item.itemId]}
                 linkState={linkStateOf(node)}
                 onEdit={(name, value, original) => change.edit(node.item, name, value, original)}
+                onStartLink={(name, linkedIds) => change.startLink(node, name, linkedIds)}
                 onPullOut={pullOut}
                 onExpand={(item, display) => expand(node.id, item, display)}
                 onCollapse={() => collapse(node.id)}

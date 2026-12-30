@@ -77,9 +77,10 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
     })
   }
 
-  function startLink(node, name) {
+  /** Starts a link from a node; linkedIds: the items it's already linked to through this link, which can't be lit. */
+  function startLink(node, name, linkedIds = new Set()) {
     const targets = typeOf(schema, node).links[name].targets
-    const eligible = nodes.filter((n) => n.id !== node.id && linkable(n) && isA(schema, typeNameOf(n), targets))
+    const eligible = nodes.filter((n) => n.id !== node.id && linkable(n) && isA(schema, typeNameOf(n), targets) && !(n.kind === 'item' && linkedIds.has(n.item.itemId)))
     setLinking({ from: node.id, name, targets: new Set(eligible.filter((n) => !alreadyLinked(schema, links, node, name, n)).map((n) => n.id)) })
   }
 
