@@ -80,11 +80,12 @@ function SearchCanvasView() {
         return
       }
       const zooming = event.ctrlKey || event.metaKey
-      // Dropdowns scroll natively (above); over the selected search, the wheel scrolls its results.
-      const node = event.target.closest('search-node[data-selected], group-node[data-selected]')
+      // Dropdowns scroll natively (above); over the selected search, the wheel scrolls its results, and over a selected
+      // item resized too small for what it shows, what it shows.
+      const node = event.target.closest('search-node[data-selected], group-node[data-selected], item-node[data-selected]')
       if (node && !zooming) {
-        const results = node.querySelector('search-node-scroll')
-        if (results) {
+        const results = node.querySelector('search-node-scroll, item-node-body')
+        if (results && results.scrollHeight + results.scrollWidth > results.clientHeight + results.clientWidth) {
           event.preventDefault()
           results.scrollBy(event.deltaX, event.deltaY)
           return
@@ -365,6 +366,7 @@ function SearchCanvasView() {
               <ItemNodeView
                 key={node.id}
                 {...common}
+                zoom={view.zoom}
                 onPullOut={pullOut}
                 onExpand={(item, display) => expand(node.id, item, display)}
                 onCollapse={() => collapse(node.id)}

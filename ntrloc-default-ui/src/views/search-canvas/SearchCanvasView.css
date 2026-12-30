@@ -136,6 +136,15 @@ item-node-body {
   padding: 8px 12px 12px;
 }
 
+/* Resized, the node keeps its size and its body scrolls whatever doesn't fit. */
+item-node[data-sized] item-node-body {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  overflow: auto;
+}
+
 /* An item is one frame with rounded corners, its type colour as its title bar (clipped to the corners): no tile inside. */
 item-node {
   border-radius: 8px;
