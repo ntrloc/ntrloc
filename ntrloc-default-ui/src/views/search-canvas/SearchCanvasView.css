@@ -14,6 +14,12 @@ search-canvas-toolbar {
   align-items: center;
   gap: 16px;
   padding: 12px;
+
+  /* The buttons keep their size; the hint is what wraps. */
+  > .btn {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 
 .search-canvas-hint {
@@ -51,7 +57,8 @@ search-canvas-world {
    of a search gets the same frame. */
 search-node,
 item-node,
-group-node {
+group-node,
+create-node {
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -63,7 +70,8 @@ group-node {
 
 search-node[data-selected],
 item-node[data-selected],
-group-node[data-selected] {
+group-node[data-selected],
+create-node[data-selected] {
   outline: 2px solid var(--accent);
 }
 
@@ -516,4 +524,82 @@ search-node-toolbar.group-node-toolbar {
 
 .group-node-loading {
   color: var(--text-muted);
+}
+
+/* A create: a container of what's being made, in the search's black frame; the draft on the results' panel colour. */
+create-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 420px;
+  padding: 0 8px 8px;
+
+  select-control {
+    display: block;
+  }
+
+  .select {
+    width: 100%;
+  }
+}
+
+create-draft {
+  display: flex;
+  flex-direction: column;
+  background: #2c2d32;
+  border: 1px solid #3d3f46;
+}
+
+create-draft-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px 12px;
+}
+
+create-field,
+create-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* What the request still needs, beside what it's about. */
+.create-reason {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.create-done {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+create-reference {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+create-reference-fields {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 4px;
+}
+
+/* Where an existing item is dropped to link to it: lit while something it takes is over it. */
+create-drop {
+  display: block;
+  padding: 10px;
+  border: 1px dashed #55575f;
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+create-drop[data-over] {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--text-h);
 }

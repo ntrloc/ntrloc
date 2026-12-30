@@ -473,6 +473,25 @@ signing back in when a session expires (today the calls just fail).
 
 **Open.** "There's a lot more to it than that": the discussion continues, with screenshots, from here.
 
+**Creates: a create node** (discussion opened 2026-12-29; less settled than reads, explored by feel). Creates are for
+any user. Like a search node, a create node is a container, not an item: it holds in-flight items, submitted together
+as one mutation request (all or nothing), so several items can eventually be created at once. Links to existing items
+are made by dropping a search result or linked item onto a draft: the existing item joins the node as a reference tile
+(option (b); not lines out to the canvas), so the request and everything it touches stay together, as criteria and
+results do. Guidance from `/api/mutation/validate` shows beside each field and link what's still needed. **Why a node
+of its own:** a user in the middle of a complicated create, interrupted with a request to create something else "really
+quick", opens another create node, makes the quick item, and returns to the first with nothing lost. **Open:** whether
+the same container later holds edits too (which would suggest a more general name), and what happens after Create.
+
+**Tracer bullet built** (2026-12-29): "+ New item" opens a create node: a type, then one draft (a tile in its type's
+colour marked "(new)") with each property as a shared-control field (text, number, date, list, switch) and, for each
+link, a dashed drop zone. Dropping a search result or linked item of an accepted type adds it as a reference tile with
+the link's own properties as fields. The draft is checked after each pause in editing; each requirement's reason shows
+beside its field or link ("'title' is required for a Cover", "a Cover needs exactly 1 through 'product'"), and Create
+stays disabled until the request is ready. Create sends one request; the new item appears on the canvas beside the
+node, loaded in full, and the node empties, ready for the next (one answer to "what happens after Create", to try).
+Several create nodes keep their drafts apart, so an interruption costs nothing.
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

@@ -5,6 +5,7 @@
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchProjectionSchema } from '../../global/api'
+import CreateNodeView from './CreateNodeView'
 import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
 import { displayOptions } from './displayChoice'
@@ -117,14 +118,23 @@ function SearchCanvasView() {
     window.addEventListener('pointerup', up)
   }
 
-  function addSearch() {
+  /** A new search or create node near the view's top-left, each a little further down and right than the last. */
+  function addNode(kind) {
     const el = canvasRef.current
     const offset = (nodes.length % 6) * 30
     const x = view.x + (el ? 40 / view.zoom : 0) + offset
     const y = view.y + (el ? 40 / view.zoom : 0) + offset
     const id = nextId++
-    setNodes((all) => [...all, { id, kind: 'search', x, y, z: ++topZ }])
+    setNodes((all) => [...all, { id, kind, x, y, z: ++topZ }])
     setSelectedId(id)
+  }
+
+  /** What was just made by a create node, onto the canvas beside it, loaded in full as any item node is. */
+  function placeCreated(createNodeId, item) {
+    const from = nodesRef.current.find((n) => n.id === createNodeId)
+    const width = sizes[createNodeId]?.width ?? 440
+    const id = nextId++
+    setNodes((all) => [...all, { id, kind: 'item', x: from.x + width + 60, y: from.y, z: ++topZ, item, display: null, load: true }])
   }
 
   function pullOut(item, display) {
@@ -132,7 +142,7 @@ function SearchCanvasView() {
   }
 
   function dragOver(event) {
-    if (!pulling.current || event.target.closest('search-node, item-node, group-node')) return
+    if (!pulling.current || event.target.closest('search-node, item-node, group-node, create-node')) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
@@ -141,7 +151,7 @@ function SearchCanvasView() {
   function drop(event) {
     const pulled = pulling.current
     pulling.current = null
-    if (!pulled || event.target.closest('search-node, item-node, group-node')) return
+    if (!pulled || event.target.closest('search-node, item-node, group-node, create-node')) return
     event.preventDefault()
     const rect = canvasRef.current.getBoundingClientRect()
     const current = viewRef.current
@@ -281,11 +291,14 @@ function SearchCanvasView() {
   return (
     <search-canvas-view>
       <search-canvas-toolbar>
-        <Button icon="plus" className="search-canvas-new" onClick={addSearch} disabled={!schema}>
+        <Button icon="plus" className="search-canvas-new" onClick={() => addNode('search')} disabled={!schema}>
           New search
         </Button>
+        <Button variant="secondary" icon="plus" onClick={() => addNode('create')} disabled={!schema}>
+          New item
+        </Button>
         {error && <span className="search-canvas-error">{error}</span>}
-        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it · maximize a search to give it the whole view</span>
+        <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it, or onto a new item to link it · maximize a search to give it the whole view</span>
       </search-canvas-toolbar>
       <search-canvas-surface
         ref={canvasRef}
@@ -312,6 +325,15 @@ function SearchCanvasView() {
               onClose: () => close(node.id),
             }
             const maximized = node.id === maximizedId
+            if (node.kind === 'create')
+              return (
+                <CreateNodeView
+                  key={node.id}
+                  {...common}
+                  takePulled={() => pulling.current?.item ?? null}
+                  onCreated={(item) => placeCreated(node.id, item)}
+                />
+              )
             if (node.kind === 'group')
               return (
                 <GroupNodeView
@@ -347,7 +369,7 @@ function SearchCanvasView() {
             )
           })}
         </search-canvas-world>
-        {nodes.length === 0 && schema && <p className="search-canvas-empty">Start with + New search.</p>}
+        {nodes.length === 0 && schema && <p className="search-canvas-empty">Start with + New search, or + New item.</p>}
       </search-canvas-surface>
     </search-canvas-view>
   )

@@ -53,7 +53,7 @@ function ItemNodeView({ node, schema, selected, onMove, onFocus, onClose, onPull
       </canvas-node-header>
       <item-node-body>
         <item-node-label-row>
-          <item-node-label>{node.item.displayLabel}</item-node-label>
+          <item-node-label>{(item ?? node.item).displayLabel}</item-node-label>
           <DisplayMenuView options={displayOptions(schema, type)} display={display} onChange={setDisplay} />
         </item-node-label-row>
         {item ? (
