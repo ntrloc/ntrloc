@@ -196,7 +196,7 @@ public class MutationRequestProcessor {
     // guiding: for validate(), whose guidance reads every decision; a write reads only new items' categories, in a
     // non-admin's role checks, and prepare() decides the rest.
     private RequestState assemble(MutationRequest request, NtrlocPrincipal principal, boolean guiding) {
-        RequestState state = new RequestState(principal);
+        RequestState state = new RequestState(principal, guiding);
 
         List<ItemMutation> items = request.items() == null ? List.of() : request.items();
         List<ItemLinkMutation> links = request.itemLinks() == null ? List.of() : request.itemLinks();
@@ -695,11 +695,14 @@ public class MutationRequestProcessor {
         final Map<UUID, EditInfo> edits = new java.util.LinkedHashMap<>();
         final List<Shortfall> shortfalls = new ArrayList<>();
         final NtrlocPrincipal principal;
+        // Only checking (validate()): what's yet to exist, such as a file not yet uploaded, counts but isn't written.
+        final boolean checking;
         UserGrantsView grants;
         RoleChecks.FarItems farItems;
 
-        RequestState(NtrlocPrincipal principal) {
+        RequestState(NtrlocPrincipal principal, boolean checking) {
             this.principal = principal;
+            this.checking = checking;
         }
 
         RoleChecks.Proposal proposal(UUID newItemId) {

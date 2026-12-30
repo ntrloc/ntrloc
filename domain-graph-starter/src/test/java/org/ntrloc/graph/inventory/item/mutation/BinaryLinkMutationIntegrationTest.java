@@ -10,6 +10,8 @@ import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutationResult;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkUpdateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.FileBinaryReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemUpdateMutation;
@@ -108,7 +110,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation("b", bookName, Map.of("title", "Dune"))), List.of(),
-                List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", image, Map.of("caption", "First edition"))), null), admin);
+                List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", new IdBinaryReference(image), Map.of("caption", "First edition"))), null), admin);
 
         UUID book = response.items().getFirst().itemId();
         BinaryLinkRegisterRecord link = binaryLinks.ofItem(book).getFirst();
@@ -162,7 +164,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
 
         MutationResponse response = processor.process(new MutationRequest(List.of(), List.of(), List.of(
                 new BinaryLinkDeleteMutation(old),
-                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin);
+                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), null), admin);
 
         UUID replacement = response.binaryLinks().get(1).linkId();
         assertThat(binaryLinks.ofItem(book)).extracting(BinaryLinkRegisterRecord::linkId, BinaryLinkRegisterRecord::binaryId)
@@ -176,7 +178,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
         UUID link = processor.process(attach(book, "cover", image), admin).binaryLinks().getFirst().linkId();
 
         MutationResponse response = processor.process(binaryLinkChange(
-                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of("caption", "Reissue"))), admin);
+                new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of("caption", "Reissue"))), admin);
 
         assertThat(response.binaryLinks()).extracting(BinaryLinkMutationResult::linkId, BinaryLinkMutationResult::operation)
                 .containsExactly(tuple(link, MutationOperation.CREATE));
@@ -189,7 +191,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
         UUID book = createBook();
         UUID image = upload(PNG);
         processor.process(new MutationRequest(List.of(new ItemUpdateMutation(book, Map.of("title", "Dune Messiah"))), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin);
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), null), admin);
         processor.process(new MutationRequest(List.of(new ItemUpdateMutation(book, Map.of("title", "Children of Dune"))), List.of()), admin);
 
         assertThat(binaryLinks.ofItem(book)).extracting(BinaryLinkRegisterRecord::binaryId).containsExactly(image);
@@ -246,12 +248,12 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
                 .binaryLink(RoleBinaryLink.of(scans.id(), List.of())).grantToUser(creator.id());
 
         MutationResponse made = processor.process(new MutationRequest(List.of(new ItemCreateMutation("b", bookName, Map.of("title", "Dune"))),
-                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "scans", uploadAs(creator, PNG), Map.of())), null), creator);
+                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "scans", new IdBinaryReference(uploadAs(creator, PNG)), Map.of())), null), creator);
         assertThat(made.binaryLinks()).hasSize(1);
 
         UUID image = uploadAs(creator, PNG);
         assertThatThrownBy(() -> processor.process(new MutationRequest(List.of(new ItemCreateMutation("b", bookName, Map.of("title", "Dune"))),
-                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", image, Map.of())), null), creator))
+                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", new IdBinaryReference(image), Map.of())), null), creator))
                 .isInstanceOf(MutationValidationException.class)
                 .satisfies(e -> assertThat(((MutationValidationException) e).errors())
                         .anyMatch(err -> err.message().contains("binaries through 'cover' aren't permitted when creating")));
@@ -274,8 +276,21 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
         assertThat(book().binaryLinks().get("scans").maxCardinality()).isEqualTo(2);
     }
 
+    @Test
+    void aFileYetToBeUploaded_meetsABinaryLinksMinimum_whenChecked_butIsntAttachedUntilItIs() {
+        schemaService.applyMutations(List.of(new UpdateBinaryLinkPerspectiveDefinitionMutation(cover.id(), "cover", "d", 1, 1, "image")));
+        ItemCreateMutation dune = new ItemCreateMutation("b", bookName, Map.of("title", "Dune"));
+        MutationRequest withoutACover = new MutationRequest(List.of(dune), List.of());
+        MutationRequest withAFileToUpload = new MutationRequest(List.of(dune), List.of(), List.of(
+                new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", new FileBinaryReference("dune.png"), Map.of())), null);
+
+        assertThat(processor.validate(withoutACover, admin).ready()).isFalse();
+        assertThat(processor.validate(withAFileToUpload, admin).ready()).isTrue();
+        refused(withAFileToUpload, "'dune.png' isn't uploaded yet: upload it, then attach it by id");
+    }
+
     private MutationRequest attach(UUID book, String binaryLink, UUID binary) {
-        return binaryLinkChange(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, binary, Map.of()));
+        return binaryLinkChange(new BinaryLinkCreateMutation(new ExistingItemReference(book), binaryLink, new IdBinaryReference(binary), Map.of()));
     }
 
     private static MutationRequest binaryLinkChange(BinaryLinkMutation mutation) {
@@ -288,10 +303,10 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
         UUID book = createBook();
 
         refused(attach(UUID.randomUUID(), "cover", image), "Unknown item");
-        refused(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("nobody"), "cover", image,
+        refused(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("nobody"), "cover", new IdBinaryReference(image),
                 Map.of())), null), "Unknown item");
         refused(new MutationRequest(List.of(new ItemDeleteMutation(book)), List.of(), List.of(new BinaryLinkCreateMutation(
-                new ExistingItemReference(book), "cover", image, Map.of())), null), "The item is deleted in this request");
+                new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), null), "The item is deleted in this request");
         refused(binaryLinkChange(new BinaryLinkUpdateMutation(UUID.randomUUID(), Map.of("caption", "x"))), "Unknown binary link");
         refused(binaryLinkChange(new BinaryLinkDeleteMutation(UUID.randomUUID())), "Unknown binary link");
     }

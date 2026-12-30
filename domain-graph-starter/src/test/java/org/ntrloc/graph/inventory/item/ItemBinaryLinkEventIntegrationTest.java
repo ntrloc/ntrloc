@@ -23,6 +23,7 @@ import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemCreateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemDeleteMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.MutationRequest;
@@ -87,7 +88,7 @@ class ItemBinaryLinkEventIntegrationTest extends AbstractIntegrationTest {
         UUID image = upload();
 
         var created = processor.process(new MutationRequest(List.of(new ItemCreateMutation("b", bookName, Map.of("title", "Dune"))),
-                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", image, Map.of())), null), admin);
+                List.of(), List.of(new BinaryLinkCreateMutation(new NewItemReference("b"), "cover", new IdBinaryReference(image), Map.of())), null), admin);
         UUID book = created.items().getFirst().itemId();
         UUID link = created.binaryLinks().getFirst().linkId();
         processor.process(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkDeleteMutation(link)), null), admin);
@@ -117,12 +118,12 @@ class ItemBinaryLinkEventIntegrationTest extends AbstractIntegrationTest {
         List<ItemBinaryLinkEvent> events = record();
 
         var aborted = processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), false), admin);
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), false), admin);
         processor.confirmAbort(aborted.transactionId());
         assertThat(events).as("staged, then aborted").isEmpty();
 
         var staged = processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), false), admin);
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), false), admin);
         assertThat(events).as("staged").isEmpty();
         processor.confirmCommit(staged.transactionId());
         assertThat(events).hasSize(1).first().isInstanceOf(ItemBinaryLinkEvent.Created.class);
@@ -160,7 +161,7 @@ class ItemBinaryLinkEventIntegrationTest extends AbstractIntegrationTest {
 
     private UUID attach(UUID book, UUID image) {
         return processor.process(new MutationRequest(List.of(), List.of(),
-                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", image, Map.of())), null), admin)
+                List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book), "cover", new IdBinaryReference(image), Map.of())), null), admin)
                 .binaryLinks().getFirst().linkId();
     }
 

@@ -72,7 +72,7 @@ export async function binaryLinkMutations(item, binaryLinks, binaryDraft, groups
       type: 'CREATE',
       item: { type: 'EXISTING', itemId: item.itemId },
       perspectiveName: added.link.name,
-      binaryId: added.file ? await upload(added.file) : added.existing.binaryId,
+      binary: { type: 'ID', id: added.file ? await upload(added.file) : added.existing.binaryId },
       properties: buildPropertyDiff(mergeEditableGroups(groupsOf(added.link), {}), added.draft),
     })),
   )

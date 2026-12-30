@@ -4,7 +4,7 @@
  */
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchProjectionSchema } from '../../global/api'
+import { fetchCreateSchema, fetchProjectionSchema } from '../../global/api'
 import { refOf, requirementsByDraft } from './changeRequest'
 import DraftNodeView from './DraftNodeView'
 import GroupNodeView from './GroupNodeView'
@@ -20,6 +20,7 @@ const MIN_ZOOM = 0.3
 const MAX_ZOOM = 2
 
 let nextId = 1
+let nextFileKey = 1
 // Each node brought to the front, or added, goes above all the others.
 let topZ = 1
 
@@ -37,6 +38,8 @@ const STACK_GAP = 24
  */
 function SearchCanvasView() {
   const [schema, setSchema] = useState(null)
+  // What the user may create: drafts' types, the properties they may fill and their binary links.
+  const [createSchema, setCreateSchema] = useState(null)
   const [error, setError] = useState(null)
   const [nodes, setNodes] = useState([])
   // Lines between broken-out items, one per link: {id: linkId, from, to, name, reverse, properties, owner}.
@@ -64,6 +67,7 @@ function SearchCanvasView() {
 
   useEffect(() => {
     fetchProjectionSchema().then(setSchema, (e) => setError(e.message))
+    fetchCreateSchema().then(setCreateSchema, (e) => setError(e.message))
   }, [])
 
   useEffect(() => {
@@ -163,8 +167,23 @@ function SearchCanvasView() {
   }
 
   function chooseDraftType(id, typeName) {
-    setNodes((all) => all.map((n) => (n.id === id ? { ...n, typeName, values: {} } : n)))
+    setNodes((all) => all.map((n) => (n.id === id ? { ...n, typeName, values: {}, binaries: {} } : n)))
     change.forget(new Set([id]), nodes)
+  }
+
+  function addDraftFiles(id, name, files) {
+    const added = files.map((file) => ({ key: `f${nextFileKey++}`, file, url: URL.createObjectURL(file) }))
+    setNodes((all) => all.map((n) => (n.id === id ? { ...n, binaries: { ...n.binaries, [name]: [...(n.binaries?.[name] ?? []), ...added] } } : n)))
+  }
+
+  function removeDraftFile(id, name, key) {
+    setNodes((all) =>
+      all.map((n) => {
+        if (n.id !== id) return n
+        n.binaries[name].filter((f) => f.key === key).forEach((f) => URL.revokeObjectURL(f.url))
+        return { ...n, binaries: { ...n.binaries, [name]: n.binaries[name].filter((f) => f.key !== key) } }
+      }),
+    )
   }
 
   function pullOut(item, display) {
@@ -322,7 +341,7 @@ function SearchCanvasView() {
 
   const boxes = Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))
   const reasons = requirementsByDraft(change.validation)
-  const types = schema?.items.filter((t) => !t.abstractType) ?? []
+  const types = createSchema?.items ?? []
 
   return (
     <search-canvas-view>
@@ -330,7 +349,7 @@ function SearchCanvasView() {
         <Button icon="plus" className="search-canvas-new" onClick={() => addNode('search')} disabled={!schema}>
           New search
         </Button>
-        <Button variant="secondary" icon="plus" onClick={() => addNode('draft')} disabled={!schema}>
+        <Button variant="secondary" icon="plus" onClick={() => addNode('draft')} disabled={!schema || !createSchema}>
           New item
         </Button>
         {error && <span className="search-canvas-error">{error}</span>}
@@ -405,6 +424,8 @@ function SearchCanvasView() {
                   onChooseType={(typeName) => chooseDraftType(node.id, typeName)}
                   onValue={(name, value) => setNodes((all) => all.map((n) => (n.id === node.id ? { ...n, values: { ...n.values, [name]: value } } : n)))}
                   onStartLink={(name) => change.startLink(node, name)}
+                  onAddFiles={(name, files) => addDraftFiles(node.id, name, files)}
+                  onRemoveFile={(name, key) => removeDraftFile(node.id, name, key)}
                   onSize={(size) => setSizes((all) => ({ ...all, [node.id]: size }))}
                 />
               )

@@ -538,6 +538,14 @@ through that link, from either end, aren't lit. Next, proposed: in edit mode, ne
 property fields and an unlink button; a line's box becomes editable while either end is in edit mode; a removed link
 stays visible (struck through, or a red dashed line) with an undo until the change is saved.
 
+Binaries on new items (2026-12-30): drafts read the create schema (`/api/schema/create`: the types the user may create,
+the properties they may fill, their binary links), and each binary link is a slot on the draft: choose a file or drop one
+on it, shown from the local file, up to the link's max. Files are uploaded only on Save, then attached in the same one
+mutation (`binaryLinks`), so a discard leaves nothing behind. Validation sees each as `binary: {type: "FILE", name}`
+(an uploaded one is `{type: "ID", id}`): it counts toward the binary link's limits, so a required one is met by a file
+not yet uploaded, and the server stays the only judge of readiness; a write refuses a FILE. Not yet:
+attaching an existing binary (`/api/projection/binary/attachable`), binary link properties, binaries on existing items.
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

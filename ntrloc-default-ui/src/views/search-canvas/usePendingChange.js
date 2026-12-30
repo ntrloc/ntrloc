@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useMemo, useState } from 'react'
-import { submitMutation, validateMutation } from '../../global/api'
-import { alreadyLinked, changeRequest, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
+import { submitMutation, uploadBinary, validateMutation } from '../../global/api'
+import { alreadyLinked, changeRequest, filesToAttach, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
 import { layOut, linkBoxRoom } from './linkLayout'
 
 /** How long the change has to stay unchanged before it's checked again. */
@@ -23,7 +23,8 @@ const sameValue = (a, b) => String(a ?? '') === String(b ?? '')
  * discarded together. It's implicit: nothing has to be opened or named to start one, and it's there only while there's
  * something in it. Drafts (new items) are canvas nodes; the rest is held here: `edits`, itemId to the changed values
  * of an existing item; `links`, the new links between nodes. Checked against the server as it changes; `reasons` and
- * `problems` say what it still needs.
+ * `problems` say what it still needs. Drafts' files are checked as files (by name), counting toward their binary
+ * links' limits; they're uploaded only when the change is saved.
  */
 export function usePendingChange(schema, nodes, setNodes, sizes) {
   const [links, setLinks] = useState([])
@@ -35,7 +36,8 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
 
   const request = useMemo(() => (schema ? changeRequest(schema, nodes, links, edits) : null), [schema, nodes, links, edits])
   const requestKey = JSON.stringify(request)
-  const count = request ? request.items.length + request.itemLinks.length : 0
+  const files = filesToAttach(nodes)
+  const count = request ? request.items.length + request.itemLinks.length + request.binaryLinks.length : 0
   const drafts = nodes.filter((n) => n.kind === 'draft')
 
   useEffect(() => {
@@ -114,14 +116,16 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
   }
 
   /**
-   * Saves the whole change as one mutation. New items become item nodes where their drafts were, loaded in full; items
+   * Saves the whole change as one mutation, once drafts' files are uploaded, each then attached by its id. New items become item nodes where their drafts were, loaded in full; items
    * changed or newly linked load again, everywhere they're shown.
    */
   async function save() {
     setBusy(true)
     setSaveProblems([])
     try {
-      const response = await submitMutation(request)
+      const ids = await Promise.all(files.map(({ file }) => uploadBinary(file)))
+      const binaryLinks = request.binaryLinks.map((l, i) => ({ ...l, binary: { type: 'ID', id: ids[i] } }))
+      const response = await submitMutation({ ...request, binaryLinks })
       const itemIds = new Map(response.items.filter((r) => r.refId).map((r) => [r.refId, r.itemId]))
       const byId = new Map(nodes.map((n) => [n.id, n]))
       const touched = new Set(Object.keys(edits))
@@ -147,6 +151,7 @@ export function usePendingChange(schema, nodes, setNodes, sizes) {
   }
 
   function discard() {
+    files.forEach(({ node, name }) => node.binaries[name].forEach((f) => URL.revokeObjectURL(f.url)))
     setNodes((current) => current.filter((n) => n.kind !== 'draft'))
     setLinks([])
     setEdits({})

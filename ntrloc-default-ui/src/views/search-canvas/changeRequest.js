@@ -7,7 +7,8 @@
  * The pending change, as the canvas holds it. nodes: the canvas's nodes; those it concerns are drafts
  * ({ id, kind: 'draft', typeName, values }, new items) and item nodes ({ id, kind: 'item', item }, existing ones).
  * links: { id, from, name, to, values }, one per new link, from the node whose perspective `name` is, to the other.
- * edits: itemId to { itemType, values, original }, the changed properties of existing items.
+ * edits: itemId to { itemType, values, original }, the changed properties of existing items. A draft's binaries:
+ * binary link name to [{ key, file, url }], files to attach, uploaded only when the change is saved.
  */
 
 /** A draft's own reference in the request; guidance names it "$" + this. */
@@ -67,7 +68,8 @@ export const linkPropertiesOf = (schema, from, name) => typeOf(schema, from)?.li
 
 /**
  * The one mutation request the pending change makes: each draft with a type chosen, each existing item's changed
- * properties, and each new link, between drafts or to existing items, with the link's properties.
+ * properties, each new link, between drafts or to existing items, with the link's properties, and each file a draft is
+ * to attach, as a file (by name) until it's uploaded.
  */
 export function changeRequest(schema, nodes, links, edits) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -96,8 +98,21 @@ export function changeRequest(schema, nodes, links, edits) {
           properties: typedProperties(l.values, linkPropertiesOf(schema, from, l.name)),
         }
       }),
+    binaryLinks: filesToAttach(nodes).map(({ node, name, file }) => ({
+      type: 'CREATE',
+      item: { type: 'NEW', refId: refOf(node) },
+      perspectiveName: name,
+      binary: { type: 'FILE', name: file.name },
+      properties: {},
+    })),
   }
 }
+
+/** Every file a draft (with its type chosen) is to attach: { node, name, file }. */
+export const filesToAttach = (nodes) =>
+  nodes
+    .filter((n) => n.kind === 'draft' && n.typeName)
+    .flatMap((n) => Object.entries(n.binaries ?? {}).flatMap(([name, files]) => files.map((f) => ({ node: n, name, file: f.file }))))
 
 /**
  * The request's requirements, by the draft they're about ("$" + its ref), then by what: property name, or "link:" + link

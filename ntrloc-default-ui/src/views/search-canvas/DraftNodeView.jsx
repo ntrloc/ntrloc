@@ -5,6 +5,7 @@
 import Button from '@ntrloc/ui-controls/button/Button'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import Select from '@ntrloc/ui-controls/select/Select'
+import BinarySlotView from './BinarySlotView'
 import { dragNode } from './dragNode'
 import { Field, Reasons } from './FieldView'
 import { typeColor } from './typeColor'
@@ -12,12 +13,15 @@ import { useReportedSize } from './useReportedSize'
 
 /**
  * A new item on the canvas, not yet saved: its type chosen in its header, its properties typed in, one "Link …" button
- * per link its type has. Part of the pending change, saved with the rest of it. reasons: what the change still needs of
+ * per link its type has, and a slot per binary link for files to attach. types: what the user may create, from the create
+schema, which also says which properties and binary links they may fill. Part of the pending change, saved with the
+rest of it. reasons: what the change still needs of
  * it. linkState: while a link is being made, 'target' when it could be the far end, 'dim' when it couldn't.
  */
-function DraftNodeView({ node, schema, types, reasons, linkState, onMove, onFocus, onRemove, onChooseType, onValue, onStartLink, onSize }) {
+function DraftNodeView({ node, schema, types, reasons, linkState, onMove, onFocus, onRemove, onChooseType, onValue, onStartLink, onAddFiles, onRemoveFile, onSize }) {
   const ref = useReportedSize(onSize)
-  const type = schema.items.find((t) => t.name === node.typeName)
+  const type = types.find((t) => t.name === node.typeName)
+  const links = schema.items.find((t) => t.name === node.typeName)?.links ?? {}
   return (
     <draft-node
       ref={ref}
@@ -46,13 +50,23 @@ function DraftNodeView({ node, schema, types, reasons, linkState, onMove, onFocu
             <Reasons reasons={reasons?.[p.name]} />
           </change-field>
         ))}
-        {Object.keys(type?.links ?? {}).map((name) => (
+        {Object.keys(links).map((name) => (
           <draft-node-link key={name}>
             <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name)}>
               Link {name}
             </Button>
             <Reasons reasons={reasons?.[`link:${name}`]} />
           </draft-node-link>
+        ))}
+        {Object.entries(type?.binaryLinks ?? {}).map(([name, link]) => (
+          <BinarySlotView
+            key={name}
+            name={name}
+            link={link}
+            files={node.binaries?.[name] ?? []}
+            onAdd={(files) => onAddFiles(name, files)}
+            onRemove={(key) => onRemoveFile(name, key)}
+          />
         ))}
       </draft-node-body>
     </draft-node>

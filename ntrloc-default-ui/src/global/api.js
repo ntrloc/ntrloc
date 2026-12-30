@@ -58,3 +58,19 @@ export async function submitMutation(request) {
   if (!res.ok) throw Object.assign(new Error(`The request was refused (${res.status})`), { problems: body.errors ?? [] })
   return body
 }
+
+/** What the signed-in user may fill in when creating each item type: properties, links and binary links. */
+export async function fetchCreateSchema() {
+  const res = await fetch('/api/schema/create', { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`Failed to load the schema (${res.status})`)
+  return res.json()
+}
+
+/** Uploads a file, answering with its binary id; until an item holds it, only its uploader can see it. */
+export async function uploadBinary(file) {
+  const body = new FormData()
+  body.append('file', file)
+  const res = await fetch('/api/binary/upload', { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken() ?? '' }, body })
+  if (!res.ok) throw new Error(`Couldn't upload ${file.name} (${res.status})`)
+  return (await res.json()).id
+}
