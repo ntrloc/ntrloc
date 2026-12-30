@@ -4,8 +4,8 @@
  */
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchCreateSchema, fetchProjectionSchema } from '../../global/api'
-import { refOf, requirementsByItem } from './changeRequest'
+import { fetchCreateSchema, fetchItem, fetchProjectionSchema } from '../../global/api'
+import { refOf, requirementsByItem, waysByItem } from './changeRequest'
 import DraftNodeView from './DraftNodeView'
 import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
@@ -317,13 +317,86 @@ function SearchCanvasView() {
     if (changed) setNodes(next)
   }, [nodes, sizes])
 
+  // Items being fetched to be brought out, so an answer that comes again meanwhile doesn't bring one out twice.
+  const bringing = useRef(new Set())
+
+  /**
+   * Whatever the pending change leaves short of something (a cover a delete would leave without its product, say), and
+   * has no node of its own, is brought out beside an item on the canvas it's linked to, with that link's line, so it can
+   * show what it needs and offer the ways out. One brought out and left alone (not moved, changed, linked or deleted) goes
+   * again once nothing's needed of it: when the delete that called for it is undone, say.
+   */
+  useEffect(() => {
+    if (!schema) return
+    const requirements = change.validation?.requirements ?? []
+    const needed = new Set(requirements.map((r) => r.subject.item))
+    const all = nodesRef.current
+    const touched = (n) =>
+      n.expanded ||
+      change.edits[n.item.itemId] ||
+      change.deletes[n.item.itemId] ||
+      change.links.some((l) => l.from === n.id || l.to === n.id) ||
+      Object.values(change.linkChanges).some((c) => c.ends.includes(n.item.itemId))
+    const brought = all.filter((n) => n.kind === 'item' && n.brought)
+    const kept = new Set(brought.filter(touched).map((n) => n.id))
+    const going = new Set(brought.filter((n) => !kept.has(n.id) && !needed.has(n.item.itemId)).map((n) => n.id))
+    if (kept.size || going.size) {
+      setNodes((current) => current.filter((n) => !going.has(n.id)).map((n) => (kept.has(n.id) ? { ...n, brought: false } : n)))
+      setLines((current) => current.filter((l) => !going.has(l.from) && !going.has(l.to)))
+    }
+    const shown = new Set(all.filter((n) => n.kind === 'item').map((n) => n.item.itemId))
+    for (const { subject } of requirements) {
+      const { item: itemId, itemType } = subject
+      if (!itemId || itemId.startsWith('$') || shown.has(itemId) || bringing.current.has(itemId)) continue
+      bringing.current.add(itemId)
+      fetchItem(itemType, itemId)
+        .then((full) => bringOut(full))
+        .catch(() => {})
+        .finally(() => bringing.current.delete(itemId))
+    }
+    // Only a new answer from the server calls for this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [change.validation, schema])
+
+  /** An item (loaded in full) brought out beside the first item on the canvas it's linked to, joined to it by that link. */
+  function bringOut(full) {
+    const all = nodesRef.current
+    const byItem = new Map(all.filter((n) => n.kind === 'item').map((n) => [n.item.itemId, n]))
+    if (byItem.has(full.itemId)) return
+    const found = Object.entries(full.links ?? {})
+      .flatMap(([name, list]) => list.map((link) => ({ name, link })))
+      .find(({ link }) => byItem.has(link.item.itemId))
+    if (!found) return
+    const anchor = byItem.get(found.link.item.itemId)
+    const id = nextId++
+    const beside = all.filter((n) => n.broughtBeside === anchor.id).length
+    const x = anchor.x + (sizes[anchor.id]?.width ?? 300) + EXPAND_GAP
+    const y = anchor.y + beside * 260
+    setNodes((current) => [...current, { id, kind: 'item', x, y, z: ++topZ, item: full, display: null, brought: true, broughtBeside: anchor.id }])
+    setLines((current) => [
+      ...current,
+      {
+        id: found.link.linkId,
+        from: id,
+        to: anchor.id,
+        name: found.name,
+        reverse: schema.items.find((t) => t.name === full.itemType)?.links?.[found.name]?.reverse ?? '',
+        values: found.link.properties ?? {},
+        shown: [],
+        ownerType: full.itemType,
+        ends: [full.itemId, anchor.item.itemId],
+        owner: id,
+      },
+    ])
+  }
+
   function moveNode(id, dx, dy) {
     // A node moved by hand leaves its stack, and so does everything stacked under it.
     setNodes((all) => {
       const moved = all.find((n) => n.id === id)
       const leaving = (n) => n.id === id || (moved?.stack !== undefined && n.parentId === moved.parentId && n.stack > moved.stack)
       return all.map((n) => {
-        if (n.id === id) return { ...n, x: n.x + dx / viewRef.current.zoom, y: n.y + dy / viewRef.current.zoom, stack: undefined }
+        if (n.id === id) return { ...n, x: n.x + dx / viewRef.current.zoom, y: n.y + dy / viewRef.current.zoom, stack: undefined, brought: false }
         return leaving(n) ? { ...n, stack: undefined } : n
       })
     })
@@ -344,6 +417,10 @@ function SearchCanvasView() {
 
   const boxes = Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))
   const reasons = requirementsByItem(change.validation)
+  const ways = waysByItem(change.validation)
+  // What the change needs of items with no node to show it on (one a delete leaves short of a link it needs, say).
+  const onCanvas = new Set(nodes.flatMap((n) => (n.kind === 'draft' ? ['$' + refOf(n)] : n.kind === 'item' ? [n.item.itemId] : [])))
+  const elsewhere = [...new Set(Object.entries(reasons).filter(([item]) => !onCanvas.has(item)).flatMap(([, byWhat]) => Object.values(byWhat).flat()))]
   const types = createSchema?.items ?? []
 
   return (
@@ -363,6 +440,11 @@ function SearchCanvasView() {
         )}
         {change.pending && (
           <change-summary>
+            {elsewhere.map((reason) => (
+              <span key={reason} className="change-reason">
+                {reason}
+              </span>
+            ))}
             {change.problems.map((p) => (
               <span key={`${p.path}:${p.message}`} className="change-reason">
                 {p.message}
@@ -395,6 +477,7 @@ function SearchCanvasView() {
             schema={schema}
             editing={new Set(nodes.filter((n) => n.editing).map((n) => n.id))}
             changes={change.linkChanges}
+            gone={new Set(nodes.filter((n) => n.kind === 'item' && change.deletes[n.item.itemId]).map((n) => n.id))}
             onEdit={change.editLink}
             onRemove={change.removeExistingLink}
             onRestore={change.restoreLink}
@@ -461,7 +544,11 @@ function SearchCanvasView() {
                 onEdit={(name, value, original) => change.edit(node.item, name, value, original)}
                 onStartLink={(name, linkedIds) => change.startLink(node, name, linkedIds)}
                 reasons={reasons[node.item.itemId]}
+                ways={ways[node.item.itemId]}
                 linkChanges={change.linkChanges}
+                deletes={change.deletes}
+                onDelete={() => change.deleteItem(node.item)}
+                onKeep={() => change.keepItem(node.item.itemId)}
                 onToggleEdit={() => setNodes((all) => all.map((n) => (n.id === node.id ? { ...n, editing: !n.editing } : n)))}
                 onEditLink={change.editLink}
                 onRemoveLink={change.removeExistingLink}

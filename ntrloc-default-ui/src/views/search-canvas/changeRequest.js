@@ -10,7 +10,8 @@
  * edits: itemId to { itemType, values, original }, the changed properties of existing items. A draft's binaries:
  * binary link name to [{ key, file, url }], files to attach, uploaded only when the change is saved. linkChanges: linkId
  * to { ownerType, name, ends, values, removed }, existing links changed or removed; `name` is the link as seen from an
- * item of type ownerType, `ends` the two items' ids.
+ * item of type ownerType, `ends` the two items' ids. deletes: itemId to true, existing items to delete; while one is,
+ * the rest of the change leaves it alone (its edits, and links to or from it, wait), its links going with it.
  */
 
 /** A draft's own reference in the request; guidance names it "$" + this. */
@@ -71,26 +72,31 @@ export const linkPropertiesOf = (schema, from, name) => typeOf(schema, from)?.li
 /**
  * The one mutation request the pending change makes: each draft with a type chosen, each existing item's changed
  * properties, each new link, between drafts or to existing items, with the link's properties, each existing link's
- * changed properties or its removal, and each file a draft is to attach, as a file (by name) until it's uploaded.
+ * changed properties or its removal, each item to delete, and each file a draft is to attach, as a file (by name) until
+ * it's uploaded.
  */
-export function changeRequest(schema, nodes, links, edits, linkChanges = {}) {
+export function changeRequest(schema, nodes, links, edits, linkChanges = {}, deletes = {}) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
+  const deleted = (node) => node.kind === 'item' && deletes[node.item.itemId] === true
   const end = (node) => (node.kind === 'draft' ? { type: 'NEW', refId: refOf(node) } : { type: 'EXISTING', itemId: node.item.itemId })
-  const updates = Object.entries(edits).map(([itemId, edit]) => ({
-    type: 'UPDATE',
-    itemId,
-    properties: changedProperties(edit.values, schema.items.find((t) => t.name === edit.itemType)?.properties ?? []),
-  }))
+  const updates = Object.entries(edits)
+    .filter(([itemId]) => !deletes[itemId])
+    .map(([itemId, edit]) => ({
+      type: 'UPDATE',
+      itemId,
+      properties: changedProperties(edit.values, schema.items.find((t) => t.name === edit.itemType)?.properties ?? []),
+    }))
   return {
     items: [
       ...nodes
         .filter((n) => n.kind === 'draft' && n.typeName)
         .map((n) => ({ type: 'CREATE', refId: refOf(n), itemTypeName: n.typeName, properties: typedProperties(n.values, typeOf(schema, n).properties) })),
       ...updates,
+      ...Object.keys(deletes).map((itemId) => ({ type: 'DELETE', itemId })),
     ],
     itemLinks: [
       ...links
-        .filter((l) => byId.has(l.from) && byId.has(l.to))
+        .filter((l) => byId.has(l.from) && byId.has(l.to) && !deleted(byId.get(l.from)) && !deleted(byId.get(l.to)))
         .map((l) => {
           const from = byId.get(l.from)
           return {
@@ -101,15 +107,17 @@ export function changeRequest(schema, nodes, links, edits, linkChanges = {}) {
             properties: typedProperties(l.values, linkPropertiesOf(schema, from, l.name)),
           }
         }),
-      ...Object.entries(linkChanges).map(([linkId, change]) =>
-        change.removed
-          ? { type: 'DELETE', linkId }
-          : {
-              type: 'UPDATE',
-              linkId,
-              properties: changedProperties(change.values, schema.items.find((t) => t.name === change.ownerType)?.links?.[change.name]?.properties ?? []),
-            },
-      ),
+      ...Object.entries(linkChanges)
+        .filter(([, change]) => !change.ends.some((id) => deletes[id]))
+        .map(([linkId, change]) =>
+          change.removed
+            ? { type: 'DELETE', linkId }
+            : {
+                type: 'UPDATE',
+                linkId,
+                properties: changedProperties(change.values, schema.items.find((t) => t.name === change.ownerType)?.links?.[change.name]?.properties ?? []),
+              },
+        ),
     ],
     binaryLinks: filesToAttach(nodes).map(({ node, name, file }) => ({
       type: 'CREATE',
@@ -126,6 +134,20 @@ export const filesToAttach = (nodes) =>
   nodes
     .filter((n) => n.kind === 'draft' && n.typeName)
     .flatMap((n) => Object.entries(n.binaries ?? {}).flatMap(([name, files]) => files.map((f) => ({ node: n, name, file: f.file }))))
+
+/**
+ * The ways out the server offers, by the item they're about (as requirementsByItem keys them): for each requirement
+ * through a link, { link, ways }, a way being { kind, itemType }, such as linking an existing item of that type
+ * (EXISTING) or deleting this one (DELETE).
+ */
+export function waysByItem(validation) {
+  const byItem = {}
+  for (const requirement of validation?.requirements ?? []) {
+    const { item, link } = requirement.subject
+    if (item && link && requirement.ways?.length) (byItem[item] ??= []).push({ link, ways: requirement.ways })
+  }
+  return byItem
+}
 
 /**
  * The request's requirements, by the item they're about (a draft as "$" + its ref, an existing item by its id), then by

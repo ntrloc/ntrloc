@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { fetchItem } from '../../global/api'
 import Button from '@ntrloc/ui-controls/button/Button'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import { WaysView } from './WaysView'
 import DisplayMenuView from './DisplayMenuView'
 import { Field, Reasons } from './FieldView'
 import { ItemDetails } from './ResultTileView'
@@ -37,16 +38,19 @@ const withPending = (item, pending) => (pending ? { ...item, properties: { ...it
  * become fields, and what's changed joins the pending change (`pending`: this item's changed values), marked until the
  * change is saved or discarded; its links can be added to from here too, and its links shown nested, edited or removed in
 their boxes (linkChanges: their pending changes, by linkId). Whether it's being edited is the canvas's (node.editing),
-so the lines it's at one end of know too. reasons: what the pending change still needs of it, shown under its label.
+so the lines it's at one end of know too. Deleted (deletes: itemId to true, the items the pending change deletes), it's
+marked until the change is saved, when it leaves the canvas, or until it's kept; so are its tiles in other items. reasons: what the pending change still needs of it, shown under its label, with
+the ways out the server offers (ways: [{ link, ways }]) as buttons.
 linkState: while a link is being made, 'target' when it could be the far end, 'dim' when
  * it couldn't.
  */
-function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, linkChanges, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
+function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
   const type = schema?.items.find((t) => t.name === node.item.itemType)
   const [display, setDisplay] = useState(() => node.display ?? defaultDisplay(displayOptions(schema, type)))
   const [item, setItem] = useState(node.load ? null : node.item)
   const [error, setError] = useState(null)
   const editing = node.editing === true
+  const deleted = deletes[node.item.itemId] === true
   // Loaded again whenever the canvas says it's changed (its version), after a save.
   useEffect(() => {
     if (!node.load) return
@@ -70,13 +74,19 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
       data-sized={size ? '' : undefined}
       data-tile-id={node.id}
       data-pending={pending ? '' : undefined}
+      data-deleted={deleted ? '' : undefined}
       data-target={linkState === 'target' ? '' : undefined}
       data-dim={linkState === 'dim' ? '' : undefined}
     >
       <canvas-node-header data-item-type="" style={{ background: typeColor(node.item.itemType) }} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.itemType}</span>
         <canvas-node-buttons>
-          <IconButton icon={editing ? 'check' : 'edit'} label={editing ? 'Done editing' : 'Edit'} onClick={onToggleEdit} disabled={!item} />
+          <IconButton icon={editing ? 'check' : 'edit'} label={editing ? 'Done editing' : 'Edit'} onClick={onToggleEdit} disabled={!item || deleted} />
+          {deleted ? (
+            <IconButton icon="restore" label="Keep this item" onClick={onKeep} />
+          ) : (
+            <IconButton icon="trash" label="Delete this item" onClick={onDelete} />
+          )}
           <IconButton
             icon={node.expanded ? 'collapse' : 'expand'}
             label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
@@ -92,6 +102,14 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
           <DisplayMenuView options={displayOptions(schema, type)} display={display} onChange={setDisplay} />
         </item-node-label-row>
         <Reasons reasons={Object.values(reasons ?? {}).flat()} />
+        {item && !deleted && (
+          <WaysView
+            ways={ways}
+            itemType={node.item.itemType}
+            onLink={(name) => onStartLink(name, new Set((item.links?.[name] ?? []).map((l) => l.item.itemId)))}
+            onDelete={onDelete}
+          />
+        )}
         {item && editing && (
           <item-node-fields>
             {type?.properties.map((p) => {
@@ -123,6 +141,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             linkEdit={{
               type,
               changes: linkChanges,
+              deletes,
               editing,
               onValue: (link, name, property, value, original) => onEditLink(linkOf(link, name), property, value, original),
               onRemove: (link, name) => onRemoveLink(linkOf(link, name)),

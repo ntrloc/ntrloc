@@ -557,6 +557,20 @@ item (such as removing a cover's only product) show on its node. Edit mode now b
 lines know it. Not yet: editing links in groups (their tiles are links, but a group has no ✎), binary links on existing
 items.
 
+Deleting an item (2026-12-30): a trash icon in an item node's header marks it deleted, as part of the pending change; it
+becomes a restore icon, to keep it. Marked, the node has a red dashed outline and a dimmed body, its lines and its tiles in
+other items read as removed, and the rest of the change leaves it alone (its edits, its link changes and new links to or
+from it wait, and come back if it's kept); the server takes its links with it. Saved, it leaves the canvas, and every
+item node loads again (the items it was linked to aren't all known to the canvas).
+
+An item the change leaves short of something, with no node of its own (a cover a product's delete would leave without
+its product), is brought out beside an item on the canvas it's linked to, joined by that link's line, so it shows the
+reason itself and offers the server's ways out as buttons ("Link product", which starts linking as usual; "Delete this
+Cover"). Brought out and left alone, it goes again once nothing's needed of it (the delete undone); moved, changed, linked
+or deleted, it stays. Only the affected items come out, not all of the deleted item's links: a first case of breaking out
+specific links. One not linked to anything on the canvas has its reason in the summary. Other ways (a new item, unlink,
+steps) aren't offered yet.
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

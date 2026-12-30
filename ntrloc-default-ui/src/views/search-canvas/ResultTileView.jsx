@@ -70,7 +70,7 @@ export function LinkedTile({ link, name, chosen, onPullOut, full, pullOutLinked,
   const itemRows = Object.entries(link.item.properties ?? {}).filter(([p]) => chosen.itemProperties.has(p)).filter(present)
   const change = linkEdit?.changes[link.linkId]
   return (
-    <linked-link data-removed={change?.removed ? '' : undefined}>
+    <linked-link data-removed={change?.removed || linkEdit?.deletes?.[link.item.itemId] ? '' : undefined}>
       <LinkBoxView
         names={[...chosen.linkProperties]}
         defs={(linkEdit?.type?.links?.[name]?.properties ?? []).filter((p) => chosen.linkProperties.has(p.name))}

@@ -152,7 +152,7 @@ item-node {
 
 /* Room either side of the title for an item's three buttons, so it stays centred. */
 canvas-node-header[data-item-type] {
-  padding: 5px 80px;
+  padding: 5px 100px;
   color: #fff;
 }
 
@@ -730,6 +730,20 @@ item-node[data-pending] {
   outline-offset: 2px;
 }
 
+/* An item to be deleted, until the change is saved or it's kept. */
+item-node[data-deleted] {
+  outline: 2px dashed var(--danger);
+  outline-offset: 2px;
+
+  item-node-body {
+    opacity: 0.45;
+  }
+
+  canvas-node-header > span {
+    text-decoration: line-through;
+  }
+}
+
 /* While a link is being made: what could be its far end is lit, and the rest steps back. */
 draft-node[data-target],
 item-node[data-target] {
@@ -798,4 +812,11 @@ pending-link-box-header {
   .icon-button {
     margin-left: auto;
   }
+}
+
+/* The ways out the server offers for what the pending change needs of an item. */
+item-node-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
