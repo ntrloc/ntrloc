@@ -56,7 +56,8 @@ function BinarySlotView({ name, link, files, onAdd, onRemove }) {
           <input
             ref={input}
             type="file"
-            hidden
+            className="binary-slot-input"
+            aria-label={`Choose a file for ${name}`}
             accept={acceptOf(link.accepts)}
             multiple={link.max == null || link.max - files.length > 1}
             onChange={(e) => {

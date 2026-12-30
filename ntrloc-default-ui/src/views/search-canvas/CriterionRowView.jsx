@@ -6,9 +6,8 @@ import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
 import Select from '@ntrloc/ui-controls/select/Select'
 import TextBox from '@ntrloc/ui-controls/text-box/TextBox'
-import { useEffect, useRef, useState } from 'react'
-import { fetchCollection } from '../../global/api'
-import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
+import { useRef } from 'react'
+import { useCriterionRowViewModel } from './CriterionRowViewModel'
 
 /**
  * One criterion: a property, an operator, a value. The value is typed in (and run with Go), or, for a facetable
@@ -17,67 +16,14 @@ import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
  * search. Counts are never asked for on a property that isn't facetable: the server refuses them.
  */
 function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
-  const [counts, setCounts] = useState(null)
-  const property = type.properties.find((p) => p.name === criterion.property)
-  const operators = operatorsFor(property?.type)
-  const isBoolean = property?.type === 'BOOLEAN'
-  const facetable = property?.facetable === true
-  // A select can't wait for counts once it opens, so a boolean's are fetched up front, again whenever the others change.
-  const others = JSON.stringify(criteria.filter((c) => c.id !== criterion.id).map(criterionKey))
-  const [booleanCounts, setBooleanCounts] = useState({})
-  useEffect(() => {
-    if (!isBoolean || !facetable) return
-    let current = true
-    fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id)).then(
-      (result) => current && setBooleanCounts(Object.fromEntries((result.facets?.[criterion.property] ?? []).map((b) => [b.value, b.count]))),
-      () => current && setBooleanCounts({}),
-    )
-    return () => {
-      current = false
-    }
-    // criteria matter only through the others' values, which `others` stands for.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBoolean, facetable, type.name, criterion.property, others])
-
-  function chooseProperty(name) {
-    const next = type.properties.find((p) => p.name === name)
-    onChange({ property: name, operator: operatorsFor(next?.type)[0][0], value: '', picked: [] })
-    setCounts(null)
-  }
-
-  const picked = criterion.picked ?? []
-
-  /** Picking values searches straight away; a range or "contains" operator becomes "is", since picks are exact. */
-  function pick(next) {
-    const operator = criterion.operator === 'NOT_EQUALS' ? 'NOT_EQUALS' : 'EQUALS'
-    onChange({ picked: next, value: '', operator }, true)
-  }
-
-  // The value list stays open while values are picked (each pick re-runs the search) until a click outside the row or
-  // Escape: never closed by losing focus, which a re-run or a click on a checkbox can cause.
   const rowRef = useRef(null)
-  const open = counts !== null
-  useEffect(() => {
-    if (!open) return
-    const outside = (e) => !rowRef.current?.contains(e.target) && setCounts(null)
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [open])
-
-  async function showCounts() {
-    if (!facetable) return
-    try {
-      const result = await fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id))
-      setCounts(result.facets?.[criterion.property] ?? [])
-    } catch {
-      setCounts([])
-    }
-  }
+  const vm = useCriterionRowViewModel({ criterion, criteria, type, onChange }, rowRef)
+  const { property, facetable, picked, counts } = vm
 
   return (
     <criterion-row ref={rowRef}>
       <criterion-line>
-        <Select value={criterion.property} onChange={(e) => chooseProperty(e.target.value)} aria-label="Property">
+        <Select value={criterion.property} onChange={(e) => vm.chooseProperty(e.target.value)} aria-label="Property">
           {type.properties.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
@@ -85,7 +31,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
           ))}
         </Select>
         <Select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value }, picked.length > 0)} aria-label="Operator">
-          {operators.map(([value, label]) => (
+          {vm.operators.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -93,12 +39,12 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
         </Select>
         <IconButton icon="x" label="Remove criterion" onClick={onRemove} />
       </criterion-line>
-      {isBoolean ? (
+      {vm.isBoolean ? (
         <Select value={criterion.value} onChange={(e) => onChange({ value: e.target.value }, true)} aria-label="Value">
           <option value="">choose…</option>
           {['true', 'false'].map((v) => (
             <option key={v} value={v}>
-              {facetable ? `${v} (${booleanCounts[v] ?? 0})` : v}
+              {facetable ? `${v} (${vm.booleanCounts[v] ?? 0})` : v}
             </option>
           ))}
         </Select>
@@ -109,9 +55,9 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
             placeholder={!facetable ? 'type a value' : picked.length > 0 ? 'pick more, or type to replace' : 'type, or pick below'}
             type={property?.type === 'DATE' ? 'date' : 'text'}
             onChange={(e) => onChange({ value: e.target.value, picked: [] })}
-            onFocus={() => !open && showCounts()}
-            onClick={() => !open && showCounts()}
-            onKeyDown={(e) => e.key === 'Escape' && setCounts(null)}
+            onFocus={vm.showCounts}
+            onClick={vm.showCounts}
+            onKeyDown={(e) => e.key === 'Escape' && vm.closeCounts()}
             aria-label="Value"
           />
           {counts && counts.length > 0 && (
@@ -127,7 +73,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
                   ),
                 }))}
                 selectedValues={picked}
-                onChange={pick}
+                onChange={vm.pick}
               />
             </criterion-counts>
           )}
@@ -136,7 +82,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
               {picked.map((value) => (
                 <span key={value} className="criterion-chip">
                   {value}
-                  <IconButton icon="x" label={`Remove ${value}`} onClick={() => pick(picked.filter((v) => v !== value))} />
+                  <IconButton icon="x" label={`Remove ${value}`} onClick={() => vm.pick(picked.filter((v) => v !== value))} />
                 </span>
               ))}
             </criterion-picked>

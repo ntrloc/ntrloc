@@ -2,13 +2,12 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchItem } from '../../global/api'
+import { useLayoutEffect, useRef, useState } from 'react'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import { GroupDisplayMenuView } from './DisplayMenuView'
 import { LinkedTile } from './ResultTileView'
-import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
+import { useGroupNodeViewModel } from './GroupNodeViewModel'
 import { startResize, useUniformColumns } from './tileLayout'
 import { useReportedSize } from './useReportedSize'
 
@@ -28,21 +27,7 @@ const BODY_PADDING = 16
  */
 function GroupNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose, onPullOut, onSize }) {
   const ref = useReportedSize(onSize)
-  const targetType = schema?.items.find((t) => t.name === node.links[0].item.itemType)
-  const targetLinks = displayOptions(schema, targetType).links
-  const [chosen, setChosen] = useState(() => ({
-    ...node.chosen,
-    links: Object.fromEntries(Object.entries(defaultDisplay(displayOptions(schema, targetType)).links).map(([name, c]) => [name, { ...c, shown: false }])),
-  }))
-  const [full, setFull] = useState(null)
-  const wantsLinks = Object.values(chosen.links).some((c) => c.shown)
-  useEffect(() => {
-    if (!wantsLinks || full) return
-    Promise.all(node.links.map((link) => fetchItem(link.item.itemType, link.item.itemId))).then(
-      (items) => setFull(Object.fromEntries(items.map((item) => [item.itemId, item]))),
-      () => setFull({}),
-    )
-  }, [wantsLinks, full, node.links])
+  const { targetLinks, chosen, setChosen, full, loading } = useGroupNodeViewModel(node, schema)
 
   const { gridRef, gridStyle, columnWidth } = useUniformColumns(zoom, [chosen, full])
   // Null until the first measurement; height stays open (capped) until the grip sets one.
@@ -67,7 +52,7 @@ function GroupNodeView({ node, schema, zoom, selected, onMove, onFocus, onClose,
       </canvas-node-header>
       <search-node-toolbar className="group-node-toolbar">
         <GroupDisplayMenuView option={node.option} targetLinks={targetLinks} chosen={chosen} onChange={setChosen} />
-        {wantsLinks && !full && <span className="group-node-loading">Loading links…</span>}
+        {loading && <span className="group-node-loading">Loading links…</span>}
       </search-node-toolbar>
       <group-node-body ref={bodyRef} style={bodyStyle}>
         <search-node-scroll>

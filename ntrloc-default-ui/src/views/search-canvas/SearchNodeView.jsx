@@ -7,26 +7,15 @@ import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
 import Pager from '@ntrloc/ui-controls/pager/Pager'
 import Select from '@ntrloc/ui-controls/select/Select'
 import { useRef, useState } from 'react'
-import { fetchCollection } from '../../global/api'
 import CriterionRowView from './CriterionRowView'
 import DisplayMenuView from './DisplayMenuView'
 import ResultTileView from './ResultTileView'
-import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
-import { NO_SORT, criterionKey, isComplete, operatorsFor, searchSpec } from './searchSpec'
+import { PAGE_SIZES, useSearchNodeViewModel } from './SearchNodeViewModel'
 import { startResize, useUniformColumns } from './tileLayout'
-
-let nextCriterionId = 1
-
-const PAGE_SIZES = [5, 10, 25, 50, 100]
 
 /** Above every node however often they've been brought to the front. */
 const MAXIMIZED_Z = 1_000_000
-
-/** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
-function runKey(itemType, criteria) {
-  return JSON.stringify([itemType, criteria.filter(isComplete).map(criterionKey)])
-}
 
 /**
  * One search on the canvas: its criteria, and once run, its results beside them. Criteria and results never part; when
@@ -34,80 +23,13 @@ function runKey(itemType, criteria) {
  * viewport at full scale (its place and size on the canvas kept for when it's restored).
  */
 function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onMove, onFocus, onClose, onPullOut, onToggleMaximize }) {
-  const types = schema?.items.filter((t) => !t.abstractType) ?? []
-  const [itemType, setItemType] = useState(types[0]?.name ?? '')
-  const [criteria, setCriteria] = useState([])
-  const [run, setRun] = useState(null)
-  const [running, setRunning] = useState(false)
-  const [error, setError] = useState(null)
-  // What the results show, for the type they're of; a run of another type starts from the default.
-  const [chosenDisplay, setChosenDisplay] = useState(null)
+  const scrollRef = useRef(null)
+  const vm = useSearchNodeViewModel(schema, scrollRef)
+  const { run, display } = vm
+  // Columns as wide as the widest tile's natural width, remeasured whenever what the tiles show changes.
+  const { gridRef, gridStyle } = useUniformColumns(zoom, [run, vm.chosenDisplay])
   // The results area's size, set by dragging the corner grip; tiles reflow within it.
   const [size, setSize] = useState({ width: 800, height: 560 })
-  // Columns as wide as the widest tile's natural width, remeasured whenever what the tiles show changes.
-  const scrollRef = useRef(null)
-  const { gridRef, gridStyle } = useUniformColumns(zoom, [run, chosenDisplay])
-
-  const type = types.find((t) => t.name === itemType)
-  const stale = run && run.key !== runKey(itemType, criteria)
-  const resultType = run ? types.find((t) => t.name === run.itemType) : null
-  const options = displayOptions(schema, resultType)
-  const display = chosenDisplay && chosenDisplay.typeName === resultType?.name ? chosenDisplay.display : defaultDisplay(options)
-
-  function chooseType(name) {
-    setItemType(name)
-    setCriteria([])
-  }
-
-  function addCriterion() {
-    const property = type?.properties[0]
-    setCriteria((all) => [
-      ...all,
-      { id: nextCriterionId++, property: property?.name ?? '', operator: operatorsFor(property?.type)[0][0], value: '' },
-    ])
-  }
-
-  /** Changes a criterion; picking or unpicking a value (now) searches again straight away with the change. */
-  function updateCriterion(id, change, now = false) {
-    const next = criteria.map((c) => (c.id === id ? { ...c, ...change } : c))
-    setCriteria(next)
-    if (now) search(next)
-  }
-
-  /** One page of a run's results. A run keeps the criteria it was made with: paging and sorting never pick up unrun edits. */
-  async function load(base, page, pageSize, sort) {
-    setRunning(true)
-    setError(null)
-    try {
-      const result = await fetchCollection(searchSpec(base.itemType, base.criteria, { offset: page * pageSize, limit: pageSize, sort }))
-      setRun({ ...base, page, pageSize, sort, result })
-      if (scrollRef.current) scrollRef.current.scrollTop = 0
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  function search(withCriteria) {
-    // A new search of the same type keeps its order; of another type, the old property may not exist.
-    const sort = run?.itemType === itemType ? run.sort : NO_SORT
-    load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort)
-  }
-
-  function go() {
-    search(criteria)
-  }
-
-  const pageCount = run ? Math.max(1, Math.ceil(run.result.totalCount / run.pageSize)) : 1
-
-  function goToPage(page) {
-    const target = Math.min(pageCount - 1, Math.max(0, page))
-    if (run && target !== run.page) load(run, target, run.pageSize, run.sort)
-  }
-
-
-  const title = run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search'
 
   // Maximized: placed at the viewport's top-left in canvas coordinates and scaled back by the zoom, so it's drawn 1:1.
   const placement = maximized
@@ -131,7 +53,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
       data-maximized={maximized ? '' : undefined}
     >
       <canvas-node-header onPointerDown={maximized ? undefined : (e) => dragNode(e, onFocus, onMove)} onDoubleClick={(e) => !e.target.closest('button') && onToggleMaximize()}>
-        <span>{title}</span>
+        <span>{vm.title}</span>
         <canvas-node-buttons>
           <IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? 'Restore search' : 'Maximize search'} onClick={onToggleMaximize} />
           <IconButton icon="x" label="Close search" onClick={onClose} />
@@ -139,41 +61,41 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
       </canvas-node-header>
       <search-node-body>
         <search-node-criteria>
-          <Select value={itemType} onChange={(e) => chooseType(e.target.value)} aria-label="Item type">
-            {types.map((t) => (
+          <Select value={vm.itemType} onChange={(e) => vm.chooseType(e.target.value)} aria-label="Item type">
+            {vm.types.map((t) => (
               <option key={t.name} value={t.name}>
                 {t.name}
               </option>
             ))}
           </Select>
-          {criteria.map((criterion) => (
+          {vm.criteria.map((criterion) => (
             <CriterionRowView
               key={criterion.id}
               criterion={criterion}
-              criteria={criteria}
-              type={type}
-              onChange={(change, now) => updateCriterion(criterion.id, change, now)}
-              onRemove={() => setCriteria((all) => all.filter((c) => c.id !== criterion.id))}
+              criteria={vm.criteria}
+              type={vm.type}
+              onChange={(change, now) => vm.updateCriterion(criterion.id, change, now)}
+              onRemove={() => vm.removeCriterion(criterion.id)}
             />
           ))}
-          <Button variant="ghost-secondary" icon="plus" className="search-node-add" onClick={addCriterion} disabled={!type}>
+          <Button variant="ghost-secondary" icon="plus" className="search-node-add" onClick={vm.addCriterion} disabled={!vm.type}>
             Add criteria
           </Button>
           <span className="search-node-spacer" />
-          {error && <p className="search-node-error">{error}</p>}
-          <Button className="search-node-go" onClick={go} disabled={!type || running} data-stale={stale ? '' : undefined}>
-            {running ? 'Searching…' : 'Go'}
+          {vm.error && <p className="search-node-error">{vm.error}</p>}
+          <Button className="search-node-go" onClick={vm.go} disabled={!vm.type || vm.running} data-stale={vm.stale ? '' : undefined}>
+            {vm.running ? 'Searching…' : 'Go'}
           </Button>
         </search-node-criteria>
         {run && (
-          <search-node-results data-stale={stale ? '' : undefined} style={maximized ? undefined : { width: size.width, height: size.height }}>
+          <search-node-results data-stale={vm.stale ? '' : undefined} style={maximized ? undefined : { width: size.width, height: size.height }}>
             <search-node-toolbar>
               <DisplayMenuView
-                options={options}
+                options={vm.options}
                 display={display}
-                onChange={(next) => setChosenDisplay({ typeName: resultType?.name, display: next })}
+                onChange={vm.chooseDisplay}
               />
-              <Select value={run.pageSize} onChange={(e) => load(run, 0, Number(e.target.value), run.sort)} aria-label="Page size">
+              <Select value={run.pageSize} onChange={(e) => vm.setPageSize(Number(e.target.value))} aria-label="Page size">
                 {PAGE_SIZES.map((n) => (
                   <option key={n} value={n}>
                     {n} per page
@@ -182,11 +104,11 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               </Select>
               <Select
                 value={run.sort.property}
-                onChange={(e) => load(run, 0, run.pageSize, { ...run.sort, property: e.target.value })}
+                onChange={(e) => vm.setSort({ property: e.target.value })}
                 aria-label="Sort by"
               >
                 <option value="">default order</option>
-                {resultType?.properties.map((p) => (
+                {vm.resultType?.properties.map((p) => (
                   <option key={p.name} value={p.name}>
                     sort by {p.name}
                   </option>
@@ -194,7 +116,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               </Select>
               <Select
                 value={run.sort.direction}
-                onChange={(e) => load(run, 0, run.pageSize, { ...run.sort, direction: e.target.value })}
+                onChange={(e) => vm.setSort({ direction: e.target.value })}
                 disabled={!run.sort.property}
                 aria-label="Sort direction"
               >
@@ -202,7 +124,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                 <option value="DESC">descending</option>
               </Select>
             </search-node-toolbar>
-            {stale && <p className="search-node-stale">The criteria have changed: press Go to see their results.</p>}
+            {vm.stale && <p className="search-node-stale">The criteria have changed: press Go to see their results.</p>}
             <search-node-scroll ref={scrollRef}>
               {run.result.items.length === 0 ? (
                 <p className="search-node-none">Nothing matches.</p>
@@ -221,10 +143,10 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
               <Pager
                 pageable={{
                   currentPage: () => run.page + 1,
-                  totalPages: () => pageCount,
-                  moveToPreviousPage: () => goToPage(run.page - 1),
-                  moveToNextPage: () => goToPage(run.page + 1),
-                  moveToPage: (page) => goToPage(page - 1),
+                  totalPages: () => vm.pageCount,
+                  moveToPreviousPage: () => vm.goToPage(run.page - 1),
+                  moveToNextPage: () => vm.goToPage(run.page + 1),
+                  moveToPage: (page) => vm.goToPage(page - 1),
                 }}
               />
             </search-node-pager>

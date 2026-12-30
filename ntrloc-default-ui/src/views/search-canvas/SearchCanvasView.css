@@ -678,6 +678,7 @@ draft-node-link .btn {
 
 /* A new item's binary link: the files to attach, and room for more. */
 binary-slot {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -685,6 +686,15 @@ binary-slot {
   padding: 8px;
   border: 1px dashed var(--ui-border);
   border-radius: 4px;
+}
+
+/* Out of sight, but there: the Choose file… button opens it, and a test can choose a file through it. */
+.binary-slot-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 binary-slot[data-over] {

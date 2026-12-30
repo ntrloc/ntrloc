@@ -2,68 +2,35 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useEffect, useState } from 'react'
-import { fetchItem } from '../../global/api'
 import Button from '@ntrloc/ui-controls/button/Button'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
-import { WaysView } from './WaysView'
+import { useState } from 'react'
 import DisplayMenuView from './DisplayMenuView'
-import { Field, Reasons } from './FieldView'
-import { ItemDetails } from './ResultTileView'
-import { typeColor } from './typeColor'
-import { defaultDisplay, displayOptions } from './displayChoice'
 import { dragNode } from './dragNode'
+import { Field, Reasons } from './FieldView'
+import { useItemNodeViewModel } from './ItemNodeViewModel'
+import { ItemDetails } from './ResultTileView'
 import { startResize } from './tileLayout'
+import { typeColor } from './typeColor'
 import { useReportedSize } from './useReportedSize'
+import { WaysView } from './WaysView'
 
 const MIN_SIZE = { width: 220, height: 120 }
 
-/** The display with no links nested: an expanded item's links are on the canvas instead. */
-function withoutLinks(display) {
-  return { ...display, links: Object.fromEntries(Object.entries(display.links).map(([name, chosen]) => [name, { ...chosen, shown: false }])) }
-}
-
-/** What's displayed, but no properties: editing, they're fields instead. */
-const withoutProperties = (display) => ({ ...display, properties: new Set() })
-
-/** The item as it'll be once the pending change is saved: its own values, with those changed in their place. */
-const withPending = (item, pending) => (pending ? { ...item, properties: { ...item.properties, ...pending.values } } : item)
-
 /**
- * One item pulled out of a search onto the canvas: its type as the title bar, its label beside its own Display menu,
- * then what it shows. A result starts the way the search showed it; a linked item, which came without links of its
- * own, loads in full and starts from its type's default display. A snapshot of the item as it was when pulled out.
- * Expanded, its linked items are nodes of their own, joined to it by lines; collapsed, they're back as nested tiles. It
- * sizes to what it shows until resized by its grip; then what doesn't fit scrolls. Edited in place: its properties
- * become fields, and what's changed joins the pending change (`pending`: this item's changed values), marked until the
- * change is saved or discarded; its links can be added to from here too, and its links shown nested, edited or removed in
-their boxes (linkChanges: their pending changes, by linkId). Whether it's being edited is the canvas's (node.editing),
-so the lines it's at one end of know too. Deleted (deletes: itemId to true, the items the pending change deletes), it's
-marked until the change is saved, when it leaves the canvas, or until it's kept; so are its tiles in other items. reasons: what the pending change still needs of it, shown under its label, with
-the ways out the server offers (ways: [{ link, ways }]) as buttons.
-linkState: while a link is being made, 'target' when it could be the far end, 'dim' when
- * it couldn't.
+ * One item on the canvas: its type as the title bar, its label beside its own Display menu, then what it shows (a
+ * snapshot, loaded again after a save). Expanded, its linked items are nodes of their own, joined to it by lines. It
+ * sizes to what it shows until resized by its grip. In edit mode (node.editing, the canvas's) its properties are fields
+ * and its links' boxes edit or remove them; what's changed joins the pending change (pending: its changed values;
+ * linkChanges: its links', by linkId) and is marked until saved or discarded. Deleted (deletes), it's marked until saved
+ * or kept. reasons and ways: what the pending change needs of it, and the server's ways out. linkState: while a link is
+ * being made, 'target' or 'dim'.
  */
 function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
-  const type = schema?.items.find((t) => t.name === node.item.itemType)
-  const [display, setDisplay] = useState(() => node.display ?? defaultDisplay(displayOptions(schema, type)))
-  const [item, setItem] = useState(node.load ? null : node.item)
-  const [error, setError] = useState(null)
-  const editing = node.editing === true
-  const deleted = deletes[node.item.itemId] === true
-  // Loaded again whenever the canvas says it's changed (its version), after a save.
-  useEffect(() => {
-    if (!node.load) return
-    fetchItem(node.item.itemType, node.item.itemId).then(setItem, (e) => setError(e.message))
-  }, [node.load, node.version, node.item.itemType, node.item.itemId])
-
+  const vm = useItemNodeViewModel(node, schema, pending, deletes)
+  const { type, item, display, editing, deleted } = vm
   const ref = useReportedSize(onSize)
   const [size, setSize] = useState(null)
-
-  /** A link of this item's, as the pending change keeps it. */
-  const linkOf = (link, name) => ({ linkId: link.linkId, ownerType: node.item.itemType, name, ends: [node.item.itemId, link.item.itemId] })
-
-  const expandable = item && Object.entries(item.links ?? {}).some(([name, list]) => display.links[name]?.shown && list.length > 0)
 
   return (
     <item-node
@@ -91,7 +58,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             icon={node.expanded ? 'collapse' : 'expand'}
             label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
             onClick={() => (node.expanded ? onCollapse() : onExpand(item, display))}
-            disabled={!node.expanded && !expandable}
+            disabled={!node.expanded && !vm.expandable}
           />
           <IconButton icon="x" label="Close item" onClick={onClose} />
         </canvas-node-buttons>
@@ -99,14 +66,14 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
       <item-node-body>
         <item-node-label-row>
           <item-node-label>{(item ?? node.item).displayLabel}</item-node-label>
-          <DisplayMenuView options={displayOptions(schema, type)} display={display} onChange={setDisplay} />
+          <DisplayMenuView options={vm.options} display={display} onChange={vm.setDisplay} />
         </item-node-label-row>
         <Reasons reasons={Object.values(reasons ?? {}).flat()} />
         {item && !deleted && (
           <WaysView
             ways={ways}
             itemType={node.item.itemType}
-            onLink={(name) => onStartLink(name, new Set((item.links?.[name] ?? []).map((l) => l.item.itemId)))}
+            onLink={(name) => onStartLink(name, vm.linkedIds(name))}
             onDelete={onDelete}
           />
         )}
@@ -126,7 +93,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             })}
             {Object.keys(type?.links ?? {}).map((name) => (
               <draft-node-link key={name}>
-                <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name, new Set((item.links?.[name] ?? []).map((l) => l.item.itemId)))}>
+                <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name, vm.linkedIds(name))}>
                   Link {name}
                 </Button>
               </draft-node-link>
@@ -135,21 +102,21 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
         )}
         {item ? (
           <ItemDetails
-            item={withPending(item, pending)}
-            display={(editing ? withoutProperties : (d) => d)(node.expanded ? withoutLinks(display) : display)}
+            item={vm.shownItem}
+            display={vm.shownDisplay}
             pullOutLinked={(linked) => onPullOut(linked, null)}
             linkEdit={{
               type,
               changes: linkChanges,
               deletes,
               editing,
-              onValue: (link, name, property, value, original) => onEditLink(linkOf(link, name), property, value, original),
-              onRemove: (link, name) => onRemoveLink(linkOf(link, name)),
+              onValue: (link, name, property, value, original) => onEditLink(vm.linkOf(link, name), property, value, original),
+              onRemove: (link, name) => onRemoveLink(vm.linkOf(link, name)),
               onRestore: onRestoreLink,
             }}
           />
         ) : (
-          <p className="search-node-none">{error ?? 'Loading…'}</p>
+          <p className="search-node-none">{vm.error ?? 'Loading…'}</p>
         )}
       </item-node-body>
       <search-node-grip

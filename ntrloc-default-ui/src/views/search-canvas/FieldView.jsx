@@ -36,5 +36,5 @@ export function Field({ property, value, onChange }) {
     )
   }
   const inputType = { INTEGER: 'number', DECIMAL: 'number', DATE: 'date' }[property.type] ?? 'text'
-  return <Input name={property.name} value={value ?? ''} type={inputType} onChange={(e) => onChange(e.target.value)} />
+  return <Input name={property.name} value={value ?? ''} type={inputType} onChange={(e) => onChange(e.target.value)} aria-label={property.name} />
 }

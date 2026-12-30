@@ -123,6 +123,16 @@ public abstract class AbstractUiIntegrationTest extends AbstractIntegrationTest 
         signedInAs = user;
     }
 
+    /** Opens the default UI signed in as this user, as openAdminUiAs does the admin UI's pages. */
+    protected void openDefaultUiAs(LocalUser user) {
+        if (user.equals(signedInAs)) {
+            browser.openDefaultUi();
+            return;
+        }
+        browser.openDefaultUiAs(user.email(), user.password());
+        signedInAs = user;
+    }
+
     /** After a test signs the browser out: whoever opens a page next signs in afresh. */
     protected static void forgetSignIn() {
         signedInAs = null;

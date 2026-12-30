@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useEffect, useMemo, useState } from 'react'
-import { submitMutation, uploadBinary, validateMutation } from '../../global/api'
+import { uploadBinary } from '../../global/delegate/BinaryDelegate'
+import { submitMutation, validateMutation } from '../../global/delegate/MutationDelegate'
 import { alreadyLinked, changedProperties, changeRequest, filesToAttach, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
 import { layOut, linkBoxRoom } from './linkLayout'
 
@@ -34,7 +35,7 @@ function withLinkChange(all, linkId, entry) {
  * `problems` say what it still needs. Drafts' files are checked as files (by name), counting toward their binary
  * links' limits; they're uploaded only when the change is saved.
  */
-export function usePendingChange(schema, nodes, setNodes, sizes, setLines) {
+export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLines) {
   const [links, setLinks] = useState([])
   const [edits, setEdits] = useState({})
   const [linkChanges, setLinkChanges] = useState({})
