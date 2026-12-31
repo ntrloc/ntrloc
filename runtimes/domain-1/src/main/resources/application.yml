@@ -35,12 +35,8 @@ spring:
     virtual:
       enabled: false
 
-cluster:
-  name: domain-1
-
 graph:
-  branding:
-    display-name: domain-1
+  environment: dev
   security:
     identity:
       local:

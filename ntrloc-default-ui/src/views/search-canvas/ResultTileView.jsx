@@ -2,10 +2,11 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import { BinarySections } from './BinarySectionsView'
+import { ItemFacts } from './ItemFactsView'
 import LinkBoxView from './LinkBoxView'
+import { displayValue, labelOf, present, valueAt } from './propertyTree'
 import { typeColor } from './typeColor'
-
-const present = ([, v]) => v !== null && v !== undefined && v !== ''
 
 /** An item's display image, through this server (the dev proxy included); nothing if it has none or it isn't an image. */
 function DisplayImage({ item, className }) {
@@ -18,9 +19,49 @@ function Rows({ entries }) {
   return entries.map(([name, value]) => (
     <result-row key={name}>
       <span className="result-row-name">{name}</span>
-      <span className="result-row-value">{String(value)}</span>
+      <span className="result-row-value">{displayValue(value)}</span>
     </result-row>
   ))
+}
+
+/** Values (nested: a group's under its name) at these paths, as rows: what ItemDetails shows of properties. */
+export function ValueRows({ values, paths }) {
+  const shown = paths.filter((p) => present(valueAt(values, p)))
+  return shown.length > 0 ? (
+    <result-rows>
+      <PropertyRows values={values} paths={shown} />
+    </result-rows>
+  ) : null
+}
+
+/**
+ * The values at these paths that have one, as rows; those in a group under its name, indented, a group within a group
+ * again. paths come in the type's order, a group's together.
+ */
+function PropertyRows({ values, paths, prefix = '' }) {
+  const here = paths.filter((p) => present(valueAt(values, p)))
+  const rows = []
+  const seen = new Set()
+  for (const path of here) {
+    const rest = prefix ? path.slice(prefix.length + 1) : path
+    const [first, ...deeper] = rest.split('.')
+    if (deeper.length === 0) {
+      rows.push(<Rows key={path} entries={[[first, valueAt(values, path)]]} />)
+      continue
+    }
+    const group = prefix ? `${prefix}.${first}` : first
+    if (seen.has(group)) continue
+    seen.add(group)
+    rows.push(
+      <result-group key={group}>
+        <span className="result-group-name">{first}</span>
+        <result-rows>
+          <PropertyRows values={values} paths={here.filter((p) => p.startsWith(`${group}.`))} prefix={group} />
+        </result-rows>
+      </result-group>,
+    )
+  }
+  return rows
 }
 
 /** Lets a tile be dragged out onto the canvas, without the tile it sits in being dragged instead. */
@@ -67,7 +108,7 @@ function LinkSections({ item, links: chosenLinks, pullOut, linkEdit }) {
  * itself says (LinkBoxView). Given the item in full and chosen.links, its own links nest inside it too.
  */
 export function LinkedTile({ link, name, chosen, onPullOut, full, pullOutLinked, linkEdit }) {
-  const itemRows = Object.entries(link.item.properties ?? {}).filter(([p]) => chosen.itemProperties.has(p)).filter(present)
+  const itemRows = [...chosen.itemProperties].map((p) => [labelOf(p), valueAt(link.item.properties, p)]).filter(([, v]) => present(v))
   const change = linkEdit?.changes[link.linkId]
   return (
     <linked-link data-removed={change?.removed || linkEdit?.deletes?.[link.item.itemId] ? '' : undefined}>
@@ -125,18 +166,20 @@ function ResultTileView({ item, display, onPullOut }) {
  * What an item shows, without a frame of its own: its image, title (if given), the properties chosen to show, and its
  * links chosen to show as mini-tiles; pullOutLinked(linkedItem) drags a linked one out.
  */
-export function ItemDetails({ item, display, title, pullOutLinked, linkEdit }) {
-  const properties = Object.entries(item.properties).filter(([name]) => display.properties.has(name)).filter(present)
+export function ItemDetails({ item, display, title, pullOutLinked, linkEdit, binaryEdit, onPreview, onPullOutBinary, facts }) {
+  const paths = [...display.properties].filter((p) => present(valueAt(item.properties, p)))
   return (
     <>
       {display.image && <DisplayImage item={item} className="result-tile-image" />}
       {title}
-      {properties.length > 0 && (
+      {paths.length > 0 && (
         <result-rows>
-          <Rows entries={properties} />
+          <PropertyRows values={item.properties} paths={paths} />
         </result-rows>
       )}
+      <ItemFacts item={item} display={display} facts={facts} />
       <LinkSections item={item} links={display.links} pullOut={pullOutLinked} linkEdit={linkEdit} />
+      <BinarySections item={item} display={display} binaryEdit={binaryEdit} onPreview={onPreview} onPullOut={onPullOutBinary} />
     </>
   )
 }

@@ -73,6 +73,7 @@ export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = 
     limit,
     links: null,
     includeDisplayBinary: true,
+    includeStates: true,
   }
 }
 

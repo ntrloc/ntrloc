@@ -3,22 +3,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 :root {
-  /* This UI's own text and edge colours; the shared controls use --text and --border below. */
+  color-scheme: dark;
+  /* This UI's own colours; the shared controls (@ntrloc/ui-controls) use --text, --bg, --border… below. */
   --ui-text: #d6d8de;
   --text-muted: #9a9ea8;
-  --bg-header: #2e2f34;
-  --canvas-bg: #545862;
+  --bg-header: color-mix(in srgb, var(--bg) 97%, white 3%);
+  --canvas-bg: color-mix(in srgb, color-mix(in srgb, var(--bg) 90%, white 10%) 90%, black);
   --accent: #b8822c;
   --ui-border: #1f2024;
+  --node-frame: #000;
+  --panel-bg: #2c2d32;
+  --panel-border: #3d3f46;
+  --tile-bg: #34363c;
+  --preview-bg: #1c1d21;
+  --line: #9a9ca4;
+  --line-strong: #c9cbd2;
+  --group-name: #7f97b2;
+  --error-text: #f0a0a0;
 
-  /* The tokens the shared controls (@ntrloc/ui-controls) are styled with: the admin UI's dark values, so a control looks
-     the same in both UIs. */
+  /* The shared controls' tokens: the admin UI's values, so a control looks the same in both UIs. */
   --text: #9ca3af;
   --text-h: #f3f4f6;
   --bg: #161616;
   --border: #2e2e2e;
-  --bg-sidebar: color-mix(in srgb, var(--bg) 98%, white 2%);
-  --border-light: color-mix(in srgb, var(--border) 70%, white 30%);
   --code-bg: #1f2028;
   --primary: #3b9bdb;
   --primary-bg: rgba(94, 155, 251, 0.15);
@@ -28,17 +35,80 @@
   --danger-bg: rgba(229, 72, 77, 0.15);
   --shadow:
     rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+  --bg-sidebar: color-mix(in srgb, var(--bg) 98%, white 2%);
+  --border-light: color-mix(in srgb, var(--border) 70%, white 30%);
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
 
   font-family: var(--sans);
-  color-scheme: dark;
   color: var(--ui-text);
   background: var(--bg-header);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Dark unless light is chosen (data-theme, from the admin UI's choice, stored as localStorage 'theme') or, with no
+   choice, the system prefers light. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --ui-text: #23252b;
+    --text-muted: #5f636d;
+    --bg-header: #f4f5f7;
+    --canvas-bg: #e3e5e9;
+    --ui-border: #c9ccd3;
+    --node-frame: #b9bdc6;
+    --panel-bg: #fff;
+    --panel-border: #d5d8de;
+    --tile-bg: #f1f2f5;
+    --preview-bg: #fafafa;
+    --line: #7d818b;
+    --line-strong: #4f535c;
+    --group-name: #4a6a8f;
+    --error-text: #c0392b;
+    --text: #6b6375;
+    --text-h: #08060d;
+    --bg: #fff;
+    --border: #e5e4e7;
+    --code-bg: #f4f3ec;
+    --primary: #40b3ff;
+    --primary-bg: rgba(94, 155, 251, 0.1);
+    --secondary-bg: rgba(232, 149, 47, 0.1);
+    --danger: #d93a3a;
+    --danger-bg: rgba(217, 58, 58, 0.1);
+    --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ui-text: #23252b;
+  --text-muted: #5f636d;
+  --bg-header: #f4f5f7;
+  --canvas-bg: #e3e5e9;
+  --ui-border: #c9ccd3;
+  --node-frame: #b9bdc6;
+  --panel-bg: #fff;
+  --panel-border: #d5d8de;
+  --tile-bg: #f1f2f5;
+  --preview-bg: #fafafa;
+  --line: #7d818b;
+  --line-strong: #4f535c;
+  --group-name: #4a6a8f;
+  --error-text: #c0392b;
+  --text: #6b6375;
+  --text-h: #08060d;
+  --bg: #fff;
+  --border: #e5e4e7;
+  --code-bg: #f4f3ec;
+  --primary: #40b3ff;
+  --primary-bg: rgba(94, 155, 251, 0.1);
+  --secondary-bg: rgba(232, 149, 47, 0.1);
+  --danger: #d93a3a;
+  --danger-bg: rgba(217, 58, 58, 0.1);
+  --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 }
 
 body {

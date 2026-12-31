@@ -55,7 +55,7 @@ public class TcpIpClusterConfigurationFactory extends AbstractClusterConfigurati
      * @param queueConfigs the cluster's queues
      * @param scheduledExecutorConfigs the cluster's scheduled executors
      */
-    public TcpIpClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
+    public TcpIpClusterConfigurationFactory(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                             List<MapConfig> mapConfigs,
                                             List<ListConfig> listConfigs,
                                             List<TopicConfig> topicConfigs,

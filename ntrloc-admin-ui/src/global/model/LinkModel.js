@@ -75,23 +75,6 @@ function toLinkPropertyTree(adminSchema, linkId) {
   return link ? toPropertyTree(link, adminSchema) : { properties: [], groups: [] }
 }
 
-// The links an item of type `fromName` can have to one of type `toName`: each of fromName's links
-// whose far end takes toName -- the type itself, a type above it, or a trait it or one above it has.
-// Each comes with the names to give its two ends (`name` on the from side, `reverse.name` on the to side, or
-// `name` again for a symmetric link).
-function linkOptions(adminSchema, fromName, toName) {
-  const from = adminSchema.items.find((it) => it.name === fromName)
-  const byId = new Map(adminSchema.items.map((it) => [it.id, it]))
-  const accepted = new Set()
-  for (let t = adminSchema.items.find((it) => it.name === toName); t; t = byId.get(t.supertypeId)) {
-    accepted.add(`item:${t.name}`)
-    for (const trait of t.traits ?? []) accepted.add(`trait:${trait.name}`)
-  }
-  return toLinkDetails(adminSchema, from).filter(
-    (link) => link.target && (link.reverse || link.symmetric) && accepted.has(`${link.target.kind}:${link.target.name}`),
-  )
-}
-
 export function useLinkModel() {
   const schema = useSchemaSnapshot()
   return {
@@ -109,7 +92,6 @@ export function useLinkModel() {
             schema.traits.find((trait) => trait.id === traitId),
           )
         : [],
-    getLinkOptions: (fromName, toName) => (schema ? linkOptions(schema, fromName, toName) : []),
     getLinkPropertyTree: (linkId) => (schema ? toLinkPropertyTree(schema, linkId) : { properties: [], groups: [] }),
   }
 }

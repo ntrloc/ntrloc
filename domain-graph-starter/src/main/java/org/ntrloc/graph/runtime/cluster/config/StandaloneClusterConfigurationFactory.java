@@ -36,7 +36,7 @@ public class StandaloneClusterConfigurationFactory extends AbstractClusterConfig
      * @param queueConfigs the cluster's queues
      * @param scheduledExecutorConfigs the cluster's scheduled executors
      */
-    public StandaloneClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
+    public StandaloneClusterConfigurationFactory(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                                  List<MapConfig> mapConfigs,
                                                  List<ListConfig> listConfigs,
                                                  List<TopicConfig> topicConfigs,

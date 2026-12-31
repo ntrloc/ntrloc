@@ -267,7 +267,6 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void propertyValuePredicate_comparisonOperators_onNumericProperty() {
-        // Values of the same length, so text and numeric order agree: this tests operators, not ordering.
         createBook("Short", 300, true, "Fiction");
         createBook("Medium", 400, true, "Fiction");
         createBook("Long", 500, true, "Fiction");

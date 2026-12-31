@@ -110,7 +110,7 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                 <option value="">default order</option>
                 {vm.resultType?.properties.map((p) => (
                   <option key={p.name} value={p.name}>
-                    sort by {p.name}
+                    sort by {p.label}
                   </option>
                 ))}
               </Select>

@@ -5,11 +5,13 @@
 import Button from '@ntrloc/ui-controls/button/Button'
 import { useRef } from 'react'
 import { refOf } from './changeRequest'
+import BinaryNodeView from './BinaryNodeView'
 import DraftNodeView from './DraftNodeView'
 import GroupNodeView from './GroupNodeView'
 import ItemNodeView from './ItemNodeView'
 import LinkLinesView from './LinkLinesView'
 import PendingLinksView from './PendingLinksView'
+import PreviewView from './PreviewView'
 import SearchNodeView from './SearchNodeView'
 import { useSearchCanvasViewModel } from './SearchCanvasViewModel'
 import './SearchCanvasView.css'
@@ -22,6 +24,11 @@ import './SearchCanvasView.css'
  * where they're shown, new ones are made as draft nodes, and links are made between any of them; all of it is the
  * pending change, marked where it is and saved (or discarded) together from one quiet summary.
  */
+/** The path to a binary an item holds through this binary link (fetchLinkedBinaries). */
+function heldThrough(item, binaryLink) {
+  return { itemId: item.itemId, itemType: item.itemType, binaryLink, hops: [] }
+}
+
 function SearchCanvasView() {
   const canvasRef = useRef(null)
   const vm = useSearchCanvasViewModel(canvasRef)
@@ -33,14 +40,14 @@ function SearchCanvasView() {
         <Button icon="plus" className="search-canvas-new" onClick={() => vm.addNode('search')} disabled={!schema}>
           New search
         </Button>
-        <Button variant="secondary" icon="plus" onClick={() => vm.addNode('draft')} disabled={!schema || !vm.createSchema}>
-          New item
-        </Button>
+        {!vm.readOnly && (
+          <Button variant="secondary" icon="plus" onClick={() => vm.addNode('draft')} disabled={!schema || !vm.createSchema}>
+            New item
+          </Button>
+        )}
         {vm.error && <span className="search-canvas-error">{vm.error}</span>}
-        {change.linking ? (
+        {change.linking && (
           <span className="search-canvas-linking">Click a lit item to link it as {change.linking.name} · Escape to cancel</span>
-        ) : (
-          <span className="search-canvas-hint">Scroll to pan (over the selected search: to scroll its results) · Ctrl/⌘+scroll to zoom · drag the background to pan · drag a result out onto the canvas to keep it · ✎ on an item edits it · maximize a search to give it the whole view</span>
         )}
         {change.pending && (
           <change-summary>
@@ -64,6 +71,11 @@ function SearchCanvasView() {
           </change-summary>
         )}
       </search-canvas-toolbar>
+      {vm.readOnly && (
+        <search-canvas-band role="status">
+          In sandbox '{vm.sandboxName}' — items are read here; they can't be changed in a sandbox yet.
+        </search-canvas-band>
+      )}
       <search-canvas-surface
         ref={canvasRef}
         onPointerDown={vm.startPan}
@@ -121,8 +133,22 @@ function SearchCanvasView() {
                   onChooseType={(typeName) => vm.chooseDraftType(node.id, typeName)}
                   onValue={(name, value) => vm.setDraftValue(node.id, name, value)}
                   onStartLink={(name) => change.startLink(node, name)}
-                  onAddFiles={(name, files) => vm.addDraftFiles(node.id, name, files)}
-                  onRemoveFile={(name, key) => vm.removeDraftFile(node.id, name, key)}
+                  onAddBinaries={(name, adds) => vm.addDraftBinaries(node.id, name, adds)}
+                  onRemoveBinary={(name, key) => vm.removeDraftBinary(node.id, name, key)}
+                  onBinaryValue={(name, key, path, value) => vm.setDraftBinaryValue(node.id, name, key, path, value)}
+                />
+              )
+            if (node.kind === 'binary')
+              return (
+                <BinaryNodeView
+                  key={node.id}
+                  {...common}
+                  schema={vm.schema}
+                  onPreview={vm.showPreview}
+                  onPullOut={(item) => vm.pullOut(item, null)}
+                  onPullOutBinary={vm.pullOutBinary}
+                  onExpand={(holders) => vm.expandBinary(node.id, holders)}
+                  onCollapse={() => vm.collapse(node.id)}
                 />
               )
             if (node.kind === 'group')
@@ -141,12 +167,17 @@ function SearchCanvasView() {
                 zoom={view.zoom}
                 pending={change.edits[node.item.itemId]}
                 linkState={vm.linkStateOf(node)}
-                onEdit={(name, value, original) => change.edit(node.item, name, value, original)}
+                onEdit={(name, value, original, definition) => change.edit(node.item, name, value, original, definition)}
+                isAdmin={vm.isAdmin}
+                readOnly={vm.readOnly}
                 onStartLink={(name, linkedIds) => change.startLink(node, name, linkedIds)}
                 reasons={reasons[node.item.itemId]}
                 ways={vm.ways[node.item.itemId]}
                 linkChanges={change.linkChanges}
                 deletes={change.deletes}
+                binaries={vm.binaries}
+                onPreview={(binary, name) => vm.showPreview(binary, `${node.item.displayLabel ?? ''} · ${name}`, heldThrough(node.item, name))}
+                onPullOutBinary={(binary, name) => vm.pullOutBinary(binary, heldThrough(node.item, name))}
                 onDelete={() => change.deleteItem(node.item)}
                 onKeep={() => change.keepItem(node.item.itemId)}
                 onToggleEdit={() => vm.toggleEditing(node.id)}
@@ -170,8 +201,15 @@ function SearchCanvasView() {
             )
           })}
         </search-canvas-world>
-        {nodes.length === 0 && schema && <p className="search-canvas-empty">Start with + New search, or + New item.</p>}
       </search-canvas-surface>
+      {vm.preview && (
+        <PreviewView
+          binary={vm.preview.binary}
+          title={vm.preview.title}
+          onClose={vm.closePreview}
+          onPlace={vm.preview.path ? () => vm.placeBinary(vm.preview.binary, vm.preview.path) : undefined}
+        />
+      )}
     </search-canvas-view>
   )
 }

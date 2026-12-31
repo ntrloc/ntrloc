@@ -51,15 +51,3 @@ export async function fetchAcceptableBinaries() {
   if (!res.ok) throw new Error(`Failed to fetch binary types (${res.status})`)
   return res.json()
 }
-
-/**
- * The binary links binaries of a binary type have, by name: each { name, description, target, max }, `target` the
- * binary type or trait at the other end.
- */
-export async function fetchBinaryTypePerspectives(binaryTypeName) {
-  const res = await fetch(`/api/admin/binary-schema/types/${encodeURIComponent(binaryTypeName)}/perspectives`, {
-    credentials: 'same-origin',
-  })
-  if (!res.ok) throw new Error(`Failed to fetch the binary links of ${binaryTypeName} (${res.status})`)
-  return res.json()
-}

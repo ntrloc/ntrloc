@@ -6,7 +6,7 @@ package org.ntrloc.graph.security.identity.signin;
 
 import org.ntrloc.graph.security.identity.IdentityProperties;
 
-import org.ntrloc.graph.ui.BrandingProperties;
+import org.ntrloc.graph.runtime.startup.SystemIdentity;
 import org.springframework.http.MediaType;
 import org.ntrloc.graph.security.identity.signin.OidcProviderService.OidcProvider;
 import org.ntrloc.graph.security.identity.signin.SamlProviderService.SamlProvider;
@@ -28,7 +28,7 @@ public class LoginController {
     private record SignInButton(String pathPrefix, String registrationId, String label) {}
 
     private final IdentityProperties identityProperties;
-    private final BrandingProperties brandingProperties;
+    private final SystemIdentity identity;
     private final OidcProviderService oidcProviders;
     private final SamlProviderService samlProviders;
     private final LdapConfigurationService ldapConfiguration;
@@ -37,16 +37,16 @@ public class LoginController {
      * Creates the controller.
      *
      * @param identityProperties whether local sign-in is offered
-     * @param brandingProperties the domain's name, for the page
+     * @param identity the system's name, for the page
      * @param oidcProviders the OIDC providers to offer
      * @param samlProviders the SAML providers to offer
      * @param ldapConfiguration whether LDAP sign-in is on
      */
-    public LoginController(IdentityProperties identityProperties, BrandingProperties brandingProperties,
+    public LoginController(IdentityProperties identityProperties, SystemIdentity identity,
                            OidcProviderService oidcProviders, SamlProviderService samlProviders,
                            LdapConfigurationService ldapConfiguration) {
         this.identityProperties = identityProperties;
-        this.brandingProperties = brandingProperties;
+        this.identity = identity;
         this.oidcProviders = oidcProviders;
         this.samlProviders = samlProviders;
         this.ldapConfiguration = ldapConfiguration;
@@ -65,7 +65,7 @@ public class LoginController {
         String csrfField = "<input type=\"hidden\" name=\"%s\" value=\"%s\" />"
                 .formatted(HtmlUtils.htmlEscape(csrf.getParameterName()), HtmlUtils.htmlEscape(csrf.getToken()));
 
-        String displayName = brandingProperties.displayName();
+        String displayName = HtmlUtils.htmlEscape(identity.name());
         StringBuilder html = new StringBuilder();
         html.append("""
             <!DOCTYPE html>
@@ -73,27 +73,45 @@ public class LoginController {
             <head>
                 <title>%s Login</title>""".formatted(displayName));
         html.append("""
+                <script>
+                    (function () {
+                        var stored = localStorage.getItem('theme');
+                        if (stored === 'light' || stored === 'dark') document.documentElement.dataset.theme = stored;
+                    })();
+                </script>
                 <style>
-                    body { font-family: sans-serif; display: flex; justify-content: center;
-                           align-items: center; height: 100vh; margin: 0; background: #f5f5f5; }
-                    .login-container { background: white; padding: 2rem; border-radius: 8px;
-                                       box-shadow: 0 2px 8px rgba(0,0,0,0.1); width: 360px; }
-                    h2 { text-align: center; margin-bottom: 1.5rem; }
+                    :root { color-scheme: dark; --bg: #161616; --card: #1e1e1e; --card-border: #2e2e2e;
+                            --text: #d6d6d6; --text-h: #f3f4f6; --muted: #8a8a8a; --input-bg: #121212;
+                            --input-border: #3a3a3a; --rule: #2e2e2e; --error: #f0a0a0;
+                            --shadow: 0 12px 32px rgba(0,0,0,0.4); }
+                    @media (prefers-color-scheme: light) {
+                        :root:not([data-theme='dark']) { color-scheme: light; --bg: #f5f5f5; --card: #fff;
+                            --card-border: #e5e4e7; --text: #333; --text-h: #08060d; --muted: #666; --input-bg: #fff;
+                            --input-border: #ccc; --rule: #eee; --error: #c0392b; --shadow: 0 2px 8px rgba(0,0,0,0.1); }
+                    }
+                    :root[data-theme='light'] { color-scheme: light; --bg: #f5f5f5; --card: #fff;
+                        --card-border: #e5e4e7; --text: #333; --text-h: #08060d; --muted: #666; --input-bg: #fff;
+                        --input-border: #ccc; --rule: #eee; --error: #c0392b; --shadow: 0 2px 8px rgba(0,0,0,0.1); }
+                    body { font-family: system-ui, sans-serif; display: flex; justify-content: center;
+                           align-items: center; height: 100vh; margin: 0; background: var(--bg); color: var(--text); }
+                    .login-container { background: var(--card); border: 1px solid var(--card-border); padding: 2rem;
+                                       border-radius: 8px; box-shadow: var(--shadow); width: 360px; }
+                    h2 { text-align: center; margin-bottom: 1.5rem; color: var(--text-h); }
                     .btn { width: 100%; padding: 0.6rem; border: none; border-radius: 4px;
                            cursor: pointer; font-size: 1rem; margin-bottom: 0.5rem; }
                     .btn-oauth { background: #e24a4a; color: white; }
                     .btn-primary { background: #4a90e2; color: white; }
                     .form-group { margin-bottom: 0.75rem; }
                     label { display: block; margin-bottom: 0.25rem; font-size: 0.85rem; }
-                    input { width: 100%; padding: 0.5rem; border: 1px solid #ccc;
-                            border-radius: 4px; box-sizing: border-box; }
+                    input { width: 100%; padding: 0.5rem; border: 1px solid var(--input-border); border-radius: 4px;
+                            box-sizing: border-box; background: var(--input-bg); color: var(--text-h); }
                     .divider { text-align: center; margin: 1rem 0;
-                               border-top: 1px solid #eee; line-height: 0; }
-                    .divider span { background: white; padding: 0 0.5rem;
-                                    color: #999; font-size: 0.85rem; }
-                    .section-label { font-size: 0.8rem; color: #666;
+                               border-top: 1px solid var(--rule); line-height: 0; }
+                    .divider span { background: var(--card); padding: 0 0.5rem;
+                                    color: var(--muted); font-size: 0.85rem; }
+                    .section-label { font-size: 0.8rem; color: var(--muted);
                                      margin-bottom: 0.5rem; font-weight: bold; }
-                    .error { color: red; font-size: 0.85rem;
+                    .error { color: var(--error); font-size: 0.85rem;
                              margin-bottom: 1rem; text-align: center; }
                 </style>
             </head>

@@ -8,7 +8,7 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
-import org.ntrloc.graph.ui.BrandingProperties;
+import org.ntrloc.graph.runtime.startup.SystemIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -36,15 +36,15 @@ public class ErrorResponses {
 
     private static final Logger LOG = LoggerFactory.getLogger(ErrorResponses.class);
 
-    private final BrandingProperties branding;
+    private final SystemIdentity identity;
 
     /**
      * Creates the renderer.
      *
-     * @param branding the domain's name, for error pages
+     * @param identity the system's name, for error pages
      */
-    public ErrorResponses(BrandingProperties branding) {
-        this.branding = branding;
+    public ErrorResponses(SystemIdentity identity) {
+        this.identity = identity;
     }
 
     /**
@@ -138,17 +138,34 @@ public class ErrorResponses {
                   <meta charset="utf-8">
                   <meta name="viewport" content="width=device-width, initial-scale=1">
                   <title>%1$s – %2$s</title>
+                  <script>
+                    (function () {
+                      var stored = localStorage.getItem('theme');
+                      if (stored === 'light' || stored === 'dark') document.documentElement.dataset.theme = stored;
+                    })();
+                  </script>
                   <style>
+                    :root { color-scheme: dark; --bg: #141414; --card: #1e1e1e; --card-border: #2e2e2e; --text: #d6d6d6;
+                            --text-h: #f2f2f2; --muted: #8a8a8a; --path: #b8b8b8; --link: #6aa9ff;
+                            --shadow: 0 12px 32px rgba(0, 0, 0, 0.4); }
+                    @media (prefers-color-scheme: light) {
+                      :root:not([data-theme='dark']) { color-scheme: light; --bg: #f5f5f5; --card: #fff; --card-border: #e5e4e7;
+                            --text: #333; --text-h: #08060d; --muted: #666; --path: #555; --link: #1a6fd6;
+                            --shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+                    }
+                    :root[data-theme='light'] { color-scheme: light; --bg: #f5f5f5; --card: #fff; --card-border: #e5e4e7;
+                            --text: #333; --text-h: #08060d; --muted: #666; --path: #555; --link: #1a6fd6;
+                            --shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
                     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-                           background: #141414; color: #d6d6d6; font-family: system-ui, sans-serif; }
+                           background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
                     main { width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 40px; border-radius: 12px;
-                           background: #1e1e1e; border: 1px solid #2e2e2e; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); }
-                    .status { margin: 0; color: #8a8a8a; font-size: 14px; letter-spacing: 0.08em; }
-                    h1 { margin: 4px 0 16px; color: #f2f2f2; font-size: 40px; letter-spacing: 0.04em; }
-                    .path { margin: 0 0 16px; font-family: ui-monospace, monospace; font-size: 14px; color: #b8b8b8; overflow-wrap: anywhere; }
+                           background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow); }
+                    .status { margin: 0; color: var(--muted); font-size: 14px; letter-spacing: 0.08em; }
+                    h1 { margin: 4px 0 16px; color: var(--text-h); font-size: 40px; letter-spacing: 0.04em; }
+                    .path { margin: 0 0 16px; font-family: ui-monospace, monospace; font-size: 14px; color: var(--path); overflow-wrap: anywhere; }
                     .message { margin: 0 0 24px; font-size: 16px; line-height: 1.5; }
-                    .trace { margin: 0 0 24px; font-family: ui-monospace, monospace; font-size: 13px; color: #8a8a8a; overflow-wrap: anywhere; }
-                    a { color: #6aa9ff; }
+                    .trace { margin: 0 0 24px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+                    a { color: var(--link); }
                   </style>
                 </head>
                 <body>
@@ -162,7 +179,7 @@ public class ErrorResponses {
                   </main>
                 </body>
                 </html>
-                """.formatted(HtmlUtils.htmlEscape(heading(status)), HtmlUtils.htmlEscape(branding.displayName()), status.value(),
+                """.formatted(HtmlUtils.htmlEscape(heading(status)), HtmlUtils.htmlEscape(identity.name()), status.value(),
                 HtmlUtils.htmlEscape(path), HtmlUtils.htmlEscape(message),
                 traceId == null ? "" : "<p class=\"trace\">Trace ID: " + HtmlUtils.htmlEscape(traceId) + "</p>");
     }

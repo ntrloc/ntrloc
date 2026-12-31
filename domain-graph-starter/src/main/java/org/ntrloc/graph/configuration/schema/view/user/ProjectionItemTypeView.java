@@ -21,9 +21,11 @@ import java.util.Map;
  * @param properties what they can read
  * @param groups the groups of those
  * @param links the links they can read, by this type's name for each
+ * @param binaryLinks the binary links they can read, by name
  * @param sortableFields what they can sort on
  */
 public record ProjectionItemTypeView(String name, @Nullable String description, boolean abstractType, @Nullable String supertype,
                                      List<ProjectionPropertyView> properties, List<ProjectionPropertyGroupView> groups,
-                                     Map<String, ProjectionLinkView> links, List<SortableFieldView> sortableFields) {
+                                     Map<String, ProjectionLinkView> links, Map<String, ProjectionBinaryLinkView> binaryLinks,
+                                     List<SortableFieldView> sortableFields) {
 }

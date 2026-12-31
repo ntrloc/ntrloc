@@ -8,7 +8,10 @@ server:
 
 spring:
   application:
-    name: ntrloc
+    # The system's one name (headers, login and error pages, the cluster's name, telemetry's service.name). With
+    # graph.environment below, everything else that names the system is made from it. Telemetry can be told otherwise
+    # through OpenTelemetry's own settings: otel.service.name, otel.resource.attributes.
+    name: ${NTRLOC_NAME:ntrloc}
   servlet:
     multipart:
       # BinaryController.upload needs the raw, unconsumed request body (parsed itself via
@@ -35,12 +38,10 @@ spring:
     virtual:
       enabled: false
 
-cluster:
-  name: ${CLUSTER_NAME:ntrloc}
-
 graph:
-  branding:
-    display-name: ntrloc
+  # Required: which environment this is (dev, qa, staging, prod…). Shown in the UIs' headers; nodes of different
+  # environments never form one cluster.
+  environment: ${NTRLOC_ENVIRONMENT}
   security:
     identity:
       local:

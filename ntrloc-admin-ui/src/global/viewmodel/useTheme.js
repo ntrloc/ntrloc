@@ -11,17 +11,18 @@ import { useCallback, useState } from 'react'
  */
 const STORAGE_KEY = 'theme'
 
-function systemPrefersDark() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
+function systemPrefersLight() {
+  return window.matchMedia('(prefers-color-scheme: light)').matches
 }
 
 /**
  * The effective theme ('light' or 'dark') and a toggle, kept in data-theme and localStorage; once chosen, it overrides
- * the system's.
+ * the system's. Without a choice: light if the system prefers it, otherwise dark. The default UI and the login page
+ * read the same localStorage key.
  */
 export function useTheme() {
   const [theme, setTheme] = useState(
-    () => document.documentElement.dataset.theme || (systemPrefersDark() ? 'dark' : 'light'),
+    () => document.documentElement.dataset.theme || (systemPrefersLight() ? 'light' : 'dark'),
   )
 
   const toggleTheme = useCallback(() => {

@@ -34,7 +34,7 @@ public class KubernetesClusterConfigurationFactory extends AbstractClusterConfig
     @Value("${cluster.port:5701}")
     private int servicePort;
 
-    @Value("${cluster.name:}")
+    @Value("${cluster.service-name:}")
     private Optional<String> serviceName;
 
     @Value("${cluster.label.name:}")
@@ -53,7 +53,7 @@ public class KubernetesClusterConfigurationFactory extends AbstractClusterConfig
      * @param queueConfigs the cluster's queues
      * @param scheduledExecutorConfigs the cluster's scheduled executors
      */
-    public KubernetesClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
+    public KubernetesClusterConfigurationFactory(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                                  List<MapConfig> mapConfigs,
                                                  List<ListConfig> listConfigs,
                                                  List<TopicConfig> topicConfigs,

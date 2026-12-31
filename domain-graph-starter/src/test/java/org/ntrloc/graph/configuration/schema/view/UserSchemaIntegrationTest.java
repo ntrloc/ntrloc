@@ -32,6 +32,8 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.configuration.schema.mutation.UpdatePropertyDefinitionMutation;
 import org.ntrloc.graph.configuration.schema.view.user.CreateBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.user.ProjectionBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.user.ProjectionBinaryTypeView;
 import org.ntrloc.graph.configuration.schema.view.user.CreateItemTypeView;
 import org.ntrloc.graph.configuration.schema.view.user.CreateLinkView;
 import org.ntrloc.graph.configuration.schema.view.user.CreatePropertyView;
@@ -321,6 +323,55 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
         assertThat(covers.binaryLinks().get("back").max()).isEqualTo(2);
 
         assertThat(typeIn(createOf("root@example.com"), cover).binaryLinks()).containsOnlyKeys("front", "back", "proofs");
+    }
+
+    @Test
+    void aUser_isToldWhichBinaryLinksTheyMayRead_whatEachTakes_howMany_andWhatTheyMayReadOfIt() {
+        schemaService.applyMutations(List.of(
+                new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(type(cover).id(), null, "front", "d", 1, 1, "image"),
+                        List.of(optional("caption"), optional("credit")), List.of()),
+                new CreateBinaryLinkDefinitionMutation(new CreateBinaryLinkPerspectiveDefinitionMutation(type(cover).id(), null, "back", "d", 0, 2, null),
+                        List.of(optional("credit")), List.of())));
+        String viewer = newUser();
+        roles.viewer(type(cover).id()).categories(roles.category(type(cover).id())).properties(propertyOf(cover, "title"))
+                .binaryLink(RoleBinaryLink.of(type(cover).binaryLinks().get("front").id(),
+                        List.of(RoleProperty.property(binaryLinkProperty(cover, "front", "caption")))))
+                .grantToUser(idOf(viewer));
+
+        ProjectionItemTypeView covers = typeIn(projectionOf(viewer), cover);
+
+        assertThat(covers.binaryLinks()).containsOnlyKeys("front");
+        ProjectionBinaryLinkView front = covers.binaryLinks().get("front");
+        assertThat(front.accepts()).isEqualTo("image");
+        assertThat(front.min()).isEqualTo(1);
+        assertThat(front.max()).isEqualTo(1);
+        assertThat(namesOf(front.properties())).containsExactly("caption");
+
+        Map<String, ProjectionBinaryLinkView> all = typeIn(projectionOf("root@example.com"), cover).binaryLinks();
+        assertThat(all).containsOnlyKeys("front", "back");
+        assertThat(namesOf(all.get("front").properties())).containsExactlyInAnyOrder("caption", "credit");
+        assertThat(all.get("back").accepts()).isNull();
+        assertThat(all.get("back").max()).isEqualTo(2);
+    }
+
+    @Test
+    void aUser_isToldTheBinaryTypes_asItemTypesAre_withTheirLinksToOtherBinaries() {
+        ProjectionBinaryTypeView raster = projectionOf(reader()).binaryTypes().stream().filter(t -> t.name().equals("raster")).findFirst()
+                .orElseThrow();
+
+        assertThat(raster.links()).containsKeys("crops", "cropOf", "imageConversions");
+        ProjectionLinkView crops = raster.links().get("crops");
+        assertThat(crops.reverse()).isEqualTo("cropOf");
+        assertThat(crops.targets()).isNotEmpty();
+    }
+
+    @Test
+    void aBinaryTypesLinks_includeThoseItInheritsAndHasFromItsTraits_withWhatsAtTheOtherEnd() {
+        ProjectionBinaryTypeView video = projectionOf(reader()).binaryTypes().stream().filter(t -> t.name().equals("video")).findFirst()
+                .orElseThrow();
+
+        assertThat(video.links().get("keyframes").targets()).containsExactly("raster");
+        assertThat(video.links()).as("from the transcribable trait").containsKey("transcripts");
     }
 
     @Test

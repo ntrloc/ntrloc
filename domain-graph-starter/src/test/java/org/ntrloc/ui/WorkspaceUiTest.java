@@ -5,10 +5,7 @@
 package org.ntrloc.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.ntrloc.ui.UiTestData.property;
 
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -16,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.configuration.access.grant.GrantStoreReader;
 import org.ntrloc.graph.configuration.access.grant.Permission;
-import org.ntrloc.graph.configuration.schema.PropertyType;
 import org.ntrloc.graph.security.identity.user.UserStore;
 import org.ntrloc.graph.configuration.access.group.UserGroupStore;
 import org.ntrloc.graph.configuration.sandbox.SandboxParticipantRecord;
@@ -24,7 +20,6 @@ import org.ntrloc.graph.configuration.sandbox.SandboxService;
 import org.ntrloc.graph.configuration.changeset.ChangesetApplyService;
 import org.ntrloc.graph.configuration.changeset.ChangesetService;
 import org.ntrloc.graph.security.identity.principal.InternalPrincipalResolver;
-import org.openqa.selenium.By;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -35,8 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 class WorkspaceUiTest extends AbstractUiIntegrationTest {
 
-    private static final String WIDGET_TYPE = "UiDraftWidget";
-    private static UUID widgetTypeId;
 
     @Autowired
     private UserStore userStore;
@@ -68,7 +61,6 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
 
     @BeforeEach
     void signInAndOpenAccess() {
-        createFixtureOnce();
         openAdminUiAs(admin(), "/access");
         drafts = WorkspaceSwitchPage.of(driver);
     }
@@ -78,13 +70,6 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         var adminPrincipal = principals.byId(admin().id()).orElseThrow();
         discardOpenChangesets(changesetService, changesetApplyService, adminPrincipal);
         sandboxService.openSandboxes(adminPrincipal).forEach(sb -> sandboxService.close(sb.id(), adminPrincipal));
-    }
-
-    private void createFixtureOnce() {
-        if (widgetTypeId != null) return;
-        var type = testData.createItemType(WIDGET_TYPE, "name", List.of(property("name", PropertyType.STRING)), List.of());
-        widgetTypeId = type.id();
-        testData.createItem(widgetTypeId, Map.of(UiTestData.propertyId(type, "name"), "Draft widget"));
     }
 
     /** Groups made after the page loaded its lists only show after a reload. */
@@ -341,26 +326,5 @@ class WorkspaceUiTest extends AbstractUiIntegrationTest {
         drafts.remove(user.displayName());
         assertThat(drafts.dialogText()).contains("No one is invited.");
         drafts.done();
-    }
-
-    @Test
-    void inASandbox_searchReadsItems_butOffersNoWayToChangeThem() {
-        drafts.startSandbox("Search " + tag, false);
-        openAdminUiAs(admin(), "/search");
-        // Where the tab works is held in memory, so a page load returns it to live: switch back in.
-        WorkspaceSwitchPage.of(driver).chooseSandbox("Search " + tag);
-
-        SearchPanePage pane = SearchPanePage.openNew(driver).selectItemType(WIDGET_TYPE).search();
-        assertThat(pane.resultLabels()).containsExactly("Draft widget");
-        assertThat(driver.findElements(By.cssSelector(".search-result-item-delete-btn"))).isEmpty();
-
-        driver.findElement(By.cssSelector(".search-result-item-open-btn")).click();
-        new org.openqa.selenium.support.ui.WebDriverWait(driver, java.time.Duration.ofSeconds(15))
-                .until(d -> !d.findElements(By.cssSelector("item-pane-view item-pane-actions")).isEmpty());
-        assertThat(driver.findElements(By.cssSelector("item-pane-actions button"))).isEmpty();
-
-        WorkspaceSwitchPage.of(driver).chooseSandbox("No sandbox");
-        new org.openqa.selenium.support.ui.WebDriverWait(driver, java.time.Duration.ofSeconds(15))
-                .until(d -> !d.findElements(By.cssSelector("item-pane-actions button")).isEmpty());
     }
 }

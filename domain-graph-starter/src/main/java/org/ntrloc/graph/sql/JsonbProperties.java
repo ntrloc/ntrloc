@@ -56,31 +56,38 @@ public final class JsonbProperties {
      */
     public static SqlFragment compare(String propertiesColumn, UUID propertyId, Comparison comparison, String param, String value,
                                       ValueType type) {
-        String bound = type == ValueType.TEXT ? ":" + param : "CAST(:" + param + " AS " + sqlType(type) + ")";
+        String bound = bound(param, type);
         return new SqlFragment(cast(text(propertiesColumn, propertyId), type) + " " + sqlOperator(comparison) + " " + bound,
                 Map.of(param, value));
     }
 
     /**
-     * The property's stored value compared as text with {@code value}, bound as {@code param}, where it may be held as a
-     * list: then a list matches when any element does (for not equals: when none equals).
+     * As {@link #compare}, where the property may be held as a list: then a list matches when any element does (for not
+     * equals: when none equals), each element compared as {@code type} too.
      *
      * @param propertiesColumn the JSONB column holding the properties, by property id
      * @param propertyId the property
      * @param comparison how the values are compared
      * @param param the name of the parameter {@code value} is bound as
-     * @param value the value to compare with
+     * @param value the value to compare with, as text
+     * @param type the type both are compared as
      * @return the SQL condition, binding {@code param}
      */
     public static SqlFragment compareMaybeList(String propertiesColumn, UUID propertyId, Comparison comparison, String param,
-                                               String value) {
+                                               String value, ValueType type) {
         String json = "(" + propertiesColumn + "::jsonb)->'" + propertyId + "'";
-        String elements = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(" + json + ") e(v) WHERE e.v ";
-        String inList = comparison == Comparison.NOT_EQUALS ? "NOT " + elements + "= :" + param + ")"
-                : elements + sqlOperator(comparison) + " :" + param + ")";
+        String bound = bound(param, type);
+        String elements = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(" + json + ") e(v) WHERE " + cast("e.v", type) + " ";
+        String inList = comparison == Comparison.NOT_EQUALS ? "NOT " + elements + "= " + bound + ")"
+                : elements + sqlOperator(comparison) + " " + bound + ")";
         return new SqlFragment("CASE WHEN jsonb_typeof(" + json + ") = 'array' THEN " + inList
-                + " ELSE " + text(propertiesColumn, propertyId) + " " + sqlOperator(comparison) + " :" + param + " END",
+                + " ELSE " + cast(text(propertiesColumn, propertyId), type) + " " + sqlOperator(comparison) + " " + bound + " END",
                 Map.of(param, value));
+    }
+
+    /** The parameter as the type it's compared as. */
+    private static String bound(String param, ValueType type) {
+        return type == ValueType.TEXT ? ":" + param : "CAST(:" + param + " AS " + sqlType(type) + ")";
     }
 
     /**

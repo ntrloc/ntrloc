@@ -15,20 +15,15 @@ search-canvas-toolbar {
   gap: 16px;
   padding: 12px;
 
-  /* The buttons keep their size; the hint is what wraps. */
   > .btn {
     flex: none;
     white-space: nowrap;
   }
 }
 
-.search-canvas-hint {
-  color: var(--text-muted);
-}
-
 .search-canvas-error,
 .search-node-error {
-  color: #f0a0a0;
+  color: var(--error-text);
 }
 
 search-canvas-surface {
@@ -45,14 +40,6 @@ search-canvas-world {
   transform-origin: 0 0;
 }
 
-.search-canvas-empty {
-  position: absolute;
-  inset: 40% 0 auto;
-  text-align: center;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
 /* A search: a black frame, its criteria in the left column, its results (once run) to the right. An item pulled out
    of a search gets the same frame. */
 search-node,
@@ -61,8 +48,8 @@ group-node {
   position: absolute;
   display: flex;
   flex-direction: column;
-  background: #000;
-  border: 1px solid #000;
+  background: var(--node-frame);
+  border: 1px solid var(--node-frame);
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   cursor: default;
 }
@@ -197,8 +184,8 @@ search-node-criteria {
   flex: none;
   padding: 8px;
   box-sizing: border-box;
-  background: #2c2d32;
-  border: 1px solid #3d3f46;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
 
   /* The shared Selects fill their space here rather than sizing to their options. */
   select-control {
@@ -234,7 +221,7 @@ criterion-row {
   flex-direction: column;
   gap: 4px;
   padding: 6px;
-  border: 1px solid #3d3f46;
+  border: 1px solid var(--panel-border);
   border-radius: 4px;
 }
 
@@ -301,7 +288,7 @@ criterion-picked {
   gap: 4px;
   padding: 2px 4px 2px 8px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 30%, #2c2d32);
+  background: color-mix(in srgb, var(--accent) 30%, var(--panel-bg));
 }
 
 /* A fixed toolbar and pager, with only the tiles scrolling between them. */
@@ -331,8 +318,8 @@ search-node-scroll {
 search-node-pager {
   display: block;
   flex: none;
-  background: #2c2d32;
-  border: 1px solid #3d3f46;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
 }
 
 /* The shared CheckboxTree, in the shared popover (rendered into the page body, outside the zoomed canvas). */
@@ -383,8 +370,8 @@ result-tile,
 linked-tile {
   display: flex;
   flex-direction: column;
-  background: #2c2d32;
-  border: 1px solid #3d3f46;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
 }
 
 /* The item type, in its colour, as the tile's header band. */
@@ -404,7 +391,7 @@ result-tile-body {
 .result-tile-image {
   align-self: flex-start;
   height: 180px;
-  border: 1px solid #3d3f46;
+  border: 1px solid var(--panel-border);
 }
 
 .linked-tile-image {
@@ -425,8 +412,26 @@ result-row {
   display: contents;
 }
 
+/* A property group: its name across the row, its properties under it, indented. */
+result-group {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  gap: 4px;
+
+  > result-rows {
+    padding-left: 12px;
+    border-left: 1px solid var(--panel-border);
+  }
+}
+
+.result-group-name {
+  color: var(--group-name);
+  font-style: italic;
+}
+
 .result-row-name {
-  color: #7f97b2;
+  color: var(--group-name);
 }
 
 /* Long values wrap instead of widening the tile (and with it, every column). */
@@ -454,8 +459,8 @@ link-box {
   gap: 4px 14px;
   align-items: baseline;
   padding: 4px 10px;
-  background: #000;
-  border: 1px solid #9a9ca4;
+  background: var(--node-frame);
+  border: 1px solid var(--line);
   border-radius: 6px;
 }
 
@@ -525,7 +530,7 @@ linked-tiles {
 
 linked-tile {
   min-width: 140px;
-  background: #34363c;
+  background: var(--tile-bg);
 }
 
 linked-tile-body {
@@ -551,7 +556,7 @@ svg.link-lines {
   pointer-events: none;
 
   line {
-    stroke: #9a9ca4;
+    stroke: var(--line);
     stroke-width: 1.5;
   }
 
@@ -622,8 +627,8 @@ draft-node {
   display: flex;
   flex-direction: column;
   width: 300px;
-  background: #2c2d32;
-  border: 2px dashed #9a9ca4;
+  background: var(--panel-bg);
+  border: 2px dashed var(--line);
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
@@ -634,8 +639,8 @@ draft-node-header {
   align-items: center;
   gap: 8px;
   padding: 4px 6px 4px 10px;
-  background: #3d3f46;
-  color: #fff;
+  background: var(--panel-border);
+  color: var(--text-h);
   cursor: move;
   user-select: none;
 
@@ -650,7 +655,7 @@ draft-node-header {
 
   .icon-button {
     margin-left: auto;
-    color: #fff;
+    color: var(--text-h);
   }
 }
 
@@ -663,6 +668,41 @@ item-node-fields {
 
 draft-node-body {
   padding: 10px 12px 12px;
+}
+
+/* A property group's fields: its name, then its own fields indented. */
+field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--panel-border);
+}
+
+.field-group-name {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* A property holding several values: each typed in, with ✕, or picked from its list. */
+multi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .btn {
+    align-self: flex-start;
+  }
+}
+
+multi-field-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  input {
+    flex: 1;
+  }
 }
 
 change-field,
@@ -776,7 +816,7 @@ svg.pending-lines {
   pointer-events: none;
 
   line {
-    stroke: #c9cbd2;
+    stroke: var(--line-strong);
     stroke-width: 1.5;
     stroke-dasharray: 6 4;
   }
@@ -808,8 +848,8 @@ pending-link-box {
   box-sizing: border-box;
   padding: 4px 8px 8px;
   transform: translate(-50%, -50%);
-  background: #000;
-  border: 1px dashed #9a9ca4;
+  background: var(--node-frame);
+  border: 1px dashed var(--line);
   border-radius: 8px;
 }
 
@@ -829,4 +869,259 @@ item-node-ways {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
+}
+
+/* An item's binaries: per binary link, each held binary's own box over its tile; pending ones dashed. */
+binary-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+binary-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+binary-held {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 160px;
+}
+
+binary-held[data-removed] > binary-tile {
+  opacity: 0.45;
+}
+
+binary-held[data-pending] > binary-tile {
+  outline: 2px dashed var(--secondary);
+  outline-offset: 2px;
+}
+
+binary-tile {
+  display: flex;
+  cursor: pointer;
+}
+
+.binary-thumbnail {
+  max-width: 140px;
+  max-height: 140px;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+}
+
+.binary-file {
+  padding: 10px 12px;
+  color: var(--ui-text);
+  background: var(--tile-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+}
+
+binary-slot-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+binary-slot-file-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+binary-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* Stored binaries to pick from: a grid of tiles. */
+stored-binaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  width: 420px;
+  max-height: 360px;
+  padding: 8px;
+  overflow: auto;
+}
+
+.stored-binary {
+  display: flex;
+  justify-content: center;
+  padding: 4px;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+
+  &:hover {
+    border-color: var(--primary);
+  }
+}
+
+/* A binary shown over the canvas. */
+preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 60%);
+}
+
+preview-panel {
+  display: flex;
+  flex-direction: column;
+  max-width: 90vw;
+  max-height: 90vh;
+  background: var(--preview-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+preview-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  color: var(--ui-text);
+
+  a {
+    margin-left: auto;
+    color: var(--primary);
+  }
+}
+
+preview-body {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+
+  img,
+  video {
+    max-width: 85vw;
+    max-height: 78vh;
+  }
+
+  iframe {
+    width: 80vw;
+    height: 78vh;
+    background: #fff;
+    border: 0;
+  }
+
+  p {
+    color: var(--text-muted);
+  }
+}
+
+/* An item's states and categories, when the display picks them. */
+item-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item-facts-value {
+  color: var(--ui-text);
+}
+
+item-facts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.item-facts-note {
+  color: var(--text-muted);
+}
+
+/* An item behind its type: always said, while it is. */
+item-lagging {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  color: var(--secondary);
+  background: var(--secondary-bg);
+  border-left: 3px solid var(--secondary);
+
+  p {
+    margin: 0;
+  }
+
+  ul {
+    margin: 2px 0 0;
+    padding-left: 18px;
+  }
+}
+
+/* Which revision an edit of an item behind aims at. */
+item-node-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+/* A property the user may not change, while editing: its value only. */
+change-field[data-read-only] .read-only-value {
+  color: var(--ui-text);
+}
+
+/* Working in a sandbox: said under the toolbar, as long as the tab works there. */
+search-canvas-band {
+  padding: 6px 14px;
+  color: var(--secondary);
+  background: var(--secondary-bg);
+  border-bottom: 1px solid var(--secondary);
+}
+
+/* An item that isn't in the workspace the tab now works in. */
+.item-node-missing {
+  margin: 0;
+  color: var(--secondary);
+}
+
+/* A binary on the canvas, read-only: its content, what it is, its properties, and the items holding it. */
+binary-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 420px;
+  background: var(--node-frame);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+binary-node[data-selected] {
+  border-color: var(--accent);
+}
+
+binary-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+
+  .result-row-value {
+    overflow-wrap: anywhere;
+  }
+}
+
+binary-node-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

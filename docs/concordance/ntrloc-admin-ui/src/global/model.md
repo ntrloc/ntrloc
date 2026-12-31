@@ -9,52 +9,6 @@ design documents. See [the concordance README](../../../README.md).
 
 References: docs/ntrloc-changesets-plan.md
 
-## ControlledListValue.js
-
-### `ControlledListValue.js#isControlledListValue`
-
-A controlled-list-backed property whose list actually has labels projects as {value,label}
-rather than a bare scalar (domain-graph-starter's ControlledListManager.getLabelsByValue /
-RegisterPartitionManager.applyControlledListLabels) -- a list with no labels at all still
-projects as a bare scalar, unchanged. This is the one shared place that recognizes that exact
-shape, so every property-display/edit path (ItemPaneViewModel, PropertyTreeView,
-flattenProperties) agrees on what counts as "a controlled-list value object" versus a real
-nested property group, which also shows up as a plain object.
-
-The two-key {value,label} shape is a deliberately narrow signature: a real schema group could
-in principle define leaves literally named "value" and "label" and nothing else, which would
-collide with this check. That's the same kind of reserved-shape tradeoff BINARY properties
-already make with their own injected "id"/"url" keys.
-
-## ItemTypeModel.js
-
-### `ItemTypeModel.js#sortableFields`
-
-sortableFields is what CollectionProjectionSpec.sortField/filter actually resolve against
-server-side (see RegisterPartitionManager.resolveProperty) -- distinct from projectableFields
-above, and the only list that's safe to offer for either control. `system` (itemId, createdAt,
-...) is sortable via SYSTEM_SORT_COLUMNS but NOT filterable -- translatePredicate's
-PropertyExistencePredicate/PropertyValuePredicate branches resolve straight against real
-properties with no system-field fallback the way sort has -- so a filter property picker needs
-to exclude `system` entries itself; a sort property picker doesn't.
-
-### `ItemTypeModel.js#hasTrait`
-
-item.traits is this type's own directly-declared traits (see SchemaAdminViewBuilder's own
-traitIdsByItem lookup) -- unlike stateMachines/properties/links above, not resolved through a
-supertype chain, but that's fine here: File is never inherited in this schema today, and nothing
-about trait-checking couldn't be extended the same "effective" way later if that changes. By
-name, same reasoning as hasStateMachines above.
-
-### `ItemTypeModel.js#editablePropertyGroups`
-
-Same { path, leaves } flattened shape ItemPaneViewModel.groupProperties produces for a *data*
-object, but walked from the item type's own schema instead -- every property the type defines,
-whether or not this particular item has a value for it, which is the whole point when editing
-(see ItemPaneViewModel's own merge of this against an item's current properties). Same two-band
-ordering (leaves before subgroups, each band alphabetical) for the same reason: direct values
-read like a summary of a group before drilling into what it nests.
-
 ## LinkModel.js
 
 ### `LinkModel.js#toLinkDetails`
@@ -105,9 +59,8 @@ undefined.
 
 Every per-concept Model's own hook subscribes on this too, separately from status -- load()
 always reassigns cachedSchema to a brand-new object rather than mutating it in place (see its own
-comment), so its identity alone is a true reflection of "the schema changed", the same way
-SearchModel's own #items/#offset/etc. each get their own useSyncExternalStore subscription in
-SearchPaneViewModel rather than one combined signal. status intentionally stays pinned at 'ready'
+comment), so its identity alone is a true reflection of "the schema changed", rather than one
+combined signal. status intentionally stays pinned at 'ready'
 through a background reload (so an already-rendered tree isn't torn down), so it can't be the only
 thing consumers watch for "there's new data" -- this is.
 
@@ -132,28 +85,6 @@ the top of this file) is what lets the next module instance pick up where this o
 instead of resetting to 'loading' with nothing left to ever call load() again. All inert in a
 production build, where import.meta.hot is undefined.
 
-## UserSchemaCache.js
-
-### `UserSchemaCache.js#cached`
-
-The user schema (GET /api/schema/projection and /api/schema/create, or /api/sandbox/{id}/schema/... in a sandbox):
-what may appear on what the user acted for -- or the admin themselves -- can read, and what they may create, by name.
-Cached as { projection, create }; UserSchemaModel puts the two together. What a user sees and does
-(Search, Inventory) is built on it; schema management uses the admin schema (SchemaCache). Reloaded when the
-schema or anyone's access changes, when the user acted for changes, and when the tab enters or leaves a sandbox
-or the sandbox's changeset changes (setUserSchemaSandbox, from WorkspaceContext).
-
-## UserSchemaModel.js
-
-### `UserSchemaModel.js#combine`
-
-Shaped getters over the user schema (UserSchemaCache), by name -- the user schema has no ids. An
-item type's `id` here is its name, so pickers built for the admin schema's types work unchanged.
-
-Property groups come in the { path, leaves } shape the item pane's editors take: each leaf { name, type, cardinality,
-usage, values, editable, value }, `values` being a controlled list's values when it has one. Only creating takes
-them from here; editing what exists takes them from its own read (docs/ntrloc-schema-evolution-plan.md step 5.7).
-
 ## propertyTreeShaping.js
 
 ### `propertyTreeShaping.js#toPropertyTree`
@@ -162,4 +93,4 @@ Shared by ItemTypeModel, TraitModel, and LinkModel alike -- an item type, trait,
 carry the same own properties/groups shape on the wire (AdminPropertyDefinitionView /
 AdminPropertyGroupView), so this cares only about that shape, not which kind of container it came
 from. Unflattened -- which rows are visible (a group can be collapsed) and in what order is
-PropertyTreeViewModel's concern, not this.
+PropertyTreeViewModel's concern (views/schema), not this.

@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { fetchCollection } from '../../global/delegate/ProjectionDelegate'
+import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
 import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
 
 /**
@@ -16,6 +17,7 @@ import { criterionKey, operatorsFor, valueCountsSpec } from './searchSpec'
 export function useCriterionRowViewModel({ criterion, criteria, type, onChange }, rowRef) {
   const [counts, setCounts] = useState(null)
   const [booleanCounts, setBooleanCounts] = useState({})
+  const { sandboxId, key } = useWorkspace()
   const property = type.properties.find((p) => p.name === criterion.property)
   const isBoolean = property?.type === 'BOOLEAN'
   const facetable = property?.facetable === true
@@ -26,7 +28,7 @@ export function useCriterionRowViewModel({ criterion, criteria, type, onChange }
   useEffect(() => {
     if (!isBoolean || !facetable) return
     let current = true
-    fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id)).then(
+    fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id), sandboxId).then(
       (result) => current && setBooleanCounts(Object.fromEntries((result.facets?.[criterion.property] ?? []).map((b) => [b.value, b.count]))),
       () => current && setBooleanCounts({}),
     )
@@ -35,7 +37,7 @@ export function useCriterionRowViewModel({ criterion, criteria, type, onChange }
     }
     // criteria matter only through the others' values, which `others` stands for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBoolean, facetable, type.name, criterion.property, others])
+  }, [isBoolean, facetable, type.name, criterion.property, others, sandboxId, key])
 
   // The value list stays open while values are picked (each pick re-runs the search) until a press outside the row or
   // Escape: never closed by losing focus, which a re-run or a click on a checkbox can cause.
@@ -61,7 +63,7 @@ export function useCriterionRowViewModel({ criterion, criteria, type, onChange }
   async function showCounts() {
     if (!facetable || open) return
     try {
-      const result = await fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id))
+      const result = await fetchCollection(valueCountsSpec(type.name, criteria, criterion.property, criterion.id), sandboxId)
       setCounts(result.facets?.[criterion.property] ?? [])
     } catch {
       setCounts([])

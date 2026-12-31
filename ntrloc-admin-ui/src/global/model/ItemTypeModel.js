@@ -59,99 +59,6 @@ function toItemTypePropertyTree(adminSchema, itemTypeId) {
   return item ? toPropertyTree(item, adminSchema) : { properties: [], groups: [] }
 }
 
-/** Abstract item types exist only to be extended -- never instantiated, so never a valid search target on their own. */
-function concreteItemTypes(itemTypes) {
-  return itemTypes.filter((it) => !it.abstractType).sort((a, b) => a.name.localeCompare(b.name))
-}
-
-// projectableFields is its own flat, dot-notation list per item type (e.g. "File.name"), apart from
-// sortableFields, which leaves out properties that may hold lists. System fields (itemId, itemType,
-// createdAt, ...) are already excluded server-side: they're item metadata, not entries in
-// ProjectedItem.properties.
-function projectableProperties(adminSchema, itemTypeId) {
-  const item = adminSchema.items.find((it) => it.id === itemTypeId)
-  if (!item) return []
-  return item.projectableFields
-}
-
-/**
- * The fields a sort or filter can name. System fields can be sorted by but not filtered on, so a filter picker leaves
- * them out.
- */
-function sortableFields(adminSchema, itemTypeId) {
-  const item = adminSchema.items.find((it) => it.id === itemTypeId)
-  if (!item) return []
-  return item.sortableFields
-}
-
-// stateMachines (AdminItemDefinitionView's own field) is the *effective* list -- inherited ones
-// included, not just this type's own -- so this is really "can an item of this type ever have
-// states," not just "does this exact type declare one." By name, not id, since a projected item
-// only ever reports its own itemType as a name (see ProjectedItem), never the schema id.
-function hasStateMachines(adminSchema, itemTypeName) {
-  const item = adminSchema.items.find((it) => it.name === itemTypeName)
-  return Boolean(item?.stateMachines?.length)
-}
-
-/** Whether the type itself declares the trait (not through a supertype), by name. */
-function hasTrait(adminSchema, itemTypeName, traitName) {
-  const item = adminSchema.items.find((it) => it.name === itemTypeName)
-  return Boolean(item?.traits?.some((trait) => trait.name === traitName))
-}
-
-/**
- * Every property the type defines, as { path, leaves } groups, values or not, for editing: leaves before subgroups,
- * each alphabetical.
- */
-function editablePropertyGroups(adminSchema, itemTypeName) {
-  const item = adminSchema.items.find((it) => it.name === itemTypeName)
-  return item ? walkSchemaGroup(item.properties, item.groups, null) : []
-}
-
-/** The same, for a link's own properties. */
-function editableLinkPropertyGroups(adminSchema, linkId) {
-  const link = adminSchema.links.find((l) => l.id === linkId)
-  return link ? walkSchemaGroup(link.properties, link.groups, null) : []
-}
-
-/** The same, for a binary link's own properties. */
-function editableBinaryLinkPropertyGroups(adminSchema, linkId) {
-  const link = (adminSchema.binaryLinks ?? []).find((l) => l.id === linkId)
-  return link ? walkSchemaGroup(link.properties, link.groups, null) : []
-}
-
-/** An item type's binary links, own and inherited, by name: { name, perspectiveId, linkId, accepts, max }. */
-function binaryLinksOf(adminSchema, itemTypeName) {
-  const item = adminSchema.items.find((it) => it.name === itemTypeName)
-  return Object.entries(item?.binaryLinks ?? {})
-    .map(([name, p]) => ({ name, perspectiveId: p.id, linkId: p.linkId, accepts: p.accepts ?? null, max: p.maxCardinality }))
-    .sort((a, b) => a.name.localeCompare(b.name))
-}
-
-function walkSchemaGroup(properties, groups, path) {
-  const leaves = [...properties].sort((a, b) => a.name.localeCompare(b.name))
-  const subgroups = [...groups].sort((a, b) => a.name.localeCompare(b.name))
-
-  const result = []
-  if (leaves.length > 0) {
-    result.push({
-      path,
-      leaves: leaves.map((p) => ({
-        name: p.name,
-        type: p.type,
-        cardinality: p.cardinality,
-        usage: p.usage,
-        controlledListId: p.controlledListId,
-        editable: true,
-      })),
-    })
-  }
-  for (const group of subgroups) {
-    result.push(...walkSchemaGroup(group.properties, group.groups, path ? `${path}.${group.name}` : group.name))
-  }
-  return result
-}
-
 export function useItemTypeModel() {
   const schema = useSchemaSnapshot()
   return {
@@ -160,14 +67,5 @@ export function useItemTypeModel() {
     getSupertypeCandidates: (itemTypeId) => (schema ? supertypeCandidates(schema, itemTypeId) : []),
     getItemTypePropertyTree: (itemTypeId) =>
       schema ? toItemTypePropertyTree(schema, itemTypeId) : { properties: [], groups: [] },
-    getConcreteItemTypes: () => (schema ? concreteItemTypes(toItemTypes(schema)) : []),
-    getProjectableProperties: (itemTypeId) => (schema ? projectableProperties(schema, itemTypeId) : []),
-    getSortableFields: (itemTypeId) => (schema ? sortableFields(schema, itemTypeId) : []),
-    getHasStateMachines: (itemTypeName) => (schema ? hasStateMachines(schema, itemTypeName) : false),
-    getHasTrait: (itemTypeName, traitName) => (schema ? hasTrait(schema, itemTypeName, traitName) : false),
-    getEditablePropertyGroups: (itemTypeName) => (schema ? editablePropertyGroups(schema, itemTypeName) : []),
-    getEditableLinkPropertyGroups: (linkId) => (schema ? editableLinkPropertyGroups(schema, linkId) : []),
-    getEditableBinaryLinkPropertyGroups: (linkId) => (schema ? editableBinaryLinkPropertyGroups(schema, linkId) : []),
-    getBinaryLinks: (itemTypeName) => (schema ? binaryLinksOf(schema, itemTypeName) : []),
   }
 }

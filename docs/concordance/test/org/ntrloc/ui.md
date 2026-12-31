@@ -51,9 +51,9 @@ References: docs/ntrloc-changesets-plan.md step 1.3
 
 References: notes §51
 
-## UserMenuUiTest
+## SearchCanvasActingUiTest
 
-### `UserMenuUiTest#impersonatingInASandbox_searchOffersWhatItsChangesetGivesThem()`
+### `SearchCanvasActingUiTest#actingAsSomeoneInASandbox_showsWhatItsChangesetGivesThem()`
 
 References: docs/ntrloc-changesets-plan.md step 5.4
 

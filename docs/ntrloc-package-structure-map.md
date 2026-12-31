@@ -647,7 +647,7 @@ The notes say which side runs each class. Since decision 23, the relationship cl
 
 | From | Classes | Note |
 |---|---|---|
-| `branding` | `BrandingConfiguration`, `BrandingController`, `BrandingProperties` |  |
+| `branding` | `BrandingController` (reads `runtime.startup.SystemIdentity`) |  |
 | `org.ntrloc.ui.hosting` | `AdminUiExtensionController`, `AdminUiExtensionDescriptor`, `AdminUiExtensionScanner`, `MountBasePathResourceTransformer`, `MountWelcomePageFilter`, `SpaFallbackResourceResolver`, `UiHostingConfiguration`, `UiHostingProperties` |  |
 
 ### Leaving production code: to `src/test` (2)

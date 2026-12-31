@@ -11,7 +11,7 @@ Within it, a section per class and an entry per comment, headed by what it's abo
 - `Type#member` for a field or enum constant
 - `Type#method(ParamType, ...)` for a method or constructor, by its parameters' simple type names
 
-The UIs' comments are filed the same way by directory: `ntrloc-admin-ui/src/views/search.md` for that directory's
+The UIs' comments are filed the same way by directory: `ntrloc-admin-ui/src/views/schema.md` for that directory's
 files, a section per file, and an entry headed `File.jsx` for the file, or `File.jsx#name` for a top-level function,
 class or variable in it. CSS entries name the file.
 

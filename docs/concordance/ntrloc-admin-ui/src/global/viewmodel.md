@@ -48,7 +48,7 @@ state during render.
 
 The current *effective* theme ('light' | 'dark') and a way to flip it -- index.css's own
 :root[data-theme='...'] rules (see that file) are what actually repaint the page; this hook's job
-is only to read where things already stand (data-theme if ever set, else the OS preference) and
+is only to read where things already stand (data-theme if ever set, else light only if the OS prefers it) and
 keep the DOM attribute + localStorage + this component's own re-render in sync when toggled.
 Deliberately a plain two-state toggle, not a three-way system/light/dark picker -- once touched,
 an explicit choice always wins over the OS preference from then on; there's no "back to system

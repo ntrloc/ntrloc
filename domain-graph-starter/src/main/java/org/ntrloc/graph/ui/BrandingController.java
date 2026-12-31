@@ -4,38 +4,40 @@
  */
 package org.ntrloc.graph.ui;
 
+import org.ntrloc.graph.runtime.startup.SystemIdentity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The domain's display name, for the UIs' headers: they're static assets, so they ask for it (LoginController, which is
- * server-rendered, puts it in directly). Any signed-in user may.
+ * Which system this is and which environment, for the UIs' headers: they're static assets, so they ask for it
+ * (LoginController, which is server-rendered, puts it in directly). Any signed-in user may.
  */
 @RestController
 @RequestMapping("/api/branding")
 public class BrandingController {
 
     /**
-     * The domain's display name, as the UIs read it.
+     * The system, as the UIs read it.
      *
-     * @param displayName the name shown in the UIs' headers
+     * @param name the system's name
+     * @param environment the environment it runs in
      */
-    public record BrandingView(String displayName) {}
+    public record BrandingView(String name, String environment) {}
 
-    private final BrandingProperties properties;
+    private final SystemIdentity identity;
 
     /**
      * Creates the controller.
      *
-     * @param properties holds the display name
+     * @param identity the system's identity
      */
-    public BrandingController(BrandingProperties properties) {
-        this.properties = properties;
+    public BrandingController(SystemIdentity identity) {
+        this.identity = identity;
     }
 
     @GetMapping
     BrandingView branding() {
-        return new BrandingView(properties.displayName());
+        return new BrandingView(identity.name(), identity.environment());
     }
 }

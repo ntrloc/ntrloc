@@ -7,6 +7,7 @@ package org.ntrloc.ui;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
@@ -79,6 +80,126 @@ class SearchCanvasPage {
         return driver.findElements(By.cssSelector("link-box.link-box-on-line")).stream().map(LinkBox::new).toList();
     }
 
+    /** What the binary shown over the canvas is said to be ("Preview of {item} · {binary link}"), and whether it's a picture. */
+    String previewTitle() {
+        return driver.findElement(By.cssSelector("preview-panel")).getAttribute("aria-label");
+    }
+
+    boolean previewShowsPicture() {
+        return !driver.findElements(By.cssSelector("preview-body img")).isEmpty();
+    }
+
+    /** "Show on canvas", from the binary shown over the canvas: it becomes a binary node. */
+    BinaryNode showPreviewOnCanvas() {
+        int before = driver.findElements(By.cssSelector("binary-node")).size();
+        driver.findElement(By.xpath("//preview-header//button[normalize-space()='Show on canvas']")).click();
+        await().until(d -> d.findElements(By.cssSelector("binary-node")).size() > before);
+        return new BinaryNode(driver.findElements(By.cssSelector("binary-node")).getLast());
+    }
+
+    /** The binary nodes on the canvas. */
+    List<BinaryNode> binaryNodes() {
+        return driver.findElements(By.cssSelector("binary-node")).stream().map(BinaryNode::new).toList();
+    }
+
+    /** The labels on the lines between nodes. */
+    List<String> lineLabels() {
+        return driver.findElements(By.cssSelector("svg.link-lines text")).stream().map(WebElement::getText).filter(t -> !t.isEmpty()).toList();
+    }
+
+    /** Escape: the binary shown over the canvas goes. */
+    void closePreview() {
+        driver.findElement(By.tagName("body")).sendKeys(Keys.ESCAPE);
+        await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("preview-overlay")));
+    }
+
+    /** What the header's user menu button says: the signed-in user's display name (or email), or "Acting as {name}". */
+    String userMenuSummary() {
+        return driver.findElement(By.cssSelector("user-menu .popover-button-trigger")).getText().replace('\n', ' ').trim();
+    }
+
+    /** The users the open user menu offers to act as, as "{name} {email}"; empty when it offers none (not an admin). */
+    List<String> actableUsers() {
+        WebElement panel = openUserMenu();
+        List<String> users = panel.findElements(By.cssSelector("user-menu-act-as li button")).stream()
+                .map(b -> b.getText().replace('\n', ' ').trim()).toList();
+        closeUserMenu();
+        return users;
+    }
+
+    /** Acts as the user with this name, through the user menu, waiting for the canvas to read as them. */
+    void actAs(String displayName) {
+        WebElement panel = openUserMenu();
+        await().until(d -> !panel.findElements(By.xpath(".//user-menu-act-as//button[starts-with(normalize-space(), '" + displayName + "')]")).isEmpty());
+        panel.findElement(By.xpath(".//user-menu-act-as//button[starts-with(normalize-space(), '" + displayName + "')]")).click();
+        await().until(d -> userMenuSummary().equals("Acting as " + displayName));
+    }
+
+    /** Stops acting as someone, through the user menu. */
+    void stopActing() {
+        openUserMenu().findElement(By.xpath(".//button[starts-with(normalize-space(), 'Stop acting as')]")).click();
+        await().until(d -> !userMenuSummary().startsWith("Acting as"));
+    }
+
+    /** Whether the user menu lets who the tab acts as change now (it says why not when it doesn't). */
+    boolean actingChangeable() {
+        WebElement panel = openUserMenu();
+        boolean changeable = panel.findElements(By.cssSelector(".user-menu-note")).isEmpty();
+        closeUserMenu();
+        return changeable;
+    }
+
+    /** Sign out, from the user menu. */
+    void signOut() {
+        openUserMenu().findElement(By.cssSelector("button.layout-sign-out")).click();
+    }
+
+    /** The item types a new search offers (the new search is closed again). */
+    List<String> searchableTypes() {
+        int before = driver.findElements(By.cssSelector("search-node")).size();
+        toolbarButton("New search").click();
+        await().until(d -> d.findElements(By.cssSelector("search-node")).size() > before);
+        WebElement search = driver.findElements(By.cssSelector("search-node")).getLast();
+        List<String> types = new Select(search.findElement(By.cssSelector("select[aria-label='Item type']"))).getOptions().stream()
+                .map(WebElement::getText).toList();
+        search.findElement(By.cssSelector("button[aria-label='Close search']")).click();
+        return types;
+    }
+
+    private WebElement openUserMenu() {
+        if (driver.findElements(By.cssSelector("user-menu-panel")).isEmpty()) {
+            driver.findElement(By.cssSelector("user-menu .popover-button-trigger")).click();
+        }
+        return await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("user-menu-panel")));
+    }
+
+    private void closeUserMenu() {
+        driver.findElement(By.cssSelector("user-menu .popover-button-trigger")).click();
+        await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("user-menu-panel")));
+    }
+
+    /** Chooses where the tab works, by the header's option for it ("Live", "Sandbox: {name}"), waiting for the canvas to follow. */
+    void chooseWorkspace(String label) {
+        new Select(driver.findElement(By.cssSelector("select[aria-label='Workspace']"))).selectByVisibleText(label);
+        await().until(d -> label.equals("Live") == d.findElements(By.cssSelector("search-canvas-band")).isEmpty());
+        await().until(d -> d.findElements(By.cssSelector("item-node[data-loading]")).isEmpty());
+    }
+
+    /** Whether where the tab works can be changed now. */
+    boolean workspaceChangeable() {
+        return driver.findElement(By.cssSelector("select[aria-label='Workspace']")).isEnabled();
+    }
+
+    /** What the canvas says of working in a sandbox; null in live. */
+    String sandboxBand() {
+        List<WebElement> band = driver.findElements(By.cssSelector("search-canvas-band"));
+        return band.isEmpty() ? null : band.getFirst().getText();
+    }
+
+    boolean offersNewItem() {
+        return !driver.findElements(By.xpath("//search-canvas-toolbar//button[normalize-space()='New item']")).isEmpty();
+    }
+
     /** Whether a change is pending: the summary shows only then. */
     boolean hasPendingChange() {
         return !driver.findElements(SUMMARY).isEmpty();
@@ -110,11 +231,12 @@ class SearchCanvasPage {
         }
     }
 
-    /** Saves the change, once it's ready, and waits for it to be saved. */
+    /** Saves the change, once it's ready, and waits for it to be saved and for the items it touched to load again. */
     void save() {
         await().until(d -> saveButton().isEnabled());
         saveButton().click();
         await().until(ExpectedConditions.invisibilityOfElementLocated(SUMMARY));
+        await().until(d -> d.findElements(By.cssSelector("item-node[data-loading]")).isEmpty());
     }
 
     void discard() {
@@ -141,6 +263,55 @@ class SearchCanvasPage {
         await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".search-canvas-linking")));
     }
 
+    /**
+     * Drags an element out onto empty canvas, (x, y) from the canvas's top-left. Chrome's native drag and drop can't be
+     * driven through WebDriver, so the drag's events are dispatched from the page, through the canvas's own handlers;
+     * what the browser would check itself (that the canvas accepts the drop there, with an effect the drag allows) is
+     * checked here instead. what: what's dragged, for a failure's message.
+     */
+    private void dragOntoCanvas(WebElement dragged, int x, int y, String what) {
+        Object refused = ((JavascriptExecutor) driver).executeScript("""
+                const [dragged, surface, x, y] = arguments;
+                const box = surface.getBoundingClientRect();
+                const at = { clientX: box.left + x, clientY: box.top + y };
+                const target = document.elementFromPoint(at.clientX, at.clientY);
+                const data = new DataTransfer();
+                const drag = (type, on, more = {}) => {
+                  const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, ...more });
+                  on.dispatchEvent(event);
+                  return event;
+                };
+                drag('dragstart', dragged);
+                const over = drag('dragover', target, at);
+                const allowed = data.effectAllowed;
+                const accepted = over.defaultPrevented && (allowed === 'all' || allowed.toLowerCase().includes(data.dropEffect));
+                if (accepted) drag('drop', target, at);
+                drag('dragend', dragged);
+                return accepted ? null : `not accepted: drop effect ${data.dropEffect}, drag allows ${allowed}`;
+                """, dragged, driver.findElement(SURFACE), x, y);
+        if (refused != null) {
+            throw new AssertionError("Dropping " + what + " on the canvas was " + refused);
+        }
+    }
+
+    /** In a multi-valued field (multi-field, by path): "+ Add value", then the new value typed in. */
+    private void addValue(WebElement within, String path, String value) {
+        WebElement field = within.findElement(By.cssSelector("multi-field[aria-label='" + path + "']"));
+        int before = field.findElements(By.cssSelector("multi-field-value")).size();
+        field.findElement(By.xpath(".//button[normalize-space()='Add value']")).click();
+        typeInto(await().until(d -> field.findElement(By.cssSelector("input[aria-label='" + path + " " + (before + 1) + "']"))), value);
+    }
+
+    /** In a multi-valued field: ✕ on its nth value (from 1). */
+    private static void removeValue(WebElement within, String path, int n) {
+        within.findElement(By.cssSelector("button[aria-label='Remove " + path + " " + n + "']")).click();
+    }
+
+    /** In a multi-valued field with a list of values: ticks or unticks the one with this label. */
+    private static void toggleValue(WebElement within, String path, String label) {
+        within.findElement(By.xpath(".//multi-field[@aria-label='" + path + "']//label[normalize-space()='" + label + "']/input")).click();
+    }
+
     private static void typeInto(WebElement field, String value) {
         field.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.BACK_SPACE);
         if (!value.isEmpty()) {
@@ -165,41 +336,70 @@ class SearchCanvasPage {
             return element.findElement(By.cssSelector("canvas-node-header > span")).getText();
         }
 
-        /**
-         * Drags the result with this title out onto empty canvas, (x, y) from the canvas's top-left, where it becomes an
-         * item node. Chrome's native drag and drop can't be driven through WebDriver, so the drag's events are dispatched
-         * from the page, through the canvas's own handlers; what the browser would check itself (that the canvas accepts
-         * the drop there, with an effect the drag allows) is checked here instead.
-         */
+        /** Drags the result with this title out onto empty canvas (dragOntoCanvas), where it becomes an item node. */
         ItemNode pullOut(String title, int x, int y) {
             WebElement tile = element.findElement(By.xpath(".//result-tile[.//result-tile-title[normalize-space()='" + title + "']]"));
-            Object refused = ((JavascriptExecutor) driver).executeScript("""
-                    const [tile, surface, x, y] = arguments;
-                    const box = surface.getBoundingClientRect();
-                    const at = { clientX: box.left + x, clientY: box.top + y };
-                    const target = document.elementFromPoint(at.clientX, at.clientY);
-                    const data = new DataTransfer();
-                    const drag = (type, on, more = {}) => {
-                      const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, ...more });
-                      on.dispatchEvent(event);
-                      return event;
-                    };
-                    drag('dragstart', tile);
-                    const over = drag('dragover', target, at);
-                    const allowed = data.effectAllowed;
-                    const accepted = over.defaultPrevented && (allowed === 'all' || allowed.toLowerCase().includes(data.dropEffect));
-                    if (accepted) drag('drop', target, at);
-                    drag('dragend', tile);
-                    return accepted ? null : `not accepted: drop effect ${data.dropEffect}, drag allows ${allowed}`;
-                    """, tile, driver.findElement(SURFACE), x, y);
-            if (refused != null) {
-                throw new AssertionError("Dropping " + title + " on the canvas was " + refused);
-            }
+            dragOntoCanvas(tile, x, y, title);
             return item(title);
         }
 
         void close() {
             element.findElement(By.cssSelector("button[aria-label='Close search']")).click();
+        }
+
+        /** Adds a criterion: the property as its list says it ("dimensions › height"), "is", and a value typed in. */
+        SearchNode where(String property, String value) {
+            int before = element.findElements(By.cssSelector("criterion-row")).size();
+            element.findElement(By.xpath(".//button[normalize-space()='Add criteria']")).click();
+            await().until(d -> element.findElements(By.cssSelector("criterion-row")).size() > before);
+            WebElement row = element.findElements(By.cssSelector("criterion-row")).getLast();
+            new Select(row.findElement(By.cssSelector("select[aria-label='Property']"))).selectByVisibleText(property);
+            typeInto(row.findElement(By.cssSelector("input[aria-label='Value']")), value);
+            return this;
+        }
+
+        /** Runs the search again with its criteria, waiting for the results to be theirs. */
+        SearchNode go() {
+            element.findElement(By.xpath(".//button[normalize-space()='Go']")).click();
+            await().until(d -> element.findElements(By.cssSelector("search-node-results[data-stale]")).isEmpty()
+                    && element.findElement(By.cssSelector(".search-node-go")).isEnabled());
+            return this;
+        }
+
+        /** What the result with this title shows of its states ("machine: state" each) and its categories (null: not shown). */
+        List<String> resultStates(String title) {
+            return result(title).findElements(By.cssSelector("item-facts[aria-label='states'] result-row")).stream()
+                    .map(row -> row.findElement(By.cssSelector(".result-row-name")).getText() + ": "
+                            + row.findElement(By.cssSelector(".result-row-value")).getText()).toList();
+        }
+
+        String resultCategories(String title) {
+            List<WebElement> shown = result(title).findElements(By.cssSelector("item-facts[aria-label='categories'] .item-facts-value"));
+            return shown.isEmpty() ? null : shown.getFirst().getText();
+        }
+
+        /** Ticks or unticks a box in the results' Display menu, by its label, then closes the menu. */
+        SearchNode toggleDisplay(String label) {
+            WebElement button = element.findElement(By.xpath(".//search-node-toolbar//button[normalize-space()='Display']"));
+            button.click();
+            WebElement panel = await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("display-menu-panel")));
+            panel.findElement(By.xpath(".//label[normalize-space()='" + label + "']/input")).click();
+            button.click();
+            await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("display-menu-panel")));
+            return this;
+        }
+
+        private WebElement result(String title) {
+            return element.findElement(By.xpath(".//result-tile[.//result-tile-title[normalize-space()='" + title + "']]"));
+        }
+
+        List<String> resultTitles() {
+            return element.findElements(By.cssSelector("result-tile-title")).stream().map(WebElement::getText).toList();
+        }
+
+        /** The sort choices offered, as they read ("sort by dimensions › height"). */
+        List<String> sortChoices() {
+            return element.findElements(By.cssSelector("select[aria-label='Sort by'] option")).stream().map(WebElement::getText).toList();
         }
     }
 
@@ -210,6 +410,15 @@ class SearchCanvasPage {
 
         private ItemNode(WebElement element) {
             this.element = element;
+        }
+
+        /** Whether it offers to be edited (✎) and to be deleted. */
+        boolean offersEdit() {
+            return !element.findElements(By.cssSelector("canvas-node-buttons button[aria-label='Edit']")).isEmpty();
+        }
+
+        boolean offersDelete() {
+            return !element.findElements(By.cssSelector("canvas-node-buttons button[aria-label='Delete this item']")).isEmpty();
         }
 
         /** Moves it by (dx, dy), dragging it by its title bar. */
@@ -239,14 +448,170 @@ class SearchCanvasPage {
 
         /** In edit mode: whether this property's field is marked as changed. */
         boolean isChanged(String property) {
-            return element.findElement(By.xpath(".//item-node-fields/change-field[.//input[@aria-label='" + property + "']]"))
+            return element.findElement(By.xpath(".//item-node-fields//change-field[.//*[@aria-label='" + property + "']]"))
                     .getAttribute("data-changed") != null;
         }
 
-        /** What it shows of a property (not in edit mode). */
-        String shown(String property) {
-            return element.findElement(By.xpath(".//result-rows/result-row[span[@class='result-row-name'][normalize-space()='"
-                    + property + "']]/span[@class='result-row-value']")).getText();
+        /** What it shows of a property, by path ("dimensions.height": under its group's name), not in edit mode. */
+        String shown(String path) {
+            StringBuilder xpath = new StringBuilder(".//item-node-body/result-rows");
+            String[] names = path.split("\\.");
+            for (int i = 0; i < names.length - 1; i++) {
+                xpath.append("/result-group[span[@class='result-group-name'][normalize-space()='").append(names[i]).append("']]/result-rows");
+            }
+            xpath.append("/result-row[span[@class='result-row-name'][normalize-space()='").append(names[names.length - 1])
+                    .append("']]/span[@class='result-row-value']");
+            return element.findElement(By.xpath(xpath.toString())).getText();
+        }
+
+        /** Whether it shows anything of a property group. */
+        boolean showsGroup(String group) {
+            return !element.findElements(By.xpath(".//result-group[span[@class='result-group-name'][normalize-space()='" + group + "']]")).isEmpty();
+        }
+
+        /** Ticks or unticks a box in its Display menu, by its label, then closes the menu. */
+        ItemNode toggleDisplay(String label) {
+            WebElement button = element.findElement(By.xpath(".//button[normalize-space()='Display']"));
+            button.click();
+            WebElement panel = await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("display-menu-panel")));
+            panel.findElement(By.xpath(".//label[normalize-space()='" + label + "']/input")).click();
+            button.click();
+            await().until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("display-menu-panel")));
+            return this;
+        }
+
+        /** The state it's in per state machine, as shown ("—" for one it hasn't entered); empty when not shown. */
+        Map<String, String> states() {
+            Map<String, String> states = new java.util.LinkedHashMap<>();
+            element.findElements(By.cssSelector("item-facts[aria-label='states'] result-row")).forEach(row -> states.put(
+                    row.findElement(By.cssSelector(".result-row-name")).getText(), row.findElement(By.cssSelector(".result-row-value")).getText()));
+            return states;
+        }
+
+        /** Its categories as shown ("none" for none); null when not shown. */
+        String categories() {
+            List<WebElement> shown = element.findElements(By.cssSelector("item-facts[aria-label='categories'] .item-facts-value"));
+            return shown.isEmpty() ? null : shown.getFirst().getText();
+        }
+
+        /** An admin's "Recalculate categories", and what it says of the outcome. */
+        String recalculateCategories() {
+            element.findElement(By.xpath(".//item-facts//button[normalize-space()='Recalculate categories']")).click();
+            return await().until(d -> {
+                List<WebElement> note = element.findElements(By.cssSelector(".item-facts-note"));
+                return note.isEmpty() || note.getFirst().getText().isEmpty() ? null : note.getFirst().getText();
+            });
+        }
+
+        /** What it says of being behind its type, line by line; empty when it isn't. */
+        List<String> lagging() {
+            return element.findElements(By.cssSelector("item-lagging p, item-lagging li")).stream().map(WebElement::getText).toList();
+        }
+
+        /** In edit mode, for an item behind its type: the revisions an edit can aim at, as they read. */
+        List<String> revisionChoices() {
+            List<WebElement> select = element.findElements(By.cssSelector("select[aria-label='Revision to edit towards']"));
+            return select.isEmpty() ? List.of() : new Select(select.getFirst()).getOptions().stream().map(WebElement::getText).toList();
+        }
+
+        /** In edit mode: aims the edit at the revision with this label, whose definitions the fields take. */
+        ItemNode editTowards(String label) {
+            new Select(element.findElement(By.cssSelector("select[aria-label='Revision to edit towards']"))).selectByVisibleText(label);
+            return this;
+        }
+
+        /** In edit mode: whether a property has a field. */
+        boolean hasField(String path) {
+            return !element.findElements(By.cssSelector("item-node-fields input[aria-label='" + path + "']")).isEmpty();
+        }
+
+        /** Whether it shows a section for this binary link (reading: only when it holds something). */
+        boolean showsBinaryLink(String link) {
+            return !element.findElements(binarySection(link)).isEmpty();
+        }
+
+        /** How many binaries it holds through this binary link, as shown (detached ones still shown until saved). */
+        int heldCount(String link) {
+            return element.findElements(By.cssSelector("binary-section[aria-label='" + link + "'] binary-held:not([data-pending])")).size();
+        }
+
+        /** The box of the nth binary (from 1) it holds through this binary link. */
+        LinkBox heldBox(String link, int n) {
+            return new LinkBox(element.findElement(By.cssSelector("binary-section[aria-label='" + link + "'] binary-held:nth-of-type(" + n
+                    + ") > link-box")));
+        }
+
+        /** In edit mode: whether this binary link offers to attach more. */
+        boolean canAttach(String link) {
+            return !element.findElement(binarySection(link)).findElements(By.xpath(".//button[normalize-space()='Choose file…']")).isEmpty();
+        }
+
+        /** In edit mode: a file chosen to attach through this binary link (uploaded when the change is saved). */
+        ItemNode chooseFile(String link, Path file) {
+            WebElement section = element.findElement(binarySection(link));
+            int before = section.findElements(By.cssSelector("binary-slot-file")).size();
+            section.findElement(By.cssSelector("input[aria-label='Choose a file for " + link + "']")).sendKeys(file.toAbsolutePath().toString());
+            await().until(d -> section.findElements(By.cssSelector("binary-slot-file")).size() > before);
+            return this;
+        }
+
+        /** In edit mode: the newest stored binary offered for this binary link, picked to attach. */
+        ItemNode chooseStored(String link) {
+            WebElement section = element.findElement(binarySection(link));
+            section.findElement(By.xpath(".//button[normalize-space()='Choose stored…']")).click();
+            By list = By.cssSelector("stored-binaries[aria-label='Stored binaries for " + link + "']");
+            await().until(d -> !d.findElement(list).findElements(By.cssSelector(".stored-binary")).isEmpty());
+            driver.findElement(list).findElement(By.cssSelector(".stored-binary")).click();
+            await().until(ExpectedConditions.invisibilityOfElementLocated(list));
+            return this;
+        }
+
+        /** In edit mode: a property of the nth binary (from 1) pending to attach through this binary link, typed over. */
+        ItemNode setAttachingField(String link, int n, String property, String value) {
+            typeInto(element.findElement(By.cssSelector("binary-section[aria-label='" + link + "'] binary-slot-file:nth-of-type(" + n
+                    + ") input[aria-label='" + property + "']")), value);
+            return this;
+        }
+
+        /** Clicks the nth binary (from 1) it holds through this binary link, which shows it over the canvas. */
+        ItemNode preview(String link, int n) {
+            element.findElement(By.cssSelector("binary-section[aria-label='" + link + "'] binary-held:nth-of-type(" + n + ") binary-tile")).click();
+            await().until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("preview-overlay")));
+            return this;
+        }
+
+        /**
+         * Drags the nth binary (from 1) it holds through this binary link out onto empty canvas, (x, y) from the canvas's
+         * top-left, where it becomes a binary node; dispatched from the page, as SearchNode.pullOut explains.
+         */
+        BinaryNode pullOutBinary(String link, int n, int x, int y) {
+            WebElement tile = element.findElement(By.cssSelector("binary-section[aria-label='" + link + "'] binary-held:nth-of-type(" + n + ") binary-tile"));
+            int before = driver.findElements(By.cssSelector("binary-node")).size();
+            dragOntoCanvas(tile, x, y, "the binary");
+            await().until(d -> d.findElements(By.cssSelector("binary-node")).size() > before);
+            return new BinaryNode(driver.findElements(By.cssSelector("binary-node")).getLast());
+        }
+
+        private By binarySection(String link) {
+            return By.cssSelector("binary-section[aria-label='" + link + "']");
+        }
+
+        /** In edit mode: a value added to a multi-valued property. */
+        ItemNode addValue(String path, String value) {
+            SearchCanvasPage.this.addValue(element, path, value);
+            return this;
+        }
+
+        /** In edit mode: a multi-valued property's nth value (from 1) taken out. */
+        ItemNode removeValue(String path, int n) {
+            SearchCanvasPage.removeValue(element, path, n);
+            return this;
+        }
+
+        /** In edit mode: a value of a property with a list of values ticked or unticked. */
+        ItemNode toggleValue(String path, String label) {
+            SearchCanvasPage.toggleValue(element, path, label);
+            return this;
         }
 
         /** In edit mode: starts a link through `link` ("Link {link}"), then finishes it on this item node or draft. */
@@ -278,6 +643,7 @@ class SearchCanvasPage {
 
         ItemNode expand() {
             button("Expand linked items").click();
+            await().until(d -> !element.findElements(By.cssSelector("button[aria-label='Collapse linked items']")).isEmpty());
             return this;
         }
 
@@ -316,6 +682,60 @@ class SearchCanvasPage {
         }
     }
 
+    /** A binary on the canvas. */
+    final class BinaryNode {
+
+        private final WebElement element;
+
+        private BinaryNode(WebElement element) {
+            this.element = element;
+        }
+
+        /** What it says it is, by fact ("mime type", "size", "uploaded by", …). */
+        Map<String, String> facts() {
+            Map<String, String> facts = new java.util.LinkedHashMap<>();
+            element.findElements(By.cssSelector("binary-node-body > result-rows > result-row")).forEach(row -> facts.put(
+                    row.findElement(By.cssSelector(".result-row-name")).getText(), row.findElement(By.cssSelector(".result-row-value")).getText()));
+            return facts;
+        }
+
+        /** The items holding it, as "{binary link}: {label}". */
+        List<String> heldBy() {
+            return await().until(d -> {
+                List<String> found = element.findElements(By.cssSelector("binary-node-section[aria-label='held by'] linked-link")).stream()
+                        .map(l -> l.findElement(By.cssSelector("link-box")).getText() + ": " + l.findElement(By.cssSelector(".linked-tile-label")).getText())
+                        .toList();
+                return found.isEmpty() ? null : found;
+            });
+        }
+
+        /** How many binaries are linked to it through this link of its binary type's. */
+        int linkedCount(String link) {
+            return await().until(d -> {
+                List<WebElement> tiles = element.findElements(By.cssSelector("binary-node-section[aria-label='" + link + "'] binary-tile"));
+                return tiles.isEmpty() ? null : tiles;
+            }).size();
+        }
+
+        /** Drags the nth binary (from 1) linked to it through this link out onto empty canvas, as a binary node. */
+        BinaryNode pullOutLinked(String link, int n, int x, int y) {
+            linkedCount(link);
+            WebElement tile = element.findElement(By.cssSelector("binary-node-section[aria-label='" + link + "'] binary-held:nth-of-type(" + n + ") binary-tile"));
+            int before = driver.findElements(By.cssSelector("binary-node")).size();
+            dragOntoCanvas(tile, x, y, "the binary");
+            await().until(d -> d.findElements(By.cssSelector("binary-node")).size() > before);
+            return new BinaryNode(driver.findElements(By.cssSelector("binary-node")).getLast());
+        }
+
+        /** ⤢: the items holding it, broken out onto the canvas. */
+        BinaryNode expand() {
+            heldBy();
+            element.findElement(By.cssSelector("button[aria-label='Expand the items holding it']")).click();
+            await().until(d -> !element.findElements(By.cssSelector("button[aria-label='Collapse the items holding it']")).isEmpty());
+            return this;
+        }
+    }
+
     /** A new item, not yet saved. */
     final class Draft {
 
@@ -327,6 +747,16 @@ class SearchCanvasPage {
 
         Draft setField(String property, String value) {
             typeInto(element.findElement(By.cssSelector("draft-node-body input[aria-label='" + property + "']")), value);
+            return this;
+        }
+
+        Draft addValue(String path, String value) {
+            SearchCanvasPage.this.addValue(element, path, value);
+            return this;
+        }
+
+        Draft toggleValue(String path, String label) {
+            SearchCanvasPage.toggleValue(element, path, label);
             return this;
         }
 

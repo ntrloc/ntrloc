@@ -16,7 +16,6 @@ import {
   fetchSandboxes,
 } from '../delegate/WorkspaceDelegate'
 import { rememberAttachment, rememberAttachments } from '../delegate/draftAddress'
-import { setUserSchemaSandbox } from '../model/UserSchemaCache'
 import { WorkspaceContext } from './useWorkspace'
 import { useAccessChanged } from './useAccessChanged'
 import { onChangesetChanged } from '../delegate/ClusterEventDelegate'
@@ -115,9 +114,6 @@ export function WorkspaceProvider({ children }) {
       .then(([openChangesets, openSandboxes]) => applyLists(openChangesets, openSandboxes))
       .catch((e) => setError(e.message))
   }, [applyLists])
-
-  // What users see is read through the sandbox, as its changeset has it.
-  useEffect(() => setUserSchemaSandbox(sandbox?.id ?? null, sandbox?.changesetId ?? null), [sandbox?.id, sandbox?.changesetId])
 
   const changesetId = changeset?.id ?? null
   const reloadChanges = useCallback(() => {

@@ -11,8 +11,9 @@ const present = (v) => v !== null && v !== undefined && v !== ''
  * One existing link's own box, apart from the item it links to: the link properties the display picks (`names`), and,
  * editing, those as fields (`defs`, their definitions) with ✕ to remove the link, or ↺ once it's removed. `change`: the
  * link's pending change ({ values, removed }), shown in either mode. Reading, a box with nothing to show isn't drawn.
+ * removable: whether ✕ is offered; editing, a box with neither ✕ nor fields isn't drawn either.
  */
-function LinkBoxView({ names, defs, values, change, editing, label, onValue, onRemove, onRestore, style, className }) {
+function LinkBoxView({ names, defs, values, change, editing, label, removable = true, onValue, onRemove, onRestore, style, className }) {
   const shown = { ...values, ...change?.values }
   const removed = change?.removed === true
   if (!editing) {
@@ -30,13 +31,14 @@ function LinkBoxView({ names, defs, values, change, editing, label, onValue, onR
       </link-box>
     )
   }
+  if (!removable && !removed && defs.length === 0) return null
   return (
     <link-box style={style} className={className} data-editing="" data-removed={removed ? '' : undefined} onPointerDown={(e) => e.stopPropagation()}>
       <link-box-header>
         {removed ? (
           <IconButton icon="undo" label={`Keep this ${label} link`} onClick={onRestore} />
         ) : (
-          <IconButton icon="x" label={`Remove this ${label} link`} onClick={onRemove} />
+          removable && <IconButton icon="x" label={`Remove this ${label} link`} onClick={onRemove} />
         )}
       </link-box-header>
       {!removed &&

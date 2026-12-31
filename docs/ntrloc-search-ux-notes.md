@@ -571,6 +571,58 @@ or deleted, it stays. Only the affected items come out, not all of the deleted i
 specific links. One not linked to anything on the canvas has its reason in the summary. Other ways (a new item, unlink,
 steps) aren't offered yet.
 
+Grouped and multi-valued properties (2026-12-30, the first of the admin Search/Inventory features moved to the default
+UI): a property group reads as a block (its name, its properties indented under it, a group within a group again) and
+edits the same way, in drafts and in edit mode; the Display menu shows the groups as a tree, a group's box picking or
+unpicking everything in it. A property holding several values reads comma-separated and edits as a checklist (with a
+list of values) or as values typed in one by one (✕ each, "+ Add value"). Values are held by dot-path and sent nested;
+search criteria and sorting offer nested properties as "group › property". Found along the way and fixed in the
+server: property criteria compared as text (30.0 didn't equal 30; "9" came above "10"); they now compare as the
+property's type.
+
+Binaries on existing items (2026-12-30, the second admin-only feature moved over): an item node shows, per binary
+link, what the item holds, each binary a tile (a thumbnail, or its kind and size) under its link's own box, and clicked,
+shows it over the canvas (a picture, a PDF or text in a viewer, audio or video in a player; always "Open in a new tab").
+In edit mode each held binary's box edits its properties and detaches it (struck through, ↺ to keep it), and while the
+binary link has room (counting what's pending) more are attached: a file chosen or dropped (uploaded on save), or a
+stored binary picked ("Choose stored…"); drafts take stored binaries and binary link properties too. What a user may do
+is the item's own edit rights; what the binary links are (what each takes, how many, its properties) comes from the
+search schema, which gained `binaryLinks` for this. An item pulled out of a search now loads in full, binaries and all.
+
+States, categories and conformance (2026-12-30, the third to fifth moved over): an item node's Display menu offers
+"states" (per state machine, the state it's in, or —) and "categories" (with "Recalculate categories" for an admin; search results offer both too),
+both shown by default. An item behind its type says so whatever the display ("At revision 1 of its type; the latest is
+2", with what it lacks, and the same for link counts): lag can't be hidden. In edit mode the fields are the item's own
+edit's (each property as its revision defines it; one the user may not change shows its value, not a field), and an
+item behind its type can be edited towards a newer revision, whose definitions the fields take; filling what it lacks
+moves it up.
+
+Sandboxes (2026-12-30, the sixth moved over): the header offers where the tab works, "Live" or each sandbox the user
+can work in (only when there's one). In a sandbox everything is read through it (schema, searches, items) and nothing
+offers to change items (no New item, ✎ or delete; a band under the toolbar says so). Switching keeps the canvas: searches
+run again and items load again from where the tab now works ("Not in this workspace" for one that isn't there). A
+pending change keeps the tab where it was made until it's saved or discarded. Held per tab, kept across a reload.
+
+Acting as someone else (2026-12-30, the seventh moved over): who's signed in is always a menu in the header, with Sign
+out; an admin's also lists the users who aren't admins, to act as one. Acting, the menu's button says "Acting as {name}"
+and everything is as that user: every request says so (On-Behalf-Of), so the canvas shows what they see (their
+sandboxes in the chooser too), and changes are theirs, recorded as made on their behalf. Stop from the same menu. Like
+the workspace: kept per tab across a reload, the canvas reads again on a change, and a pending change keeps it as is.
+
+Binaries on the canvas (2026-12-30, the eighth moved over): a held binary's tile dragged out onto empty canvas (or
+"Show on canvas" in its preview) becomes a binary node, read-only: its content (clicked: the preview), what it is (MIME
+type, size, created, uploaded by or made by, sha256), its properties, and "held by": the items holding it, as far as the
+user may see, each draggable out as an item node, 20 at a time. ⤢ breaks them out, joining any already on the canvas, a
+line each, named by the binary link. Binaries linked to it (crops, conversions…) show by link, each previewable or
+draggable out as a binary node of its own; they're read through the path the node was reached by (holder, binary link,
+links followed), as binaries are only read through items. For that the search schema now lists binaryTypes, shaped as
+item types are (properties, groups, supertype, abstractType, links as ProjectionLinkView: targets, reverse, properties).
+Expanding an item breaks out its held binaries too (shown binary links), as binary nodes joined by a line per binary
+link; a binary already on the canvas is joined, whichever end expands.
+
+Admin Search and Inventory removed (2026-12-30), with their tests, the admin's "Impersonate" (acting as a user is the
+default UI's now) and the user schema cache that only they read; the admin UI's "/" goes to /schema.
+
 **Ideas noted, not yet pursued:**
 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save

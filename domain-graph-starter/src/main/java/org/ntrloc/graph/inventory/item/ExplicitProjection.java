@@ -266,16 +266,17 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         record PropertyExists(UUID propertyId) implements Condition {}
 
         /**
-         * The property's stored value, as text, compared with {@code value}. {@code mayHoldList}: some item may hold it
-         * as a list; then a list matches when any element does (not
+         * The property's stored value compared with {@code value}, both as {@code type} (so 30.0 equals 30, and 9 is less
+         * than 10). {@code mayHoldList}: some item may hold it as a list; then a list matches when any element does (not
          * equals: when none equals).
          *
          * @param propertyId the property
          * @param comparison how they're compared
          * @param value the value, as text
+         * @param type the type both are compared as
          * @param mayHoldList whether some item may hold it as a list
          */
-        record PropertyCompare(UUID propertyId, Comparison comparison, String value, boolean mayHoldList) implements Condition {}
+        record PropertyCompare(UUID propertyId, Comparison comparison, String value, ValueType type, boolean mayHoldList) implements Condition {}
 
         /**
          * The item is currently in this state of this state machine.

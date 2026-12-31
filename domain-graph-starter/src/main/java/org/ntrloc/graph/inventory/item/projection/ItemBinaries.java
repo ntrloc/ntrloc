@@ -210,8 +210,11 @@ public class ItemBinaries {
             case PropertyValuePredicate p -> {
                 AdminPropertyDefinitionView property = property(properties, p.propertyName(), owner, grants);
                 Comparison comparison = p.operator().comparison();
-                yield new BinaryLinkQuery.Condition.PropertyCompare(property.id(), comparison, p.value(),
-                        comparison == Comparison.LIKE_IGNORING_CASE ? ValueType.TEXT : valueType(property.type()));
+                ValueType type = comparison == Comparison.LIKE_IGNORING_CASE ? ValueType.TEXT : valueType(property.type());
+                if (p.value() == null || !type.accepts(p.value())) {
+                    throw badRequest("'" + p.value() + "' isn't a value of type " + property.type() + ", as '" + p.propertyName() + "' needs");
+                }
+                yield new BinaryLinkQuery.Condition.PropertyCompare(property.id(), comparison, p.value(), type);
             }
             case StateValuePredicate _ -> throw badRequest("Binary links have no states");
         };

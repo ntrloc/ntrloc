@@ -26,7 +26,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
         <Select value={criterion.property} onChange={(e) => vm.chooseProperty(e.target.value)} aria-label="Property">
           {type.properties.map((p) => (
             <option key={p.name} value={p.name}>
-              {p.name}
+              {p.label ?? p.name}
             </option>
           ))}
         </Select>

@@ -20,6 +20,11 @@ import org.ntrloc.graph.configuration.schema.list.ControlledListValues;
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkPerspectiveView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.user.ProjectionBinaryTypeView;
+import org.ntrloc.graph.configuration.schema.view.TargetEntityView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryBinaryLinkPerspectiveView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryBinaryLinkView;
+import org.ntrloc.graph.configuration.schema.view.admin.AdminBinaryTypeView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminLinkView;
@@ -37,6 +42,7 @@ import org.ntrloc.graph.configuration.schema.view.user.CreateLinkView;
 import org.ntrloc.graph.configuration.schema.view.user.CreatePropertyGroupView;
 import org.ntrloc.graph.configuration.schema.view.user.CreatePropertyView;
 import org.ntrloc.graph.configuration.schema.view.user.CreateSchemaView;
+import org.ntrloc.graph.configuration.schema.view.user.ProjectionBinaryLinkView;
 import org.ntrloc.graph.configuration.schema.view.user.ProjectionItemTypeView;
 import org.ntrloc.graph.configuration.schema.view.user.ProjectionLinkView;
 import org.ntrloc.graph.configuration.schema.view.user.ProjectionPropertyGroupView;
@@ -130,7 +136,8 @@ public class UserSchemaService {
                 .filter(type -> grants.mayReadItemType(type.id()))
                 .map(type -> build.projectionType(type, used))
                 .toList();
-        return new ProjectionSchemaView(items, admin.schemaRevision());
+        List<ProjectionBinaryTypeView> binaryTypes = admin.binaryTypes().stream().map(build::projectionBinaryType).toList();
+        return new ProjectionSchemaView(items, binaryTypes, admin.schemaRevision());
     }
 
     /**
@@ -175,6 +182,10 @@ public class UserSchemaService {
         private final Set<UUID> readableProperties;
         private final Set<UUID> readableLinkProperties;
         private final Set<UUID> readablePerspectives;
+        // Null for an admin, who reads them all.
+        @Nullable
+        private final Set<UUID> readableBinaryPerspectives;
+        private final Set<UUID> readableBinaryLinkProperties;
         private final Map<UUID, AdminLinkView> linkTypes = new HashMap<>();
         private final Map<String, AdminItemDefinitionView> typesByName = new HashMap<>();
         private final Map<UUID, List<AllowedControlledListValue>> listValues = new HashMap<>();
@@ -188,6 +199,9 @@ public class UserSchemaService {
             this.readableProperties = union(grants.propertyReadGrantsByCategory());
             this.readableLinkProperties = union(grants.linkPropertyReadGrantsByCategory());
             this.readablePerspectives = union(grants.linkPerspectiveReadGrantsByCategory());
+            Map<UUID, Set<UUID>> binaryReadThrough = grants.binaryLinkReadThrough();
+            this.readableBinaryPerspectives = binaryReadThrough == null ? null : union(binaryReadThrough);
+            this.readableBinaryLinkProperties = union(grants.binaryLinks().propertyReadByCategory());
             admin.links().forEach(l -> linkTypes.put(l.id(), l));
             admin.items().forEach(t -> typesByName.put(t.name(), t));
         }
@@ -205,8 +219,13 @@ public class UserSchemaService {
             Set<UUID> readable = grants.isAdmin() ? null : readableProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = projectionContents(type.properties(), type.groups(), readable,
                     used.get(type.id()), true);
+            Map<String, ProjectionBinaryLinkView> binaryLinks = new TreeMap<>();
+            type.binaryLinks().forEach((name, perspective) -> {
+                ProjectionBinaryLinkView link = projectionBinaryLink(perspective, used);
+                if (link != null) binaryLinks.put(name, link);
+            });
             return new ProjectionItemTypeView(type.name(), type.description(), type.abstractType(), supertypeName(type), contents.properties(),
-                    contents.groups(), links, sortable(type, contents));
+                    contents.groups(), links, binaryLinks, sortable(type, contents));
         }
 
         CreateItemTypeView createType(AdminItemDefinitionView type) {
@@ -256,6 +275,44 @@ public class UserSchemaService {
 
         private List<Role> creatorRoles(UUID itemTypeId) {
             return heldRoles.held(userId, groupIds, itemTypeId, Kind.CREATOR);
+        }
+
+        // A binary type, as an item type is shown: its properties and its links to other binaries, each with its far end and
+        // what that end calls it.
+        ProjectionBinaryTypeView projectionBinaryType(AdminBinaryTypeView type) {
+            Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = projectionContents(type.properties(), type.groups(), null, null, false);
+            Map<String, ProjectionLinkView> links = new TreeMap<>();
+            type.links().forEach((name, ends) -> ends.stream().findFirst().ifPresent(end -> {
+                AdminBinaryBinaryLinkView linkType = admin.binaryBinaryLinks().stream().filter(l -> l.id().equals(end.linkId())).findFirst().orElse(null);
+                Shown<ProjectionPropertyView, ProjectionPropertyGroupView> linkContents = linkType == null ? new Shown<>(List.of(), List.of())
+                        : projectionContents(linkType.properties(), linkType.groups(), null, null, false);
+                links.put(name, new ProjectionLinkView(end.description(), end.targets().stream().map(TargetEntityView::name).toList(),
+                        end.symmetric() ? name : binaryReverseName(end), linkContents.properties(), linkContents.groups()));
+            }));
+            String supertype = admin.binaryTypes().stream().filter(t -> t.id().equals(type.supertypeId())).map(AdminBinaryTypeView::name).findFirst()
+                    .orElse(null);
+            return new ProjectionBinaryTypeView(type.name(), type.description(), type.abstractType(), supertype, contents.properties(),
+                    contents.groups(), links);
+        }
+
+        // What the other end of a link between binaries calls it: the other perspective on the same link type.
+        private String binaryReverseName(AdminBinaryBinaryLinkPerspectiveView end) {
+            return admin.binaryTypes().stream().flatMap(t -> t.links().entrySet().stream())
+                    .filter(e -> e.getValue().stream().anyMatch(p -> p.linkId().equals(end.linkId()) && !p.id().equals(end.id())))
+                    .map(Map.Entry::getKey).findFirst().orElse("");
+        }
+
+        // A binary link the user can read, with what they can read of its properties.
+        @Nullable
+        private ProjectionBinaryLinkView projectionBinaryLink(AdminBinaryLinkPerspectiveView perspective, Map<UUID, InUseRegister.InUse> used) {
+            if (readableBinaryPerspectives != null && !readableBinaryPerspectives.contains(perspective.id())) return null;
+            AdminBinaryLinkView linkType = admin.binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst().orElse(null);
+            Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
+                    : projectionContents(linkType.properties(), linkType.groups(), grants.isAdmin() ? null : readableBinaryLinkProperties,
+                    used.get(linkType.id()), false);
+            return new ProjectionBinaryLinkView(perspective.description(), perspective.accepts(),
+                    perspective.minCardinality() == null ? 0 : perspective.minCardinality(), perspective.maxCardinality(), contents.properties(),
+                    contents.groups());
         }
 
         // A link end the user can read, if they can read something at its far end.

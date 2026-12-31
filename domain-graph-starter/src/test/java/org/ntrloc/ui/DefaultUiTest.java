@@ -18,7 +18,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /**
  * The default UI (ntrloc-default-ui), as a domain's user meets it: they open the domain's own address, sign in, and
- * land on it at /ui/, its header naming the domain and them; signing out there ends the session.
+ * land on it at /ui/, its header naming the domain and them, as a menu; signing out from it ends the session.
  */
 class DefaultUiTest extends AbstractUiIntegrationTest {
 
@@ -44,11 +44,16 @@ class DefaultUiTest extends AbstractUiIntegrationTest {
         driver.findElement(By.name("password")).submit();
 
         await().until(ExpectedConditions.urlToBe(serverUrl("/ui/")));
-        await().until(ExpectedConditions.textToBe(By.cssSelector(".layout-user"), email));
+        await().until(ExpectedConditions.textToBe(By.cssSelector(".layout-user"), "UI Test User"));
         assertThat(driver.findElement(By.cssSelector(".layout-domain")).getText()).isEqualTo("domain-graph");
+        assertThat(driver.findElement(By.cssSelector(".layout-environment")).getText()).isEqualTo("test");
+
+        // Who's signed in is a menu; one who isn't an admin is offered no one to act as.
+        SearchCanvasPage canvas = SearchCanvasPage.of(driver);
+        assertThat(canvas.actableUsers()).isEmpty();
 
         writeCoverage("DefaultUiTest-signedIn"); // the sign-in page that follows has none
-        driver.findElement(By.xpath("//button[normalize-space()='Sign out']")).click();
+        canvas.signOut();
         await().until(ExpectedConditions.urlToBe(serverUrl("/login")));
         driver.get(serverUrl("/ui/"));
         await().until(ExpectedConditions.visibilityOfElementLocated(By.name("username")));

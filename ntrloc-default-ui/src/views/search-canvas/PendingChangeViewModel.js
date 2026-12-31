@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { uploadBinary } from '../../global/delegate/BinaryDelegate'
 import { submitMutation, validateMutation } from '../../global/delegate/MutationDelegate'
-import { alreadyLinked, changedProperties, changeRequest, filesToAttach, isA, linkPropertiesOf, typeNameOf, typeOf } from './changeRequest'
+import { releaseAdd } from './binaryModel'
+import { alreadyLinked, changedProperties, changeRequest, isA, linkPropertiesOf, pendingBinaries, typeNameOf, typeOf } from './changeRequest'
 import { layOut, linkBoxRoom } from './linkLayout'
 
 /** How long the change has to stay unchanged before it's checked again. */
@@ -30,24 +31,29 @@ function withLinkChange(all, linkId, entry) {
  * discarded together. It's implicit: nothing has to be opened or named to start one, and it's there only while there's
  * something in it. Drafts (new items) are canvas nodes; the rest is held here: `edits`, itemId to the changed values
  * of an existing item; `links`, the new links between nodes; `linkChanges`, linkId to an existing link's changed values
- * or its removal; `deletes`, itemId to true for each existing item to delete. Saved, lines (setLines) lose the links
- * removed and take the values changed, and deleted items leave the canvas. Checked against the server as it changes; `reasons` and
- * `problems` say what it still needs. Drafts' files are checked as files (by name), counting toward their binary
- * links' limits; they're uploaded only when the change is saved.
+ * or its removal; `deletes`, itemId to true for each existing item to delete; `binaryAdds` and `binaryChanges`, binaries
+ * an existing item is to attach, and its held ones changed or detached (changeRequest). Saved, lines (setLines) lose the
+ * links removed and take the values changed, and deleted items leave the canvas. Checked against the server as it
+ * changes; `problems` and the validation's requirements say what it still needs. Files to attach are checked as files
+ * (by name), counting toward their binary links' limits, and uploaded only when the change is saved.
  */
 export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLines) {
   const [links, setLinks] = useState([])
   const [edits, setEdits] = useState({})
   const [linkChanges, setLinkChanges] = useState({})
   const [deletes, setDeletes] = useState({})
+  const [binaryAdds, setBinaryAdds] = useState({})
+  const [binaryChanges, setBinaryChanges] = useState({})
   const [linking, setLinking] = useState(null)
   const [validation, setValidation] = useState(null)
   const [saveProblems, setSaveProblems] = useState([])
   const [busy, setBusy] = useState(false)
 
-  const request = useMemo(() => (schema ? changeRequest(schema, nodes, links, edits, linkChanges, deletes) : null), [schema, nodes, links, edits, linkChanges, deletes])
+  const request = useMemo(
+    () => (schema ? changeRequest(schema, nodes, links, edits, linkChanges, deletes, binaryAdds, binaryChanges) : null),
+    [schema, nodes, links, edits, linkChanges, deletes, binaryAdds, binaryChanges],
+  )
   const requestKey = JSON.stringify(request)
-  const files = filesToAttach(nodes)
   const count = request ? request.items.length + request.itemLinks.length + request.binaryLinks.length : 0
   const drafts = nodes.filter((n) => n.kind === 'draft')
 
@@ -78,19 +84,24 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
     return () => document.removeEventListener('keydown', cancel)
   }, [linking])
 
-  /** An existing item's property, changed; changed back to its own value, it's no longer part of the change. */
-  function edit(item, name, value, original) {
+  /**
+   * An existing item's property (at a path), changed; changed back to its own value, it's no longer part of the change.
+   * definition: the property as the field had it (the revision the edit aims at may define it anew), which the value is
+   * sent as.
+   */
+  function edit(item, name, value, original, definition) {
     setEdits((all) => {
-      const entry = all[item.itemId] ?? { itemType: item.itemType, values: {} }
+      const entry = all[item.itemId] ?? { itemType: item.itemType, values: {}, definitions: {} }
       const values = { ...entry.values }
+      const definitions = { ...entry.definitions }
       if (sameValue(value, original)) delete values[name]
       else values[name] = value
+      if (definition) definitions[name] = definition
       const { [item.itemId]: _, ...others } = all
-      return Object.keys(values).length ? { ...others, [item.itemId]: { ...entry, values } } : others
+      return Object.keys(values).length ? { ...others, [item.itemId]: { ...entry, values, definitions } } : others
     })
   }
 
-  /** Starts a link from a node; linkedIds: the items it's already linked to through this link, which can't be lit. */
   /**
    * An existing link's property, changed; changed back, it's no longer part of the change. link: { linkId, ownerType,
    * name, ends }, the link as seen from one of its items (of type ownerType, through `name`), and its two items' ids.
@@ -124,6 +135,60 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
       return others
     })
 
+  /**
+   * Binaries for an existing item to attach through a binary link (pending adds, binaryModel.newBinaryAdd). item: { itemId,
+   * itemType }.
+   */
+  function addBinaries(item, name, adds) {
+    setBinaryAdds((all) => {
+      const entry = all[item.itemId] ?? { itemType: item.itemType, links: {} }
+      return { ...all, [item.itemId]: { ...entry, links: { ...entry.links, [name]: [...(entry.links[name] ?? []), ...adds] } } }
+    })
+  }
+
+  /** Changes one of an existing item's pending adds (`change(add)` gives it anew), or takes it out (`change` null). */
+  function changeBinaryAdd(itemId, name, key, change) {
+    setBinaryAdds((all) => {
+      const entry = all[itemId]
+      if (!entry) return all
+      const adds = (entry.links[name] ?? []).flatMap((add) => {
+        if (add.key !== key) return [add]
+        if (change) return [change(add)]
+        releaseAdd(add)
+        return []
+      })
+      const links = { ...entry.links, [name]: adds }
+      const { [itemId]: _, ...others } = all
+      return Object.values(links).some((l) => l.length) ? { ...others, [itemId]: { ...entry, links } } : others
+    })
+  }
+
+  const removeBinaryAdd = (itemId, name, key) => changeBinaryAdd(itemId, name, key, null)
+  const setBinaryAddValue = (itemId, name, key, property, value) =>
+    changeBinaryAdd(itemId, name, key, (add) => ({ ...add, values: { ...add.values, [property]: value } }))
+
+  /**
+   * A held binary's link property, changed; changed back, no longer part of the change. held: { linkId, itemId,
+   * itemType, name }, the binary link as held by that item.
+   */
+  function editHeldBinary(held, property, value, original) {
+    setBinaryChanges((all) => {
+      const entry = all[held.linkId] ?? { ...held, values: {}, removed: false }
+      const values = { ...entry.values }
+      if (sameValue(value, original)) delete values[property]
+      else values[property] = value
+      return withLinkChange(all, held.linkId, { ...entry, values })
+    })
+  }
+
+  /** A held binary, to be detached; it stays shown, marked, until the change is saved or it's kept. */
+  function detachBinary(held) {
+    setBinaryChanges((all) => ({ ...all, [held.linkId]: { ...(all[held.linkId] ?? held), values: {}, removed: true } }))
+  }
+
+  const keepBinary = (linkId) => setBinaryChanges((all) => withLinkChange(all, linkId, { ...all[linkId], removed: false }))
+
+  /** Starts a link from a node; linkedIds: the items it's already linked to through this link, which can't be lit. */
   function startLink(node, name, linkedIds = new Set()) {
     const targets = typeOf(schema, node).links[name].targets
     const eligible = nodes.filter(
@@ -160,25 +225,41 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
     setEdits((all) => Object.fromEntries(Object.entries(all).filter(([itemId]) => shown.has(itemId))))
     setLinkChanges((all) => Object.fromEntries(Object.entries(all).filter(([, c]) => c.ends.some((id) => shown.has(id)))))
     setDeletes((all) => Object.fromEntries(Object.entries(all).filter(([itemId]) => shown.has(itemId))))
+    setBinaryChanges((all) => Object.fromEntries(Object.entries(all).filter(([, c]) => shown.has(c.itemId))))
+    setBinaryAdds((all) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([itemId, entry]) => {
+          if (shown.has(itemId)) return true
+          Object.values(entry.links).flat().forEach(releaseAdd)
+          return false
+        }),
+      ),
+    )
     if (linking && removedIds.has(linking.from)) setLinking(null)
   }
 
   /**
-   * Saves the whole change as one mutation, once drafts' files are uploaded, each then attached by its id. New items become item nodes where their drafts were, loaded in full; items
-   * changed or newly linked load again, everywhere they're shown.
+   * Saves the whole change as one mutation, once the files it attaches are uploaded, each then attached by its id. New
+   * items become item nodes where their drafts were, loaded in full; items changed or newly linked load again,
+   * everywhere they're shown.
    */
   async function save() {
     setBusy(true)
     setSaveProblems([])
     try {
-      const ids = await Promise.all(files.map(({ file }) => uploadBinary(file)))
-      const binaryLinks = request.binaryLinks.map((l, i) => ({ ...l, binary: { type: 'ID', id: ids[i] } }))
+      // The request lists files to upload in pendingBinaries' order.
+      const files = pendingBinaries(nodes, binaryAdds, deletes).filter(({ add }) => add.file).map(({ add }) => add.file)
+      const ids = await Promise.all(files.map((file) => uploadBinary(file)))
+      let next = 0
+      const binaryLinks = request.binaryLinks.map((l) => (l.binary?.type === 'FILE' ? { ...l, binary: { type: 'ID', id: ids[next++] } } : l))
       const response = await submitMutation({ ...request, binaryLinks })
       const itemIds = new Map(response.items.filter((r) => r.refId).map((r) => [r.refId, r.itemId]))
       const byId = new Map(nodes.map((n) => [n.id, n]))
       const touched = new Set(Object.keys(edits))
       for (const l of links) for (const id of [l.from, l.to]) if (byId.get(id)?.kind === 'item') touched.add(byId.get(id).item.itemId)
       for (const c of Object.values(linkChanges)) c.ends.forEach((id) => touched.add(id))
+      Object.keys(binaryAdds).forEach((id) => touched.add(id))
+      Object.values(binaryChanges).forEach((c) => touched.add(c.itemId))
       // A deleted item's links go with it, and the items it was linked to aren't all known here: every item loads again.
       const deleting = Object.keys(deletes).length > 0
       const gone = new Set(nodes.filter((n) => n.kind === 'item' && deletes[n.item.itemId]).map((n) => n.id))
@@ -205,6 +286,9 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
       setEdits({})
       setLinkChanges({})
       setDeletes({})
+      pendingBinaries(nodes, binaryAdds).forEach(({ add }) => releaseAdd(add))
+      setBinaryAdds({})
+      setBinaryChanges({})
     } catch (e) {
       setSaveProblems(e.problems?.length ? e.problems : [{ path: '', message: e.message }])
     } finally {
@@ -213,12 +297,14 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
   }
 
   function discard() {
-    files.forEach(({ node, name }) => node.binaries[name].forEach((f) => URL.revokeObjectURL(f.url)))
+    pendingBinaries(nodes, binaryAdds).forEach(({ add }) => releaseAdd(add))
     setNodes((current) => current.filter((n) => n.kind !== 'draft'))
     setLinks([])
     setEdits({})
     setLinkChanges({})
     setDeletes({})
+    setBinaryAdds({})
+    setBinaryChanges({})
     setLinking(null)
     setSaveProblems([])
   }
@@ -228,6 +314,8 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
     edits,
     linkChanges,
     deletes,
+    binaryAdds,
+    binaryChanges,
     linking,
     validation,
     problems: [...(validation?.problems ?? []), ...saveProblems],
@@ -241,6 +329,12 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
     restoreLink,
     deleteItem,
     keepItem,
+    addBinaries,
+    removeBinaryAdd,
+    setBinaryAddValue,
+    editHeldBinary,
+    detachBinary,
+    keepBinary,
     startLink,
     finishLink,
     setLinkValue,

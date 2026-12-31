@@ -23,7 +23,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 /**
  * The admin UI's Schema view: the sidebar accordion (item types, traits, controlled lists) and the
  * selected item type's or trait's detail tabs -- for an item type, the Structure tab's Overview,
- * Properties and Links cards, and editing them. Text is read with textContent, as in ItemPanePage.
+ * Properties and Links cards, and editing them. Text is read with textContent.
  */
 class SchemaPage {
 

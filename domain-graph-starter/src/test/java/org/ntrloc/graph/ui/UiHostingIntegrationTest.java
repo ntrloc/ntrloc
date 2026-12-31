@@ -41,8 +41,10 @@ class UiHostingIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anyUser_readsTheDomainsDisplayName() {
-        get("/api/branding").expectStatus().isOk().expectBody().jsonPath("$.displayName").isEqualTo("domain-graph");
+    void anyUser_readsWhichSystemAndEnvironmentThisIs() {
+        get("/api/branding").expectStatus().isOk().expectBody()
+                .jsonPath("$.name").isEqualTo("domain-graph")
+                .jsonPath("$.environment").isEqualTo("test");
     }
 
     private WebTestClient.ResponseSpec get(String path) {

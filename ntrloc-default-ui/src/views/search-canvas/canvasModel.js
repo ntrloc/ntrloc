@@ -33,8 +33,8 @@ export function brokenOut(nodes, parentId) {
 /**
  * An item's shown links broken out, one link at a time: { nodes, lines }, the nodes and lines to add. Its linked items
  * not yet on the canvas go together as one group behind one line, or as a plain item node when there's only one; one
- * already there as an item node is joined to, not repeated, and a link already drawn isn't drawn again. New nodes stack
- * to the item's right.
+ * already there as an item node is joined to, not repeated, and a link already drawn isn't drawn again. Its shown binary
+ * links likewise, each binary held a binary node of its own. New nodes stack to the item's right.
  */
 export function expansion({ nodes, lines, schema, sizes, parentId, item, display, newId, nextZ }) {
   const parent = nodes.find((n) => n.id === parentId)
@@ -80,8 +80,27 @@ export function expansion({ nodes, lines, schema, sizes, parentId, item, display
     }
     undrawn.forEach((link) => drawn.add(link.linkId))
   }
+  const binariesOnCanvas = new Map(nodes.filter((n) => n.kind === 'binary').map((n) => [n.binary.binaryId, n.id]))
+  for (const [name, held] of Object.entries(item.binaries ?? {})) {
+    if (!display.binaryLinks?.[name]?.shown) continue
+    for (const h of held) {
+      const id = heldLineId(h.link.linkId)
+      if (drawn.has(id)) continue
+      let to = binariesOnCanvas.get(h.binaryId)
+      if (to === undefined) {
+        to = newId()
+        binariesOnCanvas.set(h.binaryId, to)
+        place({ id: to, kind: 'binary', binary: h, path: { itemId: item.itemId, itemType: item.itemType, binaryLink: name, hops: [] } })
+      }
+      newLines.push({ id, from: parentId, to, name, reverse: '', ends: null, owner: parentId })
+      drawn.add(id)
+    }
+  }
   return { nodes: added, lines: newLines }
 }
+
+/** The line between an item and a binary it holds, by the binary link's linkId: the same whichever end drew it. */
+const heldLineId = (linkId) => `held:${linkId}`
 
 /** Broken-out items in a column by their real heights, each under the one before; null when none has to move. */
 export function stacked(nodes, sizes) {
@@ -174,4 +193,31 @@ export const keysOnCanvas = (nodes) => new Set(nodes.flatMap((n) => (n.kind === 
 export function reasonsElsewhere(nodes, reasons) {
   const onCanvas = keysOnCanvas(nodes)
   return [...new Set(Object.entries(reasons).filter(([item]) => !onCanvas.has(item)).flatMap(([, byWhat]) => Object.values(byWhat).flat()))]
+}
+
+/**
+ * A binary node's holders broken out: { nodes, lines }. Holders already on the canvas as item nodes are joined to, not
+ * repeated; the others become item nodes stacked to its right. Each line runs from the item to the binary, named by the
+ * binary link the item holds it through. holders: [{ itemId, itemType, displayLabel, binaryLink, linkId }].
+ */
+export function binaryExpansion({ nodes, lines, sizes, binaryNodeId, holders, newId, nextZ }) {
+  const parent = nodes.find((n) => n.id === binaryNodeId)
+  const onCanvas = new Map(nodes.filter((n) => n.kind === 'item').map((n) => [n.item.itemId, n.id]))
+  const drawn = new Set(lines.map((l) => l.id))
+  const added = []
+  const newLines = []
+  const x = parent.x + (sizes[binaryNodeId]?.width ?? 300) + EXPAND_GAP
+  for (const holder of holders) {
+    const id = heldLineId(holder.linkId)
+    if (drawn.has(id)) continue
+    let itemNodeId = onCanvas.get(holder.itemId)
+    if (itemNodeId === undefined) {
+      itemNodeId = newId()
+      onCanvas.set(holder.itemId, itemNodeId)
+      const item = { itemId: holder.itemId, itemType: holder.itemType, displayLabel: holder.displayLabel }
+      added.push({ id: itemNodeId, kind: 'item', x, y: parent.y, z: nextZ(), item, display: null, load: true, parentId: binaryNodeId, stack: added.length })
+    }
+    newLines.push({ id, from: itemNodeId, to: binaryNodeId, name: holder.binaryLink, reverse: '', ends: null, owner: binaryNodeId })
+  }
+  return { nodes: added, lines: newLines }
 }

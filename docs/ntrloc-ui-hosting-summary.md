@@ -217,7 +217,7 @@ already holds, to different degrees, across all three mechanisms:
 > (`UiHostingProperties`): the admin UI (`ntrloc-admin-ui`) at `/admin`, and the default UI for a domain's users
 > (`ntrloc-default-ui`) at `/ui`. `/` redirects to `/ui/`. A runtime with a UI of its own (e.g. a DAM) declares its own
 > `/ui` mount, which replaces the bundled one; only `/admin`, `/ui` and `/api` are known prefixes, so anything else is a
-> real 404. The domain's display name is at `/api/branding`, readable by any signed-in user.
+> real 404. Which system this is and its environment (`spring.application.name`, `graph.environment`) are at `/api/branding`, readable by any signed-in user.
 >
 > **Superseded (2026-12-23):** this vanilla-JS admin UI was removed. The React admin UI
 > (`ntrloc-admin-ui`, bundled into domain-graph-starter's jar at `static/admin/`) is the one admin UI,

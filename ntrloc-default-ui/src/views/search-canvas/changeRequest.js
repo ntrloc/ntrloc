@@ -8,17 +8,21 @@
  * ({ id, kind: 'draft', typeName, values }, new items) and item nodes ({ id, kind: 'item', item }, existing ones).
  * links: { id, from, name, to, values }, one per new link, from the node whose perspective `name` is, to the other.
  * edits: itemId to { itemType, values, original }, the changed properties of existing items. A draft's binaries:
- * binary link name to [{ key, file, url }], files to attach, uploaded only when the change is saved. linkChanges: linkId
+ * binary link name to pending adds (binaryModel.newBinaryAdd). binaryAdds: itemId to { itemType, links: binary link name
+ * to pending adds }, an existing item's. binaryChanges: linkId to { itemId, itemType, name, values, removed }, an
+ * existing item's held binaries changed or detached. linkChanges: linkId
  * to { ownerType, name, ends, values, removed }, existing links changed or removed; `name` is the link as seen from an
  * item of type ownerType, `ends` the two items' ids. deletes: itemId to true, existing items to delete; while one is,
  * the rest of the change leaves it alone (its edits, and links to or from it, wait), its links going with it.
  */
 
+import { leavesOf, multiValued, propertyTree, treeOf, withValueAt } from './propertyTree'
+
 /** A draft's own reference in the request; guidance names it "$" + this. */
 export const refOf = (node) => `t${node.id}`
 
-/** A typed-in value as the property's type takes it; blank is no value at all. */
-function valueOf(text, type) {
+/** One typed-in value as the property's type takes it; blank is no value at all. */
+function scalarOf(text, type) {
   if (text === '' || text === null || text === undefined) return undefined
   if (type === 'INTEGER') return Number.parseInt(text, 10)
   if (type === 'DECIMAL') return Number.parseFloat(text)
@@ -26,22 +30,39 @@ function valueOf(text, type) {
   return text
 }
 
-function typedProperties(values, properties) {
-  return Object.fromEntries(
-    properties.map((p) => [p.name, valueOf(values[p.name], p.type)]).filter(([, v]) => v !== undefined && !Number.isNaN(v)),
-  )
+const usable = (v) => v !== undefined && !Number.isNaN(v)
+
+/** A value as the property takes it: a list of them for a property holding several (none: no value at all). */
+function valueOf(raw, property) {
+  if (!multiValued(property)) return scalarOf(raw, property.type)
+  const values = (Array.isArray(raw) ? raw : []).map((v) => scalarOf(v, property.type)).filter(usable)
+  return values.length ? values : undefined
 }
 
-/** An existing item's changed properties as an update takes them: one emptied is cleared (null). */
-export function changedProperties(values, properties) {
-  return Object.fromEntries(
-    properties
-      .filter((p) => p.name in values)
-      .map((p) => {
-        const v = valueOf(values[p.name], p.type)
-        return [p.name, v === undefined || Number.isNaN(v) ? null : v]
-      }),
-  )
+/**
+ * Properties to write ({ path, property }, a tree's leaves; a link's top-level properties also do, named by `name`),
+ * and values typed in for them by path: what a create takes, nested as the type's groups nest them.
+ */
+function typedProperties(values, leaves) {
+  let typed = {}
+  for (const leaf of leaves) {
+    const path = leaf.path ?? leaf.name
+    const v = valueOf(values[path], leaf.property ?? leaf)
+    if (usable(v)) typed = withValueAt(typed, path, v)
+  }
+  return typed
+}
+
+/** An existing item's changed properties (values by path) as an update takes them, nested: one emptied is cleared (null). */
+export function changedProperties(values, leaves) {
+  let changed = {}
+  for (const leaf of leaves) {
+    const path = leaf.path ?? leaf.name
+    if (!(path in values)) continue
+    const v = valueOf(values[path], leaf.property ?? leaf)
+    changed = withValueAt(changed, path, usable(v) ? v : null)
+  }
+  return changed
 }
 
 /** A node's item type: a draft's chosen one (or none yet), an existing item's own. */
@@ -75,7 +96,7 @@ export const linkPropertiesOf = (schema, from, name) => typeOf(schema, from)?.li
  * changed properties or its removal, each item to delete, and each file a draft is to attach, as a file (by name) until
  * it's uploaded.
  */
-export function changeRequest(schema, nodes, links, edits, linkChanges = {}, deletes = {}) {
+export function changeRequest(schema, nodes, links, edits, linkChanges = {}, deletes = {}, binaryAdds = {}, binaryChanges = {}) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const deleted = (node) => node.kind === 'item' && deletes[node.item.itemId] === true
   const end = (node) => (node.kind === 'draft' ? { type: 'NEW', refId: refOf(node) } : { type: 'EXISTING', itemId: node.item.itemId })
@@ -84,13 +105,16 @@ export function changeRequest(schema, nodes, links, edits, linkChanges = {}, del
     .map(([itemId, edit]) => ({
       type: 'UPDATE',
       itemId,
-      properties: changedProperties(edit.values, schema.items.find((t) => t.name === edit.itemType)?.properties ?? []),
+      properties: changedProperties(edit.values, [
+        ...Object.entries(edit.definitions ?? {}).map(([path, property]) => ({ path, property })),
+        ...leavesOf(treeOf(schema.items.find((t) => t.name === edit.itemType))).filter((leaf) => !edit.definitions?.[leaf.path]),
+      ]),
     }))
   return {
     items: [
       ...nodes
         .filter((n) => n.kind === 'draft' && n.typeName)
-        .map((n) => ({ type: 'CREATE', refId: refOf(n), itemTypeName: n.typeName, properties: typedProperties(n.values, typeOf(schema, n).properties) })),
+        .map((n) => ({ type: 'CREATE', refId: refOf(n), itemTypeName: n.typeName, properties: typedProperties(n.values, leavesOf(treeOf(typeOf(schema, n)))) })),
       ...updates,
       ...Object.keys(deletes).map((itemId) => ({ type: 'DELETE', itemId })),
     ],
@@ -119,21 +143,48 @@ export function changeRequest(schema, nodes, links, edits, linkChanges = {}, del
               },
         ),
     ],
-    binaryLinks: filesToAttach(nodes).map(({ node, name, file }) => ({
-      type: 'CREATE',
-      item: { type: 'NEW', refId: refOf(node) },
-      perspectiveName: name,
-      binary: { type: 'FILE', name: file.name },
-      properties: {},
-    })),
+    binaryLinks: [
+      ...pendingBinaries(nodes, binaryAdds, deletes).map(({ item, itemType, name, add }) => ({
+        type: 'CREATE',
+        item,
+        perspectiveName: name,
+        binary: add.file ? { type: 'FILE', name: add.file.name } : { type: 'ID', id: add.binary.binaryId },
+        properties: typedProperties(add.values ?? {}, binaryLinkLeaves(schema, itemType, name)),
+      })),
+      ...Object.entries(binaryChanges)
+        .filter(([, change]) => !deletes[change.itemId])
+        .map(([linkId, change]) =>
+          change.removed
+            ? { type: 'DELETE', linkId }
+            : { type: 'UPDATE', linkId, properties: changedProperties(change.values, binaryLinkLeaves(schema, change.itemType, change.name)) },
+        ),
+    ],
   }
 }
 
-/** Every file a draft (with its type chosen) is to attach: { node, name, file }. */
-export const filesToAttach = (nodes) =>
-  nodes
+/** A binary link's properties (as a type's binary links define them), as a tree's leaves. */
+export const binaryLinkLeaves = (schema, itemType, name) => {
+  const link = schema.items.find((t) => t.name === itemType)?.binaryLinks?.[name]
+  return link ? leavesOf(propertyTree(link.properties, link.groups)) : []
+}
+
+/**
+ * Every binary the change attaches, in the order the request lists them: drafts' (with a type chosen), then existing
+ * items' (not being deleted). Each { item (the request's reference to it), itemType, name (the binary link), add }.
+ */
+export function pendingBinaries(nodes, binaryAdds = {}, deletes = {}) {
+  const fromDrafts = nodes
     .filter((n) => n.kind === 'draft' && n.typeName)
-    .flatMap((n) => Object.entries(n.binaries ?? {}).flatMap(([name, files]) => files.map((f) => ({ node: n, name, file: f.file }))))
+    .flatMap((n) =>
+      Object.entries(n.binaries ?? {}).flatMap(([name, adds]) => adds.map((add) => ({ item: { type: 'NEW', refId: refOf(n) }, itemType: n.typeName, name, add }))),
+    )
+  const fromItems = Object.entries(binaryAdds)
+    .filter(([itemId]) => !deletes[itemId])
+    .flatMap(([itemId, entry]) =>
+      Object.entries(entry.links).flatMap(([name, adds]) => adds.map((add) => ({ item: { type: 'EXISTING', itemId }, itemType: entry.itemType, name, add }))),
+    )
+  return [...fromDrafts, ...fromItems]
+}
 
 /**
  * The ways out the server offers, by the item they're about (as requirementsByItem keys them): for each requirement

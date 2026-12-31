@@ -14,9 +14,31 @@ layout-navbar {
   border-bottom: 1px solid var(--border);
 }
 
+navbar-system {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .navbar-brand {
   font-weight: 600;
   color: var(--text-h);
+}
+
+/* The environment, after a divider: always there, so no one mistakes one environment for another. */
+.navbar-environment {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.navbar-environment::before {
+  content: '';
+  width: 1px;
+  height: 1.5em;
+  margin-right: 12px;
+  background: var(--text);
 }
 
 navbar-actions {

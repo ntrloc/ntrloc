@@ -2,31 +2,31 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-/* State machine colors, read-only and editing alike. Dark ones as drawn in the design; light ones to
-   match. */
+/* State machine colors, read-only and editing alike: dark as drawn in the design; light to match (index.css says
+   which applies). */
 .sm-diagram {
-  --sm-line: #6b7480;
-  --sm-state-border: #8a93a0;
-  --sm-state-fill: var(--code-bg);
-  --sm-selected: #c08a1e;
-  --diagram-edge: var(--sm-line);
-  --diagram-selected: var(--sm-selected);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .sm-diagram {
-    --sm-line: #c6d1df;
-    --sm-state-border: #a0a9b9;
-    --sm-state-fill: #2d2f32;
-    --sm-selected: #ecd596;
-  }
-}
-
-:root[data-theme='dark'] .sm-diagram {
   --sm-line: #c6d1df;
   --sm-state-border: #a0a9b9;
   --sm-state-fill: #2d2f32;
   --sm-selected: #ecd596;
+  --diagram-edge: var(--sm-line);
+  --diagram-selected: var(--sm-selected);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .sm-diagram {
+    --sm-line: #6b7480;
+    --sm-state-border: #8a93a0;
+    --sm-state-fill: var(--code-bg);
+    --sm-selected: #c08a1e;
+  }
+}
+
+:root[data-theme='light'] .sm-diagram {
+  --sm-line: #6b7480;
+  --sm-state-border: #8a93a0;
+  --sm-state-fill: var(--code-bg);
+  --sm-selected: #c08a1e;
 }
 
 .sm-state-rect {

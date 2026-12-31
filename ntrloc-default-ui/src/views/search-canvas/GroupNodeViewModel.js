@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { fetchItem } from '../../global/delegate/ProjectionDelegate'
+import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
 import { defaultDisplay, displayOptions } from './displayChoice'
 
 /**
@@ -19,15 +20,16 @@ export function useGroupNodeViewModel(node, schema) {
     links: Object.fromEntries(Object.entries(defaultDisplay(displayOptions(schema, targetType)).links).map(([name, c]) => [name, { ...c, shown: false }])),
   }))
   const [full, setFull] = useState(null)
+  const { sandboxId, key } = useWorkspace()
   const wantsLinks = Object.values(chosen.links).some((c) => c.shown)
 
   useEffect(() => {
     if (!wantsLinks || full) return
-    Promise.all(node.links.map((link) => fetchItem(link.item.itemType, link.item.itemId))).then(
-      (items) => setFull(Object.fromEntries(items.map((item) => [item.itemId, item]))),
+    Promise.all(node.links.map((link) => fetchItem(link.item.itemType, link.item.itemId, sandboxId))).then(
+      (items) => setFull(Object.fromEntries(items.filter(Boolean).map((item) => [item.itemId, item]))),
       () => setFull({}),
     )
-  }, [wantsLinks, full, node.links])
+  }, [wantsLinks, full, node.links, sandboxId, key])
 
   return { targetLinks, chosen, setChosen, full, loading: wantsLinks && !full }
 }

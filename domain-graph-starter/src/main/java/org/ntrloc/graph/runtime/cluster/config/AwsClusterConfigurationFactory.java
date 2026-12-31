@@ -48,7 +48,7 @@ public class AwsClusterConfigurationFactory extends AbstractClusterConfiguration
      * @param queueConfigs the cluster's queues
      * @param scheduledExecutorConfigs the cluster's scheduled executors
      */
-    public AwsClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
+    public AwsClusterConfigurationFactory(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                           List<MapConfig> mapConfigs,
                                           List<ListConfig> listConfigs,
                                           List<TopicConfig> topicConfigs,

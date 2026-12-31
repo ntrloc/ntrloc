@@ -98,7 +98,7 @@ final class PeeringDomain implements AutoCloseable {
                 "--spring.datasource.url=" + TestDatabases.create("peering_" + name),
                 "--spring.datasource.username=" + TestDatabases.username(),
                 "--spring.datasource.password=" + TestDatabases.password(),
-                "--cluster.name=peering-" + name,
+                "--spring.application.name=peering-" + name,
                 "--binary.storage.block.location=target/test-binary-storage-peering-" + name,
                 // Tests ask for a relationship's status themselves, when they mean to learn it.
                 "--ntrloc.peering.request-poll-interval=3600000",

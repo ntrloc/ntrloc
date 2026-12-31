@@ -13,7 +13,8 @@ import java.util.List;
  * schemaRevision: the schema revision it's at.
  *
  * @param items the item types
+ * @param binaryTypes the binary types, which the item types' binary links take
  * @param schemaRevision the schema revision it's of
  */
-public record ProjectionSchemaView(List<ProjectionItemTypeView> items, long schemaRevision) {
+public record ProjectionSchemaView(List<ProjectionItemTypeView> items, List<ProjectionBinaryTypeView> binaryTypes, long schemaRevision) {
 }

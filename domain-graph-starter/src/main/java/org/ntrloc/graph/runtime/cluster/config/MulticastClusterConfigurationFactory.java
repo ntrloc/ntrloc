@@ -45,7 +45,7 @@ public class MulticastClusterConfigurationFactory extends AbstractClusterConfigu
      * @param queueConfigs the cluster's queues
      * @param scheduledExecutorConfigs the cluster's scheduled executors
      */
-    public MulticastClusterConfigurationFactory(@Value("${cluster.name}") String clusterName,
+    public MulticastClusterConfigurationFactory(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                                 List<MapConfig> mapConfigs,
                                                 List<ListConfig> listConfigs,
                                                 List<TopicConfig> topicConfigs,

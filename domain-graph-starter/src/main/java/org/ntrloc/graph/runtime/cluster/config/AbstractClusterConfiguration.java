@@ -43,7 +43,7 @@ public abstract class AbstractClusterConfiguration {
 
     private List<ScheduledExecutorConfig> scheduledExecutorConfigs;
 
-    AbstractClusterConfiguration(@Value("${cluster.name}") String clusterName,
+    AbstractClusterConfiguration(@Value("#{systemIdentity.clusterName()}") String clusterName,
                                  List<MapConfig> mapConfigs,
                                  List<ListConfig> listConfigs,
                                  List<TopicConfig> topicConfigs,

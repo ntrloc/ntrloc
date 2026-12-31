@@ -35,13 +35,9 @@ the host bundle already, so an extension using them looks native without carryin
 
 ### `index.css`
 
- System preference is the default, but AccountView's own light/dark switch (see useTheme) can
-override it explicitly via data-theme on <html> -- :not([data-theme="light"]) here so an explicit
-"light" pick suppresses this block even while the OS itself prefers dark, mirrored by the
-unconditional :root[data-theme="dark"] block below for an explicit "dark" pick regardless of what
-the OS prefers. Both apply the exact same values on purpose -- "the system happens to prefer dark"
-and "the user explicitly chose dark" render identically, only which one wins when they disagree
-differs.
+Dark is the base. Light applies when chosen (AccountView's switch, see useTheme: data-theme on <html>) or, with no
+choice, when the system prefers light; an explicit dark choice wins over a system preferring light. The default UI and
+the server's login and error pages follow the same rule from the same localStorage key ('theme').
 
 ## main.jsx
 

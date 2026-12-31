@@ -4,15 +4,17 @@
  */
 import Button from '@ntrloc/ui-controls/button/Button'
 import IconButton from '@ntrloc/ui-controls/icon-button/IconButton'
+import Select from '@ntrloc/ui-controls/select/Select'
 import { useState } from 'react'
 import DisplayMenuView from './DisplayMenuView'
 import { dragNode } from './dragNode'
-import { Field, Reasons } from './FieldView'
+import { PropertyFields, Reasons } from './FieldView'
 import { useItemNodeViewModel } from './ItemNodeViewModel'
 import { ItemDetails } from './ResultTileView'
 import { startResize } from './tileLayout'
 import { typeColor } from './typeColor'
 import { useReportedSize } from './useReportedSize'
+import { Lagging } from './ItemFactsView'
 import { WaysView } from './WaysView'
 
 const MIN_SIZE = { width: 220, height: 120 }
@@ -23,10 +25,11 @@ const MIN_SIZE = { width: 220, height: 120 }
  * sizes to what it shows until resized by its grip. In edit mode (node.editing, the canvas's) its properties are fields
  * and its links' boxes edit or remove them; what's changed joins the pending change (pending: its changed values;
  * linkChanges: its links', by linkId) and is marked until saved or discarded. Deleted (deletes), it's marked until saved
- * or kept. reasons and ways: what the pending change needs of it, and the server's ways out. linkState: while a link is
- * being made, 'target' or 'dim'.
+ * or kept. binaries: the pending change's binaries and what to do with them (BinarySections, by itemId); onPreview(binary):
+ * a held binary clicked. reasons and ways: what the pending change needs of it, and the server's ways out. linkState:
+ * while a link is being made, 'target' or 'dim'. readOnly: in a sandbox, where nothing about it can be changed.
  */
-function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
+function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, binaries, onPreview, onPullOutBinary, isAdmin, readOnly, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
   const vm = useItemNodeViewModel(node, schema, pending, deletes)
   const { type, item, display, editing, deleted } = vm
   const ref = useReportedSize(onSize)
@@ -42,18 +45,22 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
       data-tile-id={node.id}
       data-pending={pending ? '' : undefined}
       data-deleted={deleted ? '' : undefined}
+      data-loading={vm.loading ? '' : undefined}
       data-target={linkState === 'target' ? '' : undefined}
       data-dim={linkState === 'dim' ? '' : undefined}
     >
       <canvas-node-header data-item-type="" style={{ background: typeColor(node.item.itemType) }} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.itemType}</span>
         <canvas-node-buttons>
-          <IconButton icon={editing ? 'check' : 'edit'} label={editing ? 'Done editing' : 'Edit'} onClick={onToggleEdit} disabled={!item || deleted} />
-          {deleted ? (
-            <IconButton icon="restore" label="Keep this item" onClick={onKeep} />
-          ) : (
-            <IconButton icon="trash" label="Delete this item" onClick={onDelete} />
+          {!readOnly && (
+            <IconButton icon={editing ? 'check' : 'edit'} label={editing ? 'Done editing' : 'Edit'} onClick={onToggleEdit} disabled={!vm.loaded || deleted} />
           )}
+          {!readOnly &&
+            (deleted ? (
+              <IconButton icon="restore" label="Keep this item" onClick={onKeep} />
+            ) : (
+              <IconButton icon="trash" label="Delete this item" onClick={onDelete} />
+            ))}
           <IconButton
             icon={node.expanded ? 'collapse' : 'expand'}
             label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
@@ -69,7 +76,10 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
           <DisplayMenuView options={vm.options} display={display} onChange={vm.setDisplay} />
         </item-node-label-row>
         <Reasons reasons={Object.values(reasons ?? {}).flat()} />
-        {item && !deleted && (
+        <Lagging lines={vm.lagging} />
+        {vm.error && <p className="change-reason">{vm.error}</p>}
+        {vm.missing && <p className="item-node-missing">Not in this workspace.</p>}
+        {vm.loaded && !deleted && !readOnly && (
           <WaysView
             ways={ways}
             itemType={node.item.itemType}
@@ -77,20 +87,26 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             onDelete={onDelete}
           />
         )}
-        {item && editing && (
+        {vm.loaded && editing && !readOnly && (
           <item-node-fields>
-            {type?.properties.map((p) => {
-              const changed = pending && p.name in pending.values
-              return (
-                <change-field key={p.name} data-changed={changed ? '' : undefined}>
-                  <Field
-                    property={p}
-                    value={changed ? pending.values[p.name] : item.properties[p.name]}
-                    onChange={(v) => onEdit(p.name, v, item.properties[p.name])}
-                  />
-                </change-field>
-              )
-            })}
+            {vm.targets.length > 0 && (
+              <item-node-target>
+                <span>Edit</span>
+                <Select value={vm.target} onChange={(e) => vm.chooseTarget(Number(e.target.value))} aria-label="Revision to edit towards">
+                  {vm.targets.map((t) => (
+                    <option key={t.revision} value={t.revision}>
+                      {t.label}
+                    </option>
+                  ))}
+                </Select>
+              </item-node-target>
+            )}
+            <PropertyFields
+              tree={vm.tree}
+              valueAt={vm.fieldValue}
+              changedAt={(path) => Boolean(pending && path in pending.values)}
+              onChange={(path, v, property) => onEdit(path, v, vm.ownValue(path), property)}
+            />
             {Object.keys(type?.links ?? {}).map((name) => (
               <draft-node-link key={name}>
                 <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name, vm.linkedIds(name))}>
@@ -114,6 +130,22 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
               onRemove: (link, name) => onRemoveLink(vm.linkOf(link, name)),
               onRestore: onRestoreLink,
             }}
+            binaryEdit={{
+              type,
+              editing: editing && vm.loaded,
+              rights: item.edit?.binaryLinks,
+              adds: binaries.adds[node.item.itemId]?.links,
+              changes: binaries.changes,
+              onValue: (name, h, property, value, original) => binaries.edit(vm.heldOf(name, h), property, value, original),
+              onDetach: (name, h) => binaries.detach(vm.heldOf(name, h)),
+              onKeep: binaries.keep,
+              onAdd: (name, adds) => binaries.add(node.item, name, adds),
+              onRemoveAdd: (name, key) => binaries.removeAdd(node.item.itemId, name, key),
+              onAddValue: (name, key, path, value) => binaries.setAddValue(node.item.itemId, name, key, path, value),
+            }}
+            onPreview={onPreview}
+            onPullOutBinary={onPullOutBinary}
+            facts={{ isAdmin, recalculation: vm.recalculation, onRecalculate: vm.recalculate }}
           />
         ) : (
           <p className="search-node-none">{vm.error ?? 'Loading…'}</p>

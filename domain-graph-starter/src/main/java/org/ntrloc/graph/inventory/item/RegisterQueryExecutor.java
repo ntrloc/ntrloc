@@ -521,9 +521,9 @@ public class RegisterQueryExecutor {
             }
             case Condition.PropertyExists c -> JsonbProperties.exists(RT_PROPERTIES, c.propertyId());
             case Condition.PropertyCompare c when c.mayHoldList() -> JsonbProperties.compareMaybeList(RT_PROPERTIES, c.propertyId(),
-                    c.comparison(), PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value());
+                    c.comparison(), PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), c.type());
             case Condition.PropertyCompare c -> JsonbProperties.compare(RT_PROPERTIES, c.propertyId(), c.comparison(),
-                    PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), ValueType.TEXT);
+                    PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), c.type());
             case Condition.InState c -> new SqlFragment(
                     "(rt.states::jsonb)->'" + c.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '" + c.stateId() + "'", Map.of());
         };

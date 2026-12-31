@@ -45,14 +45,13 @@ Element selector, not a class: LayoutView's own root is a literal <layout-view> 
 (however many levels of flex: 1; min-height: 0 deep) is ever actually clipped -- min-height
 only stops things from being smaller than the viewport, it doesn't stop the whole page from
 growing past it to fit oversized content, which defeats every internal-scroll region relying
-on min-height: 0 further down the tree (see SearchPaneResultsView, whose own overflow: auto
-had nothing to actually overflow *against* until this was capped).
+on min-height: 0 further down the tree.
 
 ### `LayoutView.css`
 
  Without this, a flex item's default min-height:auto lets it grow to fit its content
 instead of respecting its allocated space -- exactly what's needed now that content
-(SearchPaneResultsView) can genuinely overflow and should scroll internally instead of
+can genuinely overflow and should scroll internally instead of
 growing the whole page. min-width:0 is the same fix for the other axis -- needed once
 content can genuinely overflow horizontally too (a zoomed-in state machine diagram), or
 the same default min-width:auto lets it grow the whole page wider instead of letting its

@@ -3,16 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import CheckboxTree from '@ntrloc/ui-controls/checkbox-tree/CheckboxTree'
-import { selectEach } from '@ntrloc/ui-controls/checkbox-tree/checkboxTreeSelection'
 import PopoverButton from '@ntrloc/ui-controls/popover-button/PopoverButton'
-import { groupDisplayTree, resultDisplayTree } from './displayTree'
+import { displaySelection, groupDisplayTree, resultDisplayTree } from './displayTree'
 
-/** The Display button and its tree of choices, each box its own; a link's branch starts open only if it's shown. */
+/** The Display button and its tree of choices (displaySelection); a link's branch starts open only if it's shown. */
 function DisplayTree({ nodes, keys, onChange }) {
   return (
     <PopoverButton summary="Display" portal>
       <display-menu-panel>
-        <CheckboxTree nodes={nodes} selectedKeys={keys} onChange={onChange} selection={selectEach} defaultExpanded={(node) => keys.has(node.key)} />
+        <CheckboxTree nodes={nodes} selectedKeys={keys} onChange={onChange} selection={displaySelection} defaultExpanded={(node) => node.cascade || keys.has(node.key)} />
       </display-menu-panel>
     </PopoverButton>
   )

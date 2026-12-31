@@ -35,6 +35,7 @@ import org.ntrloc.graph.inventory.item.ExplicitProjection.SortKey;
 import org.ntrloc.graph.inventory.item.ExplicitProjection.StateMachineFacet;
 import org.ntrloc.graph.inventory.item.ExplicitProjection.TermsFacet;
 import org.ntrloc.graph.inventory.item.ExplicitProjection.TermsFilter;
+import org.ntrloc.graph.sql.Comparison;
 import org.ntrloc.graph.sql.ValueType;
 import org.ntrloc.graph.inventory.item.ExplicitProjection;
 import org.ntrloc.graph.inventory.item.CategorySource;
@@ -247,6 +248,19 @@ public class ItemProjectionEngine {
             throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
         return new Sort(new SortKey.Property(property.id(), valueType(property.type())), descending);
+    }
+
+    /**
+     * The type a criterion compares a property as: its own, but text for a pattern. A value that isn't of that type is
+     * the request's mistake.
+     */
+    private static ValueType comparedAs(Comparison comparison, AdminPropertyDefinitionView property, PropertyValuePredicate p) {
+        ValueType type = comparison == Comparison.LIKE_IGNORING_CASE ? ValueType.TEXT : valueType(property.type());
+        if (p.value() == null || !type.accepts(p.value())) {
+            throw new IllegalArgumentException("'" + p.value() + "' isn't a value of type " + property.type() + ", as '" + p.propertyName()
+                    + "' needs");
+        }
+        return type;
     }
 
     private static ValueType valueType(PropertyType type) {
@@ -1413,7 +1427,8 @@ public class ItemProjectionEngine {
             case PropertyValuePredicate p -> {
                 AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
                 requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
-                yield new Condition.PropertyCompare(property.id(), p.operator().comparison(), p.value(),
+                Comparison comparison = p.operator().comparison();
+                yield new Condition.PropertyCompare(property.id(), comparison, p.value(), comparedAs(comparison, property, p),
                         inUse.mayHoldList(property.id(), property.cardinality()));
             }
             case StateValuePredicate p -> {

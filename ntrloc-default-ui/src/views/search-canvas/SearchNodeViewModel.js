@@ -2,14 +2,25 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchCollection } from '../../global/delegate/ProjectionDelegate'
+import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
 import { defaultDisplay, displayOptions } from './displayChoice'
+import { labelOf, leavesOf, treeOf } from './propertyTree'
 import { NO_SORT, criterionKey, isComplete, operatorsFor, searchSpec } from './searchSpec'
 
 let nextCriterionId = 1
 
 export const PAGE_SIZES = [5, 10, 25, 50, 100]
+
+/**
+ * A type as a search sees it: every property it can be searched or sorted by, nested ones by their dot-path (`name`)
+ * with how to say it (`label`: "dimensions › height").
+ */
+function searchable(type) {
+  if (!type) return null
+  return { name: type.name, properties: leavesOf(treeOf(type)).map((leaf) => ({ ...leaf.property, name: leaf.path, label: labelOf(leaf.path) })) }
+}
 
 /** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
 function runKey(itemType, criteria) {
@@ -19,7 +30,8 @@ function runKey(itemType, criteria) {
 /**
  * One search: the item type and criteria being put together, and its run (the criteria it was run with, the page, its
  * size, the sort, and the result), stale once the criteria change. What the results show is chosen per result type.
- * scrollRef: the results' scroller, back to the top with each page.
+ * scrollRef: the results' scroller, back to the top with each page. It reads from the tab's workspace, and runs again
+ * when that changes.
  */
 export function useSearchNodeViewModel(schema, scrollRef) {
   const types = schema?.items.filter((t) => !t.abstractType) ?? []
@@ -30,11 +42,14 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   const [error, setError] = useState(null)
   // What the results show, for the type they're of; a run of another type starts from the default.
   const [chosenDisplay, setChosenDisplay] = useState(null)
+  const { sandboxId, key } = useWorkspace()
+  const ranIn = useRef(key)
 
-  const type = types.find((t) => t.name === itemType)
+  const type = searchable(types.find((t) => t.name === itemType))
   const stale = run && run.key !== runKey(itemType, criteria)
-  const resultType = run ? types.find((t) => t.name === run.itemType) : null
-  const options = displayOptions(schema, resultType)
+  const resultSchemaType = run ? types.find((t) => t.name === run.itemType) : null
+  const resultType = searchable(resultSchemaType)
+  const options = displayOptions(schema, resultSchemaType)
   const display = chosenDisplay && chosenDisplay.typeName === resultType?.name ? chosenDisplay.display : defaultDisplay(options)
   const pageCount = run ? Math.max(1, Math.ceil(run.result.totalCount / run.pageSize)) : 1
 
@@ -62,7 +77,7 @@ export function useSearchNodeViewModel(schema, scrollRef) {
     setRunning(true)
     setError(null)
     try {
-      const result = await fetchCollection(searchSpec(base.itemType, base.criteria, { offset: page * pageSize, limit: pageSize, sort }))
+      const result = await fetchCollection(searchSpec(base.itemType, base.criteria, { offset: page * pageSize, limit: pageSize, sort }), sandboxId)
       setRun({ ...base, page, pageSize, sort, result })
       if (scrollRef.current) scrollRef.current.scrollTop = 0
     } catch (e) {
@@ -79,6 +94,15 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   }
 
   const go = () => search(criteria)
+
+  // Another workspace, or someone else acted as: what was run runs again.
+  useEffect(() => {
+    if (ranIn.current === key) return
+    ranIn.current = key
+    if (run) load(run, run.page, run.pageSize, run.sort)
+    // Only a change of workspace calls for this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
 
   function goToPage(page) {
     const target = Math.min(pageCount - 1, Math.max(0, page))

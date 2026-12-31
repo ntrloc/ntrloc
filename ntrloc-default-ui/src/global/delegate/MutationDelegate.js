@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { csrfToken } from '../csrf'
+import { onBehalfOfHeaders } from '../viewmodel/actingFor'
 
 async function post(path, request) {
   return fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() ?? '' },
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() ?? '', ...onBehalfOfHeaders() },
     body: JSON.stringify(request),
   })
 }

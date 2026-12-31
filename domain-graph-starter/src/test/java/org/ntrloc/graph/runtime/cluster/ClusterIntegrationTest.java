@@ -721,7 +721,7 @@ class ClusterIntegrationTest {
                 "--spring.datasource.username=" + TestDatabases.username(),
                 "--spring.datasource.password=" + TestDatabases.password(),
                 "--graph.test.seed-data=" + seed,
-                "--cluster.name=cluster-test",
+                "--graph.environment=cluster-test",
                 "--cluster.strategy=tcp-ip",
                 "--cluster.port=" + hazelcastPort,
                 "--cluster.tcp-ip.members=" + members,
