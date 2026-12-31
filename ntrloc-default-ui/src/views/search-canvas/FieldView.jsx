@@ -9,6 +9,7 @@ import Input from '@ntrloc/ui-controls/input/Input'
 import CheckboxOptionList from '@ntrloc/ui-controls/option-list/CheckboxOptionList'
 import Select from '@ntrloc/ui-controls/select/Select'
 import Switch from '@ntrloc/ui-controls/switch/Switch'
+import { useState } from 'react'
 import { displayValue, multiValued, present } from './propertyTree'
 
 /** What the change still needs of something, beside it. */
@@ -48,9 +49,30 @@ export function Field({ property, value, onChange, path = property.name }) {
   return <Input name={property.name} value={value ?? ''} type={inputTypeOf(property.type)} onChange={(e) => onChange(e.target.value)} aria-label={path} />
 }
 
+let nextValueKey = 1
+
+/** keys, as many as there are values: cut short, or with new ones added. */
+function fitKeys(keys, count) {
+  if (keys.length === count) return keys
+  if (keys.length > count) return keys.slice(0, count)
+  return [...keys, ...Array.from({ length: count - keys.length }, () => nextValueKey++)]
+}
+
 /** Several values: picked from the property's list, or each typed in, with ✕ to take one out and + to add another. */
 function MultiField({ property, value, onChange, path }) {
   const values = Array.isArray(value) ? value : []
+  // A key per typed value, kept with it, so taking one out doesn't move the others' inputs.
+  const [kept, setKept] = useState([])
+  const keys = fitKeys(kept, values.length)
+  if (keys !== kept) setKept(keys)
+  const remove = (i) => {
+    setKept(keys.filter((_, j) => j !== i))
+    onChange(values.filter((_, j) => j !== i))
+  }
+  const add = () => {
+    setKept([...keys, nextValueKey++])
+    onChange([...values, ''])
+  }
   return (
     <multi-field role="group" aria-label={path}>
       <FieldLabel>{property.name}</FieldLabel>
@@ -59,7 +81,7 @@ function MultiField({ property, value, onChange, path }) {
       ) : (
         <>
           {values.map((v, i) => (
-            <multi-field-value key={i}>
+            <multi-field-value key={keys[i]}>
               <input
                 className="input-control-field"
                 type={inputTypeOf(property.type)}
@@ -67,10 +89,10 @@ function MultiField({ property, value, onChange, path }) {
                 aria-label={`${path} ${i + 1}`}
                 onChange={(e) => onChange(values.map((old, j) => (j === i ? e.target.value : old)))}
               />
-              <IconButton icon="x" label={`Remove ${path} ${i + 1}`} onClick={() => onChange(values.filter((_, j) => j !== i))} />
+              <IconButton icon="x" label={`Remove ${path} ${i + 1}`} onClick={() => remove(i)} />
             </multi-field-value>
           ))}
-          <Button variant="ghost-secondary" icon="plus" onClick={() => onChange([...values, ''])}>
+          <Button variant="ghost-secondary" icon="plus" onClick={add}>
             Add value
           </Button>
         </>
@@ -85,22 +107,32 @@ function MultiField({ property, value, onChange, path }) {
  * user may not change (editable false) shows its value, not a field.
  */
 export function PropertyFields({ tree, valueAt, changedAt = () => false, reasonsAt = () => undefined, onChange }) {
-  return tree.map((node) =>
-    node.kind === 'group' ? (
-      <field-group key={node.path}>
+  return tree.map((node) => (
+    <PropertyNode key={node.path} node={node} valueAt={valueAt} changedAt={changedAt} reasonsAt={reasonsAt} onChange={onChange} />
+  ))
+}
+
+function PropertyNode({ node, valueAt, changedAt, reasonsAt, onChange }) {
+  if (node.kind === 'group') {
+    return (
+      <field-group>
         <span className="field-group-name">{node.name}</span>
         <PropertyFields tree={node.children} valueAt={valueAt} changedAt={changedAt} reasonsAt={reasonsAt} onChange={onChange} />
       </field-group>
-    ) : node.property.editable === false ? (
-      <change-field key={node.path} data-read-only="" aria-label={node.path}>
+    )
+  }
+  if (node.property.editable === false) {
+    return (
+      <change-field data-read-only="" aria-label={node.path}>
         <FieldLabel>{node.name}</FieldLabel>
         <span className="read-only-value">{present(valueAt(node.path)) ? displayValue(valueAt(node.path)) : '—'}</span>
       </change-field>
-    ) : (
-      <change-field key={node.path} data-changed={changedAt(node.path) ? '' : undefined}>
-        <Field property={node.property} path={node.path} value={valueAt(node.path)} onChange={(v) => onChange(node.path, v, node.property)} />
-        <Reasons reasons={reasonsAt(node.path)} />
-      </change-field>
-    ),
+    )
+  }
+  return (
+    <change-field data-changed={changedAt(node.path) ? '' : undefined}>
+      <Field property={node.property} path={node.path} value={valueAt(node.path)} onChange={(v) => onChange(node.path, v, node.property)} />
+      <Reasons reasons={reasonsAt(node.path)} />
+    </change-field>
   )
 }

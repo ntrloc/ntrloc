@@ -307,9 +307,9 @@ public class UserSchemaService {
         private ProjectionBinaryLinkView projectionBinaryLink(AdminBinaryLinkPerspectiveView perspective, Map<UUID, InUseRegister.InUse> used) {
             if (readableBinaryPerspectives != null && !readableBinaryPerspectives.contains(perspective.id())) return null;
             AdminBinaryLinkView linkType = admin.binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst().orElse(null);
+            Set<UUID> readableProperties = grants.isAdmin() ? null : readableBinaryLinkProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
-                    : projectionContents(linkType.properties(), linkType.groups(), grants.isAdmin() ? null : readableBinaryLinkProperties,
-                    used.get(linkType.id()), false);
+                    : projectionContents(linkType.properties(), linkType.groups(), readableProperties, used.get(linkType.id()), false);
             return new ProjectionBinaryLinkView(perspective.description(), perspective.accepts(),
                     perspective.minCardinality() == null ? 0 : perspective.minCardinality(), perspective.maxCardinality(), contents.properties(),
                     contents.groups());

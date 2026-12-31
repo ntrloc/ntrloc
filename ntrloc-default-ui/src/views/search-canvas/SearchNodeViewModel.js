@@ -90,7 +90,7 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   function search(withCriteria) {
     // A new search of the same type keeps its order; of another type, the old property may not exist.
     const sort = run?.itemType === itemType ? run.sort : NO_SORT
-    load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort)
+    void load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort)
   }
 
   const go = () => search(criteria)
@@ -99,14 +99,14 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   useEffect(() => {
     if (ranIn.current === key) return
     ranIn.current = key
-    if (run) load(run, run.page, run.pageSize, run.sort)
+    if (run) void load(run, run.page, run.pageSize, run.sort)
     // Only a change of workspace calls for this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
   function goToPage(page) {
     const target = Math.min(pageCount - 1, Math.max(0, page))
-    if (run && target !== run.page) load(run, target, run.pageSize, run.sort)
+    if (run && target !== run.page) void load(run, target, run.pageSize, run.sort)
   }
 
   const setPageSize = (pageSize) => load(run, 0, pageSize, run.sort)

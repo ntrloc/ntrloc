@@ -77,7 +77,9 @@ export function useSearchCanvasViewModel(canvasRef) {
 
   // As whoever the tab acts as: an admin acting for someone else isn't one here.
   useEffect(() => {
-    fetchMe({ actedAs: true }).then((me) => setIsAdmin(me?.isAdmin === true))
+    fetchMe({ actedAs: true })
+      .then((me) => setIsAdmin(me?.isAdmin === true))
+      .catch(() => setIsAdmin(false))
   }, [key])
 
   // The schema of where the tab works, as whom; what may be created only in live. Nothing is edited across a change.

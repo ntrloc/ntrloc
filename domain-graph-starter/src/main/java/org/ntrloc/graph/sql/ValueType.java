@@ -37,7 +37,9 @@ public enum ValueType {
     public boolean accepts(String text) {
         try {
             switch (this) {
-                case TEXT -> { }
+                case TEXT -> {
+                    // Any text is text.
+                }
                 case INTEGER -> Long.parseLong(text.trim());
                 case DECIMAL -> Double.parseDouble(text.trim());
                 case DATE -> LocalDate.parse(text.trim());

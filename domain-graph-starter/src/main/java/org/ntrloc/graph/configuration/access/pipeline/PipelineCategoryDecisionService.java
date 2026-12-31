@@ -262,9 +262,9 @@ public class PipelineCategoryDecisionService {
         Set<UUID> held = new HashSet<>();
         for (LedgerEntry entry : itemStream) {
             switch (entry) {
-                case ItemCreateEntry e -> e.initialCategories().forEach(a -> record(held, a));
+                case ItemCreateEntry e -> e.initialCategories().forEach(a -> attribute(held, a));
                 case ItemUpdateEntry e -> {
-                    e.categoriesAdded().forEach(a -> record(held, a));
+                    e.categoriesAdded().forEach(a -> attribute(held, a));
                     e.categoriesRemoved().forEach(a -> held.remove(a.categoryId()));
                 }
                 default -> { /* carries no category changes */ }
@@ -274,7 +274,7 @@ public class PipelineCategoryDecisionService {
     }
 
     /** A manual assignment takes the category over from the pipeline. */
-    private static void record(Set<UUID> held, CategoryAttribution attribution) {
+    private static void attribute(Set<UUID> held, CategoryAttribution attribution) {
         switch (attribution) {
             case PipelineAppliedCategory p -> held.add(p.categoryId());
             case ManuallyAppliedCategory m -> held.remove(m.categoryId());

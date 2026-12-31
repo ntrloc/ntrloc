@@ -28,7 +28,7 @@ export const treeOf = (type) => propertyTree(type?.properties, type?.groups)
 export const leavesOf = (tree) => tree.flatMap((node) => (node.kind === 'leaf' ? [node] : leavesOf(node.children)))
 
 /** A path as words: "dimensions › height". */
-export const labelOf = (path) => path.split('.').join(' › ')
+export const labelOf = (path) => path.replaceAll('.', ' › ')
 
 /** The value at a path in nested values. */
 export function valueAt(values, path) {

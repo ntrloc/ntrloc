@@ -80,6 +80,12 @@ export function expansion({ nodes, lines, schema, sizes, parentId, item, display
     }
     undrawn.forEach((link) => drawn.add(link.linkId))
   }
+  heldExpansion({ nodes, item, display, parentId, drawn, newId, place, newLines })
+  return { nodes: added, lines: newLines }
+}
+
+/** expansion's binaries: each held through a shown binary link, a binary node (joining one already there) and a line. */
+function heldExpansion({ nodes, item, display, parentId, drawn, newId, place, newLines }) {
   const binariesOnCanvas = new Map(nodes.filter((n) => n.kind === 'binary').map((n) => [n.binary.binaryId, n.id]))
   for (const [name, held] of Object.entries(item.binaries ?? {})) {
     if (!display.binaryLinks?.[name]?.shown) continue
@@ -96,7 +102,6 @@ export function expansion({ nodes, lines, schema, sizes, parentId, item, display
       drawn.add(id)
     }
   }
-  return { nodes: added, lines: newLines }
 }
 
 /** The line between an item and a binary it holds, by the binary link's linkId: the same whichever end drew it. */
@@ -187,7 +192,12 @@ export function broughtOutcome(nodes, needed, touched) {
 export const boxesOf = (nodes, sizes) => Object.fromEntries(nodes.filter((n) => sizes[n.id]).map((n) => [n.id, { x: n.x, y: n.y, ...sizes[n.id] }]))
 
 /** The keys the pending change's reasons go by for what's on the canvas: "$" + a draft's ref, an item's id. */
-export const keysOnCanvas = (nodes) => new Set(nodes.flatMap((n) => (n.kind === 'draft' ? ['$' + refOf(n)] : n.kind === 'item' ? [n.item.itemId] : [])))
+export const keysOnCanvas = (nodes) => new Set(nodes.flatMap(reasonKeysOf))
+
+function reasonKeysOf(node) {
+  if (node.kind === 'draft') return ['$' + refOf(node)]
+  return node.kind === 'item' ? [node.item.itemId] : []
+}
 
 /** The reasons about items with no node on the canvas to show them, once each. */
 export function reasonsElsewhere(nodes, reasons) {

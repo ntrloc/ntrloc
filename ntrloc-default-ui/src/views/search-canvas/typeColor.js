@@ -10,7 +10,7 @@ const PALETTE = ['#2e6b62', '#3f7a3a', '#6b4766', '#8a2a14', '#2f5a8a', '#8a6a1e
 export function typeColor(typeName) {
   let hash = 2166136261
   for (const ch of typeName ?? '') {
-    hash ^= ch.charCodeAt(0)
+    hash ^= ch.codePointAt(0)
     hash = Math.imul(hash, 16777619) >>> 0
   }
   return PALETTE[hash % PALETTE.length]

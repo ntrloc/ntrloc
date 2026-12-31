@@ -124,7 +124,7 @@ export function useItemNodeViewModel(node, schema, pending, deletes) {
     linkOf,
     heldOf,
     tree,
-    targets: targets.map((revision) => ({ revision, label: editTargetLabel(revision, item.edit.revision, targets[targets.length - 1]) })),
+    targets: targets.map((revision) => ({ revision, label: editTargetLabel(revision, item.edit.revision, targets.at(-1)) })),
     target: target ?? item?.edit?.revision,
     chooseTarget: (revision) => setTarget(revision === item.edit.revision ? null : revision),
     lagging: laggingLines(item?.conformance, item?.edit?.toMeet),

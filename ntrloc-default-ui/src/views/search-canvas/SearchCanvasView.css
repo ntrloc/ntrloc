@@ -758,6 +758,7 @@ binary-slot .btn {
 
 binary-slot-file {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
@@ -919,12 +920,6 @@ binary-tile {
   background: var(--tile-bg);
   border: 1px solid var(--panel-border);
   border-radius: 4px;
-}
-
-binary-slot-file {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 binary-slot-file-row {

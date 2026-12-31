@@ -10,6 +10,7 @@ import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkMutationResult;
 import org.ntrloc.graph.inventory.item.mutation.lang.BinaryLinkUpdateMutation;
 import org.ntrloc.graph.inventory.item.mutation.lang.ExistingItemReference;
+import org.ntrloc.graph.inventory.item.mutation.lang.BinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.FileBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.IdBinaryReference;
 import org.ntrloc.graph.inventory.item.mutation.lang.ItemReference;
@@ -122,6 +123,37 @@ class BinaryLinkMutations {
         checkCardinality(state);
     }
 
+    /**
+     * Whether what a create attaches may be: a file yet to be uploaded only while checking; a stored binary when the user
+     * can see it and the binary link accepts it.
+     */
+    private boolean attachable(BinaryReference binary, @Nullable UUID binaryId, AdminBinaryLinkPerspectiveView perspective, String path,
+                               RequestState state) {
+        if (binary instanceof FileBinaryReference(String name)) {
+            if (state.checking) return true;
+            state.errors.add(new ValidationError(path + BINARY_PATH, "'" + name + "' isn't uploaded yet: upload it, then attach it by id"));
+            return false;
+        }
+        if (!visible(binaryId, state)) {
+            state.errors.add(new ValidationError(path + BINARY_PATH, "Unknown binary: " + binaryId));
+            return false;
+        }
+        return acceptable(binaryId, perspective, path + BINARY_PATH, state.errors);
+    }
+
+    /** Whether the user may attach: to a new item, checked with the item (noted here); to an existing one, under its roles now. */
+    private boolean mayAttach(boolean isNew, UUID itemId, UUID itemTypeId, AdminBinaryLinkPerspectiveView perspective, Map<UUID, Object> properties,
+                              String path, RequestState state) {
+        UUID linkTypeId = perspective.linkId();
+        if (isNew) {
+            state.newItemBinaryLinks.computeIfAbsent(itemId, k -> new ArrayList<>())
+                    .add(new RoleChecks.ProposedBinaryLink(perspective.id(), linkTypeId, properties));
+            return true;
+        }
+        return allowed(state.principal, new RoleChecks.ProposedBinaryLinkChange(RoleChecks.LinkChange.ADD, itemId, itemTypeId,
+                perspective.id(), linkTypeId, properties), path, "attach this binary", state.errors);
+    }
+
     private void create(BinaryLinkCreateMutation m, String path, RequestState state) {
         List<ValidationError> errors = state.errors;
         Optional<UUID> itemId = itemId(m.item(), path, state);
@@ -141,18 +173,7 @@ class BinaryLinkMutations {
         }
         // A file yet to be uploaded counts when checking, so a binary link's minimum can be met by it; a write needs the binary.
         UUID binaryId = m.binary() instanceof IdBinaryReference(UUID id) ? id : null;
-        if (m.binary() instanceof FileBinaryReference(String name)) {
-            if (!state.checking) {
-                errors.add(new ValidationError(path + BINARY_PATH, "'" + name + "' isn't uploaded yet: upload it, then attach it by id"));
-                return;
-            }
-        } else {
-            if (!visible(binaryId, state)) {
-                errors.add(new ValidationError(path + BINARY_PATH, "Unknown binary: " + binaryId));
-                return;
-            }
-            if (!acceptable(binaryId, perspective, path + BINARY_PATH, errors)) return;
-        }
+        if (!attachable(m.binary(), binaryId, perspective, path, state)) return;
         UUID linkTypeId = perspective.linkId();
         Map<UUID, Object> properties = propertyValidator.resolveBinaryLinkPropertyIds(linkTypeId, m.properties(), path + PROPERTIES, errors);
         propertyValidator.checkRequiredBinaryLinkProperties(linkTypeId, m.properties(), path + PROPERTIES, errors);
@@ -163,13 +184,7 @@ class BinaryLinkMutations {
                 return;
             }
         }
-        if (isNew) {
-            state.newItemBinaryLinks.computeIfAbsent(itemId.get(), k -> new ArrayList<>())
-                    .add(new RoleChecks.ProposedBinaryLink(perspective.id(), linkTypeId, properties));
-        } else if (!allowed(state.principal, new RoleChecks.ProposedBinaryLinkChange(RoleChecks.LinkChange.ADD, itemId.get(), itemTypeId,
-                perspective.id(), linkTypeId, properties), path, "attach this binary", errors)) {
-            return;
-        }
+        if (!mayAttach(isNew, itemId.get(), itemTypeId, perspective, properties, path, state)) return;
         state.recordBinaryLinkDelta(new Holding(itemId.get(), perspective.id()), path, +1);
         if (binaryId == null) return;
         UUID linkId = UUID.randomUUID();

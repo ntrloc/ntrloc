@@ -544,7 +544,8 @@ public class MutationRequestProcessor {
             gone.addAll(state.deletingLinks);
             Optional<UUID> existing = noOpFilter.existingItemLink(endpointA, endpointB, gone);
             if (existing.isPresent()) {
-                upsertLink(existing.get(), linkTypeId, endpointA, endpointB, properties, path, principal, state);
+                upsertLink(existing.get(), new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpointA.itemId(), endpointA.perspectiveId(),
+                        endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties), path, principal, state);
                 return;
             }
         }
@@ -568,14 +569,11 @@ public class MutationRequestProcessor {
      * Creating a link that's already there is an upsert: that link takes the create's properties, the link count is
      * unchanged, and the create is reported as made, with that link's id.
      */
-    private void upsertLink(UUID linkId, UUID linkTypeId, ItemLinkEndpoint endpointA, ItemLinkEndpoint endpointB, Map<UUID, Object> properties,
-                            String path, NtrlocPrincipal principal, RequestState state) {
-        if (!properties.isEmpty() && !linkChangeAllowed(principal, new LinkChangeRequest(RoleChecks.LinkChange.UPDATE, endpointA.itemId(),
-                endpointA.perspectiveId(), endpointB.itemId(), endpointB.perspectiveId(), linkTypeId, properties), path, "change this link",
-                state.errors)) {
+    private void upsertLink(UUID linkId, LinkChangeRequest update, String path, NtrlocPrincipal principal, RequestState state) {
+        if (!update.properties().isEmpty() && !linkChangeAllowed(principal, update, path, "change this link", state.errors)) {
             return;
         }
-        state.entries.add(new ItemLinkUpdateEntry(linkId, properties));
+        state.entries.add(new ItemLinkUpdateEntry(linkId, update.properties()));
         state.linkResults.add(new ItemLinkMutationResult(linkId, MutationOperation.CREATE));
     }
 

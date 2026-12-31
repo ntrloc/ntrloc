@@ -15,6 +15,11 @@ import { useCriterionRowViewModel } from './CriterionRowViewModel'
  * them matching, each pick or unpick searching again straight away. onChange(change, now) asks for that immediate
  * search. Counts are never asked for on a property that isn't facetable: the server refuses them.
  */
+function placeholderFor(facetable, picked) {
+  if (!facetable) return 'type a value'
+  return picked.length > 0 ? 'pick more, or type to replace' : 'type, or pick below'
+}
+
 function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
   const rowRef = useRef(null)
   const vm = useCriterionRowViewModel({ criterion, criteria, type, onChange }, rowRef)
@@ -52,7 +57,7 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
         <criterion-value>
           <TextBox
             value={criterion.value}
-            placeholder={!facetable ? 'type a value' : picked.length > 0 ? 'pick more, or type to replace' : 'type, or pick below'}
+            placeholder={placeholderFor(facetable, picked)}
             type={property?.type === 'DATE' ? 'date' : 'text'}
             onChange={(e) => onChange({ value: e.target.value, picked: [] })}
             onFocus={vm.showCounts}

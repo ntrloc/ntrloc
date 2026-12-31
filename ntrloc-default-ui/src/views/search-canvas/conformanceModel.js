@@ -59,8 +59,9 @@ export function laggingLines(conformance, toMeet = []) {
       .filter((g) => g.axis === 'LINK_COUNT' && g.perspective === p.perspective)
       .map((g) => ({ revision: g.revision, phrase: standingPhrase(g) }))
       .filter((g) => g.phrase)
+    const standing = phrases.length === 1 ? ': ' + phrases[0].phrase : ''
     lines.push({
-      text: `Its ${p.perspective} links are at revision ${p.revision} of ${p.latest}${phrases.length === 1 ? `: ${phrases[0].phrase}.` : '.'}`,
+      text: `Its ${p.perspective} links are at revision ${p.revision} of ${p.latest}${standing}.`,
       details: phrases.length > 1 ? phrases.map((g) => `For revision ${g.revision}: ${g.phrase}`) : [],
     })
   }

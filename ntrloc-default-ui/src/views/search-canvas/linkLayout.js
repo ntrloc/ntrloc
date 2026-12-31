@@ -50,7 +50,7 @@ function outOf(a, b) {
     { dx: 0, dy: a.y + a.height - b.y },
     { dx: 0, dy: a.y - (b.y + b.height) },
   ].filter((w) => b.x + w.dx >= 0 && b.y + w.dy >= 0)
-  return ways.sort((p, q) => Math.abs(p.dx + p.dy) - Math.abs(q.dx + q.dy))[0] ?? { dx: a.x + a.width - b.x, dy: 0 }
+  return ways.toSorted((p, q) => Math.abs(p.dx + p.dy) - Math.abs(q.dx + q.dy))[0] ?? { dx: a.x + a.width - b.x, dy: 0 }
 }
 
 /**
@@ -61,47 +61,70 @@ function outOf(a, b) {
  * changed in place; sizes: id to { width, height }; roomOf(link): its box's room.
  */
 export function layOut(positions, sizes, links, roomOf) {
-  const ids = Object.keys(positions).map(Number).filter((id) => sizes[id])
-  const box = (id) => ({ ...positions[id], ...sizes[id] })
-  const grown = (b) => ({ x: b.x - TILE_CLEARANCE, y: b.y - TILE_CLEARANCE, width: b.width + TILE_CLEARANCE * 2, height: b.height + TILE_CLEARANCE * 2 })
-  const shift = (id, d) => (positions[id] = { x: positions[id].x + d.dx, y: positions[id].y + d.dy })
+  const shown = links.filter((l) => sizes[l.from] && sizes[l.to])
+  const layout = {
+    ids: Object.keys(positions).map(Number).filter((id) => sizes[id]),
+    box: (id) => ({ ...positions[id], ...sizes[id] }),
+    shift: (id, d) => (positions[id] = { x: positions[id].x + d.dx, y: positions[id].y + d.dy }),
+    positions,
+    roomOf,
+  }
   for (let pass = 0; pass < 40; pass++) {
     let moved = false
-    for (const link of links) {
-      if (!sizes[link.from] || !sizes[link.to]) continue
-      const room = roomOf(link)
-      const apart = makeRoom(box(link.from), box(link.to), room)
-      if (apart) {
-        const to = positions[link.to]
-        const back = { dx: Math.max(0, -(to.x + apart.dx)), dy: Math.max(0, -(to.y + apart.dy)) }
-        shift(link.to, { dx: apart.dx + back.dx, dy: apart.dy + back.dy })
-        if (back.dx || back.dy) shift(link.from, back)
-        moved = true
-      }
-      const spot = boxSpot(box(link.from), box(link.to), room)
-      for (const id of ids) {
-        if (id === link.from || id === link.to || !overlap(spot, box(id))) continue
-        shift(id, outOf(spot, box(id)))
-        moved = true
-      }
-    }
-    // Two boxes in each other's way: the second link's far end moves, taking its box (at half the distance) with it.
-    const spots = links.filter((l) => sizes[l.from] && sizes[l.to]).map((l) => [l, boxSpot(box(l.from), box(l.to), roomOf(l))])
-    for (let i = 0; i < spots.length; i++) {
-      for (let j = i + 1; j < spots.length; j++) {
-        if (!overlap(spots[i][1], spots[j][1])) continue
-        const d = outOf(spots[i][1], spots[j][1])
-        shift(spots[j][0].to, { dx: d.dx * 2, dy: d.dy * 2 })
-        moved = true
-      }
-    }
-    for (const a of ids) {
-      for (const b of ids) {
-        if (a >= b || !overlap(grown(box(a)), box(b))) continue
-        shift(b, outOf(grown(box(a)), box(b)))
-        moved = true
-      }
-    }
+    for (const link of shown) moved = roomForLink(layout, link) || moved
+    moved = boxesApart(layout, shown) || moved
+    moved = nodesApart(layout) || moved
     if (!moved) break
   }
+}
+
+/** A link's far end moves away until its box fits (against the top or left edge, its near end moves back); then nodes in the box's way move out. */
+function roomForLink({ ids, box, shift, positions, roomOf }, link) {
+  let moved = false
+  const room = roomOf(link)
+  const apart = makeRoom(box(link.from), box(link.to), room)
+  if (apart) {
+    const to = positions[link.to]
+    const back = { dx: Math.max(0, -(to.x + apart.dx)), dy: Math.max(0, -(to.y + apart.dy)) }
+    shift(link.to, { dx: apart.dx + back.dx, dy: apart.dy + back.dy })
+    if (back.dx || back.dy) shift(link.from, back)
+    moved = true
+  }
+  const spot = boxSpot(box(link.from), box(link.to), room)
+  for (const id of ids) {
+    if (id === link.from || id === link.to || !overlap(spot, box(id))) continue
+    shift(id, outOf(spot, box(id)))
+    moved = true
+  }
+  return moved
+}
+
+/** Two boxes in each other's way: the second link's far end moves, taking its box (at half the distance) with it. */
+function boxesApart({ box, shift, roomOf }, links) {
+  let moved = false
+  const spots = links.map((l) => [l, boxSpot(box(l.from), box(l.to), roomOf(l))])
+  for (let i = 0; i < spots.length; i++) {
+    for (let j = i + 1; j < spots.length; j++) {
+      if (!overlap(spots[i][1], spots[j][1])) continue
+      const d = outOf(spots[i][1], spots[j][1])
+      shift(spots[j][0].to, { dx: d.dx * 2, dy: d.dy * 2 })
+      moved = true
+    }
+  }
+  return moved
+}
+
+const grown = (b) => ({ x: b.x - TILE_CLEARANCE, y: b.y - TILE_CLEARANCE, width: b.width + TILE_CLEARANCE * 2, height: b.height + TILE_CLEARANCE * 2 })
+
+/** Nodes that overlap (with clearance between them) move apart. */
+function nodesApart({ ids, box, shift }) {
+  let moved = false
+  for (const a of ids) {
+    for (const b of ids) {
+      if (a >= b || !overlap(grown(box(a)), box(b))) continue
+      shift(b, outOf(grown(box(a)), box(b)))
+      moved = true
+    }
+  }
+  return moved
 }

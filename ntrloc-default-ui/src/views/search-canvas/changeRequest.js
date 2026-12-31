@@ -96,7 +96,7 @@ export const linkPropertiesOf = (schema, from, name) => typeOf(schema, from)?.li
  * changed properties or its removal, each item to delete, and each file a draft is to attach, as a file (by name) until
  * it's uploaded.
  */
-export function changeRequest(schema, nodes, links, edits, linkChanges = {}, deletes = {}, binaryAdds = {}, binaryChanges = {}) {
+export function changeRequest(schema, { nodes, links, edits, linkChanges = {}, deletes = {}, binaryAdds = {}, binaryChanges = {} }) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const deleted = (node) => node.kind === 'item' && deletes[node.item.itemId] === true
   const end = (node) => (node.kind === 'draft' ? { type: 'NEW', refId: refOf(node) } : { type: 'EXISTING', itemId: node.item.itemId })
@@ -195,7 +195,9 @@ export function waysByItem(validation) {
   const byItem = {}
   for (const requirement of validation?.requirements ?? []) {
     const { item, link } = requirement.subject
-    if (item && link && requirement.ways?.length) (byItem[item] ??= []).push({ link, ways: requirement.ways })
+    if (!item || !link || !requirement.ways?.length) continue
+    byItem[item] ??= []
+    byItem[item].push({ link, ways: requirement.ways })
   }
   return byItem
 }

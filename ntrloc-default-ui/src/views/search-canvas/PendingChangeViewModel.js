@@ -50,7 +50,7 @@ export function usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLin
   const [busy, setBusy] = useState(false)
 
   const request = useMemo(
-    () => (schema ? changeRequest(schema, nodes, links, edits, linkChanges, deletes, binaryAdds, binaryChanges) : null),
+    () => (schema ? changeRequest(schema, { nodes, links, edits, linkChanges, deletes, binaryAdds, binaryChanges }) : null),
     [schema, nodes, links, edits, linkChanges, deletes, binaryAdds, binaryChanges],
   )
   const requestKey = JSON.stringify(request)

@@ -52,8 +52,8 @@ class ItemLinkCountEdit {
         List<PerspectiveStanding> standings = new ArrayList<>();
         List<ToMeet> toMeet = new ArrayList<>();
         if (type.links() == null) return new Result(links, standings, toMeet);
-        Map<UUID, Integer> cardinality = standing == null ? Map.of() : standing.cardinality();
-        Map<UUID, CardinalityStanding> behind = standing == null ? Map.of() : standing.cardinalityBehind();
+        Map<UUID, Integer> cardinality = cardinalityOf(standing);
+        Map<UUID, CardinalityStanding> behind = behindOf(standing);
         Map<UUID, AdminItemLinkPerspectiveView> all = schema.allPerspectives();
         Map<UUID, List<Revision>> limitsOf = cardinalityRevisions.all(type.links().values().stream().flatMap(List::stream)
                 .map(AdminItemLinkPerspectiveView::id).collect(Collectors.toSet()));
@@ -71,6 +71,16 @@ class ItemLinkCountEdit {
             }
         }));
         return new Result(links, standings, toMeet);
+    }
+
+    // Which revision of each perspective's limits the item meets: none known without a standing.
+    private static Map<UUID, Integer> cardinalityOf(@Nullable Standing standing) {
+        return standing == null ? Map.of() : standing.cardinality();
+    }
+
+    // The perspectives whose limits the item is behind on.
+    private static Map<UUID, CardinalityStanding> behindOf(@Nullable Standing standing) {
+        return standing == null ? Map.of() : standing.cardinalityBehind();
     }
 
     private static List<ToMeet> newer(String name, List<Revision> limits, int own, int count) {

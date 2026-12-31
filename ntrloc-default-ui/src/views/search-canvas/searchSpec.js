@@ -52,7 +52,7 @@ function predicateOf(criterion) {
 
 /** What a criterion asks, for telling whether results still answer it. */
 export function criterionKey({ property, operator, value, picked }) {
-  return [property, operator, picked?.length ? [...picked].sort() : value]
+  return [property, operator, picked?.length ? [...picked].sort((a, b) => String(a).localeCompare(String(b))) : value]
 }
 
 /** The filter for these criteria (all must hold), or null for none. */

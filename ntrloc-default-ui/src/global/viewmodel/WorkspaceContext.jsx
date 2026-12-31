@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { fetchSandboxes } from '../delegate/WorkspaceDelegate'
 import { setActingFor, useActingFor } from './actingFor'
 
@@ -41,7 +41,7 @@ export function WorkspaceProvider({ children }) {
   // The sandboxes whoever the tab acts as can work in; one they can't drops back to live.
   useEffect(() => {
     let current = true
-    fetchSandboxes().then((found) => {
+    const keep = (found) => {
       if (!current) return
       setSandboxes(found)
       setSandboxId((id) => {
@@ -49,29 +49,38 @@ export function WorkspaceProvider({ children }) {
         storeSandbox(kept)
         return kept
       })
-    })
+    }
+    fetchSandboxes()
+      .then(keep)
+      .catch(() => keep([]))
     return () => {
       current = false
     }
   }, [actingFor?.id])
 
-  function choose(id) {
-    if (locked) return
-    setSandboxId(id || null)
-    storeSandbox(id || null)
-  }
+  const choose = useCallback(
+    (id) => {
+      if (locked) return
+      setSandboxId(id || null)
+      storeSandbox(id || null)
+    },
+    [locked],
+  )
 
-  const value = {
-    sandboxes,
-    sandboxId,
-    sandboxName: sandboxes.find((s) => s.id === sandboxId)?.name ?? null,
-    choose,
-    actingFor,
-    actAs: (user) => !locked && setActingFor(user),
-    key: `${sandboxId ?? 'live'}|${actingFor?.id ?? 'self'}`,
-    locked,
-    setLocked,
-  }
+  const value = useMemo(
+    () => ({
+      sandboxes,
+      sandboxId,
+      sandboxName: sandboxes.find((s) => s.id === sandboxId)?.name ?? null,
+      choose,
+      actingFor,
+      actAs: (user) => !locked && setActingFor(user),
+      key: `${sandboxId ?? 'live'}|${actingFor?.id ?? 'self'}`,
+      locked,
+      setLocked,
+    }),
+    [sandboxes, sandboxId, choose, actingFor, locked],
+  )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 
