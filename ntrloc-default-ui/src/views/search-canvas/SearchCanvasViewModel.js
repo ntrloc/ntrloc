@@ -8,7 +8,7 @@ import { fetchItem } from '../../global/delegate/ProjectionDelegate'
 import { fetchCreateSchema, fetchProjectionSchema } from '../../global/delegate/SchemaDelegate'
 import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
 import { releaseAdd } from './binaryModel'
-import { binaryExpansion, boxesOf, brokenOut, broughtOut, broughtOutcome, expansion, moved, reasonsElsewhere, stacked } from './canvasModel'
+import { binaryExpansion, boxesOf, brokenOut, broughtOut, broughtOutcome, expansion, heldLine, holderLine, linkLine, linkedBinaryLine, linksCollapsed, moved, reasonsElsewhere, stacked, viaOf } from './canvasModel'
 import { requirementsByItem, waysByItem } from './changeRequest'
 import { usePendingChangeViewModel } from './PendingChangeViewModel'
 
@@ -51,6 +51,8 @@ export function useSearchCanvasViewModel(canvasRef) {
   maximizedRef.current = maximizedId
   // The result being dragged out of a search, and how that search showed it.
   const pulling = useRef(null)
+  // Where in what's being dragged out the pointer took hold of it, on screen: the dropped node keeps it there.
+  const grip = useRef({ x: 0, y: 0 })
   const workspace = useWorkspace()
   const { sandboxId, key } = workspace
   const change = usePendingChangeViewModel(schema, nodes, setNodes, sizes, setLines)
@@ -154,7 +156,7 @@ export function useSearchCanvasViewModel(canvasRef) {
     if (!schema) return
     const requirements = change.validation?.requirements ?? []
     const touched = (n) =>
-      n.expanded ||
+      nodesRef.current.some((m) => m.parentId === n.id) ||
       change.edits[n.item.itemId] ||
       change.deletes[n.item.itemId] ||
       change.links.some((l) => l.from === n.id || l.to === n.id) ||
@@ -266,13 +268,26 @@ export function useSearchCanvasViewModel(canvasRef) {
 
   const toggleEditing = (id) => updateNode(id, (n) => ({ ...n, editing: !n.editing }))
 
-  function pullOut(item, display) {
-    pulling.current = { item, display }
+  /**
+   * An item being dragged out; via, for one of an item node's linked items: { parentId, owner, link, name, chosen }; for
+   * one of a group's tiles: { groupId, link, chosen }; for an item holding a binary node's binary: { binaryNodeId, holder }.
+   */
+  function pullOut(item, display, via = null) {
+    pulling.current = { item, display, via }
   }
 
-  /** A binary, being dragged out to be a binary node of its own; path: how it was reached (fetchLinkedBinaries). */
-  function pullOutBinary(binary, path) {
-    pulling.current = { binary, path }
+  /**
+   * A binary, being dragged out to be a binary node of its own; path: how it was reached (fetchLinkedBinaries). via, for
+   * one an item node holds: { parentId, name }; for one linked to a binary node: { binaryNodeId, name, link }.
+   */
+  function pullOutBinary(binary, path, via = null) {
+    pulling.current = { binary, path, via }
+  }
+
+  /** Notes where the pointer took hold of what's starting to be dragged, before it says what it is (pullOut). */
+  function startDrag(event) {
+    const rect = (event.target.closest?.('[draggable="true"]') ?? event.target).getBoundingClientRect?.()
+    grip.current = rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : { x: 0, y: 0 }
   }
 
   function dragOver(event) {
@@ -281,32 +296,73 @@ export function useSearchCanvasViewModel(canvasRef) {
     event.dataTransfer.dropEffect = 'copy'
   }
 
-  /** A result dropped on empty canvas becomes an item node where it was let go. */
+  /**
+   * A result dropped on empty canvas becomes an item node where it was let go, held where it was taken hold of; a binary, a binary node. One pulled out of
+   * a node (via) is broken out of it, as expanding would, with the line between them; a group gives up the tile, and goes
+   * when it has none left.
+   */
   function drop(event) {
     const pulled = pulling.current
     pulling.current = null
     if (!pulled || event.target.closest('search-node, item-node, group-node, draft-node, binary-node')) return
     event.preventDefault()
-    const { x, y } = canvasPoint(event)
+    const point = canvasPoint(event)
+    const { zoom } = viewRef.current
+    const [x, y] = [point.x - grip.current.x / zoom, point.y - grip.current.y / zoom]
     const id = newId()
+    const { node, line } = dropped(pulled, { id, x, y, z: nextZ() })
+    if (line && linesRef.current.some((l) => l.id === line.id)) return
+    const groupId = pulled.via?.groupId
+    const group = groupId && nodesRef.current.find((n) => n.id === groupId)
+    const left = group ? group.links.filter((l) => l.linkId !== pulled.via.link.linkId) : null
+    setNodes((all) => [...all.flatMap((n) => (n.id !== groupId ? [n] : left.length ? [{ ...n, links: left }] : [])), node])
+    if (line) setLines([...linesRef.current.filter((l) => !(left?.length === 0 && l.to === groupId)), line])
+    setSelectedId(id)
+  }
+
+  /** What a pull-out dropped at `at` ({ id, x, y, z }) puts on the canvas: { node, line }, line null for one on its own. */
+  function dropped(pulled, at) {
+    const via = pulled.via
     if (pulled.binary) {
-      setNodes((all) => [...all, { id, kind: 'binary', x, y, z: nextZ(), binary: pulled.binary, path: pulled.path }])
-      setSelectedId(id)
-      return
+      const node = { ...at, kind: 'binary', binary: pulled.binary, path: pulled.path }
+      if (via?.binaryNodeId) return broken(node, via.binaryNodeId, linkedBinaryLine(via.binaryNodeId, via.name, via.link, at.id))
+      if (via) return broken(node, via.parentId, heldLine(via.parentId, via.name, pulled.binary, at.id, viaOf('binary', via.name)))
+      return { node, line: null }
     }
     // It loads in full (binaries and all, which a search's results don't have), shown meanwhile as it came.
-    setNodes((all) => [...all, { id, kind: 'item', x, y, z: nextZ(), item: pulled.item, display: pulled.display, load: true }])
-    setSelectedId(id)
+    const node = { ...at, kind: 'item', item: pulled.item, display: pulled.display, load: true }
+    if (via?.holder) return broken(node, via.binaryNodeId, holderLine(via.binaryNodeId, via.holder, at.id))
+    const from = via?.groupId ? outOfGroup(via) : via
+    if (!from) return { node, line: null }
+    return broken(node, from.parentId, { ...linkLine(schema, from, at.id), via: viaOf('link', from.name) })
+  }
+
+  /** A node broken out of parentId through its line's link. */
+  const broken = (node, parentId, line) => ({ node: { ...node, parentId, via: line.via }, line })
+
+  /** A group's tile as one of the item's linked items: what pulling it out of the item node itself would carry. */
+  function outOfGroup({ groupId, link, chosen }) {
+    const group = nodesRef.current.find((n) => n.id === groupId)
+    const parent = group && nodesRef.current.find((n) => n.id === group.parentId)
+    return parent ? { parentId: parent.id, owner: parent.item, link, name: group.linkName, chosen } : null
   }
 
   const endPull = () => (pulling.current = null)
 
-  /** Breaks an item's shown links out onto the canvas (canvasModel.expansion). */
-  function expand(parentId, item, display) {
+  /** Breaks an item's shown links out onto the canvas: only, one of them (viaOf); all, without (canvasModel.expansion). */
+  function expand(parentId, item, display, only = null) {
     const all = nodesRef.current
-    const out = expansion({ nodes: all, lines: linesRef.current, schema, sizes, parentId, item, display, newId, nextZ })
-    setNodes([...all.map((n) => (n.id === parentId ? { ...n, expanded: true } : n)), ...out.nodes])
+    const out = expansion({ nodes: all, lines: linesRef.current, schema, sizes, parentId, item, display, newId, nextZ, only })
+    setNodes([...all, ...out.nodes])
     setLines([...linesRef.current, ...out.lines])
+  }
+
+  /** Gathers back what an item broke out through its links (only: one of them; all, without), and their lines. */
+  function collapseLinks(parentId, only = null) {
+    const out = linksCollapsed(nodesRef.current, linesRef.current, parentId, only)
+    setNodes(out.nodes)
+    setLines(out.lines)
+    if (out.removed.has(selectedId)) setSelectedId(parentId)
   }
 
   /** A binary node near the view's top-left, for a binary shown over the canvas. */
@@ -317,21 +373,12 @@ export function useSearchCanvasViewModel(canvasRef) {
     setPreview(null)
   }
 
-  /** Breaks a binary node's holders out onto the canvas (canvasModel.binaryExpansion). */
-  function expandBinary(nodeId, holders) {
+  /** Breaks a binary node's sections out onto the canvas: only, one of them; all, without (canvasModel.binaryExpansion). */
+  function expandBinary(nodeId, holders, linked, only = null) {
     const all = nodesRef.current
-    const out = binaryExpansion({ nodes: all, lines: linesRef.current, sizes, binaryNodeId: nodeId, holders, newId, nextZ })
-    setNodes([...all.map((n) => (n.id === nodeId ? { ...n, expanded: true } : n)), ...out.nodes])
+    const out = binaryExpansion({ nodes: all, lines: linesRef.current, sizes, binaryNodeId: nodeId, holders, linked, newId, nextZ, only })
+    setNodes([...all, ...out.nodes])
     setLines([...linesRef.current, ...out.lines])
-  }
-
-  /** Gathers back what an item broke out, and the lines it drew. */
-  function collapse(parentId) {
-    const all = nodesRef.current
-    const removed = brokenOut(all, parentId)
-    setNodes(all.filter((n) => !removed.has(n.id)).map((n) => (n.id === parentId ? { ...n, expanded: false } : n)))
-    setLines(linesRef.current.filter((l) => l.owner !== parentId && !removed.has(l.from) && !removed.has(l.to)))
-    if (removed.has(selectedId)) setSelectedId(parentId)
   }
 
   /** Removes a node, with whatever it broke out, and every line that met any of them. */
@@ -413,11 +460,12 @@ export function useSearchCanvasViewModel(canvasRef) {
     pullOutBinary,
     placeBinary,
     expandBinary,
+    startDrag,
     dragOver,
     drop,
     endPull,
     expand,
-    collapse,
+    collapseLinks,
     close,
     moveNode,
     focus,

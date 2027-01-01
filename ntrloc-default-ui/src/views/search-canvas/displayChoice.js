@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { resultDisplayTree } from './displayTree'
 import { leavesOf, propertyTree, treeOf } from './propertyTree'
 
 const pathsOf = (tree) => leavesOf(tree).map((leaf) => leaf.path)
@@ -43,8 +44,18 @@ export function defaultDisplay(options) {
   }
 }
 
+/**
+ * What a type's items show to start with: what the user chose for it in settings (display.types[name].shown, the
+ * Display menu's keys; anything no longer offered left out), else the default.
+ */
+export function startingDisplay(settings, typeName, options) {
+  const shown = settings?.display?.types?.[typeName]?.shown
+  const fallback = defaultDisplay(options)
+  return Array.isArray(shown) ? resultDisplayTree.from(options, new Set(shown), fallback) : fallback
+}
+
 /** Every binary link the options offer, shown with all its own properties. */
-export const binaryLinksShown = (options) =>
+const binaryLinksShown = (options) =>
   Object.fromEntries((options.binaryLinks ?? []).map((b) => [b.name, { shown: true, linkProperties: new Set(b.linkProperties) }]))
 
 export function toggled(set, value) {

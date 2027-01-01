@@ -257,8 +257,6 @@ class ProjectionBenchmark {
                         "filter", Map.of("type", "AND", "predicates", List.of(
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "quantity", "operator", "GREATER_THAN_OR_EQUAL", "value", "500"),
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "price", "operator", "LESS_THAN", "value", "250")))), total),
-                new Scenario("products: facets", "/api/projection/collection",
-                        with(page, "facets", List.of("region", "price", "quantity")), total),
                 new Scenario("products: with links", "/api/projection/collection",
                         with(page, "links", Map.of(SUPPLIERS, Map.of())), total),
                 new Scenario("products: with permissions", "/api/projection/collection",

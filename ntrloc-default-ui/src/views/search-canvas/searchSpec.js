@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
+import { labelOf, leavesOf, treeOf } from './propertyTree'
 
 /** The operators a criterion offers, by property type. */
 export const OPERATORS = {
@@ -62,8 +63,11 @@ export function filterOf(criteria) {
   return predicates.length === 1 ? predicates[0] : { type: 'AND', predicates }
 }
 
-/** What one page of a search asks for: its type, criteria and order, and every direct link with the linked items' properties. */
-export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = NO_SORT } = {}) {
+/**
+ * What one page of a search asks for: its type, criteria and order, and the links named (each one hop, with the linked
+ * items' properties), or every direct link if none are given.
+ */
+export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = NO_SORT, links } = {}) {
   return {
     itemTypeName: itemType,
     filter: filterOf(criteria),
@@ -71,7 +75,7 @@ export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = 
     sortDirection: sort.direction,
     offset,
     limit,
-    links: null,
+    links: links ? Object.fromEntries(links.map((name) => [name, {}])) : null,
     includeDisplayBinary: true,
     includeStates: true,
   }
@@ -79,6 +83,22 @@ export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = 
 
 /** No property chosen: the results come in the server's default order. */
 export const NO_SORT = { property: '', direction: 'ASC' }
+
+/**
+ * A type as a search sees it: every property it can be searched or sorted by, nested ones by their dot-path (`name`)
+ * with how to say it (`label`: "dimensions › height").
+ */
+export function searchable(type) {
+  if (!type) return null
+  return { name: type.name, properties: leavesOf(treeOf(type)).map((leaf) => ({ ...leaf.property, name: leaf.path, label: labelOf(leaf.path) })) }
+}
+
+/** The order a search of this type starts in: the user's default for it (settings.search.sorts), if the type still has that property. */
+export function defaultSort(settings, type) {
+  const chosen = settings?.search?.sorts?.[type?.name]
+  if (!chosen || !type.properties.some((p) => p.name === chosen.property)) return NO_SORT
+  return { property: chosen.property, direction: chosen.direction === 'DESC' ? 'DESC' : 'ASC' }
+}
 
 /** Counts of a property's values among the items the other criteria leave. */
 export function valueCountsSpec(itemType, criteria, property, exceptId) {

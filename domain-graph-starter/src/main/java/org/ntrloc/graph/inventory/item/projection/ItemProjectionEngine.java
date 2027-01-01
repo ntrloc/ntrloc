@@ -80,6 +80,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -618,6 +619,24 @@ public class ItemProjectionEngine {
                 .orElse(null);
         return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
                 options).getFirst());
+    }
+
+    /**
+     * How many links the item has, by name: those projectOne would return, counted; a link with none is left out.
+     *
+     * @param itemId the item
+     * @param permissions the user's grants
+     * @param categories where items' categories come from
+     * @return the counts, by link name
+     */
+    public Map<String, Integer> linkCounts(UUID itemId, UserGrantsView permissions, CategorySource categories) {
+        Map<UUID, String> names = perspectiveNamesById();
+        Map<String, Integer> counts = new TreeMap<>();
+        registerQueryExecutor.countLinks(itemId, toLinkAccess(permissions), categories).forEach((perspectiveId, count) -> {
+            String name = names.get(perspectiveId);
+            if (name != null) counts.merge(name, count, Integer::sum);
+        });
+        return counts;
     }
 
     // --- Mode-2 (field/capability-affecting) permission resolution: batched per-page category

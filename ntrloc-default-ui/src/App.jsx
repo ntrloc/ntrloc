@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { Route, Routes } from 'react-router-dom'
+import { SettingsProvider } from './global/viewmodel/SettingsContext'
 import { WorkspaceProvider } from './global/viewmodel/WorkspaceContext'
 import LayoutView from './layout/LayoutView'
 import SearchCanvasView from './views/search-canvas/SearchCanvasView'
@@ -14,12 +15,14 @@ import SearchCanvasView from './views/search-canvas/SearchCanvasView'
 function App() {
   return (
     <WorkspaceProvider>
-      <LayoutView>
-        <Routes>
-          <Route path="/" element={<SearchCanvasView />} />
-          <Route path="*" element={<p className="layout-not-found">There's no page here.</p>} />
-        </Routes>
-      </LayoutView>
+      <SettingsProvider>
+        <LayoutView>
+          <Routes>
+            <Route path="/" element={<SearchCanvasView />} />
+            <Route path="*" element={<p className="layout-not-found">There's no page here.</p>} />
+          </Routes>
+        </LayoutView>
+      </SettingsProvider>
     </WorkspaceProvider>
   )
 }

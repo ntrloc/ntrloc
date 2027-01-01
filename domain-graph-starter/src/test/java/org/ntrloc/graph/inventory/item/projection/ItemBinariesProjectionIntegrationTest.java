@@ -8,6 +8,7 @@ import org.ntrloc.graph.inventory.item.projection.lang.AttachableBinariesSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.ItemBinaryLinkProjectionSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.ItemEdit;
+import org.ntrloc.graph.inventory.item.projection.lang.GroupedBinaryLinkCountSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.ItemProjectionSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.LinkedItemsResult;
 import org.ntrloc.graph.inventory.item.projection.lang.LinkedItemsSpec;
@@ -182,6 +183,35 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theBinariesAnItemHolds_canBeCountedByBinaryLink_withoutReadingThem() throws Exception {
+        UUID book = createBook();
+        attach(book, "cover", upload(), Map.of("caption", "First edition"));
+        attach(book, "scans", upload(), Map.of("page", 1));
+        attach(book, "scans", upload(), Map.of("page", 2));
+
+        ProjectedItem projected = entityRead.project(binaryCounts(book), BASE_URL, admin).orElseThrow();
+
+        assertThat(projected.aggregates()).isEqualTo(Map.of("binaryCounts", Map.of("cover", 1, "scans", 2)));
+        assertThat(projected.binaries()).isEmpty();
+    }
+
+    @Test
+    void aViewer_countsOnlyTheBinaryLinksItsRoleReads() throws Exception {
+        UUID book = createBook();
+        attach(book, "cover", upload(), Map.of("caption", "First edition"));
+        attach(book, "scans", upload(), Map.of("page", 1));
+        UUID category = roles.category(book().id());
+        categoryAssignment.addItemCategory(book, category, admin, "test");
+        NtrlocPrincipal viewer = user();
+        roles.viewer(book().id()).categories(category).properties(titleId())
+                .binaryLink(RoleBinaryLink.of(perspectiveId("scans"), List.of())).grantToUser(viewer.id());
+
+        ProjectedItem projected = entityRead.project(binaryCounts(book), BASE_URL, viewer).orElseThrow();
+
+        assertThat(projected.aggregates()).isEqualTo(Map.of("binaryCounts", Map.of("scans", 1)));
+    }
+
+    @Test
     void aBinaryLinksFilter_combinesConditions_andItsLinksSortByWhenTheyWereMade() throws Exception {
         UUID book = createBook();
         UUID first = upload();
@@ -328,6 +358,12 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
     private UUID createBook() {
         return processor.process(new MutationRequest(List.of(new ItemCreateMutation(null, bookName, Map.of("title", "Dune"))), List.of()), admin)
                 .items().getFirst().itemId();
+    }
+
+    /** The book with its binaries counted, and none read. */
+    private ItemProjectionSpec binaryCounts(UUID book) {
+        return new ItemProjectionSpec(bookName, book, Map.of(), null, null, null, null, Map.of(),
+                Map.of("binaryCounts", new GroupedBinaryLinkCountSpec()));
     }
 
     private void attach(UUID book, String binaryLink, UUID binary, Map<String, Object> properties) {

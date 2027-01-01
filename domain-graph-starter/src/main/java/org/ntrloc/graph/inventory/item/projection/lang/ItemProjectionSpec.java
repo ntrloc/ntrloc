@@ -22,6 +22,7 @@ import java.util.UUID;
  * @param includeDisplayBinary as ProjectionSpec#includeDisplayBinary
  * @param binaries             the binaries the item holds, by binary link name: null for every binary link, one hop
  *                             (ItemBinaryLinkProjectionSpec.ALL); otherwise only these
+ * @param aggregates           what to work out about the item, by the name the client gives each; null for none
  */
 public record ItemProjectionSpec(String itemTypeName, UUID itemId,
                                   @Nullable Map<String, LinkProjectionSpec> links,
@@ -29,7 +30,26 @@ public record ItemProjectionSpec(String itemTypeName, UUID itemId,
                                   @Nullable Boolean includePermissions,
                                   @Nullable Boolean includeStates,
                                   @Nullable Boolean includeDisplayBinary,
-                                  @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries) implements ProjectionSpec {
+                                  @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries,
+                                  @Nullable Map<String, AggregateSpec> aggregates) implements ProjectionSpec {
+
+    /**
+     * A spec with no aggregates asked for.
+     *
+     * @param itemTypeName the item's type, or a supertype, by name
+     * @param itemId the item
+     * @param links the links to follow
+     * @param properties the properties to return; null for all
+     * @param includePermissions whether to work out permissions
+     * @param includeStates whether to work out states
+     * @param includeDisplayBinary whether to include the display binary
+     * @param binaries the binaries to include
+     */
+    public ItemProjectionSpec(String itemTypeName, UUID itemId, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates,
+            @Nullable Boolean includeDisplayBinary, @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries) {
+        this(itemTypeName, itemId, links, properties, includePermissions, includeStates, includeDisplayBinary, binaries, null);
+    }
 
     /**
      * A spec with no binaries asked for.

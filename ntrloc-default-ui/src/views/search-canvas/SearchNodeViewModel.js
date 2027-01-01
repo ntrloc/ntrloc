@@ -4,23 +4,17 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { fetchCollection } from '../../global/delegate/ProjectionDelegate'
+import { useSettings } from '../../global/viewmodel/SettingsContext'
 import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
-import { defaultDisplay, displayOptions } from './displayChoice'
-import { labelOf, leavesOf, treeOf } from './propertyTree'
-import { NO_SORT, criterionKey, isComplete, operatorsFor, searchSpec } from './searchSpec'
+import { displayOptions, startingDisplay } from './displayChoice'
+import { criterionKey, defaultSort, isComplete, operatorsFor, searchable, searchSpec } from './searchSpec'
 
 let nextCriterionId = 1
 
 export const PAGE_SIZES = [5, 10, 25, 50, 100]
 
-/**
- * A type as a search sees it: every property it can be searched or sorted by, nested ones by their dot-path (`name`)
- * with how to say it (`label`: "dimensions › height").
- */
-function searchable(type) {
-  if (!type) return null
-  return { name: type.name, properties: leavesOf(treeOf(type)).map((leaf) => ({ ...leaf.property, name: leaf.path, label: labelOf(leaf.path) })) }
-}
+/** The links a display shows, by name. */
+const shownLinks = (display) => Object.entries(display.links).filter(([, chosen]) => chosen.shown).map(([name]) => name)
 
 /** What a search was run with: changes to it mean the results shown are no longer the criteria's. */
 function runKey(itemType, criteria) {
@@ -43,6 +37,7 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   // What the results show, for the type they're of; a run of another type starts from the default.
   const [chosenDisplay, setChosenDisplay] = useState(null)
   const { sandboxId, key } = useWorkspace()
+  const { settings } = useSettings()
   const ranIn = useRef(key)
 
   const type = searchable(types.find((t) => t.name === itemType))
@@ -50,7 +45,7 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   const resultSchemaType = run ? types.find((t) => t.name === run.itemType) : null
   const resultType = searchable(resultSchemaType)
   const options = displayOptions(schema, resultSchemaType)
-  const display = chosenDisplay && chosenDisplay.typeName === resultType?.name ? chosenDisplay.display : defaultDisplay(options)
+  const display = displayFor(run?.itemType)
   const pageCount = run ? Math.max(1, Math.ceil(run.result.totalCount / run.pageSize)) : 1
 
   function chooseType(name) {
@@ -72,13 +67,25 @@ export function useSearchNodeViewModel(schema, scrollRef) {
 
   const removeCriterion = (id) => setCriteria((all) => all.filter((c) => c.id !== id))
 
-  /** One page of a run's results. A run keeps the criteria it was made with: paging and sorting never pick up unrun edits. */
-  async function load(base, page, pageSize, sort) {
+  /** What results of this type show: as chosen in this search, else as the user's settings say. */
+  function displayFor(typeName) {
+    if (chosenDisplay && chosenDisplay.typeName === typeName) return chosenDisplay.display
+    return startingDisplay(settings, typeName, displayOptions(schema, types.find((t) => t.name === typeName)))
+  }
+
+  /**
+   * One page of a run's results, with only the links its display shows (links). A run keeps the criteria it was made
+   * with: paging and sorting never pick up unrun edits.
+   */
+  async function load(base, page, pageSize, sort, links = base.links) {
     setRunning(true)
     setError(null)
     try {
-      const result = await fetchCollection(searchSpec(base.itemType, base.criteria, { offset: page * pageSize, limit: pageSize, sort }), sandboxId)
-      setRun({ ...base, page, pageSize, sort, result })
+      const spec = searchSpec(base.itemType, base.criteria, { offset: page * pageSize, limit: pageSize, sort, links })
+      const started = performance.now()
+      const result = await fetchCollection(spec, sandboxId)
+      const seconds = (performance.now() - started) / 1000
+      setRun({ ...base, links, page, pageSize, sort, result, seconds })
       if (scrollRef.current) scrollRef.current.scrollTop = 0
     } catch (e) {
       setError(e.message)
@@ -88,9 +95,9 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   }
 
   function search(withCriteria) {
-    // A new search of the same type keeps its order; of another type, the old property may not exist.
-    const sort = run?.itemType === itemType ? run.sort : NO_SORT
-    void load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort)
+    // A new search of the same type keeps its order; of another type, it starts in that type's default order.
+    const sort = run?.itemType === itemType ? run.sort : defaultSort(settings, type)
+    void load({ key: runKey(itemType, withCriteria), itemType, criteria: withCriteria }, 0, run?.pageSize ?? 25, sort, shownLinks(displayFor(itemType)))
   }
 
   const go = () => search(criteria)
@@ -111,7 +118,12 @@ export function useSearchNodeViewModel(schema, scrollRef) {
 
   const setPageSize = (pageSize) => load(run, 0, pageSize, run.sort)
   const setSort = (change) => load(run, 0, run.pageSize, { ...run.sort, ...change })
-  const chooseDisplay = (next) => setChosenDisplay({ typeName: resultType?.name, display: next })
+  /** Shows what's chosen; a link the results came without is fetched, this page again. */
+  function chooseDisplay(next) {
+    setChosenDisplay({ typeName: resultType?.name, display: next })
+    const links = shownLinks(next)
+    if (run && links.some((name) => !run.links.includes(name))) void load(run, run.page, run.pageSize, run.sort, links)
+  }
 
   return {
     types,
@@ -128,6 +140,8 @@ export function useSearchNodeViewModel(schema, scrollRef) {
     chosenDisplay,
     pageCount,
     title: run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search',
+    // How long the run's last page took to come back, as the user waited for it.
+    took: run ? `${run.seconds.toFixed(2)} s` : null,
     chooseType,
     addCriterion,
     updateCriterion,

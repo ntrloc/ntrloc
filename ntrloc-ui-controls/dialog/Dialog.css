@@ -40,7 +40,16 @@ dialog-view[data-size='large'] {
   box-sizing: border-box;
 }
 
-dialog-view[data-size='large'] dialog-body {
+dialog-view[data-size='full'] {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+dialog-view[data-size='large'] dialog-body,
+dialog-view[data-size='full'] dialog-body {
   flex: 1;
   min-height: 0;
 }

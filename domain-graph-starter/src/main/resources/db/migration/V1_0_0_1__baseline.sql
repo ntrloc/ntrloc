@@ -778,6 +778,9 @@ CREATE TABLE register_item_item_link_perspective (
     perspective_id      UUID NOT NULL REFERENCES schema_item_item_link_perspective(id),
     register_item_id    UUID NOT NULL REFERENCES register_item(id)
 );
+-- An item's links are found from its side (projections, counts), and a link's other end from the link.
+CREATE INDEX register_link_perspective_item_idx ON register_item_item_link_perspective (register_item_id, perspective_id);
+CREATE INDEX register_link_perspective_link_idx ON register_item_item_link_perspective (register_link_id);
 
 -- Items are looked up by their id (a page's binaries and categories, staging, commits), whatever their type.
 CREATE INDEX register_item_item_idx ON register_item (item_id);

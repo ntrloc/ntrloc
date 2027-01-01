@@ -9,10 +9,11 @@ import { useState } from 'react'
 import DisplayMenuView from './DisplayMenuView'
 import { dragNode } from './dragNode'
 import { PropertyFields, Reasons } from './FieldView'
+import { useFolds } from './ExplodeButtonsView'
 import { useItemNodeViewModel } from './ItemNodeViewModel'
 import { ItemDetails } from './ResultTileView'
 import { startResize } from './tileLayout'
-import { typeColor } from './typeColor'
+import { useTypeStyle } from './typeColor'
 import { useReportedSize } from './useReportedSize'
 import { Lagging } from './ItemFactsView'
 import { WaysView } from './WaysView'
@@ -21,7 +22,8 @@ const MIN_SIZE = { width: 220, height: 120 }
 
 /**
  * One item on the canvas: its type as the title bar, its label beside its own Display menu, then what it shows (a
- * snapshot, loaded again after a save). Expanded, its linked items are nodes of their own, joined to it by lines. It
+ * snapshot, loaded again after a save). Each link, or all of them, can be expanded: its linked items (and binaries) nodes of
+ * their own, joined to it by lines; one can be dragged out alone. It
  * sizes to what it shows until resized by its grip. In edit mode (node.editing, the canvas's) its properties are fields
  * and its links' boxes edit or remove them; what's changed joins the pending change (pending: its changed values;
  * linkChanges: its links', by linkId) and is marked until saved or discarded. Deleted (deletes), it's marked until saved
@@ -29,11 +31,13 @@ const MIN_SIZE = { width: 220, height: 120 }
  * a held binary clicked. reasons and ways: what the pending change needs of it, and the server's ways out. linkState:
  * while a link is being made, 'target' or 'dim'. readOnly: in a sandbox, where nothing about it can be changed.
  */
-function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, binaries, onPreview, onPullOutBinary, isAdmin, readOnly, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
+function ItemNodeView({ node, outLinks, ownedLinks, schema, zoom, selected, pending, linkState, onMove, onFocus, onClose, onPullOut, onExpand, onCollapse, onEdit, onStartLink, reasons, ways, linkChanges, deletes, binaries, onPreview, onPullOutBinary, isAdmin, readOnly, onDelete, onKeep, onToggleEdit, onEditLink, onRemoveLink, onRestoreLink, onSize }) {
   const vm = useItemNodeViewModel(node, schema, pending, deletes)
   const { type, item, display, editing, deleted } = vm
   const ref = useReportedSize(onSize)
   const [size, setSize] = useState(null)
+  const folds = useFolds()
+  const typeStyle = useTypeStyle()
 
   return (
     <item-node
@@ -49,7 +53,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
       data-target={linkState === 'target' ? '' : undefined}
       data-dim={linkState === 'dim' ? '' : undefined}
     >
-      <canvas-node-header data-item-type="" style={{ background: typeColor(node.item.itemType) }} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
+      <canvas-node-header data-item-type="" style={typeStyle(node.item.itemType)} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>{node.item.itemType}</span>
         <canvas-node-buttons>
           {!readOnly && (
@@ -61,19 +65,13 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             ) : (
               <IconButton icon="trash" label="Delete this item" onClick={onDelete} />
             ))}
-          <IconButton
-            icon={node.expanded ? 'collapse' : 'expand'}
-            label={node.expanded ? 'Collapse linked items' : 'Expand linked items'}
-            onClick={() => (node.expanded ? onCollapse() : onExpand(item, display))}
-            disabled={!node.expanded && !vm.expandable}
-          />
           <IconButton icon="x" label="Close item" onClick={onClose} />
         </canvas-node-buttons>
       </canvas-node-header>
       <item-node-body>
         <item-node-label-row>
           <item-node-label>{(item ?? node.item).displayLabel}</item-node-label>
-          <DisplayMenuView options={vm.options} display={display} onChange={vm.setDisplay} />
+          <DisplayMenuView options={vm.options} display={display} onChange={vm.chooseDisplay} />
         </item-node-label-row>
         <Reasons reasons={Object.values(reasons ?? {}).flat()} />
         <Lagging lines={vm.lagging} />
@@ -83,7 +81,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
           <WaysView
             ways={ways}
             itemType={node.item.itemType}
-            onLink={(name) => onStartLink(name, vm.linkedIds(name))}
+            onLink={(name) => vm.startLink(name, onStartLink)}
             onDelete={onDelete}
           />
         )}
@@ -109,7 +107,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             />
             {Object.keys(type?.links ?? {}).map((name) => (
               <draft-node-link key={name}>
-                <Button variant="ghost-secondary" icon="plus" onClick={() => onStartLink(name, vm.linkedIds(name))}>
+                <Button variant="ghost-secondary" icon="plus" onClick={() => vm.startLink(name, onStartLink)}>
                   Link {name}
                 </Button>
               </draft-node-link>
@@ -120,7 +118,9 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
           <ItemDetails
             item={vm.shownItem}
             display={vm.shownDisplay}
-            pullOutLinked={(linked) => onPullOut(linked, null)}
+            pullOutLinked={(linked, link, name) => onPullOut(linked, null, link && { parentId: node.id, owner: item, link, name, chosen: vm.shownDisplay.links[name] })}
+            outLinks={outLinks}
+            explode={{ onExpand: (only) => onExpand(item, display, only), onCollapse, owned: ownedLinks, folds }}
             linkEdit={{
               type,
               changes: linkChanges,
@@ -145,6 +145,7 @@ function ItemNodeView({ node, schema, zoom, selected, pending, linkState, onMove
             }}
             onPreview={onPreview}
             onPullOutBinary={onPullOutBinary}
+            sections={vm.sections}
             facts={{ isAdmin, recalculation: vm.recalculation, onRecalculate: vm.recalculate }}
           />
         ) : (

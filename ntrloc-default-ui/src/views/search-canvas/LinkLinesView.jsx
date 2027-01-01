@@ -7,12 +7,12 @@ import { centre, exit } from './lineGeometry'
 
 /**
  * The links between broken-out items, as lines on the canvas: each end labelled with the link's name as seen from that
- * end's item, and midway the link's own box (LinkBoxView) with the properties the display picked; while either end is
+ * end's item, while either end is hovered or selected (`labelled`), and midway the link's own box (LinkBoxView) with the properties the display picked; while either end is
  * being edited, that's where the link is edited or removed. A link to be removed, or to go with an item to be deleted
  * (an end in `gone`), is drawn as such until it's saved.
  * Lines join the boxes' edges, so the labels sit outside them. A group's line is only a line.
  */
-function LinkLinesView({ lines, boxes, schema, editing, changes, gone, onEdit, onRemove, onRestore }) {
+function LinkLinesView({ lines, labelled, boxes, schema, editing, changes, gone, onEdit, onRemove, onRestore }) {
   const drawn = lines.flatMap((line) => {
     const from = boxes[line.from]
     const to = boxes[line.to]
@@ -35,12 +35,16 @@ function LinkLinesView({ lines, boxes, schema, editing, changes, gone, onEdit, o
           return (
             <g key={line.id} className={changes[line.id]?.removed || gone.has(line.from) || gone.has(line.to) ? 'link-line-removed' : undefined}>
               <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
-              <text x={fromLabel.x} y={fromLabel.y}>
-                {line.name}
-              </text>
-              <text x={toLabel.x} y={toLabel.y}>
-                {line.reverse}
-              </text>
+              {(labelled.has(line.from) || labelled.has(line.to)) && (
+                <>
+                  <text x={fromLabel.x} y={fromLabel.y}>
+                    {line.name}
+                  </text>
+                  <text x={toLabel.x} y={toLabel.y}>
+                    {line.reverse}
+                  </text>
+                </>
+              )}
             </g>
           )
         })}

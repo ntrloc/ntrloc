@@ -68,6 +68,7 @@ public class ItemReadService {
     private final ItemBinaries itemBinaries;
     private final BinaryLinkRegisterReader binaryLinks;
     private final BinaryReadService binaryRead;
+    private final ItemAggregates aggregates;
 
     /**
      * Creates the service.
@@ -84,12 +85,14 @@ public class ItemReadService {
      * @param itemBinaries adds the binaries items hold
      * @param binaryLinks reads item–binary links
      * @param binaryRead reads binaries
+     * @param aggregates works out what projections ask of items
      */
     public ItemReadService(RegisterStoreReader registerStore, ItemProjectionEngine projectionEngine, SchemaService schemaService,
                              AccessService accessService, ProjectedUserInfoEnricher userInfoEnricher, ItemEditReader edit,
                              ProxyProjection proxies, DisplayBinaries displayBinaries, PeeringOrigins origins, ItemBinaries itemBinaries,
-                             BinaryLinkRegisterReader binaryLinks, BinaryReadService binaryRead) {
+                             BinaryLinkRegisterReader binaryLinks, BinaryReadService binaryRead, ItemAggregates aggregates) {
         this.binaryRead = binaryRead;
+        this.aggregates = aggregates;
         this.origins = origins;
         this.itemBinaries = itemBinaries;
         this.binaryLinks = binaryLinks;
@@ -178,7 +181,9 @@ public class ItemReadService {
                         spec.properties(), categories, true))), grants, spec.links(), displayBinary);
         return (displayBinary ? displayBinaries.add(projected, grants, categories, binaryBaseUrl) : projected)
                 .map(item -> itemBinaries.add(List.of(item), spec.binaries(), allowedItemTypeIds, grants, categories, binaryBaseUrl).getFirst())
-                .map(item -> edit.annotate(item, grants, categoryIds));
+                .map(item -> edit.annotate(item, grants, categoryIds))
+                .map(item -> spec.aggregates() == null || spec.aggregates().isEmpty() ? item
+                        : item.withAggregates(aggregates.of(spec.itemId(), actualItemTypeId.get(), spec.aggregates(), grants, categories)));
     }
 
     private static <T> Supplier<T> memoized(Supplier<T> supplier) {

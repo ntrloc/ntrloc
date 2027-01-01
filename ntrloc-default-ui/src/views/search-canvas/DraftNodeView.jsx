@@ -9,7 +9,7 @@ import BinarySlotView from './BinarySlotView'
 import { dragNode } from './dragNode'
 import { PropertyFields, Reasons } from './FieldView'
 import { treeOf } from './propertyTree'
-import { typeColor } from './typeColor'
+import { useTypeStyle } from './typeColor'
 import { useReportedSize } from './useReportedSize'
 
 /**
@@ -21,6 +21,7 @@ rest of it. reasons: what the change still needs of
  */
 function DraftNodeView({ node, schema, types, reasons, linkState, onMove, onFocus, onRemove, onChooseType, onValue, onStartLink, onAddBinaries, onRemoveBinary, onBinaryValue, onSize }) {
   const ref = useReportedSize(onSize)
+  const typeStyle = useTypeStyle()
   const type = types.find((t) => t.name === node.typeName)
   const links = schema.items.find((t) => t.name === node.typeName)?.links ?? {}
   return (
@@ -32,7 +33,7 @@ function DraftNodeView({ node, schema, types, reasons, linkState, onMove, onFocu
       data-target={linkState === 'target' ? '' : undefined}
       data-dim={linkState === 'dim' ? '' : undefined}
     >
-      <draft-node-header style={node.typeName ? { background: typeColor(node.typeName) } : undefined} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
+      <draft-node-header style={node.typeName ? typeStyle(node.typeName) : undefined} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>
         <span>New</span>
         <Select value={node.typeName} onChange={(e) => onChooseType(e.target.value)} aria-label="Item type">
           <option value="">choose a type…</option>

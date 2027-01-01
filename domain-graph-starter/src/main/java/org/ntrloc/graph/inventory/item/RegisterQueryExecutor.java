@@ -249,6 +249,38 @@ public class RegisterQueryExecutor {
         return result;
     }
 
+    /**
+     * How many visible links an item has, by the perspective they're seen through: the links links() would return for
+     * it, counted rather than read. Perspectives with none are left out.
+     *
+     * @param itemId the item, by its business id
+     * @param access which links the caller may see
+     * @param categories where items' categories come from
+     * @return the counts, by perspective id
+     */
+    public Map<UUID, Integer> countLinks(UUID itemId, LinkAccess access, CategorySource categories) {
+        SqlFragment visibility = linkVisibility(access, categories);
+        Map<String, Object> params = new HashMap<>(visibility.params());
+        params.put("itemId", itemId);
+        Map<UUID, Integer> counts = new HashMap<>();
+        jdbcClient.sql("""
+                SELECT rilp_mine.perspective_id, COUNT(*) AS link_count
+                FROM register_item ri_mine
+                JOIN register_item_item_link_perspective rilp_mine  ON rilp_mine.register_item_id = ri_mine.id
+                JOIN register_item_item_link                  rl         ON rl.id = rilp_mine.register_link_id AND rl.state = 'COMMITTED'
+                JOIN register_item_item_link_perspective rilp_other ON rilp_other.register_link_id = rl.id AND rilp_other.id != rilp_mine.id
+                JOIN register_item                  ri_other   ON ri_other.id = rilp_other.register_item_id AND ri_other.state = 'COMMITTED'
+                WHERE ri_mine.item_id = :itemId
+                  AND ri_mine.state = 'COMMITTED'
+                  %s
+                  %s
+                GROUP BY rilp_mine.perspective_id
+                """.formatted(visibility.sql(), WithheldItems.notWithheld("ri_other")))
+                .params(params)
+                .query((RowCallbackHandler) rs -> counts.put(rs.getObject(COL_PERSPECTIVE_ID, UUID.class), rs.getInt("link_count")));
+        return counts;
+    }
+
     @Nullable
     private static LinkStanding standing(@Nullable Integer revision, @Nullable Integer latest) {
         return revision == null || latest == null ? null : new LinkStanding(revision, latest);

@@ -118,7 +118,8 @@ the user has seen does it. At a previous employer, the DAM's inability to do thi
 system and UI just to simulate it, and its users despised the DAM for that reason.
 
 The backend already goes some of the way (the projection engine searches across links and across types); the UI
-has to make it as direct as filtering on an item's own properties.
+has to make it as direct as filtering on an item's own properties. **Filtering** through links isn't there yet: see
+§15 (2026-12-31).
 
 ## 5. What the UI needs from the backend
 
@@ -628,3 +629,253 @@ default UI's now) and the user schema cache that only they read; the admin UI's 
 - **Search templates.** Users run the same *style* of search again and again, changing only the values. Let them save
   a search as a template, then start a new search from it and fill in today's values. The user has built this before;
   the most demanding researchers sent the team fruit baskets in thanks.
+
+## 14. Aggregates: when the data itself isn't what's wanted
+
+> [!CAUTION]
+> **⚠️ BEFORE ANY AGGREGATE IS BUILT: INDEX `register_item_item_link_perspective`. ⚠️**
+>
+> **As of 2026-12-31 this table has NO index** (checked: the baseline migration and every later one). Every link count
+> filters it on `(register_item_id, perspective_id)`: the aggregates here, and the cardinality checks that already run
+> today (`RegisterStore.countLinksForPerspective`). Without an index, **every count scans the whole table**, and as a
+> criterion or sort a count runs **for every candidate item**, not just a page's worth.
+>
+> - **Add, in a new migration:** `(register_item_id, perspective_id)`, and `register_link_id` for the join back to the
+>   link. `EXPLAIN` on realistic data first, to confirm nothing else covers it.
+> - **Benchmark before and after** (the projection benchmark, plus a high fan-out link).
+> - **This is step zero of the first slice. It is not optional and not "later".**
+
+**Discussion opened** (2026-12-31). Sometimes what the user wants is a number about the data, not the data: "products
+with at least 2 contributors", "contributors credited as author on at least 5 products", "this product, but just how
+many genres it has, not the genres". Aggregates over an item's links and its multi-valued properties, used two ways:
+
+| | Over links | Over a multi-valued property |
+|---|---|---|
+| **As a criterion** (which items) | products with ≥ 2 contributors | products with ≥ 3 genres |
+| **As a result** (what comes back) | this product's contributor count, not its contributors | how many genres, not which |
+
+- **Counting only some links.** "Contributors credited as author on ≥ 5 products" counts only the links whose own
+  properties match (`role` = author): a count with a condition on the link (and, in time, on the linked item).
+- **More than counts.** Sum, average, min and max over linked items' properties or list values ("a contributor's
+  average product price").
+- **Sorting by one.** Contributors by how many products they're on.
+- **Load buttons** (where this came up, 2026-12-31). On the canvas, linked items needn't be fetched up front: an item
+  could come with a count per link and nothing else, and offer "Load contributors (10)" only for links that have any,
+  fetching that link's items when clicked. The simplest aggregate as a result.
+
+**The rule for all of it: visibility.** An aggregate counts only what the user could see: links they may read through
+the item's categories, whose target type and target item they may read (the projection's own link access). A filter
+reveals as much as a result: "products with ≥ 2 contributors" counting hidden links would leak that they exist.
+
+**What exists** (2026-12-31):
+
+- Search's filter (`inventory.lang.Predicate`) has AND/OR/NOT, property value, property exists and state: no
+  aggregates, and no link predicates at all, so not yet "products linked to this contributor" either (§4).
+- The pipeline and marker condition language (`configuration/access/lang/predicate`) already has the vocabulary:
+  `LINK_COUNT`, `LINK_IS_PRESENT`, list size/sum/avg/min/max, `COUNTED`. It evaluates in memory, an item at a time;
+  search needs the same ideas as SQL, so the shapes can be shared, not the evaluator.
+- The register counts links per item and perspective, in bulk (cardinality checks), but every committed link, not
+  just those the caller may see.
+- A projection can name the links to fetch (`links: { contributors: {} }`; none with `{}`), which is how a link's items
+  would load on demand.
+
+**Proposed first slice:** **step zero, the index on `register_item_item_link_perspective` (see the warning at the top of
+§14)**; then per-link counts as a result (an item fetched with counts, not links) and link count as a search criterion,
+both on one count query that applies the projection's link access.
+
+**Agreed: typed aggregates** (2027-01-01, the user). Each aggregate carries a `type`, as search's predicates do, and
+takes only that type's arguments; anything else, or an unknown type, is a 400. Where each type may be used is a fact
+about the type. This replaces the untyped `{ count: "contributors" }` in the examples below:
+
+```json
+"aggregates": { "linkCounts":       { "type": "GROUPED_LINK_COUNT" } }
+"aggregates": { "contributorCount": { "type": "LINK_COUNT", "link": "contributors" } }
+```
+
+Sorting is left until aggregates have been seen working: the user leans towards one structured sort across everything
+sortable.
+
+**Progress** (2027-01-01):
+
+- **Step zero: built.** The baseline migration now indexes `(register_item_id, perspective_id)` and
+  `(register_link_id)` (first a migration of its own, folded into the baseline the same day). Before it, the single-item link count's plan scanned the whole table twice (20,000 rows,
+  benchmark data). Benchmark: `aggregates-baseline` (before) against `link-perspective-index` (after). The benchmark's
+  facets scenario was dropped: it asked for string and number facets, which facets no longer allow.
+- **`GROUPED_LINK_COUNT`: built**, on single-item projections only (`ItemProjectionSpec.aggregates`). The item comes back
+  with `aggregates: { <name>: { <link>: n } }`, counting the links a projection of them would return (the same link
+  access, withheld targets left out); a link with none is left out. Not on proxies. Tested in
+  `LinkCountAggregateIntegrationTest`.
+- **`GROUPED_BINARY_LINK_COUNT`: built** (the user: binary links are different things, so a sibling type, not one
+  answer for both). Binary links the caller may read, counted by name. Tested in `ItemBinariesProjectionIntegrationTest`.
+- **Canvas, as the user's mockup (2027-01-01):** no load buttons. Every link and binary link an item node has is a
+  section, "contributors (2)", with what its items are as type chips at the right, once per section rather than a type
+  band on every tile (tiles name their type only when a section mixes types). A node reads what its display shows to
+  start with; everything else is a folded section, as if already loaded, and opening it reads it. Editing, or starting
+  a link, opens what's needed. Search results' sections have the same header, for the links the search fetched.
+
+**Shape: leaning, not decided** (2026-12-31; deserves further consideration). A projection asks for properties, links,
+aggregates, or any combination: aggregates a part of their own, beside the other two.
+
+- **Set aside: aggregates as pseudo-properties** (`properties: [name, count(covers), dateCreated]`, the user's first
+  thought). It mixes stored values with computed ones in one namespace, and everything reading `properties` would have
+  to tell them apart.
+- **Named by the client.** `aggregates: { contributorCount: { count: "contributors" }, authorCount: { count:
+  "contributors", where: role = author }, genreCount: { count: "genres" } }`; each item comes back with `aggregates: {
+  contributorCount: 10, authorCount: 3, genreCount: 4 }`. Names let two counts of one link under different conditions
+  sit side by side, and never collide with properties.
+- **One definition, three uses, by name** (the user's refinement): a result, a criterion, a sort key. Defined once in
+  the request, an aggregate is referred to by its name wherever else it's used, as SQL names a computed column:
+
+  ```json
+  {
+    "itemTypeName": "Product",
+    "aggregates": { "contributorCount": { "count": "contributors" } },
+    "filter": { "type": "AGGREGATE", "aggregate": "contributorCount", "operator": "GT", "value": 3 },
+    "sort": { "aggregate": "contributorCount", "direction": "DESC" }
+  }
+  ```
+
+  The number shown is the number filtered and sorted on; a template can say "contributorCount more than ___"; a
+  condition (`authorCount`: contributors where role = author) is written once. To work out:
+  - *Namespaces kept apart.* Sorting today is `sortField: "<property path>"`; a sort or filter on an aggregate says so
+    (`{ aggregate: … }`), so one named like a property is never taken for it.
+  - *Every defined aggregate comes back,* even one used only to filter: nearly free, and what's seen is what was
+    filtered.
+  - *Names belong to their level.* A link spec's own aggregates are referred to within it; filtering or sorting linked
+    items by them, later.
+  - *Cost.* Sorting or filtering by one computes it for every matching item before paging, not just a page's worth: a
+    grouped count given an index on the link's source and perspective, but the part to benchmark at scale.
+  - *Facets on aggregates* would follow ("how many products have 1, 2, 3+ contributors").
+  - *Aliases are the engine's own.* A client's name never goes into SQL (injection, quoting): the engine gives each
+    aggregate a safe alias (`agg_0`, …) and maps names to it. And as `WHERE` can't see a `SELECT` alias, each aggregate
+    is computed a level down (a `LEFT JOIN LATERAL` subquery, or a CTE), `coalesce`d to 0 so items with no links stay
+    in, and the outer query filters, sorts and returns that one column:
+
+    ```sql
+    SELECT ri.item_id, coalesce(agg.agg_0, 0) AS agg_0
+    FROM register_item ri
+    LEFT JOIN LATERAL (
+      SELECT count(*) AS agg_0
+      FROM register_item_item_link_perspective rilp
+      JOIN register_item_item_link rl ON rl.id = rilp.register_link_id
+      WHERE rilp.register_item_id = ri.id AND rilp.perspective_id = :contributors
+        AND rl.state = 'COMMITTED'   -- plus the projection's link access
+    ) agg ON true
+    WHERE ri.item_type_id = :product AND coalesce(agg.agg_0, 0) > 3
+    ORDER BY agg_0 DESC
+    LIMIT 25
+    ```
+
+    That subquery runs per candidate item: the reason for the index at the top of §14.
+- **Nested as links are.** A link's spec can carry aggregates of its own, so linked items bring theirs (a product's
+  contributors, each with their product count). The load buttons are then an item fetched with no links and per-link
+  counts.
+- **Not facets.** Facets aggregate the whole result set (how many results have each format); these are per item. The
+  names and docs keep the two apart.
+- **Visibility once:** every aggregate, whichever use, counts only what the caller could see.
+- **Which aggregates where** (2026-12-31). Cost comes from the use, not the syntax:
+
+  | Use | Work | Bounded by |
+  |---|---|---|
+  | A result, one item | one grouped query over its links | the item |
+  | A result, a collection's page | one grouped query over the page | the page size (capped) |
+  | A criterion or sort | every matching item, before paging | nothing but the data |
+
+  1. **"Every link counted" only at the root of a single-item projection** (a canvas node's load buttons): not in a
+     collection, and not nested in a link spec, where a link's items are a collection in disguise.
+  2. **A collection names its aggregates,** and the server may cap how many.
+  3. **Criteria and sorts use named aggregates only** (they refer by name anyway): the costly case, where the
+     benchmarks and the index matter most.
+
+  Rule 1 is about asking for what will be shown, not a hard limit: a collection could name every link. The real
+  protection is the page cap, an aggregate cap, care with criteria and sorts, and the index. Rejected requests get a
+  400 with the reason ("counts of every link are for a single item; name the links for a collection").
+- **The cost:** three parallel parts make the request bigger; each stays simple.
+
+**Downstream: category pipelines reading through projections** (2026-12-31; why now: the end-user UI keeps raising
+these questions, and they're better answered before a real user finds the gaps). How pipelines are written stays as it
+is; only how their execution fetches facts would change, once projections have aggregates.
+
+- **Today.** `PrefetchedFacts` derives a pipeline's read paths (`ReadPaths.derive`) and walks them a step at a time
+  with its own register queries (linked item ids per perspective for the whole batch, then properties per type), and
+  every predicate is evaluated in memory. `LINK_COUNT` fetches every linked id to count them: 10,000 for a contributor
+  on 10,000 products, to answer "at least 5?".
+- **With aggregates.** A path ending in an aggregate (`LINK_COUNT`, a list size, a `COUNTED` whose test a projection
+  can express) asks the projection engine for the number, a `count(*)`; anything projections can't express yet is
+  fetched and evaluated in memory as now, so it moves over a predicate at a time. Later the walk itself (a nested link
+  spec in all but name) could go through the engine too: query tuning in one place, not two.
+- **To settle first:**
+  - *Full visibility.* Pipelines see everything, so a category never depends on who triggered the decision: a system
+    mode, tied to no user (the engine has `LinkAccess.Unrestricted`, for admins).
+  - *Ids, not names.* Through the engine's internal layer (`ExplicitProjection`, perspective ids), not the JSON spec.
+  - *Reading inside the write.* Decisions run as items change; the projection must read in the same transaction, to see
+    the change being decided on. Not yet checked how the engine gets its connection: verify first.
+  - *Package boundary.* `FactResolver` stays the seam (the language package never touches a database); only
+    `PrefetchedFacts` calls the engine, a dependency the architecture rules must allow.
+  - *Benchmarks* before and after: the projection benchmark, plus a pipeline over a high fan-out link.
+- **Order:** projections get aggregates; `PrefetchedFacts` asks for counts where it can; its walk maybe later.
+
+## 15. Filtering through links
+
+**Discussion opened** (2026-12-31); makes §4 concrete. The canonical case: *covers linked to a product where
+`product.embargoed = true`*. Also "products where a contributor is credited as Translator", "covers whose product has a
+French contributor".
+
+**What exists** (2026-12-31): nothing. Search's filter (`inventory.lang.Predicate`) becomes the engine's `Condition`
+tree (`ItemProjectionEngine.toCondition`), which `RegisterStore` compiles to SQL: AND/OR/NOT, property exists, property
+compare, in state — all on the item's own properties. §4's "the engine searches across links" holds for fetching
+linked items, not for filtering by them.
+
+> [!CAUTION]
+> **The missing index at the top of §14 (`register_item_item_link_perspective`) hurts link filters exactly as much as
+> aggregates:** every candidate item runs an `EXISTS` against that table. **Step zero here too.**
+
+**Agreed: a predicate of its own, never a property filter in disguise** (the user, 2026-12-31). A link filter states a
+fact about an item's *links*, not about its properties, and every client (the default UI included) has to say so
+explicitly. No dotted property paths (`product.embargoed`) that quietly cross a link: properties and links stay
+distinct in the language, as they are in projections' `properties` and `links` (and §14's `aggregates`).
+
+**Proposed shape:** `LINK`: "has at least one link through this perspective such that…".
+
+```json
+{ "type": "LINK", "link": "product",
+  "item": { "type": "PROPERTY_VALUE", "propertyName": "embargoed", "operator": "EQ", "value": "true" } }
+```
+
+with tests on the link's own properties beside those on the item at its far end (field names to settle):
+
+```json
+{ "type": "LINK", "link": "contributors",
+  "linkWhere": { "type": "PROPERTY_VALUE", "propertyName": "role", "operator": "EQ", "value": "Translator" },
+  "item": { "type": "PROPERTY_VALUE", "propertyName": "nationality", "operator": "EQ", "value": "French" } }
+```
+
+- **Both tests hold for the same link.** The second example is *a* contributor credited as Translator *and* French,
+  not some Translator and, separately, some French contributor; that reading is two `LINK`s under AND. Easy to get
+  wrong, so one `LINK` means one link.
+- **It nests: many hops.** `item` is an ordinary filter, so it may hold another `LINK` ("covers whose product has a
+  French contributor").
+- **Quantifiers through NOT.** None: `NOT LINK` (covers with no embargoed product). All: `NOT LINK … NOT(…)` (covers
+  whose products are all embargoed) — **open:** a cover with no products passes "all", logically true, rarely what's
+  meant; decide whether "all" wants "and at least one". At least N: §14's aggregates, the same idea with a count.
+- **The decision language's shape.** This is `StepToLink` / `StepToItem` plus a predicate in
+  `configuration/access/lang`; if the two languages converge (§14), `LINK` is where they meet. Match its semantics now
+  (one instance vs. any), while the API names links by perspective name and pipelines by id.
+
+**SQL:** a correlated `EXISTS` per candidate: from the item's row in `register_item_item_link_perspective`, to the
+committed link, to the item at the far end and its properties, with the visibility conditions joined in. Nested `LINK`s
+nest `EXISTS`. Benchmark with a high fan-out link, before and after the index.
+
+**Visibility, twice:**
+
+- **The hop.** The link must be readable through the item's categories, and the far item's type and the far item
+  readable: otherwise matching reveals links the user may not see.
+- **The far property.** `embargoed` must be readable on the product: otherwise "covers whose product is embargoed" says
+  something about products the user can't read. The engine checks own filtered properties with
+  `requirePropertyReadableByAnyCategory`; **to check:** whether own-property filtering holds per item or only "readable
+  in some category", which sets how strict the far end must be.
+
+**UI:** a criterion row's property picker becomes a tree, like the Display menu: the item's own properties, then
+"product ›" with the link's properties and the product's beneath it ("product › embargoed is true"). Picking across a
+link is the same gesture as picking within a property group, but the row says it's a link ("product ›"), and the
+request it makes is a `LINK`.

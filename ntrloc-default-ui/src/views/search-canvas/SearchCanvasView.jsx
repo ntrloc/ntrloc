@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import Button from '@ntrloc/ui-controls/button/Button'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { linksOut, linksOwned } from './canvasModel'
 import { refOf } from './changeRequest'
 import BinaryNodeView from './BinaryNodeView'
 import DraftNodeView from './DraftNodeView'
@@ -13,6 +14,7 @@ import LinkLinesView from './LinkLinesView'
 import PendingLinksView from './PendingLinksView'
 import PreviewView from './PreviewView'
 import SearchNodeView from './SearchNodeView'
+import SettingsView from '../settings/SettingsView'
 import { useSearchCanvasViewModel } from './SearchCanvasViewModel'
 import './SearchCanvasView.css'
 
@@ -33,6 +35,13 @@ function SearchCanvasView() {
   const canvasRef = useRef(null)
   const vm = useSearchCanvasViewModel(canvasRef)
   const { schema, nodes, view, change, reasons } = vm
+  // The node under the pointer: its lines' labels show, as the selected node's do.
+  const [hoveredId, setHoveredId] = useState(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const hover = (e) => {
+    const id = e.target.closest?.('[data-tile-id]')?.dataset.tileId
+    setHoveredId(id === undefined ? null : Number(id))
+  }
 
   return (
     <search-canvas-view>
@@ -45,6 +54,9 @@ function SearchCanvasView() {
             New item
           </Button>
         )}
+        <Button variant="secondary" icon="settings" onClick={() => setSettingsOpen(true)}>
+          Settings
+        </Button>
         {vm.error && <span className="search-canvas-error">{vm.error}</span>}
         {change.linking && (
           <span className="search-canvas-linking">Click a lit item to link it as {change.linking.name} · Escape to cancel</span>
@@ -71,6 +83,7 @@ function SearchCanvasView() {
           </change-summary>
         )}
       </search-canvas-toolbar>
+      {settingsOpen && <SettingsView schema={schema} onClose={() => setSettingsOpen(false)} />}
       {vm.readOnly && (
         <search-canvas-band role="status">
           In sandbox '{vm.sandboxName}' — items are read here; they can't be changed in a sandbox yet.
@@ -82,13 +95,17 @@ function SearchCanvasView() {
         onPointerDownCapture={vm.pressWhileLinking}
         onPointerMove={vm.movePointer}
         data-linking={change.linking ? '' : undefined}
+        onDragStartCapture={vm.startDrag}
         onDragOver={vm.dragOver}
         onDrop={vm.drop}
+        onPointerOver={hover}
+        onPointerLeave={() => setHoveredId(null)}
         onDragEnd={vm.endPull}
       >
         <search-canvas-world style={{ transform: `scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
           <LinkLinesView
             lines={vm.lines}
+            labelled={new Set([hoveredId, vm.selectedId])}
             boxes={vm.boxes}
             schema={schema}
             editing={vm.editingIds}
@@ -145,10 +162,12 @@ function SearchCanvasView() {
                   {...common}
                   schema={vm.schema}
                   onPreview={vm.showPreview}
-                  onPullOut={(item) => vm.pullOut(item, null)}
+                  outLinks={linksOut(nodes, vm.lines, node.id)}
+                  ownedLinks={linksOwned(nodes, vm.lines, node.id)}
+                  onPullOut={vm.pullOut}
                   onPullOutBinary={vm.pullOutBinary}
-                  onExpand={(holders) => vm.expandBinary(node.id, holders)}
-                  onCollapse={() => vm.collapse(node.id)}
+                  onExpand={(holders, linked, only) => vm.expandBinary(node.id, holders, linked, only)}
+                  onCollapse={(only) => vm.collapseLinks(node.id, only)}
                 />
               )
             if (node.kind === 'group')
@@ -164,6 +183,8 @@ function SearchCanvasView() {
               <ItemNodeView
                 key={node.id}
                 {...common}
+                outLinks={linksOut(nodes, vm.lines, node.id)}
+                ownedLinks={linksOwned(nodes, vm.lines, node.id)}
                 zoom={view.zoom}
                 pending={change.edits[node.item.itemId]}
                 linkState={vm.linkStateOf(node)}
@@ -177,7 +198,7 @@ function SearchCanvasView() {
                 deletes={change.deletes}
                 binaries={vm.binaries}
                 onPreview={(binary, name) => vm.showPreview(binary, `${node.item.displayLabel ?? ''} · ${name}`, heldThrough(node.item, name))}
-                onPullOutBinary={(binary, name) => vm.pullOutBinary(binary, heldThrough(node.item, name))}
+                onPullOutBinary={(binary, name) => vm.pullOutBinary(binary, heldThrough(node.item, name), { parentId: node.id, name })}
                 onDelete={() => change.deleteItem(node.item)}
                 onKeep={() => change.keepItem(node.item.itemId)}
                 onToggleEdit={() => vm.toggleEditing(node.id)}
@@ -185,8 +206,8 @@ function SearchCanvasView() {
                 onRemoveLink={change.removeExistingLink}
                 onRestoreLink={change.restoreLink}
                 onPullOut={vm.pullOut}
-                onExpand={(item, display) => vm.expand(node.id, item, display)}
-                onCollapse={() => vm.collapse(node.id)}
+                onExpand={(item, display, only) => vm.expand(node.id, item, display, only)}
+                onCollapse={(only) => vm.collapseLinks(node.id, only)}
               />
             ) : (
               <SearchNodeView

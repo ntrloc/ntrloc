@@ -53,7 +53,10 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
       data-maximized={maximized ? '' : undefined}
     >
       <canvas-node-header onPointerDown={maximized ? undefined : (e) => dragNode(e, onFocus, onMove)} onDoubleClick={(e) => !e.target.closest('button') && onToggleMaximize()}>
-        <span>{vm.title}</span>
+        <span>
+          {vm.title}
+          {vm.took && <span className="search-node-took"> ({vm.took})</span>}
+        </span>
         <canvas-node-buttons>
           <IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? 'Restore search' : 'Maximize search'} onClick={onToggleMaximize} />
           <IconButton icon="x" label="Close search" onClick={onClose} />

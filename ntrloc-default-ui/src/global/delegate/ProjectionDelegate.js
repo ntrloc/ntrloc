@@ -23,11 +23,17 @@ export async function fetchCollection(spec, sandboxId = null) {
 }
 
 /**
- * One item with every direct link one hop out, its states, and its display image, in live or a sandbox; null when it
- * isn't there (or the user can't read it there).
+ * One item, its states, and its display image, in live or a sandbox; null when it isn't there (or the user can't read it
+ * there). With every direct link and binary link one hop out, or given links / binaries (names), only those; given
+ * counts, with how many of each link and binary link it has (aggregates.linkCounts and .binaryCounts, by name).
  */
-export async function fetchItem(itemTypeName, itemId, sandboxId = null) {
-  const res = await post(workspaceAddress(sandboxId, 'projection/item'), { itemTypeName, itemId, includeDisplayBinary: true, includeStates: true })
+export async function fetchItem(itemTypeName, itemId, sandboxId = null, { links, binaries, counts = false } = {}) {
+  const spec = { itemTypeName, itemId, includeDisplayBinary: true, includeStates: true }
+  const only = (names) => Object.fromEntries(names.map((name) => [name, {}]))
+  if (links) spec.links = only(links)
+  if (binaries) spec.binaries = only(binaries)
+  if (counts) spec.aggregates = { linkCounts: { type: 'GROUPED_LINK_COUNT' }, binaryCounts: { type: 'GROUPED_BINARY_LINK_COUNT' } }
+  const res = await post(workspaceAddress(sandboxId, 'projection/item'), spec)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Couldn't load the item (${res.status})`)
   return res.json()

@@ -43,6 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -120,6 +122,31 @@ public class ItemBinaries {
                     held.get(itemId).get(level.name()).addAll(links));
         }
         return items.stream().map(i -> own.contains(i) ? i.withBinaries(held.getOrDefault(i.itemId(), Map.of())) : i).toList();
+    }
+
+    /**
+     * How many binaries a (local) item holds, by binary link name: through the binary links the caller may read, as add
+     * would return them; a binary link with none is left out.
+     *
+     * @param itemId the item
+     * @param itemTypeId its type
+     * @param grants the caller's grants
+     * @param categories where items' categories come from
+     * @return the counts, by binary link name
+     */
+    public Map<String, Integer> counts(UUID itemId, UUID itemTypeId, UserGrantsView grants, CategorySource categories) {
+        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream()
+                .filter(t -> t.id().equals(itemTypeId)).findFirst().orElse(null);
+        Map<String, Integer> counts = new TreeMap<>();
+        if (type == null) return counts;
+        Map<UUID, Set<UUID>> read = new HashMap<>(1);
+        Supplier<Set<UUID>> itemCategories = () -> read.computeIfAbsent(itemId, id -> registerStore.getCategoryIdsForItem(id, categories));
+        type.binaryLinks().forEach((name, perspective) -> {
+            if (!grants.mayReadBinaryLink(itemCategories, perspective.id())) return;
+            int count = binaryLinks.counts(List.of(itemId), perspective.id()).getOrDefault(itemId, 0);
+            if (count > 0) counts.put(name, count);
+        });
+        return counts;
     }
 
     private static boolean holdsThrough(AdminItemDefinitionView type, Level level) {

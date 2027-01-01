@@ -7,7 +7,7 @@ import './Dialog.css'
 
 /**
  * A modal dialog with a title, body and action buttons. Escape cancels; a backdrop click doesn't, so typing isn't lost.
- * Shown by rendering it, so each opening starts fresh. size: 'medium' or 'large'.
+ * Shown by rendering it, so each opening starts fresh. size: 'medium', 'large' or 'full' (the whole window).
  */
 function Dialog({ title, onCancel, actions, size, children }) {
   const titleId = useId()
