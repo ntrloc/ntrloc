@@ -215,7 +215,7 @@ class ProjectionBenchmark {
     private List<Timing> timeVideos(BenchmarkHttp http, Map<String, String> principals, int warmup, int iterations, UUID visibleVideo,
                                     UUID visibleBinary, int videos) {
         ToLongFunction<JsonNode> total = r -> r.get("totalCount").asLong();
-        Map<String, Object> page = Map.of("itemTypeName", VIDEO, "sortField", "name", "sortDirection", "ASC", "limit", 50);
+        Map<String, Object> page = Map.of("itemTypeName", VIDEO, "sort", byProperty("name", "ASC"), "limit", 50);
         List<Scenario> scenarios = List.of(
                 new Scenario(PAGE_WITH_BINARIES, "/api/projection/collection", page, total),
                 new Scenario(PAGE_WITHOUT_BINARIES, "/api/projection/collection", with(page, "binaries", Map.of()), total),
@@ -247,13 +247,13 @@ class ProjectionBenchmark {
 
     private List<Scenario> scenarios(Seeded seeded) {
         ToLongFunction<JsonNode> total = r -> r.get("totalCount").asLong();
-        Map<String, Object> page = Map.of("itemTypeName", PRODUCT, "sortField", "name", "sortDirection", "ASC", "limit", 50);
+        Map<String, Object> page = Map.of("itemTypeName", PRODUCT, "sort", byProperty("name", "ASC"), "limit", 50);
         return List.of(
                 new Scenario("products: first page", "/api/projection/collection", page, total),
                 new Scenario("products: deep page", "/api/projection/collection",
                         with(page, "offset", (int) seeded.visibleProducts() / 2), total),
                 new Scenario("products: filtered, sorted", "/api/projection/collection", Map.of(
-                        "itemTypeName", PRODUCT, "sortField", "price", "sortDirection", "DESC", "limit", 50,
+                        "itemTypeName", PRODUCT, "sort", byProperty("price", "DESC"), "limit", 50,
                         "filter", Map.of("type", "AND", "predicates", List.of(
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "quantity", "operator", "GREATER_THAN_OR_EQUAL", "value", "500"),
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "price", "operator", "LESS_THAN", "value", "250")))), total),
@@ -265,10 +265,18 @@ class ProjectionBenchmark {
                 new Scenario("products: with permissions", "/api/projection/collection",
                         with(page, "includePermissions", true), total),
                 new Scenario("assets: cross-type", "/api/projection/collection",
-                        Map.of("itemTypeName", ASSET, "sortField", "name", "sortDirection", "ASC", "limit", 50), total),
+                        Map.of("itemTypeName", ASSET, "sort", byProperty("name", "ASC"), "limit", 50), total),
                 new Scenario("product: item with links", "/api/projection/item", Map.of(
                         "itemTypeName", PRODUCT, "itemId", seeded.visibleProductId(), "links", Map.of(SUPPLIERS, Map.of())),
-                        r -> r.has("itemId") ? 1 : 0));
+                        r -> r.has("itemId") ? 1 : 0),
+                new Scenario("products: by link count", "/api/projection/collection", Map.of("itemTypeName", PRODUCT, "limit", 50,
+                        "aggregates", Map.of("supplierCount", Map.of("type", "LINK_COUNT", "link", SUPPLIERS)),
+                        "sort", List.of(Map.of("type", "AGGREGATE", "aggregate", "supplierCount", "direction", "DESC"),
+                                Map.of("type", "PROPERTY", "property", "name", "direction", "ASC"))), total));
+    }
+
+    private static List<Map<String, Object>> byProperty(String property, String direction) {
+        return List.of(Map.of("type", "PROPERTY", "property", property, "direction", direction));
     }
 
     private static Map<String, Object> with(Map<String, Object> base, String key, Object value) {

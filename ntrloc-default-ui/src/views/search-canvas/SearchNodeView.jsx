@@ -10,6 +10,7 @@ import { useRef, useState } from 'react'
 import CriterionRowView from './CriterionRowView'
 import DisplayMenuView from './DisplayMenuView'
 import ResultTileView from './ResultTileView'
+import { countSort } from './searchSpec'
 import { dragNode } from './dragNode'
 import { PAGE_SIZES, useSearchNodeViewModel } from './SearchNodeViewModel'
 import { startResize, useUniformColumns } from './tileLayout'
@@ -116,6 +117,11 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                     sort by {p.label}
                   </option>
                 ))}
+                {vm.resultType?.links.map((link) => (
+                  <option key={link} value={countSort(link)}>
+                    sort by number of {link}
+                  </option>
+                ))}
               </Select>
               <Select
                 value={run.sort.direction}
@@ -137,7 +143,13 @@ function SearchNodeView({ node, schema, zoom, viewport, selected, maximized, onM
                   style={gridStyle}
                 >
                   {run.result.items.map((item) => (
-                    <ResultTileView key={item.itemId} item={item} display={display} onPullOut={(pulled, linked) => onPullOut(pulled, linked ? null : display)} />
+                    <ResultTileView
+                      key={item.itemId}
+                      item={item}
+                      display={display}
+                      counts={vm.counted}
+                      onPullOut={(pulled, linked) => onPullOut(pulled, linked ? null : display)}
+                    />
                   ))}
                 </search-node-grid>
               )}

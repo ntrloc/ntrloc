@@ -17,8 +17,7 @@ import java.util.Map;
  * @param itemTypeName         the item type, by name
  * @param traitName            instead of itemTypeName: every item type implementing this trait, through its supertypes
  *                             too
- * @param sortField            the property to sort on
- * @param sortDirection        ASC or DESC
+ * @param sort                 the order, a key at a time (SortSpec); null or empty for the default
  * @param filter               which items
  * @param facets               the properties to count values of
  * @param facetFilters         facet selections
@@ -36,12 +35,13 @@ import java.util.Map;
  * @param includeDisplayBinary as ProjectionSpec#includeDisplayBinary
  * @param binaries             the binaries each item holds, by binary link name: null for every binary link, one hop
  *                             (ItemBinaryLinkProjectionSpec.ALL); otherwise only these
+ * @param aggregates           what to work out about each item, by the name the client gives each (only those allowed
+ *                             in collections: AggregateSpec#inCollections); null for none
  */
 public record CollectionProjectionSpec(
         String itemTypeName,
         @Nullable String traitName,
-        @Nullable String sortField,
-        @Nullable String sortDirection,
+        @Nullable List<SortSpec> sort,
         @Nullable Predicate filter,
         @Nullable List<String> facets,
         @Nullable List<FacetFilter> facetFilters,
@@ -54,8 +54,40 @@ public record CollectionProjectionSpec(
         @Nullable Boolean includeStates,
         @Nullable List<String> categories,
         @Nullable Boolean includeDisplayBinary,
-        @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries
+        @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries,
+        @Nullable Map<String, AggregateSpec> aggregates
 ) implements ProjectionSpec {
+
+    /**
+     * A spec ordered by one field (a property, or a SYSTEM field), with no aggregates.
+     *
+     * @param itemTypeName the item type, by name
+     * @param traitName instead of itemTypeName: a trait
+     * @param sortField the field to sort on; null for the default order
+     * @param sortDirection ASC or DESC
+     * @param filter which items
+     * @param facets the properties to count values of
+     * @param facetFilters facet selections
+     * @param stateMachineFacets state machines to facet by current state
+     * @param offset how many items to skip
+     * @param limit how many to return
+     * @param links the links to follow
+     * @param properties the properties to return; null for all
+     * @param includePermissions whether to work out permissions
+     * @param includeStates whether to work out states
+     * @param categories only items in these categories
+     * @param includeDisplayBinary whether to include display binaries
+     * @param binaries the binaries to include
+     */
+    public CollectionProjectionSpec(String itemTypeName, @Nullable String traitName, @Nullable String sortField,
+            @Nullable String sortDirection, @Nullable Predicate filter, @Nullable List<String> facets,
+            @Nullable List<FacetFilter> facetFilters, @Nullable List<String> stateMachineFacets,
+            @Nullable Integer offset, @Nullable Integer limit, @Nullable Map<String, LinkProjectionSpec> links,
+            @Nullable List<String> properties, @Nullable Boolean includePermissions, @Nullable Boolean includeStates,
+            @Nullable List<String> categories, @Nullable Boolean includeDisplayBinary, @Nullable Map<String, ItemBinaryLinkProjectionSpec> binaries) {
+        this(itemTypeName, traitName, SortSpec.byField(sortField, sortDirection), filter, facets, facetFilters, stateMachineFacets, offset, limit,
+                links, properties, includePermissions, includeStates, categories, includeDisplayBinary, binaries, null);
+    }
 
     /**
      * A spec with no binaries asked for.

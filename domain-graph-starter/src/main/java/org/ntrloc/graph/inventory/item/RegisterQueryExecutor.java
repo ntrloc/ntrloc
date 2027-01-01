@@ -112,10 +112,11 @@ public class RegisterQueryExecutor {
             stateMachineFacetCounts.put(facet.key(), stateMachineFacet(from(itemTypeIds, where, SqlFragment.empty()), facet.stateMachineId()));
         }
 
+        Map<UUID, List<Long>> linkCounts = new HashMap<>();
         List<ItemProjectionResult> items = counts != null && counts.faceted() == 0 ? List.of()
-                : selectItems(from(itemTypeIds, where, allTermsFilters), projection.sort(), projection.page());
+                : selectItems(from(itemTypeIds, where, allTermsFilters), projection, linkCounts);
         return new CollectionProjectionResult(withDetails(items, projection.links(), projection.linkAccess(), projection.categories()), counts, termsFacetCounts,
-                stateMachineFacetCounts);
+                stateMachineFacetCounts, linkCounts);
     }
 
     /**
@@ -418,33 +419,58 @@ public class RegisterQueryExecutor {
         return new FromClause(new SqlFragment("(" + String.join(" UNION ALL ", branches) + ") combined", params), Columns.COMBINED);
     }
 
-    private List<ItemProjectionResult> selectItems(FromClause from, ExplicitProjection.Sort sort, @Nullable Page page) {
+    /** The page of rows in order, each row's link counts (as the projection asks) put in linkCounts by its register row. */
+    private List<ItemProjectionResult> selectItems(FromClause from, ExplicitProjection projection, Map<UUID, List<Long>> linkCounts) {
         Columns a = from.columns();
-        SqlFragment orderBy = orderByClause(sort, a);
+        Compiling compiling = new Compiling(projection.linkAccess(), projection.categories(), new AtomicInteger());
+        List<String> countColumns = new ArrayList<>();
+        Map<String, Object> countParams = new HashMap<>();
+        for (int i = 0; i < projection.counts().size(); i++) {
+            SqlFragment count = linkCount(projection.counts().get(i), a.registerItemId, compiling);
+            countColumns.add(", " + count.sql() + " AS " + countAlias(i));
+            countParams.putAll(count.params());
+        }
+        SqlFragment orderBy = orderByClause(projection.sort(), a);
+        Page page = projection.page();
         return jdbcClient.sql("""
                 SELECT %s AS register_item_id, %s AS item_id, %s AS item_type_id,
                        %s::text AS properties, %s::text AS states,
                        %screated_date AS created_date, %screated_by AS created_by,
                        %supdated_date AS updated_date, %supdated_by AS updated_by
+                       %s
                 FROM %s
                 %s
                 %s
                 """.formatted(a.registerItemId, a.itemId, a.itemTypeId, a.properties, a.states,
-                        a.auditPrefix, a.auditPrefix, a.auditPrefix, a.auditPrefix,
+                        a.auditPrefix, a.auditPrefix, a.auditPrefix, a.auditPrefix, String.join("", countColumns),
                         from.sql().sql(), orderBy.sql(), page == null ? "" : "LIMIT :limit OFFSET :offset"))
                 .params(from.sql().params())
+                .params(countParams)
                 .params(orderBy.params())
                 .params(page == null ? Map.of() : Map.of(PARAM_LIMIT, page.limit(), "offset", page.offset()))
-                .query((rs, _) -> new ItemProjectionResult(
-                        rs.getObject(COL_REGISTER_ITEM_ID, UUID.class),
-                        rs.getObject(COL_ITEM_ID, UUID.class),
-                        rs.getObject("item_type_id", UUID.class),
-                        propertiesById(rs.getString(COL_PROPERTIES)),
-                        currentStateIdsOf(rs.getString(COL_STATES)),
-                        new Audit(rs.getObject(COL_CREATED_DATE, OffsetDateTime.class), rs.getObject(COL_CREATED_BY, UUID.class),
-                                rs.getObject("updated_date", OffsetDateTime.class), rs.getObject("updated_by", UUID.class)),
-                        Set.of(), Map.of()))
+                .query((rs, _) -> {
+                    UUID registerItemId = rs.getObject(COL_REGISTER_ITEM_ID, UUID.class);
+                    if (!countColumns.isEmpty()) {
+                        List<Long> values = new ArrayList<>();
+                        for (int i = 0; i < countColumns.size(); i++) values.add(rs.getLong(countAlias(i)));
+                        linkCounts.put(registerItemId, values);
+                    }
+                    return new ItemProjectionResult(
+                            registerItemId,
+                            rs.getObject(COL_ITEM_ID, UUID.class),
+                            rs.getObject("item_type_id", UUID.class),
+                            propertiesById(rs.getString(COL_PROPERTIES)),
+                            currentStateIdsOf(rs.getString(COL_STATES)),
+                            new Audit(rs.getObject(COL_CREATED_DATE, OffsetDateTime.class), rs.getObject(COL_CREATED_BY, UUID.class),
+                                    rs.getObject("updated_date", OffsetDateTime.class), rs.getObject("updated_by", UUID.class)),
+                            Set.of(), Map.of());
+                })
                 .list();
+    }
+
+    /** The column a projection's count is selected as, which ORDER BY names (never a client's name). */
+    private static String countAlias(int index) {
+        return "agg_" + index;
     }
 
     private long count(FromClause from) {
@@ -593,12 +619,15 @@ public class RegisterQueryExecutor {
         };
     }
 
+    /** A Link's rows: the tables to read them from, and what they must pass (over source, the item's register row). */
+    private record LinkRows(String tables, String where, Map<String, Object> params) {}
+
     /**
-     * An EXISTS over the item's visible links through the perspective: as links() reads them (every row committed, the
-     * link visible, its far item not withheld), with the link's own properties for the condition, whose subject is the
-     * link.
+     * An item's visible links through a Link's perspective that pass its condition: as links() reads them (every row
+     * committed, the link visible, its far item not withheld), with the link's own properties for the condition, whose
+     * subject is the link.
      */
-    private SqlFragment link(Condition.Link link, Subject.Item from, Compiling c) {
+    private LinkRows linkRows(Condition.Link link, String source, Compiling c) {
         String n = c.next("");
         String followed = "link_mine_" + n;
         String row = "link_" + n;
@@ -606,22 +635,35 @@ public class RegisterQueryExecutor {
         String far = "link_far_" + n;
         String table = "link_properties_" + n;
         String perspective = "linkPerspective_" + n;
-        SqlFragment visibility = linkVisibility(c.linkAccess(), c.categories(), from.row(), followed, far);
+        SqlFragment visibility = linkVisibility(c.linkAccess(), c.categories(), source, followed, far);
         SqlFragment test = compile(link.condition(), new Subject.Link(table, far), c);
         Map<String, Object> params = new HashMap<>(visibility.params());
         params.putAll(test.params());
         params.put(perspective, link.perspectiveId());
-        return new SqlFragment("""
-                EXISTS (SELECT 1 FROM register_item_item_link_perspective %1$s
+        String tables = """
+                register_item_item_link_perspective %1$s
                     JOIN register_item_item_link %2$s ON %2$s.id = %1$s.register_link_id AND %2$s.state = 'COMMITTED'
                     JOIN register_item_item_link_perspective %3$s ON %3$s.register_link_id = %2$s.id AND %3$s.id != %1$s.id
                     JOIN register_item %4$s ON %4$s.id = %3$s.register_item_id AND %4$s.state = 'COMMITTED'
-                    LEFT JOIN %5$s %6$s ON %6$s.register_link_id = %2$s.id
-                    WHERE %1$s.register_item_id = %7$s.id AND %1$s.perspective_id = :%8$s
-                      %9$s
-                      %10$s
-                      AND (%11$s))""".formatted(followed, row, other, far, RegisterStore.linkTableNameFor(link.linkTypeId()), table,
-                from.row(), perspective, visibility.sql(), WithheldItems.notWithheld(far), test.sql()), params);
+                    LEFT JOIN %5$s %6$s ON %6$s.register_link_id = %2$s.id""".formatted(followed, row, other, far,
+                RegisterStore.linkTableNameFor(link.linkTypeId()), table);
+        String where = "%1$s.register_item_id = %2$s.id AND %1$s.perspective_id = :%3$s %4$s %5$s AND (%6$s)".formatted(followed, source,
+                perspective, visibility.sql(), WithheldItems.notWithheld(far), test.sql());
+        return new LinkRows(tables, where, params);
+    }
+
+    /** The item has such a link. */
+    private SqlFragment link(Condition.Link link, Subject.Item from, Compiling c) {
+        LinkRows rows = linkRows(link, from.row(), c);
+        return new SqlFragment("EXISTS (SELECT 1 FROM " + rows.tables() + " WHERE " + rows.where() + ")", rows.params());
+    }
+
+    /** How many such links the row (by its register row's id) has, as a correlated count. */
+    private SqlFragment linkCount(Condition.Link link, String registerItemId, Compiling c) {
+        String source = c.next("count_source_");
+        LinkRows rows = linkRows(link, source, c);
+        return new SqlFragment("(SELECT COUNT(*) FROM register_item " + source + ", " + rows.tables() + " WHERE " + source + ".id = " + registerItemId
+                + " AND " + rows.where() + ")", rows.params());
     }
 
     /** The far item passes its type's condition: one EXISTS over its type's table per type, any of them. */
@@ -677,30 +719,34 @@ public class RegisterQueryExecutor {
 
     private SqlFragment orderByClause(Sort sort, Columns source) {
         Map<String, Object> params = new HashMap<>();
-        String expression = switch (sort.key()) {
-            case SortKey.Column c -> switch (c) {
-                case ITEM_ID -> source.itemId;
-                case CREATED_DATE -> source.auditPrefix + COL_CREATED_DATE;
-                case CREATED_BY -> source.auditPrefix + COL_CREATED_BY;
-                case UPDATED_DATE -> source.auditPrefix + "updated_date";
-                case UPDATED_BY -> source.auditPrefix + "updated_by";
-                case VISIBILITY_STATE -> source.visibilityState;
-            };
-            case SortKey.ItemTypeName k -> {
-                StringBuilder cases = new StringBuilder("CASE " + source.itemTypeId);
-                int i = 0;
-                for (var entry : k.namesByItemTypeId().entrySet()) {
-                    cases.append(" WHEN :sortType_").append(i).append(" THEN :sortTypeName_").append(i);
-                    params.put("sortType_" + i, entry.getKey());
-                    params.put("sortTypeName_" + i, entry.getValue());
-                    i++;
+        List<String> keys = new ArrayList<>();
+        for (Sort.Order order : sort.orders()) {
+            String expression = switch (order.key()) {
+                case SortKey.Column c -> switch (c) {
+                    case ITEM_ID -> source.itemId;
+                    case CREATED_DATE -> source.auditPrefix + COL_CREATED_DATE;
+                    case CREATED_BY -> source.auditPrefix + COL_CREATED_BY;
+                    case UPDATED_DATE -> source.auditPrefix + "updated_date";
+                    case UPDATED_BY -> source.auditPrefix + "updated_by";
+                    case VISIBILITY_STATE -> source.visibilityState;
+                };
+                case SortKey.ItemTypeName k -> {
+                    StringBuilder cases = new StringBuilder("CASE " + source.itemTypeId);
+                    int i = params.size();
+                    for (var entry : k.namesByItemTypeId().entrySet()) {
+                        cases.append(" WHEN :sortType_").append(i).append(" THEN :sortTypeName_").append(i);
+                        params.put("sortType_" + i, entry.getKey());
+                        params.put("sortTypeName_" + i, entry.getValue());
+                        i++;
+                    }
+                    yield cases.append(" END").toString();
                 }
-                yield cases.append(" END").toString();
-            }
-            case SortKey.Property k -> JsonbProperties.cast(source.properties + "->>'" + k.propertyId() + "'", k.type());
-        };
-        String direction = sort.descending() ? "DESC" : "ASC";
-        return new SqlFragment("ORDER BY " + expression + " " + direction + " NULLS LAST, " + source.itemId + " ASC", params);
+                case SortKey.Property k -> JsonbProperties.cast(source.properties + "->>'" + k.propertyId() + "'", k.type());
+                case SortKey.Count k -> countAlias(k.index());
+            };
+            keys.add(expression + (order.descending() ? " DESC" : " ASC") + " NULLS LAST");
+        }
+        return new SqlFragment("ORDER BY " + String.join(", ", keys) + ", " + source.itemId + " ASC", params);
     }
 
     private Map<UUID, Object> propertiesById(String json) {

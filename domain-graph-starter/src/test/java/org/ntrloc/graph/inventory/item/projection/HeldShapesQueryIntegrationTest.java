@@ -118,7 +118,7 @@ class HeldShapesQueryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<UUID> sortedIds(String type, String field) {
-        return items(Map.of("itemTypeName", type, "sortField", field, "sortDirection", "ASC", "limit", 50));
+        return items(Map.of("itemTypeName", type, "sort", List.of(Map.of("type", "PROPERTY", "property", field, "direction", "ASC")), "limit", 50));
     }
 
     @SuppressWarnings("unchecked")
@@ -130,7 +130,7 @@ class HeldShapesQueryIntegrationTest extends AbstractIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private String sortRefusal(String type, String field) {
-        Map<String, Object> body = new HashMap<>(Map.of("itemTypeName", type, "sortField", field, "limit", 50));
+        Map<String, Object> body = new HashMap<>(Map.of("itemTypeName", type, "sort", List.of(Map.of("type", "PROPERTY", "property", field)), "limit", 50));
         Map<String, Object> error = webTestClient.post().uri("/api/projection/collection").header(HttpHeaders.AUTHORIZATION, bearerTokenFor(ROOT))
                 .bodyValue(body).exchange().expectStatus().isBadRequest().expectBody(Map.class).returnResult().getResponseBody();
         return (String) error.get("message");

@@ -49,13 +49,16 @@ public class ProjectionTools {
             This is a read-only operation.
 
             Consult the schema (getSchema) first: itemTypeName must exactly match an item type
-            name from the schema, and any sort field or filtered property must be one of that
-            item type's own properties or one of the system fields (itemId, itemType, createdDate,
-            createdBy, updatedDate, updatedBy, visibilityState).
+            name from the schema, and any sorted or filtered property must be one of that
+            item type's own properties. Sort is a list of keys, first first: {"type": "PROPERTY",
+            "property": ..., "direction": "ASC"|"DESC"}, {"type": "SYSTEM", "field": one of itemId,
+            itemType, createdDate, createdBy, updatedDate, updatedBy, visibilityState}, or
+            {"type": "AGGREGATE", "aggregate": a name defined in aggregates, e.g. {"contributorCount":
+            {"type": "LINK_COUNT", "link": "contributors"}}}.
 
             A property nested inside a property group is addressed by dot-separated path
             (e.g. "dimensions.widthCm"), one segment per level of nesting -- this applies to a
-            predicate's propertyName, sortField, and facet field alike. A trait's properties are
+            predicate's propertyName, a PROPERTY sort, and facet field alike. A trait's properties are
             addressed under the trait's name (e.g. "File.mimeType"). The path must end on a
             leaf (scalar) property; naming a group itself, without a leaf beneath it,
             is not a valid filter/sort/facet target.
@@ -65,8 +68,8 @@ public class ProjectionTools {
             all matching items, not just the ones returned -- use offset to page through the rest.
             """)
     public ProjectionResult projectItems(@ToolParam(description = """
-            The collection projection specification: item type name, optional sort field/
-            direction, optional filter/facets, optional offset/limit (default limit 50, max 500).
+            The collection projection specification: item type name, optional sort keys and
+            aggregates, optional filter/facets, optional offset/limit (default limit 50, max 500).
             """) CollectionProjectionSpec spec, McpSyncRequestContext requestContext) {
         try {
             NtrlocPrincipal principal = principalResolver.requirePrincipal(requestContext);

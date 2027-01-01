@@ -9,6 +9,7 @@ import org.ntrloc.graph.inventory.item.CategorySource;
 import org.ntrloc.graph.inventory.item.projection.lang.AggregateSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.GroupedBinaryLinkCountSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.GroupedLinkCountSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkCountSpec;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -48,10 +49,16 @@ public class ItemAggregates {
      */
     public Map<String, Object> of(UUID itemId, UUID itemTypeId, Map<String, AggregateSpec> aggregates, UserGrantsView grants,
                                   CategorySource categories) {
+        Map<String, LinkCountSpec> counted = new LinkedHashMap<>();
+        aggregates.forEach((name, aggregate) -> {
+            if (aggregate instanceof LinkCountSpec count) counted.put(name, count);
+        });
+        Map<String, Long> counts = counted.isEmpty() ? Map.of() : projectionEngine.linkCounts(itemTypeId, itemId, counted, grants, categories);
         Map<String, Object> values = new LinkedHashMap<>();
         aggregates.forEach((name, aggregate) -> values.put(name, switch (aggregate) {
             case GroupedLinkCountSpec _ -> projectionEngine.linkCounts(itemId, grants, categories);
             case GroupedBinaryLinkCountSpec _ -> itemBinaries.counts(itemId, itemTypeId, grants, categories);
+            case LinkCountSpec _ -> counts.get(name);
         }));
         return values;
     }

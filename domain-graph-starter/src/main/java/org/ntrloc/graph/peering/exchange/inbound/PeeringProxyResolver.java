@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
 import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.SortSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 import org.springframework.lang.Nullable;
 
@@ -95,8 +96,15 @@ public class PeeringProxyResolver implements ProxyResolver {
     @Override
     public Found search(String source, UUID originTypeId, CollectionProjectionSpec spec, boolean displayBinary) {
         InboundRelationshipRecord relationship = lookable(source);
-        String body = objectMapper.writeValueAsString(new Delivery.Search(originTypeId, spec.filter(), spec.sortField(), spec.sortDirection(),
-                spec.offset(), spec.limit(), spec.properties(), displayBinary));
+        // A peer sorts its items by one property, or a field every item has, at most.
+        List<SortSpec> sort = spec.sort() == null ? List.of() : spec.sort();
+        if (sort.size() > 1 || sort.stream().anyMatch(SortSpec.ByAggregate.class::isInstance)) {
+            throw new IllegalArgumentException("A peer's items sort by one property or system field, at most");
+        }
+        String sortField = sort.stream().map(key -> key instanceof SortSpec.ByProperty p ? p.property() : ((SortSpec.BySystem) key).field()).findFirst()
+                .orElse(null);
+        String body = objectMapper.writeValueAsString(new Delivery.Search(originTypeId, spec.filter(), sortField,
+                sort.isEmpty() ? null : sort.getFirst().direction(), spec.offset(), spec.limit(), spec.properties(), displayBinary));
         Delivery.SearchResult result = objectMapper.readValue(post(relationship, "/peering/v1/searches", body, "search"), Delivery.SearchResult.class);
         Map<UUID, String> typeNames = new HashMap<>();
         List<ReachedItem> items = result.items().stream().map(item -> new ReachedItem(item.id(),

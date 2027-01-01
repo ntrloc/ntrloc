@@ -14,6 +14,18 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = GroupedLinkCountSpec.class,       name = "GROUPED_LINK_COUNT"),
-    @JsonSubTypes.Type(value = GroupedBinaryLinkCountSpec.class, name = "GROUPED_BINARY_LINK_COUNT")
+    @JsonSubTypes.Type(value = GroupedBinaryLinkCountSpec.class, name = "GROUPED_BINARY_LINK_COUNT"),
+    @JsonSubTypes.Type(value = LinkCountSpec.class,              name = "LINK_COUNT")
 })
-public sealed interface AggregateSpec permits GroupedLinkCountSpec, GroupedBinaryLinkCountSpec {}
+public sealed interface AggregateSpec permits GroupedLinkCountSpec, GroupedBinaryLinkCountSpec, LinkCountSpec {
+
+    /**
+     * Whether a collection projection may ask for it: only what's worked out per item cheaply enough to sort a whole
+     * result by (a named count of one link), not every link at once.
+     *
+     * @return whether it's allowed in a collection
+     */
+    default boolean inCollections() {
+        return this instanceof LinkCountSpec;
+    }
+}

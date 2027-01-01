@@ -128,7 +128,8 @@ public class ProjectedUserInfoEnricher {
         return new ProjectedItem(item.itemId(), item.itemType(), item.properties(), rewrittenLinks, item.states(), item.permissions(),
                 item.displayLabel(), item.categories(),
                 item.createdDate(), item.createdByUserId(), userInfoById.get(item.createdByUserId()),
-                item.updatedDate(), item.updatedByUserId(), userInfoById.get(item.updatedByUserId()));
+                item.updatedDate(), item.updatedByUserId(), userInfoById.get(item.updatedByUserId()),
+                item.conformance(), item.edit(), item.proxy(), item.displayBinary(), item.binaries(), item.aggregates());
     }
 
     private ProjectedLink rewrite(ProjectedLink link, Map<UUID, UserInfo> userInfoById) {

@@ -33,11 +33,13 @@ import java.util.UUID;
  * @param categories         where items' categories come from, for access and for each row's categories
  * @param withhold           whether to leave out items withheld from users (WithheldItems): yes for a search; not for
  *                           an item read by its id
+ * @param counts             per row, how many links of each of these it has (a Link's condition, counted rather than
+ *                           tested), in this order: what Sort can order by (SortKey.Count) and each row comes back with
  */
 public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
                                  List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
                                  Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
-                                 CategorySource categories, boolean withhold) {
+                                 CategorySource categories, boolean withhold, List<Condition.Link> counts) {
 
     /** Copies the lists; needs at least one item type. */
     public ExplicitProjection {
@@ -46,6 +48,32 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
         termsFilters = List.copyOf(termsFilters);
         termsFacets = List.copyOf(termsFacets);
         stateMachineFacets = List.copyOf(stateMachineFacets);
+        counts = List.copyOf(counts);
+    }
+
+    /**
+     * Without counts.
+     *
+     * @param itemTypeIds the item types whose rows are read
+     * @param filter which rows match
+     * @param access which rows the caller may see
+     * @param termsFilters facet selections
+     * @param termsFacets value counts per property
+     * @param stateMachineFacets item counts per current state
+     * @param sort row order
+     * @param page which rows to return, or null for all
+     * @param links which links to return with each row
+     * @param linkAccess which of those links the caller may see
+     * @param count whether to count the filtered rows
+     * @param categories where items' categories come from
+     * @param withhold whether to leave out items withheld from users
+     */
+    public ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access access,
+                              List<TermsFilter> termsFilters, List<TermsFacet> termsFacets, List<StateMachineFacet> stateMachineFacets,
+                              Sort sort, @Nullable Page page, LinkSelection links, LinkAccess linkAccess, boolean count,
+                              CategorySource categories, boolean withhold) {
+        this(itemTypeIds, filter, access, termsFilters, termsFacets, stateMachineFacets, sort, page, links, linkAccess, count, categories, withhold,
+                List.of());
     }
 
     /**
@@ -310,13 +338,34 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
     }
 
     /**
-     * Rows in order of {@code key}, nulls last, ties broken by item id.
+     * Rows in order of each key in turn (each nulls last), ties left by all of them broken by item id.
      *
-     * @param key what to sort by
-     * @param descending whether in descending order
+     * @param orders the keys, first first
      */
-    public record Sort(SortKey key, boolean descending) {
+    public record Sort(List<Order> orders) {
+        /** By item id. */
         public static final Sort DEFAULT = new Sort(SortKey.Column.ITEM_ID, false);
+
+        /** Copies the keys. */
+        public Sort { orders = List.copyOf(orders); }
+
+        /**
+         * By one key.
+         *
+         * @param key what to sort by
+         * @param descending whether in descending order
+         */
+        public Sort(SortKey key, boolean descending) {
+            this(List.of(new Order(key, descending)));
+        }
+
+        /**
+         * One key of an order.
+         *
+         * @param key what to sort by
+         * @param descending whether in descending order
+         */
+        public record Order(SortKey key, boolean descending) {}
     }
 
     /** What rows are sorted by. */
@@ -359,6 +408,13 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
          * @param type what it's compared as
          */
         record Property(UUID propertyId, ValueType type) implements SortKey {}
+
+        /**
+         * By one of the projection's counts.
+         *
+         * @param index which, in the projection's counts
+         */
+        record Count(int index) implements SortKey {}
     }
 
 

@@ -87,6 +87,32 @@ export function filterOf(criteria) {
   return predicates.length === 1 ? predicates[0] : { type: 'AND', predicates }
 }
 
+/** Before a link's name, in a sort's property: the order is by how many of those links each item has. */
+const COUNT = 'count:'
+
+/** The link a sort counts ("count:contributors"), or null for a sort by a property. */
+export const countedLink = (property) => (property?.startsWith(COUNT) ? property.slice(COUNT.length) : null)
+
+/** The sort by how many of this link each item has. */
+export const countSort = (link) => `${COUNT}${link}`
+
+/** The name a search gives the count it sorts by, which each result then carries (item.aggregates). */
+export const countName = (link) => `${link}Count`
+
+/**
+ * The server's order for a sort ({ property, direction }): by the property, or by a count of links (asked for as an
+ * aggregate, which each result then carries), then by nothing more; none for the default order.
+ */
+function orderOf(sort) {
+  if (!sort.property) return {}
+  const link = countedLink(sort.property)
+  if (!link) return { sort: [{ type: 'PROPERTY', property: sort.property, direction: sort.direction }] }
+  return {
+    aggregates: { [countName(link)]: { type: 'LINK_COUNT', link } },
+    sort: [{ type: 'AGGREGATE', aggregate: countName(link), direction: sort.direction }],
+  }
+}
+
 /**
  * What one page of a search asks for: its type, criteria and order, and the links named (each one hop, with the linked
  * items' properties), or every direct link if none are given.
@@ -95,8 +121,7 @@ export function searchSpec(itemType, criteria, { offset = 0, limit = 25, sort = 
   return {
     itemTypeName: itemType,
     filter: filterOf(criteria),
-    sortField: sort.property || null,
-    sortDirection: sort.direction,
+    ...orderOf(sort),
     offset,
     limit,
     links: links ? Object.fromEntries(links.map((name) => [name, {}])) : null,
@@ -112,7 +137,7 @@ export const NO_SORT = { property: '', direction: 'ASC' }
  * A type as a search sees it: every property it can be searched or sorted by, nested ones by their dot-path (`name`)
  * with how to say it (`label`: "dimensions › height"); and what its criteria can test (`criteria`): those, then per
  * link (given the schema) a group of the linked items' properties and the link's own, never counted (facets don't
- * reach across links).
+ * reach across links); and its links, by name (`links`), which it can be sorted by how many of.
  */
 export function searchable(type, schema) {
   if (!type) return null
@@ -133,7 +158,12 @@ export function searchable(type, schema) {
     }))
     return { label: `${link} ›`, properties: [...itemProperties, ...linkProperties] }
   })
-  return { name: type.name, properties: own, criteria: [{ label: null, properties: own }, ...across.filter((g) => g.properties.length > 0)] }
+  return {
+    name: type.name,
+    properties: own,
+    links: Object.keys(type.links ?? {}),
+    criteria: [{ label: null, properties: own }, ...across.filter((g) => g.properties.length > 0)],
+  }
 }
 
 /** The order a search of this type starts in: the user's default for it (settings.search.sorts), if the type still has that property. */

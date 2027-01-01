@@ -10,6 +10,9 @@ import org.ntrloc.graph.inventory.item.projection.lang.DateRangeFacetFilter;
 import org.ntrloc.graph.inventory.item.projection.lang.FacetBucket;
 import org.ntrloc.graph.inventory.item.projection.lang.FacetFilter;
 import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.AggregateSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.LinkCountSpec;
+import org.ntrloc.graph.inventory.item.projection.lang.SortSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItem;
 import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemPermissions;
 import org.ntrloc.graph.inventory.item.projection.lang.ProjectedItemState;
@@ -234,25 +237,113 @@ public class ItemProjectionEngine {
      * cross-type query's representative); itemTypeIds are every type queried, for sorting by type name.
      */
     private Sort toSort(CollectionProjectionSpec spec, UUID resolveAgainst, Collection<UUID> itemTypeIds,
-                        UserGrantsView permissions) {
-        String field = spec.sortField();
-        if (field == null || field.isBlank()) return Sort.DEFAULT;
-        boolean descending = "DESC".equalsIgnoreCase(spec.sortDirection());
+                        UserGrantsView permissions, CollectionCounts counts) {
+        if (spec.sort() == null || spec.sort().isEmpty()) return Sort.DEFAULT;
+        List<Sort.Order> orders = new ArrayList<>();
+        for (SortSpec key : spec.sort()) {
+            orders.add(new Sort.Order(switch (key) {
+                case SortSpec.ByProperty p -> propertySortKey(p.property(), resolveAgainst, permissions);
+                case SortSpec.BySystem p -> systemSortKey(p.field(), itemTypeIds);
+                case SortSpec.ByAggregate p -> new SortKey.Count(counts.indexOf(p.aggregate()));
+            }, key.descending()));
+        }
+        return new Sort(orders);
+    }
+
+    private SortKey systemSortKey(@Nullable String field, Collection<UUID> itemTypeIds) {
         if (SORT_FIELD_ITEM_TYPE.equals(field)) {
             Map<UUID, String> names = new HashMap<>();
             itemTypeIds.forEach(id -> names.put(id, itemTypeName(id)));
-            return new Sort(new SortKey.ItemTypeName(names), descending);
+            return new SortKey.ItemTypeName(names);
         }
-        SortKey.Column column = SYSTEM_SORT_COLUMNS.get(field);
-        if (column != null) return new Sort(column, descending);
+        SortKey.Column column = field == null ? null : SYSTEM_SORT_COLUMNS.get(field);
+        if (column == null) throw new IllegalArgumentException("Not a field every item has: " + field + " (one of " + SortSpec.SYSTEM_FIELDS + ")");
+        return column;
+    }
 
+    private SortKey propertySortKey(@Nullable String field, UUID resolveAgainst, UserGrantsView permissions) {
+        if (field == null || field.isBlank()) throw new IllegalArgumentException("A PROPERTY sort names a property");
         AdminPropertyDefinitionView property = resolveProperty(resolveAgainst, field);
         requirePropertyReadableByAnyCategory(permissions, property.id(), field);
         // A property some item may hold as a list has no one value to order by.
         if (inUse.mayHoldList(property.id(), property.cardinality())) {
             throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
-        return new Sort(new SortKey.Property(property.id(), valueType(property.type())), descending);
+        return new SortKey.Property(property.id(), valueType(property.type()));
+    }
+
+    /** A collection's aggregates, resolved: their names, and the link counts they are, in the same order. */
+    private record CollectionCounts(List<String> names, List<Condition.Link> links) {
+        static final CollectionCounts NONE = new CollectionCounts(List.of(), List.of());
+
+        int indexOf(@Nullable String name) {
+            int index = names.indexOf(name);
+            if (index < 0) throw new IllegalArgumentException("No aggregate '" + name + "' to sort by: name it in aggregates");
+            return index;
+        }
+
+        /** The items, each with its counts by name. */
+        List<ProjectedItem> onto(List<ProjectedItem> items, List<ItemProjectionResult> rows, Map<UUID, List<Long>> byRegisterItem) {
+            if (names.isEmpty()) return items;
+            Map<UUID, List<Long>> byItem = new HashMap<>();
+            rows.forEach(row -> byItem.put(row.itemId(), byRegisterItem.getOrDefault(row.registerItemId(), List.of())));
+            return items.stream().map(item -> {
+                List<Long> values = byItem.getOrDefault(item.itemId(), List.of());
+                Map<String, Object> named = new LinkedHashMap<>();
+                for (int i = 0; i < names.size(); i++) named.put(names.get(i), i < values.size() ? values.get(i) : 0L);
+                return item.withAggregates(named);
+            }).toList();
+        }
+    }
+
+    /**
+     * A collection's aggregates as link counts: only kinds allowed in collections, a LINK_COUNT's predicate with the link
+     * as its subject (as inside a LINK filter).
+     */
+    private CollectionCounts toCounts(@Nullable Map<String, AggregateSpec> aggregates, UUID itemTypeId, UserGrantsView permissions) {
+        if (aggregates == null || aggregates.isEmpty()) return CollectionCounts.NONE;
+        List<String> names = new ArrayList<>();
+        List<Condition.Link> links = new ArrayList<>();
+        aggregates.forEach((name, aggregate) -> {
+            if (!aggregate.inCollections()) {
+                throw new IllegalArgumentException("'" + name + "' can only be worked out in a single-item projection, not for a whole collection");
+            }
+            names.add(name);
+            links.add(countedLink((LinkCountSpec) aggregate, itemTypeId, permissions));
+        });
+        return new CollectionCounts(names, links);
+    }
+
+    /** What a LINK_COUNT counts: the links a LINK filter with its predicate would test, through the one perspective of that name. */
+    private Condition.Link countedLink(LinkCountSpec count, UUID itemTypeId, UserGrantsView permissions) {
+        List<AdminItemLinkPerspectiveView> perspectives = linkPerspectivesForItemType(itemTypeId).getOrDefault(count.link(), List.of());
+        if (perspectives.isEmpty()) throw new IllegalArgumentException("No link '" + count.link() + "' on " + itemTypeName(itemTypeId));
+        if (perspectives.size() > 1) throw new IllegalArgumentException("'" + count.link() + "' names more than one link on " + itemTypeName(itemTypeId));
+        AdminItemLinkPerspectiveView perspective = perspectives.getFirst();
+        return new Condition.Link(perspective.id(), perspective.linkId(), count.predicate() == null ? Condition.All.INSTANCE
+                : toCondition(count.predicate(), new FilterSubject.OfLink(perspective), permissions));
+    }
+
+    /**
+     * A single item's LINK_COUNTs, by name: counted as a collection of one would count them.
+     *
+     * @param itemTypeId its type
+     * @param itemId the item
+     * @param counts the counts, by name
+     * @param permissions the user's grants
+     * @param categories where items' categories come from
+     * @return each count, by name
+     */
+    public Map<String, Long> linkCounts(UUID itemTypeId, UUID itemId, Map<String, LinkCountSpec> counts, UserGrantsView permissions,
+                                        CategorySource categories) {
+        CollectionCounts resolved = toCounts(new LinkedHashMap<>(counts), itemTypeId, permissions);
+        ExplicitProjection one = ExplicitProjection.singleItem(itemTypeId, itemId, ExplicitProjection.LinkSelection.NONE, toLinkAccess(permissions), categories);
+        CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(one.itemTypeIds(), one.filter(), one.access(), List.of(),
+                List.of(), List.of(), Sort.DEFAULT, null, one.links(), one.linkAccess(), false, categories, false, resolved.links()));
+        List<Long> values = result.items().isEmpty() ? List.of() : result.linkCounts().getOrDefault(result.items().getFirst().registerItemId(), List.of());
+        Map<String, Long> named = new LinkedHashMap<>();
+        for (int i = 0; i < resolved.names().size(); i++) named.put(resolved.names().get(i), i < values.size() ? values.get(i) : 0L);
+        return named;
     }
 
     /**
@@ -328,6 +419,7 @@ public class ItemProjectionEngine {
     public ProjectionResult project(UUID itemTypeId, CollectionProjectionSpec spec, UserGrantsView permissions,
                                     CategorySource categories) {
         Condition filter = toCondition(spec.filter(), itemTypeId, permissions);
+        CollectionCounts counts = toCounts(spec.aggregates(), itemTypeId, permissions);
         List<TermsFilter> termsFilters = toTermsFilters(spec, itemTypeId, permissions);
         Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
         resolveRequestedFacets(spec, itemTypeId, permissions)
@@ -340,8 +432,9 @@ public class ItemProjectionEngine {
         CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(Set.of(itemTypeId), filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(),
                 stateMachineIds.entrySet().stream().map(e -> new StateMachineFacet(e.getKey(), e.getValue())).toList(),
-                toSort(spec, itemTypeId, Set.of(itemTypeId), permissions),
-                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
+                toSort(spec, itemTypeId, Set.of(itemTypeId), permissions, counts),
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories, true,
+                counts.links()));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
         facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
@@ -365,7 +458,7 @@ public class ItemProjectionEngine {
         var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
                 new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
                         categories));
-        return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
+        return new ProjectionResult(counts.onto(items, itemResults, result.linkCounts()), totalCount, facetedCount, facets, stateMachineFacets);
     }
 
     // --- Cross-type (trait/supertype-scoped) queries ---
@@ -410,6 +503,7 @@ public class ItemProjectionEngine {
         UUID representativeItemTypeId = branches.getFirst();
 
         Condition filter = toCondition(spec.filter(), representativeItemTypeId, permissions);
+        CollectionCounts counts = toCounts(spec.aggregates(), representativeItemTypeId, permissions);
         List<TermsFilter> termsFilters = toTermsFilters(spec, representativeItemTypeId, permissions);
         Map<String, AdminPropertyDefinitionView> facetProperties = new LinkedHashMap<>();
         resolveRequestedFacets(spec, representativeItemTypeId, permissions)
@@ -419,8 +513,9 @@ public class ItemProjectionEngine {
         // across an arbitrary branch set.
         CollectionProjectionResult result = registerQueryExecutor.project(new ExplicitProjection(itemTypeIds, filter, toAccess(permissions, spec.categories(), categories), termsFilters,
                 facetProperties.entrySet().stream().map(e -> new TermsFacet(e.getKey(), e.getValue().id())).toList(), List.of(),
-                toSort(spec, representativeItemTypeId, branches, permissions),
-                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories));
+                toSort(spec, representativeItemTypeId, branches, permissions, counts),
+                new Page(effectiveOffset(spec), effectiveLimit(spec)), toLinkSelection(spec.links()), toLinkAccess(permissions), true, categories, true,
+                counts.links()));
 
         Map<String, List<FacetBucket>> facets = facetProperties.isEmpty() ? null : new LinkedHashMap<>();
         facetProperties.forEach((field, property) -> facets.put(field, labelledTermsBuckets(result.termsFacetCounts().get(field), property)));
@@ -454,7 +549,7 @@ public class ItemProjectionEngine {
                 mergedStateMachines.isEmpty() ? null : mergedStateMachines,
                 new RenderOptions(spec.links(), permissions, Boolean.TRUE.equals(spec.includePermissions()), Boolean.TRUE.equals(spec.includeStates()), spec.properties(),
                         categories));
-        return new ProjectionResult(items, totalCount, facetedCount, facets, stateMachineFacets);
+        return new ProjectionResult(counts.onto(items, itemResults, result.linkCounts()), totalCount, facetedCount, facets, stateMachineFacets);
     }
 
     /**

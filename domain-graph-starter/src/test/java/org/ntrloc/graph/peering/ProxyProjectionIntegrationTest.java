@@ -208,7 +208,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
                 List.of("name"), null, null), "http://binary", admin);
 
         assertThat(resolver.lastSearch(source).filter()).isEqualTo(filter);
-        assertThat(resolver.lastSearch(source).sortField()).isEqualTo("name");
+        assertThat(resolver.lastSearch(source).sort()).containsExactly(new org.ntrloc.graph.inventory.item.projection.lang.SortSpec.ByProperty("name", "ASC"));
         assertThat(result.totalCount()).isEqualTo(2);
         assertThat(result.items()).extracting(ProjectedItem::itemId).containsExactly(proxy, unsentId);
         assertThat(result.items()).extracting(ProjectedItem::proxy).containsExactly(ProjectedProxy.RESOLVED, ProjectedProxy.REACHED);

@@ -713,6 +713,18 @@ sortable.
   start with; everything else is a folded section, as if already loaded, and opening it reads it. Editing, or starting
   a link, opens what's needed. Search results' sections have the same header, for the links the search fetched.
 
+- **Sort by aggregate: built** (2027-01-01, round 3). Agreed with the user: one structured, typed sort replaces
+  `sortField`/`sortDirection` on collection projections (binary specs and the peering protocol keep theirs for now; a
+  peer search takes one property or system key). `sort` is a list of `{type: PROPERTY, property}`, `{type: SYSTEM,
+  field}` or `{type: AGGREGATE, aggregate}`, each with `direction`; later keys break ties, the item id any left.
+  `LINK_COUNT` (`link`, optional `predicate` with the link as subject, any predicate valid inside a `LINK`) is allowed in
+  collections and single items; `GROUPED_*` stay single-item only (400). Each count is a correlated `COUNT(*)` column
+  (`agg_n`) that `ORDER BY` names, and every item comes back with its counts. The user: never fetch counts nobody asked
+  for; a search asks for one only when sorting by it. Tested in `LinkCountSortIntegrationTest`. Benchmark
+  `aggregate-sort`: "products: by link count" 59 ms admin (all 10,000 counted), 30 ms user. Run it **last**: placed
+  before "assets: cross-type" it left that scenario ~20% slower (checked: back to baseline once moved). Canvas: "sort by
+  number of contributors", each result showing its count.
+
 **Shape: leaning, not decided** (2026-12-31; deserves further consideration). A projection asks for properties, links,
 aggregates, or any combination: aggregates a part of their own, beside the other two.
 

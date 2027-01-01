@@ -281,7 +281,9 @@ class SearchCanvasPage {
                   on.dispatchEvent(event);
                   return event;
                 };
-                drag('dragstart', dragged);
+                // Grabbed at its top-left corner, as a pointer would be somewhere: the node lands with that corner at (x, y).
+                const grabbed = dragged.getBoundingClientRect();
+                drag('dragstart', dragged, { clientX: grabbed.left, clientY: grabbed.top });
                 const over = drag('dragover', target, at);
                 const allowed = data.effectAllowed;
                 const accepted = over.defaultPrevented && (allowed === 'all' || allowed.toLowerCase().includes(data.dropEffect));
@@ -530,6 +532,11 @@ class SearchCanvasPage {
             return !element.findElements(binarySection(link)).isEmpty();
         }
 
+        /** Whether this binary link's section is folded (as it is once what it holds is out on the canvas). */
+        boolean binaryLinkFolded(String link) {
+            return element.findElement(binarySection(link)).getAttribute("data-folded") != null;
+        }
+
         /** How many binaries it holds through this binary link, as shown (detached ones still shown until saved). */
         int heldCount(String link) {
             return element.findElements(By.cssSelector("binary-section[aria-label='" + link + "'] binary-held:not([data-pending])")).size();
@@ -641,15 +648,16 @@ class SearchCanvasPage {
             return element.getAttribute("data-pending") != null;
         }
 
+        /** ⤢ over its links: every item it's linked to (and binary it holds), broken out onto the canvas. */
         ItemNode expand() {
-            button("Expand linked items").click();
-            await().until(d -> !element.findElements(By.cssSelector("button[aria-label='Collapse linked items']")).isEmpty());
+            element.findElement(By.cssSelector("links-header button[aria-label='Expand all links']")).click();
+            await().until(d -> !element.findElements(By.cssSelector("links-header button[aria-label='Collapse all links']")).isEmpty());
             return this;
         }
 
-        /** The labels of the items it shows nested through this link. */
+        /** The labels of the items it shows nested through this link (its section, by the link's name). */
         List<String> linked(String link) {
-            return element.findElements(By.xpath(".//result-tile-link[span[normalize-space()='" + link + "']]//linked-tile")).stream()
+            return element.findElements(By.xpath(".//result-tile-link[@aria-label='" + link + "']//linked-tile")).stream()
                     .map(t -> t.findElement(By.cssSelector(".linked-tile-label")).getText()).toList();
         }
 

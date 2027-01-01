@@ -51,7 +51,8 @@ function BinaryNodeView({ node, schema, selected, outLinks, ownedLinks, onMove, 
   const explode = { owned: ownedLinks }
   const expand = (only) => onExpand(vm.holders, linked, only)
   const allIds = [...linked.flatMap((l) => l.links.map((k) => binaryLineId(k.linkId))), ...vm.holders.map((h) => heldLineId(h.linkId))]
-  const header = (name, via, ids) => {
+  // what: what its expand and collapse buttons say they act on; the name, unless given.
+  const header = (name, via, ids, what = name) => {
     const out = outness(ids, outLinks, explode)
     const folded = folds.folded(via, ids.length > 0 && !out.anyIn)
     return {
@@ -59,12 +60,12 @@ function BinaryNodeView({ node, schema, selected, outLinks, ownedLinks, onMove, 
       row: (
         <result-tile-link-name>
           <SectionName name={name} folded={folded} onToggle={() => folds.toggle(via, ids.length > 0 && !out.anyIn)} />
-          {ids.length > 0 && <ExplodeButtons what={name} {...out} onExpand={() => expand(via)} onCollapse={() => onCollapse(via)} />}
+          {ids.length > 0 && <ExplodeButtons what={what} {...out} onExpand={() => expand(via)} onCollapse={() => onCollapse(via)} />}
         </result-tile-link-name>
       ),
     }
   }
-  const heldBy = header(`held by${vm.total > 0 ? ` (${vm.total})` : ''}`, HELD_BY, vm.holders.map((h) => heldLineId(h.linkId)))
+  const heldBy = header(`held by${vm.total > 0 ? ` (${vm.total})` : ''}`, HELD_BY, vm.holders.map((h) => heldLineId(h.linkId)), 'the items holding it')
   return (
     <binary-node ref={ref} data-tile-id={node.id} style={{ left: node.x, top: node.y, zIndex: node.z }} onPointerDown={onFocus} data-selected={selected ? '' : undefined}>
       <canvas-node-header data-item-type="" style={typeStyle(binary.binaryType ?? 'binary')} onPointerDown={(e) => dragNode(e, onFocus, onMove)}>

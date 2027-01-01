@@ -111,7 +111,7 @@ function LinkSections({ item, links: chosenLinks, pullOut, linkEdit, outLinks, e
       sections.open('link', name)
     }
     return (
-      <result-tile-link key={name} data-folded={folded ? '' : undefined}>
+      <result-tile-link key={name} role="group" aria-label={name} data-folded={folded ? '' : undefined}>
         <result-tile-link-name>
           <SectionName name={name} count={count} folded={folded} onToggle={explode ? toggle : null} />
           {explode && list.length > 0 && (
@@ -182,12 +182,14 @@ function LinkedTileBody({ link, chosen, itemRows, onPullOut, full, pullOutLinked
 }
 
 /**
- * One result: its type, its label, the properties chosen to show, and the items it's linked to through the links chosen.
+ * One result: its type, its label, the count it's sorted by (counts: { name, link }, when it's sorted by one), the
+ * properties chosen to show, and the items it's linked to through the links chosen.
  * Given onPullOut, it and each linked item can be dragged out onto the canvas: onPullOut(item) or onPullOut(item, true)
  * for a linked one, which came without links of its own.
  */
-function ResultTileView({ item, display, onPullOut }) {
+function ResultTileView({ item, display, counts, onPullOut }) {
   const typeStyle = useTypeStyle()
+  const count = counts && item.aggregates?.[counts.name]
   return (
     <result-tile {...pullable(item.itemId, onPullOut && (() => onPullOut(item)))}>
       <result-tile-type style={typeStyle(item.itemType)}>{item.itemType}</result-tile-type>
@@ -195,7 +197,16 @@ function ResultTileView({ item, display, onPullOut }) {
         <ItemDetails
           item={item}
           display={display}
-          title={<result-tile-title>{item.displayLabel}</result-tile-title>}
+          title={
+            <>
+              <result-tile-title>{item.displayLabel}</result-tile-title>
+              {count != null && (
+                <result-rows>
+                  <Rows entries={[[`number of ${counts.link}`, count]]} />
+                </result-rows>
+              )}
+            </>
+          }
           pullOutLinked={onPullOut && ((linked) => onPullOut(linked, true))}
         />
       </result-tile-body>

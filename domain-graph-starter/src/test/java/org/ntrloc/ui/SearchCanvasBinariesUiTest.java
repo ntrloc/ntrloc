@@ -192,14 +192,17 @@ class SearchCanvasBinariesUiTest extends AbstractUiIntegrationTest {
     }
 
     @Test
-    void expandingAnItem_bringsOutTheBinariesItHolds_joiningOneAlreadyOnTheCanvas() {
+    void expandingAnItem_bringsOutTheBinariesItHolds_joiningOneAlreadyOnTheCanvas() throws Exception {
+        processor.process(new MutationRequest(List.of(), List.of(), List.of(new BinaryLinkCreateMutation(new ExistingItemReference(book),
+                "scans", new IdBinaryReference(storedPng()), Map.of("page", 1))), null),
+                TestPrincipals.of(admin().id(), "UI Test Admin", admin().email(), Set.of(), true));
         ItemNode node = pullOutBook();
         node.pullOutBinary("cover", 1, 60, 10);
 
         node.expand();
-        assertThat(canvas.binaryNodes()).as("the cover already there, joined").hasSize(1);
-        assertThat(canvas.lineLabels()).containsExactly("cover");
-        assertThat(node.showsBinaryLink("cover")).as("on the canvas instead").isFalse();
+        assertThat(canvas.binaryNodes()).as("the scan brought out, the cover already there joined").hasSize(2);
+        assertThat(canvas.lineLabels()).containsExactlyInAnyOrder("cover", "scans");
+        assertThat(node.binaryLinkFolded("cover")).as("its binary on the canvas instead").isTrue();
     }
 
     private void attachCover(UUID item, String caption) {

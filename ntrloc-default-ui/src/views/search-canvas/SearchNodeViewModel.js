@@ -7,7 +7,7 @@ import { fetchCollection } from '../../global/delegate/ProjectionDelegate'
 import { useSettings } from '../../global/viewmodel/SettingsContext'
 import { useWorkspace } from '../../global/viewmodel/WorkspaceContext'
 import { displayOptions, startingDisplay } from './displayChoice'
-import { criterionKey, defaultSort, isComplete, operatorsFor, searchable, searchSpec } from './searchSpec'
+import { countedLink, countName, criterionKey, defaultSort, isComplete, operatorsFor, searchable, searchSpec } from './searchSpec'
 
 let nextCriterionId = 1
 
@@ -140,6 +140,8 @@ export function useSearchNodeViewModel(schema, scrollRef) {
     chosenDisplay,
     pageCount,
     title: run ? `${run.itemType} · ${run.result.totalCount} found` : itemType || 'Search',
+    // The count the run is sorted by, which each result shows: { name (in item.aggregates), link }; null if none.
+    counted: run && countedLink(run.sort.property) ? { name: countName(countedLink(run.sort.property)), link: countedLink(run.sort.property) } : null,
     // How long the run's last page took to come back, as the user waited for it.
     took: run ? `${run.seconds.toFixed(2)} s` : null,
     chooseType,

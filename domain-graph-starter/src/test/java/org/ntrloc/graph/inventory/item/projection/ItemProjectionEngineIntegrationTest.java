@@ -213,9 +213,10 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         Predicate combinedFilter = spec.filter() == null
                 ? scopedToThisTest
                 : new AndPredicate(List.of(scopedToThisTest, spec.filter()));
-        var scopedSpec = new CollectionProjectionSpec(spec.itemTypeName(), spec.traitName(), spec.sortField(), spec.sortDirection(),
+        var scopedSpec = new CollectionProjectionSpec(spec.itemTypeName(), spec.traitName(), spec.sort(),
                 combinedFilter, spec.facets(), spec.facetFilters(), spec.stateMachineFacets(), spec.offset(), spec.limit(), spec.links(),
-                spec.properties(), spec.includePermissions(), spec.includeStates());
+                spec.properties(), spec.includePermissions(), spec.includeStates(), spec.categories(), spec.includeDisplayBinary(), spec.binaries(),
+                spec.aggregates());
         var result = projectionEngine.project(fixture.bookTypeId(), scopedSpec);
         return new ProjectedItemsAndFacets(result);
     }

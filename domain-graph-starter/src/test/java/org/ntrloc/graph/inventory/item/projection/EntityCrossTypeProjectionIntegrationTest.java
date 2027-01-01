@@ -248,7 +248,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
         var sortedBody = webTestClient.post().uri("/api/projection/collection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"itemTypeName\":\"" + vehicleName + "\",\"sortField\":\"wheels\",\"sortDirection\":\"ASC\"}")
+                .bodyValue("{\"itemTypeName\":\"" + vehicleName + "\",\"sort\":[{\"type\":\"PROPERTY\",\"property\":\"wheels\",\"direction\":\"ASC\"}]}")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().returnResult().getResponseBody();
@@ -323,7 +323,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
         var body = webTestClient.post().uri("/api/projection/collection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"itemTypeName\":\"" + vehicleName + "\",\"sortField\":\"itemId\",\"sortDirection\":\"ASC\"}")
+                .bodyValue("{\"itemTypeName\":\"" + vehicleName + "\",\"sort\":[{\"type\":\"SYSTEM\",\"field\":\"itemId\",\"direction\":\"ASC\"}]}")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().returnResult().getResponseBody();
@@ -352,7 +352,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
         return webTestClient.post().uri("/api/projection/collection")
                 .header(HttpHeaders.AUTHORIZATION, bearerTokenFor("root@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"itemTypeName\":\"" + itemTypeName + "\",\"sortField\":\"itemType\",\"sortDirection\":\"" + direction + "\"}")
+                .bodyValue("{\"itemTypeName\":\"" + itemTypeName + "\",\"sort\":[{\"type\":\"SYSTEM\",\"field\":\"itemType\",\"direction\":\"" + direction + "\"}]}")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().returnResult().getResponseBody();

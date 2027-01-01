@@ -19,15 +19,18 @@ import java.util.UUID;
  * @param counts how many match, when counted
  * @param termsFacetCounts value counts, by facet key
  * @param stateMachineFacetCounts state counts, by facet key
+ * @param linkCounts each item's link counts (ExplicitProjection#counts, in that order), by its register row
  */
 public record CollectionProjectionResult(List<ItemProjectionResult> items, @Nullable Counts counts,
-                           Map<String, List<ValueCount>> termsFacetCounts, Map<String, List<ValueCount>> stateMachineFacetCounts) {
+                           Map<String, List<ValueCount>> termsFacetCounts, Map<String, List<ValueCount>> stateMachineFacetCounts,
+                           Map<UUID, List<Long>> linkCounts) {
 
     /** Copies the lists and maps. */
     public CollectionProjectionResult {
         items = List.copyOf(items);
         termsFacetCounts = Map.copyOf(termsFacetCounts);
         stateMachineFacetCounts = Map.copyOf(stateMachineFacetCounts);
+        linkCounts = Map.copyOf(linkCounts);
     }
 
     /**
