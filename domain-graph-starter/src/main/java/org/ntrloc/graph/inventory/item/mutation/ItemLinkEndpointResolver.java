@@ -53,7 +53,7 @@ class ItemLinkEndpointResolver {
         if (item.isEmpty() || target.isEmpty()) return Optional.empty();
 
         AdminSchemaView schema = schemaService.getAdminSchema();
-        List<AdminItemLinkPerspectiveView> named = schema.items().stream().filter(t -> t.id().equals(item.get().itemTypeId())).findFirst()
+        List<AdminItemLinkPerspectiveView> named = schema.getItem(item.get().itemTypeId())
                 .map(t -> t.links() == null ? List.<AdminItemLinkPerspectiveView>of() : t.links().getOrDefault(m.perspectiveName(), List.of()))
                 .orElse(List.of());
         if (named.isEmpty()) {
@@ -96,12 +96,12 @@ class ItemLinkEndpointResolver {
 
     /** Every perspective an item type has: its own, inherited and from its traits. */
     private static List<AdminItemLinkPerspectiveView> perspectivesOf(AdminSchemaView schema, UUID itemTypeId) {
-        return schema.items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()
+        return schema.getItem(itemTypeId)
                 .map(t -> t.links() == null ? List.<AdminItemLinkPerspectiveView>of() : t.links().values().stream().flatMap(List::stream).toList())
                 .orElse(List.of());
     }
 
     private static String typeName(AdminSchemaView schema, UUID itemTypeId) {
-        return schema.items().stream().filter(t -> t.id().equals(itemTypeId)).map(AdminItemDefinitionView::name).findFirst().orElse("item");
+        return schema.getItem(itemTypeId).map(AdminItemDefinitionView::name).orElse("item");
     }
 }

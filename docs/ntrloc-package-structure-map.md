@@ -499,8 +499,8 @@ What a caller sends, what each change came to, and the answer to each call (deci
 | From | Classes | Note |
 |---|---|---|
 | `background` | `CardinalityPromotionStore`, `CardinalityPromotions`, `ConformancePromotionStore`, `ConformancePromotions`, `LinkConformancePromotionStore`, `LinkConformancePromotions` | the work goes with its subject; each kind provides a BackgroundWorkSource |
-| `db` | `ConformanceAdminController`, `InUse`, `InUseChanged` |  |
-| `db.partition.register` | `ConformanceRegister`, `InUseRegister`, `LinkConformanceRegister` |  |
+| `db` | `ConformanceAdminController`, `PropertiesInUseChanged`, `PropertiesInUseService`, `RevisionsInUseChanged`, `RevisionsInUseService` |  |
+| `db.partition.register` | `ConformanceRegister`, `LinkConformanceRegister`, `PropertiesInUseStore`, `RevisionsInUseStore` |  |
 | `transition` | `TransitionAdminController`, `TransitionProgress`, `TransitionSampleStore`, `TransitionSampler` | open transitions' progress: counting the items still in each one's way; TransitionSampler is a BackgroundWorkSource |
 
 ### `inventory.binary` (26)

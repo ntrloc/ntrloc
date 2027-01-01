@@ -63,7 +63,7 @@ class PropertyCriteriaIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void aTypeWithEveryKindOfProperty() {
-        if (schemaService.getAdminSchema().items().stream().noneMatch(t -> t.name().equals(TYPE))) {
+        if (schemaService.getAdminSchema().getItem(TYPE).isEmpty()) {
             schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(TYPE, "d", List.of(
                     property("tag", PropertyType.STRING),
                     property("name", PropertyType.STRING),
@@ -215,7 +215,7 @@ class PropertyCriteriaIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type() {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(TYPE)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(TYPE).orElseThrow();
     }
 
     private static CreatePropertyDefinitionMutation property(String name, PropertyType type) {

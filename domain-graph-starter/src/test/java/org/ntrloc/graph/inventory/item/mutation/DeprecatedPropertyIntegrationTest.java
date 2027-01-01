@@ -86,7 +86,7 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("embargoed", "d", PropertyType.BOOLEAN, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
         typeId = typeIdOf(typeName);
-        embargoed = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        embargoed = schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("embargoed")).findFirst().orElseThrow().id();
     }
 
@@ -165,9 +165,9 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
                 .items().getFirst().itemId();
         UUID linkId = link(book, author, Map.of("role", "author"));
         // This link's own "role": the seeded test domain has another link property by that name.
-        UUID linkType = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        UUID linkType = schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .links().get("authors").getFirst().linkId();
-        UUID role = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkType)).findFirst().orElseThrow()
+        UUID role = schemaService.getAdminSchema().getLink(linkType).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("role")).findFirst().orElseThrow().id();
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(role, "role", "d", PropertyCardinality.SINGLE,
                 PropertyUsage.DEPRECATED, false)));
@@ -205,6 +205,6 @@ class DeprecatedPropertyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeIdOf(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

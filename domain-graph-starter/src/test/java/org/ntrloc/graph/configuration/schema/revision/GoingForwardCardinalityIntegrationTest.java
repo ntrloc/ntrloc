@@ -220,7 +220,7 @@ class GoingForwardCardinalityIntegrationTest extends AbstractIntegrationTest {
         link(aProduct, create(contributor), Map.of("role", "author"));
         link(aProduct, create(contributor), Map.of());
 
-        UUID role = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(contributors().linkId())).findFirst().orElseThrow()
+        UUID role = schemaService.getAdminSchema().getLink(contributors().linkId()).orElseThrow()
                 .properties().getFirst().id();
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(role, "role", "d", PropertyCardinality.SINGLE,
                 PropertyUsage.REQUIRED_ON_CREATE, false)));
@@ -279,11 +279,11 @@ class GoingForwardCardinalityIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemLinkPerspectiveView perspective(String typeName, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .links().get(name).getFirst();
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

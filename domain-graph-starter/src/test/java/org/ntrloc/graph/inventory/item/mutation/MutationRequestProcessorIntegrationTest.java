@@ -352,8 +352,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         String bName = "MutReqProcLinkB-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(aName, "d", List.of(), null, false, null)));
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(bName, "d", List.of(), null, false, null)));
-        UUID aTypeId = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(aName)).findFirst().orElseThrow().id();
-        UUID bTypeId = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bName)).findFirst().orElseThrow().id();
+        UUID aTypeId = schemaService.getAdminSchema().getItem(aName).orElseThrow().id();
+        UUID bTypeId = schemaService.getAdminSchema().getItem(bName).orElseThrow().id();
 
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(properties, List.of(
                 new CreatePerspectiveDefinitionMutation(aTypeId, "toB", "d", 0, null),
@@ -574,8 +574,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
                 new CreatePropertyDefinitionMutation("choice", "d", PropertyType.STRING, cardinality, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        UUID propId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
+        UUID propId = schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("choice")).findFirst().orElseThrow().id();
         schemaService.applyMutations(List.of(new SetPropertyControlledListMutation(propId,
                 new ExistingControlledListReference(createControlledList("A", "B")))));
@@ -763,8 +762,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         String bName = "MutReqProcCardLinkB-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(aName, "d", List.of(), null, false, null)));
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(bName, "d", List.of(), null, false, null)));
-        UUID aTypeId = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(aName)).findFirst().orElseThrow().id();
-        UUID bTypeId = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bName)).findFirst().orElseThrow().id();
+        UUID aTypeId = schemaService.getAdminSchema().getItem(aName).orElseThrow().id();
+        UUID bTypeId = schemaService.getAdminSchema().getItem(bName).orElseThrow().id();
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
                 new CreatePerspectiveDefinitionMutation(aTypeId, "toB", "d", minA, maxA),
                 new CreatePerspectiveDefinitionMutation(bTypeId, "toA", "d", 0, null)))));
@@ -1179,13 +1178,11 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         String supertypeName = "MutReqProcSuper-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(supertypeName, "d", List.of(
                 new CreatePropertyDefinitionMutation("inheritedProp", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), null, false, null)));
-        UUID supertypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(supertypeName)).findFirst().orElseThrow().id();
+        UUID supertypeId = schemaService.getAdminSchema().getItem(supertypeName).orElseThrow().id();
 
         String subtypeName = "MutReqProcSub-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(subtypeName, "d", List.of(), supertypeId, false, null)));
-        UUID subtypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(subtypeName)).findFirst().orElseThrow().id();
+        UUID subtypeId = schemaService.getAdminSchema().getItem(subtypeName).orElseThrow().id();
 
         MutationResponse response = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, subtypeName, Map.of("inheritedProp", "value-from-supertype"))), List.of()),
@@ -1213,8 +1210,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void deleteItemDefinitionMutation_forATypeWithAnExistingInstance_throwsWithItsName() {
         String typeName = "MutReqProcInUse-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(), null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         createItem(typeName);
 
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new DeleteItemDefinitionMutation(typeId))))
@@ -1228,16 +1224,14 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void linkCreateMutation_perspectiveDeclaredOnASupertype_isUsableByASubtypeInstance() {
         String vehicleName = "MutReqProcVehicle-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(vehicleName, "d", List.of(), null, false, null)));
-        UUID vehicleId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(vehicleName)).findFirst().orElseThrow().id();
+        UUID vehicleId = schemaService.getAdminSchema().getItem(vehicleName).orElseThrow().id();
 
         String carName = "MutReqProcCar-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(carName, "d", List.of(), vehicleId, false, null)));
 
         String ownerName = "MutReqProcOwner-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(ownerName, "d", List.of(), null, false, null)));
-        UUID ownerTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(ownerName)).findFirst().orElseThrow().id();
+        UUID ownerTypeId = schemaService.getAdminSchema().getItem(ownerName).orElseThrow().id();
 
         // The perspective is declared against Vehicle, never against Car directly.
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
@@ -1259,8 +1253,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void markingAnItemTypeAbstract_doesNotAffectExistingInstances_onlyBlocksNewOnes() {
         String typeName = "MutReqProcRetro-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(), null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         UUID existingItemId = createItem(typeName);
 
         schemaService.applyMutations(List.of(new UpdateItemDefinitionMutation(typeId, typeName, "d", null, true, null)));
@@ -1298,8 +1291,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void itemCreateMutation_byAUserGrantedItemTypeCreatePermission_succeeds() {
         String typeName = "MutReqProcCreatePermOk-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(), null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         var user = userStore.createUser("Restricted", "sme-" + UUID.randomUUID() + "@example.com", false);
         var principal = TestPrincipals.of(user.id(), user.displayName(), user.email(), Set.of(), false);
         roles.creator(typeId).grantToUser(user.id());
@@ -1321,8 +1313,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
                 new CreatePropertyDefinitionMutation("notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         UUID itemId = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
                 .items().get(0).itemId();
@@ -1347,10 +1338,8 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(
                 new CreatePropertyDefinitionMutation("notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
-        UUID notesPropertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(typeId)).findFirst().orElseThrow()
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
+        UUID notesPropertyId = schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("notes")).findFirst().orElseThrow().id();
         UUID itemId = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
@@ -1374,8 +1363,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void itemDeleteMutation_byAUserLackingItemDeletePermission_reportsAValidationError() {
         String typeName = "MutReqProcDeletePerm-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(), null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         UUID itemId = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
                 .items().get(0).itemId();
@@ -1397,8 +1385,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
     void itemDeleteMutation_byAUserGrantedItemDeletePermission_succeeds() {
         String typeName = "MutReqProcDeletePermOk-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(typeName, "d", List.of(), null, false, null)));
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         UUID itemId = processor.process(new MutationRequest(
                 List.of(new ItemCreateMutation(null, typeName, Map.of())), List.of()), SOME_PRINCIPAL)
                 .items().get(0).itemId();
@@ -1423,8 +1410,7 @@ class MutationRequestProcessorIntegrationTest extends AbstractIntegrationTest {
 
     private UUID perspectiveIdFor(UUID itemId, String perspectiveName) {
         UUID typeId = registerStore.findItemTypeId(itemId).orElseThrow();
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(typeId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .links().get(perspectiveName).get(0).id();
     }
 

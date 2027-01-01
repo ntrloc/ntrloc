@@ -114,8 +114,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 new CreatePerspectiveDefinitionMutation(coverTypeId, "book", "d", 1, 1)))));
         var coverLink = testData.itemType(BOOK).links().get("cover").getFirst();
         bookCoverLink = coverLink.id();
-        var linkProperties = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(coverLink.linkId()))
-                .findFirst().orElseThrow().properties();
+        var linkProperties = schemaService.getAdminSchema().getLink(coverLink.linkId()).orElseThrow().properties();
         creditId = linkProperties.stream().filter(p -> p.name().equals("credit")).findFirst().orElseThrow().id();
         positionId = linkProperties.stream().filter(p -> p.name().equals("position")).findFirst().orElseThrow().id();
         published = accessService.createCategory("Published", "", "ITEM_TYPE", bookTypeId).id();
@@ -149,7 +148,7 @@ class RolesUiTest extends AbstractUiIntegrationTest {
                 new CreatePerspectiveDefinitionMutation(coverTypeId, "magazine", "d", 0, 1)))));
         var magazineCover = testData.itemType(MAGAZINE).links().get("cover").getFirst();
         magazineCoverLink = magazineCover.id();
-        sideId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(magazineCover.linkId())).findFirst()
+        sideId = schemaService.getAdminSchema().getLink(magazineCover.linkId())
                 .orElseThrow().properties().getFirst().id();
         schemaService.applyMutations(List.of(
                 new CreateControlledListMutation("sides", "UiRole sides", PropertyType.STRING, List.of(

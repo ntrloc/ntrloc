@@ -51,9 +51,7 @@ public class SelfLinkTestDomainInitializer implements DomainInitializer, Applica
     }
 
     private AdminItemDefinitionView findItem(String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(name))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(name)
                 .orElseThrow();
     }
 

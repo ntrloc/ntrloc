@@ -124,7 +124,7 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("fee", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 List.of(new CreatePerspectiveDefinitionMutation(typeId(product), "contributors", "d", 0, 5),
                         new CreatePerspectiveDefinitionMutation(typeId(contributor), "products", "d", 0, null)), List.of())));
-        var properties = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(contributors().linkId())).findFirst()
+        var properties = schemaService.getAdminSchema().getLink(contributors().linkId())
                 .orElseThrow().properties();
         role = properties.stream().filter(p -> p.name().equals("role")).findFirst().orElseThrow().id();
         fee = properties.stream().filter(p -> p.name().equals("fee")).findFirst().orElseThrow().id();
@@ -322,12 +322,12 @@ class LinkConformanceReadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemLinkPerspectiveView contributors() {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(product)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(product).orElseThrow()
                 .links().get("contributors").getFirst();
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     @SuppressWarnings("unchecked")

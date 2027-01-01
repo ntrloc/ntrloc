@@ -239,11 +239,11 @@ class CardinalityConformanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemLinkPerspectiveView perspective(String typeName, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .links().get(name).getFirst();
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

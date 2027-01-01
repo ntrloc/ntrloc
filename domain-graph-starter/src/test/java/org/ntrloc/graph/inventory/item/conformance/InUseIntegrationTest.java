@@ -38,13 +38,17 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What's in use across the inventory: the revisions items are at and the latest, each property's cardinalities in them,
- * the deprecated properties still held; when that changes, consumers are signalled.
+ * What's in use across the inventory: the revisions items are at and the latest (RevisionsInUseService); each property's
+ * cardinalities in them, the deprecated properties still held (PropertiesInUseService); when either changes, consumers
+ * are signalled.
  */
 class InUseIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private InUse inUse;
+    private RevisionsInUseService revisionsInUse;
+
+    @Autowired
+    private PropertiesInUseService propertiesInUse;
 
     @Autowired
     private SchemaService schemaService;
@@ -58,18 +62,22 @@ class InUseIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ConfigurableApplicationContext context;
 
-    private final List<InUseChanged> signals = new CopyOnWriteArrayList<>();
+    private final List<RevisionsInUseChanged> revisionSignals = new CopyOnWriteArrayList<>();
+    private final List<PropertiesInUseChanged> propertySignals = new CopyOnWriteArrayList<>();
 
-    private final ApplicationListener<PayloadApplicationEvent<InUseChanged>> listener = event -> signals.add(event.getPayload());
+    private final ApplicationListener<PayloadApplicationEvent<RevisionsInUseChanged>> revisionListener = event -> revisionSignals.add(event.getPayload());
+    private final ApplicationListener<PayloadApplicationEvent<PropertiesInUseChanged>> propertyListener = event -> propertySignals.add(event.getPayload());
 
     @BeforeEach
     void listen() {
-        context.addApplicationListener(listener);
+        context.addApplicationListener(revisionListener);
+        context.addApplicationListener(propertyListener);
     }
 
     @AfterEach
     void stopListening() {
-        context.removeApplicationListener(listener);
+        context.removeApplicationListener(revisionListener);
+        context.removeApplicationListener(propertyListener);
     }
 
     // Genre went from a list (revision 1) to a single value (revision 2); while an item is still at 1, it's
@@ -82,19 +90,21 @@ class InUseIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(genre, "genre", "d", PropertyCardinality.SINGLE,
                 PropertyUsage.OPTIONAL, false)));
 
-        assertThat(inUse(type).revisions()).containsExactly(1, 2);
-        assertThat(inUse(type).cardinalities().get(genre)).containsExactlyInAnyOrder(PropertyCardinality.SINGLE, PropertyCardinality.SET);
-        assertThat(signalsFor(type)).isNotEmpty();
-        signals.clear();
+        assertThat(revisionsInUse(type)).containsExactly(1, 2);
+        assertThat(propertiesInUse(type).cardinalities().get(genre)).containsExactlyInAnyOrder(PropertyCardinality.SINGLE, PropertyCardinality.SET);
+        assertThat(revisionSignalsFor(type)).isNotEmpty();
+        clearSignals();
 
         create(type.name(), Map.of("genre", "thriller"));
-        assertThat(signalsFor(type)).isEmpty();
+        assertThat(revisionSignalsFor(type)).isEmpty();
+        assertThat(propertySignalsFor(type)).isEmpty();
 
         processor.process(new MutationRequest(List.of(new ItemUpdateMutation(item, Map.of("genre", "drama"))), List.of()), admin());
 
-        assertThat(inUse(type).revisions()).containsExactly(2);
-        assertThat(inUse(type).cardinalities().get(genre)).containsExactly(PropertyCardinality.SINGLE);
-        assertThat(signalsFor(type)).hasSize(1);
+        assertThat(revisionsInUse(type)).containsExactly(2);
+        assertThat(propertiesInUse(type).cardinalities().get(genre)).containsExactly(PropertyCardinality.SINGLE);
+        assertThat(revisionSignalsFor(type)).hasSize(1);
+        assertThat(propertySignalsFor(type)).hasSize(1);
     }
 
     @Test
@@ -105,13 +115,13 @@ class InUseIntegrationTest extends AbstractIntegrationTest {
         create(type.name(), Map.of());
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(genre, "genre", "d", PropertyCardinality.SINGLE,
                 PropertyUsage.DEPRECATED, false)));
-        assertThat(inUse(type).deprecatedHeld()).containsExactly(genre);
-        signals.clear();
+        assertThat(propertiesInUse(type).deprecatedHeld()).containsExactly(genre);
+        clearSignals();
 
         processor.process(new MutationRequest(List.of(new ItemDeleteMutation(holder)), List.of()), admin());
 
-        assertThat(inUse(type).deprecatedHeld()).isEmpty();
-        assertThat(signalsFor(type)).hasSize(1);
+        assertThat(propertiesInUse(type).deprecatedHeld()).isEmpty();
+        assertThat(propertySignalsFor(type)).hasSize(1);
     }
 
     // The latest is always in use: new items land there.
@@ -119,26 +129,39 @@ class InUseIntegrationTest extends AbstractIntegrationTest {
     void aTypeWithoutItems_hasOnlyItsLatestInUse() {
         AdminItemDefinitionView type = createType(PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL);
 
-        assertThat(inUse(type).revisions()).containsExactly(1);
-        assertThat(inUse(type).cardinalities()).containsOnlyKeys(genre(type));
-        assertThat(inUse(type).deprecatedHeld()).isEmpty();
+        assertThat(revisionsInUse(type)).containsExactly(1);
+        assertThat(propertiesInUse(type).cardinalities()).containsOnlyKeys(genre(type));
+        assertThat(propertiesInUse(type).deprecatedHeld()).isEmpty();
     }
 
     // --- Helpers ---
 
-    private InUseRegister.InUse inUse(AdminItemDefinitionView type) {
-        return inUse.of(type.id()).orElseThrow();
+    private List<Integer> revisionsInUse(AdminItemDefinitionView type) {
+        return revisionsInUse.of(type.id()).orElseThrow();
     }
 
-    private List<InUseChanged> signalsFor(AdminItemDefinitionView type) {
-        return signals.stream().filter(s -> s.ownerIds().contains(type.id())).toList();
+    private PropertiesInUseStore.PropertiesInUseRecord propertiesInUse(AdminItemDefinitionView type) {
+        return propertiesInUse.of(type.id()).orElseThrow();
+    }
+
+    private List<RevisionsInUseChanged> revisionSignalsFor(AdminItemDefinitionView type) {
+        return revisionSignals.stream().filter(s -> s.ownerIds().contains(type.id())).toList();
+    }
+
+    private List<PropertiesInUseChanged> propertySignalsFor(AdminItemDefinitionView type) {
+        return propertySignals.stream().filter(s -> s.ownerIds().contains(type.id())).toList();
+    }
+
+    private void clearSignals() {
+        revisionSignals.clear();
+        propertySignals.clear();
     }
 
     private AdminItemDefinitionView createType(PropertyCardinality cardinality, PropertyUsage usage) {
         String name = "InUse" + UUID.randomUUID().toString().replace("-", "");
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(
                 new CreatePropertyDefinitionMutation("genre", "d", PropertyType.STRING, cardinality, usage, false)), null, false, null)));
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private static UUID genre(AdminItemDefinitionView type) {

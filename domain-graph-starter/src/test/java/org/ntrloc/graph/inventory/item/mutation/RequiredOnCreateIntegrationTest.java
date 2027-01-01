@@ -204,11 +204,11 @@ class RequiredOnCreateIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeIdOf(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private UUID propertyId(UUID type, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(type)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(type).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 }

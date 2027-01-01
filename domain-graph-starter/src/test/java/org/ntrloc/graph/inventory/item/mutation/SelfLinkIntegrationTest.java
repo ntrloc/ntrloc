@@ -121,8 +121,7 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
         assertThat(person().links().get("mother").getFirst().symmetric()).isFalse();
 
         // What a user sees: the far side calls it the same.
-        ProjectionItemTypeView person = userSchemaService.getProjectionSchema(SOME_PRINCIPAL).items().stream()
-                .filter(t -> t.name().equals("SelfLinkPerson")).findFirst().orElseThrow();
+        ProjectionItemTypeView person = userSchemaService.getProjectionSchema(SOME_PRINCIPAL).items().stream().filter(t -> t.name().equals("SelfLinkPerson")).findFirst().orElseThrow();
         assertThat(person.links().get("sibling").reverse()).isEqualTo("sibling");
         assertThat(person.links().get("mother").reverse()).isEqualTo("children");
     }
@@ -148,8 +147,7 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView person() {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(fixture.personTypeId())).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(fixture.personTypeId()).orElseThrow();
     }
 
     @Test
@@ -166,7 +164,6 @@ class SelfLinkIntegrationTest extends AbstractIntegrationTest {
     private UUID createOtherItemType() {
         String name = "SelfLinkOther-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(), null, false, null)));
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

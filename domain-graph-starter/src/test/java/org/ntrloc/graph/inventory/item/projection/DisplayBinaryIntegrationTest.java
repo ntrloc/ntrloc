@@ -236,7 +236,7 @@ class DisplayBinaryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private AdminBinaryLinkPerspectiveView binaryLink(String name) {

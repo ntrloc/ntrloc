@@ -499,7 +499,7 @@ class ClusterIntegrationTest {
             schema.applyMutations(List.of(new CreateItemDefinitionMutation(itemType, "d", List.of(new CreatePropertyDefinitionMutation(
                     "notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), null, false, null)));
             UUID itemTypeId = itemTypeId(itemType);
-            UUID notes = schema.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow()
+            UUID notes = schema.getAdminSchema().getItem(itemTypeId).orElseThrow()
                     .properties().getFirst().id();
             UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
             List<UUID> withNotes = createItems(itemTypeId, 1500, root, Map.of(notes, "Signed"));
@@ -547,12 +547,12 @@ class ClusterIntegrationTest {
                     "role", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), List.of(
                     new CreatePerspectiveDefinitionMutation(itemTypeId(product), "contributors", "d", 0, null),
                     new CreatePerspectiveDefinitionMutation(itemTypeId(contributor), "products", "d", 0, null)), List.of())));
-            var contributors = schema.getAdminSchema().items().stream().filter(t -> t.name().equals(product)).findFirst().orElseThrow()
+            var contributors = schema.getAdminSchema().getItem(product).orElseThrow()
                     .links().get("contributors").getFirst();
             UUID linkTypeId = contributors.linkId();
-            UUID products = schema.getAdminSchema().items().stream().filter(t -> t.name().equals(contributor)).findFirst().orElseThrow()
+            UUID products = schema.getAdminSchema().getItem(contributor).orElseThrow()
                     .links().get("products").getFirst().id();
-            UUID role = schema.getAdminSchema().links().stream().filter(l -> l.id().equals(linkTypeId)).findFirst().orElseThrow()
+            UUID role = schema.getAdminSchema().getLink(linkTypeId).orElseThrow()
                     .properties().getFirst().id();
             UUID root = nodeA.getBean(UserStore.class).findUserByEmail(ROOT).orElseThrow().id();
             List<UUID> withRole = createLinks(linkTypeId, itemTypeId(product), contributors.id(), itemTypeId(contributor), products, 1500, root,
@@ -751,8 +751,7 @@ class ClusterIntegrationTest {
     }
 
     private UUID itemTypeId(String name) {
-        return nodeA.getBean(SchemaService.class).getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(name)).findFirst().orElseThrow().id();
+        return nodeA.getBean(SchemaService.class).getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private void createItemType(WebTestClient node, String name) {

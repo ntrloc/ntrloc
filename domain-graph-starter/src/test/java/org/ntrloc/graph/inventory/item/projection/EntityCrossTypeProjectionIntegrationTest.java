@@ -95,8 +95,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
     private ItemReadService itemReadService;
 
     private UUID idOf(String itemTypeName) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemTypeName)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(itemTypeName).orElseThrow().id();
     }
 
     private UUID createItem(String itemTypeName) {
@@ -204,8 +203,7 @@ class EntityCrossTypeProjectionIntegrationTest extends AbstractIntegrationTest {
 
         String traitName = "CrossTypeInsurable-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of())));
-        UUID traitId = schemaService.getAdminSchema().traits().stream()
-                .filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID traitId = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
         schemaService.applyMutations(List.of(new ImplementTraitMutation(vehicleId, traitId)));
 
         String carName = "CrossTypeCar-" + UUID.randomUUID();

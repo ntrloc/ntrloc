@@ -653,7 +653,7 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     }
 
     private UUID typeId(String typeName) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
     }
 
     @Test
@@ -705,14 +705,12 @@ class PropertyAndCapabilityFilteringIntegrationTest extends AbstractIntegrationT
     @Test
     void collectionProjection_explicitlyRequestedFacetGrantedViaAnyCategory_succeeds() {
         String typeName = createFacetableItemType();
-        UUID activePropertyId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
+        UUID activePropertyId = schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("active")).findFirst().orElseThrow().id();
         var principal = newUserInEveryoneUserGroup();
         UUID itemId = UUID.randomUUID();
         UUID txn = UUID.randomUUID();
-        UUID typeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(typeName)).findFirst().orElseThrow().id();
+        UUID typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
         coordinator.prepare(List.of(new ItemCreateEntry(itemId, typeId, Map.of(activePropertyId, true), Map.of(), Set.of())), txn, ADMIN.id(), OffsetDateTime.now());
         coordinator.commit(txn, UUID.randomUUID());
         roles.viewer(typeId).categories(categoryOnItem(itemId, typeId)).properties(activePropertyId).grantToUser(principal.id());

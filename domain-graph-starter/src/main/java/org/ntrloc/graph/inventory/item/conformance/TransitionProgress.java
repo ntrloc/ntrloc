@@ -183,7 +183,7 @@ public class TransitionProgress {
     public List<Progress> forType(UUID itemTypeId) {
         List<Reach> all = reaches();
         if (all.isEmpty()) return List.of();
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(itemTypeId)
                 .orElseThrow();
         Map<UUID, String> throughByLinkType = new java.util.HashMap<>();
         if (type.links() != null) type.links().forEach((name, list) -> list.forEach(p -> throughByLinkType.putIfAbsent(p.linkId(), name)));

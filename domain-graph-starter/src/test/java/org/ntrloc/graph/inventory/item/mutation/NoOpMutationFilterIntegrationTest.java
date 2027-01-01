@@ -321,19 +321,15 @@ class NoOpMutationFilterIntegrationTest extends AbstractIntegrationTest {
                         new CreatePerspectiveDefinitionMutation(typeA, "toOne", "desc", 0, 1),
                         new CreatePerspectiveDefinitionMutation(typeB, "toOneInverse", "desc", 0, null)))));
 
-        AdminItemDefinitionView itemA = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(typeA)).findFirst().orElseThrow();
+        AdminItemDefinitionView itemA = schemaService.getAdminSchema().getItem(typeA).orElseThrow();
         var perspectiveA = itemA.links().get("toOne").get(0);
-        AdminItemDefinitionView itemB = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(typeB)).findFirst().orElseThrow();
+        AdminItemDefinitionView itemB = schemaService.getAdminSchema().getItem(typeB).orElseThrow();
         var perspectiveB = itemB.links().get("toOneInverse").get(0);
         return new ToOneLinkFixture(typeA, typeB, perspectiveA.linkId(), perspectiveA.id(), perspectiveB.id());
     }
 
     private UUID findItemTypeId(String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(name))
-                .findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private UUID createThrowawayItem(UUID itemTypeId) {

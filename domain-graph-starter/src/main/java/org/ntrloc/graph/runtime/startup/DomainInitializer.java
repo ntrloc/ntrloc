@@ -108,9 +108,7 @@ public interface DomainInitializer {
                                    List<StateDefinition> states, List<TransitionDefinition> transitions) {
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemDefinitionId, machineName, null)));
 
-        UUID stateMachineId = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemDefinitionId))
-                .findFirst()
+        UUID stateMachineId = schemaService.getAdminSchema().getItem(itemDefinitionId)
                 .orElseThrow(() -> new IllegalArgumentException("No item type with id: " + itemDefinitionId))
                 .stateMachines().stream()
                 .filter(m -> m.name().equals(machineName))
@@ -123,9 +121,7 @@ public interface DomainInitializer {
                         stateMachineId, s.name(), s.description(), s.entryProcessId(), s.exitProcessId()))
                 .toList());
 
-        List<AdminStateView> createdStates = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemDefinitionId))
-                .findFirst()
+        List<AdminStateView> createdStates = schemaService.getAdminSchema().getItem(itemDefinitionId)
                 .orElseThrow(() -> new IllegalArgumentException("No item type with id: " + itemDefinitionId))
                 .stateMachines().stream()
                 .filter(m -> m.id().equals(stateMachineId))

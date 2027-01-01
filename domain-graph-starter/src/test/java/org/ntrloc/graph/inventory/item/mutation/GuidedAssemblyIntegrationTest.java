@@ -433,7 +433,7 @@ class GuidedAssemblyIntegrationTest extends AbstractIntegrationTest {
     // --- Setup ---
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     @Autowired

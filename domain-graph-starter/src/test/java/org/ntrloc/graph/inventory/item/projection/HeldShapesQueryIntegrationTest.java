@@ -150,7 +150,7 @@ class HeldShapesQueryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID propertyId(String type) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(type)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(type).orElseThrow()
                 .properties().getFirst().id();
     }
 

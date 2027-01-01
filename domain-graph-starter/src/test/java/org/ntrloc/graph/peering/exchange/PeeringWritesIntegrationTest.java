@@ -126,7 +126,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
                         List.of(new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE,
                                 PropertyUsage.OPTIONAL, false)), null, false, null),
                 new CreateItemDefinitionMutation(shelfType, "local", List.of(), null, false, null)));
-        var product = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(productType)).findFirst().orElseThrow();
+        var product = schemaService.getAdminSchema().getItem(productType).orElseThrow();
         productTypeId = product.id();
         namePropertyId = product.properties().stream().filter(p -> p.name().equals("name")).findFirst().orElseThrow().id();
         shelfTypeId = typeId(shelfType);
@@ -318,7 +318,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         UUID widget = receiver.receiveLentType(widgetOrigin, new CreateItemDefinitionMutation("Widget-" + suffix, "d",
                 List.of(property("sku")), offering, false, null, List.of()), LentKind.MATERIALIZED);
 
-        var widgetType = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(widget)).findFirst().orElseThrow();
+        var widgetType = schemaService.getAdminSchema().getItem(widget).orElseThrow();
         assertThat(widgetType.supertypeId()).isEqualTo(offering);
         assertThat(widgetType.properties()).extracting(p -> p.name()).contains("sku", "title", "tags");
         Map<UUID, Object> values = new java.util.HashMap<>();
@@ -337,7 +337,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
                 List.of(property("title"), property("price")), null, true, "title", List.of(tagged)), LentKind.MATERIALIZED);
         UUID service = receiver.receiveLentType(serviceOrigin, new CreateItemDefinitionMutation("Service-" + suffix, "d",
                 List.of(), offering, false, null, List.of()), LentKind.MATERIALIZED);
-        var offeringType = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(offering)).findFirst().orElseThrow();
+        var offeringType = schemaService.getAdminSchema().getItem(offering).orElseThrow();
         assertThat(offeringType.properties()).extracting(p -> p.name()).contains("title", "price", "tags");
         assertThat(offeringType.abstractType()).isTrue();
 
@@ -398,7 +398,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
         assertThat(lent.changes()).containsExactlyInAnyOrder(name + ": removed colour", name + ": added weight", name + ": sku renamed to code",
                 name + ": its label changed");
         assertThat(propertyId(type, "code")).isEqualTo(skuId);
-        assertThat(schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(type)).findFirst().orElseThrow().properties())
+        assertThat(schemaService.getAdminSchema().getItem(type).orElseThrow().properties())
                 .extracting(p -> p.name()).containsExactlyInAnyOrder("code", "weight");
         var read = projectionEngine.projectOne(type, copy).orElseThrow();
         assertThat(read.properties()).containsEntry("code", "G-1");
@@ -482,7 +482,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(receiver.lendBinaryLinks(book, links, "cover", admin)).contains("Book-" + suffix + ": binary link cover added",
                 "Book-" + suffix + ": shown by its cover");
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(book)).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(book).orElseThrow();
         assertThat(type.binaryLinks().get("cover").accepts()).isEqualTo("image");
         assertThat(type.binaryLinks().get("scan").accepts()).as("a binary type this domain doesn't have: any").isNull();
         assertThat(type.displayBinaryPerspectiveId()).isEqualTo(type.binaryLinks().get("cover").id());
@@ -563,12 +563,12 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID perspective(UUID typeId, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .links().get(name).getFirst().id();
     }
 
     private UUID propertyId(UUID typeId, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 
@@ -577,11 +577,11 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private boolean typeExists(UUID typeId) {
-        return schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
+        return schemaService.getAdminSchema().getItem(typeId).isPresent();
     }
 
     private boolean abstractType(UUID typeId) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow().abstractType();
+        return schemaService.getAdminSchema().getItem(typeId).orElseThrow().abstractType();
     }
 
     // ---- Releasing: the relationship ended, so everything that came over it goes back ----
@@ -721,7 +721,7 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
                 List.of(new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE,
                         PropertyUsage.OPTIONAL, false)), null, false, null);
         UUID type = receiver.receiveLentType(typeOrigin, definition, LentKind.PLACEHOLDER);
-        UUID name = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(type)).findFirst().orElseThrow()
+        UUID name = schemaService.getAdminSchema().getItem(type).orElseThrow()
                 .properties().getFirst().id();
         ForeignOrigin origin = new ForeignOrigin(source, UUID.randomUUID());
 
@@ -751,6 +751,6 @@ class PeeringWritesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

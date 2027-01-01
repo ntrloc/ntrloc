@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import org.ntrloc.graph.inventory.item.conformance.InUse;
+import org.ntrloc.graph.inventory.item.conformance.RevisionsInUseService;
 import org.ntrloc.graph.configuration.schema.mutation.DeleteItemDefinitionMutation;
 import org.ntrloc.graph.inventory.item.ledger.Conformance;
 import org.ntrloc.graph.inventory.item.conformance.ConformanceRegister;
@@ -63,7 +63,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     private final ConformanceRegister conformanceRegister;
     private final ItemCardinality itemCardinality;
     private final org.ntrloc.graph.inventory.item.BinaryLinkRegisterWriter binaryLinks;
-    private final InUse inUse;
+    private final RevisionsInUseService revisionsInUse;
 
     /**
      * Creates the coordinator.
@@ -78,13 +78,13 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
      * @param itemRevisions revisions of items
      * @param conformanceRegister posts conformance
      * @param itemCardinality posts link counts
-     * @param inUse what's in use, for removals
+     * @param revisionsInUse told when items go
      * @param binaryLinks writes item–binary links
      */
     public JournalRegisterCoordinatorImpl(JournalStoreWriter journalWriter, RegisterStoreReader registerReader,
                                           RegisterStoreWriter registerWriter, PeeringOrigins origins, PeeringOriginWriter originWriter,
                                           SchemaService schemaService, StructuralRevisions structuralRevisions, ItemRevisions itemRevisions,
-                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality, InUse inUse,
+                                          ConformanceRegister conformanceRegister, ItemCardinality itemCardinality, RevisionsInUseService revisionsInUse,
                                           org.ntrloc.graph.inventory.item.BinaryLinkRegisterWriter binaryLinks) {
         this.binaryLinks = binaryLinks;
         this.journalWriter = journalWriter;
@@ -97,7 +97,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
         this.itemRevisions = itemRevisions;
         this.conformanceRegister = conformanceRegister;
         this.itemCardinality = itemCardinality;
-        this.inUse = inUse;
+        this.revisionsInUse = revisionsInUse;
     }
 
     // One transaction: SchemaService.applyMutations joins it, so the type and its origin mapping commit together (a
@@ -106,9 +106,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     @Transactional
     public UUID receiveType(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind) {
         schemaService.applyMutations(List.of(definition));
-        UUID itemTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(definition.name()))
-                .findFirst().orElseThrow().id();
+        UUID itemTypeId = schemaService.getAdminSchema().getItem(definition.name()).orElseThrow().id();
         originWriter.recordTypeOrigin(itemTypeId, typeOrigin, kind);
         return itemTypeId;
     }
@@ -117,9 +115,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
     @Transactional
     public UUID receiveTypeAgain(ForeignOrigin typeOrigin, CreateItemDefinitionMutation definition, LentKind kind) {
         schemaService.applyMutations(List.of(definition));
-        UUID itemTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(definition.name()))
-                .findFirst().orElseThrow().id();
+        UUID itemTypeId = schemaService.getAdminSchema().getItem(definition.name()).orElseThrow().id();
         originWriter.remapTypeOrigin(typeOrigin, itemTypeId, kind);
         return itemTypeId;
     }
@@ -142,9 +138,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
 
     private UUID createTrait(CreateTraitDefinitionMutation definition) {
         schemaService.applyMutations(List.of(definition));
-        return schemaService.getAdminSchema().traits().stream()
-                .filter(t -> t.name().equals(definition.name()))
-                .findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getTrait(definition.name()).orElseThrow().id();
     }
 
     @Override
@@ -201,7 +195,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
             registerWriter.commitItem(itemId, transactionId, UUID.randomUUID());
             Integer before = conformanceRegister.lock(itemId).map(Conformance::revision).orElse(null);
             conformanceRegister.put(itemId, itemTypeId, concluded);
-            if (before != null && before != concluded.revision()) inUse.touched(itemTypeId);
+            if (before != null && before != concluded.revision()) revisionsInUse.touched(itemTypeId);
         }
         journalWriter.append(entry, itemId, receivedBy, now);
     }
@@ -292,7 +286,7 @@ public class JournalRegisterCoordinatorImpl implements JournalRegisterCoordinato
             throw new IllegalStateException("Proxy " + itemId + " still has links; remove them through the ledger first");
         }
         registerWriter.deleteItem(itemId);
-        conformanceRegister.delete(itemId).ifPresent(inUse::touched);
+        conformanceRegister.delete(itemId).ifPresent(revisionsInUse::touched);
         originWriter.forgetItemOrigin(itemId);
         journalWriter.purge(tombstone.origin());
         journalWriter.append(tombstone, itemId, by, OffsetDateTime.now(ZoneOffset.UTC));

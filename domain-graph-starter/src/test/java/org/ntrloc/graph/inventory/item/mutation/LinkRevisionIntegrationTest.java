@@ -85,9 +85,9 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
                 List.of(new CreatePerspectiveDefinitionMutation(typeId(product), "contributors", "d", 0, 5),
                         new CreatePerspectiveDefinitionMutation(typeId(contributor), "products", "d", 1, null)), List.of())));
         // This link type's own: other link types may have properties by these names.
-        linkType = schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(product)).findFirst().orElseThrow()
+        linkType = schemaService.getAdminSchema().getItem(product).orElseThrow()
                 .links().get("contributors").getFirst().linkId();
-        var link = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkType)).findFirst().orElseThrow();
+        var link = schemaService.getAdminSchema().getLink(linkType).orElseThrow();
         role = link.properties().stream().filter(p -> p.name().equals("role")).findFirst().orElseThrow().id();
         note = link.properties().stream().filter(p -> p.name().equals("note")).findFirst().orElseThrow().id();
     }
@@ -208,6 +208,6 @@ class LinkRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

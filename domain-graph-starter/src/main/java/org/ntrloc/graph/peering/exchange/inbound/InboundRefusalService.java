@@ -89,7 +89,7 @@ public class InboundRefusalService {
         if (message.type() != null) return message.type().name();
         if (message.kind() == Delivery.Kind.LINK_TYPE_LENT) return null;
         return origins.localTypeId(new ForeignOrigin(relationshipId.toString(), message.originTypeId()))
-                .flatMap(id -> schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(id)).findFirst())
+                .flatMap(id -> schemaService.getAdminSchema().getItem(id))
                 .map(t -> t.name()).orElse(null);
     }
 

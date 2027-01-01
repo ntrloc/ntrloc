@@ -642,9 +642,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
         String machineName = "FacetOrderMachine";
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
                 itemTypeName, "created only for stateMachineFacet ordering test", List.of(), null, false, null)));
-        UUID throwawayTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(itemTypeName))
-                .findFirst().orElseThrow().id();
+        UUID throwawayTypeId = schemaService.getAdminSchema().getItem(itemTypeName).orElseThrow().id();
         List<UUID> createdItemIds = new ArrayList<>();
         try {
             new DomainInitializer() {}.initStateMachine(schemaService, throwawayTypeId, machineName,
@@ -1169,9 +1167,7 @@ class ItemProjectionEngineIntegrationTest extends AbstractIntegrationTest {
     void removingAnItemType_keepsItsRegisterTable() {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(
                 "RegisterProjectionTestThrowaway", "created only to be removed in this test", List.of(), null, false, null)));
-        UUID throwawayTypeId = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals("RegisterProjectionTestThrowaway"))
-                .findFirst().orElseThrow().id();
+        UUID throwawayTypeId = schemaService.getAdminSchema().getItem("RegisterProjectionTestThrowaway").orElseThrow().id();
         String tableName = RegisterStore.tableNameFor(throwawayTypeId);
 
         assertThat(tableExists(tableName)).isTrue();

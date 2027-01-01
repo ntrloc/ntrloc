@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -33,6 +34,15 @@ public interface PeeringOrigins {
      */
     default boolean isForeignType(UUID itemTypeId) {
         return typeOrigin(itemTypeId).isPresent();
+    }
+
+    /**
+     * Every lent item type, in one read.
+     *
+     * @return the local ids of the item types that came from another domain
+     */
+    default Set<UUID> foreignTypeIds() {
+        return Set.of();
     }
 
     /**
@@ -129,6 +139,15 @@ public interface PeeringOrigins {
      */
     default Optional<ForeignOrigin> traitOrigin(UUID traitId) {
         return Optional.empty();
+    }
+
+    /**
+     * Every lent trait, in one read.
+     *
+     * @return the local ids of the traits that came from another domain
+     */
+    default Set<UUID> foreignTraitIds() {
+        return Set.of();
     }
 
     /**

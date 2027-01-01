@@ -83,8 +83,7 @@ class DefaultPipelineInitializerIntegrationTest extends AbstractIntegrationTest 
 
     private UUID createItemType(String name, boolean abstractType) {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, null, List.of(), null, abstractType, null)));
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(name)).map(AdminItemDefinitionView::id).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).map(AdminItemDefinitionView::id).orElseThrow();
     }
 
     private List<CategoryRecord> categoriesOf(UUID itemTypeId) {

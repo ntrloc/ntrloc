@@ -135,7 +135,7 @@ public class PeeringProxyResolver implements ProxyResolver {
     private String localTypeName(String source, UUID originTypeId) {
         UUID local = origins.localTypeId(new ForeignOrigin(source, originTypeId))
                 .orElseThrow(() -> new IllegalStateException("type " + originTypeId + " hasn't been lent over " + source));
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(local)).findFirst().orElseThrow().name();
+        return schemaService.getAdminSchema().getItem(local).orElseThrow().name();
     }
 
     // A display binary's content is fetched through this domain, for the item (by its id at the source) that holds it.

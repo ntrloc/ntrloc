@@ -69,7 +69,7 @@ class ConformancePromotionIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(
                 new CreatePropertyDefinitionMutation("notes", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        var created = schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+        var created = schemaService.getAdminSchema().getItem(name).orElseThrow();
         type = created.id();
         notes = created.properties().getFirst().id();
     }

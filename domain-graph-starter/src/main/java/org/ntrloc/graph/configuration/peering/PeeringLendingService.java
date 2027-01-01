@@ -76,7 +76,7 @@ public class PeeringLendingService {
         lends.stream().filter(Delivery.Lend::legacy).forEach(l -> byType.put(l.type(), new Delivery.Lend(l.type(), Delivery.Send.PLACEHOLDER, true)));
         for (Delivery.Lend lend : lends) {
             if (!lend.legacy()) continue;
-            schema.items().stream().filter(t -> t.name().equals(lend.type())).findFirst().ifPresent(type -> lend.links().forEach(perspective -> {
+            schema.getItem(lend.type()).ifPresent(type -> lend.links().forEach(perspective -> {
                 var views = type.links() == null ? null : type.links().get(perspective);
                 if (views == null) return;
                 views.stream().flatMap(v -> v.targets().stream()).forEach(target ->
@@ -170,7 +170,7 @@ public class PeeringLendingService {
         lends.forEach(l -> byType.put(l.type(), l));
         for (Delivery.Lend lend : lends) {
             if (lend.send() != Delivery.Send.MATERIALIZED) continue;
-            var type = schema.items().stream().filter(t -> t.name().equals(lend.type())).findFirst().orElseThrow();
+            var type = schema.getItem(lend.type()).orElseThrow();
             for (var supertype = supertypeOf(schema, type); supertype != null; supertype = supertypeOf(schema, supertype)) {
                 Delivery.Lend other = byType.get(supertype.name());
                 if (other != null && other.send() != Delivery.Send.MATERIALIZED) {
@@ -198,7 +198,7 @@ public class PeeringLendingService {
         var schema = schemaService.getAdminSchema();
         Map<String, Brought> brought = new java.util.TreeMap<>();
         for (String name : lendable()) {
-            var type = schema.items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+            var type = schema.getItem(name).orElseThrow();
             List<String> supertypes = new ArrayList<>();
             Set<String> traits = new java.util.LinkedHashSet<>();
             type.traits().forEach(t -> traits.add(t.name()));
@@ -220,7 +220,7 @@ public class PeeringLendingService {
      */
     public static AdminItemDefinitionView supertypeOf(AdminSchemaView schema, AdminItemDefinitionView type) {
         if (type.supertypeId() == null) return null;
-        return schema.items().stream().filter(t -> t.id().equals(type.supertypeId())).findFirst().orElse(null);
+        return schema.getItem(type.supertypeId()).orElse(null);
     }
 
 

@@ -162,7 +162,7 @@ public class DisplayBinaries {
     private static Optional<AdminBinaryLinkPerspectiveView> perspective(AdminSchemaView schema, String typeName) {
         Map<UUID, AdminItemDefinitionView> byId = new HashMap<>();
         schema.items().forEach(t -> byId.put(t.id(), t));
-        AdminItemDefinitionView type = schema.items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElse(null);
+        AdminItemDefinitionView type = schema.getItem(typeName).orElse(null);
         AdminItemDefinitionView owner = type;
         while (owner != null && owner.displayBinaryPerspectiveId() == null) {
             owner = owner.supertypeId() == null ? null : byId.get(owner.supertypeId());

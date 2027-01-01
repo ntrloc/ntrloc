@@ -8,8 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What's in use changed for these item types and link types.
+ * The revisions in use changed for these item types and link types.
  *
  * @param ownerIds the item types and link types
  */
-public record InUseChanged(Set<UUID> ownerIds) {}
+public record RevisionsInUseChanged(Set<UUID> ownerIds) {}

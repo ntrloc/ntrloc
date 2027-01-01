@@ -96,7 +96,7 @@ public class RoleCompiler {
     public List<CompiledGrant> compile(Role role, List<Role.Assignment> holders, AdminSchemaView schema) {
         if (role.kind() == Kind.CREATOR || holders.isEmpty() || role.categoryIds().isEmpty()) return List.of();
         boolean editor = role.kind() == Kind.EDITOR;
-        AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst().orElse(null);
+        AdminItemDefinitionView type = schema.getItem(role.itemTypeId()).orElse(null);
         if (type == null) return List.of();
 
         Map<UUID, ReadWrite> properties = new HashMap<>();

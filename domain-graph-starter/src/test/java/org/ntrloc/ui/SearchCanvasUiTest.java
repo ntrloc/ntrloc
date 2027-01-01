@@ -269,7 +269,7 @@ class SearchCanvasUiTest extends AbstractUiIntegrationTest {
     /** Links a person to a book as a contributor in this role; the link's id. */
     private UUID contribute(UUID book, UUID person, String role) {
         AdminItemLinkPerspectiveView contributors = perspective(this.book, "contributors");
-        UUID roleId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(contributors.linkId())).findFirst()
+        UUID roleId = schemaService.getAdminSchema().getLink(contributors.linkId())
                 .orElseThrow().properties().getFirst().id();
         testData.createLink(contributors.linkId(), contributors.id(), book, perspective(this.person, "books").id(), person, Map.of(roleId, role));
         return register.findLinksForItem(person).getFirst().linkId();

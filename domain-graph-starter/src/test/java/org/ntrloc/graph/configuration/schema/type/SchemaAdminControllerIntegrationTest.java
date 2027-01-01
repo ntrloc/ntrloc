@@ -51,12 +51,10 @@ class SchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
         String itemName = "SchemaAdminTest-" + UUID.randomUUID();
         String propName = "prop-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemName, "d", List.of(), null, false, null)));
-        UUID itemId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow().id();
+        UUID itemId = schemaService.getAdminSchema().getItem(itemName).orElseThrow().id();
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(
                 PropertyContainerKind.ITEM, itemId, propName, "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(propName)).findFirst().orElseThrow().id();
     }
 
@@ -76,8 +74,7 @@ class SchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
     void applyMutations_whenTheItemTypeChangedSinceTheEditorLoadedIt_returnsConflict() {
         String itemName = "SchemaAdminTest-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemName, "d", List.of(), null, false, null)));
-        UUID itemId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow().id();
+        UUID itemId = schemaService.getAdminSchema().getItem(itemName).orElseThrow().id();
 
         webTestClient.post().uri("/api/admin/schema/mutations")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -171,8 +168,7 @@ class SchemaAdminControllerIntegrationTest extends AbstractIntegrationTest {
     void applyMutations_settingASupertypeThatWouldCreateACycle_returnsBadRequestWithMessage() {
         String itemName = "SchemaAdminTest-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemName, "d", List.of(), null, false, null)));
-        UUID itemId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow().id();
+        UUID itemId = schemaService.getAdminSchema().getItem(itemName).orElseThrow().id();
 
         String rawJson = """
                 [{"type":"UPDATE_ITEM","id":"%s","name":"%s","description":"d","supertypeId":"%s","abstractType":false}]

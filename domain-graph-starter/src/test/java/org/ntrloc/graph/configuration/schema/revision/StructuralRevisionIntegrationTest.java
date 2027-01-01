@@ -106,7 +106,7 @@ class StructuralRevisionIntegrationTest extends AbstractIntegrationTest {
     void aTraitsNewRequiredProperty_revisesTheTrait_andEveryTypeImplementingIt() {
         String traitName = "Catalogued " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of())));
-        UUID trait = schemaService.getAdminSchema().traits().stream().filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID trait = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
         UUID type = createType(property("title", PropertyUsage.OPTIONAL));
         schemaService.applyMutations(List.of(new ImplementTraitMutation(type, trait)));
         assertThat(latest(type).revision()).isEqualTo(1);
@@ -158,11 +158,11 @@ class StructuralRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private UUID propertyId(UUID type, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(type)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(type).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 

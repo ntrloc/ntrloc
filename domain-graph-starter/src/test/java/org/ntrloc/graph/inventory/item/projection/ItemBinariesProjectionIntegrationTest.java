@@ -347,7 +347,7 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
 
     private UUID pageId() {
         UUID linkId = book().binaryLinks().get("scans").linkId();
-        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getBinaryLink(linkId).orElseThrow()
                 .properties().getFirst().id();
     }
 
@@ -389,7 +389,7 @@ class ItemBinariesProjectionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView book() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(bookName).orElseThrow();
     }
 
     private UUID titleId() {

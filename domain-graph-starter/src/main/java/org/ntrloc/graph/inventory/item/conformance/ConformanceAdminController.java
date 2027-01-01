@@ -106,7 +106,8 @@ public class ConformanceAdminController {
     private final LinkConformanceRegister linkConformance;
     private final SchemaService schemaService;
     private final ExternalPrincipalResolver principalResolver;
-    private final InUse inUse;
+    private final RevisionsInUseService revisionsInUse;
+    private final PropertiesInUseService propertiesInUse;
 
     /**
      * Creates the controller.
@@ -117,18 +118,21 @@ public class ConformanceAdminController {
      * @param linkConformance the links' conformance
      * @param schemaService reads the schema
      * @param principalResolver who is asking
-     * @param inUse what's in use
+     * @param revisionsInUse the revisions in use
+     * @param propertiesInUse the properties in use
      */
     public ConformanceAdminController(StructuralRevisions revisions, CardinalityRevisions cardinalityRevisions, ConformanceRegister conformance,
                                       LinkConformanceRegister linkConformance, SchemaService schemaService,
-                                      ExternalPrincipalResolver principalResolver, InUse inUse) {
+                                      ExternalPrincipalResolver principalResolver, RevisionsInUseService revisionsInUse,
+                                      PropertiesInUseService propertiesInUse) {
         this.revisions = revisions;
         this.cardinalityRevisions = cardinalityRevisions;
         this.conformance = conformance;
         this.linkConformance = linkConformance;
         this.schemaService = schemaService;
         this.principalResolver = principalResolver;
-        this.inUse = inUse;
+        this.revisionsInUse = revisionsInUse;
+        this.propertiesInUse = propertiesInUse;
     }
 
     @GetMapping("/api/admin/schema/item-types/{itemTypeId}/revisions")
@@ -139,7 +143,7 @@ public class ConformanceAdminController {
         int latest = revisions.latest(itemTypeId).map(Latest::revision)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item type"));
         List<RevisionCount> all = newestFirst(latest, conformance.countsByRevision(itemTypeId));
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst()
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(itemTypeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item type"));
         List<PerspectiveRevisions> perspectives = new ArrayList<>();
         List<LinkTypeRevisions> linkTypes = new ArrayList<>();
@@ -148,24 +152,23 @@ public class ConformanceAdminController {
                 perspectives.add(perspectiveRevisions(itemTypeId, name, p.id()));
                 revisions.latest(p.linkId()).ifPresent(l -> {
                     List<RevisionCount> links = newestFirst(l.revision(), linkConformance.countsByRevision(p.linkId()));
-                    InUseRegister.InUse used = inUse(p.linkId(), l.revision());
-                    linkTypes.add(new LinkTypeRevisions(p.linkId(), name, l.revision(), behind(l.revision(), links), links, used.revisions(),
-                            names(used, AdminSchemaView.properties(schemaService.getAdminSchema().links().stream()
-                                    .filter(t -> t.id().equals(p.linkId())).findFirst().orElseThrow()))));
+                    linkTypes.add(new LinkTypeRevisions(p.linkId(), name, l.revision(), behind(l.revision(), links), links,
+                            revisionsInUse(p.linkId(), l.revision()), deprecatedHeld(p.linkId(), AdminSchemaView.properties(schemaService.getAdminSchema().getLink(p.linkId()).orElseThrow()))));
                 });
             }));
         }
-        InUseRegister.InUse used = inUse(itemTypeId, latest);
-        return new TypeRevisions(latest, behind(latest, all), all, perspectives, linkTypes, used.revisions(), names(used, AdminSchemaView.properties(type)));
+        return new TypeRevisions(latest, behind(latest, all), all, perspectives, linkTypes, revisionsInUse(itemTypeId, latest),
+                deprecatedHeld(itemTypeId, AdminSchemaView.properties(type)));
     }
 
     /** Not worked out yet (a type just made): only its latest. */
-    private InUseRegister.InUse inUse(UUID ownerId, int latest) {
-        return inUse.of(ownerId).orElseGet(() -> new InUseRegister.InUse(List.of(latest), Map.of(), Set.of()));
+    private List<Integer> revisionsInUse(UUID ownerId, int latest) {
+        return revisionsInUse.of(ownerId).orElseGet(() -> List.of(latest));
     }
 
-    private static List<String> names(InUseRegister.InUse used, Map<UUID, AdminPropertyDefinitionView> properties) {
-        return used.deprecatedHeld().stream().map(properties::get).filter(java.util.Objects::nonNull).map(AdminPropertyDefinitionView::name).sorted().toList();
+    private List<String> deprecatedHeld(UUID ownerId, Map<UUID, AdminPropertyDefinitionView> properties) {
+        Set<UUID> held = propertiesInUse.of(ownerId).map(PropertiesInUseStore.PropertiesInUseRecord::deprecatedHeld).orElse(Set.of());
+        return held.stream().map(properties::get).filter(java.util.Objects::nonNull).map(AdminPropertyDefinitionView::name).sorted().toList();
     }
 
     private PerspectiveRevisions perspectiveRevisions(UUID itemTypeId, String name, UUID perspectiveId) {

@@ -73,7 +73,7 @@ class EditUnderEditorRolesIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(product, "d", List.of(
                 property("name", PropertyUsage.REQUIRED), property("note", PropertyUsage.OPTIONAL), property("medium", PropertyUsage.OPTIONAL)),
                 null, false, null)));
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(product)).findFirst().orElseThrow();
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(product).orElseThrow();
         productTypeId = type.id();
         name = propertyId(type, "name");
         note = propertyId(type, "note");

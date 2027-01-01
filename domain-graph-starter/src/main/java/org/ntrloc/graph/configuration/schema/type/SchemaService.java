@@ -169,7 +169,9 @@ public class SchemaService {
      * @return the controlled lists created
      */
     public List<ControlledListMutationResult> applyMutations(List<DefinitionMutation> mutations) {
+        Set<UUID> restructured = new HashSet<>();
         List<ControlledListMutationResult> results = transactionTemplate.execute(_ -> {
+            restructured.clear();
             var before = history.before();
             Map<String, UUID> refIdToListId = new HashMap<>();
             Map<String, UUID> refIdToEntityId = new HashMap<>();
@@ -182,13 +184,13 @@ public class SchemaService {
             events.publishEvent(applying);
             if (!applying.refusals().isEmpty()) throw new IllegalArgumentException(String.join(" ", applying.refusals()));
             long schemaRevision = history.recordSince(before);
-            structuralRevisions.keepUp(schema, schemaRevision);
+            restructured.addAll(structuralRevisions.keepUp(schema, schemaRevision));
             transitions.keepUp(schema);
             cardinalityRevisions.keepUp(schema, schemaRevision);
             return applied;
         });
         refreshCache();
-        events.publishEvent(new SchemaAppliedEvent());
+        events.publishEvent(new SchemaAppliedEvent(Set.copyOf(restructured)));
         return results;
     }
 
@@ -244,9 +246,7 @@ public class SchemaService {
      * @return its id
      */
     public UUID resolveStateMachineId(UUID itemTypeId, String stateMachineName) {
-        return getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return getAdminSchema().getItem(itemTypeId)
                 .flatMap(item -> Optional.ofNullable(item.stateMachines()).orElse(List.of()).stream()
                         .filter(m -> m.name().equals(stateMachineName))
                         .map(AdminStateMachineView::id)

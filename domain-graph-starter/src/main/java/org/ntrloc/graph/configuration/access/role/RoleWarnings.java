@@ -151,7 +151,7 @@ public class RoleWarnings {
         if (role.kind() == Kind.VIEWER) return List.of();
         Holdings holdings = new Holdings(roleSet.roles(), roleSet.assignments());
         AdminSchemaView schema = schemaService.getAdminSchema();
-        AdminItemDefinitionView type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst().orElse(null);
+        AdminItemDefinitionView type = schema.getItem(role.itemTypeId()).orElse(null);
         if (type == null) return List.of();
 
         List<Warning> warnings = new ArrayList<>();
@@ -443,7 +443,7 @@ public class RoleWarnings {
         List<AdminItemDefinitionView> types = new ArrayList<>();
         for (TargetEntityView target : end.targets()) {
             if (!"item".equals(target.kind())) continue;
-            schema.items().stream().filter(i -> i.name().equals(target.name()) && !i.abstractType()).findFirst().ifPresent(types::add);
+            schema.getItem(target.name()).filter(i -> !i.abstractType()).ifPresent(types::add);
         }
         return types;
     }

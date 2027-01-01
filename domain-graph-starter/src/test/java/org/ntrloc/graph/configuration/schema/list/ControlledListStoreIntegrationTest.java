@@ -36,12 +36,10 @@ class ControlledListStoreIntegrationTest extends AbstractIntegrationTest {
         String itemName = "CLMTest-" + UUID.randomUUID();
         String propName = "prop-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemName, "d", List.of(), null, false, null)));
-        UUID itemId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow().id();
+        UUID itemId = schemaService.getAdminSchema().getItem(itemName).orElseThrow().id();
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(
                 PropertyContainerKind.ITEM, itemId, propName, "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(propName)).findFirst().orElseThrow().id();
     }
     @Test

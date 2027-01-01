@@ -67,7 +67,7 @@ class BinaryLinkSchemaIntegrationTest extends AbstractIntegrationTest {
     void aTraitsBinaryLinks_andASupertypes_areAnItemTypesToo() {
         String traitName = uniqueName("Recorded");
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of(), List.of(), null)));
-        UUID trait = schemaService.getAdminSchema().traits().stream().filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID trait = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
         String parentName = uniqueName("Work");
         UUID parent = createType(parentName);
         String childName = uniqueName("Album");
@@ -193,11 +193,11 @@ class BinaryLinkSchemaIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private AdminBinaryLinkView binaryLink(UUID id) {
-        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(id)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getBinaryLink(id).orElseThrow();
     }
 
     private static String uniqueName(String prefix) {

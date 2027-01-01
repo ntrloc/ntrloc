@@ -175,7 +175,7 @@ public class RoleChecks {
         List<Role> roles = heldRoles(userId, groupIds, itemTypeId, Kind.EDITOR).stream()
                 .filter(r -> r.categoryIds().stream().anyMatch(itemCategoryIds::contains)).toList();
         if (roles.isEmpty()) return new Outcome(false, List.of("you hold no role that edits this item"));
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(itemTypeId).orElse(null);
         if (type == null) return new Outcome(false, List.of("no such item type"));
         Map<UUID, AdminPropertyDefinitionView> typeProperties = RolePropertyLeaves.allLeaves(type.properties(), type.groups());
 
@@ -250,8 +250,7 @@ public class RoleChecks {
      * @return the outcome
      */
     public Outcome checkLinkChange(UUID userId, Set<UUID> groupIds, ProposedLinkChange proposed, Predicate<UUID> readable) {
-        AdminLinkView linkType = schemaService.getAdminSchema().links().stream()
-                .filter(l -> l.id().equals(proposed.linkTypeId())).findFirst().orElse(null);
+        AdminLinkView linkType = schemaService.getAdminSchema().getLink(proposed.linkTypeId()).orElse(null);
         List<Role> considered = new ArrayList<>();
         List<String> closest = null;
         for (LinkEnd[] ends : List.of(new LinkEnd[]{proposed.a(), proposed.b()}, new LinkEnd[]{proposed.b(), proposed.a()})) {
@@ -453,7 +452,7 @@ public class RoleChecks {
 
     @Nullable
     private AdminItemDefinitionView typeOf(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
+        return schemaService.getAdminSchema().getItem(itemTypeId).orElse(null);
     }
 
     private static Outcome closest(List<Role> roles, List<String> reasons, String action) {
@@ -510,7 +509,7 @@ public class RoleChecks {
             problems.add(new CreateProblem.BinaryLinkNotPermitted(link.perspectiveId()));
             return;
         }
-        AdminBinaryLinkView linkType = schema.binaryLinks().stream().filter(l -> l.id().equals(link.linkTypeId())).findFirst().orElse(null);
+        AdminBinaryLinkView linkType = schema.getBinaryLink(link.linkTypeId()).orElse(null);
         if (linkType == null) return;
         List<RoleProperty> roleProperties = roleLink == null ? List.of() : roleLink.properties();
         List<CreateProblem> propertyProblems = new ArrayList<>();
@@ -538,8 +537,7 @@ public class RoleChecks {
      * @return the outcome
      */
     public Outcome checkBinaryLinkChange(UUID userId, Set<UUID> groupIds, ProposedBinaryLinkChange proposed, Set<UUID> itemCategoryIds) {
-        AdminBinaryLinkView linkType = schemaService.getAdminSchema().binaryLinks().stream()
-                .filter(l -> l.id().equals(proposed.linkTypeId())).findFirst().orElse(null);
+        AdminBinaryLinkView linkType = schemaService.getAdminSchema().getBinaryLink(proposed.linkTypeId()).orElse(null);
         List<Role> considered = new ArrayList<>();
         List<String> closest = null;
         for (Role role : heldRoles(userId, groupIds, proposed.itemTypeId(), Kind.EDITOR)) {

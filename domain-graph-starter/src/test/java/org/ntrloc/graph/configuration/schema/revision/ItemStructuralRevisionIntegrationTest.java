@@ -94,7 +94,7 @@ class ItemStructuralRevisionIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(name, "d", List.of(
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private void addRequiredProperty(UUID type, String name) {
@@ -103,7 +103,7 @@ class ItemStructuralRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID propertyId(UUID type, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(type)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(type).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 

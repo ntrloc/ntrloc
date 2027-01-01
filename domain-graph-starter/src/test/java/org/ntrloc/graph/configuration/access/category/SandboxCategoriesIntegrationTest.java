@@ -188,7 +188,7 @@ class SandboxCategoriesIntegrationTest extends AbstractIntegrationTest {
     void aTraitQuery_overATypeTheSandboxHolds_andOneItDoesnt() {
         String traitName = "Catalogued " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of())));
-        UUID trait = schemaService.getAdminSchema().traits().stream().filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID trait = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
         schemaService.applyMutations(List.of(new ImplementTraitMutation(fixture.productTypeId(), trait),
                 new ImplementTraitMutation(fixture.contributorTypeId(), trait)));
         String creditedName = "Credited " + UUID.randomUUID();

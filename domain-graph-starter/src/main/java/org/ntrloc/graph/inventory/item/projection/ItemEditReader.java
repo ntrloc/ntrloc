@@ -75,7 +75,7 @@ class ItemEditReader {
     /** The item as a single-item read returns it. {@code item} was projected with its permissions. */
     ProjectedItem annotate(ProjectedItem item, UserGrantsView grants, Supplier<Set<UUID>> categoryIds) {
         AdminSchemaView schema = schemaService.getAdminSchema();
-        AdminItemDefinitionView type = schema.items().stream().filter(t -> t.name().equals(item.itemType())).findFirst().orElse(null);
+        AdminItemDefinitionView type = schema.getItem(item.itemType()).orElse(null);
         if (type == null) return item.withoutPermissions();
         Set<UUID> readable = grants.isAdmin() ? null : readable(grants.propertyReadGrantsByCategory(), categoryIds.get());
         Set<UUID> readableLinkProperties = grants.isAdmin() ? null : readable(grants.linkPropertyReadGrantsByCategory(), categoryIds.get());
@@ -120,7 +120,7 @@ class ItemEditReader {
         links.forEach((name, list) -> {
             List<AdminItemLinkPerspectiveView> ends = type.links() == null ? List.of() : type.links().getOrDefault(name, List.of());
             AdminLinkView linkType = ends.isEmpty() ? null
-                    : schema.links().stream().filter(l -> l.id().equals(ends.getFirst().linkId())).findFirst().orElse(null);
+                    : schema.getLink(ends.getFirst().linkId()).orElse(null);
             annotated.put(name, list.stream().map(link -> linkType == null ? link.forEditing(null, null)
                     : annotate(link, linkType, revisionsOf.computeIfAbsent(linkType.id(), id -> revisions.from(id, 1)), readable, lists)).toList());
         });

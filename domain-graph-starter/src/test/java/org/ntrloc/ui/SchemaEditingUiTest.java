@@ -856,9 +856,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
 
     private List<AdminPropertyDefinitionView> linkProperties(String perspectiveName) {
         UUID linkId = testData.itemType(bookType).links().get(perspectiveName).getFirst().linkId();
-        return schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkId))
-                .findFirst()
+        return schemaService.getAdminSchema().getLink(linkId)
                 .orElseThrow()
                 .properties();
     }
@@ -946,7 +944,7 @@ class SchemaEditingUiTest extends AbstractUiIntegrationTest {
     }
 
     private List<String> binaryLinkProperties(AdminBinaryLinkPerspectiveView perspective) {
-        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst()
+        return schemaService.getAdminSchema().getBinaryLink(perspective.linkId())
                 .map(AdminBinaryLinkView::properties).orElseThrow().stream().map(AdminPropertyDefinitionView::name).toList();
     }
 }

@@ -5,7 +5,7 @@
 package org.ntrloc.graph.inventory.item.mutation;
 
 import org.ntrloc.graph.configuration.access.pipeline.PipelineCategoryDecisionService;
-import org.ntrloc.graph.inventory.item.conformance.InUse;
+import org.ntrloc.graph.inventory.item.conformance.RevisionsInUseService;
 import org.ntrloc.graph.configuration.schema.revision.StructuralRevisionStore.Latest;
 import org.ntrloc.graph.inventory.item.ledger.BinaryLinkCreateEntry;
 import org.ntrloc.graph.inventory.item.ledger.BinaryLinkDeleteEntry;
@@ -73,7 +73,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     private final ConformanceRegister conformanceRegister;
     private final LinkRevisions linkRevisions;
     private final LinkConformanceRegister linkConformanceRegister;
-    private final InUse inUse;
+    private final RevisionsInUseService revisionsInUse;
     private final ItemCardinality itemCardinality;
     private final TransactionTemplate preview;
     private final List<PeeringCommitObserver> peeringObservers;
@@ -98,7 +98,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
      * @param linkRevisions judges link writes
      * @param linkConformanceRegister links' conformance
      * @param itemCardinality judges link counts
-     * @param inUse what's in use
+     * @param revisionsInUse told when items or links move
      * @param transactions runs the savepoint a preview rolls back
      * @param peeringObservers told of each commit
      * @param binaryLinks writes item–binary links
@@ -114,7 +114,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                                           org.ntrloc.graph.configuration.schema.revision.StructuralRevisions structuralRevisions,
                                           ItemRevisions itemRevisions, ConformanceRegister conformanceRegister,
                                           LinkRevisions linkRevisions, LinkConformanceRegister linkConformanceRegister,
-                                          ItemCardinality itemCardinality, InUse inUse, PlatformTransactionManager transactions,
+                                          ItemCardinality itemCardinality, RevisionsInUseService revisionsInUse, PlatformTransactionManager transactions,
                                           List<PeeringCommitObserver> peeringObservers, BinaryLinkRegisterWriter binaryLinks,
                                           BinaryLinkRegisterReader binaryLinkReader, ApplicationEventPublisher events) {
         this.ledgerReader = ledgerReader;
@@ -131,7 +131,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         this.linkRevisions = linkRevisions;
         this.linkConformanceRegister = linkConformanceRegister;
         this.itemCardinality = itemCardinality;
-        this.inUse = inUse;
+        this.revisionsInUse = revisionsInUse;
         this.preview = new TransactionTemplate(transactions);
         this.preview.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         // Empty unless a peering implementation is installed (org.ntrloc.graph.peering).
@@ -164,7 +164,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
     /**
      * A conclusion judged against an older schema revision than the one already in the conformance register (a
      * promotion ran meanwhile) is judged again, from the write's own conclusion, against the values as now committed. A
-     * write moving the item to another revision can change what's in use (InUse).
+     * write moving the item to another revision can change the revisions in use (RevisionsInUseService).
      */
     private void postConformance(UUID itemId, UUID itemTypeId, Conformance concluded) {
         Optional<Conformance> current = conformanceRegister.lock(itemId);
@@ -174,7 +174,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                         structuralRevisions.currentSchemaRevision()))
                 .orElse(concluded);
         conformanceRegister.put(itemId, itemTypeId, posted);
-        if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(itemTypeId);
+        if (current.isPresent() && current.get().revision() != posted.revision()) revisionsInUse.touched(itemTypeId);
     }
 
     /** As postConformance, for a link. */
@@ -186,7 +186,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
                         structuralRevisions.currentSchemaRevision()))
                 .orElse(concluded);
         linkConformanceRegister.put(linkId, linkTypeId, posted);
-        if (current.isPresent() && current.get().revision() != posted.revision()) inUse.touched(linkTypeId);
+        if (current.isPresent() && current.get().revision() != posted.revision()) revisionsInUse.touched(linkTypeId);
     }
 
     /** REQUIRES_NEW: a prepared state must survive on its own, to be committed or aborted by a later transaction. */
@@ -397,7 +397,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         for (LedgerEntry entry : entries) {
             if (entry instanceof ItemLinkDeleteEntry e) {
                 registerWriter.deleteLink(e.linkId());
-                linkConformanceRegister.delete(e.linkId()).ifPresent(inUse::touched);
+                linkConformanceRegister.delete(e.linkId()).ifPresent(revisionsInUse::touched);
             }
             if (entry instanceof BinaryLinkDeleteEntry e) binaryLinks.delete(e.linkId());
         }
@@ -407,7 +407,7 @@ public class LedgerRegisterCoordinatorImpl implements LedgerRegisterCoordinator 
         for (LedgerEntry entry : entries) {
             if (entry instanceof ItemDeleteEntry e) {
                 registerWriter.deleteItem(e.itemId());
-                conformanceRegister.delete(e.itemId()).ifPresent(inUse::touched);
+                conformanceRegister.delete(e.itemId()).ifPresent(revisionsInUse::touched);
             }
         }
     }

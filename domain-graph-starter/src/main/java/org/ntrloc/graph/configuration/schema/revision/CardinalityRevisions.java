@@ -147,7 +147,7 @@ public class CardinalityRevisions {
      * @return the perspectives' ids
      */
     public static List<UUID> perspectivesOf(AdminSchemaView schema, UUID itemTypeId) {
-        return schema.items().stream().filter(t -> t.id().equals(itemTypeId) && t.links() != null).findFirst()
+        return schema.getItem(itemTypeId).filter(t -> t.links() != null)
                 .map(t -> t.links().values().stream().flatMap(List::stream).map(AdminItemLinkPerspectiveView::id).distinct().toList())
                 .orElse(List.of());
     }

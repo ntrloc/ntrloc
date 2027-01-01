@@ -186,6 +186,6 @@ class BinaryContentIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(bookName).orElseThrow();
     }
 }

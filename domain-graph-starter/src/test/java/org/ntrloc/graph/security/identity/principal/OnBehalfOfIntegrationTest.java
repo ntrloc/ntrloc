@@ -118,11 +118,11 @@ class OnBehalfOfIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private UUID textOf(String typeName) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(typeName)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .properties().getFirst().id();
     }
 

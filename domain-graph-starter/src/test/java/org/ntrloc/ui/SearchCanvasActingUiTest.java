@@ -83,9 +83,9 @@ class SearchCanvasActingUiTest extends AbstractUiIntegrationTest {
     void anAdmin_mayActAsAnyoneWhoIsntAnAdmin() {
         open();
         assertThat(canvas.userMenuSummary()).isEqualTo("UI Test Admin");
-        assertThat(canvas.actableUsers())
-                .contains("Pat " + tag + " " + pat.email(), "Sam " + tag + " " + sam.email())
-                .noneMatch(u -> u.startsWith("Other admin") || u.startsWith("UI Test Admin"));
+        List<String> listed = List.of("Pat " + tag + " " + pat.email(), "Sam " + tag + " " + sam.email());
+        await().until(d -> canvas.actableUsers().containsAll(listed)); // the list loads after the menu opens
+        assertThat(canvas.actableUsers()).noneMatch(u -> u.startsWith("Other admin") || u.startsWith("UI Test Admin"));
     }
 
     @Test

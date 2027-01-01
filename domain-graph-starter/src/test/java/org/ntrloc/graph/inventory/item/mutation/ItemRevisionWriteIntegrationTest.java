@@ -70,7 +70,7 @@ class ItemRevisionWriteIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false),
                 new CreatePropertyDefinitionMutation("tags", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        typeId = schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow().id();
+        typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
     }
 
     @Test
@@ -129,7 +129,7 @@ class ItemRevisionWriteIntegrationTest extends AbstractIntegrationTest {
     @Test
     void valuesAreCheckedAgainstTheItemsOwnRevision() {
         UUID item = create(Map.of("tags", "fiction"));
-        UUID tags = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        UUID tags = schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("tags")).findFirst().orElseThrow().id();
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(tags, "tags", "d", PropertyCardinality.LIST,
                 PropertyUsage.OPTIONAL, false)));

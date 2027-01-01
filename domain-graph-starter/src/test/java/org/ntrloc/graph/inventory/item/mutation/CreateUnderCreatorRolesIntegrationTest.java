@@ -125,7 +125,7 @@ class CreateUnderCreatorRolesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private UUID propertyOf(String typeName, String property) {

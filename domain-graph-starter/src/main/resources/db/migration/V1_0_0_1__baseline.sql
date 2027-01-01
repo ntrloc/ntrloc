@@ -813,14 +813,18 @@ CREATE TABLE register_item_item_link_conformance (
 
 CREATE INDEX register_link_conformance_type_revision ON register_item_item_link_conformance (link_type_id, revision);
 
--- What's in use across the whole inventory, per item
--- type or link type: the structural revisions some item or link is at, and the latest; each property's cardinalities
--- in those revisions (property id to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or
--- link still holds.
--- Kept by InUse after the writes, promotions and schema changes that can change it.
-CREATE TABLE register_in_use (
+-- The structural revisions in use per item type or link type: those some item or link is at, and the latest.
+-- Kept by RevisionsInUseService after the writes, promotions and schema changes that can change it.
+CREATE TABLE register_revisions_in_use (
+    owner_id  UUID  PRIMARY KEY,
+    revisions INT[] NOT NULL
+);
+
+-- The properties in use per item type or link type: each property's cardinalities in the revisions in use (property id
+-- to its cardinalities, e.g. ["SINGLE", "SET"]); the deprecated properties some item or link still holds.
+-- Kept by PropertiesInUseService, along with the revisions in use.
+CREATE TABLE register_properties_in_use (
     owner_id        UUID   PRIMARY KEY,
-    revisions       INT[]  NOT NULL,
     cardinalities   JSONB  NOT NULL,
     deprecated_held UUID[] NOT NULL
 );

@@ -137,7 +137,7 @@ class RolesHoldOffSchemaChangesIntegrationTest extends AbstractIntegrationTest {
 
     private UUID createType(String name, CreatePropertyDefinitionMutation... properties) {
         apply(new CreateItemDefinitionMutation(name, "d", List.of(properties), null, false, null));
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private static CreatePropertyDefinitionMutation optional(String name) {
@@ -145,7 +145,7 @@ class RolesHoldOffSchemaChangesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(UUID id) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(id).orElseThrow();
     }
 
     private static UUID propertyOf(AdminItemDefinitionView type, String name) {

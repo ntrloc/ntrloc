@@ -103,9 +103,7 @@ public class CoordinatorTestDomainInitializer implements DomainInitializer, Appl
         AdminItemDefinitionView contributorAfterLink = findItem(schemaService, "CoordinatorTestContributor");
         contributorPerspectiveId = contributorAfterLink.links().get("contributors").get(0).id();
 
-        rolePropertyId = schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        rolePropertyId = schemaService.getAdminSchema().getLink(linkTypeId)
                 .map(link -> findProperty(link.properties(), "role"))
                 .orElseThrow();
     }
@@ -119,9 +117,7 @@ public class CoordinatorTestDomainInitializer implements DomainInitializer, Appl
     }
 
     private AdminItemDefinitionView findItem(SchemaService schemaService, String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(name))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(name)
                 .orElseThrow();
     }
 

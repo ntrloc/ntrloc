@@ -90,7 +90,7 @@ class DeleteRespectsLinkMinimumsIntegrationTest extends AbstractIntegrationTest 
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private UUID create(String typeName) {

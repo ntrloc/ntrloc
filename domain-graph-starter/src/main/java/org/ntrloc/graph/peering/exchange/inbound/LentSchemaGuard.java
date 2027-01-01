@@ -8,6 +8,7 @@ import org.ntrloc.graph.peering.PeeringOrigins;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -70,18 +71,20 @@ public class LentSchemaGuard {
     @EventListener
     public void onSchemaApplying(SchemaApplyingEvent event) {
         if (receiving()) return;
+        Set<UUID> foreignTypes = origins.foreignTypeIds();
         for (var before : event.before().items()) {
-            if (!origins.isForeignType(before.id())) continue;
-            var after = event.schema().items().stream().filter(t -> t.id().equals(before.id())).findFirst();
+            if (!foreignTypes.contains(before.id())) continue;
+            var after = event.schema().getItem(before.id());
             if (after.isEmpty()) {
                 event.refuse(before.name() + " is lent by another domain, so it goes only when that domain stops lending it.");
             } else if (!shape(before).equals(shape(after.get()))) {
                 event.refuse(before.name() + " is lent by another domain, so it changes only when that domain changes it.");
             }
         }
+        Set<UUID> foreignTraits = origins.foreignTraitIds();
         for (var before : event.before().traits()) {
-            if (origins.traitOrigin(before.id()).isEmpty()) continue;
-            var after = event.schema().traits().stream().filter(t -> t.id().equals(before.id())).findFirst();
+            if (!foreignTraits.contains(before.id())) continue;
+            var after = event.schema().getTrait(before.id());
             if (after.isEmpty()) {
                 event.refuse(before.name() + " is lent by another domain, so it goes only when that domain stops lending it.");
             } else if (!shape(before).equals(shape(after.get()))) {

@@ -691,7 +691,7 @@ class AccessCategoriesUiTest extends AbstractUiIntegrationTest {
 
     private UUID roleOf(String itemTypeName) {
         UUID linkId = testData.itemType(itemTypeName).links().get("contributors").get(0).linkId();
-        return schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getLink(linkId).orElseThrow()
                 .properties().getFirst().id();
     }
 

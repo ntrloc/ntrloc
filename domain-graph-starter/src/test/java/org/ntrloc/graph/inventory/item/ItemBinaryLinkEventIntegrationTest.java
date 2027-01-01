@@ -171,6 +171,6 @@ class ItemBinaryLinkEventIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView book() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(bookName).orElseThrow();
     }
 }

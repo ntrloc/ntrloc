@@ -191,7 +191,7 @@ class SchemaHistoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private static UUID propertyId(AdminItemDefinitionView type, String name) {

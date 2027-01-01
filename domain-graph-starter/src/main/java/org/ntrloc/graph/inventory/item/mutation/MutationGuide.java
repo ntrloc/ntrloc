@@ -529,7 +529,7 @@ public class MutationGuide {
         @Nullable
         private AdminItemDefinitionView typeById(@Nullable UUID id) {
             if (id == null) return null;
-            return schema.items().stream().filter(i -> i.id().equals(id)).findFirst().orElse(null);
+            return schema.getItem(id).orElse(null);
         }
 
         private java.util.Optional<AdminItemLinkPerspectiveView> perspective(AdminItemDefinitionView type, UUID perspectiveId) {
@@ -541,7 +541,7 @@ public class MutationGuide {
             List<AdminItemDefinitionView> types = new ArrayList<>();
             for (TargetEntityView target : end.targets()) {
                 if (!"item".equals(target.kind())) continue;
-                schema.items().stream().filter(i -> i.name().equals(target.name()) && !i.abstractType()).findFirst().ifPresent(types::add);
+                schema.getItem(target.name()).filter(i -> !i.abstractType()).ifPresent(types::add);
             }
             return types;
         }

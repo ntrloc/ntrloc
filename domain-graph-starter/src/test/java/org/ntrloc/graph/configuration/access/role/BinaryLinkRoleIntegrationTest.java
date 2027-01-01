@@ -83,7 +83,7 @@ class BinaryLinkRoleIntegrationTest extends AbstractIntegrationTest {
                         PropertyUsage.OPTIONAL, false)),
                 List.of())));
         cover = book().binaryLinks().get("cover");
-        caption = schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(cover.linkId())).findFirst()
+        caption = schemaService.getAdminSchema().getBinaryLink(cover.linkId())
                 .orElseThrow().properties().getFirst().id();
         category = accessService.createCategory("bl-" + UUID.randomUUID(), "d", "ITEM_TYPE", bookId).id();
     }
@@ -185,6 +185,6 @@ class BinaryLinkRoleIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView book() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(bookName).orElseThrow();
     }
 }

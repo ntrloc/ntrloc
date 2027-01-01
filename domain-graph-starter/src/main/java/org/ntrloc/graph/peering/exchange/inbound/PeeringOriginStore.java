@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -50,6 +51,11 @@ public class PeeringOriginStore implements PeeringOrigins, PeeringOriginWriter {
     public Optional<LentKind> kind(UUID itemTypeId) {
         return jdbcClient.sql("SELECT kind FROM peering_type_origin WHERE item_type_id = :itemTypeId")
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId).query(String.class).optional().map(LentKind::valueOf);
+    }
+
+    @Override
+    public Set<UUID> foreignTypeIds() {
+        return Set.copyOf(jdbcClient.sql("SELECT item_type_id FROM peering_type_origin").query(UUID.class).list());
     }
 
     @Override
@@ -130,6 +136,11 @@ public class PeeringOriginStore implements PeeringOrigins, PeeringOriginWriter {
                 .param(PARAM_ITEM_TYPE_ID, itemTypeId).param("kind", kind.name())
                 .param(PARAM_SOURCE, origin.source()).param("id", origin.id())
                 .update();
+    }
+
+    @Override
+    public Set<UUID> foreignTraitIds() {
+        return Set.copyOf(jdbcClient.sql("SELECT trait_id FROM peering_trait_origin").query(UUID.class).list());
     }
 
     @Override

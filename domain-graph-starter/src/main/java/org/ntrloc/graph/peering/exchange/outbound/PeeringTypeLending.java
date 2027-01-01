@@ -111,7 +111,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         var r = new Reconciliation(relationshipId, schema, outbox.typeStates(relationshipId), new HashSet<>(outbox.lentLinkTypes(relationshipId)),
                 new HashSet<>(), new HashSet<>(), new ArrayList<>());
         for (Delivery.Lend lend : lendingService.lendsOf(relationshipId)) {
-            var type = schema.items().stream().filter(t -> t.name().equals(lend.type())).findFirst();
+            var type = schema.getItem(lend.type());
             if (type.isPresent()) reconcile(r, lend, type.get());
             else LOG.warn("Type {} is to be lent over {} but doesn't exist here", lend.type(), relationshipId);
         }
@@ -300,7 +300,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
     @org.springframework.lang.Nullable Delivery.SentBinary sentBinaryLink(PeeringOutboxStore.BinaryLinkEnds ends) {
         String perspective = null;
         UUID typeId = register.findItemTypeId(ends.itemId()).orElse(null);
-        var type = typeId == null ? null : schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElse(null);
+        var type = typeId == null ? null : schemaService.getAdminSchema().getItem(typeId).orElse(null);
         if (type != null && type.binaryLinks() != null) {
             perspective = type.binaryLinks().entrySet().stream().filter(e -> e.getValue().id().equals(ends.perspectiveId()))
                     .map(Map.Entry::getKey).findFirst().orElse(null);
@@ -482,7 +482,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
      * type that is.
      */
     Map<String, Object> lentValues(UUID typeId, UUID itemId) {
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst();
+        var type = schemaService.getAdminSchema().getItem(typeId);
         if (type.isEmpty() || register.findItemTypeId(itemId).isEmpty()) return Map.of();
         Map<UUID, String> names = new HashMap<>();
         lentProperties(type.get()).forEach(p -> names.put(p.id(), p.name()));
@@ -502,7 +502,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
         var own = lentProperties(type).filter(p -> p.definedIn() == null).map(PeeringTypeLending::lentProperty).toList();
         var supertype = PeeringLendingService.supertypeOf(schema, type);
         List<Delivery.LentTrait> traits = type.traits().stream()
-                .map(ref -> schema.traits().stream().filter(t -> t.id().equals(ref.id())).findFirst().orElseThrow())
+                .map(ref -> schema.getTrait(ref.id()).orElseThrow())
                 .map(t -> new Delivery.LentTrait(t.id(), t.name(), t.description(),
                         t.properties().stream().filter(p -> p.controlledListId() == null).map(PeeringTypeLending::lentProperty).toList()))
                 .toList();
@@ -535,7 +535,7 @@ public class PeeringTypeLending implements ApplicationListener<ApplicationReadyE
 
     /** The names of the properties a type lends: what a lookup may answer with. Empty for a type that doesn't exist. */
     Set<String> lentPropertyNames(UUID typeId) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst()
+        return schemaService.getAdminSchema().getItem(typeId)
                 .map(type -> lentProperties(type).map(p -> p.name()).collect(java.util.stream.Collectors.toSet()))
                 .orElse(Set.of());
     }

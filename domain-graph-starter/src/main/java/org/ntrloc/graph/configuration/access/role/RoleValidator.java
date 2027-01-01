@@ -152,7 +152,7 @@ public class RoleValidator {
         List<Problem> problems = new ArrayList<>();
         if (role.name() == null || role.name().isBlank()) problems.add(new Problem("name", "a role needs a name"));
 
-        Optional<AdminItemDefinitionView> type = schema.items().stream().filter(i -> i.id().equals(role.itemTypeId())).findFirst();
+        Optional<AdminItemDefinitionView> type = schema.getItem(role.itemTypeId());
         if (type.isEmpty()) {
             problems.add(new Problem("itemTypeId", "no such item type"));
             return problems;

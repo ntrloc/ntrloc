@@ -184,7 +184,7 @@ public class PeeringLookups {
         if (typeId == null || !lendingService.visibleTypes(relationship.relationshipId()).contains(typeId)) {
             throw new PeeringException(404, "No such type to search");
         }
-        String typeName = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow().name();
+        String typeName = schemaService.getAdminSchema().getItem(typeId).orElseThrow().name();
         Set<String> lent = lending.lentPropertyNames(typeId);
         if (search.sortField() != null) requireLent(search.sortField(), lent, "sort by");
         if (search.filter() != null) filterNames(search.filter()).forEach(name -> requireLent(name, lent, "filter on"));

@@ -46,9 +46,7 @@ class PropertyValidator {
     }
 
     private PropertyScope itemScope(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> PropertyScope.of(item.properties(), item.groups()))
                 .orElse(PropertyScope.of(List.of(), List.of()));
     }
@@ -67,9 +65,7 @@ class PropertyValidator {
     }
 
     private PropertyScope linkScope(UUID linkTypeId) {
-        return schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getLink(linkTypeId)
                 .map(link -> PropertyScope.of(link.properties(), link.groups()))
                 .orElse(PropertyScope.of(List.of(), List.of()));
     }
@@ -90,9 +86,7 @@ class PropertyValidator {
     }
 
     private PropertyScope binaryLinkScope(UUID linkTypeId) {
-        return schemaService.getAdminSchema().binaryLinks().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getBinaryLink(linkTypeId)
                 .map(link -> PropertyScope.of(link.properties(), link.groups()))
                 .orElse(PropertyScope.of(List.of(), List.of()));
     }

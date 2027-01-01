@@ -95,7 +95,7 @@ class ItemConformanceReadIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false),
                 new CreatePropertyDefinitionMutation("secret", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        var created = schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow();
+        var created = schemaService.getAdminSchema().getItem(typeName).orElseThrow();
         type = created.id();
         title = created.properties().stream().filter(p -> p.name().equals("title")).findFirst().orElseThrow().id();
         secret = created.properties().stream().filter(p -> p.name().equals("secret")).findFirst().orElseThrow().id();

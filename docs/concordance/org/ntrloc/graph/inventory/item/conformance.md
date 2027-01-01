@@ -33,24 +33,6 @@ References: docs/ntrloc-schema-evolution-plan.md step 2.4
 
 References: docs/ntrloc-schema-evolution-plan.md
 
-## InUse
-
-### `InUse`
-
-References: docs/ntrloc-schema-evolution-plan.md step 5.3
-
-## InUseChanged
-
-### `InUseChanged`
-
-References: docs/ntrloc-schema-evolution-plan.md step 5.3
-
-## InUseRegister
-
-### `InUseRegister`
-
-References: docs/ntrloc-schema-evolution-plan.md step 5.3
-
 ## LinkConformancePromotions
 
 ### `LinkConformancePromotions`
@@ -62,6 +44,18 @@ References: docs/ntrloc-schema-evolution-plan.md step 4.2
 ### `LinkConformanceRegister`
 
 References: docs/ntrloc-schema-evolution-plan.md
+
+## PropertiesInUseService
+
+### `PropertiesInUseService`
+
+References: docs/ntrloc-schema-evolution-plan.md step 5.3
+
+## RevisionsInUseService
+
+### `RevisionsInUseService`
+
+References: docs/ntrloc-schema-evolution-plan.md step 5.3
 
 ## TransitionAdminController
 

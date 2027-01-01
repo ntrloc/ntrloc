@@ -66,8 +66,7 @@ class RoleValidatorIntegrationTest extends AbstractIntegrationTest {
                                 PropertyUsage.OPTIONAL, false),
                         new CreatePropertyDefinitionMutation("channels", "d", PropertyType.STRING, PropertyCardinality.SET,
                                 PropertyUsage.OPTIONAL, false)), null, false, null)));
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(name).orElseThrow();
         typeId = type.id();
         mediumPropertyId = type.properties().stream().filter(p -> p.name().equals("medium")).findFirst().orElseThrow().id();
         channelsPropertyId = type.properties().stream().filter(p -> p.name().equals("channels")).findFirst().orElseThrow().id();

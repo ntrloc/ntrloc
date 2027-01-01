@@ -377,7 +377,7 @@ class BinaryLinkMutations {
     @Nullable
     private AdminItemDefinitionView itemType(@Nullable UUID itemTypeId) {
         if (itemTypeId == null) return null;
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemTypeId)).findFirst().orElse(null);
+        return schemaService.getAdminSchema().getItem(itemTypeId).orElse(null);
     }
 
     private static String binaries(int n) {

@@ -138,7 +138,7 @@ class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
         AdminItemDefinitionView first = createType(name, "title");
         String traitName = "Removal trait " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of(), List.of(), null)));
-        UUID trait = schemaService.getAdminSchema().traits().stream().filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID trait = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
 
         schemaService.applyMutations(List.of(new DeleteItemDefinitionMutation(first.id()), new DeleteTraitDefinitionMutation(trait)));
         AdminItemDefinitionView second = createType(name, "title");
@@ -215,7 +215,7 @@ class SchemaRemovalIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private AdminStateView state(String typeName, String name) {

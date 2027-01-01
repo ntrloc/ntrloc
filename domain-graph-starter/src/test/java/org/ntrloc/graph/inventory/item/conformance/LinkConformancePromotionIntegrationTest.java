@@ -85,13 +85,13 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
                 "role", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)), List.of(
                 new CreatePerspectiveDefinitionMutation(productType, "contributors", "d", 0, null),
                 new CreatePerspectiveDefinitionMutation(contributorType, "products", "d", 0, null)), List.of())));
-        var perspective = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(productType)).findFirst().orElseThrow()
+        var perspective = schemaService.getAdminSchema().getItem(productType).orElseThrow()
                 .links().get("contributors").getFirst();
         linkType = perspective.linkId();
         contributors = perspective.id();
-        products = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(contributorType)).findFirst().orElseThrow()
+        products = schemaService.getAdminSchema().getItem(contributorType).orElseThrow()
                 .links().get("products").getFirst().id();
-        role = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkType)).findFirst().orElseThrow()
+        role = schemaService.getAdminSchema().getLink(linkType).orElseThrow()
                 .properties().getFirst().id();
     }
 
@@ -187,7 +187,7 @@ class LinkConformancePromotionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 
     private Optional<LinkConformancePromotionStore.Pass> passOfType() {

@@ -90,8 +90,7 @@ class StateMachineExecutionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminStateMachineView machine() {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(fixture.bookTypeId())).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(fixture.bookTypeId()).orElseThrow()
                 .stateMachines().stream().filter(m -> m.id().equals(machineId())).findFirst().orElseThrow();
     }
 

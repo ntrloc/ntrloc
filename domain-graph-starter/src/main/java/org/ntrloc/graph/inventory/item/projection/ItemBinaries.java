@@ -137,8 +137,7 @@ public class ItemBinaries {
      * @return the counts, by binary link name
      */
     public Map<String, Integer> counts(UUID itemId, UUID itemTypeId, UserGrantsView grants, CategorySource categories) {
-        AdminItemDefinitionView type = schemaService.getAdminSchema().items().stream()
-                .filter(t -> t.id().equals(itemTypeId)).findFirst().orElse(null);
+        AdminItemDefinitionView type = schemaService.getAdminSchema().getItem(itemTypeId).orElse(null);
         Map<String, Integer> counts = new TreeMap<>();
         if (type == null) return counts;
         Map<UUID, Set<UUID>> read = new HashMap<>(1);

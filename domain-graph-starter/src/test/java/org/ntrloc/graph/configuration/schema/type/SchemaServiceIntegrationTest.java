@@ -115,13 +115,11 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView findItem(String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private AdminTraitDefinitionView findTrait(String name) {
-        return schemaService.getAdminSchema().traits().stream()
-                .filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getTrait(name).orElseThrow();
     }
 
     // --- Trait CRUD and trait-inheritance (buildAdminSchema/buildSchema) ---
@@ -170,8 +168,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(reviewerAdminItem.links().get("reviewedTrait").get(0).targets())
                 .extracting(t -> t.kind()).contains("trait");
 
-        var calculatedItem = userSchemaService.getProjectionSchema(ADMIN).items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow();
+        var calculatedItem = userSchemaService.getProjectionSchema(ADMIN).items().stream().filter(t -> t.name().equals(itemName)).findFirst().orElseThrow();
         assertThat(calculatedItem.properties()).extracting(p -> p.name()).contains("inheritedProp");
         assertThat(calculatedItem.links()).containsKey("reviewers");
     }
@@ -455,7 +452,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String findItemName(UUID id) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().name();
+        return schemaService.getAdminSchema().getItem(id).orElseThrow().name();
     }
 
     @Test
@@ -493,19 +490,16 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void updatePropertyDefinitionMutation_andDeletePropertyDefinitionMutation_persistChanges() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "original", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID propId = findItem(schemaService.getAdminSchema().items().stream()
-                        .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow().name())
+        UUID propId = findItem(schemaService.getAdminSchema().getItem(itemId).orElseThrow().name())
                 .properties().stream().filter(p -> p.name().equals("original")).findFirst().orElseThrow().id();
 
         schemaService.applyMutations(List.of(new UpdatePropertyDefinitionMutation(
                 propId, "renamed", "updated", PropertyCardinality.SINGLE, PropertyUsage.REQUIRED, false)));
-        var afterUpdate = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow();
+        var afterUpdate = schemaService.getAdminSchema().getItem(itemId).orElseThrow();
         assertThat(afterUpdate.properties()).extracting(p -> p.name()).contains("renamed");
 
         schemaService.applyMutations(List.of(new DeletePropertyDefinitionMutation(propId)));
-        var afterDelete = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow();
+        var afterDelete = schemaService.getAdminSchema().getItem(itemId).orElseThrow();
         assertThat(afterDelete.properties()).extracting(p -> p.name()).doesNotContain("renamed");
     }
 
@@ -552,8 +546,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
                 new CreatePerspectiveDefinitionMutation(itemAId, "renameMe", "d", 0, 1),
                 new CreatePerspectiveDefinitionMutation(itemCId, "inverse2", "d", 0, 1)))));
-        UUID perspectiveToRename = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemAId)).findFirst().orElseThrow()
+        UUID perspectiveToRename = schemaService.getAdminSchema().getItem(itemAId).orElseThrow()
                 .links().get("renameMe").get(0).id();
 
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(
@@ -568,8 +561,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void replaceControlledListMutation_replacesTheValues() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "genre", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID propId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID propId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("genre")).findFirst().orElseThrow().id();
         var list = controlledListStore.createList("List-" + UUID.randomUUID(), PropertyType.STRING);
         controlledListStore.setPropertyControlledList(propId, list.id());
@@ -586,8 +578,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void replaceControlledListMutation_forAPropertyWithNoControlledList_throws() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "plain", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID propId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID propId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("plain")).findFirst().orElseThrow().id();
 
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new ReplaceControlledListMutation(propId, List.of()))))
@@ -599,8 +590,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     private UUID createStringProp(UUID itemId, String propName) {
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, propName, "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(propName)).findFirst().orElseThrow().id();
     }
 
@@ -683,8 +673,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void setPropertyControlledListMutation_onANonStringProperty_throws() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "flag", "d", PropertyType.BOOLEAN, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)));
-        UUID propId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID propId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("flag")).findFirst().orElseThrow().id();
         var list = controlledListStore.createList("List-" + UUID.randomUUID(), PropertyType.STRING);
 
@@ -716,7 +705,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new SetPropertyControlledListMutation(propId, new ExistingControlledListReference(listId))));
 
         var schema = schemaService.getAdminSchema();
-        var prop = schema.items().stream().filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var prop = schema.getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.id().equals(propId)).findFirst().orElseThrow();
         assertThat(prop.controlledListId()).isEqualTo(listId);
 
@@ -790,7 +779,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         schemaService.applyMutations(List.of(new AddPropertyDefinitionMutation(PropertyContainerKind.ITEM, itemId, "status", "d",
                 PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false, listId)));
 
-        var status = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var status = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("status")).findFirst().orElseThrow();
         assertThat(status.controlledListId()).isEqualTo(listId);
     }
@@ -804,7 +793,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
                 List.of(), List.of(new CreatePropertyGroupDefinitionMutation("inner", "d", List.of(new CreatePropertyDefinitionMutation(
                         "status", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false, listId)), List.of())))));
 
-        var details = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var details = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .groups().stream().filter(g -> g.name().equals("details")).findFirst().orElseThrow();
         var status = details.groups().getFirst().properties().getFirst();
         assertThat(status.name()).isEqualTo("status");
@@ -862,19 +851,16 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void updateStateMachineMutation_andDeleteStateMachineMutation() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "original", "d")));
-        UUID machineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID machineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
 
         schemaService.applyMutations(List.of(new UpdateStateMachineMutation(machineId, "renamed", "updated")));
-        var afterUpdate = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var afterUpdate = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0);
         assertThat(afterUpdate.name()).isEqualTo("renamed");
 
         schemaService.applyMutations(List.of(new DeleteStateMachineMutation(machineId)));
-        var afterDelete = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var afterDelete = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines();
         assertThat(afterDelete).isNullOrEmpty();
     }
@@ -1000,8 +986,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminStateMachineView onlyStateMachine(UUID itemId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0);
     }
 
@@ -1009,8 +994,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void updateStateMutation_andDeleteStateMutation() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
-        UUID machineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID machineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
         schemaService.applyMutations(List.of(new CreateStateMutation(machineId, "original", "d", null, null)));
         UUID stateId = normalStateNamed(itemId, "original").id();
@@ -1022,8 +1006,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(afterUpdate.kind()).isEqualTo("NORMAL");
 
         schemaService.applyMutations(List.of(new DeleteStateMutation(stateId)));
-        var afterDelete = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var afterDelete = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states();
         // The user-defined state is gone; the START/END pseudostates remain.
         assertThat(afterDelete).extracting(s -> s.name()).containsExactlyInAnyOrder("__start__", "__end__");
@@ -1031,8 +1014,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
 
     /** The user-defined (NORMAL) state of a given name within the item's single state machine. */
     private org.ntrloc.graph.configuration.schema.view.admin.AdminStateView normalStateNamed(UUID itemId, String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states().stream()
                 .filter(s -> s.name().equals(name)).findFirst().orElseThrow();
     }
@@ -1042,8 +1024,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
 
-        var states = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var states = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states();
         assertThat(states).extracting(s -> s.kind()).containsExactlyInAnyOrder("START", "END");
         assertThat(states).extracting(s -> s.name()).containsExactlyInAnyOrder("__start__", "__end__");
@@ -1053,8 +1034,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void deleteStateMutation_onAPseudostate_isRejected() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
-        UUID startId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID startId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states().stream()
                 .filter(s -> s.kind().equals("START")).findFirst().orElseThrow().id();
 
@@ -1067,8 +1047,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void createStateMutation_withAReservedName_isRejected() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
-        UUID machineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID machineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
 
         assertThatThrownBy(() -> schemaService.applyMutations(List.of(new CreateStateMutation(machineId, "__start__", "d", null, null))))
@@ -1080,14 +1059,12 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void transitionsAroundPseudostates_enforceTheStructuralRules() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
-        UUID machineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID machineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
         schemaService.applyMutations(List.of(
                 new CreateStateMutation(machineId, "s1", "d", null, null),
                 new CreateStateMutation(machineId, "s2", "d", null, null)));
-        var states = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var states = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states();
         UUID startId = states.stream().filter(s -> s.kind().equals("START")).findFirst().orElseThrow().id();
         UUID endId = states.stream().filter(s -> s.kind().equals("END")).findFirst().orElseThrow().id();
@@ -1117,35 +1094,30 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void updateTransitionMutation_andDeleteTransitionMutation() {
         UUID itemId = createItem("Item-" + UUID.randomUUID());
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "machine", "d")));
-        UUID machineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID machineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
         schemaService.applyMutations(List.of(
                 new CreateStateMutation(machineId, "from", "d", null, null),
                 new CreateStateMutation(machineId, "to", "d", null, null)));
-        var states = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var states = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states();
         UUID fromId = states.stream().filter(s -> s.name().equals("from")).findFirst().orElseThrow().id();
         UUID toId = states.stream().filter(s -> s.name().equals("to")).findFirst().orElseThrow().id();
         schemaService.applyMutations(List.of(new CreateTransitionMutation(fromId, toId, "original", "d", null, null)));
-        UUID transitionId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID transitionId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states().stream().filter(s -> s.id().equals(fromId)).findFirst().orElseThrow()
                 .transitions().get(0).id();
 
         schemaService.applyMutations(List.of(
                 new UpdateTransitionMutation(transitionId, "renamed", "updated", "guard-proc", null)));
-        var afterUpdate = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var afterUpdate = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states().stream().filter(s -> s.id().equals(fromId)).findFirst().orElseThrow()
                 .transitions().get(0);
         assertThat(afterUpdate.name()).isEqualTo("renamed");
         assertThat(afterUpdate.processId()).isEqualTo("guard-proc");
 
         schemaService.applyMutations(List.of(new DeleteTransitionMutation(transitionId)));
-        var afterDelete = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        var afterDelete = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).states().stream().filter(s -> s.id().equals(fromId)).findFirst().orElseThrow()
                 .transitions();
         assertThat(afterDelete).isEmpty();
@@ -1176,8 +1148,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(car.properties()).filteredOn(p -> p.name().equals("doors"))
                 .allSatisfy(p -> assertThat(p.definedIn()).isNull());
 
-        var calculatedCar = userSchemaService.getProjectionSchema(ADMIN).items().stream()
-                .filter(i -> i.name().equals(carName)).findFirst().orElseThrow();
+        var calculatedCar = userSchemaService.getProjectionSchema(ADMIN).items().stream().filter(t -> t.name().equals(carName)).findFirst().orElseThrow();
         assertThat(calculatedCar.properties()).extracting(p -> p.name()).contains("wheels", "doors");
         assertThat(calculatedCar.supertype()).isEqualTo(vehicleName);
     }
@@ -1462,8 +1433,7 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView itemView(UUID itemId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(itemId).orElseThrow();
     }
 
     private AdminPropertyGroupView findGroup(UUID itemId, String name) {
@@ -1496,14 +1466,12 @@ class SchemaServiceIntegrationTest extends AbstractIntegrationTest {
     void addPropertyDefinitionMutation_onALinkOwnedGroup_isVisibleOnTheLink() {
         UUID linkId = createBareLink();
         schemaService.applyMutations(List.of(new AddPropertyGroupDefinitionMutation(PropertyContainerKind.ITEM_LINK, linkId, "details", "d", List.of(), List.of())));
-        UUID detailsId = schemaService.getAdminSchema().links().stream()
-                .filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+        UUID detailsId = schemaService.getAdminSchema().getLink(linkId).orElseThrow()
                 .groups().get(0).id();
 
         addProperty(GROUP, detailsId, "role", PropertyType.STRING);
 
-        var details = schemaService.getAdminSchema().links().stream()
-                .filter(l -> l.id().equals(linkId)).findFirst().orElseThrow().groups().get(0);
+        var details = schemaService.getAdminSchema().getLink(linkId).orElseThrow().groups().get(0);
         assertThat(details.properties()).extracting(AdminPropertyDefinitionView::name).containsExactly("role");
     }
 

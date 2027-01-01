@@ -33,8 +33,8 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionV
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView;
-import org.ntrloc.graph.inventory.item.conformance.InUse;
-import org.ntrloc.graph.inventory.item.conformance.InUseRegister;
+import org.ntrloc.graph.inventory.item.conformance.PropertiesInUseService;
+import org.ntrloc.graph.inventory.item.conformance.PropertiesInUseStore.PropertiesInUseRecord;
 import org.ntrloc.graph.configuration.schema.PropertyCardinality;
 import org.ntrloc.graph.configuration.schema.view.user.CreateBinaryLinkView;
 import org.ntrloc.graph.configuration.schema.view.user.CreateItemTypeView;
@@ -75,7 +75,7 @@ import java.util.stream.Stream;
  *
  * <p>What they can read is the union over every category their roles name -- what they could see on some item of a
  * type; what they can see on a particular item is that item's projection to say. A property's cardinality there is the
- * widest any revision in use gives it, and a deprecated property is there while some item still holds it (InUse).
+ * widest any revision in use gives it, and a deprecated property is there while some item still holds it (PropertiesInUseService).
  * What they can set when creating is likewise the union over their creator roles for the type, though a create must
  * still fit within one of them (RoleChecks). Required properties and links can always be set when creating. An admin
  * sees and may set everything.
@@ -88,7 +88,7 @@ public class UserSchemaService {
     private final RoleStoreReader roleReader;
     private final ControlledListService controlledLists;
     private final ObjectMapper objectMapper;
-    private final InUse inUse;
+    private final PropertiesInUseService propertiesInUse;
 
     /**
      * Creates the service.
@@ -98,16 +98,16 @@ public class UserSchemaService {
      * @param roleReader reads held roles
      * @param controlledLists reads controlled lists
      * @param objectMapper copies prefills
-     * @param inUse what's in use
+     * @param propertiesInUse the properties in use
      */
     public UserSchemaService(SchemaService schemaService, AccessService accessService, RoleStoreReader roleReader,
-                             ControlledListService controlledLists, ObjectMapper objectMapper, InUse inUse) {
+                             ControlledListService controlledLists, ObjectMapper objectMapper, PropertiesInUseService propertiesInUse) {
         this.schemaService = schemaService;
         this.accessService = accessService;
         this.roleReader = roleReader;
         this.controlledLists = controlledLists;
         this.objectMapper = objectMapper;
-        this.inUse = inUse;
+        this.propertiesInUse = propertiesInUse;
     }
 
     /**
@@ -131,7 +131,7 @@ public class UserSchemaService {
     public ProjectionSchemaView getProjectionSchema(UserGrantsView grants) {
         AdminSchemaView admin = schemaService.getAdminSchema();
         Build build = new Build(admin, grants, null, Set.of(), (userId, groupIds, itemTypeId, kind) -> List.of());
-        Map<UUID, InUseRegister.InUse> used = inUse.all();
+        Map<UUID, PropertiesInUseRecord> used = propertiesInUse.all();
         List<ProjectionItemTypeView> items = admin.items().stream()
                 .filter(type -> grants.mayReadItemType(type.id()))
                 .map(type -> build.projectionType(type, used))
@@ -206,7 +206,7 @@ public class UserSchemaService {
             admin.items().forEach(t -> typesByName.put(t.name(), t));
         }
 
-        ProjectionItemTypeView projectionType(AdminItemDefinitionView type, Map<UUID, InUseRegister.InUse> used) {
+        ProjectionItemTypeView projectionType(AdminItemDefinitionView type, Map<UUID, PropertiesInUseRecord> used) {
             Map<String, ProjectionLinkView> links = new LinkedHashMap<>();
             if (type.links() != null) {
                 type.links().forEach((name, ends) -> ends.forEach(end -> {
@@ -257,7 +257,7 @@ public class UserSchemaService {
                     .filter(c -> c.perspectiveId().equals(perspective.id())).toList();
             int min = perspective.minCardinality() == null ? 0 : perspective.minCardinality();
             if (!grants.isAdmin() && min == 0 && roleLinks.isEmpty()) return null;
-            AdminBinaryLinkView linkType = admin.binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst().orElse(null);
+            AdminBinaryLinkView linkType = admin.getBinaryLink(perspective.linkId()).orElse(null);
             List<AdminPropertyDefinitionView> properties = linkType == null ? List.of() : linkType.properties();
             List<AdminPropertyGroupView> groups = linkType == null ? List.of() : linkType.groups();
             Creation creation = creation(roleLinks.stream().map(RoleBinaryLink::properties).toList(), properties, groups);
@@ -268,9 +268,7 @@ public class UserSchemaService {
 
         @Nullable
         private String supertypeName(AdminItemDefinitionView type) {
-            return admin.items().stream()
-                    .filter(t -> t.id().equals(type.supertypeId()) && grants.mayReadItemType(t.id()))
-                    .map(AdminItemDefinitionView::name).findFirst().orElse(null);
+            return admin.getItem(type.supertypeId()).filter(t -> grants.mayReadItemType(t.id())).map(AdminItemDefinitionView::name).orElse(null);
         }
 
         private List<Role> creatorRoles(UUID itemTypeId) {
@@ -283,13 +281,13 @@ public class UserSchemaService {
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = projectionContents(type.properties(), type.groups(), null, null, false);
             Map<String, ProjectionLinkView> links = new TreeMap<>();
             type.links().forEach((name, ends) -> ends.stream().findFirst().ifPresent(end -> {
-                AdminBinaryBinaryLinkView linkType = admin.binaryBinaryLinks().stream().filter(l -> l.id().equals(end.linkId())).findFirst().orElse(null);
+                AdminBinaryBinaryLinkView linkType = admin.getBinaryBinaryLink(end.linkId()).orElse(null);
                 Shown<ProjectionPropertyView, ProjectionPropertyGroupView> linkContents = linkType == null ? new Shown<>(List.of(), List.of())
                         : projectionContents(linkType.properties(), linkType.groups(), null, null, false);
                 links.put(name, new ProjectionLinkView(end.description(), end.targets().stream().map(TargetEntityView::name).toList(),
                         end.symmetric() ? name : binaryReverseName(end), linkContents.properties(), linkContents.groups()));
             }));
-            String supertype = admin.binaryTypes().stream().filter(t -> t.id().equals(type.supertypeId())).map(AdminBinaryTypeView::name).findFirst()
+            String supertype = admin.getBinaryType(type.supertypeId()).map(AdminBinaryTypeView::name)
                     .orElse(null);
             return new ProjectionBinaryTypeView(type.name(), type.description(), type.abstractType(), supertype, contents.properties(),
                     contents.groups(), links);
@@ -304,9 +302,9 @@ public class UserSchemaService {
 
         // A binary link the user can read, with what they can read of its properties.
         @Nullable
-        private ProjectionBinaryLinkView projectionBinaryLink(AdminBinaryLinkPerspectiveView perspective, Map<UUID, InUseRegister.InUse> used) {
+        private ProjectionBinaryLinkView projectionBinaryLink(AdminBinaryLinkPerspectiveView perspective, Map<UUID, PropertiesInUseRecord> used) {
             if (readableBinaryPerspectives != null && !readableBinaryPerspectives.contains(perspective.id())) return null;
-            AdminBinaryLinkView linkType = admin.binaryLinks().stream().filter(l -> l.id().equals(perspective.linkId())).findFirst().orElse(null);
+            AdminBinaryLinkView linkType = admin.getBinaryLink(perspective.linkId()).orElse(null);
             Set<UUID> readableProperties = grants.isAdmin() ? null : readableBinaryLinkProperties;
             Shown<ProjectionPropertyView, ProjectionPropertyGroupView> contents = linkType == null ? new Shown<>(List.of(), List.of())
                     : projectionContents(linkType.properties(), linkType.groups(), readableProperties, used.get(linkType.id()), false);
@@ -317,7 +315,7 @@ public class UserSchemaService {
 
         // A link end the user can read, if they can read something at its far end.
         @Nullable
-        private ProjectionLinkView projectionLink(String name, AdminItemLinkPerspectiveView end, Map<UUID, InUseRegister.InUse> used) {
+        private ProjectionLinkView projectionLink(String name, AdminItemLinkPerspectiveView end, Map<UUID, PropertiesInUseRecord> used) {
             if (!grants.isAdmin() && !readablePerspectives.contains(end.id())) return null;
             List<String> targets = targets(end);
             if (targets.isEmpty()) return null;
@@ -377,7 +375,7 @@ public class UserSchemaService {
         @Nullable
         private AdminItemDefinitionView supertypeOf(AdminItemDefinitionView type) {
             if (type.supertypeId() == null) return null;
-            return admin.items().stream().filter(t -> t.id().equals(type.supertypeId())).findFirst().orElse(null);
+            return admin.getItem(type.supertypeId()).orElse(null);
         }
 
         /** What the far end calls the link: its other perspective's name. */
@@ -453,7 +451,7 @@ public class UserSchemaService {
         private Shown<ProjectionPropertyView, ProjectionPropertyGroupView> projectionContents(List<AdminPropertyDefinitionView> properties,
                                                                                               List<AdminPropertyGroupView> groups,
                                                                                               @Nullable Set<UUID> readable,
-                                                                                              @Nullable InUseRegister.InUse used,
+                                                                                              @Nullable PropertiesInUseRecord used,
                                                                                               boolean countable) {
             List<ProjectionPropertyView> shown = properties.stream()
                     .filter(p -> readable == null || readable.contains(p.id()))
@@ -543,7 +541,7 @@ public class UserSchemaService {
     }
 
     /** The cardinality to read a property by: the latest's, or a set or list some revision in use still gives it. */
-    private static PropertyCardinality widest(AdminPropertyDefinitionView p, @Nullable InUseRegister.InUse used) {
+    private static PropertyCardinality widest(AdminPropertyDefinitionView p, @Nullable PropertiesInUseRecord used) {
         if (p.cardinality() != PropertyCardinality.SINGLE || used == null) return p.cardinality();
         Set<PropertyCardinality> inUse = used.cardinalities().getOrDefault(p.id(), Set.of());
         if (inUse.contains(PropertyCardinality.LIST)) return PropertyCardinality.LIST;

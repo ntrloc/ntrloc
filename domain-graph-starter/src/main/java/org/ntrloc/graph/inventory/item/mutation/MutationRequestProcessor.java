@@ -362,8 +362,7 @@ public class MutationRequestProcessor {
     }
 
     private Optional<AdminStateMachineView> findStateMachine(UUID itemTypeId, String stateMachineName) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemTypeId)).findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::stateMachines).orElse(List.of()).stream()
                 .filter(m -> m.name().equals(stateMachineName)).findFirst();
     }
@@ -827,9 +826,7 @@ public class MutationRequestProcessor {
     }
 
     private List<PerspectiveLookup> perspectivesFor(UUID itemTypeId) {
-        Map<String, List<AdminItemLinkPerspectiveView>> links = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        Map<String, List<AdminItemLinkPerspectiveView>> links = schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::links)
                 .orElse(null);
         if (links == null) return List.of();
@@ -843,10 +840,7 @@ public class MutationRequestProcessor {
      * side.
      */
     private Optional<UUID> findItemTypeIdByName(String itemTypeName) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(itemTypeName))
-                .map(item -> item.id())
-                .findFirst();
+        return schemaService.getAdminSchema().getItem(itemTypeName).map(item -> item.id());
     }
 
     // An abstract item type exists only to be extended -- items must be created as one of its
@@ -854,9 +848,7 @@ public class MutationRequestProcessor {
     // item-instance write-path concern, not a schema-mutation one (see this class's ValidationError
     // convention vs. that class's IllegalArgumentException one).
     private boolean isAbstractItemType(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::abstractType)
                 .orElse(false);
     }

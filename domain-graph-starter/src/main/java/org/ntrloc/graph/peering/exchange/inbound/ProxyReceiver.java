@@ -241,7 +241,7 @@ public class ProxyReceiver {
      */
     private List<String> redefineType(String source, UUID typeId, CreateItemDefinitionMutation definition, Map<String, UUID> propertyOrigins) {
         var schema = schemaService.getAdminSchema();
-        var type = schema.items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var type = schema.getItem(typeId).orElseThrow();
         var changing = new Changing(source, PropertyContainerKind.ITEM, typeId, definition.name(), new ArrayList<>(), new ArrayList<>());
         reconcileProperties(changing, type.properties(), definition.properties(), propertyOrigins);
         updateType(schema, type, definition, changing);
@@ -371,8 +371,8 @@ public class ProxyReceiver {
     private void recordPropertyOrigins(String source, UUID containerId, @Nullable Map<String, UUID> propertyOrigins) {
         if (propertyOrigins == null || propertyOrigins.isEmpty()) return;
         var schema = schemaService.getAdminSchema();
-        List<AdminPropertyDefinitionView> own = schema.items().stream().filter(t -> t.id().equals(containerId)).findFirst()
-                .map(t -> t.properties()).or(() -> schema.traits().stream().filter(t -> t.id().equals(containerId)).findFirst().map(t -> t.properties()))
+        List<AdminPropertyDefinitionView> own = schema.getItem(containerId)
+                .map(t -> t.properties()).or(() -> schema.getTrait(containerId).map(t -> t.properties()))
                 .orElse(List.of());
         Map<UUID, ForeignOrigin> recorded = new java.util.HashMap<>();
         own.stream().filter(p -> p.definedIn() == null && propertyOrigins.containsKey(p.name())).forEach(p -> {
@@ -384,23 +384,23 @@ public class ProxyReceiver {
 
     /** A lent type about to be made here can't take a name a type here already has. */
     private void requireNameFree(String name) {
-        if (schemaService.getAdminSchema().items().stream().anyMatch(t -> t.name().equals(name))) throw new LentNameTakenException(name);
+        if (schemaService.getAdminSchema().getItem(name).isPresent()) throw new LentNameTakenException(name);
     }
 
     private boolean liveType(UUID typeId) {
-        return schemaService.getAdminSchema().items().stream().anyMatch(t -> t.id().equals(typeId));
+        return schemaService.getAdminSchema().getItem(typeId).isPresent();
     }
 
     private java.util.Optional<org.ntrloc.graph.configuration.schema.view.admin.AdminTraitDefinitionView> trait(UUID traitId) {
-        return schemaService.getAdminSchema().traits().stream().filter(t -> t.id().equals(traitId)).findFirst();
+        return schemaService.getAdminSchema().getTrait(traitId);
     }
 
     private static String typeName(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, UUID id) {
-        return schema.items().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another type");
+        return schema.getItem(id).map(t -> t.name()).orElse("another type");
     }
 
     private static String traitName(org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView schema, UUID id) {
-        return schema.traits().stream().filter(t -> t.id().equals(id)).map(t -> t.name()).findFirst().orElse("another trait");
+        return schema.getTrait(id).map(t -> t.name()).orElse("another trait");
     }
 
     private static @Nullable String blank(@Nullable String text) {
@@ -413,7 +413,7 @@ public class ProxyReceiver {
      * away: that's for definition changes, not built yet.
      */
     private void fillIn(UUID typeId, CreateItemDefinitionMutation definition) {
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(typeId).orElseThrow();
         List<DefinitionMutation> changes = new ArrayList<>();
         boolean abstractType = type.abstractType() && definition.abstractType();
         UUID supertypeId = type.supertypeId() != null ? type.supertypeId() : definition.supertypeId();
@@ -450,7 +450,7 @@ public class ProxyReceiver {
 
     private Release withdrawReceived(ForeignOrigin typeOrigin, @Nullable LentKind keptAs, NtrlocPrincipal releaser) {
         var typeId = origins.localTypeId(typeOrigin);
-        if (typeId.isEmpty() || schemaService.getAdminSchema().items().stream().noneMatch(t -> t.id().equals(typeId.get()))) {
+        if (typeId.isEmpty() || schemaService.getAdminSchema().getItem(typeId.get()).isEmpty()) {
             return new Release(0, 0, List.of(), List.of());
         }
         Set<UUID> ofType = new HashSet<>(registerStore.itemIdsOfType(typeId.get(), Integer.MAX_VALUE));
@@ -460,7 +460,7 @@ public class ProxyReceiver {
             links += removeLinks(proxy, releaser);
             origins.itemOrigin(proxy).ifPresent(origin -> journal.release(new ProxyReleased(origin), releaser.id()));
         }
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId.get())).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(typeId.get()).orElseThrow();
         if (keptAs != null) {
             journal.changeKind(typeId.get(), keptAs);
             return new Release(proxies.size(), links, List.of(), List.of());
@@ -490,7 +490,7 @@ public class ProxyReceiver {
         UUID next = supertypeId;
         while (next != null) {
             UUID id = next;
-            var supertype = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
+            var supertype = schemaService.getAdminSchema().getItem(id).orElse(null);
             boolean structure = supertype != null && supertype.abstractType()
                     && origins.typeOrigin(id).filter(o -> o.source().equals(source)).isPresent();
             if (!structure || hasSubtypes(id)) break;
@@ -501,7 +501,7 @@ public class ProxyReceiver {
         }
         var schema = schemaService.getAdminSchema();
         for (UUID traitId : traits) {
-            var trait = schema.traits().stream().filter(t -> t.id().equals(traitId)).findFirst();
+            var trait = schema.getTrait(traitId);
             boolean lent = origins.traitOrigin(traitId).filter(o -> o.source().equals(source)).isPresent();
             boolean used = schema.items().stream().anyMatch(t -> t.traits().stream().anyMatch(r -> r.id().equals(traitId)));
             if (trait.isPresent() && lent && !used) {
@@ -529,9 +529,8 @@ public class ProxyReceiver {
 
     private void receiveLinkType(CreateLinkDefinitionMutation definition) {
         var first = definition.perspectives().getFirst();
-        boolean present = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(first.itemId()))
-                .anyMatch(i -> i.links() != null && i.links().containsKey(first.name()));
+        boolean present = schemaService.getAdminSchema().getItem(first.itemId())
+                .filter(i -> i.links() != null && i.links().containsKey(first.name())).isPresent();
         if (!present) schemaService.applyMutations(List.of(definition));
     }
 
@@ -611,7 +610,7 @@ public class ProxyReceiver {
      */
     public List<String> lendBinaryLinks(UUID itemTypeId, List<LentBinaryLink> sent, @Nullable String displayBinary, NtrlocPrincipal receiver) {
         return LentSchemaGuard.receiving(() -> {
-            var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+            var type = schemaService.getAdminSchema().getItem(itemTypeId).orElseThrow();
             Map<String, AdminBinaryLinkPerspectiveView> own = new java.util.LinkedHashMap<>();
             if (type.binaryLinks() != null) type.binaryLinks().forEach((name, v) -> {
                 if (v.definedIn() == null) own.put(name, v);
@@ -667,7 +666,7 @@ public class ProxyReceiver {
 
     // The type's display binary set to the binary link sent as it, if the type has it; what changed, if anything.
     private @Nullable String showDisplayBinary(UUID itemTypeId, @Nullable String displayBinary) {
-        var now = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+        var now = schemaService.getAdminSchema().getItem(itemTypeId).orElseThrow();
         UUID display = displayBinary == null || now.binaryLinks() == null || !now.binaryLinks().containsKey(displayBinary)
                 ? null : now.binaryLinks().get(displayBinary).id();
         if (Objects.equals(display, now.displayBinaryPerspectiveId())) return null;
@@ -783,7 +782,7 @@ public class ProxyReceiver {
 
     private UUID perspectiveNamed(UUID itemId, String name) {
         UUID typeId = registerStore.findItemTypeId(itemId).orElseThrow();
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(typeId).orElseThrow();
         var views = type.links() == null ? null : type.links().get(name);
         if (views == null || views.isEmpty()) {
             throw new IllegalArgumentException("Item type " + type.name() + " has no perspective '" + name + "'");
@@ -814,7 +813,7 @@ public class ProxyReceiver {
         if (!origins.isMaterialized(typeId)) {
             throw new IllegalArgumentException("Item " + item.id() + " isn't held as a copy: its binaries are never held here");
         }
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(typeId).orElseThrow();
         var view = type.binaryLinks() == null ? null : type.binaryLinks().get(perspective);
         if (view == null) throw new IllegalArgumentException("Item type " + type.name() + " has no binary link '" + perspective + "'");
         return journal.receiveBinaryLink(new org.ntrloc.graph.peering.exchange.inbound.journal.BinaryLinkReceived(linkOrigin, view.linkId(), view.id(),
@@ -845,7 +844,7 @@ public class ProxyReceiver {
 
     /** The link type a perspective of an item's type belongs to (its own, inherited, or from a trait). */
     private UUID perspectiveLink(UUID itemTypeId, UUID perspectiveId) {
-        var type = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+        var type = schemaService.getAdminSchema().getItem(itemTypeId).orElseThrow();
         return (type.links() == null ? Map.<String, List<org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspectiveView>>of()
                 : type.links()).values().stream().flatMap(List::stream).filter(p -> p.id().equals(perspectiveId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Perspective " + perspectiveId + " isn't on item type " + type.name()))

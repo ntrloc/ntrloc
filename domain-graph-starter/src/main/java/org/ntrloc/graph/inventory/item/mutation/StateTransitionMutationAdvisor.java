@@ -93,8 +93,7 @@ class StateTransitionMutationAdvisor {
      * values are named through the schema.
      */
     private boolean guardSatisfied(UUID itemId, UUID itemTypeId, Map<UUID, UUID> currentStateIds, AdminTransitionView transition) {
-        AdminItemDefinitionView itemType = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemTypeId)).findFirst().orElseThrow();
+        AdminItemDefinitionView itemType = schemaService.getAdminSchema().getItem(itemTypeId).orElseThrow();
 
         Map<UUID, Object> valuesById = registerStore.currentPropertiesById(itemId, itemTypeId);
         Map<String, Object> propertiesByName = new HashMap<>();

@@ -91,7 +91,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
                         new CreatePropertyDefinitionMutation("sku", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                         null, false, null));
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(shelfType, "local", List.of(), null, false, null)));
-        UUID shelfTypeId = schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(shelfType)).findFirst().orElseThrow().id();
+        UUID shelfTypeId = schemaService.getAdminSchema().getItem(shelfType).orElseThrow().id();
         schemaService.applyMutations(List.of(new CreateLinkDefinitionMutation(List.of(), List.of(
                 new CreatePerspectiveDefinitionMutation(shelfTypeId, HOLDS, "d", 0, null),
                 new CreatePerspectiveDefinitionMutation(productTypeId, "heldOn", "d", 0, null)))));
@@ -318,7 +318,7 @@ class ProxyProjectionIntegrationTest extends AbstractIntegrationTest {
                 new CreateItemDefinitionMutation(copies, "materialized", List.of(
                         new CreatePropertyDefinitionMutation("name", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                         null, false, null), LentKind.MATERIALIZED);
-        UUID name = schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(copiedTypeId)).findFirst().orElseThrow()
+        UUID name = schemaService.getAdminSchema().getItem(copiedTypeId).orElseThrow()
                 .properties().getFirst().id();
         UUID copy = receiver.receive(new ForeignOrigin(source, UUID.randomUUID()), copiedTypeId, Map.of(name, "Widget"), admin);
 

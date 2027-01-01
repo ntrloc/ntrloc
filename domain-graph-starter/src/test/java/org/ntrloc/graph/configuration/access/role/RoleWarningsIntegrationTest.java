@@ -228,7 +228,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID productCover() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.id().equals(productType)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(productType).orElseThrow()
                 .links().get("cover").getFirst().id();
     }
 
@@ -253,7 +253,7 @@ class RoleWarningsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     /** The Product pipeline: owner = Trade adds Trade Product; owner = Education adds Education Product. */

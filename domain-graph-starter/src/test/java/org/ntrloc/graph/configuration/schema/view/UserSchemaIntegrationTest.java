@@ -132,7 +132,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     private UUID propertyOf(String typeName, String name) {
@@ -146,7 +146,7 @@ class UserSchemaIntegrationTest extends AbstractIntegrationTest {
 
     private UUID binaryLinkProperty(String typeName, String perspective, String name) {
         UUID linkId = type(typeName).binaryLinks().get(perspective).linkId();
-        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getBinaryLink(linkId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().id();
     }
 

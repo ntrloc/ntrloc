@@ -76,8 +76,8 @@ class TransitionProgressIntegrationTest extends AbstractIntegrationTest {
                 new CreatePropertyDefinitionMutation("title", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false),
                 new CreatePropertyDefinitionMutation("region", "d", PropertyType.STRING, PropertyCardinality.SINGLE, PropertyUsage.OPTIONAL, false)),
                 null, false, null)));
-        typeId = schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow().id();
-        region = schemaService.getAdminSchema().items().stream().filter(t -> t.id().equals(typeId)).findFirst().orElseThrow()
+        typeId = schemaService.getAdminSchema().getItem(typeName).orElseThrow().id();
+        region = schemaService.getAdminSchema().getItem(typeId).orElseThrow()
                 .properties().stream().filter(p -> p.name().equals("region")).findFirst().orElseThrow().id();
     }
 

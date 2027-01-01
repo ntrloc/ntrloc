@@ -150,11 +150,9 @@ class ProcessAdminControllerIntegrationTest extends AbstractIntegrationTest {
 
         String itemName = "DeleteGuardItem-" + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(itemName, "d", List.of(), null, false, null)));
-        UUID itemId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.name().equals(itemName)).findFirst().orElseThrow().id();
+        UUID itemId = schemaService.getAdminSchema().getItem(itemName).orElseThrow().id();
         schemaService.applyMutations(List.of(new CreateStateMachineMutation(itemId, "DeleteGuardSM", null)));
-        UUID stateMachineId = schemaService.getAdminSchema().items().stream()
-                .filter(i -> i.id().equals(itemId)).findFirst().orElseThrow()
+        UUID stateMachineId = schemaService.getAdminSchema().getItem(itemId).orElseThrow()
                 .stateMachines().get(0).id();
         schemaService.applyMutations(List.of(new CreateStateMutation(stateMachineId, "GuardState", null, key, null)));
 

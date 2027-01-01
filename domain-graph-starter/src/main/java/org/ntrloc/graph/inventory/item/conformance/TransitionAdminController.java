@@ -42,7 +42,7 @@ public class TransitionAdminController {
         if (!principalResolver.resolve(authentication).isAdmin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can see an item type's transitions");
         }
-        if (schemaService.getAdminSchema().items().stream().noneMatch(t -> t.id().equals(itemTypeId))) {
+        if (schemaService.getAdminSchema().getItem(itemTypeId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such item type");
         }
         return progress.forType(itemTypeId);

@@ -31,7 +31,7 @@ import org.ntrloc.graph.inventory.lang.PropertyValuePredicate;
 import org.ntrloc.graph.inventory.lang.StateValuePredicate;
 import org.ntrloc.graph.configuration.access.grant.UserGrantsView;
 import org.ntrloc.graph.configuration.access.category.CategoryStoreReader;
-import org.ntrloc.graph.inventory.item.conformance.InUse;
+import org.ntrloc.graph.inventory.item.conformance.PropertiesInUseService;
 import org.ntrloc.graph.inventory.item.ExplicitProjection.Access;
 import org.ntrloc.graph.inventory.item.ExplicitProjection.Condition;
 import org.ntrloc.graph.sql.Page;
@@ -139,7 +139,7 @@ public class ItemProjectionEngine {
     private final SchemaService schemaService;
     private final ControlledListService controlledListService;
     private final RegisterQueryExecutor registerQueryExecutor;
-    private final InUse inUse;
+    private final PropertiesInUseService propertiesInUse;
     // Keyed by pattern *string*, not item type -- a pure function cache (the same SpEL text always
     // compiles to the same Expression), so it needs no invalidation hook when a pattern is edited;
     // an edited pattern is simply a different string, a new cache entry. Unbounded is fine: the
@@ -156,15 +156,15 @@ public class ItemProjectionEngine {
      * @param schemaService reads the schema
      * @param controlledListService labels controlled-list values
      * @param registerQueryExecutor runs projections
-     * @param inUse whether a property may be held as a list
+     * @param propertiesInUse whether a property may be held as a list
      */
     public ItemProjectionEngine(CategoryStoreReader categoryStore, SchemaService schemaService, ControlledListService controlledListService, RegisterQueryExecutor registerQueryExecutor,
-                            InUse inUse) {
+                            PropertiesInUseService propertiesInUse) {
         this.categoryStore = categoryStore;
         this.schemaService = schemaService;
         this.controlledListService = controlledListService;
         this.registerQueryExecutor = registerQueryExecutor;
-        this.inUse = inUse;
+        this.propertiesInUse = propertiesInUse;
     }
 
     /**
@@ -184,9 +184,7 @@ public class ItemProjectionEngine {
     }
 
     private List<String> facetableFieldsFor(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> collectFacetableFieldNames(item.properties(), item.groups(), ""))
                 .orElse(List.of());
     }
@@ -266,7 +264,7 @@ public class ItemProjectionEngine {
         AdminPropertyDefinitionView property = resolveProperty(resolveAgainst, field);
         requirePropertyReadableByAnyCategory(permissions, property.id(), field);
         // A property some item may hold as a list has no one value to order by.
-        if (inUse.mayHoldList(property.id(), property.cardinality())) {
+        if (propertiesInUse.mayHoldList(property.id(), property.cardinality())) {
             throw new IllegalArgumentException("Items can't be sorted by '" + field + "' while some may hold more than one value");
         }
         return new SortKey.Property(property.id(), valueType(property.type()));
@@ -377,10 +375,7 @@ public class ItemProjectionEngine {
     }
 
     private @Nullable String itemTypeNameOrNull(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .map(AdminItemDefinitionView::name)
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId).map(AdminItemDefinitionView::name)
                 .orElse(null);
     }
 
@@ -450,9 +445,7 @@ public class ItemProjectionEngine {
         List<ItemProjectionResult> itemResults = result.items();
 
         Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
-        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
         var items = assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
@@ -538,9 +531,7 @@ public class ItemProjectionEngine {
         for (UUID branchId : branches) {
             mergedPropertyNames.putAll(propertyPathsByIdForItemType(branchId));
             mergedPropertyViews.putAll(propertyViewsByIdForItemType(branchId));
-            schemaService.getAdminSchema().items().stream()
-                    .filter(item -> item.id().equals(branchId))
-                    .findFirst()
+            schemaService.getAdminSchema().getItem(branchId)
                     .map(AdminItemDefinitionView::stateMachines)
                     .ifPresent(mergedStateMachines::addAll);
         }
@@ -711,9 +702,7 @@ public class ItemProjectionEngine {
             return Optional.empty();
         }
         Map<UUID, AdminPropertyDefinitionView> propertyViewsById = propertyViewsByIdForItemType(itemTypeId);
-        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        List<AdminStateMachineView> stateMachines = schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::stateMachines)
                 .orElse(null);
         return Optional.of(assembleProjectedItems(itemResults, propertyPathsByIdForItemType(itemTypeId), propertyViewsById, stateMachines,
@@ -881,25 +870,19 @@ public class ItemProjectionEngine {
     }
 
     private PropertyRoot rootPropertiesForItemType(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> new PropertyRoot(item.properties(), item.groups()))
                 .orElse(PropertyRoot.EMPTY);
     }
 
     private Map<String, List<AdminItemLinkPerspectiveView>> linkPerspectivesForItemType(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(AdminItemDefinitionView::links)
                 .orElse(Map.of());
     }
 
     private PropertyRoot rootPropertiesForLinkType(UUID linkTypeId) {
-        return schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getLink(linkTypeId)
                 .map(link -> new PropertyRoot(link.properties(), link.groups()))
                 .orElse(PropertyRoot.EMPTY);
     }
@@ -931,9 +914,7 @@ public class ItemProjectionEngine {
      * sit under the trait's name.
      */
     private Map<UUID, List<String>> propertyPathsByIdForItemType(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> propertyPaths(item.properties(), item.groups()))
                 .orElse(Map.of());
     }
@@ -943,9 +924,7 @@ public class ItemProjectionEngine {
      * paths, for controlled-list labels.
      */
     private Map<UUID, AdminPropertyDefinitionView> propertyViewsByIdForItemType(UUID itemTypeId) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> propertyViewsById(item.properties(), item.groups()))
                 .orElse(Map.of());
     }
@@ -982,9 +961,7 @@ public class ItemProjectionEngine {
     }
 
     private Map<UUID, List<String>> propertyPathsByIdForLinkType(UUID linkTypeId) {
-        return schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getLink(linkTypeId)
                 .map(link -> propertyPaths(link.properties(), link.groups()))
                 .orElse(Map.of());
     }
@@ -995,9 +972,7 @@ public class ItemProjectionEngine {
      * a link's own properties.
      */
     private Map<UUID, AdminPropertyDefinitionView> propertyViewsByIdForLinkType(UUID linkTypeId) {
-        return schemaService.getAdminSchema().links().stream()
-                .filter(link -> link.id().equals(linkTypeId))
-                .findFirst()
+        return schemaService.getAdminSchema().getLink(linkTypeId)
                 .map(link -> propertyViewsById(link.properties(), link.groups()))
                 .orElse(Map.of());
     }
@@ -1027,9 +1002,7 @@ public class ItemProjectionEngine {
     }
 
     private AdminPropertyDefinitionView resolveProperty(UUID itemTypeId, String propertyName) {
-        PropertyRoot root = schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.id().equals(itemTypeId))
-                .findFirst()
+        PropertyRoot root = schemaService.getAdminSchema().getItem(itemTypeId)
                 .map(item -> new PropertyRoot(item.properties(), item.groups()))
                 .orElse(PropertyRoot.EMPTY);
         return resolvePropertyPath(root.properties(), root.groups(), propertyName.split("\\."), propertyName);
@@ -1555,7 +1528,7 @@ public class ItemProjectionEngine {
             case PropertyValuePredicate p -> {
                 AdminPropertyDefinitionView property = filterProperty(subject, p.propertyName(), permissions);
                 Comparison comparison = p.operator().comparison();
-                boolean mayHoldList = subject instanceof FilterSubject.OfItem ? inUse.mayHoldList(property.id(), property.cardinality())
+                boolean mayHoldList = subject instanceof FilterSubject.OfItem ? propertiesInUse.mayHoldList(property.id(), property.cardinality())
                         : property.cardinality() != PropertyCardinality.SINGLE;
                 yield new Condition.PropertyCompare(property.id(), comparison, p.value(), comparedAs(comparison, property, p), mayHoldList);
             }
@@ -1630,9 +1603,9 @@ public class ItemProjectionEngine {
         AdminSchemaView schema = schemaService.getAdminSchema();
         Set<UUID> ids = new HashSet<>();
         for (TargetEntityView target : perspective.targets()) {
-            schema.items().stream().filter(i -> i.name().equals(target.name())).findFirst()
+            schema.getItem(target.name())
                     .ifPresentOrElse(item -> ids.addAll(schemaService.resolveSupertypeInclusiveItemTypeIds(item.id())),
-                            () -> schema.traits().stream().filter(t -> t.name().equals(target.name())).findFirst()
+                            () -> schema.getTrait(target.name())
                                     .ifPresent(trait -> ids.addAll(schemaService.resolveTraitImplementerItemTypeIds(trait.id()))));
         }
         Set<UUID> concrete = schema.items().stream().filter(i -> !i.abstractType()).map(AdminItemDefinitionView::id).collect(Collectors.toSet());

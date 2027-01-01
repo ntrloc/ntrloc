@@ -204,6 +204,6 @@ class PropertyRemovalIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView type() {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow();
     }
 }

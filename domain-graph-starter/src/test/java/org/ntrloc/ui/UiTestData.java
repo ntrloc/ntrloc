@@ -78,9 +78,7 @@ final class UiTestData {
 
     AdminTraitDefinitionView createTrait(String name, List<CreatePropertyDefinitionMutation> properties) {
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(name, "UI test fixture", properties, List.of())));
-        return schemaService.getAdminSchema().traits().stream()
-                .filter(trait -> trait.name().equals(name))
-                .findFirst()
+        return schemaService.getAdminSchema().getTrait(name)
                 .orElseThrow();
     }
 
@@ -110,16 +108,12 @@ final class UiTestData {
     }
 
     AdminTraitDefinitionView trait(String name) {
-        return schemaService.getAdminSchema().traits().stream()
-                .filter(trait -> trait.name().equals(name))
-                .findFirst()
+        return schemaService.getAdminSchema().getTrait(name)
                 .orElseThrow();
     }
 
     AdminItemDefinitionView itemType(String name) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(name))
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(name)
                 .orElseThrow();
     }
 

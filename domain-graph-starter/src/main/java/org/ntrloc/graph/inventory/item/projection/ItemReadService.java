@@ -399,10 +399,7 @@ public class ItemReadService {
     }
 
     private UUID resolveTraitId(String traitName) {
-        return schemaService.getAdminSchema().traits().stream()
-                .filter(t -> t.name().equals(traitName))
-                .map(t -> t.id())
-                .findFirst()
+        return schemaService.getAdminSchema().getTrait(traitName).map(t -> t.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown trait: " + traitName));
     }
 
@@ -413,10 +410,7 @@ public class ItemReadService {
     }
 
     private UUID resolveItemTypeId(String itemTypeName) {
-        return schemaService.getAdminSchema().items().stream()
-                .filter(item -> item.name().equals(itemTypeName))
-                .map(item -> item.id())
-                .findFirst()
+        return schemaService.getAdminSchema().getItem(itemTypeName).map(item -> item.id())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Unknown item type: " + itemTypeName));
     }

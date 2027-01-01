@@ -66,7 +66,7 @@ public class CoverTestDomainInitializer implements DomainInitializer, Applicatio
         embargoedPropertyId = findItem(PRODUCT).properties().stream().filter(p -> p.name().equals("embargoed")).findFirst().orElseThrow().id();
         productPerspectiveId = findItem(COVER).links().get("product").getFirst().id();
         UUID linkId = findItem(COVER).links().get("product").getFirst().linkId();
-        approvedLinkPropertyId = schemaService.getAdminSchema().links().stream().filter(l -> l.id().equals(linkId)).findFirst().orElseThrow()
+        approvedLinkPropertyId = schemaService.getAdminSchema().getLink(linkId).orElseThrow()
                 .properties().getFirst().id();
     }
 
@@ -75,7 +75,7 @@ public class CoverTestDomainInitializer implements DomainInitializer, Applicatio
     }
 
     private AdminItemDefinitionView findItem(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(item -> item.name().equals(name)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow();
     }
 
     /** DefaultPipelineInitializer gives every new type a pipeline; a test replaces the Cover's with its own. */

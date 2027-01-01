@@ -115,7 +115,7 @@ class CardinalityRevisionIntegrationTest extends AbstractIntegrationTest {
     void aPerspectiveDeclaredOnATrait_hasOneSetOfRevisions_sharedByItsTypes() {
         String traitName = "Credited " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateTraitDefinitionMutation(traitName, "d", List.of(), List.of(), null)));
-        UUID trait = schemaService.getAdminSchema().traits().stream().filter(t -> t.name().equals(traitName)).findFirst().orElseThrow().id();
+        UUID trait = schemaService.getAdminSchema().getTrait(traitName).orElseThrow().id();
         String book = "Book " + UUID.randomUUID();
         schemaService.applyMutations(List.of(new CreateItemDefinitionMutation(book, "d", List.of(), null, false, null)));
         schemaService.applyMutations(List.of(new ImplementTraitMutation(typeId(product), trait), new ImplementTraitMutation(typeId(book), trait)));
@@ -150,11 +150,11 @@ class CardinalityRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemLinkPerspectiveView perspective(String typeName, String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getItem(typeName).orElseThrow()
                 .links().get(name).getFirst();
     }
 
     private UUID typeId(String name) {
-        return schemaService.getAdminSchema().items().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow().id();
+        return schemaService.getAdminSchema().getItem(name).orElseThrow().id();
     }
 }

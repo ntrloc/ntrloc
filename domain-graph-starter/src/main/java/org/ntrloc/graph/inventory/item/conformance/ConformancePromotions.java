@@ -56,7 +56,7 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
     private final ClusterEventBroadcaster events;
     private final TransactionTemplate batchTransaction;
     private final int batchSize;
-    private final InUse inUse;
+    private final RevisionsInUseService revisionsInUse;
 
     /**
      * Creates the promotions.
@@ -68,12 +68,12 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
      * @param events tells admins when work moves
      * @param transactions runs each batch in its own transaction
      * @param batchSize how many items a batch checks
-     * @param inUse told when items move
+     * @param revisionsInUse told when items move
      */
     public ConformancePromotions(ConformancePromotionStore store, ConformanceRegister conformance, RegisterStoreReader register,
                                  StructuralRevisions revisions, ClusterEventBroadcaster events, PlatformTransactionManager transactions,
                                  @Value("${ntrloc.background.promotion-batch-size:500}") int batchSize,
-                                 InUse inUse) {
+                                 RevisionsInUseService revisionsInUse) {
         this.store = store;
         this.conformance = conformance;
         this.register = register;
@@ -81,7 +81,7 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
         this.events = events;
         this.batchTransaction = new TransactionTemplate(transactions);
         this.batchSize = batchSize;
-        this.inUse = inUse;
+        this.revisionsInUse = revisionsInUse;
     }
 
     /** Starts a pass for each type, in the schema change's transaction: it begins once that commits. */
@@ -159,7 +159,7 @@ public class ConformancePromotions implements BackgroundTask, BackgroundWorkSour
         }
         movedTo.forEach((revision, items) -> conformance.promote(items, revision, judgedAt));
         int promoted = movedTo.values().stream().mapToInt(List::size).sum();
-        if (promoted > 0) inUse.touched(type);
+        if (promoted > 0) revisionsInUse.touched(type);
         store.advance(type, batch.getLast().itemId(), batch.size(), promoted);
         if (batch.size() < batchSize) store.finish(type);
     }

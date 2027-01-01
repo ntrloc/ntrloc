@@ -322,11 +322,11 @@ final class PeeringDomain implements AutoCloseable {
     }
 
     AdminItemDefinitionView type(UUID itemTypeId) {
-        return bean(SchemaService.class).getAdminSchema().items().stream().filter(t -> t.id().equals(itemTypeId)).findFirst().orElseThrow();
+        return bean(SchemaService.class).getAdminSchema().getItem(itemTypeId).orElseThrow();
     }
 
     Optional<AdminItemDefinitionView> type(String typeName) {
-        return bean(SchemaService.class).getAdminSchema().items().stream().filter(t -> t.name().equals(typeName)).findFirst();
+        return bean(SchemaService.class).getAdminSchema().getItem(typeName);
     }
 
     UUID item(String typeName, Map<String, Object> values) {
@@ -357,7 +357,7 @@ final class PeeringDomain implements AutoCloseable {
     /** The type held here for a type lent over the relationship, if one is. */
     Optional<AdminItemDefinitionView> lentType(UUID relationshipId, UUID originTypeId) {
         return bean(PeeringOrigins.class).localTypeId(new ForeignOrigin(relationshipId.toString(), originTypeId))
-                .flatMap(id -> bean(SchemaService.class).getAdminSchema().items().stream().filter(t -> t.id().equals(id)).findFirst());
+                .flatMap(id -> bean(SchemaService.class).getAdminSchema().getItem(id));
     }
 
     Optional<ProjectedItem> read(String typeName, UUID itemId, String... links) {

@@ -370,7 +370,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private AdminItemDefinitionView book() {
-        return schemaService.getAdminSchema().items().stream().filter(i -> i.name().equals(bookName)).findFirst().orElseThrow();
+        return schemaService.getAdminSchema().getItem(bookName).orElseThrow();
     }
 
     private UUID titleId() {
@@ -378,7 +378,7 @@ class BinaryLinkMutationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID captionId() {
-        return schemaService.getAdminSchema().binaryLinks().stream().filter(l -> l.id().equals(cover.linkId())).findFirst().orElseThrow()
+        return schemaService.getAdminSchema().getBinaryLink(cover.linkId()).orElseThrow()
                 .properties().getFirst().id();
     }
 }

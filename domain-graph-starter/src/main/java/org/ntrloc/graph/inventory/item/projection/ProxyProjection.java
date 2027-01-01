@@ -258,10 +258,10 @@ public class ProxyProjection {
         if (typeName == null) return false;
         return cache.computeIfAbsent(typeName + "\n" + perspective, _ -> {
             var schema = schemaService.getAdminSchema();
-            var type = schema.items().stream().filter(t -> t.name().equals(typeName)).findFirst();
+            var type = schema.getItem(typeName);
             if (type.isEmpty() || type.get().links() == null || !type.get().links().containsKey(perspective)) return false;
             return type.get().links().get(perspective).stream().flatMap(p -> p.targets().stream())
-                    .map(target -> schema.items().stream().filter(t -> t.name().equals(target.name())).findFirst())
+                    .map(target -> schema.getItem(target.name()))
                     .anyMatch(target -> target.isPresent() && origins.isForeignType(target.get().id()));
         });
     }

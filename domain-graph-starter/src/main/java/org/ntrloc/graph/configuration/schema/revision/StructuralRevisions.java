@@ -24,9 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -265,41 +267,51 @@ public class StructuralRevisions {
      *
      * @param schema the schema as it now is
      * @param schemaRevision the schema revision
+     * @return the item types, traits and link types whose structural definitions changed (new ones among them)
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keepUp(AdminSchemaView schema, long schemaRevision) {
+    public Set<UUID> keepUp(AdminSchemaView schema, long schemaRevision) {
         Map<UUID, Latest> latest = store.latest();
         Map<UUID, List<String>> listValues = new HashMap<>();
+        Set<UUID> restructured = new LinkedHashSet<>();
         List<UUID> revisedTypes = new ArrayList<>();
         schema.items().forEach(t -> {
-            if (keepUp(Owner.ITEM_TYPE, t.id(), definitions(t.properties(), t.groups(), listValues), latest.get(t.id()), schemaRevision)) {
-                revisedTypes.add(t.id());
-            }
+            Kept kept = keepUp(Owner.ITEM_TYPE, t.id(), definitions(t.properties(), t.groups(), listValues), latest.get(t.id()), schemaRevision);
+            if (kept != Kept.UNCHANGED) restructured.add(t.id());
+            if (kept == Kept.REVISED) revisedTypes.add(t.id());
         });
-        schema.traits().forEach(t -> keepUp(Owner.TRAIT, t.id(), definitions(t.properties(), t.groups(), listValues), latest.get(t.id()), schemaRevision));
+        schema.traits().forEach(t -> {
+            Kept kept = keepUp(Owner.TRAIT, t.id(), definitions(t.properties(), t.groups(), listValues), latest.get(t.id()), schemaRevision);
+            if (kept != Kept.UNCHANGED) restructured.add(t.id());
+        });
         List<UUID> revisedLinkTypes = new ArrayList<>();
         schema.links().forEach(l -> {
-            if (keepUp(Owner.LINK_TYPE, l.id(), definitions(l.properties(), l.groups(), listValues), latest.get(l.id()), schemaRevision)) {
-                revisedLinkTypes.add(l.id());
-            }
+            Kept kept = keepUp(Owner.LINK_TYPE, l.id(), definitions(l.properties(), l.groups(), listValues), latest.get(l.id()), schemaRevision);
+            if (kept != Kept.UNCHANGED) restructured.add(l.id());
+            if (kept == Kept.REVISED) revisedLinkTypes.add(l.id());
         });
         if (!revisedTypes.isEmpty()) events.publishEvent(new StructuralRevisionsMade(revisedTypes));
         if (!revisedLinkTypes.isEmpty()) events.publishEvent(new LinkRevisionsMade(revisedLinkTypes));
+        return restructured;
     }
 
-    /** True when an existing type, trait or link type got a new revision. */
-    private boolean keepUp(Owner owner, UUID ownerId, StructuralDefinitions now, Latest latest, long schemaRevision) {
+    /** What keeping an owner up did: nothing, its first revision, a new (tighter) revision, or its latest updated in place. */
+    private enum Kept { UNCHANGED, FIRST, REVISED, UPDATED }
+
+    private Kept keepUp(Owner owner, UUID ownerId, StructuralDefinitions now, Latest latest, long schemaRevision) {
         if (latest == null) {
             store.insert(owner, ownerId, 1, schemaRevision, now);
             note(ownerId, 1, schemaRevision);
+            return Kept.FIRST;
         } else if (now.tightens(latest.definitions())) {
             store.insert(owner, ownerId, latest.revision() + 1, schemaRevision, now);
             note(ownerId, latest.revision() + 1, schemaRevision);
-            return true;
+            return Kept.REVISED;
         } else if (!now.equals(latest.definitions())) {
             store.update(ownerId, latest.revision(), schemaRevision, now);
+            return Kept.UPDATED;
         }
-        return false;
+        return Kept.UNCHANGED;
     }
 
     private void note(UUID ownerId, int revision, long schemaRevision) {
